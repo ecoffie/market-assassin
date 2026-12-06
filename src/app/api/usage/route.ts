@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       used: contentUsage.used,
       limit: contentUsage.limit,
       remaining: contentUsage.remaining,
-      resetDate: new Date(contentUsage.resetAt * 1000).toISOString(),
+      resetDate: contentUsage.resetAt == null ? null : new Date(contentUsage.resetAt * 1000).toISOString(), // null = unknown / no window
     },
     // Legacy fields for backwards compatibility
     used: reportUsage.used,
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       limit: usage.limit,
       remaining: usage.remaining,
       canGenerate: usage.remaining === null ? null : usage.remaining > 0,
-      resetDate: new Date(usage.resetAt * 1000).toISOString(),
+      resetDate: usage.resetAt == null ? null : new Date(usage.resetAt * 1000).toISOString(), // null = unknown / no window
     }, { headers: corsHeaders });
   }
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const rows: Array<Record<string, unknown>> = [];
-const pendingRevokes = new Map<string, { email: string; selected_decided_at: string; run_id: string; started_at: string }>();
+const pendingRevokes = new Map<string, { email: string; selected_decided_at: string; run_id: string; started_at: string; phase?: 'revoke' | 'restore_attempted' }>();
 vi.mock('@/lib/ambassadors/store', async () => {
   const real = await vi.importActual<typeof import('@/lib/ambassadors/store')>('@/lib/ambassadors/store');
   return {
@@ -18,7 +18,13 @@ vi.mock('@/lib/ambassadors/store', async () => {
     setDecision: vi.fn(async () => ({})),
     markTermNoticeSent: vi.fn(async () => undefined),
     recordPendingTermRevoke: vi.fn(async (email: string, selected_decided_at: string, run_id: string) => {
-      pendingRevokes.set(email, { email, selected_decided_at, run_id, started_at: new Date().toISOString() });
+      pendingRevokes.set(email, { email, selected_decided_at, run_id, started_at: new Date().toISOString(), phase: 'revoke' });
+    }),
+    markPendingTermRevokeRestoreAttempted: vi.fn(async (email: string, expectedRunId: string) => {
+      const cur = pendingRevokes.get(email);
+      if (!cur || cur.run_id !== expectedRunId) return false;
+      pendingRevokes.set(email, { ...cur, phase: 'restore_attempted' });
+      return true;
     }),
     listPendingTermRevokes: vi.fn(async () => [...pendingRevokes.values()]),
     clearPendingTermRevoke: vi.fn(async (email: string, expectedRunId: string) => {
@@ -324,6 +330,62 @@ describe('ambassador-terms cron', () => {
     expect(res.status).toBe(200);
     expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['grant']);
     expect(pendingRevokes.has('a@x.com')).toBe(false);
+  });
+
+  // Reviewer B on #2084 (required item 1): if renewal restore grants Pro after concurrent removal and the undo-revoke
+  // (or external-Pro check) fails, the next tick sees a removed row + durable phase 'restore_attempted', rechecks
+  // external access, retries the undo-revoke, and clears the marker only once undo succeeds.
+  it('two-tick recovery: failed undo after renewal restore + removal retries external check and undo on next tick', async () => {
+    const oldRow = row('a@x.com', 366);
+    const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
+    const removedRow = { ...renewedRow, status: 'removed' };
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-undo', started_at: new Date().toISOString(), phase: 'revoke' });
+
+    // Tick 1: sees renewed row → persists phase='restore_attempted' → grants Pro → post-restore read sees removal → undo revoke fails.
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(renewedRow as never)
+      .mockResolvedValueOnce(removedRow as never);
+    vi.mocked(grants.applyMemberGrant)
+      .mockResolvedValueOnce({ success: true } as never) // restore grant lands
+      .mockResolvedValueOnce({ success: false, error: 'kv timeout' } as never); // undo revoke fails
+    const tick1 = await call();
+    expect(tick1.status).toBe(500);
+    expect(pendingRevokes.get('a@x.com')?.phase).toBe('restore_attempted');
+
+    // Tick 2: sees removed row + phase='restore_attempted' → rechecks external Pro → retries undo revoke → succeeds and clears marker.
+    vi.mocked(store.getAmbassador).mockResolvedValueOnce(removedRow as never);
+    vi.mocked(grants.applyMemberGrant).mockResolvedValueOnce({ success: true } as never);
+    const tick2 = await call();
+    expect(tick2.status).toBe(200);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['grant', 'revoke', 'revoke']);
+    expect(vi.mocked(paidStatus.resolvePaidStatus)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(grants.liveNonAmbassadorGrants)).toHaveBeenCalledTimes(2);
+  });
+
+  it('two-tick recovery: failed external-Pro check keeps phase=restore_attempted; next tick preserves Pro if external grant exists', async () => {
+    const oldRow = row('a@x.com', 366);
+    const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
+    const removedRow = { ...renewedRow, status: 'removed' };
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-ext', started_at: new Date().toISOString(), phase: 'revoke' });
+
+    // Tick 1: restore lands, post-restore read sees removal, external-Pro check is unknown → keeps marker in restore_attempted.
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(renewedRow as never)
+      .mockResolvedValueOnce(removedRow as never);
+    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind: 'unknown', sources: [], failures: ['stripe'] } as never);
+    const tick1 = await call();
+    expect(tick1.status).toBe(500);
+    expect(pendingRevokes.get('a@x.com')?.phase).toBe('restore_attempted');
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['grant']);
+
+    // Tick 2: sees removed row + phase='restore_attempted', external check now sees active paid Pro → keeps Pro and clears marker without revoking.
+    vi.mocked(store.getAmbassador).mockResolvedValueOnce(removedRow as never);
+    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind: 'active_paid', sources: ['pro_member_subscription'], failures: [] } as never);
+    const tick2 = await call();
+    expect(tick2.status).toBe(200);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['grant']);
   });
 
   it('a renewal with a throwing CAS while KV stays down recovers on the next tick even though the renewed term is not due', async () => {

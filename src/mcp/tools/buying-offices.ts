@@ -42,7 +42,7 @@ import {
 import { runScopedAggregate, type ScopedAggregateDeps } from '@/lib/bigquery/scoped-aggregate';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import { type DirectoryOfficeName } from '@/lib/gov-contacts/directory-office-name';
-import { isDodAgency, warehouseDefenseLag, type WarehouseDefenseLag } from '@/lib/usaspending/freshness';
+import { isDodAgency, warehouseDefenseLag, windowReachesDefenseLag, type WarehouseDefenseLag } from '@/lib/usaspending/freshness';
 
 const AWARDS_TABLE = '`market-assasin.usaspending.awards`';
 const NOT_REPORTED = '(not reported)';
@@ -616,6 +616,15 @@ export async function getBuyingOffices(
       })(),
     },
   };
+  // The TOTALS cover every office in scope, the rows only the returned page. With no Defense office on a PARTIAL page,
+  // Defense dollars may still be in the totals, so the lag cannot be ruled out: drop defense_lag (=> applies
+  // 'unknown', hedged) instead of a null that reads as "checked, no Defense" (Codex on #2648). Reading the agencies of
+  // the whole scope would add a full awarding_agency column scan to a query near its byte ceiling.
+  // A window that ends before the delay rules it out from the dates alone, partial page or not (#3081).
+  const windowReachesLag = windowReachesDefenseLag({ fyFrom: fy.window.fy_from, fyTo: fy.window.fy_to, dateFrom: fy.window.date_from, dateTo: fy.window.date_to, now });
+  if (result._meta.defense_lag === null && windowReachesLag && first && offices.length < num(first.total_offices)) {
+    delete (result._meta as Record<string, unknown>).defense_lag;
+  }
   if (cities.length) {
     const seen = new Map((first?.scope_cities ?? []).map((c) => [c.city, c]));
     result.cities_matched = cities

@@ -58,7 +58,9 @@ async function main() {
     for (const m of ms) {
       const u = await membershipUsability(m, m.user_email, sb);
       if (u === 'usable') continue;
-      if (u === 'unknown') { unknownMembers++; continue; } // a failed lookup is never counted as auto-joined
+      // A failed lookup is never counted as auto-joined, and its rows cannot be classified: every table total becomes
+      // unknown (a cleanup must never run on a partial picture).
+      if (u === 'unknown') { unknownMembers++; for (const t of TABLES) failed[t] = (failed[t] || 0) + 1; continue; }
       unusable++; hit = true;
       for (const t of TABLES) {
         const n = await ownedRows(t, m.user_email, m.workspace_id);

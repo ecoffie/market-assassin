@@ -72,16 +72,32 @@ const PENDING_REVOKES_INDEX = 'ambassador:pending-revokes';
  * the renewed row's `decided_at` is no longer due on the next tick — this marker ensures the next tick still
  * reconciles the renewed term and restores Pro instead of skipping it.
  */
+export type PendingTermRevokePhase = 'revoke' | 'restore_attempted';
+
 export interface PendingTermRevoke {
   email: string;
   selected_decided_at: string;
   run_id: string;
   started_at: string;
+  /** Durable recovery phase: `'restore_attempted'` means renewal recovery may have granted Pro and must recheck/undo if removed. */
+  phase?: PendingTermRevokePhase;
 }
 
 const RECORD_PENDING_REVOKE_LUA = `
 redis.call('SET', KEYS[1], ARGV[1])
 redis.call('SADD', KEYS[2], ARGV[2])
+return 1
+`;
+
+const MARK_PENDING_RESTORE_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local ok, rec = pcall(cjson.decode, raw)
+if not ok or type(rec) ~= 'table' or rec.run_id ~= ARGV[1] then
+  return 0
+end
+rec.phase = 'restore_attempted'
+redis.call('SET', KEYS[1], cjson.encode(rec))
 return 1
 `;
 
@@ -100,11 +116,21 @@ return 1
 
 export async function recordPendingTermRevoke(email: string, selectedDecidedAt: string, runId: string): Promise<void> {
   const e = norm(email);
-  const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, run_id: runId, started_at: new Date().toISOString() };
+  const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, run_id: runId, started_at: new Date().toISOString(), phase: 'revoke' };
   try {
     await kv.eval(RECORD_PENDING_REVOKE_LUA, [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX], [JSON.stringify(rec), e]);
   } catch (err) {
     throw new Error(`ambassadors pending-revoke write failed: ${(err as Error).message}`);
+  }
+}
+
+export async function markPendingTermRevokeRestoreAttempted(email: string, expectedRunId: string): Promise<boolean> {
+  const e = norm(email);
+  try {
+    const updated = await kv.eval(MARK_PENDING_RESTORE_LUA, [PENDING_REVOKE_KEY(e)], [expectedRunId]);
+    return Number(updated) === 1;
+  } catch (err) {
+    throw new Error(`ambassadors pending-revoke phase update failed: ${(err as Error).message}`);
   }
 }
 
@@ -126,7 +152,8 @@ export async function listPendingTermRevokes(): Promise<PendingTermRevoke[]> {
     }
     for (let j = 0; j < chunk.length; j++) {
       const r = got[j];
-      if (!r || typeof r !== 'object' || !r.email || !r.selected_decided_at || !r.run_id) {
+      const validPhase = r?.phase === undefined || r.phase === 'revoke' || r.phase === 'restore_attempted';
+      if (!r || typeof r !== 'object' || !r.email || !r.selected_decided_at || !r.run_id || !validPhase) {
         throw new Error(`ambassadors pending-revokes inconsistent: missing or malformed marker for ${chunk[j]}`);
       }
       rows.push(r);

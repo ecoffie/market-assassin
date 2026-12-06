@@ -88,7 +88,7 @@ export async function runMeteredTool(
   const reservation = freeContinuation ? null : await reserveAmbassadorCall(ctx.userEmail, listPrice);
   const usage = { keep: false };
   try {
-    return await meterCall(name, args, ctx, { cost: reservation || freeContinuation ? 0 : listPrice, reservation, usage });
+    return await meterCall(name, args, ctx, { listPrice, cost: reservation || freeContinuation ? 0 : listPrice, reservation, usage });
   } finally {
     if (reservation && !usage.keep) await refundAmbassadorCall(reservation);
   }
@@ -98,9 +98,9 @@ async function meterCall(
   name: string,
   args: Record<string, unknown>,
   ctx: MeteredContext,
-  pricing: { cost: number; reservation: AmbassadorReservation | null; usage: { keep: boolean } },
+  pricing: { listPrice: number; cost: number; reservation: AmbassadorReservation | null; usage: { keep: boolean } },
 ): Promise<MeteredOutcome> {
-  const { cost, reservation, usage } = pricing;
+  const { listPrice, cost, reservation, usage } = pricing;
 
   // Credit integrity — refuse a call that cannot perform its paid job BEFORE anything
   // else (tier gate, paywall capture, payer lookup): an invalid request is not a sale.
@@ -319,12 +319,17 @@ async function meterCall(
   // "it didn't throw"). Computed once; written on every row below.
   const telemetry = classifyCallOutcome(result);
 
-  // 3) Free tool → no billing. (Free tools never trip auto-recharge.) A free tool that reports its OWN source failed
-  // (degraded, e.g. get_balance with an unreadable balance) is logged 'failed', never 'success', so status-based
-  // monitoring sees the outage; the result (with what could be read) is still returned (Codex on #2998).
+  // 3) Free tool or waived-price call → no billing. (Never trips auto-recharge.)
+  // - Genuinely free tools (basePrice <= 0, e.g. get_balance): log 'failed' when degraded so status-based
+  //   monitoring sees the outage (Codex on #2998).
+  // - Priced tools waived to 0 (approved Ambassadors or free document continuations): log the same status as
+  //   paid callers ('success' when billable, 'uncharged' when degraded+ungrounded / nonbillable) so Ambassador
+  //   telemetry never skews 'failed' rates relative to other callers (#3074).
   if (cost <= 0) {
-    const freeStatus: CallStatus = telemetry.outcome === 'degraded' ? 'failed' : 'success';
-    // Only a successful free call keeps its ambassador reservation; every other exit refunds it.
+    const freeStatus: CallStatus = listPrice <= 0
+      ? (telemetry.outcome === 'degraded' ? 'failed' : 'success')
+      : (isBillable(classifyBillingOutcome(result)) ? 'success' : 'uncharged');
+    // Only a successful free call keeps its ambassador reservation; degraded/non-billable exits refund it.
     if (freeStatus === 'success' && reservation) usage.keep = true;
     await logCall({ userEmail: ctx.userEmail, toolName: name, status: freeStatus, creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
     return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false };

@@ -31,6 +31,12 @@ vi.mock('@vercel/kv', () => ({
         sets.get(keys[1])?.delete(args[1]);
         return 1;
       }
+      if (script.includes('restore_attempted')) {
+        const cur = mem.get(keys[0]) as Record<string, unknown> | undefined;
+        if (!cur || cur.run_id !== args[0]) return 0;
+        mem.set(keys[0], { ...cur, phase: 'restore_attempted' });
+        return 1;
+      }
       const cur = mem.get(keys[0]) as { status?: string; decided_at?: string } | undefined;
       if (!cur || cur.status !== 'approved' || cur.decided_at !== args[0]) return 0;
       mem.set(keys[0], JSON.parse(args[1]));
@@ -247,7 +253,11 @@ describe('twelve-month term', () => {
       const list = await store.listPendingTermRevokes();
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'run-b' });
-      // An overlapping run holding a different run_id cannot delete or unindex run-b's marker even for the same term.
+      // An overlapping run holding a different run_id cannot advance phase or clear run-b's marker.
+      expect(await store.markPendingTermRevokeRestoreAttempted('ann@example.com', 'run-a')).toBe(false);
+      expect((await store.listPendingTermRevokes())[0]?.phase).toBe('revoke');
+      expect(await store.markPendingTermRevokeRestoreAttempted('ann@example.com', 'run-b')).toBe(true);
+      expect((await store.listPendingTermRevokes())[0]?.phase).toBe('restore_attempted');
       expect(await store.clearPendingTermRevoke('ann@example.com', 'run-a')).toBe(false);
       expect(await store.listPendingTermRevokes()).toHaveLength(1);
       // The owning run clears both key and index atomically.
@@ -257,6 +267,8 @@ describe('twelve-month term', () => {
 
     it('throws (unknown) when an indexed marker is missing or malformed instead of skipping it', async () => {
       sets.set('ambassador:pending-revokes', new Set(['ann@example.com']));
+      await expect(store.listPendingTermRevokes()).rejects.toThrow(/inconsistent/i);
+      mem.set('ambassador:pending-revoke:ann@example.com', { email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'r1', started_at: '2026-11-16T00:00:00.000Z', phase: 'bogus' });
       await expect(store.listPendingTermRevokes()).rejects.toThrow(/inconsistent/i);
     });
   });

@@ -34,9 +34,11 @@ import {
   getAmbassador,
   listAmbassadors,
   listPendingTermRevokes,
+  markPendingTermRevokeRestoreAttempted,
   markTermNoticeSent,
   recordPendingTermRevoke,
   termStatus,
+  type PendingTermRevokePhase,
 } from '@/lib/ambassadors/store';
 import { sendTermEndingEmail } from '@/lib/ambassadors/emails';
 import { AMBASSADOR_GRANT_NOTE, applyMemberGrant, liveNonAmbassadorGrants } from '@/lib/admin/member-grants';
@@ -87,18 +89,52 @@ async function checkExternalProSources(email: string): Promise<{ ok: true; keepR
 }
 
 /**
+ * Compensate a renewal-recovery Pro restore that may have landed after a concurrent admin removal.
+ * Always rechecks external Pro sources first (fail closed on unknown) so paid/staff Pro is never revoked.
+ */
+async function undoRestoreIfNoExternalPro(email: string): Promise<ReconcileOutcome> {
+  const ext = await checkExternalProSources(email);
+  if (!ext.ok) return { status: 'error', error: ext.error };
+  if (ext.keepReasons.length > 0) return { status: 'not_approved', error: null };
+  const undo = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador removed during renewal recovery' });
+  if (!undo.success) {
+    return { status: 'error', error: `${email}: removed during renewal recovery and undo-revoke FAILED: ${undo.error || undo.message}` };
+  }
+  return { status: 'not_approved', error: null };
+}
+
+/**
  * After this run revoked Pro (or on a subsequent tick reconciling a write-ahead pending revoke), give the ambassador
  * grant back ONLY if the row now holds a NEWER approval (`status === 'approved'` and `decided_at !== selectedDecidedAt`).
- * A removal, or another run that ended this term (`not_approved`), gets nothing back. If KV is still unavailable or
- * the restore grant fails (`error`), the pending-revoke WAL marker stays in place so the next tick retries recovery.
+ * Before granting Pro, persists durable phase `'restore_attempted'` on the WAL marker so that if an admin removes
+ * the ambassador and the immediate check/undo fails (or the process crashes), the next tick STILL sees that a restore
+ * may have landed, rechecks external Pro sources, and retries the compensating revoke instead of blindly clearing.
  */
-async function restoreIfReapproved(email: string, selectedDecidedAt: string): Promise<ReconcileOutcome> {
+async function restoreIfReapproved(
+  email: string,
+  selectedDecidedAt: string,
+  runId: string,
+  phase: PendingTermRevokePhase = 'revoke',
+): Promise<ReconcileOutcome> {
   let current;
   try { current = await getAmbassador(email); } catch (err) {
     return { status: 'error', error: `${email}: Pro revoked and the row is unreadable; restore deferred to next tick: ${(err as Error).message}` };
   }
-  if (!current || current.status !== 'approved') return { status: 'not_approved', error: null };
+  if (!current || current.status !== 'approved') {
+    if (phase === 'restore_attempted') return undoRestoreIfNoExternalPro(email);
+    return { status: 'not_approved', error: null };
+  }
   if (current.decided_at === selectedDecidedAt) return { status: 'same_term', error: null };
+  if (phase !== 'restore_attempted') {
+    try {
+      const marked = await markPendingTermRevokeRestoreAttempted(email, runId);
+      if (!marked) {
+        return { status: 'error', error: `${email}: pending-revoke marker missing or superseded before restore; retry next tick` };
+      }
+    } catch (err) {
+      return { status: 'error', error: `${email}: failed to persist restore recovery phase: ${(err as Error).message}` };
+    }
+  }
   const restore = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
   if (!restore.success) {
     return { status: 'error', error: `${email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}` };
@@ -110,14 +146,7 @@ async function restoreIfReapproved(email: string, selectedDecidedAt: string): Pr
     return { status: 'error', error: `${email}: restored Pro after renewal, but post-restore read failed: ${(err as Error).message}` };
   }
   if (!after || after.status !== 'approved') {
-    const ext = await checkExternalProSources(email);
-    if (!ext.ok) return { status: 'error', error: ext.error };
-    if (ext.keepReasons.length > 0) return { status: 'not_approved', error: null };
-    const undo = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador removed during renewal recovery' });
-    if (!undo.success) {
-      return { status: 'error', error: `${email}: removed during renewal recovery and undo-revoke FAILED: ${undo.error || undo.message}` };
-    }
-    return { status: 'not_approved', error: null };
+    return undoRestoreIfNoExternalPro(email);
   }
   return { status: 'restored', error: null };
 }
@@ -162,7 +191,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: (err as Error).message }, { status: 500 });
     }
     for (const pending of pendingRevokes) {
-      const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at);
+      const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at, pending.run_id, pending.phase ?? 'revoke');
       if (outcome.status === 'restored') {
         restored.push(pending.email);
         await clearPendingOrRecordError(pending.email, pending.run_id, errors);
@@ -210,7 +239,7 @@ export async function GET(request: NextRequest) {
         if (!grant.success) {
           errors.push(`${row.email}: revoke failed: ${grant.error || grant.message}`);
           // A partial revoke may have removed one gate while a renewal landed; reconcile now, or leave WAL for retry.
-          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt, runId, 'revoke');
           if (outcome.status === 'restored') {
             restored.push(row.email);
             await clearPendingOrRecordError(row.email, runId, errors);
@@ -231,7 +260,7 @@ export async function GET(request: NextRequest) {
           errors.push(`${row.email}: Pro still live after revoke, term not ended (retrying next run)`);
           // A renewal saved during the revoke would be skipped by every later run (its term is current), so
           // restore its grant now rather than wait for a CAS this path never reaches (Codex on #2084).
-          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt, runId, 'revoke');
           if (outcome.status === 'restored') {
             restored.push(row.email);
             await clearPendingOrRecordError(row.email, runId, errors);
@@ -248,7 +277,7 @@ export async function GET(request: NextRequest) {
         if (!done) {
           superseded.push(row.email);
           if (revoked) {
-            const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+            const outcome = await restoreIfReapproved(row.email, selectedDecidedAt, runId, 'revoke');
             if (outcome.status === 'restored') {
               restored.push(row.email);
               await clearPendingOrRecordError(row.email, runId, errors);
@@ -268,7 +297,7 @@ export async function GET(request: NextRequest) {
         // Indeterminate CAS (Reviewer B on #2084): attempt immediate renewal reconciliation; if KV stays down or
         // restore fails, the WAL marker recorded before revoke remains so the next tick retries recovery.
         if (revoked) {
-          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt, runId, 'revoke');
           if (outcome.status === 'restored') {
             restored.push(row.email);
             superseded.push(row.email);

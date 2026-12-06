@@ -89,6 +89,13 @@ function productLinkHtml(l: MpChromeLink): string {
  */
 const MENU_TOGGLE = "var d=document.documentElement,o=d.classList.toggle('mp-menu-open');this.setAttribute('aria-expanded',o?'true':'false');var h=this.closest('.mp-head');if(o&&h)d.style.setProperty('--mp-menu-top',Math.round(h.getBoundingClientRect().bottom)+'px');";
 
+/**
+ * A tap on a link inside the phone menu closes the menu first. A same-page link (the trial button's
+ * `/pricing#plans` on /pricing) does not reload, so without this the full-screen, scroll-locked menu
+ * stayed open over the plans it had just scrolled to (2026-12-06).
+ */
+const MENU_LINK_CLOSE = "if(event.target.closest&&event.target.closest('a')){document.documentElement.classList.remove('mp-menu-open');var b=document.querySelector('.mp-burger');if(b)b.setAttribute('aria-expanded','false');}";
+
 const CHEVRON = '<svg class="mp-menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /** The phone menu panel (Zoom-style): search, the main links, then Sign in, Start for free. */
@@ -102,7 +109,7 @@ function siteMenuHtml(): string {
   const sections = MP_HEADER_PRODUCT_LINKS.filter((l) => l.sub?.length).map((l) => `<p class="mp-menu-h mp-menu-h2">${esc(l.label)}</p>`
     + l.sub!.map((i) => `<a href="${esc(i.href)}">${esc(i.label)}${CHEVRON}</a>`).join('')).join('');
   const [signIn] = MP_HEADER_ACCOUNT_LINKS;
-  return `<div class="mp-menu" id="mp-menu">`
+  return `<div class="mp-menu" id="mp-menu" onclick="${MENU_LINK_CLOSE}">`
     + `<form class="mp-menu-search" action="/opportunity-map" method="get" role="search">`
     + `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`
     + `<input type="search" name="q" placeholder="Search opportunities…" aria-label="Search opportunities" autocomplete="off"></form>`

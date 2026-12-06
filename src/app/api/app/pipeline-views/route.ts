@@ -18,6 +18,8 @@ import {
   normalizeEmail,
   resolveActiveWorkspace, rowsVisibleToCaller, canCallerTouchRow,
 } from '@/lib/app/workspace';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,7 +30,7 @@ function tableMissing(error: { code?: string; message?: string } | null): boolea
   return !!error && (error.code === '42P01' || (error.message || '').includes('pipeline_saved_views'));
 }
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email')?.toLowerCase().trim();
   if (!email) return NextResponse.json({ success: false, error: 'email is required' }, { status: 400 });
 
@@ -61,7 +63,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ success: true, views });
 }
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const email = String(body.email || '').toLowerCase().trim();
   const name = String(body.name || '').trim();
@@ -98,7 +100,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ success: true, view: data });
 }
 
-export async function DELETE(request: NextRequest) {
+async function deleteHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email')?.toLowerCase().trim();
   const id = request.nextUrl.searchParams.get('id');
   if (!email || !id) return NextResponse.json({ success: false, error: 'email and id are required' }, { status: 400 });
@@ -111,7 +113,11 @@ export async function DELETE(request: NextRequest) {
 
   // Delete only if the caller created it, or it belongs to their workspace (admins
   // can prune shared views). Scoped so you can't delete another workspace's view.
-  if (!(await canCallerTouchRow('pipeline_saved_views', id, email, workspaceId, { asClient, authorColumn: 'created_by' }))) {
+  // A PRIVATE view is deletable only by its creator; a shared one by anyone who may see it (author rule).
+  const { data: viewRow, error: viewErr } = await supabase.from('pipeline_saved_views').select('id, is_shared, created_by').eq('id', id).maybeSingle();
+  if (viewErr) return NextResponse.json({ success: false, error: viewErr.message }, { status: 500 });
+  const privateNotMine = !!viewRow && viewRow.is_shared === false && normalizeEmail(String(viewRow.created_by || '')) !== normalizeEmail(email);
+  if (privateNotMine || !(await canCallerTouchRow('pipeline_saved_views', id, email, workspaceId, { asClient, authorColumn: 'created_by' }))) {
     return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
   }
   const { error } = await supabase
@@ -122,4 +128,17 @@ export async function DELETE(request: NextRequest) {
 
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const deleteChecked = withAccessCheck(deleteHandler);
+export async function DELETE(request: NextRequest) {
+  return deleteChecked(request);
 }

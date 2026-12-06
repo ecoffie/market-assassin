@@ -6,7 +6,7 @@ export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   limit: number;
-  resetAt: number; // Unix timestamp in seconds
+  resetAt: number; // Unix timestamp in seconds; 0 = unknown (rateLimitResponse then omits the reset headers)
 }
 
 // ============================================
@@ -132,7 +132,8 @@ export async function reserveContentGeneration(email: string): Promise<ContentRe
     const n = await kv.incr(kvKey);
     if (n === 1) await kv.expire(kvKey, CONTENT_WINDOW_SECONDS);
     const ttl = await kv.ttl(kvKey).catch(() => -1);
-    const resetAt = Math.floor(Date.now() / 1000) + (ttl > 0 ? ttl : CONTENT_WINDOW_SECONDS);
+    // 0 = the window end is unknown (TTL unreadable): rateLimitResponse then sends no reset time rather than a guess.
+    const resetAt = ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : n === 1 ? Math.floor(Date.now() / 1000) + CONTENT_WINDOW_SECONDS : 0;
     if (n > CONTENT_LIMIT) {
       await kv.decr(kvKey).catch(() => undefined);
       return { allowed: false, remaining: 0, limit: CONTENT_LIMIT, resetAt, via: null };
@@ -188,20 +189,27 @@ export async function getReportUsage(email: string): Promise<{ used: number; lim
 /**
  * Get content generation usage for a user. A failed read is UNKNOWN (used/remaining null, shown as "—"), never 0
  * (Codex on #3054). `used` is clamped to the cap, so the display never reads "11/10".
+ *
+ * The quota is a 24-hour window that starts at the first generation (the KV key's TTL), not a calendar day. `resetAt`
+ * is when that window ends, or null when it is unknown (the TTL could not be read) or no window is running (#3082):
+ * never a guessed "24 hours from now".
  */
-export async function getContentUsage(email: string): Promise<{ used: number | null; limit: number; remaining: number | null; resetAt: number }> {
+export async function getContentUsage(email: string): Promise<{ used: number | null; limit: number; remaining: number | null; resetAt: number | null }> {
   const key = `rl:${contentKey(email)}`;
   const limit = CONTENT_LIMIT;
-  let resetAt = Math.floor(Date.now() / 1000) + CONTENT_WINDOW_SECONDS;
+  let count: number;
   try {
-    const count = (await kv.get<number>(key)) ?? 0;
-    const ttl = await kv.ttl(key);
-    resetAt = ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : resetAt;
-    return { used: Math.min(count, limit), limit, remaining: Math.max(0, limit - count), resetAt };
+    count = (await kv.get<number>(key)) ?? 0;
   } catch (error) {
     console.warn(`[RateLimit] Could not read content usage for ${key}`, error);
-    return { used: null, limit, remaining: null, resetAt };
+    return { used: null, limit, remaining: null, resetAt: null };
   }
+  const ttl = await kv.ttl(key).catch((error: unknown) => {
+    console.warn(`[RateLimit] Could not read content window for ${key}`, error);
+    return null;
+  });
+  const resetAt = typeof ttl === 'number' && ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : null;
+  return { used: Math.min(count, limit), limit, remaining: Math.max(0, limit - count), resetAt };
 }
 
 /** 30 requests per minute per IP (admin endpoints are password-protected) */
@@ -220,16 +228,14 @@ export function getClientIP(request: Request): string {
 
 /** Build a 429 response with standard rate-limit headers */
 export function rateLimitResponse(result: RateLimitResult): NextResponse {
-  return NextResponse.json(
-    { error: 'Too many requests. Please try again later.' },
-    {
-      status: 429,
-      headers: {
-        'X-RateLimit-Limit': String(result.limit),
-        'X-RateLimit-Remaining': String(result.remaining),
-        'X-RateLimit-Reset': String(result.resetAt),
-        'Retry-After': String(result.resetAt - Math.floor(Date.now() / 1000)),
-      },
-    }
-  );
+  const headers: Record<string, string> = {
+    'X-RateLimit-Limit': String(result.limit),
+    'X-RateLimit-Remaining': String(result.remaining),
+  };
+  // A known reset time only: an unknown one (resetAt 0) is left out, never guessed (#3082).
+  if (result.resetAt > 0) {
+    headers['X-RateLimit-Reset'] = String(result.resetAt);
+    headers['Retry-After'] = String(Math.max(1, result.resetAt - Math.floor(Date.now() / 1000)));
+  }
+  return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429, headers });
 }
