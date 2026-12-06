@@ -27,17 +27,20 @@ it, get it merged, and tell the customer it is fixed, without asking Eric first,
 
 ## Support test account (reproducing as a customer)
 
-Most customer bugs only appear signed in. Agents may sign in to **one** dedicated support test account to reproduce
-and to verify a fix live (steps 2 and 4). This is the only exception to rule 8's "never enter passwords or one-time
-codes".
+Agents may use one dedicated support test account to reproduce a customer bug and verify the fix live (steps 2 and 4).
+Rule 8 allows opening a Mindy sign-in link from that account's own inbox. Passwords and one-time codes are prohibited.
 
-- **Which account:** the single address named in the repo variable `SUPPORT_TEST_ACCOUNT` (set by Eric). It is a
-  customer-shaped account: NOT on a staff domain (`src/lib/access/staff-role.ts`: govcongiants.com, govconedu.com,
-  getmindy.ai), so it sees what a customer sees. A Pro trial or a comped Pro plan, never Team owner of a real org.
-  Never admin@getmindy.ai or any staff or customer address.
-- **How:** request a Mindy sign-in link for that address and open it from that account's own inbox (connected to the
-  agent through the Gmail connector). Never another account's link or code, never a password, never MFA on any other
-  account.
+- **Which account:** Eric chooses whether to use the existing regression account or provision a new one, then names
+  that account in the repo variable `SUPPORT_TEST_ACCOUNT`. It must have customer-level access without a staff role
+  or ownership of a real team. Use only the designated account.
+- **Preflight every run:** verify the configured account appears in `INTERNAL_TEST_EMAILS`
+  (`src/lib/mindy/campaign-exclusions.ts`). Stop if the address is absent or the exclusion cannot be verified.
+- **Provisioning:** Eric alone provisions the account and its plan. Agents never create the account, change or comp
+  its plan, or grant credits.
+- **How:** request a Mindy sign-in link for the designated account and open it from that account's own inbox through
+  the Gmail connector. Use only that link.
+- **Public text and logs:** keep the account address out of public PRs, issues and Orbital text. Refer to it in run
+  logs as “support test account.”
 - **What it may do:** use the product the way a customer would (browse, search, save, settings). It may not buy,
   change billing, invite other people, contact anyone, or use admin pages.
 - **Hygiene:** test data stays obviously fake (names prefixed `TEST`). Log out at the end of each run. If the account
