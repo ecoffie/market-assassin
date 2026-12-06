@@ -481,7 +481,7 @@ async function persistExchange(params: {
       findSession: async (sid) => {
         const { data, error } = await supabase
           .from('mindy_chat_sessions')
-          .select('id, message_count')
+          .select('id, user_email, message_count')
           .eq('id', sid)
           .maybeSingle();
         if (error) throw new Error(error.message);
@@ -766,6 +766,8 @@ export async function POST(request: NextRequest) {
       const privateDocsReadFlag = { read: false };
       // True ONLY when THIS turn loaded private pursuit documents (so a durable marker must be written before `done`).
       let privateDocsReadThisTurn = false;
+      // True once the KV session lock has already been written eagerly when private excerpts were loaded.
+      let privateDocsPreLocked = false;
       let pendingPrivateDocsPersist: Promise<InsertExchangeResult> | null = null;
       let privateDocsNoticeSent = false;
       const notifyPrivateDocsMarkerLost = (fromWatchdog = false) => {
@@ -803,7 +805,7 @@ export async function POST(request: NextRequest) {
             pendingPersist: pendingPrivateDocsPersist,
             writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
           }).then(({ durable }) => {
-            if (!durable) notifyPrivateDocsMarkerLost(true);
+            if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost(true);
             finalizeTimeout();
           });
         } else {
@@ -1384,8 +1386,20 @@ export async function POST(request: NextRequest) {
               const truncated = !!rows && rows.length > PURSUIT_DOC_LOAD_CAP;
               const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
               for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
-              if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
-              if ((kept ?? []).length > 0) privateDocsReadThisTurn = true;
+              if ((kept ?? []).length > 0) {
+                privateDocsReadFlag.read = true;
+                privateDocsReadThisTurn = true;
+                // Commit the KV session lock BEFORE any private text can stream to the client or be stored for
+                // card replay, closing concurrent-tab and replay races (Codex pre-check on #2091).
+                if (!privateDocsPreLocked) {
+                  try {
+                    await kv.set(privateDocsKvKey(sessionId), '1');
+                    privateDocsPreLocked = true;
+                  } catch (lockErr) {
+                    console.error('[chat] eager private-docs lock write failed:', lockErr instanceof Error ? lockErr.message : String(lockErr));
+                  }
+                }
+              }
               return { data: kept, error, truncated };
             },
           };
@@ -1564,7 +1578,7 @@ export async function POST(request: NextRequest) {
                 });
                 if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
                 const res = await p;
-                if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable) notifyPrivateDocsMarkerLost();
+                if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
                 return res;
               };
               // Same ordering rule: a turn that read private documents is stored before the stream closes.
@@ -3054,7 +3068,7 @@ export async function POST(request: NextRequest) {
               pendingPersist: pendingPrivateDocsPersist,
               writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
             });
-            if (!durable) notifyPrivateDocsMarkerLost();
+            if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
           }
           if (turnTimedOut) return;
           send({ type: 'error', code: kind, message: customerErrorMessage(kind) });
@@ -3175,7 +3189,7 @@ export async function POST(request: NextRequest) {
                 pendingPersist: pendingPrivateDocsPersist,
                 writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
               });
-              if (!durable) notifyPrivateDocsMarkerLost();
+              if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
             }
             if (turnTimedOut) { recordAnswerUsage(); return; }
             send({ type: 'error', code: 'answer_unavailable', message: customerErrorMessage('answer_unavailable') });
@@ -3426,7 +3440,7 @@ export async function POST(request: NextRequest) {
           });
           if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
           const res = await p;
-          if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable) notifyPrivateDocsMarkerLost();
+          if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
           return res;
         };
         // A turn that read private documents is persisted BEFORE the stream closes, so the private_docs_read flag is
@@ -3451,7 +3465,7 @@ export async function POST(request: NextRequest) {
             pendingPersist: pendingPrivateDocsPersist,
             writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
           });
-          if (!durable) notifyPrivateDocsMarkerLost();
+          if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
         }
         if (turnTimedOut) return;
         send({ type: 'error', code: 'stream_failed', message: customerErrorMessage('stream_failed') });

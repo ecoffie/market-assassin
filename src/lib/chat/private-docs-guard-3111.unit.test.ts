@@ -176,11 +176,15 @@ describe('#3111 item 3: message_count never drifts on a failed message insert', 
     expect(res).toEqual({ messagesPersisted: false, privateDocsMarkerDurable: true });
   });
 
-  it('concurrent first turn: duplicate-key session create still inserts messages and updates exact count', async () => {
+  it('concurrent first turn: duplicate-key session create re-verifies ownership, inserts messages for same owner, and refuses foreign owner', async () => {
     const updateSessionCount = vi.fn(async () => {});
     const messagesTable = makeTable([null]);
+    const findSession = vi
+      .fn<() => Promise<{ id: string; user_email?: string | null; message_count: number | null } | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 's-race', user_email: 'u@x.com', message_count: 0 });
     const res = await persistChatExchange({
-      findSession: vi.fn(async () => null),
+      findSession,
       createSession: vi.fn(async () => ({ error: { code: '23505', message: 'duplicate key value violates unique constraint' } })),
       countSessionMessages: vi.fn(async () => 4),
       updateSessionCount,
@@ -192,6 +196,27 @@ describe('#3111 item 3: message_count never drifts on a failed message insert', 
     expect(res).toEqual({ messagesPersisted: true, privateDocsMarkerDurable: true });
     expect(messagesTable.insert).toHaveBeenCalledTimes(1);
     expect(updateSessionCount).toHaveBeenCalledWith('s-race', 4, '2024-01-01T00:00:00.000Z');
+
+    // Foreign owner winning the duplicate UUID race must NOT receive this account's private messages.
+    const foreignMessages = makeTable([null]);
+    const kvLost = vi.fn(async () => 'OK');
+    const foreignFind = vi
+      .fn<() => Promise<{ id: string; user_email?: string | null; message_count: number | null } | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 's-hijack', user_email: 'other@x.com', message_count: 0 });
+    const blocked = await persistChatExchange({
+      findSession: foreignFind,
+      createSession: vi.fn(async () => ({ error: { code: '23505', message: 'duplicate key value violates unique constraint' } })),
+      updateSessionCount: vi.fn(async () => {}),
+      messagesTable: foreignMessages,
+      onPrivateDocsMarkerLost: kvLost,
+    }, {
+      email: 'u@x.com', sessionId: 's-hijack', title: 'Secret', nowIso: '2024-01-01T00:00:00.000Z',
+      userRow: user, assistantRow: assistant, trace: { private_docs_read: true },
+    });
+    expect(blocked).toEqual({ messagesPersisted: false, privateDocsMarkerDurable: true });
+    expect(foreignMessages.insert).not.toHaveBeenCalled();
+    expect(kvLost).toHaveBeenCalledTimes(1);
   });
 
   it('concurrent turns: uses exact DB message count when available instead of undercounting (existing + 2)', async () => {

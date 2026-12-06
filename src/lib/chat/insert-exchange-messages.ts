@@ -74,7 +74,7 @@ export async function insertExchangeMessages(
 }
 
 export interface PersistChatExchangeDeps {
-  findSession: (sessionId: string) => Promise<{ id: string; message_count: number | null } | null>;
+  findSession: (sessionId: string) => Promise<{ id: string; user_email?: string | null; message_count: number | null } | null>;
   createSession: (row: {
     id: string;
     user_email: string;
@@ -115,7 +115,7 @@ export async function persistChatExchange(
   params: PersistChatExchangeParams,
 ): Promise<InsertExchangeResult> {
   const isPrivateDocs = params.trace?.private_docs_read === true;
-  let existing: { id: string; message_count: number | null } | null = null;
+  let existing: { id: string; user_email?: string | null; message_count: number | null } | null = null;
   let sessionLookupFailed = false;
   try {
     existing = await deps.findSession(params.sessionId);
@@ -138,6 +138,20 @@ export async function persistChatExchange(
       if (createErr) {
         if (isDuplicateKeyError(createErr)) {
           duplicateCreate = true;
+          // Re-verify ownership on a concurrent session-id collision before inserting any message.
+          try {
+            const raced = await deps.findSession(params.sessionId);
+            const owner = typeof raced?.user_email === 'string' ? raced.user_email.trim().toLowerCase() : null;
+            if (!raced || (owner !== null && owner !== params.email.trim().toLowerCase())) {
+              console.error('[chat] session insert conflict owned by another account; refusing message insert');
+              const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
+              return { messagesPersisted: false, privateDocsMarkerDurable: fallbackOk };
+            }
+          } catch (recheckErr) {
+            console.error('[chat] session conflict ownership recheck failed:', recheckErr instanceof Error ? recheckErr.message : String(recheckErr));
+            const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
+            return { messagesPersisted: false, privateDocsMarkerDurable: fallbackOk };
+          }
         } else {
           console.error('[chat] session insert rejected:', createErr.message);
           const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
@@ -176,7 +190,8 @@ export async function persistChatExchange(
       }
     }
     if (nextCount == null && !sessionLookupFailed && !duplicateCreate) {
-      nextCount = (existing?.message_count || 0) + 2;
+      if (existing === null) nextCount = 2;
+      else if (typeof existing.message_count === 'number') nextCount = existing.message_count + 2;
     }
     if (nextCount != null) {
       try {
