@@ -1,0 +1,197 @@
+/**
+ * Native push registration lifecycle regressions (Reviewer B on #1916):
+ * - Sign-in registers the device token for the authenticated account.
+ * - Sign-out clears the cached registration marker and sends DELETE /api/app/push-token
+ *   for the former account (even if localStorage auth tokens were already cleared).
+ * - Opt-out (permission revoked) disables the binding and clears the cached marker.
+ * - Re-sign-in as the same account is NEVER suppressed by a stale cached marker.
+ * - Account switch (A -> B) disables A's binding, clears the marker, and registers B.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import {
+  NativePushLifecycle,
+  PUSH_REGISTERED_KEY,
+  readStoredPushBinding,
+  unregisterStoredNativePush,
+  type PushStorageLike,
+} from './push-lifecycle';
+
+function makeStorage(): PushStorageLike & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    map,
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => { map.set(k, v); },
+    removeItem: (k) => { map.delete(k); },
+  };
+}
+
+const TOKEN = 'apns-device-token-1234567890abcdef';
+
+describe('NativePushLifecycle (sign-in, sign-out, opt-out, account switch)', () => {
+  it('sign-in registers, sign-out deletes previous binding and clears marker, and re-sign-in re-registers', async () => {
+    const storage = makeStorage();
+    const calls: Array<{ method: string; body: Record<string, unknown>; authHeader: string | null }> = [];
+    const fetchFn = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      calls.push({
+        method: String(init?.method || 'GET'),
+        body: JSON.parse(String(init?.body || '{}')),
+        authHeader: headers.get('x-mi-auth-token'),
+      });
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    let currentTokenHeader: string | null = 'mi-token-alice';
+    let permState = 'granted';
+    const plugin = {
+      checkPermissions: vi.fn(async () => ({ receive: permState })),
+      requestPermissions: vi.fn(async () => ({ receive: permState })),
+      register: vi.fn(async () => {}),
+    };
+
+    const lc = new NativePushLifecycle({
+      platform: 'ios',
+      storage,
+      fetchFn,
+      getHeaders: (email) => ({
+        'Content-Type': 'application/json',
+        'x-user-email': email,
+        ...(currentTokenHeader ? { 'x-mi-auth-token': currentTokenHeader } : {}),
+      }),
+      plugin,
+    });
+
+    // 1. Alice signs in and OS returns device token.
+    await lc.syncAccount('alice@example.com');
+    await lc.onDeviceToken(TOKEN);
+    expect(calls).toEqual([
+      { method: 'POST', body: { email: 'alice@example.com', token: TOKEN, platform: 'ios' }, authHeader: 'mi-token-alice' },
+    ]);
+    expect(readStoredPushBinding(storage)).toEqual({ email: 'alice@example.com', token: TOKEN });
+
+    // 2. Alice signs out (even after localStorage auth token has already been wiped!).
+    currentTokenHeader = null;
+    await lc.syncAccount(null);
+    expect(storage.getItem(PUSH_REGISTERED_KEY)).toBeNull();
+    expect(calls[1]).toEqual({
+      method: 'DELETE',
+      body: { email: 'alice@example.com', token: TOKEN },
+      authHeader: 'mi-token-alice', // captured before sign-out wiped localStorage
+    });
+
+    // 3. Alice signs back in later: cached marker was cleared so POST is NOT suppressed.
+    currentTokenHeader = 'mi-token-alice-2';
+    await lc.syncAccount('alice@example.com');
+    expect(calls[2]).toEqual({
+      method: 'POST',
+      body: { email: 'alice@example.com', token: TOKEN, platform: 'ios' },
+      authHeader: 'mi-token-alice-2',
+    });
+
+    // 4. Alice opts out of notifications in OS settings: binding is disabled and marker cleared.
+    permState = 'denied';
+    await lc.syncAccount('alice@example.com');
+    expect(storage.getItem(PUSH_REGISTERED_KEY)).toBeNull();
+    expect(calls[3]).toEqual({
+      method: 'DELETE',
+      body: { email: 'alice@example.com', token: TOKEN },
+      authHeader: 'mi-token-alice-2',
+    });
+  });
+
+  it('switching accounts on a shared device disables the previous account before registering the new account', async () => {
+    const storage = makeStorage();
+    const calls: Array<{ method: string; body: Record<string, unknown>; authHeader: string | null }> = [];
+    const fetchFn = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      calls.push({
+        method: String(init?.method || 'GET'),
+        body: JSON.parse(String(init?.body || '{}')),
+        authHeader: headers.get('x-mi-auth-token'),
+      });
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const tokensByEmail: Record<string, string> = {
+      'alice@example.com': 'mi-token-alice',
+      'bob@example.com': 'mi-token-bob',
+    };
+    const plugin = {
+      checkPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      requestPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      register: vi.fn(async () => {}),
+    };
+
+    const lc = new NativePushLifecycle({
+      platform: 'android',
+      storage,
+      fetchFn,
+      getHeaders: (email) => ({
+        'Content-Type': 'application/json',
+        'x-user-email': email,
+        'x-mi-auth-token': tokensByEmail[email] ?? '',
+      }),
+      plugin,
+    });
+
+    await lc.syncAccount('alice@example.com');
+    await lc.onDeviceToken(TOKEN);
+    await lc.syncAccount('bob@example.com');
+
+    expect(calls).toEqual([
+      { method: 'POST', body: { email: 'alice@example.com', token: TOKEN, platform: 'android' }, authHeader: 'mi-token-alice' },
+      { method: 'DELETE', body: { email: 'alice@example.com', token: TOKEN }, authHeader: 'mi-token-alice' },
+      { method: 'POST', body: { email: 'bob@example.com', token: TOKEN, platform: 'android' }, authHeader: 'mi-token-bob' },
+    ]);
+    expect(readStoredPushBinding(storage)).toEqual({ email: 'bob@example.com', token: TOKEN });
+  });
+
+  it('unregisterStoredNativePush clears legacy/JSON markers and sends DELETE before sign-out clears tokens', async () => {
+    const storage = makeStorage();
+    storage.setItem(PUSH_REGISTERED_KEY, `alice@example.com|${TOKEN}`);
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 })) as unknown as typeof fetch;
+
+    const ok = await unregisterStoredNativePush({
+      storage,
+      fetchFn,
+      getHeaders: (email) => ({ 'Content-Type': 'application/json', 'x-user-email': email, 'x-mi-auth-token': 'mi-alice' }),
+    });
+    expect(ok).toBe(true);
+    expect(storage.getItem(PUSH_REGISTERED_KEY)).toBeNull();
+    expect(fetchFn).toHaveBeenCalledWith(
+      '/api/app/push-token',
+      expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify({ email: 'alice@example.com', token: TOKEN }),
+      }),
+    );
+  });
+
+  it('a sign-out arriving while checkPermissions is in flight prevents stale registration', async () => {
+    const storage = makeStorage();
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 })) as unknown as typeof fetch;
+    let resolvePerm!: (v: { receive: string }) => void;
+    const plugin = {
+      checkPermissions: vi.fn(() => new Promise<{ receive: string }>((r) => { resolvePerm = r; })),
+      requestPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      register: vi.fn(async () => {}),
+    };
+    const lc = new NativePushLifecycle({
+      platform: 'ios',
+      storage,
+      fetchFn,
+      getHeaders: (email) => ({ 'Content-Type': 'application/json', 'x-user-email': email, 'x-mi-auth-token': 'mi-alice' }),
+      plugin,
+    });
+
+    const signInPromise = lc.syncAccount('alice@example.com');
+    await lc.syncAccount(null);
+    resolvePerm({ receive: 'granted' });
+    await signInPromise;
+
+    expect(plugin.register).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(readStoredPushBinding(storage)).toBeNull();
+  });
+});

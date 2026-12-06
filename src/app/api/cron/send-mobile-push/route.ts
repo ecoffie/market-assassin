@@ -29,9 +29,13 @@ export const maxDuration = 120;
 const JOB = 'send-mobile-push';
 const PUSH_TYPE = 'daily_alert';
 const BUDGET_MS = 90_000;
+/** Lease duration before an interrupted `status='claimed'` row becomes reclaimable (>2× maxDuration=120s). */
+export const PUSH_CLAIM_LEASE_MS = 5 * 60 * 1000;
 
 type TokenRow = { user_email: string; token: string; platform: 'ios' | 'android' };
 type AlertRow = { user_email: string; opportunities_count: number | null };
+type PushLogRow = { user_email: string; status: string; sent_count: number | null; created_at: string };
+type RetryableClaim = { priorStatus: 'claimed' | 'failed'; createdAt: string };
 
 export async function GET(request: NextRequest) {
   // A real run needs the dispatcher's CRON_SECRET bearer; ?preview=1 (read-only) also accepts admin auth.
@@ -64,9 +68,13 @@ export async function GET(request: NextRequest) {
     }
     const emails = [...devicesByEmail.keys()];
 
-    // 2. Who among them got a non-empty daily alert today, and who was already pushed.
+    // 2. Who among them got a non-empty daily alert today, and who was already pushed vs retryable.
+    // Completed (`sent`, `no_device`), ambiguous/partial sends (`ambiguous` or `sent_count > 0`),
+    // and live `claimed` rows (< PUSH_CLAIM_LEASE_MS) stay deduplicated. Stale `claimed` rows
+    // (worker died before sending) and definitive `failed` rows (`sent_count === 0`) are retryable.
     const delivered = new Map<string, number>();
     const done = new Set<string>();
+    const retryable = new Map<string, RetryableClaim>();
     for (let i = 0; i < emails.length; i += 200) {
       const chunk = emails.slice(i, i + 200);
       const { data: alerts, error: alertErr } = await db
@@ -83,12 +91,34 @@ export async function GET(request: NextRequest) {
       }
       const { data: logs, error: logErr } = await db
         .from('mobile_push_log')
-        .select('user_email') // truncation-ok: bounded by .in() of a 200-email chunk, one row per user per date+type
+        .select('user_email, status, sent_count, created_at') // truncation-ok: bounded by .in() of a 200-email chunk, one row per user per date+type
         .eq('push_date', date)
         .eq('push_type', PUSH_TYPE)
         .in('user_email', chunk);
       if (logErr) throw new Error(`mobile_push_log read failed: ${logErr.message}`);
-      for (const l of logs || []) done.add((l as { user_email: string }).user_email);
+      for (const l of (logs || []) as PushLogRow[]) {
+        const sentCount = typeof l.sent_count === 'number' ? l.sent_count : 0;
+        if (sentCount > 0 || l.status === 'sent' || l.status === 'no_device' || l.status === 'ambiguous') {
+          done.add(l.user_email);
+          continue;
+        }
+        if (l.status === 'failed') {
+          retryable.set(l.user_email, { priorStatus: 'failed', createdAt: l.created_at });
+          continue;
+        }
+        if (l.status === 'claimed') {
+          const claimedAtMs = Date.parse(l.created_at);
+          if (Number.isFinite(claimedAtMs) && started - claimedAtMs >= PUSH_CLAIM_LEASE_MS) {
+            retryable.set(l.user_email, { priorStatus: 'claimed', createdAt: l.created_at });
+          } else {
+            // Live claim within lease window: leave alone so an active worker is never duplicated.
+            done.add(l.user_email);
+          }
+          continue;
+        }
+        // Unknown status: fail closed (deduplicate rather than risk double-notifying).
+        done.add(l.user_email);
+      }
     }
 
     const pending = [...delivered.entries()].filter(([email]) => !done.has(email));
@@ -96,7 +126,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true, preview: true, date, providers,
         devices: tokens.length, usersWithDevices: emails.length,
-        alertedToday: delivered.size, alreadyPushed: done.size, wouldPush: pending.length,
+        alertedToday: delivered.size, alreadyPushed: done.size, retryable: retryable.size, wouldPush: pending.length,
       });
     }
 
@@ -105,23 +135,55 @@ export async function GET(request: NextRequest) {
     for (const [email, count] of pending) {
       if (Date.now() - started > BUDGET_MS) { outOfBudget = pending.length - pushed - failedUsers; break; }
 
-      // Claim first — a duplicate (another run got here) is a skip, not an error.
-      const { error: claimErr } = await db.from('mobile_push_log')
-        .insert({ user_email: email, push_date: date, push_type: PUSH_TYPE, status: 'claimed' });
-      if (claimErr) {
-        if (claimErr.code === '23505') continue;
-        throw new Error(`claim failed: ${claimErr.message}`);
+      const prior = retryable.get(email);
+      const claimIso = new Date().toISOString();
+      if (prior) {
+        // Atomically reclaim stale `claimed` or definitively `failed` row via CAS on (status, sent_count=0, created_at).
+        const { data: reclaimed, error: reclaimErr } = await db.from('mobile_push_log')
+          .update({ status: 'claimed', error: null, created_at: claimIso })
+          .eq('user_email', email)
+          .eq('push_date', date)
+          .eq('push_type', PUSH_TYPE)
+          .eq('status', prior.priorStatus)
+          .eq('sent_count', 0)
+          .eq('created_at', prior.createdAt)
+          .select('user_email'); // truncation-ok: single-row CAS update keyed by unique (user_email, push_date, push_type)
+        if (reclaimErr) throw new Error(`reclaim failed: ${reclaimErr.message}`);
+        if (!Array.isArray(reclaimed) || reclaimed.length === 0) continue;
+      } else {
+        // Claim first — a duplicate (another run got here) is a skip, not an error.
+        const { error: claimErr } = await db.from('mobile_push_log')
+          .insert({ user_email: email, push_date: date, push_type: PUSH_TYPE, status: 'claimed', sent_count: 0, created_at: claimIso });
+        if (claimErr) {
+          if (claimErr.code === '23505') continue;
+          throw new Error(`claim failed: ${claimErr.message}`);
+        }
       }
 
-      const outcome = await sendPushToDevices(db, devicesByEmail.get(email) || [], dailyAlertMessage(count));
-      sentDevices += outcome.sent;
-      disabled += outcome.disabled;
-      const status = outcome.devices === 0 ? 'no_device' : outcome.sent > 0 ? 'sent' : 'failed';
-      if (status === 'sent') pushed++; else failedUsers++;
-      if (outcome.errors.length && sampleErrors.length < 5) sampleErrors.push(...outcome.errors.slice(0, 5 - sampleErrors.length));
+      let status: 'sent' | 'failed' | 'no_device' | 'ambiguous';
+      let sentForUser = 0;
+      let errText: string | null = null;
+      try {
+        const outcome = await sendPushToDevices(db, devicesByEmail.get(email) || [], dailyAlertMessage(count));
+        sentDevices += outcome.sent;
+        disabled += outcome.disabled;
+        sentForUser = outcome.sent;
+        status = outcome.devices === 0 ? 'no_device' : outcome.sent > 0 ? 'sent' : 'failed';
+        if (status === 'sent') pushed++; else failedUsers++;
+        if (outcome.errors.length) {
+          errText = outcome.errors[0];
+          if (sampleErrors.length < 5) sampleErrors.push(...outcome.errors.slice(0, 5 - sampleErrors.length));
+        }
+      } catch (sendErr) {
+        // Provider threw mid-dispatch (ambiguous whether any device received a push): retain deduplication.
+        status = 'ambiguous';
+        failedUsers++;
+        errText = sendErr instanceof Error ? sendErr.message : String(sendErr);
+        if (sampleErrors.length < 5) sampleErrors.push(errText);
+      }
 
       const { error: updErr } = await db.from('mobile_push_log')
-        .update({ status, sent_count: outcome.sent, error: outcome.errors[0] || null })
+        .update({ status, sent_count: sentForUser, error: errText })
         .eq('user_email', email).eq('push_date', date).eq('push_type', PUSH_TYPE);
       if (updErr) console.error('[send-mobile-push] status update failed', updErr.message);
     }

@@ -12,9 +12,9 @@
  */
 import { useEffect } from 'react';
 import { isNativeApp, nativePlatform, safeReturnPath, NATIVE_SCHEME } from '@/lib/native/platform';
+import { MINDY_AUTH_CHANGED_EVENT, NativePushLifecycle } from '@/lib/native/push-lifecycle';
 import { getMIApiHeaders, storedMIEmail } from '@/components/app/authHeaders';
-
-const REGISTERED_KEY = 'mindy_push_registered';
+import { getSupabase } from '@/lib/supabase/client';
 
 /**
  * Push is OFF until a platform is listed in NEXT_PUBLIC_MOBILE_PUSH_PLATFORMS ("ios,android").
@@ -45,40 +45,10 @@ async function openDeepLink(raw: string) {
   window.location.href = to;
 }
 
-async function registerPush(email: string) {
-  const platform = nativePlatform();
-  if (!platform || !pushEnabledFor(platform)) return;
-  const { PushNotifications } = await import('@capacitor/push-notifications');
-
-  await PushNotifications.addListener('registration', async ({ value }) => {
-    const marker = `${email}|${value}`;
-    try { if (localStorage.getItem(REGISTERED_KEY) === marker) return; } catch { /* storage blocked */ }
-    const headers = getMIApiHeaders(email, { 'Content-Type': 'application/json' });
-    const res = await fetch('/api/app/push-token', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ email, token: value, platform }),
-    }).catch(() => null);
-    if (res?.ok) { try { localStorage.setItem(REGISTERED_KEY, marker); } catch { /* ignore */ } }
-  });
-  await PushNotifications.addListener('registrationError', (err) => {
-    console.error('[NativeBridge] push registration failed', err);
-  });
-  await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
-    const url = (notification.data as { url?: string } | undefined)?.url;
-    window.location.href = safeReturnPath(url);
-  });
-
-  let perm = await PushNotifications.checkPermissions();
-  if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
-    perm = await PushNotifications.requestPermissions();
-  }
-  if (perm.receive === 'granted') await PushNotifications.register();
-}
-
 export default function NativeBridge() {
   useEffect(() => {
     if (!isNativeApp()) return;
+    let disposed = false;
     const cleanups: Array<() => void> = [];
 
     void (async () => {
@@ -95,13 +65,87 @@ export default function NativeBridge() {
         console.error('[NativeBridge] app listeners failed', err);
       }
 
-      const email = storedMIEmail();
-      if (email) {
-        try { await registerPush(email); } catch (err) { console.error('[NativeBridge] push setup failed', err); }
+      const platform = nativePlatform();
+      if (!platform || !pushEnabledFor(platform) || disposed) return;
+
+      try {
+        const { PushNotifications } = await import('@capacitor/push-notifications');
+        const lifecycle = new NativePushLifecycle({
+          platform,
+          storage: typeof window !== 'undefined' ? window.localStorage : null,
+          fetchFn: fetch,
+          getHeaders: (email) => getMIApiHeaders(email, { 'Content-Type': 'application/json' }),
+          plugin: PushNotifications,
+        });
+
+        const regListener = await PushNotifications.addListener('registration', async ({ value }) => {
+          await lifecycle.onDeviceToken(value);
+        });
+        cleanups.push(() => { void regListener.remove(); });
+
+        const errListener = await PushNotifications.addListener('registrationError', (err) => {
+          console.error('[NativeBridge] push registration failed', err);
+        });
+        cleanups.push(() => { void errListener.remove(); });
+
+        const actionListener = await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
+          const url = (notification.data as { url?: string } | undefined)?.url;
+          window.location.href = safeReturnPath(url);
+        });
+        cleanups.push(() => { void actionListener.remove(); });
+
+        const sync = (emailOverride?: string | null) => {
+          const target = emailOverride !== undefined ? emailOverride : storedMIEmail();
+          void lifecycle.syncAccount(target).catch((err) => {
+            console.error('[NativeBridge] push lifecycle sync failed', err);
+          });
+        };
+
+        // Expose best-effort native push unregister hook for non-/app sign-out (e.g. account menu on map/public pages).
+        const win = window as unknown as { __mindyNativeUnregisterPush?: () => Promise<void> };
+        win.__mindyNativeUnregisterPush = () => lifecycle.syncAccount(null);
+        cleanups.push(() => { delete win.__mindyNativeUnregisterPush; });
+
+        // Bind to Supabase auth lifecycle (sign-in, sign-out, account switch).
+        const supabase = getSupabase();
+        if (supabase) {
+          const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            const miEmail = storedMIEmail();
+            const supaEmail = session?.user?.email?.toLowerCase().trim() ?? null;
+            if (event === 'SIGNED_OUT') sync(null);
+            else if (supaEmail && miEmail && supaEmail !== miEmail) sync(null);
+            else sync(miEmail);
+          });
+          cleanups.push(() => { subscription.unsubscribe(); });
+        }
+
+        // Catch same-tab MI sign-in/sign-out, cross-tab token updates, and OS notification opt-out on app resume.
+        const onAuthChanged = () => sync();
+        const onStorage = (e: StorageEvent) => {
+          if (e.key === null || e.key === 'mi_beta_auth_token') sync();
+        };
+        const onVisible = () => {
+          if (document.visibilityState === 'visible') sync();
+        };
+        window.addEventListener(MINDY_AUTH_CHANGED_EVENT, onAuthChanged);
+        window.addEventListener('storage', onStorage);
+        document.addEventListener('visibilitychange', onVisible);
+        cleanups.push(() => {
+          window.removeEventListener(MINDY_AUTH_CHANGED_EVENT, onAuthChanged);
+          window.removeEventListener('storage', onStorage);
+          document.removeEventListener('visibilitychange', onVisible);
+        });
+
+        sync();
+      } catch (err) {
+        console.error('[NativeBridge] push setup failed', err);
       }
     })();
 
-    return () => { cleanups.forEach((fn) => fn()); };
+    return () => {
+      disposed = true;
+      cleanups.forEach((fn) => fn());
+    };
   }, []);
 
   return null;

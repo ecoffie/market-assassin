@@ -3,6 +3,8 @@
 import { getSupabase } from './client';
 import { isNativeApp, openInSystemBrowser, withNativeFlag } from '@/lib/native/platform';
 import { getNativeOAuthClient } from '@/lib/native/oauth-pkce';
+import { unregisterStoredNativePush } from '@/lib/native/push-lifecycle';
+import { getMIApiHeaders } from '@/components/app/authHeaders';
 import type { User, Session } from '@supabase/supabase-js';
 import { clearStoredSupabaseSession } from './stored-session';
 
@@ -77,6 +79,13 @@ export async function signIn(email: string, password: string): Promise<AuthResul
  * Sign out the current user
  */
 export async function signOut(): Promise<{ success: boolean; error?: string }> {
+  if (typeof window !== 'undefined' && isNativeApp()) {
+    await unregisterStoredNativePush({
+      storage: window.localStorage,
+      getHeaders: (email) => getMIApiHeaders(email, { 'Content-Type': 'application/json' }),
+    });
+  }
+
   const supabase = getSupabase();
 
   if (!supabase) {
