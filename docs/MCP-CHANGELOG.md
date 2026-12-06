@@ -7,9 +7,65 @@ accurately from this file.
 
 Authoritative counts (never trust a grep — tools register via two paths: explicit
 `*_TOOL_DEF` consts in `src/lib/mcp/tool-registry.ts` AND the TIER1/TIER2 chat defs):
-- **Internal registry, `listMcpTools()` = 65.** Mindy Chat and tool-to-tool composition use it.
-- **Public catalog, `listPublicMcpTools()` = 52.** What the hosted HTTP edge lists and accepts.
+- **Internal registry, `listMcpTools()` = 68.** Mindy Chat and tool-to-tool composition use it.
+- **Public catalog, `listPublicMcpTools()` = 55.** What the hosted HTTP edge lists and accepts.
   The difference is the hidden set in `src/lib/mcp/public-catalog-config.ts`.
+
+---
+
+## December 2026 — get_balance names the signed-in account; balance is number | "unknown"
+
+**`get_balance`** (free) now returns `account` (the verified caller, never an argument) and a reconnect
+`account_hint`, so a wrong-account connection can be told apart from a low balance. **`balance` is now
+`number | "unknown"`**: when the balance read fails it is `"unknown"` (never 0, #1975), the account is still
+returned, and the result is marked degraded (`_meta.degraded=true`, `result_state='unavailable'`), so metering
+logs an outage, not a success. Clients doing arithmetic on `balance` must check its type.
+
+## December 2026 — get_naics_spending_by_year (public 54 → 55, internal 67 → 68)
+
+**`get_naics_spending_by_year`** (5 credits) — an industry's (NAICS) federal contract spending PER
+FISCAL YEAR, with the dollars and % small businesses won and the dollars and % that went through
+small-business set-asides (SB, 8(a), SDVOSB, WOSB/EDWOSB, HUBZone). Fills the gap where hosts could
+only give small-business share per agency, so "rank these industries by spending and small-business
+wins by year" came back as rough, directional numbers. Live USASpending `spending_over_time`
+(contracts A/B/C/D), 6-digit NAICS exact, optional place-of-performance state, default last 5
+complete FYs (max 10), 12h cache. A failed series is null with `degraded=true`, never $0.
+Small-business share is the closest public proxy to SBA goaling, not the official Scorecard figure.
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish at merge).
+
+## December 2026 — Company profile tools (public 52 → 54, internal 65 → 67)
+
+Research (`docs/research/2026-11-22-contractor-problems-and-industries.md`) ranked "no past
+performance" and "proposal workload" among the top three contractor problems. Every draft tool
+already reads the Vault, but an MCP user could neither see nor fill it.
+
+- **`get_company_profile`** (free, read-only): the caller's own company record. It shows name, UEI,
+  NAICS, certifications, saved past performance, counts of capabilities and key personnel, and
+  `missing` (what to add next). When no past performance is saved, it adds guidance on what counts.
+  A section whose read failed is in `unavailable` with a null count, never 0.
+- **`save_past_performance`** (free, additive): adds ONE real project (federal, state/local,
+  commercial or subcontract) to the caller's Vault. It writes the same row the app's Vault page
+  writes (`source='mcp'`), then embeds it for requirement matching. `confirm_real=true` is required.
+  It writes ONLY to the verified caller's own record: never a coach's client workspace, never an
+  email from args.
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
+
+---
+
+## December 2026 — `find_opportunities` respond early + purchase-type labels (presentation only: no recall, ranking or price change)
+
+- **Respond early:** Open items whose structured SAM notice type is Sources Sought, Request for
+  Information or Presolicitation carry `respond_early` (what it means, what to do).
+  `summary.respond_early` counts them among RETURNED items only, and a host rule (added only when
+  there are any) tells the host to flag them clearly (a label, never a reorder). Title keywords never trigger it.
+- **Purchase type:** Open and Coming back items carry `purchase_type` (`product` when the PSC starts
+  with a digit, `service` when it starts with a letter); a product row's `why_this_matched` says so.
 
 ---
 
@@ -23,7 +79,7 @@ Pro-gated MCP tool; its `pro` entry in `entitlements.ts` stays for the internal 
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 52 tools (republish pending).
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish pending).
 
 ---
 
@@ -38,9 +94,33 @@ refused by `/api/mcp/continue` (410 `not_available`, no charge). Ask Mindy alrea
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 52 tools (republish pending).
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish pending).
 
 ---
+
+## November 2026 — find_opportunities: honest evidence scope + full-result groups (no tool or credit change)
+
+**`find_opportunities` `horizons.open_now`** gains two additive fields; `evidence_counts` is unchanged. Both ship behind
+`OPEN_EVIDENCE_GROUPS` (only the literal `'true'` turns them on); while it is off the output is byte-identical to before.
+- **`evidence_counts_scope`** says what `evidence_counts` covers: `{ unit: 'rows', rows_classified, window_limit: 500,
+  order: 'response_deadline', classes: ['DIRECT_MATCH','RELATED_MARKET_CANDIDATE'], covers_full_result }`. Before this,
+  an agent could read `evidence_counts` (classified over the 500-row deadline-ordered window, "other" never counted) as
+  totals beside `matched_count` (the exact full count): one tested search had `matched_count` 1,279 and evidence counts
+  269 + 38.
+- **`evidence_totals`** gives full-result groups in rows: `direct` (DIRECT_MATCH), `related` (RELATED_MARKET_CANDIDATE),
+  `other` (everything else), with `direct + related + other === total`, ONLY when the classified window is the whole
+  result (exact `matched_count` known, equal to the rows classified, not a company-anchored union). Otherwise the groups
+  are `null` with `reason` = `not_computed_over_window` | `total_unknown` | `company_union`; unknown is never 0.
+  Computed from rows already classified: no extra query, no added latency.
+
+Evidence rules are Agent 1's released `labelOpenRow`, unmodified; retrieval and ranking are unchanged. Credits unchanged
+(no tool added, removed or repriced, so the catalog counts are unchanged).
+
+**Slice 2 renderer (December 2026, same flag).** `summary.open_now` gains `evidence_totals` (the same object), and
+`summary.headline` names what Open's split covers: complete totals read `N open now (D direct · R related-market ·
+O other)`; otherwise the window split is labelled `N open now (first 500 by deadline: D direct · R related-market)` (an
+unknown total reads `unknown number of open now (…)`). Before, the headline printed the full total next to the window
+split (`1,279 open now (269 direct · 38 related-market)`). Flag off: summary and headline byte-identical.
 
 ## November 2026 — search_govcon_jobs (public 53 → 54, internal 64 → 65)
 
@@ -54,7 +134,7 @@ getmindy.ai/jobs.
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 52 tools.
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
 
 ---
 
@@ -82,7 +162,7 @@ Source: `tasks/mcp-tool-portfolio-audit-2026-10-02.md` (Phase 0 + Phase 1).
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 52 tools.
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
 
 ---
 

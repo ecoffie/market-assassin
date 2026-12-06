@@ -27,7 +27,14 @@ export async function GET(req: NextRequest) {
   if (!authed(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const email = req.nextUrl.searchParams.get('email');
   if (!email) return NextResponse.json({ error: 'email required' }, { status: 400 });
-  const balance = await getBalance(email);
+  let balance: number;
+  try {
+    balance = await getBalance(email);
+  } catch (err) {
+    // A read error is not a 0 balance (#1975).
+    console.error('[admin/mcp-credits] balance read failed:', err instanceof Error ? err.message : err);
+    return NextResponse.json({ success: false, error: 'balance read failed' }, { status: 503 });
+  }
   return NextResponse.json({ success: true, email: email.toLowerCase(), balance });
 }
 

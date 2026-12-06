@@ -14,6 +14,7 @@
  *     (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
  */
 
+import { deriveCodexLanes, type CodexSnapshot, type CodexStation } from './codex-lanes';
 import { NON_COMMITTING_STATIONS } from './stations';
 import { WRITER_ACTOR } from './writer-token';
 
@@ -139,6 +140,11 @@ export interface Gathered {
   githubStations?: Record<string, { state: string; job: string; updated: string; prs: number[]; source: 'github' }> | Unavailable;
   /** Open PR number → station, from its head commit's Claude-Session trailer (where it was read). */
   prStation?: Record<number, string>;
+  /**
+   * GitHub facts for the Codex station. null/omitted/unavailable means the gather did not read them:
+   * the lanes stay unknown, never idle or working.
+   */
+  codex?: CodexSnapshot | Unavailable;
 }
 
 export interface OrbitalState {
@@ -157,6 +163,8 @@ export interface OrbitalState {
   github_mode: 'token' | 'anonymous';
   ops: { cron: CronSummary | Unavailable; credential_health: CredHealth | null | Unavailable; open_incidents: number | Unavailable; alert_fires_24h: number | Unavailable; status_board: 'ok' | Unavailable };
   release_chat_url: string | null;
+  /** Codex Cloud engineering, Codex reviews, and Local Codex. Fed to the existing review dock. */
+  codex: CodexStation;
 }
 
 export function buildState(g: Gathered): OrbitalState {
@@ -219,5 +227,6 @@ export function buildState(g: Gathered): OrbitalState {
     github_mode: g.githubMode,
     ops: { cron: g.cron, credential_health: g.credentialHealth, open_incidents: g.openIncidents, alert_fires_24h: g.alertFires24h, status_board: isUnavailable(g.status) ? g.status : 'ok' },
     release_chat_url: g.releaseChatUrl,
+    codex: !g.codex || isUnavailable(g.codex) ? deriveCodexLanes(null, isUnavailable(g.codex) ? g.codex.reason : 'Codex events were not read') : deriveCodexLanes(g.codex),
   });
 }

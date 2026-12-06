@@ -142,6 +142,66 @@ export interface ScoredEntity {
   sizeStatusNaics: string | null;
   /** Pipeline/snapshot that observed the size status, when SAM supplied one. */
   sizeStatusSource: string | null;
+  /**
+   * Whether this firm counts toward the Rule-of-Two depth (gov-buyer audit 2026-11-30 #2/#5, MRR M3): capable tier
+   * (which needs an award in the target NAICS), SAM small for THIS NAICS, and the set-aside's certification not known to be expired.
+   */
+  countsTowardRuleOfTwo: boolean;
+  /** Why a capable-tier firm does NOT count; null when it counts or is not capable-tier. */
+  ruleOfTwoExclusion: RuleOfTwoExclusion | null;
+}
+
+/**
+ * Why a capable-tier firm is left out of the Rule-of-Two count. `size_not_stated` and `size_exception` are UNKNOWNS
+ * (the firm may qualify), so they also block an absence finding; the other two are findings.
+ */
+export type RuleOfTwoExclusion =
+  | 'not_small_for_naics' | 'size_not_stated' | 'size_exception' | 'certification_not_current'
+  /** Scored as capable on other work but has no award under the target NAICS, so listed as emerging (M3). A finding. */
+  | 'no_award_in_target_naics';
+
+/** Plain-English reason for each exclusion (memo, CSV). */
+export const RULE_OF_TWO_EXCLUSION_LABEL: Record<RuleOfTwoExclusion, string> = {
+  not_small_for_naics: 'not small for this NAICS in SAM',
+  size_exception: 'SBA size exception (not evaluated)',
+  size_not_stated: 'size not stated in SAM for this NAICS',
+  certification_not_current: 'required certification not current',
+  no_award_in_target_naics: 'no award in this NAICS',
+};
+
+/**
+ * Pure. Whether a scored firm counts toward the Rule of Two. Applies the NAICS size test to EVERY count, not only a
+ * general small-business set-aside (#2: an 8(a) / HUBZone / SDVOSB / WOSB / no-set-aside count included firms SAM marks
+ * other-than-small for the NAICS), and requires the set-aside's certification not to be known-expired (#5: an expired 8(a) or a
+ * dated-expired HUBZone stayed in the count after certificationCurrency stripped it).
+ */
+export function ruleOfTwoEligibility(input: {
+  tier: Tier;
+  sizeStatus: SamSizeStatus | null;
+  /** The set-aside's certification program, when the set-aside is a certification program (not general small business). */
+  requiredCert: string | null;
+  currentCerts: string[];
+}): { counts: boolean; exclusion: RuleOfTwoExclusion | null } {
+  if (input.tier !== 'active_performer' && input.tier !== 'capable') return { counts: false, exclusion: null };
+  if (input.sizeStatus === 'N') return { counts: false, exclusion: 'not_small_for_naics' };
+  if (input.sizeStatus === 'E') return { counts: false, exclusion: 'size_exception' };
+  if (input.sizeStatus !== 'Y') return { counts: false, exclusion: 'size_not_stated' };
+  if (input.requiredCert && !input.currentCerts.includes(input.requiredCert)) {
+    return { counts: false, exclusion: 'certification_not_current' };
+  }
+  return { counts: true, exclusion: null };
+}
+
+/**
+ * Order for the exported list (Codex review on #2859). Sorting by score alone is wrong once a firm can be demoted: an
+ * other-NAICS performer keeps its high score but is emerging, so enough of them filled the 15-firm list ahead of firms
+ * that count, and MRR §11/§12, which read only the capable tiers from that list, saw no capable suppliers. Bands:
+ * 0 counts toward the Rule of Two, 1 other capable-tier firms (excluded for size or certification), 2 emerging, 3 registered-only.
+ * Score descending inside a band, so firms in the same band keep their previous relative order. Sorts in place.
+ */
+export function sortScoredForReport<T extends Pick<ScoredEntity, 'countsTowardRuleOfTwo' | 'tier' | 'score'>>(list: T[]): T[] {
+  const band = (b: T) => (b.countsTowardRuleOfTwo ? 0 : b.tier === 'active_performer' || b.tier === 'capable' ? 1 : b.tier === 'emerging' ? 2 : 3);
+  return list.sort((a, b) => band(a) - band(b) || b.score - a.score);
 }
 
 export interface MarketResearchParams {
@@ -158,6 +218,8 @@ export interface MarketResearchResult {
   // includes Emerging unless includeEmerging=false)
   marketDepth: number;
   capableDepth: number;      // active_performer + capable ONLY — the Rule-of-Two basis (FM-03)
+  /** Capable-tier firms left out of capableDepth, by reason (size for the NAICS, or a known-expired certification). */
+  ruleOfTwoExclusions: Record<RuleOfTwoExclusion, number>;
   /** DEFECT-9A: exhaustive SQL count of the eligible population (NOT sampled). */
   eligiblePopulation: number | null;
   /**
@@ -241,7 +303,7 @@ export function scoreEntity(
   targetNaics: string,
   requiredCert: string | undefined,
   act: Activity | null,
-): { score: number; tier: Tier } {
+): { score: number; tier: Tier; demotedNoTargetNaics: boolean } {
   let score = 0;
 
   // Recent activity (30)
@@ -285,8 +347,13 @@ export function scoreEntity(
   else if (score >= 45) tier = 'capable';
   else if (score >= 25) tier = 'emerging';
   else tier = 'registered_only';
+  // "Capable" means demonstrated performance of THIS work (MRR audit M3 / gov-buyer #9): a firm with no award under the
+  // target NAICS can score 45+ on other-NAICS volume and agency breadth, and the Rule of Two then rested on firms that
+  // never did the work. Without a target-NAICS award the firm is at most 'emerging'. The score itself is unchanged.
+  const demotedNoTargetNaics = (tier === 'active_performer' || tier === 'capable') && !act?.wonTargetNaics;
+  if (demotedNoTargetNaics) tier = 'emerging';
 
-  return { score, tier };
+  return { score, tier, demotedNoTargetNaics };
 }
 
 // ───────────────────────── query ─────────────────────────
@@ -448,7 +515,11 @@ function resultCacheKey(p: MarketResearchParams): string {
     // for firms whose SAM status was already on the row.
     // v4 → v5 (2026-10-07): contractHoldersInSample / capableContractHoldersInSample
     // added so reports can state how the populations overlap.
-    'gov-buyer:mr:v5',
+    // v5 → v6 (2026-11-30, gov-buyer audit #2/#5/#9): countsTowardRuleOfTwo / ruleOfTwoExclusion on ScoredEntity,
+    // ruleOfTwoExclusions on the result, capable needs a target-NAICS award, exact size composition (#3).
+    // v6 → v7 (2026-12-02, Max's review of #2859): the exported list ORDER changed (firms that count first). The shape
+    // is the same, so the shape guard would not reject a v6 entry written by an earlier preview of this branch.
+    'gov-buyer:mr:v7',
     p.naics,
     (p.state || '').toUpperCase(),
     p.setAside || '',
@@ -799,11 +870,16 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     const act = activity.get(r.uei) || null;
     // An EXPIRED SBA certification neither scores nor shows as held (certificationCurrency).
     const certs = certificationCurrency(r.certifications || [], r.certification_records);
-    const { score, tier } = scoreEntity(
+    const { score, tier, demotedNoTargetNaics } = scoreEntity(
       certs.current, r.primary_naics, r.naics_codes || [],
       params.naics, params.setAside, act,
     );
     const sizeStatus = sizeStatusForNaics(r.naics_small_business, params.naics);
+    const r2 = ruleOfTwoEligibility({
+      tier, sizeStatus,
+      requiredCert: setAsideRaw && !isGeneralSmallBusiness ? setAsideRaw : null,
+      currentCerts: certs.current,
+    });
     return {
       uei: r.uei,
       legalBusinessName: r.legal_business_name,
@@ -824,12 +900,14 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
       sizeStatus,
       sizeStatusNaics: sizeStatus ? params.naics : null,
       sizeStatusSource: r.naics_sb_source ?? null,
+      countsTowardRuleOfTwo: r2.counts,
+      // A demoted firm is emerging (never counted); record why so the memo and CSV can say "no award in this NAICS".
+      ruleOfTwoExclusion: demotedNoTargetNaics ? 'no_award_in_target_naics' : r2.exclusion,
     };
   });
 
-  // Highest score first — performers surface, Emerging/Registered-Only
-  // remain visible below (never hidden).
-  scored.sort((a, b) => b.score - a.score);
+  // Firms that count first, then the other capable-tier firms, then Emerging/Registered-Only (never hidden).
+  sortScoredForReport(scored);
 
   const counts: Record<Tier, number> = {
     active_performer: 0, capable: 0, emerging: 0, registered_only: 0,
@@ -838,14 +916,22 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
 
   // marketDepth = the CAPABLE-tier count (active performers + capable), optionally showing emerging as
   // broader context. Emerging = registered aspirants with no proven performance.
-  const marketDepth =
-    counts.active_performer + counts.capable + (includeEmerging ? counts.emerging : 0);
+  // Capable-tier firms that fail the size / certification test are not counted anywhere in the depth (#2/#5); they stay
+  // in the list with ruleOfTwoExclusion saying why.
+  const ruleOfTwoExclusions: Record<RuleOfTwoExclusion, number> = {
+    not_small_for_naics: 0, size_not_stated: 0, size_exception: 0, certification_not_current: 0, no_award_in_target_naics: 0,
+  };
+  for (const s of scored) if (s.ruleOfTwoExclusion) ruleOfTwoExclusions[s.ruleOfTwoExclusion]++;
+  const countedCapable = scored.filter((s) => s.countsTowardRuleOfTwo).length;
+  const marketDepth = countedCapable + (includeEmerging ? counts.emerging : 0);
   // CAPABLE depth = the ONLY basis for the Rule-of-Two headline (Eric/QA FM-03, 2026-07-28). The bug:
   // with include_emerging=true, a market of "200 emerging / 0 capable" gave marketDepth=200 → ruleOfTwoMet
   // =true, i.e. "Rule of Two MET" sitting on ZERO proven performers ("wide but shallow" read as met). The
   // Rule of Two requires ≥2 firms that could ACTUALLY perform at a fair price — emerging registrants don't
   // qualify. So the gate uses capableDepth (active + capable ONLY), never emerging.
-  const capableDepth = counts.active_performer + counts.capable;
+  const capableDepth = countedCapable;
+  // A capable firm left out for an UNKNOWN size (not stated, or an SBA exception) may qualify: absence is not established.
+  const unresolvedSampleExclusions = ruleOfTwoExclusions.size_not_stated + ruleOfTwoExclusions.size_exception;
 
   // ── DEFECT-9A: measurement integrity ──────────────────────────────────────────────
   // Everything above is computed over the SCORED SAMPLE, not the market. The candidate
@@ -948,7 +1034,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     capableDepth >= 2 ? 'met'   // existence proven; neither sampling nor classification undoes it
     // DEFECT-10: 'not_met' needs BOTH completeness dimensions. An unresolved 'E' firm may
     // qualify under its applicable SBA exception, so absence is not established.
-    : (exhaustive && !unresolvedExceptions) ? 'not_met'
+    : (exhaustive && !unresolvedExceptions && unresolvedSampleExclusions === 0) ? 'not_met'
     : 'undetermined';
   const ruleOfTwoConclusive = ruleOfTwoDetermination !== 'undetermined';
 
@@ -1051,6 +1137,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     query: params,
     marketDepth,
     capableDepth,                     // active + capable ONLY (the honest Rule-of-Two basis)
+    ruleOfTwoExclusions,
     dataDegraded: activityDegraded,
     // DEPRECATED. null = could not assess (#1289). `false` is AMBIGUOUS (DEFECT-9A):
     // "<2 capable found", not "fewer than 2 exist" unless sampleCoverage is 1.
@@ -1064,7 +1151,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     capableInSample: capableDepth,    // honestly named: capable among those EVALUATED
     contractHoldersInSample: scored.filter((s) => contractHolderUeis.has(s.uei)).length,
     capableContractHoldersInSample: scored.filter(
-      (s) => contractHolderUeis.has(s.uei) && (s.tier === 'active_performer' || s.tier === 'capable'),
+      (s) => contractHolderUeis.has(s.uei) && s.countsTowardRuleOfTwo,
     ).length,
     marketDepthInSample: marketDepth,
     // A DEGRADED lookup is also 'undetermined' (#1289): every firm scored

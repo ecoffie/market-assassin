@@ -50,6 +50,16 @@ export function pricingFaqs(c: { signupCredits: number; proCredits: number; team
   ];
 }
 
+/**
+ * Scope answer for prospects who work state and local (prospect demo 2026-12-02: the site never said).
+ * Every source named here is a federal source Mindy reads (docs/DATA-SOURCES-REGISTRY.md). Mindy has no
+ * state, county or city bid source, so the answer says so plainly. Update this if one is ever added.
+ */
+export const COVERAGE_FAQ: { q: string; a: string } = {
+  q: 'Does Mindy cover state and local contracts?',
+  a: "Not today. Mindy covers federal work: open notices on SAM.gov, agency forecasts, federal contracts that are ending and may be bid again (from USASpending award data), and federal grants on Grants.gov. Bids posted by states, counties and cities are not included.",
+};
+
 /** The /mcp/pricing FAQ — credit plans only (no app trial or app prices). */
 export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number; teamCredits: number }): { q: string; a: string }[] {
   const n = (x: number) => x.toLocaleString('en-US');
@@ -62,6 +72,7 @@ export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number; t
       q: 'Which AI tools does it work with?',
       a: "Claude, ChatGPT, Cursor and any agent that supports MCP. You connect by signing in through your browser — no API key to copy.",
     },
+    COVERAGE_FAQ,
     {
       q: 'How do credits work?',
       a: "Each tool call costs a set number of credits. You're charged when Mindy does the research — even a search that honestly finds nothing. You're not charged for refused requests, failures on our side, or calls stopped before they run.",
@@ -117,5 +128,6 @@ export function appPricingFaqs(c: { proCredits: number; teamCredits: number }): 
       q: 'How do you compare to GovWin or Bloomberg Government?',
       a: "Same public federal data — SAM.gov, USASpending, agency forecasts — matched to your business every day. We skip the enterprise sales process, which is why Pro is $149/mo instead of $15,000+/yr.",
     },
+    COVERAGE_FAQ,
   ];
 }

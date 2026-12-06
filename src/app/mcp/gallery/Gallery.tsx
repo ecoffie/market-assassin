@@ -258,13 +258,17 @@ function Composer() {
 
 function Detail({ item, prompts, onClose }: { item: GalleryItem; prompts: PromptState; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Clear the "Copied" reset on unmount so it never fires after the sheet (or the page) is gone.
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
   const text = prompts.status === 'ready' ? prompts.prompts[item.id] : null;
   const copy = async () => {
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1800);
     } catch {
       /* the prompt is visible and selectable */
     }
@@ -288,9 +292,20 @@ function Detail({ item, prompts, onClose }: { item: GalleryItem; prompts: Prompt
           {prompts.status === 'ready' && text ? (
             <>
               <p className="mg-prompt">{text}</p>
-              <button type="button" className="mp-btn mp-btn--primary mp-btn--sm" onClick={copy}>
-                {copied ? 'Copied' : 'Copy prompt'}
-              </button>
+              <div className="mg-acts">
+                <button type="button" className="mp-btn mp-btn--primary mp-btn--sm" onClick={copy}>
+                  {copied ? 'Copied' : 'Copy prompt'}
+                </button>
+                <a className="mp-btn mp-btn--secondary mp-btn--sm" href={`https://claude.ai/new?q=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+                  Open in Claude
+                </a>
+                <a className="mp-btn mp-btn--secondary mp-btn--sm" href={`https://chatgpt.com/?q=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+                  Open in ChatGPT
+                </a>
+              </div>
+              <p className="mg-hint">
+                Connect Mindy in that AI first, or it can&apos;t run the prompt. <Link className="mp-link" href="/mcp/setup">How to connect ›</Link>
+              </p>
             </>
           ) : (
             <div className="mg-locked">
@@ -311,6 +326,9 @@ function Detail({ item, prompts, onClose }: { item: GalleryItem; prompts: Prompt
           <div className="mg-sheet-next">
             <Link className="mp-link" href="/mcp">Connect your AI ›</Link>
             <Link className="mp-link" href="/mcp/pricing">See plans &amp; pricing ›</Link>
+            <button type="button" className="mp-btn mp-btn--secondary mp-btn--sm mg-close" onClick={onClose}>
+              Close
+            </button>
           </div>
         </div>
       </div>
@@ -926,7 +944,10 @@ const CSS = `
 .mg-blur{display:grid;gap:8px}
 .mg-blur i{display:block;height:10px;background:var(--mp-wash)}
 .mg-fine2{margin:auto 0 0;color:var(--mp-muted);font:400 13px/1.5 var(--mp-font-sans)}
-.mg-sheet-next{display:flex;gap:8px 20px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--mp-hair);font:600 14px var(--mp-font-sans)}
+.mg-sheet-next{display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--mp-hair);font:600 14px var(--mp-font-sans)}
+.mg-acts{display:flex;gap:8px;flex-wrap:wrap}
+.mg-hint{margin:0;color:var(--mp-muted);font:400 13px/1.5 var(--mp-font-sans)}
+.mg-close{margin-left:auto}
 .mg-x{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;border:1px solid var(--mp-line);background:var(--mp-surface);color:var(--mp-ink);font-size:20px;line-height:1;cursor:pointer;z-index:1}
 @media (prefers-reduced-motion:reduce){.mg *{animation:none!important}.vid .ping{display:none}}
 `;
