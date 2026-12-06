@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
     // list codes but cannot express "...or unrestricted". Unrestricted (full-and-open)
     // work is the LARGEST pool and every one of these firms can bid it, so any value
     // here HIDES eligible work rather than focusing the search — which is exactly the
-    // bug that skipped info@lcmanagementsolutions.com daily for six days (her profile
+    // bug that skipped <customer email> daily for six days (her profile
     // matched 145 opportunities; the filter returned 0).
     //
     // It was also the wrong code: 'Small Business' -> 'SBP' is the PARTIAL small
