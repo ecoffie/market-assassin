@@ -43,7 +43,7 @@ import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { recompetesAskAdapter, type RecompetesAskParams } from '@/lib/app/tab-ask-adapters/recompetes';
 import ClosedSection from '@/components/app/ClosedSection';
 import { splitByDue } from '@/lib/app/split-by-due';
-import { federalToday } from '@/lib/dates/federal-day';
+import { addMonthsIso, federalToday } from '@/lib/dates/federal-day';
 
 /** The panel's near-term window: contracts ending within this many months are hidden by default (#3045). */
 const NEAR_TERM_MONTHS = 3;
@@ -407,10 +407,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       // is computed below; out-of-area contracts stay visible, labeled.
 
       if (monthsNumber) {
-        const expiration = new Date(`${contract.expirationDate}T00:00:00`);
-        if (Number.isNaN(expiration.getTime())) return false;
-        const monthsAway = (expiration.getTime() - now.getTime()) / (1000 * 60 * 60 * 24 * 30.44);
-        if (monthsAway < 0 || monthsAway > monthsNumber) return false;
+        // The API's exact window (Eastern federal day + calendar months): end > today and end <= today + N months.
+        // Fixed-length day-count months disagreed near the boundary and could drop a record the server had counted.
+        const end = String(contract.expirationDate || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return false;
+        const todayIso = federalToday(now);
+        if (end <= todayIso || end > addMonthsIso(todayIso, monthsNumber)) return false;
       }
 
       return true;
@@ -495,7 +497,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       if (codes.length > 0) params.set('naics', codes.join(','));
       params.set('months', months === 'all' ? '60' : months);
       // The panel OPTS IN to the 3-month near-term default (the API's omitted monthsMin means every date).
-      params.set('monthsMin', (includeNearTermOverride ?? includeNearTerm) ? '0' : String(NEAR_TERM_MONTHS));
+      // A window of NEAR_TERM_MONTHS or less IS the near-term window: nothing to hide (monthsMin must stay below months,
+      // or the API refuses the empty range).
+      const windowMonths = months === 'all' ? 60 : parseInt(months, 10);
+      const hideNearTerm = !(includeNearTermOverride ?? includeNearTerm) && !(Number.isFinite(windowMonths) && windowMonths <= NEAR_TERM_MONTHS);
+      params.set('monthsMin', hideNearTerm ? String(NEAR_TERM_MONTHS) : '0');
       if (ask?.state) params.set('state', ask.state);
       // Opt-in eligibility narrowing. Sends the user's OWN lanes; the API also
       // keeps every unknown-set-aside contract, so this never hides work whose

@@ -239,6 +239,38 @@ describe('RecompetesPanel — #3095 follow-ups', () => {
     expect(host.textContent).toContain('Immediate help desk renewal');
     expect(host.textContent).not.toContain('Cyber operations modernization');
   });
+  it('choosing "3 Months" in the date filter and searching never sends monthsMin=3 with months=3 (no 400)', async () => {
+    await renderPanel();
+    const select = [...host.querySelectorAll('select')].find((el) => [...el.options].some((o) => o.value === '3')) as HTMLSelectElement;
+    expect(select).toBeTruthy();
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+    await act(async () => { setter.call(select, '3'); select.dispatchEvent(new Event('change', { bubbles: true })); });
+    requests.length = 0;
+    const search = [...host.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Search') as HTMLButtonElement;
+    await act(async () => { search.click(); });
+    await flush();
+    const req = requests.find((r) => r.startsWith('/api/recompete')) ?? '';
+    expect(req).toContain('months=3');
+    expect(req).toContain('monthsMin=0');
+    expect(req).not.toContain('monthsMin=3');
+  });
+  it('"Hide <3 months" after "Show only these" (months=3) never sends monthsMin=3 (no 400, list kept)', async () => {
+    await renderPanel();
+    await act(async () => { ($('near-term-only') as HTMLButtonElement).click(); });
+    await flush();
+    requests.length = 0;
+    await act(async () => { ($('near-term-toggle') as HTMLButtonElement).click(); }); // "Hide <3 months"
+    await flush();
+    const req = requests.find((r) => r.startsWith('/api/recompete')) ?? '';
+    expect(req).toContain('months=3');
+    expect(req).not.toContain('monthsMin=3');
+    expect(host.textContent).toContain('Immediate help desk renewal');
+  });
+  it('the client window filter uses the API\'s calendar-month math, not 30.44-day months', () => {
+    const src = readFileSync(`${process.cwd()}/src/components/app/panels/RecompetesPanel.tsx`, 'utf8');
+    expect(src).not.toMatch(/30\.44/);
+    expect(src).toMatch(/if \(end <= todayIso \|\| end > addMonthsIso\(todayIso, monthsNumber\)\) return false;/);
+  });
   it('the carried-count signature includes the federal day (no count carried past midnight)', () => {
     const src = readFileSync(`${process.cwd()}/src/components/app/panels/RecompetesPanel.tsx`, 'utf8');
     const line = src.split('\n').find((l) => l.includes('const sourcedSig = ')) ?? '';
