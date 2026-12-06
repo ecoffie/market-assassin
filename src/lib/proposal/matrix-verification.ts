@@ -269,41 +269,52 @@ interface TimeZoneMention {
   label: string;
 }
 
-const TIME_ZONE_PATTERNS: Array<{ re: RegExp; region: string; variant: 'std' | 'dst' | 'generic'; label: string }> = [
+const TIME_ZONE_PHRASE_PATTERNS: Array<{ re: RegExp; region: string; variant: 'std' | 'dst' | 'generic'; label: string }> = [
   { re: /\beastern\s+standard\s+time\b/g, region: 'eastern', variant: 'std', label: 'eastern standard time' },
   { re: /\beastern\s+daylight\s+time\b/g, region: 'eastern', variant: 'dst', label: 'eastern daylight time' },
   { re: /\beastern\s+time\b/g, region: 'eastern', variant: 'generic', label: 'eastern time' },
-  { re: /(?:^|[^a-z])est(?![a-z])/g, region: 'eastern', variant: 'std', label: 'est' },
-  { re: /(?:^|[^a-z])edt(?![a-z])/g, region: 'eastern', variant: 'dst', label: 'edt' },
   { re: /\bcentral\s+standard\s+time\b/g, region: 'central', variant: 'std', label: 'central standard time' },
   { re: /\bcentral\s+daylight\s+time\b/g, region: 'central', variant: 'dst', label: 'central daylight time' },
   { re: /\bcentral\s+time\b/g, region: 'central', variant: 'generic', label: 'central time' },
-  { re: /(?:^|[^a-z])cst(?![a-z])/g, region: 'central', variant: 'std', label: 'cst' },
-  { re: /(?:^|[^a-z])cdt(?![a-z])/g, region: 'central', variant: 'dst', label: 'cdt' },
   { re: /\bmountain\s+standard\s+time\b/g, region: 'mountain', variant: 'std', label: 'mountain standard time' },
   { re: /\bmountain\s+daylight\s+time\b/g, region: 'mountain', variant: 'dst', label: 'mountain daylight time' },
   { re: /\bmountain\s+time\b/g, region: 'mountain', variant: 'generic', label: 'mountain time' },
-  { re: /(?:^|[^a-z])mst(?![a-z])/g, region: 'mountain', variant: 'std', label: 'mst' },
-  { re: /(?:^|[^a-z])mdt(?![a-z])/g, region: 'mountain', variant: 'dst', label: 'mdt' },
   { re: /\bpacific\s+standard\s+time\b/g, region: 'pacific', variant: 'std', label: 'pacific standard time' },
   { re: /\bpacific\s+daylight\s+time\b/g, region: 'pacific', variant: 'dst', label: 'pacific daylight time' },
   { re: /\bpacific\s+time\b/g, region: 'pacific', variant: 'generic', label: 'pacific time' },
-  { re: /(?:^|[^a-z])pst(?![a-z])/g, region: 'pacific', variant: 'std', label: 'pst' },
-  { re: /(?:^|[^a-z])pdt(?![a-z])/g, region: 'pacific', variant: 'dst', label: 'pdt' },
   { re: /\balaska\s+standard\s+time\b/g, region: 'alaska', variant: 'std', label: 'alaska standard time' },
   { re: /\balaska\s+daylight\s+time\b/g, region: 'alaska', variant: 'dst', label: 'alaska daylight time' },
   { re: /\balaska\s+time\b/g, region: 'alaska', variant: 'generic', label: 'alaska time' },
-  { re: /(?:^|[^a-z])akst(?![a-z])/g, region: 'alaska', variant: 'std', label: 'akst' },
-  { re: /(?:^|[^a-z])akdt(?![a-z])/g, region: 'alaska', variant: 'dst', label: 'akdt' },
   { re: /\bhawaii\s+standard\s+time\b/g, region: 'hawaii', variant: 'std', label: 'hawaii standard time' },
   { re: /\bhawaii\s+time\b/g, region: 'hawaii', variant: 'generic', label: 'hawaii time' },
-  { re: /(?:^|[^a-z])hst(?![a-z])/g, region: 'hawaii', variant: 'std', label: 'hst' },
-  { re: /(?:^|[^a-z])(?:utc|gmt)(?![a-z])/g, region: 'utc', variant: 'std', label: 'utc' },
 ];
 
-/** 2-letter generic zone abbreviations only when anchored to a clock time ("2 p.m. ET", "14:00 PT"). */
-const SHORT_TZ_AFTER_TIME_RE = /\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?\s+(et|ct|mt|pt)\b/g;
-const SHORT_TZ_REGION: Record<string, string> = { et: 'eastern', ct: 'central', mt: 'mountain', pt: 'pacific' };
+const TZ_ABBR_INFO: Record<string, { region: string; variant: 'std' | 'dst' | 'generic' }> = {
+  est: { region: 'eastern', variant: 'std' },
+  edt: { region: 'eastern', variant: 'dst' },
+  et: { region: 'eastern', variant: 'generic' },
+  cst: { region: 'central', variant: 'std' },
+  cdt: { region: 'central', variant: 'dst' },
+  ct: { region: 'central', variant: 'generic' },
+  mst: { region: 'mountain', variant: 'std' },
+  mdt: { region: 'mountain', variant: 'dst' },
+  mt: { region: 'mountain', variant: 'generic' },
+  pst: { region: 'pacific', variant: 'std' },
+  pdt: { region: 'pacific', variant: 'dst' },
+  pt: { region: 'pacific', variant: 'generic' },
+  akst: { region: 'alaska', variant: 'std' },
+  akdt: { region: 'alaska', variant: 'dst' },
+  hst: { region: 'hawaii', variant: 'std' },
+  utc: { region: 'utc', variant: 'std' },
+  gmt: { region: 'utc', variant: 'std' },
+};
+
+/**
+ * Match zone abbreviations (both 2-letter ET/PT and 3-4 letter EST/EDT/CST/PST/UTC) ONLY in clock-time
+ * or parenthetical time-zone context ("2:00 PM EST", "10:00EST", "2 p.m. ET", "Eastern Time (EST)")
+ * so unrelated acronyms like "CST reports" are not misread as Central Standard Time.
+ */
+const TZ_ABBR_CONTEXT_RE = /(?:\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?\s*|time\s*\(\s*)(est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
 
 function extractTimeZones(norm: string): TimeZoneMention[] {
   const out: TimeZoneMention[] = [];
@@ -312,17 +323,80 @@ function extractTimeZones(norm: string): TimeZoneMention[] {
     const k = `${z.region}:${z.variant}`;
     if (!seen.has(k)) { seen.add(k); out.push(z); }
   };
-  for (const p of TIME_ZONE_PATTERNS) {
+  for (const p of TIME_ZONE_PHRASE_PATTERNS) {
     p.re.lastIndex = 0;
     if (p.re.test(norm)) add({ region: p.region, variant: p.variant, label: p.label });
   }
-  SHORT_TZ_AFTER_TIME_RE.lastIndex = 0;
+  TZ_ABBR_CONTEXT_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
-  while ((m = SHORT_TZ_AFTER_TIME_RE.exec(norm))) {
+  while ((m = TZ_ABBR_CONTEXT_RE.exec(norm))) {
     const abbr = m[1];
-    add({ region: SHORT_TZ_REGION[abbr], variant: 'generic', label: abbr });
+    const info = TZ_ABBR_INFO[abbr];
+    if (info) add({ region: info.region, variant: info.variant, label: abbr });
   }
   return out;
+}
+
+interface TimeZonePair {
+  time: string;
+  zone: TimeZoneMention;
+  rawLabel: string;
+}
+
+const TIME_WITH_ZONE_RE = /\b(\d{1,2}(?::\d{2})?)\s*(a\.?m\.?|p\.?m\.?)?\s*(eastern\s+standard\s+time|eastern\s+daylight\s+time|eastern\s+time|central\s+standard\s+time|central\s+daylight\s+time|central\s+time|mountain\s+standard\s+time|mountain\s+daylight\s+time|mountain\s+time|pacific\s+standard\s+time|pacific\s+daylight\s+time|pacific\s+time|alaska\s+standard\s+time|alaska\s+daylight\s+time|alaska\s+time|hawaii\s+standard\s+time|hawaii\s+time|est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
+
+function normalizeTimeToken(num: string, meridiem?: string): string {
+  const cleanNum = num.replace(/^0(?=\d:)/, '');
+  if (meridiem) {
+    const m = meridiem.replace(/[\s.]/g, '');
+    return `${cleanNum.replace(/:00$/, '')}${m}`;
+  }
+  return cleanNum;
+}
+
+/** True when two canonical time tokens represent the same clock time (including 12h ↔ 24h like "10am" ≡ "10:00" and "2pm" ≡ "14:00"). */
+function timesEquivalent(a: string, b: string): boolean {
+  if (a === b) return true;
+  const to24 = (t: string): string | null => {
+    const m = t.match(/^(\d{1,2})(?::(\d{2}))?(am|pm)$/);
+    if (!m) return /^\d{1,2}:\d{2}$/.test(t) ? t.replace(/^0(?=\d:)/, '') : null;
+    let h = Number(m[1]);
+    const min = m[2] ?? '00';
+    if (m[3] === 'pm' && h < 12) h += 12;
+    if (m[3] === 'am' && h === 12) h = 0;
+    return `${h}:${min}`;
+  };
+  const a24 = to24(a);
+  const b24 = to24(b);
+  return a24 !== null && b24 !== null && a24 === b24;
+}
+
+function parseZoneString(z: string): TimeZoneMention | null {
+  const info = TZ_ABBR_INFO[z];
+  if (info) return { region: info.region, variant: info.variant, label: z };
+  for (const p of TIME_ZONE_PHRASE_PATTERNS) {
+    p.re.lastIndex = 0;
+    if (p.re.test(z)) return { region: p.region, variant: p.variant, label: p.label };
+  }
+  return null;
+}
+
+/** Extract paired (clock time, time zone) mentions so "10 AM ET (7 AM PT)" never verifies "10 AM PT". */
+function extractTimeZonePairs(norm: string): TimeZonePair[] {
+  const safe = norm.replace(/\b([ap])\.m\.(?!\w)/g, '$1m');
+  const pairs: TimeZonePair[] = [];
+  TIME_WITH_ZONE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = TIME_WITH_ZONE_RE.exec(safe))) {
+    const [, num, meridiem, zoneStr] = m;
+    // Require either a colon ("10:00 EST") or an AM/PM meridiem ("10 AM ET") so bare numbers don't pair.
+    if (!meridiem && !num.includes(':')) continue;
+    const zone = parseZoneString(zoneStr);
+    if (!zone) continue;
+    const time = normalizeTimeToken(num, meridiem);
+    pairs.push({ time, zone, rawLabel: `${time} ${zone.label}` });
+  }
+  return pairs;
 }
 
 /**
@@ -379,13 +453,15 @@ function obligationStrength(text: string): {
         const verb = toks[j];
         const vk = stem(verb);
         if (!target.has(vk)) target.set(vk, { modal: t, verb });
-        // Also bind (verb + first object) so multi-deliverable clauses sharing one verb
-        // ("must submit invoices and may submit progress reports") do not cancel each other out.
-        for (let m = j + 1; m < Math.min(toks.length, j + 4); m++) {
-          if (!isContent(toks[m]) || MODAL_AUX.has(toks[m])) continue;
-          const ok = `${vk}:${stem(toks[m])}`;
-          if (!target.has(ok)) target.set(ok, { modal: t, verb: `${verb} ${toks[m]}` });
-          break;
+        // Also bind (verb + each content word in the deliverable phrase before a conjunction/modal)
+        // so "may submit the technical volume and must submit the technical appendix" keeps the
+        // distinguishing object noun ("volume" vs "appendix") separate even when modifiers overlap.
+        for (let m = j + 1; m < Math.min(toks.length, j + 6); m++) {
+          const obj = toks[m];
+          if (obj === 'and' || obj === 'or' || MANDATORY_MODALS.has(obj) || PERMISSIVE_MODALS.has(obj)) break;
+          if (!isContent(obj) || MODAL_AUX.has(obj)) continue;
+          const ok = `${vk}:${stem(obj)}`;
+          if (!target.has(ok)) target.set(ok, { modal: t, verb: `${verb} ${obj}` });
         }
         break;
       }
@@ -397,13 +473,21 @@ function obligationStrength(text: string): {
   return { mandatoryByVerb, permissiveByVerb, mandatoryModals, permissiveModals };
 }
 
+const APPROVAL_OR_CONDITION_WORDS = new Set([
+  'without', 'unless', 'except', 'until', 'approval', 'approved', 'approve', 'consent',
+  'permission', 'authorized', 'authorization', 'require', 'requires', 'required', 'prior',
+  'written', 'only', 'provided', 'requested', 'requests', 'request',
+]);
+
 /**
  * Word stems by polarity. Only an obligation's own negation counts: a modal + "not" ("shall not exceed", "do not
  * include"), "cannot", "never" or a contraction. The negated stem is the FIRST word after it (the verb, not its
  * object), so "submitted not later than" and "including but not limited to" are not reversals. A negation with a
- * condition ("shall not substitute key personnel without approval") gives its verb no polarity.
+ * condition ("shall not substitute key personnel without approval") is tracked separately in `condNeg` so a
+ * faithful approval-based paraphrase passes while an unconditional permission ("may substitute key personnel")
+ * is withheld.
  */
-function polarity(text: string): { pos: Map<string, string>; neg: Map<string, string> } {
+function polarity(text: string): { pos: Map<string, string>; neg: Map<string, string>; condNeg: Map<string, string>; hasConditionCue: boolean } {
   const toks = normalize(text).split(/[^a-z0-9']+/).filter(Boolean);
   const negAt = new Set<number>();
   const conditional = new Set<number>();
@@ -411,7 +495,7 @@ function polarity(text: string): { pos: Map<string, string>; neg: Map<string, st
     if (!((t === 'not' && MODALS.has(toks[i - 1] ?? '')) || CONTRACTED.has(t))) return;
     for (let j = i + 1; j < Math.min(toks.length, i + 4); j++) {
       if (!isContent(toks[j])) continue;
-      // "shall not substitute … without approval" is a condition, not a reversal: the verb has no polarity.
+      // "shall not substitute … without approval" is a conditional prohibition.
       const cond = toks.slice(j + 1, j + 10).some((x) => CONDITIONS.has(x));
       (cond ? conditional : negAt).add(j);
       break;
@@ -420,12 +504,18 @@ function polarity(text: string): { pos: Map<string, string>; neg: Map<string, st
   // stem → the first surface word, so a reason names the word the reader sees.
   const pos = new Map<string, string>();
   const neg = new Map<string, string>();
+  const condNeg = new Map<string, string>();
   toks.forEach((t, i) => {
-    if (!isContent(t) || conditional.has(i)) return;
+    if (!isContent(t)) return;
+    if (conditional.has(i)) {
+      if (!condNeg.has(stem(t))) condNeg.set(stem(t), t);
+      return;
+    }
     const m = negAt.has(i) ? neg : pos;
     if (!m.has(stem(t))) m.set(stem(t), t);
   });
-  return { pos, neg };
+  const hasConditionCue = toks.some((t) => APPROVAL_OR_CONDITION_WORDS.has(t));
+  return { pos, neg, condNeg, hasConditionCue };
 }
 
 /** "2:00 PM" ≡ "2pm": a clock time with its meridiem. */
@@ -531,11 +621,16 @@ export function contradictedTerms(requirement: string, evidence: string): string
     }
   }
 
-  // Negation polarity flips.
+  // Negation polarity flips (including dropping the approval/condition from a conditional prohibition).
   const r = polarity(requirement);
   const e = polarity(evidence);
   for (const [k, w] of r.pos) if (e.neg.has(k) && !e.pos.has(k)) out.push(`${w} (evidence: not ${e.neg.get(k)})`);
   for (const [k, w] of r.neg) if (e.pos.has(k) && !e.neg.has(k)) out.push(`not ${w} (evidence: ${e.pos.get(k)})`);
+  if (!r.hasConditionCue) {
+    for (const [k, w] of r.pos) {
+      if (e.condNeg.has(k) && !e.pos.has(k)) out.push(`${w} (evidence: conditional prohibition on ${e.condNeg.get(k)})`);
+    }
+  }
 
   // Plain modality flips (mandatory shall/must/will/required vs permissive may/can/should/could/optional).
   const rm = obligationStrength(requirement);
@@ -564,9 +659,19 @@ export function contradictedTerms(requirement: string, evidence: string): string
     if (reqOnlyMand && evOnlyPerm) out.push(`${rm.mandatoryModals[0]} (evidence: ${em.permissiveModals[0]})`);
   }
 
-  // Clock times (flat check + clause-bound subject check to catch swapped deadlines).
-  const evTimes = new Set(clockTimes(evidence));
-  for (const t of clockTimes(requirement)) if (evTimes.size && !evTimes.has(t)) out.push(t);
+  // Clock times (flat check with 12h↔24h equivalence, paired time+zone check, and clause-bound subject check).
+  const evTimes = clauseTimes(evidence);
+  for (const t of clockTimes(requirement)) {
+    if (evTimes.length && !evTimes.some((et) => timesEquivalent(t, et))) out.push(t);
+  }
+
+  const evPairs = extractTimeZonePairs(ev);
+  if (evPairs.length > 0) {
+    for (const rp of extractTimeZonePairs(req)) {
+      const ok = evPairs.some((ep) => timesEquivalent(rp.time, ep.time) && timeZoneMatches(rp.zone, ep.zone));
+      if (!ok) out.push(rp.rawLabel);
+    }
+  }
 
   const evClauses = extractTimeClauses(ev);
   if (evClauses.length >= 2) {
@@ -581,9 +686,9 @@ export function contradictedTerms(requirement: string, evidence: string): string
         else if (overlap > 0 && overlap === bestOverlap) matched.push(ec);
       }
       if (bestOverlap === 0) continue;
-      const matchedTimes = new Set(matched.flatMap((c) => c.times));
+      const matchedTimes = matched.flatMap((c) => c.times);
       for (const t of rc.times) {
-        if (!matchedTimes.has(t)) out.push(`${t} (evidence: ${[...matchedTimes].join(', ')})`);
+        if (!matchedTimes.some((mt) => timesEquivalent(t, mt))) out.push(`${t} (evidence: ${[...new Set(matchedTimes)].join(', ')})`);
       }
       const matchedZones = matched.flatMap((c) => c.zones);
       if (matchedZones.length > 0) {

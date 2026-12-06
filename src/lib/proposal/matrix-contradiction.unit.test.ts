@@ -49,11 +49,31 @@ describe('contradictedTerms', () => {
     expect(contradictedTerms('The contractor should respond within 2 hours.', 'The contractor shall respond within 2 hours.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Offerors must include an executive summary.', 'Offerors may include an executive summary.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Offerors can submit proposals electronically.', 'Offerors will submit proposals electronically.').length).toBeGreaterThan(0);
-    // Multi-deliverable swapped modality sharing the same verb ("submit").
+    // Multi-deliverable swapped modality sharing the same verb ("submit") and opening modifier ("technical").
     expect(contradictedTerms(
       'Contractors must submit invoices and may submit progress reports.',
       'Contractors may submit invoices and must submit progress reports.',
     ).length).toBeGreaterThan(0);
+    expect(contradictedTerms(
+      'Offerors may submit the technical volume and must submit the technical appendix.',
+      'Offerors must submit the technical volume and may submit the technical appendix.',
+    ).length).toBeGreaterThan(0);
+  });
+
+  it('catches unconditional permission against a conditional prohibition while keeping approval-based paraphrases', () => {
+    expect(contradictedTerms(
+      'The contractor may substitute key personnel.',
+      'The contractor shall not substitute key personnel without the approval of the Contracting Officer.',
+    ).length).toBeGreaterThan(0);
+    expect(contradictedTerms(
+      'Submit pricing in the technical volume.',
+      'Offerors shall not submit pricing in the technical volume unless the Contracting Officer requests it.',
+    ).length).toBeGreaterThan(0);
+    // Approval-based paraphrase stays faithful.
+    expect(contradictedTerms(
+      'Key personnel substitutions require Contracting Officer approval.',
+      'The contractor shall not substitute key personnel without the approval of the Contracting Officer.',
+    )).toEqual([]);
   });
 
   // Codex P0 (a): swapped proposal & questions deadlines must NOT verify.
@@ -89,6 +109,12 @@ describe('contradictedTerms', () => {
     expect(contradictedTerms('Submit proposals by 2:00 PM EDT.', 'Offerors shall submit proposals by 2:00 PM EST.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Submit proposals by 2:00 PM CST.', 'Offerors shall submit proposals by 2:00 PM CDT.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Submit proposals by 2:00 PM PT.', 'Offerors shall submit proposals by 2:00 PM ET.').length).toBeGreaterThan(0);
+    // Paired time+zone: "10 AM ET (7 AM PT)" must NOT verify "10 AM PT".
+    expect(contradictedTerms('Proposals are due at 10 AM PT.', 'Proposals are due at 10 AM ET (7 AM PT).').length).toBeGreaterThan(0);
+    // Acronym "CST reports" without clock-time context is NOT misread as Central Standard Time.
+    expect(contradictedTerms('Submit CST reports by 2 PM.', 'Submit Contractor Safety Team reports by 2 PM Eastern Time.')).toEqual([]);
+    // 12h ↔ 24h equivalence ("10:00 AM" ≡ "10:00").
+    expect(contradictedTerms('Questions are due at 10:00 AM.', 'Questions are due at 10:00; proposals are due at 2:00 PM.')).toEqual([]);
     // Faithful equivalences still pass.
     expect(contradictedTerms('Submit proposals by 2 p.m. ET.', 'Offerors shall submit proposals by 2:00 PM Eastern Time (ET).')).toEqual([]);
     expect(contradictedTerms('All proposals are due at 10:00 EST.', 'All proposals are due at 10:00EST.')).toEqual([]);
