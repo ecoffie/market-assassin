@@ -50,6 +50,7 @@ import { loadConnectedFilesContext } from '@/lib/connected-apps/read-file-tool';
 import { makeEmailDraftTool, EMAIL_DRAFT_TOOL_DEF, CREATE_EMAIL_DRAFT, type VerifiedSource } from '@/lib/connected-apps/email-draft';
 import { makeSearchWebTool, SEARCH_WEB_TOOL_DEF, SEARCH_WEB, callerKeyFor } from '@/lib/chat/search-web-tool';
 import { makeLabDirectoryTool, LAB_SUPPLIER_INFO_TOOL_DEF, LAB_SUPPLIER_INFO } from '@/lib/chat/lab-directory-tool';
+import { makeRulesLookupTool, LOOKUP_RULES_TOOL_DEF, LOOKUP_RULES } from '@/lib/chat/rules-lookup-tool';
 import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, SEARCH_DIBBS } from '@/lib/chat/dibbs-tool';
 import { makeReadWebPageTool, READ_WEB_PAGE_TOOL_DEF, READ_WEB_PAGE, urlsInText } from '@/lib/chat/read-web-page';
 import { makeGenerateDocumentTool, CREATE_DOCUMENT_TOOL_DEF, CREATE_DOCUMENT, isDocumentCreationRequest, parseCreateDocumentDeliverables, type CreateDocumentDeliverable } from '@/lib/chat/generate-document-tool';
@@ -200,6 +201,7 @@ import { isVaultChatDocumentsEnabled, loadChatDocumentTexts, loadVaultDocumentTe
 import { buildDocumentContext, buildPlannerDocumentContext, type DocumentBlock } from '@/lib/chat/document-context';
 import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } from '@/lib/chat/mentioned-notice';
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
+import { deliverableNote, detectDeliverableRequest, isUnsupportedDocumentFormat } from '@/lib/chat/deliverable-requests';
 import { parseTurnId, claimCardTurn, completeCardTurn, failCardTurn, type ClaimResult } from '@/lib/chat/card-chat-turns';
 
 export const dynamic = 'force-dynamic';
@@ -374,7 +376,7 @@ Tool-use rules:
 - Buying-office lists show 10 offices at a time. When the user asks for more (for example "show offices 11 to 20" or "the next 10"), call get_buying_offices again with exactly the same filters plus display_offset = the first requested office number minus 1.
 - Only pass search filters the user stated or clearly implied. A city, metro or installation the user named implies its state ("Memphis" means TN): pass that state. Never add a state, agency, NAICS or date range they did not name or imply; the server removes a state the conversation does not imply.
 - Is a contract still active / who replaced it: call search_past_contracts ONCE with include_status=true plus a keyword from the description in formal wording ("identification card", not "ID card"), the agency and the state implied by the place (or piid_prefix / the number the user gave). Report each status_checks entry: status, the end date and the successor result: name each candidate with its evidence, or say "checked, none found" and what was checked. Do not ask the user for a contract number first.
-- If a result has _meta.lag_note, say in words, without a date, that recent awards may not be published yet (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). Never say no award was made.
+- If a result has _meta.lag with applies true or 'unknown' and the recent months look thin or empty (a _meta.lag_note alone, such as a warehouse freshness note, is not the Defense delay), say in words, without a date, that recent awards may not be published yet, using _meta.lag.text (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). applies true means this window is inside the delay; 'unknown' means the rule still holds if the latest months look thin. When applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay: report what the data shows. Never say no award was made.
 - Incumbents: name one only when _meta.incumbent_finding is "identified". Otherwise follow _meta.absence_note: say you could not identify (or confirm) an incumbent and what was searched. Never say "there is no incumbent", "no one holds it", "it appears there is no incumbent" or "this is a new requirement" unless a record says so; not finding a prior award is not proof that none exists.
 - Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
 - Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
@@ -394,6 +396,7 @@ SCOPE:
 WRITING STYLE:
 - NEVER use bracketed placeholders like "[Company Name]" or "[Your Business]" in responses. If you don't have the user's company name, write generic advice using "your company" or "your business" instead.
 - Default to second person ("you / your") — you're talking TO the user, not ABOUT a hypothetical bidder.
+- NEVER offer a deliverable without delivering it. If the user asks for a plan, checklist or document, write it in the same answer, unless a packaged tool owns the request (a market research report is generate_market_report; a file is create_document when available). If they ask for a file format you cannot produce here (PDF, Word, a download), say so in one line and then write the full content in the chat.
 - NEVER mention tool names, internal mechanics, or "the [X] tool" to the user. Just answer with what you found, or — if you need one more detail to search (e.g. which agency) — ask for it naturally ("Which agency did you have in mind?"). The user never sees the plumbing.
 
 ${OUTREACH_AND_PLAN_RULES}
@@ -1023,6 +1026,15 @@ export async function POST(request: NextRequest) {
         // Category caveat grounded by the work the customer named in THIS message (janitorial → AbilityOne).
         const categoryNote = abilityOneCaveat(customerWords, interpretCapabilityNaics(customerWords).codes);
         if (categoryNote) messages.push({ role: 'system', content: categoryNote });
+        // A plan / report / file request is DELIVERED in this answer; a format chat cannot produce gets one line
+        // (src/lib/chat/deliverable-requests.ts — Agent 4 S3 "offer, then nothing").
+        // Only for callers who CANNOT create files here: with create_document available (VAULT_GENERATED_FILES, not
+        // card chat) the document flow above owns the request, and "this chat cannot attach files" would be false.
+        // …except a format create_document cannot produce (PowerPoint): the note then still applies (Codex pre-check, 2026-12-06).
+        const unsupportedDocFormat = isUnsupportedDocumentFormat(detectDeliverableRequest(customerWords));
+        const docToolOwns = !cardCtx && vaultDocEnabledFor('generate', auth.email) && !unsupportedDocFormat;
+        const deliverable = docToolOwns ? null : deliverableNote(customerWords, today);
+        if (deliverable) messages.push({ role: 'system', content: deliverable });
 
         // Trim history to last HISTORY_LIMIT messages for prompt-size budget.
         const history = Array.isArray(body.history) ? body.history.slice(-HISTORY_LIMIT) : [];
@@ -1146,6 +1158,8 @@ export async function POST(request: NextRequest) {
         if (outsideWebNote) turnTrace0.push('fmp_outside_web_note');
         if (writeupNote) turnTrace0.push('fmp_writeup_note');
         if (cardContext) toolRoundMessages.push({ role: 'system', content: cardContext.block });
+        // The planner sees the deliverable request too, so it searches first when nothing has been found yet.
+        if (deliverable) toolRoundMessages.push({ role: 'system', content: deliverable });
         // The planner sees which documents exist, not their text.
         if (documentContext) toolRoundMessages.push({ role: 'system', content: documentContext.manifest });
         if (connectedFiles?.manifest) toolRoundMessages.push({ role: 'system', content: connectedFiles.manifest });
@@ -1345,8 +1359,8 @@ export async function POST(request: NextRequest) {
             ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, actingScope: actingScope.kind, emit: (evt) => send(evt) })
             : null;
           const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
-          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
-          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
+          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, LOOKUP_RULES_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
+          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, LOOKUP_RULES, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
           const executor = createChatToolExecutor({
             userEmail: auth.email!,
             ...(actingScope.kind === 'client' ? { vaultEmail: actingScope.vaultEmail } : {}),
@@ -1369,6 +1383,7 @@ export async function POST(request: NextRequest) {
                   });
                 }
                 if (n === LAB_SUPPLIER_INFO) return makeLabDirectoryTool().execute(a);
+                if (n === LOOKUP_RULES) return makeRulesLookupTool().execute(a);
                 if (n === SEARCH_DIBBS) return makeDibbsTool().execute(a);
                 if (readPage && n === READ_WEB_PAGE) return readPage.execute(a);
                 if (emailDraft && n === CREATE_EMAIL_DRAFT) return emailDraft.execute(a);
@@ -1481,6 +1496,7 @@ export async function POST(request: NextRequest) {
               }));
               return { id: c.id, content, isError: r.record.status !== 'success' };
             };
+            // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
             const client = researchClient();
             try {
               const loop = await runResearchLoop({
@@ -1489,7 +1505,7 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
                 conversation,
                 tools: rmTools,
                 effort: process.env.ASK_MINDY_RESEARCH_EFFORT || 'high',
@@ -1696,8 +1712,9 @@ export async function POST(request: NextRequest) {
           let plannerMaxTokens = createOffered
             ? (federalMarketProfileAsk ? FMP_DOC_TOOL_ROUND_MAX_TOKENS : DOC_TOOL_ROUND_MAX_TOKENS)
             : TOOL_ROUND_MAX_TOKENS;
-          const forceCreate = (!!revision || sectionedDocument) && createOffered;
-          if (sectionedDocument && createOffered) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
+          // A format create_document can't produce (PowerPoint) is never forced into it: it would make PDF/Word instead.
+          const forceCreate = (!!revision || sectionedDocument) && createOffered && !unsupportedDocFormat;
+          if (sectionedDocument && createOffered && !unsupportedDocFormat) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
           const forceMarketReport = !forceCreate && !reducedCardTurn && toolOffer.marketResearch && marketReportOffered;
           // FMP phase machine owns the forced tool (usually award history on round 1).
           const forceAwardHistory = !forceCreate && !forceMarketReport && !reducedCardTurn && !!fmpPhaseForce && awardHistoryOffered && fmpPhaseForce === AWARD_HISTORY_TOOL;

@@ -18,6 +18,7 @@
  *     wording is "was not competed", never "cannot be won".
  */
 import { withCache } from '@/lib/mcp/external-cache';
+import { placeholderOfferCount } from '@/lib/usaspending/record-checks';
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 
 export type CompetitionClass = 'competed' | 'not_competed' | 'unknown';
@@ -42,6 +43,11 @@ export interface CompetitionFacts {
    * then used and labelled (it counts offers on the VEHICLE, not on this order). null = not reported.
    */
   offers_source?: 'usaspending_award' | 'usaspending_parent_idv' | null;
+  /**
+   * The record's offer count when it is an FPDS filler value (999, 9999…), which is not a count: offers_received is
+   * then null (not reported). Absent when the count is real.
+   */
+  offers_placeholder?: number;
   /** Where set_aside_reported came from (an order borrowing its parent vehicle's set-aside is labelled). */
   set_aside_source?: 'usaspending_award' | 'usaspending_parent_idv' | null;
   /** The award's OWN record facts beyond competition (never the parent's). null when no record was read. */
@@ -186,7 +192,10 @@ export function classifyCompetition(f: AwardCompetitionFields | null | undefined
   const setAside = setAsideRaw && !/^no set aside used\.?$/i.test(setAsideRaw) ? setAsideRaw : null;
   const reason = clean(f.other_than_full_and_open_description);
   const offersN = Number(f.number_of_offers_received);
-  const offers = f.number_of_offers_received != null && f.number_of_offers_received !== '' && Number.isFinite(offersN) ? offersN : null;
+  const offersRaw = f.number_of_offers_received != null && f.number_of_offers_received !== '' && Number.isFinite(offersN) ? offersN : null;
+  // 999 / 9999 are FPDS filler values, not offer counts (record-error test, 47QMCA24F0LY1): unknown, never a count.
+  const placeholder = placeholderOfferCount(offersRaw);
+  const offers = placeholder ? null : offersRaw;
   const cats = Array.isArray(f.business_categories) ? f.business_categories : null;
   const abilityone = cats ? cats.some((c) => /abilityone/i.test(String(c))) : null;
   const eightASole = !!setAside && /8\s*\(?a\)?\s*sole source/i.test(setAside);
@@ -195,6 +204,7 @@ export function classifyCompetition(f: AwardCompetitionFields | null | undefined
     extent_competed: extent, set_aside: setAside, offers_received: offers, sole_source_reason: reason, abilityone_holder: abilityone,
     set_aside_reported: setAsideRaw, source: 'usaspending_award' as const,
     offers_source: offers != null ? 'usaspending_award' as const : null, award_record: awardRecordFacts(f),
+    ...(placeholder && offersRaw != null ? { offers_placeholder: offersRaw } : {}),
     ...orderFairOpportunity(f.fair_opportunity_limited_sources_description),
     set_aside_source: setAsideRaw ? 'usaspending_award' as const : null,
   };

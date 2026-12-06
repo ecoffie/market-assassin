@@ -27,7 +27,7 @@ describe('instructions never ask for a data date', () => {
       expect(t).not.toMatch(/data current through <date>/);
       expect(t).not.toMatch(/dated by as_of/);
     }
-    expect(src('src/lib/mcp/tool-registry.ts')).toMatch(/recent awards may not appear yet" \(in words, no data date\)/);
+    expect(src('src/lib/mcp/tool-registry.ts')).toMatch(/recent ' \+\s*'awards may not be published yet" \(in words, no data date\)/);
   });
 
   it('legislation host rules: the bill action date stays, the corpus as-of date is never for the answer', () => {

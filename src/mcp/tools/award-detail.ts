@@ -15,6 +15,7 @@
  */
 import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
 import { mcpFlags } from '@/lib/mcp/flags';
+import type { RecordChecks } from '@/lib/usaspending/record-checks';
 import {
   computeAwardStatus,
   probeSuccessor,
@@ -48,12 +49,28 @@ export interface AwardDetailResult {
    * not_checked | unavailable (source error, NOT a "none").
    */
   successor: SuccessorProbe | null;
+  /**
+   * What Mindy checked in this record and what it found (record-checks.ts). Always ships with a grounded award:
+   * a host must not present a field listed in passed_through as verified, and must show an issue as
+   * "the record says X; the evidence points to Y", never silently pick one.
+   */
+  record_checks: (RecordChecks & { note: string }) | null;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean; // an award was resolved + fetched
     degraded: boolean; // the wrapper errored (USASpending unreachable) — not a genuine miss
     resolved_id: string | null;
   };
+}
+
+/** One plain sentence for the host: what was checked, what was found, what was only passed through. */
+export function recordChecksNote(c: RecordChecks): string {
+  const found = c.issues.length
+    ? `${c.issues.length} problem${c.issues.length === 1 ? '' : 's'} found in this USAspending record: ${c.issues.map((i) => `${i.field} (${i.status}${i.likely ? `; likely ${i.likely}` : ''})`).join('; ')}. Report each as "the record says X; the evidence points to Y".`
+    : c.checked.length ? 'No conflicts found in the checked fields.' : '';
+  const checked = c.checked.length ? `Mindy checked ${c.checked.join(', ')} against the rest of the record.` : 'Mindy could not check any field against the rest of the record.';
+  const notChecked = c.not_checked?.length ? ` The record does not report enough for these, so they are unknown: not reported, so not checked: ${c.not_checked.join(', ')}.` : '';
+  return `${checked}${found ? ` ${found}` : ''}${notChecked} Shown as reported and NOT verified: ${c.passed_through.join(', ')}. USAspending records contain errors; do not present an unverified field as confirmed.`;
 }
 
 export async function getAwardDetail(
@@ -125,15 +142,20 @@ export async function getAwardDetail(
     days_until_end: statusResult?.days_until_end ?? null,
     status_basis: statusResult?.status_basis ?? null,
     successor,
+    record_checks: award && (award as AwardDetail).recordChecks ? { ...(award as AwardDetail).recordChecks!, note: recordChecksNote((award as AwardDetail).recordChecks!) } : null,
     _meta: { grounded, degraded, resolved_id: id },
   };
 
   if (mcpFlags.aiHint) {
+    const hintedAward = result.award;
+    const holder = hintedAward?.recipientMasked
+      ? `Award ${hintedAward.awardId} has a masked recipient; the actual holder is unknown`
+      : `${hintedAward?.recipientName} holds ${hintedAward?.awardId}`;
     result._ai_hint = {
       summary: degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
-        ? `${award!.recipientName} holds ${award!.awardId} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
+        ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
         : `No USASpending award matched ${piid || rawId}. Do not invent award figures.`,
       how_to_use: grounded
         ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'

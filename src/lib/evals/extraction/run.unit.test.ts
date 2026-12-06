@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { runFingerprint, runGoldCase } from './run';
+import { EXTRACTION_PIPELINE_FILES, extractionPipelineVersion, runFingerprint, runGoldCase } from './run';
 import { openAiCompatibleCaller } from './model-client';
 import { sha256, type GoldFile, type PackageSnapshot } from './gold';
 import type { CallStat } from './score';
@@ -109,12 +110,20 @@ describe('runGoldCase', () => {
 });
 
 describe('runFingerprint', () => {
-  const base = { gold: [gold], snapshots: [snapshot], limit: null, deadline: 'production' as const };
+  const base = { gold: [gold], snapshots: [snapshot], limit: null, deadline: 'production' as const, pipelineVersion: 'pipeline-a' };
   it('is stable and ignores case order', () => {
     const other = { ...gold, notice_id: 'n2' };
     const snap2 = { ...snapshot, notice_id: 'n2' };
     expect(runFingerprint({ ...base, gold: [gold, other], snapshots: [snapshot, snap2] }))
       .toBe(runFingerprint({ ...base, gold: [other, gold], snapshots: [snap2, snapshot] }));
+  });
+  it('changes when only the extraction pipeline version changes', () => {
+    const sources = Object.fromEntries(EXTRACTION_PIPELINE_FILES.map((path) => [path, readFileSync(path, 'utf8')]));
+    const promptSource = 'src/lib/proposal/compliance-matrix.ts';
+    const original = extractionPipelineVersion(sources);
+    const modified = extractionPipelineVersion({ ...sources, [promptSource]: sources[promptSource] + '\n' });
+    expect(runFingerprint({ ...base, pipelineVersion: original }))
+      .not.toEqual(runFingerprint({ ...base, pipelineVersion: modified }));
   });
   it('changes with the gold, the snapshot text, the limit or the deadline mode', () => {
     const fp = runFingerprint(base);

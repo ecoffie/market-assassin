@@ -2,6 +2,7 @@
 
 import { getSupabase } from './client';
 import type { User, Session } from '@supabase/supabase-js';
+import { clearStoredSupabaseSession } from './stored-session';
 
 export interface AuthResult {
   success: boolean;
@@ -82,6 +83,8 @@ export async function signOut(): Promise<{ success: boolean; error?: string }> {
 
   try {
     const { error } = await supabase.auth.signOut();
+    // Always clear the stored session locally (supabase-js skips it when its own refresh fails; Codex on #3059).
+    clearStoredSupabaseSession();
 
     if (error) {
       return { success: false, error: error.message };
@@ -89,6 +92,7 @@ export async function signOut(): Promise<{ success: boolean; error?: string }> {
 
     return { success: true };
   } catch {
+    clearStoredSupabaseSession();
     return { success: false, error: 'An unexpected error occurred' };
   }
 }

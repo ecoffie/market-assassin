@@ -1,8 +1,8 @@
 {
   "suite": "search-plan",
   "config": null,
-  "sha": "91f34c7970a05656e61ae7f7ee78c8763974285d",
-  "recorded_at": "2026-12-06T03:36:59.203Z",
+  "sha": "a50e10369c4da826240239c0259a7346a53ba3eb",
+  "recorded_at": "2026-12-06T03:39:36.284Z",
   "runs_per_case": 1,
   "cases": {
     "host-what-they-sell-plus-agency": {
@@ -71,37 +71,37 @@
       "held_out": true
     },
     "full-sentence-i-sell-to-buyer": {
-      "pass": false,
+      "pass": true,
       "blocker": true,
       "held_out": false
     },
     "full-sentence-want-to-work-with": {
-      "pass": false,
+      "pass": true,
       "blocker": true,
       "held_out": false
     },
     "wheres-the-money": {
-      "pass": false,
+      "pass": true,
       "blocker": true,
       "held_out": false
     },
     "help-where-do-i-start": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
     "recompete-coming-up-in-state": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
     "set-aside-words-not-a-concept": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
     "help-me-alone": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
