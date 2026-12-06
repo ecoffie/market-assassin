@@ -622,8 +622,229 @@ describe('#3082 part 2 — item 4: pre-2022 browsers without Web Locks get a sto
     }
   });
 
-  it('client.ts wires resolveAuthLock into createClient', () => {
-    const src = readFileSync(join(process.cwd(), 'src/lib/supabase/client.ts'), 'utf8');
-    expect(src).toContain('resolveAuthLock');
+  it('fences a suspended holder whose lease expired: second tab acquires and publishes session, resumed first holder cannot write, remove, fetch tokens, or clobber the new lock', async () => {
+    const mod = await import('./storage-auth-lock');
+    localStorage.clear();
+
+    let clockNow = Date.parse('2020-01-15T12:00:00Z');
+    const authA = mod.createFencedStorageAuth({
+      storage: localStorage,
+      ownerId: 'tab-a',
+      leaseMs: 10_000,
+      pollMs: 5,
+      now: () => clockNow,
+    });
+    const authB = mod.createFencedStorageAuth({
+      storage: localStorage,
+      ownerId: 'tab-b',
+      leaseMs: 10_000,
+      pollMs: 5,
+      now: () => clockNow,
+    });
+
+    let aEntered!: () => void;
+    const waitAEnter = new Promise<void>((r) => { aEntered = r; });
+    let resolveAFetch!: (res: Response) => void;
+    const baseFetchA = vi.fn(
+      () => new Promise<Response>((resolve) => { resolveAFetch = resolve; }),
+    ) as unknown as typeof fetch;
+    const wrappedFetchA = authA.wrapFetch(baseFetchA);
+
+    let fetchErr: unknown = null;
+    let setItemErr: unknown = null;
+    let removeItemErr: unknown = null;
+
+    const pA = authA.lock('lock:sb-test-auth-token', 1000, async () => {
+      aEntered();
+      try {
+        await wrappedFetchA('https://example.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST' });
+      } catch (e) {
+        fetchErr = e;
+      }
+      try {
+        authA.storage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'stale-tab-a' }));
+      } catch (e) {
+        setItemErr = e;
+      }
+      try {
+        authA.storage.removeItem('sb-test-auth-token');
+      } catch (e) {
+        removeItemErr = e;
+      }
+      return 'stale-return';
+    });
+    await waitAEnter;
+    expect(authA.isActiveLeaseValid('lock:sb-test-auth-token')).toBe(true);
+
+    // Tab A is suspended for 15s (past its 10s lease) without timers firing.
+    clockNow += 15_000;
+
+    // Tab B acquires the expired lock, writes its fresh session, and stays inside its critical section
+    // while Tab A resumes so we also prove Tab A's finally does not delete Tab B's live lock.
+    let bEntered!: () => void;
+    const waitBEnter = new Promise<void>((r) => { bEntered = r; });
+    let releaseB!: () => void;
+    const pB = authB.lock('lock:sb-test-auth-token', 1000, async () => {
+      authB.storage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'fresh-tab-b' }));
+      bEntered();
+      await new Promise<void>((r) => { releaseB = r; });
+      return 'B-ok';
+    });
+    await waitBEnter;
+    expect(JSON.parse(localStorage.getItem('sb-test-auth-token')!)).toEqual({ access_token: 'fresh-tab-b' });
+
+    // Tab A wakes up and its in-flight refresh response returns stale tokens.
+    resolveAFetch(new Response(JSON.stringify({ access_token: 'stale-tab-a' }), { status: 200 }));
+    await expect(pA).rejects.toMatchObject({ isLockExpired: true });
+
+    // Every mutation and auth response on the suspended Tab A was fenced.
+    expect(fetchErr).toMatchObject({ isLockExpired: true });
+    expect(setItemErr).toMatchObject({ isLockExpired: true });
+    expect(removeItemErr).toMatchObject({ isLockExpired: true });
+    expect(JSON.parse(localStorage.getItem('sb-test-auth-token')!)).toEqual({ access_token: 'fresh-tab-b' });
+    // Tab B still holds a valid lock and finishes cleanly.
+    expect(authB.isActiveLeaseValid('lock:sb-test-auth-token')).toBe(true);
+    releaseB();
+    expect(await pB).toBe('B-ok');
+  });
+
+  it('end-to-end GoTrueClient refresh: suspended Tab A never overwrites Tab B session or emits stale TOKEN_REFRESHED / SIGNED_OUT', async () => {
+    const { createClient } = await import('@supabase/supabase-js');
+    const mod = await import('./storage-auth-lock');
+    const { withRefreshOutageGuard } = await import('./refresh-outage-fetch');
+    localStorage.clear();
+
+    let clockNow = Date.now();
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clockNow);
+    const authA = mod.createFencedStorageAuth({ storage: localStorage, ownerId: 'gt-a', leaseMs: 10_000, pollMs: 5, now: () => clockNow });
+    const authB = mod.createFencedStorageAuth({ storage: localStorage, ownerId: 'gt-b', leaseMs: 10_000, pollMs: 5, now: () => clockNow });
+
+    const storageKey = 'sb-e2e-fence-auth-token';
+    const baseUser = { id: 'u1', aud: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, created_at: '2020-01-01T00:00:00Z' };
+    const initialSession = {
+      access_token: 'old-access',
+      refresh_token: 'old-refresh',
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: Math.floor(clockNow / 1000) + 3600,
+      user: baseUser,
+    };
+    localStorage.setItem(storageKey, JSON.stringify(initialSession));
+
+    let aFetchStarted!: () => void;
+    const waitAFetch = new Promise<void>((r) => { aFetchStarted = r; });
+    let resolveAFetch!: (res: Response) => void;
+    const fetchA = vi.fn(() => {
+      aFetchStarted();
+      return new Promise<Response>((resolve) => { resolveAFetch = resolve; });
+    }) as unknown as typeof fetch;
+
+    const fetchB = vi.fn(async () => new Response(JSON.stringify({
+      access_token: 'fresh-b-access',
+      refresh_token: 'fresh-b-refresh',
+      token_type: 'bearer',
+      expires_in: 3600,
+      user: baseUser,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
+
+    const clientA = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { storageKey, lock: authA.lock, storage: authA.storage, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: authA.wrapFetch(withRefreshOutageGuard(fetchA)) },
+    });
+    const clientB = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { storageKey, lock: authB.lock, storage: authB.storage, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: authB.wrapFetch(withRefreshOutageGuard(fetchB)) },
+    });
+
+    const eventsA: Array<{ event: string; token: string | null }> = [];
+    const { data: subA } = clientA.auth.onAuthStateChange((event, session) => {
+      eventsA.push({ event, token: session?.access_token ?? null });
+    });
+
+    try {
+      // Wait for both GoTrueClient instances to finish initial constructor hydration before simulating suspension.
+      await clientA.auth.getSession();
+      await clientB.auth.getSession();
+
+      // Tab A starts refreshing and stalls inside fetch (simulating tab suspension).
+      const refreshA = clientA.auth.refreshSession().catch((err) => ({ data: { session: null, user: null }, error: err }));
+      await waitAFetch;
+
+      // Tab A stays suspended past its 10s lease; Tab B acquires, refreshes, and persists fresh-b-access.
+      clockNow += 31_000;
+      const resB = await clientB.auth.refreshSession();
+      expect(resB.error).toBeNull();
+      expect(resB.data.session?.access_token).toBe('fresh-b-access');
+      expect(JSON.parse(localStorage.getItem(storageKey)!).access_token).toBe('fresh-b-access');
+
+      // Tab A resumes and its stale refresh response arrives.
+      resolveAFetch(new Response(JSON.stringify({
+        access_token: 'stale-a-access',
+        refresh_token: 'stale-a-refresh',
+        token_type: 'bearer',
+        expires_in: 3600,
+        user: baseUser,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      await refreshA;
+
+      // Storage MUST still hold Tab B's fresh session, no stale network retry was sent, and Tab A MUST NOT emit stale TOKEN_REFRESHED or SIGNED_OUT.
+      expect(fetchA).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(localStorage.getItem(storageKey)!).access_token).toBe('fresh-b-access');
+      expect(eventsA.filter((e) => e.token === 'stale-a-access')).toEqual([]);
+      expect(eventsA.filter((e) => e.event === 'SIGNED_OUT')).toEqual([]);
+    } finally {
+      subA.subscription.unsubscribe();
+      dateNowSpy.mockRestore();
+    }
+  });
+
+  it('blocks refresh dispatch after Retry-After cooldown if lease expired while waiting, and falls back to memory storage when localStorage is unavailable', async () => {
+    const mod = await import('./storage-auth-lock');
+    const { withRefreshOutageGuard } = await import('./refresh-outage-fetch');
+    localStorage.clear();
+
+    // 1) Lease expires during Retry-After sleep: inner wrapFetch prevents the stale refresh from hitting the network.
+    let clockNow = Date.parse('2020-01-15T12:00:00Z');
+    const authA = mod.createFencedStorageAuth({
+      storage: localStorage,
+      ownerId: 'retry-a',
+      leaseMs: 10_000,
+      pollMs: 5,
+      now: () => clockNow,
+    });
+    const refreshUrl = 'https://example.supabase.co/auth/v1/token?grant_type=refresh_token';
+    const base = vi.fn(async () => new Response('rate limited', { status: 429, headers: { 'Retry-After': '1' } })) as unknown as typeof fetch;
+    const guarded = authA.wrapFetch(withRefreshOutageGuard(authA.wrapFetch(base), { maxWaitMs: 5_000 }));
+
+    // Prime a 1s Retry-After cooldown (outside lock).
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
+    expect(base).toHaveBeenCalledTimes(1);
+
+    // Acquire lock, enter Retry-After wait, then advance clock past lease expiry before the wait finishes.
+    const lockPromise = authA.lock('lock:sb-retry-auth-token', 1000, async () => {
+      const req = guarded(refreshUrl, { method: 'POST' });
+      clockNow += 15_000;
+      await req;
+    });
+    await expect(lockPromise).rejects.toMatchObject({ isLockExpired: true });
+    // Stale refresh token was NEVER dispatched to the server after the cooldown!
+    expect(base).toHaveBeenCalledTimes(1);
+
+    // 2) Unavailable storage (null / SecurityError): memory fallback keeps session readable instead of dropping writes.
+    const memAuth = mod.createFencedStorageAuth({ storage: null, ownerId: 'mem-a' });
+    memAuth.storage.setItem('sb-mem-token', '{"access_token":"ok"}');
+    expect(memAuth.storage.getItem('sb-mem-token')).toBe('{"access_token":"ok"}');
+    memAuth.storage.removeItem('sb-mem-token');
+    expect(memAuth.storage.getItem('sb-mem-token')).toBeNull();
+  });
+
+  it('client.ts and planner-client.ts wire resolveFallbackAuth (lock + fenced storage + wrapFetch) into createClient', () => {
+    for (const rel of ['src/lib/supabase/client.ts', 'src/lib/supabase/planner-client.ts']) {
+      const src = readFileSync(join(process.cwd(), rel), 'utf8');
+      expect(src).toContain('resolveFallbackAuth');
+      expect(src).toContain('fallbackAuth.lock');
+      expect(src).toContain('fallbackAuth.storage');
+      expect(src).toContain('fallbackAuth.wrapFetch');
+    }
   });
 });
