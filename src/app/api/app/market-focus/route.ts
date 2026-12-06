@@ -6,6 +6,7 @@ import {
   normalizeEmail,
   recordAppActivity,
   resolveActiveWorkspace,
+  rowsVisibleToCaller,
 } from '@/lib/app/workspace';
 
 export const dynamic = 'force-dynamic';
@@ -69,7 +70,9 @@ export async function GET(request: NextRequest) {
 
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
 
-  return NextResponse.json({ success: true, focuses: data || [] });
+  // Only the caller's own focuses and those of members who may share this workspace (Coach Mode: the client's).
+  const focuses = await rowsVisibleToCaller((data || []) as Array<{ user_email?: string | null }>, context.email, context.workspaceId, { asClient: context.asClient });
+  return NextResponse.json({ success: true, focuses });
 }
 
 export async function POST(request: NextRequest) {
@@ -127,10 +130,20 @@ export async function DELETE(request: NextRequest) {
   const context = await requireFocusContext(request, email);
   if ('error' in context) return context.error;
 
+  // Delete only a focus the caller may see (same rule as GET); anything else answers as not found.
+  const { data: row, error: readErr } = await getAppSupabase()
+    .from('mi_beta_market_focuses')
+    .select('id, user_email, workspace_id')
+    .eq('id', id)
+    .or(context.asClient ? `workspace_id.eq.${context.workspaceId}` : `workspace_id.eq.${context.workspaceId},user_email.eq.${context.email}`)
+    .maybeSingle();
+  if (readErr) return NextResponse.json({ success: false, error: readErr.message }, { status: 500 });
+  if (!row || !(await rowsVisibleToCaller([row as { user_email?: string | null }], context.email, context.workspaceId, { asClient: context.asClient })).length) {
+    return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+  }
   const { error } = await getAppSupabase()
     .from('mi_beta_market_focuses')
     .delete()
-    .or(context.asClient ? `workspace_id.eq.${context.workspaceId}` : `workspace_id.eq.${context.workspaceId},user_email.eq.${context.email}`)
     .eq('id', id);
 
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });

@@ -19,7 +19,8 @@ const OWNER = { workspaceId: 'ws-1', email: 'Pat@Example.com' };
 
 describe('removeOwnedPursuit', () => {
   it('scopes the find AND the delete to the owner (workspace OR lowercased email)', async () => {
-    const d = db([{ id: 'p1', title: 'Roofing', stage: 'tracking' }]);
+    // the owner's own pursuit (a row with no author is never removable through the workspace: fail closed)
+    const d = db([{ id: 'p1', title: 'Roofing', stage: 'tracking', user_email: 'pat@example.com' }]);
     const r = await removeOwnedPursuit(d.client, OWNER, { noticeId: 'abc' });
     expect(r).toEqual({ kind: 'removed', row: { id: 'p1', title: 'Roofing', stage: 'tracking' } });
     const ors = d.calls.filter((c) => c.op.endsWith('.or')).map((c) => c.val);

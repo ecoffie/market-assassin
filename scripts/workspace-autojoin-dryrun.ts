@@ -11,7 +11,7 @@
  */
 import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
-import { membershipIsUsable } from '../src/lib/app/workspace';
+import { membershipUsability } from '../src/lib/app/workspace';
 
 dotenv.config({ path: '.env.local', quiet: true });
 
@@ -38,21 +38,25 @@ async function allMembers(): Promise<M[]> {
   return out;
 }
 
+/** null = could not be counted (unknown, never 0). */
 async function ownedRows(table: string, email: string, workspaceId: string): Promise<number | null> {
   const { count, error } = await sb.from(table).select('id', { count: 'exact', head: true }).eq('user_email', email).eq('workspace_id', workspaceId);
-  return error ? null : (count ?? 0);
+  return error || typeof count !== 'number' ? null : count;
 }
 
 async function main() {
   const members = await allMembers();
   const byWs = new Map<string, M[]>();
-  for (const m of members) if (!m.workspace_id.includes('@') && !m.workspace_id.startsWith('team-')) (byWs.get(m.workspace_id) || byWs.set(m.workspace_id, []).get(m.workspace_id)!).push(m);
+  // Every domain-keyed workspace (a legacy "team-example.com" is a domain too; only team-<generated> ids are teams).
+  for (const m of members) if (!m.workspace_id.includes('@') && !/^team-[^.@]+$/.test(m.workspace_id)) (byWs.get(m.workspace_id) || byWs.set(m.workspace_id, []).get(m.workspace_id)!).push(m);
   const shared = [...byWs.values()].filter((ms) => ms.length >= 2);
-  let unusable = 0; let wsAffected = 0; const moves: Record<string, number> = {}; let unknownCounts = 0;
+  let unusable = 0; let wsAffected = 0; const moves: Record<string, number> = {}; let unknownCounts = 0; let unknownMembers = 0;
   for (const ms of shared) {
     let hit = false;
     for (const m of ms) {
-      if (await membershipIsUsable(m, m.user_email, sb)) continue;
+      const u = await membershipUsability(m, m.user_email, sb);
+      if (u === 'usable') continue;
+      if (u === 'unknown') { unknownMembers++; continue; } // a failed lookup is never counted as auto-joined
       unusable++; hit = true;
       for (const t of ['user_pipeline', 'user_teaming_partners', 'user_target_list']) {
         const n = await ownedRows(t, m.user_email, m.workspace_id);
@@ -68,6 +72,7 @@ async function main() {
   console.log(`auto-joined memberships a cleanup would move to the member's own workspace: ${unusable}`);
   for (const [t, n] of Object.entries(moves)) console.log(`  ${t} rows owned by those members, stamped with the shared workspace: ${n}`);
   if (unknownCounts) console.log(`  row counts that could not be read (unknown, not zero): ${unknownCounts}`);
+  if (unknownMembers) console.log(`memberships whose status could not be determined (unknown, not counted): ${unknownMembers}`);
 }
 
 main().catch((e) => { console.error((e as Error).message); process.exit(1); });

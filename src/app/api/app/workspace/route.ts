@@ -9,6 +9,8 @@ import {
   recordAppActivity,
   resolveActiveWorkspace,
   clientNotificationEmail,
+  isUsableMemberOf,
+  rowsVisibleToCaller,
 } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
@@ -74,7 +76,7 @@ export async function GET(request: NextRequest) {
     supabase.from('mi_beta_activity').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(20),
     supabase
       .from('user_pipeline')
-      .select('id,title,agency,stage,priority,next_action,next_action_date,owner_email,response_deadline,teaming_partners')
+      .select('id,title,agency,stage,priority,next_action,next_action_date,owner_email,user_email,response_deadline,teaming_partners')
       .or(`workspace_id.eq.${workspaceId},user_email.eq.${normalizedEmail}`)
       .order('next_action_date', { ascending: true, nullsFirst: false })
       .limit(100),
@@ -87,7 +89,8 @@ export async function GET(request: NextRequest) {
   const inSeven = new Date(today);
   inSeven.setDate(inSeven.getDate() + 7);
 
-  const reminders = (pipeline || [])
+  const visiblePipeline = await rowsVisibleToCaller((pipeline || []) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId);
+  const reminders = (visiblePipeline as typeof pipeline || [])
     .filter((item: { next_action_date?: string | null }) => item.next_action_date)
     .map((item: { next_action_date?: string | null }) => ({ ...item, due: new Date(item.next_action_date || '') }))
     .filter((item: { due: Date }) => item.due <= inSeven)
@@ -101,6 +104,10 @@ export async function GET(request: NextRequest) {
       };
     });
 
+  // Members, activity and reminders show only people who may share this workspace (and the caller): never the email
+  // or activity of someone the old email-domain auto-join put here.
+  const visibleMembers = await rowsVisibleToCaller((members || []) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId);
+  const visibleActivity = await rowsVisibleToCaller((activity || []) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId);
   return NextResponse.json({
     success: true,
     workspace: {
@@ -108,7 +115,7 @@ export async function GET(request: NextRequest) {
       name: workspaceId.includes('@') ? 'Personal Workspace' : workspaceId,
     },
     currentMember: member,
-    members: members || [],
+    members: visibleMembers,
     settings,
     // Workspace-level defaults for TeamPanel (company_name, naics_codes,
     // target_agencies), shared across all members. Mapped to the field names
@@ -124,7 +131,7 @@ export async function GET(request: NextRequest) {
       notification: notificationProfile || null,
       briefing: briefingProfile || null,
     },
-    activity: activity || [],
+    activity: visibleActivity,
     reminders,
   });
 }
@@ -451,6 +458,8 @@ async function saveWorkspaceDefaults(
       for (const m of (members || []) as Array<{ user_email: string }>) {
         const memberEmail = String(m.user_email || '').toLowerCase().trim();
         if (!memberEmail) continue;
+        // Seed only members who may share this workspace (never an email-domain auto-joined user's settings).
+        if (!(await isUsableMemberOf(memberEmail, workspaceId))) continue;
         const { data: cur, error: curErr } = await sb
           .from('user_notification_settings')
           .select('user_email, naics_codes')

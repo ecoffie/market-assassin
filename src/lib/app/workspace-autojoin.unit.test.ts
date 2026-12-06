@@ -44,7 +44,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-import { ensureWorkspaceMember, provisionTeamWorkspace, resolveActiveWorkspace } from './workspace';
+import { canCallerTouchRow, ensureWorkspaceMember, provisionTeamWorkspace, resolveActiveWorkspace, rowsVisibleToCaller } from './workspace';
 import { canAccessPursuit } from '@/lib/proposal/pursuit-access';
 
 const noHeaders = { headers: { get: () => null } };
@@ -99,10 +99,10 @@ describe('no lockout: invited teams, provisioned teams, solo users and coaches k
     expect(await canAccessPursuit({ user_email: 'stranger@acme.example', workspace_id: 'acme.example' }, 'boss@acme.example', noHeaders)).toBe(false);
     expect((await resolveActiveWorkspace('stranger@acme.example', noHeaders)).workspaceId).toBe('stranger@acme.example');
   });
-  it('a Team-provisioned owner (access_team) keeps the team workspace; team-<id> workspaces are explicit', async () => {
+  it('Team access ALONE never keeps a domain workspace others auto-joined; team-<id> workspaces are explicit', async () => {
     db.tables.mi_beta_team_members.push(member('corp.example', 'owner@corp.example', { role: 'owner' }), member('corp.example', 'auto@corp.example'));
     db.tables.user_profiles.push({ email: 'owner@corp.example', access_team: true });
-    expect((await resolveActiveWorkspace('owner@corp.example', noHeaders)).workspaceId).toBe('corp.example');
+    expect((await resolveActiveWorkspace('owner@corp.example', noHeaders)).workspaceId).toBe('owner@corp.example');
     db.tables.mi_beta_team_members.push(member('team-abc123', 'p@example.com', { role: 'owner' }), member('team-abc123', 'q@example.com'));
     expect((await resolveActiveWorkspace('q@example.com', noHeaders)).workspaceId).toBe('team-abc123');
   });
@@ -117,10 +117,11 @@ describe('no lockout: invited teams, provisioned teams, solo users and coaches k
     expect(await resolveActiveWorkspace('coach@coaching.example', req)).toEqual({ workspaceId: 'client-ws', asClient: true });
     expect(await canAccessPursuit({ user_email: 'client@biz.example', workspace_id: 'client-ws' }, 'coach@coaching.example', req)).toBe(true);
   });
-  it('a member from ANOTHER domain (an older invite with no invited_by) keeps the team, and so does its owner', async () => {
+  it('a member from ANOTHER domain (an older invite with no invited_by) keeps the team; the owner needs an invite they sent', async () => {
     db.tables.mi_beta_team_members.push(member('acme.example', 'boss@acme.example', { role: 'owner' }), member('acme.example', 'partner@elsewhere.example'));
     expect((await resolveActiveWorkspace('partner@elsewhere.example', noHeaders)).workspaceId).toBe('acme.example');
-    expect((await resolveActiveWorkspace('boss@acme.example', noHeaders)).workspaceId).toBe('acme.example');
+    // Reviewer A: the owner role proves nothing, and an unattributed member is not proof the owner invited them.
+    expect((await resolveActiveWorkspace('boss@acme.example', noHeaders)).workspaceId).toBe('boss@acme.example');
   });
 });
 
@@ -138,8 +139,11 @@ describe('Codex hardening', () => {
     db.tables.mi_beta_team_members.push(member('corp.example', 'auto@corp.example', { role: 'owner' }));
     const r = await provisionTeamWorkspace('buyer@corp.example');
     expect(r.workspaceId).toMatch(/^team-[^.@]+$/);
-    const free = await provisionTeamWorkspace('first@fresh.example');
-    expect(free.workspaceId).toBe('fresh.example'); // an unclaimed company domain is still the natural id
+    // two buyers on one unused domain: each gets a FRESH team, never both owners of the domain (no race to win)
+    const [a, b] = await Promise.all([provisionTeamWorkspace('one@fresh.example'), provisionTeamWorkspace('two@fresh.example')]);
+    expect(a.workspaceId).toMatch(/^team-[^.@]+$/);
+    expect(b.workspaceId).toMatch(/^team-[^.@]+$/);
+    expect(a.workspaceId).not.toBe(b.workspaceId);
   });
   it('an explicit team membership wins over an older solo domain workspace', async () => {
     db.tables.mi_beta_team_members.push(
@@ -154,6 +158,57 @@ describe('Codex hardening', () => {
     const src = readFileSync(`${process.cwd()}/src/app/api/app/comments/route.ts`, 'utf8');
     expect(src.match(/await canAccessPursuit\(pipelineItem/g)?.length).toBe(2);
     expect(src).not.toMatch(/pipelineItem\.workspace_id === workspaceId/);
+  });
+});
+
+describe('round 2 (Codex + Reviewers A/B)', () => {
+  it('the "owner" role proves nothing: an accidental first-user owner is explicit only if THEY invited someone', async () => {
+    db.tables.mi_beta_team_members.push(
+      member('dom.example', 'first@dom.example', { role: 'owner' }),          // made owner by the old auto-join
+      member('dom.example', 'auto@dom.example'),
+      member('dom.example', 'guest@away.example', { invited_by: 'someone@else.example' }), // invited, but not by the owner
+    );
+    expect((await resolveActiveWorkspace('first@dom.example', noHeaders)).workspaceId).toBe('first@dom.example');
+    db.tables.mi_beta_team_members.push(member('dom.example', 'mate@dom.example', { invited_by: 'first@dom.example' }));
+    expect((await resolveActiveWorkspace('first@dom.example', noHeaders)).workspaceId).toBe('dom.example');
+  });
+  it('an auto-joined member who upgrades never "reuses" the domain workspace: a fresh team', async () => {
+    db.tables.mi_beta_team_members.push(member('dom.example', 'boss@dom.example', { role: 'owner' }), member('dom.example', 'auto@dom.example', { role: 'admin' }));
+    const r = await provisionTeamWorkspace('auto@dom.example');
+    expect(r.workspaceId).toMatch(/^team-[^.@]+$/);
+    expect(r.created).toBe(true);
+  });
+  it('list/feed reads keep only the caller\'s rows and rows of members who may share (focuses, pursuits, activity…)', async () => {
+    db.tables.mi_beta_team_members.push(member('acme.example', 'boss@acme.example', { role: 'owner' }), member('acme.example', 'mate@acme.example', { invited_by: 'boss@acme.example' }), member('acme.example', 'stranger@acme.example'));
+    const rows = [{ id: 1, user_email: 'mate@acme.example' }, { id: 2, user_email: 'stranger@acme.example' }, { id: 3, user_email: 'boss@acme.example' }];
+    expect((await rowsVisibleToCaller(rows, 'boss@acme.example', 'acme.example')).map((r) => r.id)).toEqual([1, 3]);
+    expect((await rowsVisibleToCaller(rows, 'boss@acme.example', 'acme.example', { asClient: true })).map((r) => r.id)).toEqual([1, 2, 3]); // coach client context
+  });
+  it('write guard: a teammate cannot edit/delete an auto-joined stranger\'s row; their own and a real member\'s, yes', async () => {
+    db.tables.mi_beta_team_members.push(member('acme.example', 'boss@acme.example', { role: 'owner' }), member('acme.example', 'mate@acme.example', { invited_by: 'boss@acme.example' }), member('acme.example', 'stranger@acme.example'));
+    db.tables.mi_beta_market_focuses = [{ id: 'f1', user_email: 'stranger@acme.example', workspace_id: 'acme.example' }, { id: 'f2', user_email: 'boss@acme.example', workspace_id: 'acme.example' }, { id: 'f3', user_email: 'mate@acme.example', workspace_id: 'acme.example' }];
+    expect(await canCallerTouchRow('mi_beta_market_focuses', 'f1', 'mate@acme.example', 'acme.example')).toBe(false);
+    expect(await canCallerTouchRow('mi_beta_market_focuses', 'f2', 'mate@acme.example', 'acme.example')).toBe(true);
+    expect(await canCallerTouchRow('mi_beta_market_focuses', 'f3', 'mate@acme.example', 'acme.example')).toBe(true);
+  });
+  it('remove-pursuit never deletes a pursuit whose author may not share the workspace', async () => {
+    const { removeOwnedPursuit } = await import('@/lib/pipeline/remove-pursuit');
+    const row = { id: 'p1', title: 't', stage: 'tracking', user_email: 'stranger@acme.example' };
+    const deleted: string[] = [];
+    const fakeDb = { from: () => { const b: Record<string, unknown> = { select: () => b, eq: () => b, or: () => b, limit: async () => ({ data: [row], error: null }), delete: () => ({ eq: () => ({ or: async () => { deleted.push('p1'); return { error: null }; } }) }) }; return b; } } as never;
+    const r = await removeOwnedPursuit(fakeDb, { workspaceId: 'acme.example', email: 'mate@acme.example' }, { id: 'p1' }, async () => false);
+    expect(r).toEqual({ kind: 'not_found' });
+    expect(deleted).toEqual([]);
+  });
+  it('the routes that read by workspace use the author rule (source check)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
+    for (const p of ['src/app/api/pipeline/route.ts', 'src/app/api/teaming/route.ts', 'src/app/api/app/market-focus/route.ts', 'src/app/api/app/relationships/route.ts', 'src/app/api/app/pipeline-views/route.ts', 'src/app/api/app/workspace/route.ts']) {
+      expect(read(p), p).toMatch(/rowsVisibleToCaller\(/);
+    }
+    const admin = read('src/app/api/admin/provision-team-workspace/route.ts');
+    expect(admin).toMatch(/ownedTeamWorkspaceId\(owner\)\) \?\? freshTeamWorkspaceId\(\)/);
+    expect(admin).not.toMatch(/= getWorkspaceId\(owner\)/);
   });
 });
 
