@@ -154,9 +154,25 @@ describe('DELETE /api/app/vault (whole Vault)', () => {
     expect(st.vaultDeleteCalls).toEqual(['owner@x.com']);
   });
 
-  it('flag OFF: behaviour unchanged (coach Mode still targets the active client Vault)', async () => {
-    st.active = { workspaceId: 'ws1', asClient: true };
+  it('flag OFF: a stale/unauthorized workspace header is ALSO refused (never falls back to the caller\u2019s own Vault)', async () => {
+    st.active = { workspaceId: 'ws-own', asClient: false };
+    const r = new NextRequest('https://getmindy.ai/api/app/vault?email=owner@x.com&confirm=DELETE',
+      { method: 'DELETE', headers: { 'x-active-workspace': 'ws-client-stale' } });
+    const res = await vaultDELETE(r);
+    expect(res.status).toBe(403);
+    expect(st.vaultDeleteCalls).toHaveLength(0);
+  });
+
+  it('flag OFF: own-Vault delete with no workspace header is unchanged', async () => {
     const res = await vaultDELETE(req('/api/app/vault?email=owner@x.com&confirm=DELETE'));
+    expect(res.status).toBe(200);
+    expect(st.vaultDeleteCalls).toEqual(['owner@x.com']);
+  });
+
+  it('flag OFF: coach Mode with an AUTHORIZED client header still targets the active client Vault (unchanged)', async () => {
+    st.active = { workspaceId: 'ws1', asClient: true };
+    const res = await vaultDELETE(new NextRequest('https://getmindy.ai/api/app/vault?email=owner@x.com&confirm=DELETE',
+      { method: 'DELETE', headers: { 'x-active-workspace': 'ws1' } }));
     expect(res.status).toBe(200);
     expect(st.vaultDeleteCalls).toEqual(['client+ws1@clients.getmindy.ai']);
   });
