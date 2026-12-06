@@ -84,6 +84,12 @@ export interface ExpiringContractsInput {
    * Omit to keep the historical "today → monthsWindow" window.
    */
   minMonthsWindow?: number;
+  /**
+   * End the window BEFORE today+monthsWindow (exclusive upper bound). The near-term count uses it so the
+   * split with a list starting at minMonthsWindow is exact: list end >= today+3mo, count end < today+3mo.
+   * The exact-3-month day is listed (alerts list lead >= 3 months), never counted near-term (#3045 item 4).
+   */
+  upperExclusive?: boolean;
   /** Obligation floor (dollars). */
   minValue?: number;
   /** Obligation ceiling (dollars). */
@@ -256,13 +262,16 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
   const build = (withQuality: boolean, shape: Shape = { columns: COLUMNS, count: true }) => {
     let q = supabase
       .from('recompete_opportunities')
-      .select(shape.columns, shape.count ? { count: 'exact' } : undefined)
-      .lte('period_of_performance_current_end', maxStr);
+      .select(shape.columns, shape.count ? { count: 'exact' } : undefined);
+    q = input.upperExclusive ? q.lt('period_of_performance_current_end', maxStr) : q.lte('period_of_performance_current_end', maxStr);
     if (shape.ids) q = q.in('contract_id', shape.ids);
     // The lower bound uses the SAME date math as the reported window (afterStr, addMonthsIso) and as the upper bound.
     // JS setMonth overflowed (Jan 31 + 3 months = May 1) while addMonthsIso clamps (Apr 30), so a list starting
     // "3 months out" and a count "within 3 months" left a day that was neither listed nor counted.
-    q = q.gt('period_of_performance_current_end', afterStr);
+    // With a positive minimum the lower bound is INCLUSIVE: a contract ending exactly minMonthsWindow out is listed
+    // (alerts' comingBackWindow lists lead >= 3 months), and the near-term count (upperExclusive) leaves it out (#3045).
+    // Without one, contracts ending today stay out, as always.
+    q = afterStr !== todayStr ? q.gte('period_of_performance_current_end', afterStr) : q.gt('period_of_performance_current_end', afterStr);
     if (withQuality) q = q.is('quality_flag', null);
 
     // NAICS: a sanitized `naicsCodes` list wins (OR across codes); otherwise the

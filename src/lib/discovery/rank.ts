@@ -41,11 +41,12 @@ export function rankRecords<T extends Record<string, unknown>>(plan: DiscoveryPl
     let score = 0;
     let breadth = 0;
     const matched: string[] = [];
+    const blob = fields.map((f) => (typeof row[f] === 'string' ? row[f] : '')).join(' | ');
     for (const c of concepts) {
       let best = 0;
       for (const f of fields) {
         const v = row[f];
-        if (typeof v === 'string' && v && conceptHit(c, v)) best = Math.max(best, POSITION[f] ?? 1);
+        if (typeof v === 'string' && v && conceptHit(c, v, blob)) best = Math.max(best, POSITION[f] ?? 1);
       }
       if (best) { score += c.weight * best; matched.push(c.label); if (eligibleLabels.has(c.label)) breadth++; }
     }

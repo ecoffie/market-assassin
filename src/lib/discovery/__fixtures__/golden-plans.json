@@ -1,6 +1,6 @@
 {
   "5413": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -132,7 +132,7 @@
     "notes": []
   },
   "541320": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -264,7 +264,7 @@
     "notes": []
   },
   "pam": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -411,7 +411,7 @@
     "notes": []
   },
   "ai governance": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -572,7 +572,7 @@
     "notes": []
   },
   "artificial intelligence governance": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -733,7 +733,7 @@
     "notes": []
   },
   "cybersecurity": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -907,7 +907,7 @@
     "notes": []
   },
   "janitorial": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1067,7 +1067,7 @@
     "notes": []
   },
   "market research": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1225,7 +1225,7 @@
     "notes": []
   },
   "zzzxxyyqqq": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1373,7 +1373,7 @@
     "notes": []
   },
   "veterans affairs": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1524,7 +1524,7 @@
     "notes": []
   },
   "agency=VA janitorial": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1716,7 +1716,7 @@
     "notes": []
   },
   "management": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1863,7 +1863,7 @@
     "notes": []
   },
   "drones": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1968,7 +1968,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",description.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",sow_text.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",department.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",solicitation_number.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\""
+            "expr": "title.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",description.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",sow_text.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",department.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",solicitation_number.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\""
           }
         ]
       },
@@ -2012,7 +2012,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",naics_description.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",department.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",description.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+aircraft(s|es|ing|ed)?|unmanned[-\\\\s]+aerial(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\""
+            "expr": "title.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",naics_description.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",department.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\",description.imatch.\"\\\\m((drones(s|es|ing|ed)?|drone(s|es|ing|ed)?|dron(ing|ed)|dron(s|es|ing|ed)?)|(drone(s|es|ing|ed)?|dron(ing|ed))|unmanned[-\\\\s]+(aircraft|aerial)(s|es|ing|ed)?|uas(s|es|ing|ed)?|uav(s|es|ing|ed)?|(suas(s|es|ing|ed)?|sua(s|es|ing|ed)?))\\\\M\""
           },
           {
             "op": "or",
@@ -2025,7 +2025,7 @@
     "notes": []
   },
   "\"ai governance\"": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2153,7 +2153,7 @@
     "notes": []
   },
   "8a": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2283,7 +2283,7 @@
     "notes": []
   },
   "follow-on support": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2430,7 +2430,7 @@
     "notes": []
   },
   "Show me USDA opportunities": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2585,7 +2585,7 @@
     ]
   },
   "SDVOSB cybersecurity opportunities in Virginia": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2788,7 +2788,7 @@
     ]
   },
   "cyber cloud compliance network server": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3009,7 +3009,7 @@
     ]
   },
   "cyber, cloud": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3201,7 +3201,7 @@
     "notes": []
   },
   "Pro Audio": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3360,7 +3360,7 @@
     "notes": []
   },
   "541512 -computers": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3520,7 +3520,7 @@
     "notes": []
   },
   "-computers": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3646,7 +3646,7 @@
     "notes": []
   },
   "agency=USDA": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3791,7 +3791,7 @@
     "notes": []
   },
   "agency=VA": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3937,7 +3937,7 @@
     "notes": []
   },
   "Naval facilities in Nevada": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4104,7 +4104,7 @@
     "notes": []
   },
   "software license": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4228,7 +4228,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",sow_text.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",solicitation_number.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
+            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",sow_text.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",solicitation_number.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
           }
         ]
       },
@@ -4252,7 +4252,7 @@
           },
           {
             "op": "or",
-            "expr": "description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",psc_description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",incumbent_name.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",awarding_agency.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",and(or(description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
+            "expr": "description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",psc_description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",incumbent_name.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",awarding_agency.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
           }
         ],
         "naics": []
@@ -4268,7 +4268,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
+            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
           },
           {
             "op": "or",
@@ -4281,7 +4281,7 @@
     "notes": []
   },
   "software licenses": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4405,7 +4405,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",sow_text.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",solicitation_number.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
+            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",sow_text.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",solicitation_number.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",sow_text.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",solicitation_number.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
           }
         ]
       },
@@ -4429,7 +4429,7 @@
           },
           {
             "op": "or",
-            "expr": "description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",psc_description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",incumbent_name.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",awarding_agency.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",and(or(description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
+            "expr": "description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",psc_description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",incumbent_name.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",awarding_agency.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",psc_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",incumbent_name.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",awarding_sub_agency.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
           }
         ],
         "naics": []
@@ -4445,7 +4445,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+(license(s|es|ing|ed)?|licens(ing|ed))|software[-\\\\s]+subscription(s|es|ing|ed)?|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|software[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+subscription(s|es|ing|ed)?|license[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
+            "expr": "title.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",naics_description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m(software[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(license(s|es|ing|ed)?|licens(ing|ed)))|software[-\\\\s]+maintenance[-\\\\s]+renewal(s|es|ing|ed)?|license[-\\\\s]+((subscription|renewal)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(title.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",department.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\",description.imatch.\"\\\\m(software(s|es|ing|ed)?|softwar(ing|ed))\\\\M\"),or(title.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",naics_description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",department.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\",description.imatch.\"\\\\m(license(s|es|ing|ed)?|licens(ing|ed))\\\\M\"))"
           },
           {
             "op": "or",
@@ -4458,7 +4458,7 @@
     "notes": []
   },
   "agency=NOAA": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4612,7 +4612,7 @@
     "notes": []
   },
   "agency=FAA": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4765,7 +4765,7 @@
     "notes": []
   },
   "agency=HUD janitorial": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4957,7 +4957,7 @@
     "notes": []
   },
   "bridge and highway heavy civil construction (VA,MD,DC)": {
-    "version": 5,
+    "version": 6,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -5028,20 +5028,36 @@
                 "road maintenance",
                 "road resurfacing",
                 "road widening",
-                "road paving",
-                "pavement repair",
-                "pavement rehabilitation",
-                "pavement preservation",
-                "pavement replacement",
-                "pavement maintenance",
-                "pavement reconstruction",
-                "paving",
-                "repaving",
-                "resurfacing"
+                "road paving"
               ],
               "aliases": [],
               "inflect": "full",
-              "weight": 1
+              "weight": 1,
+              "guarded": {
+                "forms": [
+                  "pavement repair",
+                  "pavement rehabilitation",
+                  "pavement preservation",
+                  "pavement replacement",
+                  "pavement maintenance",
+                  "pavement reconstruction",
+                  "paving",
+                  "repaving",
+                  "resurfacing"
+                ],
+                "veto": [
+                  "runway",
+                  "taxiway",
+                  "airfield",
+                  "flightline",
+                  "flight line",
+                  "airstrip",
+                  "helipad",
+                  "hardstand",
+                  "aircraft apron",
+                  "airport apron"
+                ]
+              }
             }
           ],
           "rankOnly": [
@@ -5130,7 +5146,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",description.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",sow_text.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",department.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",solicitation_number.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",naics_code.eq.237310,psc_code.eq.Y1LB,psc_code.eq.Z1LB,psc_code.eq.Z2LB"
+            "expr": "title.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",sow_text.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",solicitation_number.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(title.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",sow_text.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",solicitation_number.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\"),or(title.is.null,title.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"),or(description.is.null,description.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"),or(sow_text.is.null,sow_text.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"),or(department.is.null,department.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"),or(solicitation_number.is.null,solicitation_number.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\")),naics_code.eq.237310,psc_code.eq.Y1LB,psc_code.eq.Z1LB,psc_code.eq.Z2LB"
           }
         ]
       },
@@ -5176,7 +5192,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",naics_description.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",department.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\",description.imatch.\"\\\\m(bridge[-\\\\s]+construction(s|es|ing|ed)?|bridge[-\\\\s]+reconstruction(s|es|ing|ed)?|bridge[-\\\\s]+repair(s|es|ing|ed)?|bridge[-\\\\s]+rehabilitation(s|es|ing|ed)?|bridge[-\\\\s]+replacement(s|es|ing|ed)?|bridge[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|bridge[-\\\\s]+inspection(s|es|ing|ed)?|bridge[-\\\\s]+painting(s|es|ing|ed)?|bridge[-\\\\s]+improvement(s|es|ing|ed)?|bridge[-\\\\s]+widening(s|es|ing|ed)?|bridge[-\\\\s]+deck(s|es|ing|ed)?|bridge[-\\\\s]+preservation(s|es|ing|ed)?|bridge[-\\\\s]+demolition(s|es|ing|ed)?|bridge[-\\\\s]+scour(s|es|ing|ed)?|bridge[-\\\\s]+rail(s|es|ing|ed)?|highway[-\\\\s]+construction(s|es|ing|ed)?|highway[-\\\\s]+reconstruction(s|es|ing|ed)?|highway[-\\\\s]+repair(s|es|ing|ed)?|highway[-\\\\s]+rehabilitation(s|es|ing|ed)?|highway[-\\\\s]+improvement(s|es|ing|ed)?|highway[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|highway[-\\\\s]+resurfacing(s|es|ing|ed)?|highway[-\\\\s]+widening(s|es|ing|ed)?|highway[-\\\\s]+paving(s|es|ing|ed)?|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+construction(s|es|ing|ed)?|road[-\\\\s]+reconstruction(s|es|ing|ed)?|road[-\\\\s]+repair(s|es|ing|ed)?|road[-\\\\s]+rehabilitation(s|es|ing|ed)?|road[-\\\\s]+improvement(s|es|ing|ed)?|road[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|road[-\\\\s]+resurfacing(s|es|ing|ed)?|road[-\\\\s]+widening(s|es|ing|ed)?|road[-\\\\s]+paving(s|es|ing|ed)?|pavement[-\\\\s]+repair(s|es|ing|ed)?|pavement[-\\\\s]+rehabilitation(s|es|ing|ed)?|pavement[-\\\\s]+preservation(s|es|ing|ed)?|pavement[-\\\\s]+replacement(s|es|ing|ed)?|pavement[-\\\\s]+(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))|pavement[-\\\\s]+reconstruction(s|es|ing|ed)?|paving(s|es|ing|ed)?|repaving(s|es|ing|ed)?|resurfacing(s|es|ing|ed)?)\\\\M\""
+            "expr": "title.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",naics_description.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m(bridge[-\\\\s]+((construction|reconstruction|repair|rehabilitation|replacement|inspection|painting|improvement|widening|deck|preservation|demolition|scour|rail)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed)))|highway[-\\\\s]+safety[-\\\\s]+improvement(s|es|ing|ed)?|roadway(s|es|ing|ed)?|road[-\\\\s]+((construction|reconstruction|repair|rehabilitation|improvement|resurfacing|widening|paving)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",and(or(title.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",naics_description.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",department.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\",description.imatch.\"\\\\m((paving|repaving|resurfacing)(s|es|ing|ed)?|pavement[-\\\\s]+((repair|rehabilitation|preservation|replacement|reconstruction)(s|es|ing|ed)?|(maintenance(s|es|ing|ed)?|maintenanc(ing|ed))))\\\\M\"),or(title.is.null,title.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"),or(naics_description.is.null,naics_description.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"),or(department.is.null,department.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"),or(description.is.null,description.not.imatch.\"\\\\m((runway|taxiway|airfield|flightline|airstrip|helipad|hardstand)s?|flight[-\\\\s]+lines?|aircraft[-\\\\s]+aprons?|airport[-\\\\s]+aprons?)\\\\M\"))"
           },
           {
             "op": "or",

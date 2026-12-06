@@ -40,12 +40,15 @@ const ASK_ROWS = [
   row('A2', 'Clinic help desk services', '541512', 'VA'),
 ];
 const requests: string[] = [];
+// When set, the PROFILE (non-VA) /api/recompete response waits until release() is called (a slow request).
+const hold: { on: boolean; release?: () => void } = { on: false };
 
 async function routedFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
   requests.push(`${url.pathname}${url.search}`);
   if (url.pathname === '/api/recompete') {
     const rows = url.searchParams.get('state') === 'VA' ? ASK_ROWS : PROFILE_ROWS;
+    if (hold.on && url.searchParams.get('state') !== 'VA') await new Promise<void>((r) => { hold.release = r; });
     return Response.json({ success: true, contracts: rows, pagination: { total: rows.length, capped: false } });
   }
   if (url.pathname === '/api/alerts/preferences') return Response.json({ success: true, data: { naicsCodes: ['541512'], targetAgencies: [], locationStates: [] } });
@@ -58,6 +61,7 @@ let host: HTMLDivElement;
 const prevFlag = process.env.NEXT_PUBLIC_TAB_ASK;
 beforeEach(() => {
   requests.length = 0;
+  hold.on = false; hold.release = undefined;
   boxControl.hideBox = false;
   vi.stubGlobal('fetch', vi.fn(routedFetch));
   host = document.createElement('div');
@@ -98,7 +102,7 @@ describe('RecompetesPanel — Ask Mindy on the tab', () => {
     expect($('tab-ask')).toBeNull();
     expect(host.textContent).toContain('Profile recompete: data center support');
     // The profile request is exactly what the panel sent before this feature existed.
-    expect(recompeteRequests()).toEqual(['/api/recompete?naics=541512&months=24&limit=200&sort=value&order=desc']);
+    expect(recompeteRequests()).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=3&limit=200&sort=value&order=desc']);
     const offHtml = host.innerHTML;
     const offRequests = [...requests];
 
@@ -124,7 +128,7 @@ describe('RecompetesPanel — Ask Mindy on the tab', () => {
     await askQuestion('541512 expiring contracts in Virginia, small business');
 
     // Exactly one request, to the tab's existing API, with the tab's existing params.
-    expect(requests).toEqual(['/api/recompete?naics=541512&months=24&state=VA&eligibleFor=SB-Total&limit=200&sort=value&order=desc']);
+    expect(requests).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=3&state=VA&eligibleFor=SB-Total&limit=200&sort=value&order=desc']);
     // Rows render as the tab's normal cards.
     expect(host.textContent).toContain('2 Expiring Awards');
     expect(host.textContent).toContain('Hospital network modernization');
@@ -166,4 +170,20 @@ describe('RecompetesPanel — Ask Mindy on the tab', () => {
       expect(host.textContent).toContain('Profile recompete: data center support');
     }
   });
+
+  it('a slow older response landing after a newer Ask Mindy search never overwrites it (newest request wins)', async () => {
+    process.env.NEXT_PUBLIC_TAB_ASK = 'on';
+    await renderPanel();
+    // An older panel search ("View All") is slow; a newer Ask Mindy search answers first.
+    hold.on = true;
+    const viewAll = Array.from(host.querySelectorAll('button')).find((b) => /View All Expiring Contracts/.test(b.textContent || '')) as HTMLButtonElement;
+    await act(async () => { viewAll.click(); });
+    await askQuestion('541512 expiring contracts in Virginia, small business');
+    expect(host.textContent).toContain('Hospital network modernization');
+    await act(async () => { hold.release?.(); });
+    await flush();
+    expect(host.textContent).toContain('Hospital network modernization');
+    expect(host.textContent).not.toContain('Profile recompete: data center support');
+  });
 });
+

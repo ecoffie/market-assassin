@@ -280,7 +280,7 @@ Decision: **differentiate coverage, NOT raw count**. 30-portal registry shipped 
   **separate Teaming view first**. Also needs the paid Apify token.
 
 ### Other active follow-ups
-- `tasks/silent-failure-followups-2026-07-16.md` — the recompete cron erroring on ~18% of NAICS (`fetch failed`, undiagnosed — log `error.cause`), plus 86 grandfathered silent-zero sites.
+- `tasks/silent-failure-followups-2026-07-16.md` — 86 grandfathered silent-zero sites (the recompete `fetch failed` item is closed, re-verified 2026-12-06).
 - `tasks/mi-beta-email-cleanup.md` — `mi_beta_email` is a redundant unsigned localStorage key; deferred auth refactor (16 files).
 
 ---
