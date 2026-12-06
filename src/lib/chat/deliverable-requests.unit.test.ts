@@ -36,20 +36,23 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
     expect(detectDeliverableRequest('Make me a PDF of the answer above')).toMatchObject({ wantsFile: true, format: 'PDF' });
     expect(detectDeliverableRequest('Can you create a Word doc with those contacts?')).toMatchObject({ wantsFile: true, format: 'WORD' });
   });
-  it('the N-day plan that is the verb’s OBJECT wins (Codex P0), never first or last by position', () => {
-    expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day plan')).toMatchObject({ dayPlan: 30 });
-    expect(deliverableNote('Replace the 90-day plan with a 30-day plan', '2030-11-17')).toContain('It is a 30-day plan');
-    expect(detectDeliverableRequest('Instead of the 90-day plan, write a 30-day plan')).toMatchObject({ dayPlan: 30 });
-    expect(detectDeliverableRequest('Write a 30-day plan and compare it with our old 90-day plan')).toMatchObject({ dayPlan: 30 });
+  it('dated phases only when ONE duration is named; several durations get no dates, never a wrong one (Codex P0s)', () => {
+    expect(detectDeliverableRequest('Write me a 7-day plan')).toMatchObject({ dayPlan: 7 });
+    for (const t of [
+      'Replace the 90-day plan with a 30-day plan',
+      'Replace the 90-day plan with a 30-day one',
+      'Replace the 90-day plan with a 7-day plan',
+      'Instead of the 90-day plan, write a 30-day plan',
+      'Write a 30-day plan and compare it with our old 90-day plan',
+      'Write a 30-day plan and tell me whether to replace the old plan with a 90-day plan',
+      'Do not write a 90-day plan. Write a 30-day plan instead.',
+    ]) {
+      expect(detectDeliverableRequest(t), t).toMatchObject({ dayPlan: null });
+      expect(deliverableNote(t, '2030-11-17'), t).not.toMatch(/It is a \d+-day plan/);
+    }
   });
   it('a duration on a plan that is NOT the object never makes a plan (Codex): the due date for the agency\'s 90-day plan', () => {
     expect(detectDeliverableRequest("Give me the due date for the agency's 90-day plan")).toBeNull();
-  });
-  it('the plan that STARTS the request wins over a later "replace … with" clause (Codex P0)', () => {
-    expect(detectDeliverableRequest('Write a 30-day plan and tell me whether to replace the old plan with a 90-day plan')).toMatchObject({ dayPlan: 30 });
-    expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day plan')).toMatchObject({ dayPlan: 30 });
-    expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day one')).toMatchObject({ dayPlan: 30 });
-    expect(deliverableNote('Replace the 90-day plan with a 30-day one', '2030-11-17')).toContain('It is a 30-day plan');
   });
   it('a format the customer uploaded is a source, not the output (Codex)', () => {
     expect(detectDeliverableRequest('Write a checklist based on the instructions in a PDF I uploaded')).toMatchObject({ wantsFile: false, format: null });

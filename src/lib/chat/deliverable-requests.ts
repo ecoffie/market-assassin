@@ -45,13 +45,8 @@ const WEAK_OBJECT = new RegExp(`${PRODUCE_SRC}${OBJECT_GAP}${WEAK_SRC}\\b`, 'i')
 const EXPORT_OBJECT = new RegExp(`\\bexport${OBJECT_GAP}(?:${STRONG_SRC}|${WEAK_SRC})\\b`, 'i');
 // The format itself as the object: "Make me a PDF of the answer above" asks for content as a file.
 const FORMAT_OBJECT = new RegExp(`${PRODUCE_SRC}(?:\\s+(?:me|us))?\\s+(?:a|an)\\s+${FORMAT_WORD}\\b`, 'i');
-// The N-day plan that is the verb's OBJECT is the one wanted. A plan mentioned elsewhere ("compare it with our old
-// 90-day plan", "the due date for the agency's 90-day plan") never sets the duration. "Replace X with a 30-day
-// plan" names the new one after "with".
-const DAY_NOUN = '(\\d{2,3})[\\s-]?day\\s+(?:action\\s+)?(?:plan|road\\s*map|timeline)\\b';
-const DAY_OBJECT = new RegExp(`(?:${PRODUCE_SRC}|\\bexport)(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by)\\b)(?!\\d{2,3}[\\s-]?day\\b)[\\w'’-]+){0,3}?\\s+${DAY_NOUN}`, 'i');
-// "…with a 30-day one" names the new plan without repeating the noun.
-const REPLACE_WITH_DAY = new RegExp(`\\b(?:replace|swap|change)\\b[^.?!]*?\\b(?:with|to|for)\\s+(?:a|an)\\s+(?:${DAY_NOUN}|(\\d{2,3})[\\s-]?day\\s+one\\b)`, 'i');
+// Every N-day duration in the message (1–3 digits; "a 30-day one" counts). See the single-duration rule below.
+const ANY_DURATION = /\b(\d{1,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|timeline|one)\b/gi;
 
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
@@ -69,14 +64,12 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
     const noun = concept[0].match(/(\d{2,3}[\s-]?day\s+)?(plan|roadmap|report|checklist|capability\s+statement|strategy)\s*$/i)?.[0]?.trim();
     t = noun ? rest.replace(/\b(one|it)\b/i, `a ${noun}`) : rest;
   }
-  // Duration: the plan the request makes. When both a "replace X with a N-day plan" clause and a verb-object plan
-  // appear, the one that STARTS FIRST is the request ("Write a 30-day plan and tell me whether to replace the old
-  // plan with a 90-day plan" is 30); on a tie, "with" names the new plan ("Replace the 90-day plan with a 30-day").
-  const replaceM = t.match(REPLACE_WITH_DAY);
-  const objectM = t.match(DAY_OBJECT);
-  const dayMatch = replaceM && objectM ? ((replaceM.index ?? 0) <= (objectM.index ?? 0) ? replaceM : objectM) : (replaceM ?? objectM);
-  const dayCapture = dayMatch ? [...dayMatch].slice(1).reverse().find((g) => g !== undefined && /^\d{2,3}$/.test(g)) : undefined;
-  const dayPlan = dayCapture ? Number(dayCapture) : null;
+  // Duration: dated phases are computed ONLY when the message names exactly ONE duration. With several ("Do not
+  // write a 90-day plan. Write a 30-day plan instead", "replace the 90-day plan with a 7-day one") no dates are
+  // prescribed and the model writes the plan from the customer's own words. Picking one by position or grammar was
+  // wrong in a new phrasing every review round (Codex pre-checks on #2114); no dates is never a wrong number.
+  const durations = new Set([...t.matchAll(ANY_DURATION)].map((m) => Number(m[1])));
+  const dayPlan = durations.size === 1 ? [...durations][0] : null;
   const fmObj = t.match(FORMAT_OBJECT);
   const fmOut = t.match(FORMAT);
   const fmText = fmOut?.[0] ?? fmObj?.[0] ?? null;
