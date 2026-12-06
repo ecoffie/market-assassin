@@ -228,3 +228,24 @@ describe('Codex pre-check on the #2377 refresh: road pin needs a NEARBY work wor
     expect(block).not.toMatch(/'access road',/);
   });
 });
+
+describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Reviewer B on #2377)', () => {
+  it('the pronoun "it" and a ROAD network never veto real road work', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    expect(namesRoadBridgeWork('we do road repair, can you find it')).toBe(true);
+    expect(namesRoadBridgeWork('road network maintenance')).toBe(true);
+    expect(namesRoadBridgeWork('road network infrastructure repair')).toBe(true);
+  });
+  it('IT and IT networks still veto', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    // only the uppercase acronym can veto this one (no "it support"/"it services" phrase)
+    expect(namesRoadBridgeWork('IT for highway maintenance offices')).toBe(false);
+    expect(namesRoadBridgeWork('it services for highway maintenance')).toBe(false);
+    expect(namesRoadBridgeWork('bridge ethernet network repair')).toBe(false);
+    // lowercase acronym beside an IT work noun (Reviewer A on #3044)
+    expect(namesRoadBridgeWork('it maintenance for highway department')).toBe(false);
+    expect(namesRoadBridgeWork('highway it maintenance')).toBe(false);
+    expect(namesRoadBridgeWork('network security maintenance for highway offices')).toBe(false);
+    expect(namesRoadBridgeWork('fiber network repair along the highway')).toBe(false);
+  });
+});
