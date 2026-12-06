@@ -184,7 +184,7 @@ Report job counts by `status` and `segment_status`, total timed segment rows, fa
 
 ## Stop and rollback
 
-**Kill switch.** Press Ctrl-C in the foreground canary or supervisor terminal. The supervisor sends `SIGTERM` to all of its remaining workers. Confirm the worker processes exited before any rollback. A provider request already accepted may still be billed. An abandoned claim becomes recoverable after 30 minutes. Use fresh log directories when resuming.
+**Kill switch.** Press Ctrl-C in the foreground canary or supervisor terminal. The supervisor sends `SIGTERM` to all of its remaining workers. Confirm the worker processes exited before any rollback. A provider request already accepted may still be billed. Each worker gives media processing and the save at most 25 minutes from the claim timestamp. A processing timeout records a job failure inside the lease. An uncertain save still stops the worker and leaves recovery to the 30-minute claim expiry. An abandoned claim becomes recoverable after 30 minutes. Use fresh log directories when resuming.
 
 **ERIC RUNS — data rollback only if needed.** Use the private `pre-run.json` and the run logs to review the affected jobs. Cross-check newly inserted rows by ID, source path, creation time and the queue run before deleting only those approved rows. Export their segments first because the foreign key cascades on job deletion. Restore any changed pre-existing job fields from the saved row by ID, with a guard on the reviewed live `updated_at` value. Confirm the affected IDs inside the transaction before committing. The RAG hashes are comparison evidence, since this rollout writes no RAG data.
 

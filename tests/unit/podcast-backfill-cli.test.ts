@@ -18,7 +18,13 @@ const receipt = (count: number, status = 204) => new Response(null, {
 const dbError = (message: string, code = 'XX000') => Response.json({ code, message }, { status: 400 });
 const forbidFetch: typeof fetch = async () => { throw new Error('Unexpected external fetch'); };
 
-async function run(script: string, args: string[], rest: RestResponder, externalFetch: typeof fetch = forbidFetch) {
+async function run(
+  script: string,
+  args: string[],
+  rest: RestResponder,
+  externalFetch: typeof fetch = forbidFetch,
+  clock?: { now: () => number; timeout: typeof AbortSignal.timeout },
+) {
   const logs: string[] = [];
   const requests: RestCall[] = [];
   const processShim: { argv: string[]; env: { PROVIDER: string }; exit: (code: number) => void; exitCode?: number } = {
@@ -41,9 +47,14 @@ async function run(script: string, args: string[], rest: RestResponder, external
       },
     },
   });
+  class FixtureDate extends Date {
+    constructor(value?: number) { super(value ?? clock!.now()); }
+    static now() { return clock!.now(); }
+  }
   const ctx = vm.createContext({
     __dirname: resolve('scripts'),
-    process: processShim, Date, FormData, Blob, AbortController,
+    process: processShim, Date: clock ? FixtureDate : Date, FormData, Blob, AbortController,
+    AbortSignal: clock ? { timeout: clock.timeout, any: AbortSignal.any } : AbortSignal,
     setTimeout, clearTimeout,
     console: {
       log: (...args: unknown[]) => logs.push(args.join(' ')),
@@ -145,6 +156,52 @@ describe('podcast backfill worker', () => {
     expect(result.exitCode).toBe(1);
     expect(result.logs).toContain('Claims lost: 1');
     expect(fixture.calls()).toEqual({ listReads: 1, providerCalls: 1 });
+  });
+
+  it('ends a stalled paid request and marks the claim failed before a sibling can recover it', async () => {
+    const fixture = workerFixture(true);
+    const minute = 60_000;
+    const started = Date.parse('2024-02-01T10:00:00.000Z');
+    let now = started;
+    let budget = 0;
+    const controller = new AbortController();
+    const clock = {
+      now: () => now,
+      timeout: (ms: number) => {
+        if (ms > 20 * minute) {
+          budget = ms;
+          return controller.signal;
+        }
+        return AbortSignal.timeout(ms);
+      },
+    };
+    let providerCalls = 0;
+    let failedAt: number | undefined;
+    const result = await run(worker, ['--segments-only'], (request) => {
+      if (request.body.segment_status === 'failed') failedAt = now;
+      return fixture.rest(request);
+    }, async (_url, init) => {
+      if (init?.method === 'HEAD') return new Response(null);
+      providerCalls++;
+      now = started + 24 * minute;
+      const sibling = await run(worker, ['--segments-only', '--dry-run'], (request) => {
+        const cutoff = new Date(now - 30 * minute).toISOString();
+        expect(request.url.searchParams.get('or')).toContain(`claim_started_at.lt.${cutoff}`);
+        expect(Date.parse(cutoff)).toBeLessThan(started);
+        return receipt(0, 200);
+      }, forbidFetch, clock);
+      expect(sibling.logs).toContain('0 jobs would be processed');
+      expect(budget).toBe(25 * minute);
+      now = started + budget;
+      controller.abort();
+      init?.signal?.throwIfAborted();
+      throw new Error('The paid request must be cancelled by the job deadline');
+    }, clock);
+    expect(providerCalls).toBe(1);
+    expect(failedAt).toBe(started + 25 * minute);
+    expect(result.exitCode).toBe(0);
+    expect(result.logs).toContain('Job processing deadline reached before claim expiry');
+    expect(result.logs).toMatch(/Failed:\s+1/);
   });
 
   it('accepts a short timed transcript in a canary, and fails a missing job or wrong count', async () => {

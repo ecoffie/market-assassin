@@ -25,6 +25,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { setTimeout: delay } = require('node:timers/promises');
 const { createClient } = require('@supabase/supabase-js');
 
 // ---- env --------------------------------------------------------
@@ -69,6 +70,8 @@ const LIMIT = isCanary ? 1 : limitArg ? Number(limitArg.slice('--limit='.length)
 
 const MAX_ATTEMPTS = 3;
 const CLAIM_TIMEOUT_MS = 30 * 60 * 1000;
+const JOB_BUDGET_MS = 25 * 60 * 1000;
+const FAILURE_UPDATE_TIMEOUT_MS = 30_000;
 const MAX_TIMESTAMP_SECONDS = 9_999_999.99; // NUMERIC(9, 2) in Postgres
 const statusColumn = segmentsOnly ? 'segment_status' : 'status';
 const attemptsColumn = segmentsOnly ? 'segment_attempts' : 'attempts';
@@ -102,9 +105,9 @@ const COST_PER_HOUR = PROVIDER_CFG.costPerHour;
 
 // ---- redirect resolver -----------------------------------------
 
-async function resolveRedirect(url) {
+async function resolveRedirect(url, signal) {
   // Single HEAD request to chase one 302 hop (Libsyn pattern)
-  const res = await fetch(url, { method: 'HEAD', redirect: 'manual' });
+  const res = await fetch(url, { method: 'HEAD', redirect: 'manual', signal });
   if (res.status === 200) return url;
   if (res.status === 301 || res.status === 302 || res.status === 303 || res.status === 307 || res.status === 308) {
     const loc = res.headers.get('location');
@@ -115,7 +118,7 @@ async function resolveRedirect(url) {
 
 // ---- big-file downsample ---------------------------------------
 
-function downsampleToTemp(inputPath, outputPath, aggressive = false) {
+function downsampleToTemp(inputPath, outputPath, signal, aggressive = false) {
   return new Promise((resolve, reject) => {
     // aggressive=false: mono 16kHz 32kbps (~14MB/hr)
     // aggressive=true:  mono 8kHz 16kbps  (~7MB/hr) — for 100+ min episodes
@@ -127,7 +130,7 @@ function downsampleToTemp(inputPath, outputPath, aggressive = false) {
       ...args,
       '-loglevel', 'error',
       outputPath,
-    ]);
+    ], { signal, killSignal: 'SIGKILL' });
     let stderr = '';
     ff.stderr.on('data', d => { stderr += d.toString(); });
     ff.on('exit', code => {
@@ -138,11 +141,10 @@ function downsampleToTemp(inputPath, outputPath, aggressive = false) {
   });
 }
 
-async function downloadToTemp(url) {
+async function downloadToTemp(url, tmp, signal) {
   // Use curl for large-file downloads — Node fetch+arrayBuffer buffers the
   // entire response and breaks on 150MB+ files with mid-stream connection
   // drops. curl streams to disk, follows redirects, and retries.
-  const tmp = path.join(os.tmpdir(), `podcast-${crypto.randomBytes(6).toString('hex')}.mp3`);
   await new Promise((resolve, reject) => {
     const cu = spawn('curl', [
       '-sSL',                  // silent, show errors, follow redirects
@@ -152,7 +154,7 @@ async function downloadToTemp(url) {
       '--retry-all-errors',
       '-o', tmp,
       url,
-    ]);
+    ], { signal, killSignal: 'SIGKILL' });
     let stderr = '';
     cu.stderr.on('data', d => { stderr += d.toString(); });
     cu.on('exit', code => {
@@ -161,7 +163,6 @@ async function downloadToTemp(url) {
     });
     cu.on('error', reject);
   });
-  return tmp;
 }
 
 // ---- Groq transcription ----------------------------------------
@@ -177,7 +178,7 @@ function parseRetryAfterSeconds(errText) {
   return Math.ceil(parseFloat(m[1]));
 }
 
-async function callProvider(fd, label) {
+async function callProvider(fd, label, signal) {
   // Single POST + 429-aware wait+retry loop (max 5 waits = ~10 min).
   // Also retries on network-level failures ("fetch failed") which we
   // see on large multipart uploads — undici gives up silently with no
@@ -185,35 +186,35 @@ async function callProvider(fd, label) {
   let netRetries = 0;
   const MAX_NET_RETRIES = 4;
   for (let attempt = 0; attempt < 10; attempt++) {
-    const controller = new AbortController();
-    const timeoutMs = 12 * 60 * 1000; // 12 min hard cap per upload
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    signal.throwIfAborted();
+    const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(12 * 60 * 1000)]);
     let res;
+    let text;
     try {
       res = await fetch(PROVIDER_CFG.endpoint, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${PROVIDER_CFG.apiKey}` },
         body: fd,
-        signal: controller.signal,
+        signal: attemptSignal,
       });
+      text = await res.text();
     } catch (e) {
-      clearTimeout(timer);
+      signal.throwIfAborted();
       const msg = String(e?.message || e);
       if (netRetries++ < MAX_NET_RETRIES) {
         const backoff = 10 + netRetries * 15;
         console.log(`  [net-retry ${netRetries}/${MAX_NET_RETRIES}] ${msg} — sleeping ${backoff}s`);
-        await new Promise(r => setTimeout(r, backoff * 1000));
+        await delay(backoff * 1000, undefined, { signal });
         continue;
       }
       throw new Error(`${PROVIDER} ${label} network: ${msg}`);
     }
-    clearTimeout(timer);
-    const text = await res.text();
+    signal.throwIfAborted();
     if (res.ok) return text.trim();
     if (res.status === 429) {
       const waitSec = Math.min(parseRetryAfterSeconds(text) + 2, 300);
       console.log(`  [rate-limit] sleeping ${waitSec}s before retry...`);
-      await new Promise(r => setTimeout(r, waitSec * 1000));
+      await delay(waitSec * 1000, undefined, { signal });
       continue;
     }
     throw new Error(`${PROVIDER} ${label} ${res.status}: ${text.slice(0, 300)}`);
@@ -224,14 +225,14 @@ async function callProvider(fd, label) {
 // OpenAI doesn't accept URLs — always upload. So this helper builds
 // the multipart upload regardless of provider, and the main loop now
 // always downloads then uploads (no URL-fetch path).
-async function transcribeFile(filePath) {
+async function transcribeFile(filePath, signal) {
   const fd = new FormData();
   const buf = fs.readFileSync(filePath);
   const blob = new Blob([buf], { type: 'audio/mpeg' });
   fd.append('file', blob, path.basename(filePath));
   fd.append('model', PROVIDER_CFG.model);
   fd.append('response_format', 'verbose_json');
-  const raw = await callProvider(fd, 'file transcribe');
+  const raw = await callProvider(fd, 'file transcribe', signal);
   let parsed;
   try { parsed = JSON.parse(raw); } catch { throw new Error(`verbose_json parse failed: ${String(raw).slice(0, 200)}`); }
   return validateTimedTranscript(parsed);
@@ -256,7 +257,7 @@ function validateTimedTranscript(parsed) {
   return { text, segments };
 }
 
-async function saveSegments(job, segments, transcript, costUsd) {
+async function saveSegments(job, segments, transcript, costUsd, signal) {
   const params = {
     p_job_id: job.id,
     p_expected_attempts: job[attemptsColumn],
@@ -269,7 +270,7 @@ async function saveSegments(job, segments, transcript, costUsd) {
       p_provider_cost_usd: costUsd.toFixed(5),
     });
   }
-  const { data, error } = await supabase.rpc('replace_podcast_segments', params).single();
+  const { data, error } = await supabase.rpc('replace_podcast_segments', params).abortSignal(signal).single();
   if (error?.code === 'PPC01') {
     throw new Error('Claims lost: 1. Stopping after a lost segment save. Check RPC-owner RLS access and claim ownership before resuming.');
   }
@@ -333,7 +334,7 @@ async function claimNextJob() {
       if (segmentsOnly) readClaim = readClaim.eq('status', 'completed');
       const { data: claimed, error: readError } = await readClaim.maybeSingle();
       if (readError) throw new Error(`claimed job read: ${readError.message}`);
-      if (claimed) return claimed;
+      if (claimed) return { ...claimed, claimedAt: now };
     }
     // Every candidate changed before we could claim it. Read the next batch.
     await new Promise(r => setTimeout(r, 200 + Math.random() * 300));
@@ -352,7 +353,7 @@ async function failJob(job, message) {
     .eq(statusColumn, 'in_progress')
     .eq(attemptsColumn, job[attemptsColumn]);
   if (segmentsOnly) query = query.eq('status', 'completed');
-  const { count, error } = await query;
+  const { count, error } = await query.abortSignal(AbortSignal.timeout(FAILURE_UPDATE_TIMEOUT_MS));
   if (error) throw new Error(`job failure update: ${error.message}`);
   if (count !== 0 && count !== 1) throw new Error(`job failure update: unexpected affected row count ${count}`);
   return count === 1;
@@ -395,27 +396,31 @@ async function main() {
 
     // job is already claimed (in_progress, attempts bumped) by claimNextJob
 
+    const remainingMs = Date.parse(job.claimedAt) + JOB_BUDGET_MS - Date.now();
+    const deadline = AbortSignal.timeout(Math.max(0, remainingMs));
     const tempFiles = [];
     let saving = false;
     try {
+      if (remainingMs <= 0) throw new Error('Job processing deadline reached');
       const sizeBytes = job.audio_bytes || 0;
 
       // Resolve redirect (Libsyn 302→CDN) then always download — OpenAI
       // requires file upload, no URL support. For files >20MB we
       // additionally downsample (mono 16kHz 32kbps) to fit under the
       // 25MB Whisper-1 cap.
-      const resolved = await resolveRedirect(job.audio_url);
+      const resolved = await resolveRedirect(job.audio_url, deadline);
       console.log(`  > downloading (${Math.round(sizeBytes / 1024 / 1024) || '?'}MB)…`);
-      const downloaded = await downloadToTemp(resolved);
+      const downloaded = path.join(os.tmpdir(), `podcast-${crypto.randomBytes(6).toString('hex')}.mp3`);
       tempFiles.push(downloaded);
+      await downloadToTemp(resolved, downloaded, deadline);
       const downloadedSize = fs.statSync(downloaded).size;
 
       let uploadPath = downloaded;
       const WHISPER_CAP = 25 * 1024 * 1024;
       if (downloadedSize > SIZE_THRESHOLD) {
         const downsampled = downloaded.replace(/\.mp3$/, '.lo.mp3');
-        await downsampleToTemp(downloaded, downsampled);
         tempFiles.push(downsampled);
+        await downsampleToTemp(downloaded, downsampled, deadline);
         let outSize = fs.statSync(downsampled).size;
         console.log(`  downsampled: ${Math.round(outSize / 1024 / 1024)}MB`);
         uploadPath = downsampled;
@@ -423,21 +428,22 @@ async function main() {
         // Fallback for 100+ min episodes where 16kHz still exceeds Whisper's 25MB cap.
         if (outSize > WHISPER_CAP) {
           const lower = downloaded.replace(/\.mp3$/, '.lower.mp3');
-          await downsampleToTemp(downloaded, lower, true);
           tempFiles.push(lower);
+          await downsampleToTemp(downloaded, lower, deadline, true);
           outSize = fs.statSync(lower).size;
           console.log(`  aggressive downsample (8kHz 16kbps): ${Math.round(outSize / 1024 / 1024)}MB`);
           uploadPath = lower;
         }
       }
-      const { text: transcript, segments } = await transcribeFile(uploadPath);
+      const { text: transcript, segments } = await transcribeFile(uploadPath, deadline);
 
       const costUsd = (job.duration_seconds / 3600) * COST_PER_HOUR;
       totalCost += costUsd;
       totalSeconds += job.duration_seconds;
 
+      deadline.throwIfAborted();
       saving = true;
-      const { segment_count: segCount } = await saveSegments(job, segments, transcript, costUsd);
+      const { segment_count: segCount } = await saveSegments(job, segments, transcript, costUsd, deadline);
 
       done++;
       if (segmentsOnly) {
@@ -447,7 +453,7 @@ async function main() {
       }
     } catch (e) {
       if (saving) throw e; // Retain the claim for recovery after an uncertain DB write.
-      const errMsg = String(e?.message || e).slice(0, 800);
+      const errMsg = deadline.aborted ? 'Job processing deadline reached before claim expiry' : String(e?.message || e).slice(0, 800);
       console.error(`  ✗ ${errMsg}`);
       if (await failJob(job, errMsg)) failed++;
       else {
