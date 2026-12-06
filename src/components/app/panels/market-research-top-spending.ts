@@ -1,3 +1,5 @@
+import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
+
 /**
  * Null-safe ranking for the Market Research "Set-Aside $" lens.
  *
@@ -85,4 +87,70 @@ export function pickTopSpending<T extends TopSpendingRow>(
     if (!best || v > (best.metric_top_spending as number)) best = r;
   }
   return best;
+}
+
+export interface ChartRowSource<T> {
+  rows: T[];
+  setAsideFullCoverage: boolean;
+}
+
+/**
+ * Select the active chart population AND its matching set-aside coverage flag
+ * from the SAME TMR response (AgencyTable when populated, else bootstrap).
+ * Never certify AgencyTable's rows with bootstrap's `set_aside_complete` flag.
+ */
+export function selectChartRowSource<T>(
+  tableSource: ChartRowSource<T>,
+  bootstrapSource: ChartRowSource<T>,
+): ChartRowSource<T> {
+  return tableSource.rows.length > 0 ? tableSource : bootstrapSource;
+}
+
+export interface SatFallbackRow {
+  id?: string;
+  name?: string;
+  subAgency?: string;
+  parentAgency?: string;
+  satSpending?: number | null;
+  coveredByRollup?: boolean;
+  isRollup?: boolean;
+  /** Server provenance: true when this rollup's satSpending came from an established SAT pass/sample. */
+  satEstablished?: boolean;
+}
+
+/**
+ * Sum SAT spend across the displayed chart rows without double-counting OR
+ * dropping offices whose rollup was cut (e.g. Free top-10) or whose SAT pass
+ * failed (`satEstablished === false`).
+ *
+ * A `coveredByRollup` office is suppressed ONLY when a matching rollup row with
+ * established SAT is actually present in `rows`.
+ */
+export function satFallbackTotal(rows: readonly SatFallbackRow[]): number {
+  const establishedRollupKeys = new Set<string>();
+  for (const r of rows) {
+    if (r.coveredByRollup) continue;
+    const isRollup = r.isRollup === true || (r.isRollup === undefined && Boolean(r.id?.startsWith('cat:')));
+    if (!isRollup) continue;
+    const hasEstablishedSat = r.satEstablished !== undefined
+      ? r.satEstablished
+      : (typeof r.satSpending === 'number' && Number.isFinite(r.satSpending) && r.satSpending > 0);
+    if (!hasEstablishedSat) continue;
+    for (const cand of [r.subAgency, r.parentAgency, r.name]) {
+      const k = normalizeAgencyKey(cand || '');
+      if (k) establishedRollupKeys.add(k);
+    }
+  }
+
+  let total = 0;
+  for (const r of rows) {
+    if (r.coveredByRollup) {
+      const officeSubKey = normalizeAgencyKey(r.subAgency || '');
+      if (officeSubKey && establishedRollupKeys.has(officeSubKey)) continue;
+    }
+    if (typeof r.satSpending === 'number' && Number.isFinite(r.satSpending) && r.satSpending > 0) {
+      total += r.satSpending;
+    }
+  }
+  return total;
 }

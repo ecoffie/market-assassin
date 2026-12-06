@@ -298,9 +298,12 @@ export async function runMeteredTool(
   // "it didn't throw"). Computed once; written on every row below.
   const telemetry = classifyCallOutcome(result);
 
-  // 3) Free tool → success, no billing. (Free tools never trip auto-recharge.)
+  // 3) Free tool → no billing. (Free tools never trip auto-recharge.) A free tool that reports its OWN source failed
+  // (degraded, e.g. get_balance with an unreadable balance) is logged 'failed', never 'success', so status-based
+  // monitoring sees the outage; the result (with what could be read) is still returned (Codex on #2998).
   if (cost <= 0) {
-    await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'success', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
+    const freeStatus: CallStatus = telemetry.outcome === 'degraded' ? 'failed' : 'success';
+    await logCall({ userEmail: ctx.userEmail, toolName: name, status: freeStatus, creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
     return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false };
   }
 

@@ -54,7 +54,7 @@ const deps: MergeBatchDeps = {
     return s;
   },
   async verify(sha) {
-    const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
+    const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number } | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
     return newestVerify(r.check_runs);
   },
   async mainDeploy() {
