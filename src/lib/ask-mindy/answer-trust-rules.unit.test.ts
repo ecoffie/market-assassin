@@ -30,6 +30,9 @@ describe('a2. the period-of-performance end uses the tools\' label, not "contrac
 describe('b. thin results inside the reporting lag', () => {
   it('"not yet published", never "no award was made"; reuse lag_note; the Defense line carries its source', () => {
     expect(LAG_WINDOW_RULES).toMatch(/say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity"/);
+    // applies "unknown" cannot establish publication: hedge, never assert (Codex on #2648)
+    expect(LAG_WINDOW_RULES).toMatch(/When _meta\.lag\.applies is "unknown", the rule cannot tell an unpublished award from no award: say recent awards "may not be published yet", never that they are\./);
+    expect(LAG_WINDOW_RULES).not.toMatch(/applies true or "unknown"/);
     expect(LAG_WINDOW_RULES).toMatch(/Use _meta.lag.text \(source and rule, no date\) in plain words/);
     // One wording, one source: the shared DEFENSE_LAG_LINE (#2582), never a second constant.
     expect(LAG_WINDOW_RULES).toContain(`use exactly: "${DEFENSE_LAG_LINE}"`);

@@ -19,7 +19,7 @@ describe('structured lag note (_meta.lag)', () => {
     expect(DEFENSE_LAG_LINE).toContain(DOD_LAG_SOURCE_URL);
   });
   it('applies follows the tool\'s own check', () => {
-    expect(lagNoteFor('search_past_contracts', { _meta: { lag_note: 'x' } }, { date_from: '2026-10-01' })?.applies).toBe(true);
+    expect(lagNoteFor('search_past_contracts', { _meta: { lag_note: 'x' } }, { date_from: '2015-10-01' })?.applies).toBe(true);
     expect(lagNoteFor('search_past_contracts', { _meta: {} }, { date_from: '2020-01-01', date_to: '2020-12-31' })?.applies).toBe(false);
     expect(lagNoteFor('search_past_contracts', { _meta: {} }, {})?.applies).toBe('unknown');
     expect(lagNoteFor('get_buying_offices', { _meta: { defense_lag: { applies: true } } })?.applies).toBe(true);
@@ -53,7 +53,7 @@ describe('applies:false never invites a delay reason (Agent 4 review, 2026-11-29
     annotateLag('get_buying_offices', offices);
     expect(offices._meta?.lag).toBeUndefined();
     const dod: { _meta?: Record<string, unknown> } = { _meta: { lag_note: 'x' } };
-    annotateLag('search_past_contracts', dod, { date_from: '2026-10-01' });
+    annotateLag('search_past_contracts', dod, { date_from: '2015-10-01' });
     expect((dod._meta?.lag as { applies?: unknown })?.applies).toBe(true);
     const unknown: { _meta?: Record<string, unknown> } = { _meta: {} };
     annotateLag('get_recipient_annual_obligations', unknown);
@@ -61,7 +61,8 @@ describe('applies:false never invites a delay reason (Agent 4 review, 2026-11-29
   });
   it('the answer rules trigger only on applies true/unknown and say plainly what false means', async () => {
     const { LAG_WINDOW_RULES } = await import('@/lib/ask-mindy/answer-trust-rules');
-    expect(LAG_WINDOW_RULES).toMatch(/returned _meta\.lag with applies true or "unknown", or _meta\.lag_note/);
+    expect(LAG_WINDOW_RULES).toMatch(/returned _meta\.lag with applies true, or _meta\.lag_note/);
+    expect(LAG_WINDOW_RULES).toMatch(/When _meta\.lag\.applies is "unknown".*"may not be published yet", never that they are/);
     expect(LAG_WINDOW_RULES).toMatch(/when _meta\.lag\.applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay or the Defense line; report what the data shows\. Still never say "no award was made" unless a record says so\./);
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(route).toMatch(/If a result has _meta\.lag with applies true or 'unknown' \(or _meta\.lag_note\)/);
