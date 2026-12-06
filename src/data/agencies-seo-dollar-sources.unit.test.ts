@@ -139,7 +139,7 @@ function writeFixtureDir(
     join(dir, 'agencies-seo-dollar-sources.json'),
     JSON.stringify({
       version: 1,
-      verifiedAt: '2026-12-06',
+      verifiedAt: '2025-01-15',
       pendingBatchSlugs: [],
       entries: overrides?.entries ?? [],
     }),
@@ -211,7 +211,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           fiscalYearOrBasis: 'FY2025 Budget',
           sourceName: 'Random Blog',
           sourceUrl: 'https://example.com/blog',
-          verifiedAt: '2026-12-06',
+          verifiedAt: '2025-01-15',
         },
       ],
     });
@@ -245,7 +245,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           fiscalYearOrBasis: 'FY2025 President Budget Request',
           sourceName: 'Example Department FY2025 Budget Justification',
           sourceUrl: 'https://www.example.gov/budget/fy2025',
-          verifiedAt: '2026-12-06',
+          verifiedAt: '2025-01-15',
         },
       ],
     });
