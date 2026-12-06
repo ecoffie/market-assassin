@@ -3,7 +3,7 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { getStripe } from '@/lib/stripe';
 import { chargeMirrorRow, enrichChargeMetadata } from '@/lib/stripe/charge-sync';
-import { customerMirrorRow, fillBlankCustomerEmail } from '@/lib/stripe/subscription-mirror';
+import { customerMirrorRow, fillBlankCustomerEmail, normalizeRecoverableEmail } from '@/lib/stripe/subscription-mirror';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -419,8 +419,10 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
           if (!bareCustomerRows.has(customerId)) {
             bareCustomerRows.set(customerId, customerMirrorRow(sub.customer));
           }
-          const invEmail = typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice.customer_email : null;
-          if (typeof invEmail === 'string' && invEmail.trim() && !invoiceEmailsForBare.has(customerId)) {
+          const invEmail = normalizeRecoverableEmail(
+            typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice.customer_email : null,
+          );
+          if (invEmail && !invoiceEmailsForBare.has(customerId)) {
             invoiceEmailsForBare.set(customerId, invEmail);
           }
         }
