@@ -155,12 +155,11 @@ export default function Home() {
                 <span className="inline-block bg-violet-600 text-white px-3 py-1 rounded-full text-xs font-semibold mb-3">NEW</span>
                 <h3 className="text-xl font-bold mb-2 text-gray-900">Market Intelligence</h3>
                 <p className="text-gray-500 text-sm mb-4">
-                  Get the full three-part briefing experience: daily brief, weekly deep dive, and pursuit brief with actionable capture guidance.
+                  Get the briefing experience: a daily brief and a weekly deep dive.
                 </p>
                 <ul className="text-sm mb-5 space-y-1">
                   <li className="flex items-center gap-2 text-gray-700"><span className="text-emerald-500 font-bold">✓</span> Daily opportunity prioritization</li>
                   <li className="flex items-center gap-2 text-gray-700"><span className="text-emerald-500 font-bold">✓</span> Weekly market and teaming analysis</li>
-                  <li className="flex items-center gap-2 text-gray-700"><span className="text-emerald-500 font-bold">✓</span> Pursuit-specific action briefs</li>
                   <li className="flex items-center gap-2 text-gray-700"><span className="text-emerald-500 font-bold">✓</span> Monthly or annual billing</li>
                 </ul>
                 <div className="flex justify-between items-center pt-4 border-t border-gray-200">
@@ -540,7 +539,7 @@ export default function Home() {
                   </div>
                 </div>
                 <a
-                  href="https://buy.stripe.com/6oU9AUeb46Z46h70CsfnO0s"
+                  href="/pricing"
                   className="block w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-center rounded-lg font-bold text-lg hover:shadow-lg transition-all hover:-translate-y-0.5 mb-3"
                 >
                   Get Starter Bundle
@@ -610,7 +609,7 @@ export default function Home() {
                   </div>
                 </div>
                 <a
-                  href="https://buy.stripe.com/dRm7sMaYS0AG0WN5WMfnO0q"
+                  href="/pricing"
                   className="block w-full py-4 bg-gradient-to-r from-blue-800 to-purple-600 text-white text-center rounded-lg font-bold text-lg hover:shadow-lg transition-all hover:-translate-y-0.5 mb-3"
                 >
                   Get Pro Bundle
@@ -677,7 +676,7 @@ export default function Home() {
                   </div>
                 </div>
                 <a
-                  href="https://buy.stripe.com/6oU3cwff897ceND84UfnO0t"
+                  href="/pricing"
                   className="block w-full py-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-center rounded-lg font-bold text-lg hover:shadow-lg transition-all hover:-translate-y-0.5 mb-3"
                 >
                   Get Ultimate Bundle
@@ -719,7 +718,7 @@ export default function Home() {
               <h4 className="font-bold mb-4 text-white">Company</h4>
               <ul className="space-y-3 text-sm">
                 <li><Link href="/about" className="text-gray-400 hover:text-white">About Us</Link></li>
-                <li><a href="mailto:support@getmindy.ai" className="text-gray-400 hover:text-white">Contact</a></li>
+                <li><a href="mailto:admin@getmindy.ai" className="text-gray-400 hover:text-white">Contact</a></li>
               </ul>
             </div>
             <div>

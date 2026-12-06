@@ -11,10 +11,11 @@
  * POST ?password=xxx&mode=execute&email=xxx - Send to specific user
  */
 
+import { UNSUBSCRIBE_URL_PLACEHOLDER } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { kv } from '@vercel/kv';
-import nodemailer from 'nodemailer';
+import { sendEmail } from '@/lib/send-email';
 import { createSecureAccessUrl } from '@/lib/access-links';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -67,18 +68,6 @@ function getSupabase() {
   );
 }
 
-function getTransporter() {
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.office365.com',
-    port: parseInt(process.env.SMTP_PORT || '587'),
-    secure: false,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
-}
-
 async function generateReminderEmail(email: string): Promise<{ subject: string; html: string; text: string }> {
   const preferencesUrl = await createSecureAccessUrl(email, 'preferences');
 
@@ -113,7 +102,6 @@ async function generateReminderEmail(email: string): Promise<{ subject: string; 
       <ul style="color: #15803d; margin: 0; padding-left: 20px;">
         <li><strong>Daily Opportunity Alerts</strong> - Live SAM.gov opportunities in YOUR NAICS codes</li>
         <li><strong>Daily Market Intelligence</strong> - Recompete analysis, competitor wins, teaming leads</li>
-        <li><strong>Weekly Pursuit Brief</strong> - Full capture strategy for your TOP opportunity</li>
         <li><strong>Weekly Deep Dive</strong> - Comprehensive market analysis report</li>
       </ul>
     </div>
@@ -140,9 +128,9 @@ async function generateReminderEmail(email: string): Promise<{ subject: string; 
 
     <div style="text-align: center; color: #64748b; font-size: 12px;">
       <p style="margin: 0 0 5px 0;"><span style="font-weight: 700; color: #1d4ed8;">GovCon</span><span style="font-weight: 700; color: #f59e0b;">Giants</span> - Your AI-Powered GovCon Intel</p>
-      <p style="margin: 0;">Questions? Reply to this email or contact hello@getmindy.ai</p>
+      <p style="margin: 0;">Questions? Reply to this email or contact admin@getmindy.ai</p>
       <p style="margin: 10px 0 0 0;">
-        <a href="https://getmindy.ai/api/alerts/unsubscribe?email=${encodeURIComponent(email)}" style="color: #94a3b8;">Unsubscribe</a>
+        <a href="${UNSUBSCRIBE_URL_PLACEHOLDER}" style="color: #94a3b8;">Unsubscribe</a>
       </p>
     </div>
   </div>
@@ -161,7 +149,6 @@ You're enrolled in our FREE Daily Alerts and Market Intelligence system, but you
 WHAT YOU'LL GET (FREE):
 - Daily Opportunity Alerts - Live SAM.gov opportunities in YOUR NAICS codes
 - Daily Market Intelligence - Recompete analysis, competitor wins, teaming leads
-- Weekly Pursuit Brief - Full capture strategy for your TOP opportunity
 - Weekly Deep Dive - Comprehensive market analysis report
 
 SET YOUR NAICS CODES NOW:
@@ -177,7 +164,7 @@ This takes less than 30 seconds and dramatically improves your results.
 
 ---
 GovCon Giants - Your AI-Powered GovCon Intel
-Questions? Reply to this email or contact hello@getmindy.ai
+Questions? Reply to this email or contact admin@getmindy.ai
 `;
 
   return { subject, html, text };
@@ -336,7 +323,6 @@ export async function POST(request: NextRequest) {
     }, { status: 400 });
   }
 
-  const transporter = getTransporter();
   const audience = await getBriefingFallbackAudience();
   let emailsToSend = audience.fallbackUsers.map((user) => user.email);
   const lastRun = await kv.get<ReminderRunRecord>(LAST_RUN_KEY);
@@ -399,12 +385,14 @@ export async function POST(request: NextRequest) {
       try {
         const template = await generateReminderEmail(email);
 
-        await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'hello@getmindy.ai'}>`,
+        await sendEmail({
           to: email,
           subject: template.subject,
           html: template.html,
           text: template.text,
+          emailType: 'naics_reminder',
+          eventSource: 'admin/send-naics-reminder',
+          transactional: true,
         });
 
         results.sent++;

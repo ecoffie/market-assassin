@@ -1,10 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
-import nodemailer from 'nodemailer';
+import { runWithOneRetry } from '@/lib/health/retry-once';
+import { FEATURES } from '@/app/api/admin/feature-usage/route';
+import { checkRelations, checkClassifier } from '@/lib/integrity/runtime';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { SYNTHETIC_HEALTH_EMAIL_RE, syntheticHealthCheckEmail } from '@/lib/email/reserved-domains';
 
 const BASE_URL = 'https://getmindy.ai';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+
+// Health-check signup flows send a REAL welcome email. Historically they used
+// synthetic `healthcheck-*@test.govcongiants.com` addresses, which don't exist →
+// every run generated a delivery_delayed/bounce event (noise in the deliverability
+// monitor + a small sending-reputation drag). Point them at a real, MONITORED
+// mailbox so the send actually DELIVERS — a genuine end-to-end email-delivery check.
+// MUST be a real USER mailbox that receives external mail (NOT an alias/group — a
+// seed@ alias HARD-BOUNCED external Resend/SES mail; and NOT plus-addressing on a
+// Workspace alias, which Google rejected). eric@getmindy.ai is a confirmed real
+// receiver (the DMARC contact). Override via env if it moves.
+const HEALTH_CHECK_SEED_EMAIL = process.env.HEALTH_CHECK_SEED_EMAIL || 'eric@getmindy.ai';
+function seedEmail(_tag: string): string {
+  // Plain address, no +tag: uniqueness isn't needed (each event has its own row id
+  // + timestamp), and +tag risks a bounce on mailboxes that don't honor it.
+  return HEALTH_CHECK_SEED_EMAIL;
+}
+
+/** Delete what a synthetic health-check signup created. Only ever touches the exact synthetic address shape. */
+async function cleanupSyntheticSignup(email: string): Promise<void> {
+  if (!SYNTHETIC_HEALTH_EMAIL_RE.test(email)) return;
+  for (const table of ['user_notification_settings', 'user_business_profiles', 'signup_events']) {
+    const { error } = await getSupabase().from(table).delete({ count: 'exact' }).eq('user_email', email);
+    if (error) console.warn(`[Health Check] cleanup ${table} failed for synthetic signup: ${error.message}`);
+  }
+}
+
+/** Stated in every report (Reviewer B S3): a green run does not prove these. */
+const COVERAGE_GAPS = [
+  'Real email delivery is not exercised: the signup check uses a reserved test domain (example.com) and sends no mail.',
+];
 
 // Lazy init Supabase
 function getSupabase() {
@@ -21,6 +54,8 @@ interface TestResult {
   message: string;
   responseTime?: number;
   details?: string;
+  /** Too little data to judge: shown as UNKNOWN, never counted as a failure. */
+  unknown?: boolean;
 }
 
 interface HealthCheckReport {
@@ -29,22 +64,13 @@ interface HealthCheckReport {
   totalTests: number;
   passed: number;
   failed: number;
+  /** Checks with too little data to judge (not passes, not failures). */
+  unknown: number;
+  /** What this health check does NOT exercise, stated in every report so a green run is not over-read. */
+  coverageGaps: string[];
   passRate: string;
   results: TestResult[];
   criticalFailures: TestResult[];
-}
-
-// Lazy init for email transport
-function getTransporter() {
-  return nodemailer.createTransport({
-    host: 'smtp.office365.com',
-    port: 587,
-    secure: false,
-    auth: {
-      user: process.env.SMTP_USER || 'hello@getmindy.ai',
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
 }
 
 function getNextMondayDate(): string {
@@ -66,57 +92,55 @@ function getNextSaturdayDate(): string {
 async function runTest(
   name: string,
   category: string,
-  testFn: () => Promise<{ passed: boolean; message: string; details?: string }>
+  testFn: () => Promise<{ passed: boolean; message: string; details?: string; unknown?: boolean }>,
+  retry = true,
 ): Promise<TestResult> {
   const start = Date.now();
-  try {
-    const result = await testFn();
-    return {
-      name,
-      category,
-      passed: result.passed,
-      message: result.message,
-      details: result.details,
-      responseTime: Date.now() - start,
-    };
-  } catch (error) {
-    return {
-      name,
-      category,
-      passed: false,
-      message: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      responseTime: Date.now() - start,
-    };
-  }
+  // One retry before a failure pages; checks that send email pass retry=false (see runWithOneRetry).
+  const result = await runWithOneRetry(testFn, { retry });
+  return {
+    name,
+    category,
+    passed: result.passed,
+    message: result.message,
+    details: result.details,
+    responseTime: Date.now() - start,
+    ...(result.unknown ? { unknown: true } : {}),
+  };
 }
 
 // ============================================================
 // TEST DEFINITIONS
 // ============================================================
 
-const tests = [
+export const tests = [
   // CRITICAL: User-facing signup flows
   {
     name: 'Alerts Signup (Free)',
     category: 'Critical Flows',
     critical: true,
+    sendsEmail: true, // creates a profile row per attempt: never retried (the synthetic address gets no mail)
     fn: async () => {
-      const res = await fetch(`${BASE_URL}/api/alerts/save-profile`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: `healthcheck-${Date.now()}@test.govcongiants.com`,
-          naicsCodes: ['541511'],
-          businessType: 'SDVOSB',
-          source: 'free-signup',
-        }),
-      });
-      const data = await res.json();
-      return {
-        passed: data.success === true,
-        message: data.success ? 'Alert signup working' : `Failed: ${data.error}`,
-        details: JSON.stringify(data),
-      };
+      // A NEW synthetic address each run: a fixed one already has a profile after the first run, so an anonymous
+      // signup correctly answers "already has a Mindy profile" and the check failed for the wrong reason. The address
+      // is on example.com (RFC 2606): sendEmail refuses reserved domains, so no real mail is sent. The row is
+      // deleted afterwards. (End-to-end delivery is no longer exercised by this check.)
+      const email = syntheticHealthCheckEmail('signup');
+      try {
+        const res = await fetch(`${BASE_URL}/api/alerts/save-profile`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, naicsCodes: ['541511'], businessType: 'SDVOSB', source: 'free-signup' }),
+        });
+        const data = await res.json();
+        return {
+          passed: data.success === true,
+          message: data.success ? 'Alert signup working (synthetic address, no mail sent)' : `Failed: ${data.error}`,
+          details: JSON.stringify(data),
+        };
+      } finally {
+        await cleanupSyntheticSignup(email);
+      }
     },
   },
   {
@@ -278,12 +302,13 @@ const tests = [
     name: 'Lead Capture API',
     category: 'Lead Capture',
     critical: true,
+    sendsEmail: true, // emails a real mailbox: never retried
     fn: async () => {
       const res = await fetch(`${BASE_URL}/api/capture-lead`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: `healthcheck-lead-${Date.now()}@test.govcongiants.com`,
+          email: seedEmail('lead'),
           resourceId: 'ai-prompts', // Valid resource ID from FREE_RESOURCES
         }),
       });
@@ -413,39 +438,42 @@ const tests = [
     },
   },
 
-  // Check briefing precompute ran
+  // Check briefing precompute ran. NOTE: this checks the precompute CRON's status,
+  // NOT a live count of `briefing_templates` dated today. Templates are keyed by
+  // NAICS profile and rolled forward to the next send date after each send, so the
+  // 5–9am send consumes/advances them — counting rows dated "today" false-fired
+  // every afternoon on a fully healthy system ("No briefing templates ... precompute
+  // may not have run" while precompute had in fact run and succeeded at 2am, and
+  // 1,500+ briefings delivered). Actual delivery is covered by the CRITICAL
+  // "Daily Briefings Delivery" test below.
   {
     name: 'Briefing Templates',
     category: 'Cron Health',
     critical: false,
     fn: async () => {
-      const today = new Date().toISOString().split('T')[0];
-      const dayOfWeek = new Date().getUTCDay();
-      const templateDate =
-        dayOfWeek === 4 || dayOfWeek === 5
-          ? getNextMondayDate()
-          : dayOfWeek === 6
-            ? getNextSaturdayDate()
-          : today;
       const { data, error } = await getSupabase()
-        .from('briefing_templates')
-        .select('id')
-        .eq('template_date', templateDate)
-        .limit(1);
+        .from('cron_jobs')
+        .select('last_status, last_run_at')
+        .eq('job_name', 'precompute-briefings')
+        .maybeSingle();
 
       if (error) {
-        return {
-          passed: false,
-          message: `DB error: ${error.message}`,
-        };
+        return { passed: false, message: `DB error: ${error.message}` };
+      }
+      if (!data) {
+        return { passed: false, message: 'precompute-briefings cron not registered' };
       }
 
-      const templatesExist = data && data.length > 0;
+      const ranAt = data.last_run_at ? new Date(data.last_run_at) : null;
+      const hoursAgo = ranAt ? (Date.now() - ranAt.getTime()) / 3_600_000 : Infinity;
+      // Daily 2am UTC cron; allow up to 26h so a check at any time of day still
+      // sees today's run before flagging it stale.
+      const ok = data.last_status === 'success' && hoursAgo <= 26;
       return {
-        passed: templatesExist,
-        message: templatesExist
-          ? `Briefing templates available for ${templateDate}`
-          : `No briefing templates for ${templateDate} (precompute may not have run)`,
+        passed: ok,
+        message: ok
+          ? `Precompute ran ${Math.round(hoursAgo)}h ago (${data.last_status})`
+          : `Precompute stale/failed: last_status=${data.last_status ?? 'none'}, last_run=${ranAt ? ranAt.toISOString() : 'never'}`,
       };
     },
   },
@@ -473,6 +501,10 @@ const tests = [
       // Check briefing_log for today's deliveries
       const { data: sentBriefings, error } = await getSupabase()
         .from('briefing_log')
+        // for any single predicate (daily 164 / weekly 147 / pursuit 149) vs the 1,000 cap. The table is
+        // 56,685 rows, but TABLE SIZE IS NOT THE POPULATION — the predicate is. Revisit if daily sends
+        // ever approach ~1,000 users/day.
+        // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
         .select('delivery_status')
         .eq('briefing_date', today)
         .eq('briefing_type', 'daily');
@@ -481,6 +513,10 @@ const tests = [
         // briefing_type column may not exist, try without it
         const { data: fallbackData, error: fallbackError } = await getSupabase()
           .from('briefing_log')
+          // for any single predicate (daily 164 / weekly 147 / pursuit 149) vs the 1,000 cap. The table is
+          // 56,685 rows, but TABLE SIZE IS NOT THE POPULATION — the predicate is. Revisit if daily sends
+          // ever approach ~1,000 users/day.
+          // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
           .select('delivery_status')
           .eq('briefing_date', today);
 
@@ -529,6 +565,138 @@ const tests = [
     },
   },
 
+  // Recompete change-log ("the moat") health. recompete_changes is an append-only
+  // record of how tracked fields move over time — but it's EVENT-DRIVEN, so a broken
+  // diff/append and a genuinely quiet source both read as "0 new rows". This catches
+  // ONLY the broken case, without false-firing on quiet days: it fails only when the
+  // sync is DEMONSTRABLY pulling real data (recompete_naics_sync 'ok' + contracts
+  // found in the last 26h) AND the change-log has appended nothing for 3+ days. Award
+  // data across ~477 NAICS doesn't stay frozen that long, so that combination means
+  // diffContracts/upsert silently stopped. NOTE: recompete_opportunities.updated_at
+  // is a blind touch (~93% of rows bump daily), so it CAN'T be the signal — the NAICS
+  // sync results are.
+  {
+    name: 'Recompete Change-Log (Moat)',
+    category: 'Cron Health',
+    critical: false,
+    fn: async () => {
+      const supabase = getSupabase();
+      // 1) Is the sync demonstrably pulling real recompete data recently?
+      const { data: syncRows, error: syncErr } = await supabase
+        .from('recompete_naics_sync')
+        .select('last_attempt_at, last_result, contracts_found')
+        .order('last_attempt_at', { ascending: false })
+        .limit(200);
+      if (syncErr) return { passed: false, message: `DB error: ${syncErr.message}` };
+      if (!syncRows || syncRows.length === 0) {
+        return { passed: true, message: 'no recompete sync yet (skip)' };
+      }
+      const cutoff = Date.now() - 26 * 60 * 60 * 1000;
+      const pulling = syncRows.some(
+        (s: { last_attempt_at: string | null; last_result: string | null; contracts_found: number | null }) =>
+          !!s.last_attempt_at &&
+          new Date(s.last_attempt_at).getTime() >= cutoff &&
+          s.last_result === 'ok' &&
+          (s.contracts_found ?? 0) > 0,
+      );
+      if (!pulling) {
+        // The sync itself isn't pulling — a different (upstream) problem; a flat
+        // change-log is then EXPECTED, so don't blame the change-log for it.
+        return { passed: true, message: 'recompete sync not pulling data in 26h — flat change-log is expected (not a moat break)' };
+      }
+      // 2) How stale is the newest change-log append?
+      const { data: newest, error: chgErr } = await supabase
+        .from('recompete_changes')
+        .select('observed_at')
+        .order('observed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (chgErr) return { passed: false, message: `DB error: ${chgErr.message}` };
+      const last = newest?.observed_at ? new Date(newest.observed_at) : null;
+      const days = last ? (Date.now() - last.getTime()) / 86_400_000 : Infinity;
+      const STALE_DAYS = 3;
+      const broken = days >= STALE_DAYS;
+      return {
+        passed: !broken,
+        message: broken
+          ? `Moat NOT accumulating: sync is pulling data but change-log has 0 appends for ${Number.isFinite(days) ? Math.round(days) + 'd' : 'ever'} — diffContracts/append may have stopped`
+          : `Change-log fresh — last append ${last ? Math.round(days * 24) + 'h ago' : 'n/a'}`,
+      };
+    },
+  },
+
+  // INT-003 — a relation that DOES NOT EXIST answers count=null / HTTP 204 / error=null. No
+  // error at all, so `|| 0` renders it as a measured zero. That is how
+  // /api/forecasts?mode=coverage shipped "0 sources / 0.0% coverage / an 80% gap" to an admin
+  // while the real table held 11 sources at 94.5%. Two sibling instances shipped the same day.
+  //
+  // Static analysis cannot catch this — a table name is a string until it meets the database —
+  // so it is checked at RUNTIME here, against the relations whose absence would silently
+  // fabricate a number rather than raise an error.
+  {
+    name: 'Relations Exist (INT-003)',
+    category: 'Data Integrity',
+    critical: true,
+    fn: async () => {
+      const REQUIRED = [
+        'user_notification_settings', 'user_profiles', 'sam_opportunities',
+        'recompete_opportunities', 'agency_forecasts', 'forecast_sources',
+        'briefing_log', 'alert_log', 'user_pipeline',
+      ];
+      const bad = await checkRelations(getSupabase(), REQUIRED);
+      if (bad.length === 0) {
+        return { passed: true, message: `All ${REQUIRED.length} core relations established` };
+      }
+      const missing = bad.filter((b) => b.state === 'missing').map((b) => b.table);
+      const unreadable = bad.filter((b) => b.state === 'unreadable').map((b) => b.table);
+      return {
+        passed: false,
+        message: [
+          missing.length ? `MISSING (would render as 0, not an error): ${missing.join(', ')}` : '',
+          unreadable.length ? `unreadable: ${unreadable.join(', ')}` : '',
+        ].filter(Boolean).join(' · '),
+      };
+    },
+  },
+
+  // INT-004 — a classifier can run perfectly, type-check, return rows, and still describe a
+  // product that no longer exists. feature-usage matched legacy URLs ('market-assassin',
+  // 'opportunity-hunter') after the app consolidated into ONE /app route with a `panel` param,
+  // so every path was literally "/app" and the dashboard reported 0 views for EVERY feature
+  // while 7,887 panel views sat in the table.
+  //
+  // Not statically detectable — the patterns are valid strings either way — so the taxonomy is
+  // checked against LIVE data. It reads the exported FEATURES object, not a copy, because a
+  // duplicated pattern list would drift in exactly the way this probe exists to catch.
+  {
+    name: 'Classifier Current (INT-004)',
+    category: 'Data Integrity',
+    critical: false,
+    fn: async () => {
+      const { data, error } = await getSupabase()
+        .from('user_engagement')
+        // truncation-ok: a 400-row behavioural SAMPLE, deliberately bounded — this measures
+        // whether the taxonomy still matches live shapes, not a population.
+        .select('metadata')
+        .eq('event_type', 'page_view')
+        .order('created_at', { ascending: false })
+        .limit(400);
+      // A failed sample read is UNKNOWN, never a pass (the bug this check exists to catch).
+      if (error) return { passed: false, unknown: true, message: `sample unavailable: ${error.message}` };
+
+      // the same fields the feature-usage dashboard reads: surface (the map emits only this), path and panel
+      const samples = (data || []).map((r) => {
+        const md = r.metadata as { path?: unknown; panel?: unknown; surface?: unknown } | null;
+        return [String(md?.surface ?? ''), String(md?.path ?? ''), String(md?.panel ?? '')].filter(Boolean).join(' ');
+      });
+      const patterns = Object.fromEntries(
+        Object.entries(FEATURES).map(([id, f]) => [id, (f as { patterns: string[] }).patterns]),
+      );
+      const h = checkClassifier('feature-usage', samples, patterns);
+      return { passed: h.healthy, message: h.detail, unknown: h.unknown }; // no classifiable rows is UNKNOWN too, never a PASS
+    },
+  },
+
   // Check for dead letter queue items (failed briefings awaiting retry)
   {
     name: 'Briefing Dead Letter Queue',
@@ -537,18 +705,25 @@ const tests = [
     fn: async () => {
       const { data, error } = await getSupabase()
         .from('briefing_dead_letter')
+        // truncation-ok: pending/retrying dead-letter entries — measured 2026-08-23 at 6 rows
+        // (table 194). A backlog over 1,000 would be an outage the watchdog reports anyway.
         .select('status')
         .in('status', ['pending', 'retrying']);
 
       if (error) {
-        // Table may not exist
+        // A failed read (missing table, timeout, permissions) is UNKNOWN — never "✓ Pass" with a guessed reason.
         return {
-          passed: true,
-          message: 'Dead letter table not found (optional feature)',
+          passed: false,
+          unknown: true,
+          message: `Dead letter queue unreadable: ${error.message}`,
         };
       }
 
-      const pendingCount = data?.length || 0;
+      // No error but no rows array either is UNKNOWN — never "no items" (unknown is never zero).
+      if (!Array.isArray(data)) {
+        return { passed: false, unknown: true, message: 'Dead letter queue read returned no data (unknown)' };
+      }
+      const pendingCount = data.length;
       if (pendingCount === 0) {
         return {
           passed: true,
@@ -568,6 +743,11 @@ const tests = [
 // ============================================================
 // MAIN HANDLER
 // ============================================================
+
+/** A check with too little data is UNKNOWN in every rendering (HTML, alert email/Slack), never a Pass. */
+export function statusLabel(r: { passed: boolean; unknown?: boolean }): string {
+  return r.unknown ? '? Unknown' : r.passed ? '✓ Pass' : '✗ Fail';
+}
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization');
@@ -590,16 +770,19 @@ export async function GET(request: NextRequest) {
   // Run all tests
   const results: TestResult[] = [];
   for (const test of tests) {
-    const result = await runTest(test.name, test.category, test.fn);
+    const result = await runTest(test.name, test.category, test.fn, !('sendsEmail' in test && test.sendsEmail));
     results.push(result);
-    console.log(`[Health Check] ${result.passed ? '✓' : '✗'} ${test.name}: ${result.message}`);
+    console.log(`[Health Check] ${result.unknown ? '?' : result.passed ? '✓' : '✗'} ${test.name}: ${result.message}`);
   }
 
   // Build report
-  const passed = results.filter((r) => r.passed).length;
-  const failed = results.filter((r) => !r.passed).length;
+  // UNKNOWN (too little data to judge) is neither a pass nor a failure: counted on its own, out of the pass rate.
+  const unknown = results.filter((r) => r.unknown).length;
+  const passed = results.filter((r) => r.passed && !r.unknown).length;
+  // UNKNOWN is neither a pass nor a failure: it is counted separately and never pages anyone as a failure.
+  const failed = results.filter((r) => !r.passed && !r.unknown).length;
   const criticalFailures = results.filter(
-    (r) => !r.passed && tests.find((t) => t.name === r.name)?.critical
+    (r) => !r.passed && !r.unknown && tests.find((t) => t.name === r.name)?.critical
   );
 
   const report: HealthCheckReport = {
@@ -608,7 +791,9 @@ export async function GET(request: NextRequest) {
     totalTests: results.length,
     passed,
     failed,
-    passRate: `${((passed / results.length) * 100).toFixed(1)}%`,
+    unknown,
+    coverageGaps: COVERAGE_GAPS,
+    passRate: `${((passed / Math.max(1, results.length - unknown)) * 100).toFixed(1)}%`,
     results,
     criticalFailures,
   };
@@ -616,11 +801,12 @@ export async function GET(request: NextRequest) {
   // Send email alert if there are failures
   if (sendEmail && failed > 0) {
     try {
-      const failedTests = results.filter((r) => !r.passed);
+      const failedTests = results.filter((r) => !r.passed && !r.unknown);
       const emailHtml = `
         <h2>🚨 GovCon Giants Health Check Alert</h2>
         <p><strong>Time:</strong> ${report.timestamp}</p>
-        <p><strong>Pass Rate:</strong> ${report.passRate} (${passed}/${results.length})</p>
+        <p><strong>Pass Rate:</strong> ${report.passRate} (${passed}/${results.length - unknown} judged${unknown ? `, ${unknown} unknown` : ''})</p>
+        <p><strong>Not covered:</strong> ${report.coverageGaps.join(' · ')}</p>
         <p><strong>Critical Failures:</strong> ${criticalFailures.length}</p>
 
         <h3>Failed Tests:</h3>
@@ -640,10 +826,10 @@ export async function GET(request: NextRequest) {
           ${results
             .map(
               (r) => `
-            <tr style="background: ${r.passed ? '#e8f5e9' : '#ffebee'};">
+            <tr style="background: ${r.unknown ? '#fff8e1' : r.passed ? '#e8f5e9' : '#ffebee'};">
               <td>${r.name}</td>
               <td>${r.category}</td>
-              <td>${r.passed ? '✓ Pass' : '✗ Fail'}</td>
+              <td>${statusLabel(r)}</td>
               <td>${r.message}</td>
               <td>${r.responseTime}ms</td>
             </tr>
@@ -671,7 +857,8 @@ export async function GET(request: NextRequest) {
 
   // Return response
   if (format === 'html') {
-    const statusColor = failed === 0 ? '#10b981' : criticalFailures.length > 0 ? '#ef4444' : '#f59e0b';
+    // Green only when every check was JUDGED and passed: any UNKNOWN keeps the overall status amber.
+    const statusColor = criticalFailures.length > 0 ? '#ef4444' : failed > 0 || unknown > 0 ? '#f59e0b' : '#10b981';
     const html = `
       <!DOCTYPE html>
       <html>
@@ -690,6 +877,7 @@ export async function GET(request: NextRequest) {
           th { background: #334155; }
           .pass { color: #10b981; }
           .fail { color: #ef4444; }
+          .unknown { color: #b45309; }
         </style>
       </head>
       <body>
@@ -713,10 +901,15 @@ export async function GET(request: NextRequest) {
             <div class="stat-label">Failed</div>
           </div>
           <div class="stat">
+            <div class="stat-value" style="color: ${unknown > 0 ? '#b45309' : '#10b981'};">${unknown}</div>
+            <div class="stat-label">Unknown</div>
+          </div>
+          <div class="stat">
             <div class="stat-value" style="color: ${criticalFailures.length > 0 ? '#ef4444' : '#10b981'};">${criticalFailures.length}</div>
             <div class="stat-label">Critical</div>
           </div>
         </div>
+        <p style="color:#6b7280;font-size:13px">Not covered by this check: ${report.coverageGaps.join(' · ')}</p>
 
         <table>
           <tr>
@@ -732,7 +925,7 @@ export async function GET(request: NextRequest) {
             <tr>
               <td>${r.name}</td>
               <td>${r.category}</td>
-              <td class="${r.passed ? 'pass' : 'fail'}">${r.passed ? '✓ Pass' : '✗ Fail'}</td>
+              <td class="${r.unknown ? 'unknown' : r.passed ? 'pass' : 'fail'}">${statusLabel(r)}</td>
               <td>${r.message}</td>
               <td>${r.responseTime}ms</td>
             </tr>

@@ -26,6 +26,8 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { getSupabase } from '@/lib/supabase/client';
+import { isChatgptResource } from '@/lib/mcp/oauth/resources';
 
 /**
  * Who am I, per the server. Returns the email the MI token's signature PROVES,
@@ -71,7 +73,6 @@ export default function AuthorizePage() {
   const [email, setEmail] = useState<string | null>(null);
   const [params, setParams] = useState<AuthzParams | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const p = readParams();
@@ -113,6 +114,35 @@ export default function AuthorizePage() {
     };
   }, [stage]);
 
+  const switchAccount = useCallback(async () => {
+    // Keep this tab and its original OAuth parameters intact. The existing
+    // sign-in flow opens another tab and resolves the new identity server-side.
+    setStage('loading');
+    setEmail(null);
+    setError(null);
+    try {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+        if (signOutError) throw signOutError;
+      }
+      for (const key of [
+        'mi_beta_email',
+        'mi_beta_authenticated_at',
+        'mi_beta_2fa_verified_at',
+        'mi_beta_auth_token',
+        'mi_beta_2fa_token',
+      ]) {
+        localStorage.removeItem(key);
+      }
+      setStage('signin');
+    } catch {
+      // Never resume consent with a stale identity after a failed sign-out.
+      setError('Could not sign out. Reload this page and try switching accounts again.');
+      setStage('error');
+    }
+  }, []);
+
   const deny = useCallback(() => {
     if (!params) return;
     const url = new URL(params.redirect_uri);
@@ -144,41 +174,85 @@ export default function AuthorizePage() {
   }, [params, email]);
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-[#0a0f1e] px-6 text-slate-100 [color-scheme:dark]">
+    <main className="grid min-h-dvh place-items-center bg-ground px-6 text-slate-100">
       <div className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 text-center">
-        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-400 text-lg font-bold text-[#0a0f1e]">M</div>
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-400 text-lg font-bold text-white">M</div>
 
         {stage === 'loading' && <p className="text-sm text-slate-400">Loading…</p>}
 
         {stage === 'signin' && (
           <>
-            <h1 className="text-xl font-semibold">Sign in to continue</h1>
+            <h1 className="text-xl font-semibold">Sign in or create an account</h1>
             <p className="mt-2 text-sm text-slate-400">
-              Sign in to your Mindy account to connect{params?.client_id ? ' this app' : ''}. This tab will continue automatically once you&apos;re signed in.
+              Connect{params?.client_id ? ' this app' : ''} to your Mindy account. This tab continues automatically once you&apos;re signed in.
             </p>
+            {/* No free plan for new users (Nov 2026): a brand-new visitor starts the 14-day trial
+                on /pricing (Pro or Team, card required, no charge for 14 days), then comes back
+                here to connect. The old "creating an account is free — N credits" promise is gone. */}
+            <p className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-2.5 text-[13px] text-emerald-200">
+              New here? Start a <strong className="font-semibold">14-day free trial</strong> of Pro or Team, then come back to connect.
+            </p>
+            <a
+              href="/pricing"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400"
+            >
+              Start for free ↗
+            </a>
             <a
               href="/app"
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-5 inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-[#06120c] hover:bg-emerald-400"
+              className="mt-2.5 inline-flex w-full items-center justify-center rounded-xl border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/[0.04]"
             >
-              Sign in to Mindy ↗
+              I already have an account ↗
+            </a>
+            {/* Password recovery reachable right from the MCP connect flow (was missing) — a user
+                connecting an agent who forgot/never set a password can recover here too. */}
+            <a
+              href="/app/forgot-password"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 inline-block text-[12px] font-medium text-slate-400 hover:text-slate-200"
+            >
+              Forgot password?
             </a>
             <p className="mt-3 text-[12px] text-slate-500">Waiting for sign-in…</p>
+            {/* The sign-in is detected in THIS browser only. An emailed sign-in link opened in another
+                browser or app (a phone mail app, a different default browser) signs in THERE, and this
+                tab keeps waiting — the Mindy Day "only the password worked" report. */}
+            <p className="mt-2 text-[12px] text-slate-500">
+              Using an emailed sign-in link? Open it in this same browser, or sign in with your password instead.
+            </p>
           </>
         )}
 
         {stage === 'consent' && (
           <>
             <h1 className="text-xl font-semibold">Connect to Mindy?</h1>
-            <p className="mt-2 text-sm text-slate-400">
-              Allow this app to connect to your Mindy account? It can search SAM, pull playbooks, financials &amp; pricing, and{' '}
-              <strong className="text-slate-300">spend your credits</strong> on your behalf.
-            </p>
+            {isChatgptResource(params?.resource) ? (
+              <p className="mt-2 text-sm text-slate-400">
+                Allow ChatGPT to connect to your Mindy account? It can search federal opportunities, awards, contractors,
+                grants, agencies and events, and <strong className="text-slate-300">use your existing credits</strong> on your behalf.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-slate-400">
+                Allow this app to connect to your Mindy account? It can search SAM, pull award history, contacts &amp; pricing, and{' '}
+                <strong className="text-slate-300">spend your credits</strong> on your behalf.
+              </p>
+            )}
             <p className="mt-3 text-[12px] text-slate-500">Signed in as <span className="text-slate-300">{email}</span></p>
+            <button
+              type="button"
+              onClick={switchAccount}
+              className="mt-2 text-sm font-medium text-emerald-300 underline underline-offset-4 hover:text-emerald-200"
+            >
+              Not you? Use a different account
+            </button>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button onClick={deny} className="rounded-xl border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/[0.04]">Deny</button>
-              <button onClick={allow} className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-[#06120c] hover:bg-emerald-400">Allow</button>
+              <button onClick={allow} className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400">Allow</button>
             </div>
           </>
         )}

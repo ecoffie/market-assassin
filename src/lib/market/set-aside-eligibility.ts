@@ -16,7 +16,7 @@
  *      as if holding SDVOSB status stopped you bidding a Total Small Business
  *      set-aside. Every one of these firms is a small business FIRST.
  *
- * Measured on info@lcmanagementsolutions.com (skipped daily 07-12 → 07-17 with
+ * Measured on <customer email> (skipped daily 07-12 → 07-17 with
  * "no_new_or_active_opportunities"): her profile matches 145 live opportunities;
  * the old filter returned 0. Fixed: 146 = 115 unrestricted + 22 SBA + 9 NONE.
  * The 22 were work RESERVED FOR HER that she could not see.
@@ -56,10 +56,15 @@ export function normalizeBusinessType(t: string): string {
 
 /** Canonical spellings → the certification's OWN reserved pool (added to the base). */
 const CERTIFICATION_SET_ASIDES: Record<string, string[]> = {
-  sdvosb: ['SDVOSBC'],
-  servicedisabledveteranowned: ['SDVOSBC'],
-  vosb: ['VSB'],
-  veteranowned: ['VSB'],
+  // An SDVOSB is also a veteran-owned small business, so it qualifies for the VA's VOSB set-asides too
+  // (Veterans First, 38 U.S.C. 8127). VSA/VSS appear only on Department of Veterans Affairs notices.
+  sdvosb: ['SDVOSBC', 'VSA', 'VSS'],
+  servicedisabledveteranowned: ['SDVOSBC', 'VSA', 'VSS'],
+  // VOSB = VA-only Veteran-Owned set-aside / sole source (SAM.gov: "specific to Department of Veterans
+  // Affairs"). It was ['VSB'] — VSB is "VERY SMALL BUSINESS", not veteran-owned (USASpending), so
+  // VOSB-certified firms were matched to the wrong pool and missed VA's VSA/VSS work.
+  vosb: ['VSA', 'VSS'],
+  veteranowned: ['VSA', 'VSS'],
   '8a': ['8A'],
   smalldisadvantagedbusiness: ['8A'],
   wosb: ['WOSB'],
@@ -102,4 +107,72 @@ export function setAsideOrFilter(codes: string[]): string | null {
     'set_aside_code.is.null',
     `set_aside_code.eq.${UNRESTRICTED_SET_ASIDE_CODE}`,
   ].join(',');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CROSSWALK: Vault certifications → this module's SAM codes
+// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * `business_type` is ONE free-text string on user_notification_settings. The
+ * Vault (`user_identity_profile.certifications`) is an ARRAY, and it is what the
+ * user actually maintains — so it is routinely richer:
+ *
+ *   legacyprosolutions1@   business_type "Small Business"  vault [WOSB, EDWOSB, MBE, WBE]
+ *   <customer email>    business_type "Small Business"  vault [EDWOSB, WOSB]
+ *   management@sandd...    business_type "Small Business"  vault [Small Business, VOSB]
+ *
+ * Alerts read business_type only, so those firms are filtered to plain
+ * small-business work and never shown the WOSB / EDWOSB / VOSB pools RESERVED
+ * FOR THEM. Same class of miss this file was written to fix (the 22 hidden
+ * opportunities in the header) — different input, identical symptom. Measured
+ * 2026-07-31: 6 alert-enabled users under-served this way.
+ *
+ * The two systems speak different vocabularies and CANNOT be pointed at each
+ * other directly:
+ *   this file  → SAM opportunity codes   SBA · 8A  · HZC     · SDVOSBC
+ *   vault lib  → recompete vocabulary    SB-Total · 8(a) · HUBZone · SDVOSB
+ * Mapping one onto the other by string equality matches nothing.
+ *
+ * So: translate the vault's normalized codes into SAM codes, and UNION with
+ * whatever business_type already yields. Union, never replace — a certification
+ * must only ever ADD a lane (the rule at the top of this file).
+ */
+const VAULT_CODE_TO_SAM: Record<string, string[]> = {
+  'SB-Total': [],            // base pool already in SMALL_BUSINESS_SET_ASIDES
+  '8(a)': ['8A'],
+  'SDVOSB': ['SDVOSBC', 'VSA', 'VSS'], // an SDVOSB is also a VOSB (VA Veterans First)
+  'VOSB': ['VSA', 'VSS'],              // was ['VSB'] = Very Small Business (wrong)
+  'WOSB': ['WOSB'],
+  'EDWOSB': ['EDWOSB'],
+  'HUBZone': ['HZC'],
+  'Indian-SB': ['8A'],       // tribal/ANC 8(a) firms compete the 8(a) pool
+};
+
+/**
+ * Eligibility from BOTH sources, unioned.
+ *
+ * `vaultSetAsides` is the output of eligibleSetAsides() in lib/vault/
+ * certifications (normalized codes, NOT raw user text — pass it through that
+ * normalizer first, or "WOSB certified by U.S. SBA" resolves to nothing).
+ *
+ * Returns [] when neither source yields anything — meaning DO NOT filter, same
+ * contract as eligibleSetAsides(). An empty result must never be read as
+ * "eligible for nothing".
+ */
+export function eligibleSetAsidesCombined(
+  businessType?: string | null,
+  vaultSetAsides?: string[] | null,
+): string[] {
+  const out = new Set<string>(eligibleSetAsides(businessType));
+  const vault = (vaultSetAsides || []).filter(Boolean);
+
+  if (vault.length) {
+    // Any vault certification implies small-business status, so the base pool
+    // applies even when business_type is empty or unrecognized.
+    for (const c of SMALL_BUSINESS_SET_ASIDES) out.add(c);
+    for (const code of vault) {
+      for (const sam of VAULT_CODE_TO_SAM[code] ?? []) out.add(sam);
+    }
+  }
+  return [...out];
 }

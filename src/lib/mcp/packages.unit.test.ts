@@ -2,13 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { CREDIT_PACKAGES, creditsForPackage } from './packages';
 
 describe('mcp credit packages', () => {
-  it('maps known package ids to their credit amounts', () => {
-    expect(creditsForPackage('plus')).toBe(2000);
-    expect(creditsForPackage('scale')).toBe(5000);
+  it('maps the single top-up package id to its credit amount (GOS #015)', () => {
+    // PHASE 3 (Eric, 2026-09-15): $119 buys 1,000 credits. Price unchanged, pack doubled.
+    expect(creditsForPackage('refill')).toBe(1000);
   });
 
-  it('retired $5 Starter pack is no longer granted (removed 2026-07-14)', () => {
+  it('retired packs are no longer granted (starter/plus/scale removed by 2026-07-19)', () => {
     expect(creditsForPackage('starter')).toBeNull();
+    expect(creditsForPackage('plus')).toBeNull();
+    expect(creditsForPackage('scale')).toBeNull();
   });
 
   it('TAMPER GUARD: unknown/forged/empty package grants nothing (null, not a default)', () => {

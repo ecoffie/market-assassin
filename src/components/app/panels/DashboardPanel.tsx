@@ -1,5 +1,6 @@
 'use client';
 
+import MindyLoader from '@/components/app/MindyLoader';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { BarChart3, MapPin, Check, Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -11,16 +12,25 @@ import type { AppPanel, AppTier } from '../UnifiedSidebar';
 import { getMIApiHeaders } from '../authHeaders';
 import { getActiveWorkspace } from '../activeWorkspace';
 import IncumbentIntel from '../awards/IncumbentIntel';
+import TodaysLensHero from './TodaysLensHero';
 import { useToast } from '../Toast';
 import ContractorLink from '../contractors/ContractorLink';
-import { MindyInsightCard } from '../MindyInsightCard';
 import { CollabHotCard } from '../CollabHotCard';
 import TargetingCard from './TargetingCard';
 import StartHereCard from './StartHereCard';
 import HiddenWorkNudge from './HiddenWorkNudge';
+import TodaysThree, { type TodaysPick } from './TodaysThree';
+import { BOOK_CALL_URL, BOOK_CALL_LABEL } from '@/lib/mindy/book-call';
 import { getNaics } from '@/lib/codes/lookup';
 import ShareButton from '@/components/briefings/ShareButton';
 import SamAttachmentLinks from '@/components/app/SamAttachmentLinks';
+import { mapLinkForOpportunity } from '@/lib/maps/map-links';
+import { samNoticeIdFrom } from '../mapRecordIds';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { dashboardAskAdapter, type DashboardAskParams } from '@/lib/app/tab-ask-adapters/dashboard';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface DashboardPanelProps {
   email: string | null;
@@ -49,9 +59,15 @@ interface BriefingItem {
   parentAgency?: string;
   amount?: string;
   deadline?: string;
+  /** The deadline exactly as the briefing stored it (before display formatting), for the
+   *  closed-or-past-due split. Absent when the item has no response deadline (e.g. a teaming window). */
+  deadlineRaw?: string;
   location?: string;
   actionUrl?: string;
   actionLabel?: string;
+  // "Open on the map" RECORD link (?opp=<notice_id> only). Absent when the item carries no
+  // real SAM notice id (a solicitation number is not one).
+  mapUrl?: string;
   signals: string[];
   // Contractor / prime names. When present, rendered as clickable
   // ContractorLink to open the YoY award-history drawer. Separate
@@ -440,9 +456,11 @@ function collectGeneratedItems(content: Record<string, unknown>): BriefingItem[]
         parentAgency: buyer.parent,
         amount: text(item.amount),
         deadline: formatDeadline(text(item.deadline)),
+        deadlineRaw: text(item.deadline) || undefined,
         location: getLocationFromRecord(item),
         actionUrl: text(item.actionUrl),
         actionLabel: text(item.actionLabel, 'View details'),
+        mapUrl: mapLinkForOpportunity(samNoticeIdFrom(item.samNoticeId, item.noticeId, item.notice_id, item.actionUrl, item.samLink)) ?? undefined,
         noticeType: noticeType || undefined,
         signals: signals.length > 0 ? signals : [noticeType].filter(Boolean),
       };
@@ -467,9 +485,11 @@ function collectGreenItems(content: Record<string, unknown>): BriefingItem[] {
       parentAgency: buyer.parent,
       amount: narrative.quickWinAssessment,
       deadline: formatDeadline(text(item.responseDeadline)),
+      deadlineRaw: text(item.responseDeadline) || undefined,
       location: getLocationFromRecord(item),
       actionUrl: text(item.samLink),
       actionLabel: 'View on SAM.gov',
+      mapUrl: mapLinkForOpportunity(samNoticeIdFrom(item.samNoticeId, item.noticeId, item.samLink)) ?? undefined,
       noticeType: text(item.noticeType) || undefined,
       signals: [
         text(item.noticeType),
@@ -522,9 +542,11 @@ function collectGreenItems(content: Record<string, unknown>): BriefingItem[] {
         ? `Due in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}`
         : 'Upcoming deadline',
       deadline: formatDeadline(text(item.deadline)),
+      deadlineRaw: text(item.deadline) || undefined,
       location: getLocationFromRecord(item),
       actionUrl: text(item.samLink),
       actionLabel: 'View on SAM.gov',
+      mapUrl: mapLinkForOpportunity(samNoticeIdFrom(item.samNoticeId, item.noticeId, item.samLink)) ?? undefined,
       noticeType: noticeType || undefined,
       signals: [
         noticeType,
@@ -557,6 +579,7 @@ function collectLegacyItems(content: Record<string, unknown>): BriefingItem[] {
       location: getLocationFromRecord(item),
       actionUrl: text(item.samLink),
       actionLabel: text(item.samLink) ? 'View on SAM.gov' : 'View details',
+      mapUrl: mapLinkForOpportunity(samNoticeIdFrom(item.samNoticeId, item.noticeId, item.samLink)) ?? undefined,
       noticeType: text(item.noticeType) || undefined,
       signals: [text(item.noticeType), text(item.setAside)].filter(Boolean),
       // Surface incumbent as a structured field too so the renderer
@@ -586,12 +609,63 @@ function collectLegacyItems(content: Record<string, unknown>): BriefingItem[] {
   return [...opportunities, ...teaming];
 }
 
+/**
+ * PURSUIT briefings are a single-opportunity deep dive, not a list — their content
+ * has NO `opportunities` array at all (keys: contractName, agency, value, noticeId,
+ * opportunityScore, whyWorthPursuing, immediateNextMove, actionPlan, risks,
+ * outreachTargets, priorityIntel, workingHypothesis).
+ *
+ * All three other collectors read `content.opportunities` / `content.topItems`, so a
+ * pursuit brief fell through every one of them to [] and the panel rendered
+ * "0 opportunities identified" + "No briefing items match this filter" — while the
+ * sidebar said "1 items" off `items_count`. Same record, two different readings
+ * (Eric's screenshot, 2026-07-27; his Jul 26 + Jul 27 pursuit briefs both had real
+ * content: "StreamConnect Migration for Muskogee", VA, $500K, score 75).
+ */
+function collectPursuitItems(content: Record<string, unknown>): BriefingItem[] {
+  const contractName = text(content.contractName);
+  const noticeId = text(content.noticeId);
+  // Only a pursuit brief has this shape; anything else is not ours to render.
+  if (!contractName && !noticeId) return [];
+
+  const nextMove = asRecord(content.immediateNextMove);
+  const score = content.opportunityScore;
+  const value = text(content.value);
+
+  return [
+    {
+      id: `pursuit-${noticeId || contractName}`,
+      title: contractName || 'Pursuit brief',
+      subtitle: text(content.agency),
+      description: text(content.whyWorthPursuing),
+      detailLine: text(nextMove.action)
+        ? `Next: ${text(nextMove.action)}${text(nextMove.owner) ? ` (${text(nextMove.owner)})` : ''}`
+        : undefined,
+      category: 'Pursuit',
+      buyerName: text(content.agency) || undefined,
+      parentAgency: text(content.agency) || undefined,
+      amount: value || undefined,
+      deadline: formatDeadline(text(nextMove.deadline)),
+      actionUrl: mapLinkForOpportunity(noticeId) ?? undefined,
+      actionLabel: noticeId ? 'Open opportunity' : undefined,
+      signals: [
+        typeof score === 'number' ? `Score ${score}` : '',
+        value ? `Value ${value}` : '',
+        text(nextMove.owner) ? `Owner ${text(nextMove.owner)}` : '',
+      ].filter(Boolean),
+    },
+  ];
+}
+
 function getBriefingItems(entry: BriefingEntry | null): BriefingItem[] {
   if (!entry?.content) return [];
   const content = asRecord(entry.content);
 
   let items: BriefingItem[];
-  const generatedItems = collectGeneratedItems(content);
+  // Pursuit FIRST: its shape shares no keys with the others, so this is a clean
+  // discriminator and it can never shadow a daily/weekly brief.
+  const pursuitItems = collectPursuitItems(content);
+  const generatedItems = pursuitItems.length > 0 ? pursuitItems : collectGeneratedItems(content);
   if (generatedItems.length > 0) {
     items = generatedItems;
   } else {
@@ -643,6 +717,16 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
   const marketIntelHref = email
     ? `/app/market-intel?email=${encodeURIComponent(email)}`
     : '/app/market-intel';
+  // SAM Dashboard is a tab in the app shell now (Opportunities → SAM Dashboard): switch panels when the
+  // shell gave us its panel switch; the /app/market-intel route stays the fallback for any other host.
+  const openSamDashboard = (e?: { preventDefault: () => void }) => {
+    if (onPanelChange) {
+      e?.preventDefault();
+      onPanelChange('market-intel');
+    } else if (!e) {
+      router.push(marketIntelHref);
+    }
+  };
   const [briefings, setBriefings] = useState<BriefingEntry[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -686,8 +770,16 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
 
   const getAuthHeaders = useCallback((init?: HeadersInit) => getMIApiHeaders(email, init), [email]);
 
+  // Rank = the item's 1-based position in the rendered list, DERIVED here rather
+  // than threaded through every handler signature (dismissItem, the pipeline
+  // callback and the open-source onClick all live in different scopes; adding a
+  // parameter to each is more edit surface than this file needs right now).
+  // Without rank, an open/dismiss cannot be lined up against the impression
+  // payload, and "is #1 actually the best fit?" stays unanswerable.
   const trackItemEvent = useCallback((eventType: 'link_click' | 'tool_use', item: BriefingItem, action: string) => {
     if (!email) return;
+    const idx = filteredItemsRef.current.indexOf(item.id);
+    const rank = idx >= 0 ? idx + 1 : undefined;
 
     fetch('/api/mindy/engagement', {
       method: 'POST',
@@ -701,6 +793,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
           opportunity_id: item.id,
           title: item.title,
           agency: item.buyerName || item.subtitle?.split(' • ')[0] || '',
+          ...(typeof rank === 'number' ? { rank } : {}),
         },
       }),
       keepalive: true,
@@ -903,8 +996,24 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
   const briefingItems = useMemo(() => getBriefingItems(selectedBriefing), [selectedBriefing]);
   const summary = useMemo(() => getBriefingSummary(selectedBriefing), [selectedBriefing]);
 
-  const filteredItems = useMemo(() => {
-    const query = searchTerm.toLowerCase().trim();
+  // Today's 3 (owner 2026-11-19): the first three items of the NEWEST briefing, whatever briefing
+  // is selected in the list below. Ids are the stable notice id, the same one the pipeline dedups on.
+  const latestItems = useMemo(() => getBriefingItems(briefings[0] || null), [briefings]);
+  const todaysPicks = useMemo<TodaysPick[]>(() => latestItems.slice(0, 3).map(item => ({
+    id: getStableNoticeId(item),
+    title: item.title,
+    buyer: getBriefingItemBuyer(item, liveBuyers).full || item.buyerName || '',
+    noticeType: getBriefingItemNoticeType(item, liveNoticeTypes) || undefined,
+    setAside: resolveFromLive(item, liveSetAside) || undefined,
+    naics: resolveFromLive(item, liveNaics) || undefined,
+    deadline: item.deadline,
+    amount: item.amount,
+  })), [latestItems, liveBuyers, liveNoticeTypes, liveSetAside, liveNaics]);
+
+  // The tab's ONE list filter (Search box + chip). The rendered list and Ask Mindy both go through it.
+  const filterBriefingItems = useCallback((term: string, filter: BriefingFilter) => {
+    const query = term.toLowerCase().trim();
+    const activeFilter = filter;
     return briefingItems.filter(item => {
       if (dismissedItems.has(item.id)) return false;
       const matchesSearch = !query || [
@@ -929,7 +1038,90 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
 
       return matchesSearch && matchesFilter;
     });
-  }, [activeFilter, briefingItems, dismissedItems, liveBuyers, liveDescriptions, liveLocations, liveNoticeTypes, searchTerm]);
+  }, [briefingItems, dismissedItems, liveBuyers, liveDescriptions, liveLocations, liveNoticeTypes]);
+
+  const filteredItems = useMemo(
+    () => filterBriefingItems(searchTerm, activeFilter),
+    [filterBriefingItems, searchTerm, activeFilter],
+  );
+  // Past-due items move to a collapsed "Closed or past due" list under the main one (owner, 2026-12-03).
+  // Only items whose stored deadline is known AND already past; no deadline → stays in the main list.
+  const { upcoming: openItems, closed: closedItems } = useMemo(
+    () => splitByDue(filteredItems, (item) => item.deadlineRaw),
+    [filteredItems],
+  );
+
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's Search box text + filter chip, so the answer is exactly the rows
+  // those filters show. Clear puts back the Search text and chip from before the first question.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | { search: string; filter: BriefingFilter }>(null);
+
+  const handleTabAsk = async (p: DashboardAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) setAskSnapshot({ search: searchTerm, filter: activeFilter });
+    setSearchTerm(p.search);
+    setActiveFilter(p.filter);
+    return { shown: filterBriefingItems(p.search, p.filter).length, more: false };
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setSearchTerm(askSnapshot.search);
+    setActiveFilter(askSnapshot.filter);
+    setAskSnapshot(null);
+  };
+
+
+  // ── BEST-FIT IMPRESSIONS ────────────────────────────────────────────────────
+  // Clicks were tracked; SHOWS were not. 30 days of todays_intel read:
+  //   dismiss 57 · track_in_pipeline 34 · open_source 19 · feedback 18
+  // 19 opens is excellent against 100 items shown and dead against 10,000 — and
+  // there was no way to tell which, so "is best-fit working?" was unanswerable.
+  // (57 dismisses vs 19 opens is itself a signal, but without a denominator it
+  // cannot be sized.)
+  //
+  // Fires ONCE per set of item ids, not per render — a filter change or a search
+  // keystroke re-renders the list and would otherwise inflate the denominator,
+  // making engagement look worse than it is. Rank rides along so we can ask a
+  // sharper question than "did they click": did they click #1, or scroll to #7?
+  //
+  // ⚠️ HOOKS ABOVE EVERY EARLY RETURN. `if (!email) return null;` sits further
+  // down; a hook after it changes hook count between renders → React #310, which
+  // crashed /app for every signed-in user in PR #948. Guard inside the effect,
+  // never around the hook.
+  // Mirrors the CURRENT rendered order so trackItemEvent can resolve a rank without
+  // a prop drill. A ref (not state) on purpose: writing it must not re-render.
+  const filteredItemsRef = useRef<string[]>([]);
+  const impressionKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!email || filteredItems.length === 0) return;
+    const ids = filteredItems.map(i => i.id);
+    filteredItemsRef.current = ids;
+    const key = ids.join('|');
+    if (impressionKeyRef.current === key) return;   // same set already counted
+    impressionKeyRef.current = key;
+    try {
+      fetch('/api/mindy/engagement', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          email,
+          eventType: 'page_view',
+          eventSource: 'todays_intel',
+          metadata: {
+            action: 'items_shown',
+            count: ids.length,
+            filter: activeFilter,
+            searched: Boolean(searchTerm.trim()),
+            // Top 10 only: the payload stays small and the ranking question
+            // ("do they click the top?") only needs the head of the list.
+            item_ids: ids.slice(0, 10),
+          },
+        }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch { /* never break the dashboard for a metric */ }
+  }, [email, filteredItems, activeFilter, searchTerm, getAuthHeaders]);
 
   const counts = useMemo(() => ({
     all: briefingItems.length,
@@ -1160,8 +1352,14 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
     <div className="min-h-[calc(100vh-73px)] text-white">
       <ProfileStatsBar
         email={email}
-        onOpenOpportunities={() => router.push(marketIntelHref)}
+        onOpenOpportunities={() => openSamDashboard()}
       />
+
+      {/* TODAY'S LENS — the hero. Answers "why open the map today?" and its ONE CTA CONFIGURES the map
+          (opens it filtered to today's strands). The rest of Today's Intel supports this. (Eric 2026-08-04.) */}
+      <div className="px-4 md:px-6 pt-4">
+        <TodaysLensHero email={email} />
+      </div>
 
       <div className="px-4 md:px-6 py-4 md:py-5 border-b border-surface bg-ground-deep">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4">
@@ -1172,6 +1370,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href={marketIntelHref}
+              onClick={openSamDashboard}
               className="flex-1 md:flex-none text-center px-3 md:px-4 py-2 bg-purple-600/20 text-purple-200 border border-purple-500/30 rounded-lg hover:bg-purple-600/30 transition-colors text-sm md:text-base"
             >
               Open SAM Dashboard
@@ -1197,24 +1396,39 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
         {/* "🔥 Hot right now" — the single most-tracked collab-ready opp across
             Mindy (social-proof spotlight; pairs with the inline Alerts badge). */}
         <CollabHotCard email={email} onPanelChange={onPanelChange} />
-        <MindyInsightCard email={email} />
+        {/* MindyInsightCard REMOVED 2026-08-05. 30 days of its own telemetry:
+            1,239 impressions, 81 users, ZERO clicks, and 59 dismisses — 5% of
+            viewers actively closed it. It occupied the top of Today's Intel above
+            the opportunity feed, which is the thing people come here for.
+            The component and /api/admin/insight-engagement are left in place so
+            the decision is reversible; only the dashboard placement is gone. */}
         {/* Your targeting — current NAICS + keywords with one-click Edit. Makes
             the codes/keywords editor discoverable from the home surface (Eric QC:
             users couldn't find how to see/reset them). */}
-        <TargetingCard email={email} variant="compact" onEdit={onPanelChange} />
+        <TargetingCard email={email} variant="compact" surface="dashboard" onEdit={onPanelChange} />
+        {/* Today's 3 — a 30-second daily pick from the newest briefing (owner 2026-11-19). */}
+        {!isLoading && (
+          <TodaysThree
+            email={email}
+            picks={todaysPicks}
+            alreadyPursued={(id) => pipelineSaved.has(id)}
+            getAuthHeaders={getAuthHeaders}
+            onPursue={(id) => { const it = latestItems.find(i => getStableNoticeId(i) === id); if (it) void handleTrackInPipeline(it); }}
+            onPass={(id) => { const it = latestItems.find(i => getStableNoticeId(i) === id); if (it) dismissItem(it); }}
+          />
+        )}
+        {/* Streak + ranking live in the top bar beside credits (owner 2026-11-19), not here. */}
+        {/* Paid members can book a call with the Mindy team (owner 2026-11-19). For you is Pro/Team/trial only. */}
+        <section aria-label="Talk to the team" data-testid="book-call-card" className="rounded-xl border border-surface bg-ground px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">Get help with your market, a pursuit or a proposal. A 30-minute call, free with your plan.</p>
+          <a href={BOOK_CALL_URL} target="_blank" rel="noopener noreferrer" className="h-10 px-4 rounded-lg bg-[#006aff] hover:bg-[#0057d1] text-white text-sm font-semibold inline-flex items-center">
+            {BOOK_CALL_LABEL}
+          </a>
+        </section>
       </div>
 
       {isLoading ? (
-        <div className="p-8">
-          <div className="animate-pulse grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6">
-            <div className="h-96 bg-ground border border-surface" />
-            <div className="space-y-4">
-              <div className="h-10 bg-ground border border-surface" />
-              <div className="h-48 bg-ground border border-surface" />
-              <div className="h-48 bg-ground border border-surface" />
-            </div>
-          </div>
-        </div>
+<MindyLoader variant="section" title="Loading today’s intel" steps={["New opportunities for you", "What changed since yesterday", "Your briefings"]} />
       ) : briefings.length === 0 ? (
         <div className="p-8">
           <div className="border border-surface bg-ground p-8 text-center">
@@ -1293,6 +1507,9 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
             </div>
 
             <div className="mb-6 space-y-3">
+              {tabAskOn && (
+                <TabAskBox adapter={dashboardAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+              )}
               <input
                 type="text"
                 value={searchTerm}
@@ -1309,7 +1526,11 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                   <FilterButton label="Opportunities" count={counts.opportunity} active={activeFilter === 'opportunity'} onClick={() => filterTo('opportunity')} />
                   <FilterButton label="Teaming" count={counts.teaming} active={activeFilter === 'teaming'} onClick={() => filterTo('teaming')} />
                 </div>
-                <div className="text-sm text-faint">{filteredItems.length} shown</div>
+                <div className="text-sm text-faint">
+                  {closedItems.length > 0
+                    ? `${openItems.length} open · ${closedItems.length} closed or past due`
+                    : `${filteredItems.length} shown`}
+                </div>
               </div>
             </div>
 
@@ -1344,7 +1565,8 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                 {activeFilter !== 'all' && <span className="ml-2 text-sm font-normal text-muted">· filtered: {activeFilter} ({filteredItems.length})</span>}
               </h3>
               <div className="space-y-3">
-                {filteredItems.map(item => {
+                {(() => {
+                const renderItem = (item: BriefingItem) => {
                   const isExpanded = expandedItems.has(item.id);
                   const itemLocation = getBriefingItemLocation(item, liveLocations);
                   const itemBuyer = getBriefingItemBuyer(item, liveBuyers);
@@ -1429,6 +1651,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                                 event.stopPropagation();
                                 toggleItem(item.id);
                               }}
+                              data-tip="dashboard-review-fit"
                               className="inline-flex min-h-[44px] items-center justify-center rounded bg-emerald-600 px-2.5 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 sm:px-3 md:min-h-0 md:py-1.5"
                             >
                               {isExpanded ? 'Hide Fit' : 'Review Fit'}
@@ -1546,6 +1769,18 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                               {item.actionLabel || 'View on SAM.gov'} →
                             </a>
                           )}
+                          {item.mapUrl && item.mapUrl !== item.actionUrl && (
+                            <a
+                              href={item.mapUrl}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                trackItemEvent('link_click', item, 'open_on_map');
+                              }}
+                              className="text-sm font-medium text-emerald-400 hover:text-emerald-300"
+                            >
+                              Open on the map →
+                            </a>
+                          )}
                         </div>
 
                         {/* Incumbent intel (#57 follow-on) — for an OPEN opp, who
@@ -1570,7 +1805,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                           </div>
                         )}
 
-                        <div className="mt-4 border-t border-surface pt-4">
+                        <div data-tip="dashboard-tune" className="mt-4 border-t border-surface pt-4">
                           <p className="text-xs uppercase tracking-wider text-faint mb-2">Tune Mindy</p>
                           <div className="flex flex-wrap gap-2">
                             {FEEDBACK_OPTIONS.map(option => {
@@ -1600,7 +1835,21 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                       </div>
                     </article>
                   );
-                })}
+                };
+                return (
+                  <>
+                    {openItems.map(renderItem)}
+                    {openItems.length === 0 && closedItems.length > 0 && (
+                      <div className="border border-surface bg-ground p-8 text-center text-muted">
+                        Nothing here is still open — every item is past its deadline.
+                      </div>
+                    )}
+                    <ClosedSection count={closedItems.length} bodyClassName="mt-3 space-y-3">
+                      {closedItems.map(renderItem)}
+                    </ClosedSection>
+                  </>
+                );
+                })()}
 
                 {filteredItems.length === 0 && (
                   <div className="border border-surface bg-ground p-8 text-center text-muted">

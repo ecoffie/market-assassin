@@ -5,6 +5,7 @@
  * Includes API key rotation for rate limit management
  */
 
+import { withoutRejected } from '@/lib/sam/key-health';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 
@@ -35,7 +36,8 @@ export function getAvailableSAMKeys(): string[] {
     }
   }
 
-  return keys;
+  // A key SAM rejected (401/403) in this process is skipped (key-health.ts, 2026-11-25 outage).
+  return withoutRejected(keys);
 }
 
 /**
@@ -55,8 +57,86 @@ export function getAllDistinctSAMKeys(): string[] {
   if (base && base.trim()) raw.push(base.trim());
   const backup = process.env.SAM_API_KEY_BACKUP;
   if (backup && backup.trim()) raw.push(backup.trim());
-  // Dedupe, preserve order.
-  return [...new Set(raw)];
+  // Dedupe, preserve order; drop keys SAM rejected (401/403) in this process (key-health.ts).
+  return withoutRejected([...new Set(raw)]);
+}
+
+/**
+ * Keys for the SOW backfill — DELIBERATELY SEPARATE from the shared rotation.
+ *
+ * The SOW catalog job fires 96×/day and each record costs one authenticated SAM fetch
+ * per attachment (to read the content-disposition filename) plus another to download
+ * the winning document. That is thousands of calls a day. It used to draw from
+ * getAllDistinctSAMKeys() — the same pool daily-alerts and sync-sam-opportunities rely
+ * on — which is how a background backfill starved the paths users actually notice.
+ *
+ * Reads SOW_DRAIN_KEY and SOW_DRAIN_KEY_1..10 (Eric has 10 keys → ~10,000 calls/day of
+ * isolated quota). Returns the shared rotation ONLY when none are set, so pulling the
+ * env vars after the backlog drains restores the previous behaviour instead of
+ * breaking the job.
+ *
+ * Mirrors SAM_ATTACHMENT_DRAIN_KEY in backfill-sam-attachments — same problem, same
+ * shape of answer.
+ */
+/** SOW_DRAIN_KEY_1..N slots scanned. Numbered slots + the unsuffixed base = N+1 keys. */
+export const SOW_DRAIN_KEY_SLOTS = 10;
+
+export function getSowDrainKeys(): string[] {
+  const raw: string[] = [];
+  const base = process.env.SOW_DRAIN_KEY;
+  if (base && base.trim()) raw.push(base.trim());
+  for (let i = 1; i <= SOW_DRAIN_KEY_SLOTS; i++) {
+    const k = process.env[`SOW_DRAIN_KEY_${i}`];
+    if (k && k.trim()) raw.push(k.trim());
+  }
+  const dedicated = [...new Set(raw)];
+  // Fall back to the shared pool only when no drain key is configured at all.
+  return dedicated.length > 0 ? dedicated : getAllDistinctSAMKeys();
+}
+
+/**
+ * Keys for the ATTACHMENT backfill — same isolation, and it may borrow the SOW pool.
+ *
+ * Why they share: the SOW catalog finished its checkable backlog on 2026-08-04 (793
+ * records in ~2 minutes), leaving 9 dedicated keys almost idle. The real remaining work
+ * is upstream — 14,660 active rows with no attachment URLs, which is what BLOCKS the
+ * 6,118 rows the SOW job still cannot check. Fixing SOW throughput could never unblock
+ * those; attachments are stage one of a two-stage pipeline.
+ *
+ * Order: ATTACHMENT_DRAIN keys first (if someone sets dedicated ones later they win),
+ * then the SOW drain pool, then the legacy single SAM_ATTACHMENT_DRAIN_KEY. Falls back
+ * to the shared rotation only when nothing dedicated exists.
+ *
+ * Both drains borrowing the same pool is safe: SAM's quota is per key per day, and 429
+ * fail-over moves to the next key. Worst case they interleave through the same 9 keys
+ * instead of one job monopolising them.
+ */
+export function getAttachmentDrainKeys(): string[] {
+  const raw: string[] = [];
+  const base = process.env.ATTACHMENT_DRAIN_KEY;
+  if (base && base.trim()) raw.push(base.trim());
+  for (let i = 1; i <= SOW_DRAIN_KEY_SLOTS; i++) {
+    const k = process.env[`ATTACHMENT_DRAIN_KEY_${i}`];
+    if (k && k.trim()) raw.push(k.trim());
+  }
+  // Borrow the SOW pool — dedicated, isolated from alerts/sync, and now idle.
+  // Guard on hasDedicatedSowKeys(): getSowDrainKeys() FALLS BACK to the shared rotation
+  // when no SOW key is set, so calling it unguarded would quietly pull alert/sync keys
+  // in here under the banner of "dedicated" — the exact leak this whole change removes.
+  if (hasDedicatedSowKeys()) {
+    for (const k of getSowDrainKeys()) if (!raw.includes(k)) raw.push(k);
+  }
+  const legacy = process.env.SAM_ATTACHMENT_DRAIN_KEY;
+  if (legacy && legacy.trim() && !raw.includes(legacy.trim())) raw.push(legacy.trim());
+  const dedicated = [...new Set(raw)];
+  return dedicated.length > 0 ? dedicated : getAllDistinctSAMKeys();
+}
+
+/** True when the SOW job is running on its own quota rather than the shared pool. */
+export function hasDedicatedSowKeys(): boolean {
+  if (process.env.SOW_DRAIN_KEY?.trim()) return true;
+  for (let i = 1; i <= SOW_DRAIN_KEY_SLOTS; i++) if (process.env[`SOW_DRAIN_KEY_${i}`]?.trim()) return true;
+  return false;
 }
 
 /**
@@ -165,7 +245,20 @@ export function getSAMAPIConfig(apiType: string): SAMAPIConfig {
       apiType: 'entity',
       baseUrl: 'https://api.sam.gov/entity-information/v3',
       apiKey: process.env.SAM_ENTITY_API_KEY || rotatedKey,
-      cacheTTLHours: 24
+      // 30 DAYS, not 24 hours (Eric 2026-08-21: "UEI don't change that often they may expire
+      // but still"). He is right, and the 24h TTL was actively harmful: an entity's SAM
+      // registration — legal name, UEI, CAGE, address, business types — is stable for months,
+      // yet we threw the answer away nightly and spent quota re-fetching it. There are already
+      // 10,712 cached entity rows; at 24h essentially all of them expire before they are reused.
+      //
+      // That waste is what exhausts the 1,000/day-per-key limit: measured 2026-08-21, TWO of the
+      // four production keys were returning 429, which is why UEI lookups failed twice in a week.
+      //
+      // 30 days is the right trade for data that changes on a registration cycle. A registration
+      // that lapses mid-window is the ONE staleness risk, and 'registrationStatus' rides in the
+      // cached payload, so a caller can still see Active vs Expired — it is simply up to 30 days
+      // old rather than up to 1 day old.
+      cacheTTLHours: 720
     },
     subaward: {
       apiType: 'subaward',
@@ -371,11 +464,20 @@ export function parseSAMError(status: number, body: unknown): SAMError {
     ? (body as Record<string, string>).message || JSON.stringify(body)
     : String(body);
 
+  // ⚠️ 429 IS NOT THE ONLY UNUSABLE-KEY CONDITION (DEFECT-7, 2026-08-24). A key can also be
+  // REJECTED — SAM returns API_KEY_INVALID as a 401 — and a rejected key is just as unusable
+  // as an exhausted one. Marking 401/403 as `fallbackAvailable:false` told the caller "there
+  // is nothing to fail over to" while three other keys sat unused, which is how a dead key
+  // produced "this company is not registered in SAM".
+  //
+  // `retryable` deliberately stays NARROW: retrying the SAME rejected key is pointless, so a
+  // 401/403 is fallback-able (try a DIFFERENT key) but not retryable (do not hammer this one).
+  const keyUnusable = status === 429 || status === 401 || status === 403;
   return {
     status,
     message,
     retryable: status === 429 || status >= 500,
-    fallbackAvailable: status === 429 || status >= 500
+    fallbackAvailable: keyUnusable || status >= 500
   };
 }
 
@@ -520,15 +622,15 @@ export async function cleanExpiredCache(): Promise<number> {
   if (!supabase) return 0;
 
   try {
-    const { data, error } = await supabase
+    // count: 'exact' — a RETURNING payload is capped at 1,000 rows and would under-report a large cleanup (INT-005).
+    const { count: deleted, error } = await supabase
       .from('sam_api_cache')
-      .delete()
-      .lt('expires_at', new Date().toISOString())
-      .select('id');
+      .delete({ count: 'exact' })
+      .lt('expires_at', new Date().toISOString());
 
     if (error) throw error;
 
-    const count = data?.length || 0;
+    const count = deleted ?? 0;
     console.log(`[SAM Cache Cleanup] Removed ${count} expired entries`);
     return count;
   } catch (err) {

@@ -10,7 +10,7 @@
  *      Grants made this way are attributed to `admin@command-center` in the audit.
  *
  *   GET  ?email=<user>   → look up that user's current Pro/Team status
- *   GET  ?log=1          → recent grant/revoke activity (audit trail)
+ *   GET  ?log=1          → recent grant/revoke activity (audit trail); &limit=N (max 1000) for CSV export
  *   POST { email, tier: 'pro'|'team', action: 'grant'|'revoke',
  *          sendWelcome?, customerName? } → apply it
  */
@@ -82,19 +82,29 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
 
   if (searchParams.get('log') === '1') {
-    const log = await getRecentGrants(25);
+    // ?limit= lets the CSV export pull the full trail (one PostgREST page, capped at 1000).
+    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '25', 10) || 25, 1), 1000);
+    const log = await getRecentGrants(limit);
     return NextResponse.json({ success: true, log }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
-  // Member list + tier counts (the table view). `?list=1&tier=&q=`
+  // Member list + tier counts (the table view). `?list=1&tier=&q=&offset=`
   if (searchParams.get('list') === '1') {
     const tierParam = (searchParams.get('tier') || 'all') as 'all' | 'pro' | 'team' | 'free';
     const q = searchParams.get('q') || undefined;
+    const PAGE = 100;
+    const offset = Math.max(parseInt(searchParams.get('offset') || '0', 10) || 0, 0);
     const [members, counts] = await Promise.all([
-      listMembers({ tier: tierParam, q, limit: 100 }),
-      getTierCounts(),
+      listMembers({ tier: tierParam, q, limit: PAGE, offset }),
+      // Counts only matter on the first page (the tab badges) — skip the re-count on "load more".
+      offset === 0 ? getTierCounts() : Promise.resolve(null),
     ]);
-    return NextResponse.json({ success: true, members, counts }, { headers: { 'Cache-Control': 'no-store' } });
+    // hasMore: a full page came back, so another page likely exists (the table caps a busy tier).
+    const hasMore = members.length === PAGE;
+    return NextResponse.json(
+      { success: true, members, counts, offset, hasMore },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
   const email = searchParams.get('email')?.trim();

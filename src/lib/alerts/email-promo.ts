@@ -1,3 +1,4 @@
+import { alertModeFromAggregated } from '@/lib/alerts/alert-mode';
 import type { AlertProfileFields } from '@/lib/alerts/profile-setup';
 import { userNeedsMindySetup } from '@/lib/alerts/profile-setup';
 import { MINDY_APP_URL } from '@/lib/mindy/email-branding';
@@ -92,7 +93,9 @@ export function getAlertEmailCta(
     label: v1.ctaLabel,
     trackingLabel: 'open_mindy_dashboard',
     headerSubtitle:
-      `Your keyword filters are active. <strong>Mindy ${v1.version}</strong> is now live — ${v1.positioning}`,
+      alertModeFromAggregated(user.aggregated_profile) === 'focused'
+        ? `Focused is on — Open only includes distinctive keyword hits in your market. <strong>Mindy ${v1.version}</strong> is now live — ${v1.positioning}`
+        : `Market Discovery is on — keywords prefer matches inside your market; they are not required filters. <strong>Mindy ${v1.version}</strong> is now live — ${v1.positioning}`,
     footerHeadline: v1.headline,
     footerBody: v1.body,
     footerFinePrint: m.dataGrounded,
@@ -111,7 +114,7 @@ export function renderAlertTopBannerHtml(
   if (cta.needsKeywordSetup) {
     return `
   <a href="${trackedUrl(cta.url, cta.trackingLabel, 'banner_keyword_setup')}" style="text-decoration: none; display: block;">
-    <div style="background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%); padding: 10px 20px; text-align: center; border-radius: 12px 12px 0 0;">
+    <div style="background-color: #b91c1c; background-image: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%); padding: 10px 20px; text-align: center; border-radius: 12px 12px 0 0;">
       <p style="color: white; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.5px; line-height: 1.4;">
         ⚠️ One NAICS code ≈ ${m.obviousCodePct}% of your market &nbsp;•&nbsp; <span style="text-decoration: underline;">You're missing the other ${m.missPct}% — fix your alert filters →</span>
       </p>
@@ -122,7 +125,7 @@ export function renderAlertTopBannerHtml(
   const v1 = MINDY_V1;
   return `
   <a href="${trackedUrl(v1.url, 'open_mindy_v1', 'top_banner_v1')}" style="text-decoration: none; display: block;">
-    <div style="background: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%); padding: 10px 20px; text-align: center; border-radius: 12px 12px 0 0;">
+    <div style="background-color: #7c3aed; background-image: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%); padding: 10px 20px; text-align: center; border-radius: 12px 12px 0 0;">
       <p style="color: white; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.5px;">
         ✨ NEW &nbsp;•&nbsp; <span style="text-decoration: underline;">Mindy ${v1.version} is live — AI BD analyst grounded in real federal data →</span>
       </p>
@@ -135,30 +138,31 @@ export function renderKeywordSetupNudgeHtml(
   trackedUrl: TrackedUrlFn,
 ): string {
   const m = ALERT_MARKETING;
+  // ONE LINE, not a red alarm slab.
+  //
+  // This nudge sits between the header and the opportunities — the space a
+  // reader crosses to reach the thing they opened the email for. It used to
+  // spend that space on four stacked paragraphs, two statistics, an emoji
+  // callout and a red button, styled like an error. 60% of recipients (6,350
+  // of 10,589 profiles carry no keywords) saw that on EVERY alert, which
+  // trains people to scroll past the top of the email — including the map and
+  // the match count.
+  //
+  // Same message, one sentence: the miss rate, and the link that fixes it.
+  // Amber, not red — this is a tip about their settings, not a failure.
   return `
-  <div style="background: #fef2f2; border: 1px solid #fecaca; border-left: 4px solid #dc2626; padding: 14px 18px;">
-    <p style="color: #991b1b; margin: 0 0 8px 0; font-size: 14px; font-weight: 700;">
-      ⚠️ ${m.alertMissHeadline}
+  <div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:11px 20px;">
+    <p style="color:#78350f;margin:0;font-size:13px;line-height:1.5;">
+      Your alerts run on NAICS only — that misses up to <strong>${m.missPct}%</strong> of matching work.
+      <a href="${trackedUrl(preferencesUrl, 'alert_keyword_setup', 'setup_nudge')}" style="color:#b45309;font-weight:700;text-decoration:underline;white-space:nowrap;">Add keywords &rarr;</a>
     </p>
-    <p style="color: #7f1d1d; margin: 0 0 8px 0; font-size: 13px; line-height: 1.5;">
-      ${m.naicsOnlyThin} ${m.keywordMatchesBody}
-    </p>
-    <p style="color: #7f1d1d; margin: 0 0 12px 0; font-size: 12px; line-height: 1.5; font-style: italic;">
-      Real FY2025 data: "drones" alone spans <strong>70+ buying NAICS codes</strong> — the obvious code is only <strong>${m.obviousCodePct}%</strong> of the market. Cybersecurity and medical supplies miss up to <strong>${m.missPctCyberMed}%</strong>.
-    </p>
-    <p style="color: #7f1d1d; margin: 0 0 12px 0; font-size: 12px; line-height: 1.5;">
-      💡 <strong>Unlock Hidden Work:</strong> set your real codes + keywords and Mindy also matches contracts <em>by meaning</em> — the "building envelope" job that's really cybersecurity, hiding under a name you'd never search.
-    </p>
-    <a href="${trackedUrl(preferencesUrl, 'alert_keyword_setup', 'setup_nudge')}" style="background: #dc2626; color: white; padding: 9px 16px; text-decoration: none; border-radius: 6px; font-weight: 700; font-size: 13px; display: inline-block;">
-      Fix My Alert Filters →
-    </a>
   </div>`;
 }
 
 export function renderMindyV10PromoHtml(trackedUrl: TrackedUrlFn): string {
   const v1 = MINDY_V1;
   return `
-  <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-radius: 10px; padding: 20px 22px; margin-top: 20px; text-align: center; border: 1px solid #334155;">
+  <div style="background-color: #1e293b; background-image: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-radius: 10px; padding: 20px 22px; margin-top: 20px; text-align: center; border: 1px solid #334155;">
     <p style="color: #a78bfa; margin: 0 0 4px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;">
       Now Available
     </p>
@@ -181,7 +185,7 @@ export function renderBootcampPromoHtml(trackedUrl: TrackedUrlFn): string {
   const boot = ALERT_BOOTCAMP;
   const v1 = MINDY_V1;
   return `
-  <div style="background: linear-gradient(135deg, #1e3a8a 0%, #7c3aed 100%); border-radius: 10px; padding: 20px 22px; margin-top: 20px; text-align: center;">
+  <div style="background-color: #4c1d95; background-image: linear-gradient(135deg, #1e3a8a 0%, #7c3aed 100%); border-radius: 10px; padding: 20px 22px; margin-top: 20px; text-align: center;">
     <p style="color: #c4b5fd; margin: 0 0 4px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;">
       Free Live · ${boot.shortDate}
     </p>

@@ -14,8 +14,37 @@
 const fs = require('fs');
 const path = require('path');
 
-const SUPABASE_URL = 'https://krpyelfrbicmvsmwovti.supabase.co';
+// Load .env.local BEFORE reading process.env below. These constants are captured at
+// module load, so a preloader (`node -r dotenv/config`) is too late — dotenv must run
+// here, inline, or SUPABASE_KEY is undefined and every request 401s.
+//
+// .env.local is gitignored, so it exists only in the MAIN checkout — a git worktree
+// has none. Fall back to the main working tree's copy so this runs from either.
+const localEnv = path.join(__dirname, '../.env.local');
+let envPath = localEnv;
+if (!fs.existsSync(envPath)) {
+  try {
+    const mainRoot = require('child_process')
+      .execSync('git worktree list --porcelain', { cwd: __dirname, encoding: 'utf8' })
+      .split('\n')[0]
+      .replace(/^worktree /, '')
+      .trim();
+    const candidate = path.join(mainRoot, '.env.local');
+    if (fs.existsSync(candidate)) envPath = candidate;
+  } catch {
+    // fall through — the missing-key guard below reports it clearly
+  }
+}
+require('dotenv').config({ path: envPath });
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://krpyelfrbicmvsmwovti.supabase.co';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!SUPABASE_KEY) {
+  console.error('✗ SUPABASE_SERVICE_ROLE_KEY not found (looked in .env.local).');
+  console.error('  Without it every Supabase request returns 401.');
+  process.exit(1);
+}
 
 const PAIN_POINTS_PATH = path.join(__dirname, '../src/data/agency-pain-points.json');
 
@@ -52,11 +81,11 @@ function convertToPainPointsFormat(dbRecords) {
 
     // Convert based on type
     if (record.intelligence_type === 'gao_high_risk') {
-      // GAO reports become pain points
-      const painPoint = `${record.title} (Source: GAO)`;
-      if (!byAgency[agency].painPoints.includes(painPoint)) {
-        byAgency[agency].painPoints.push(painPoint);
-      }
+      // REFUSED (2026-11-18). --merge used to append `${title} (Source: GAO)` from every
+      // gao_high_risk row — the same path that created the 278 legacy 1993–2000 strings
+      // archived by #2146. Replacements go through scripts/painpoints/* + Eric approval,
+      // never this merge. Skipping here keeps --preview/--merge from undoing that pin.
+      continue;
     } else if (record.intelligence_type === 'contract_pattern') {
       // Spending patterns become priorities
       const priority = record.description || record.title;
@@ -152,6 +181,16 @@ async function main() {
 
   } else if (mode === '--merge') {
     console.log('\n=== MERGING ===');
+
+    // Defense in depth: never write a "(Source: GAO)" string even if a future converter regresses.
+    const gaoLeak = Object.values(converted).some((d) =>
+      (d.painPoints || []).some((p) => /\(Source:\s*GAO\)\s*$/i.test(p)),
+    );
+    if (gaoLeak) {
+      console.error('✗ REFUSED: converted set still contains "(Source: GAO)" pain points.');
+      console.error('  Legacy GAO strings are pinned/archived (#2146). See tasks/gao-painpoints-decision-pack-2026-11-18.md');
+      process.exit(1);
+    }
 
     let addedAgencies = 0;
     let addedPainPoints = 0;

@@ -56,7 +56,8 @@ interface MemberRow {
   created_at: string | null;
   accessSource: string | null;
 }
-interface TierCounts { all: number; pro: number; team: number; free: number }
+// null = unknown (the count failed), shown as a dash, never 0.
+interface TierCounts { all: number | null; pro: number | null; team: number | null; free: number | null }
 interface LogEntry {
   target_email: string;
   actor_email: string;
@@ -90,6 +91,30 @@ const SOURCES: { value: GrantSource; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
+/** RFC 4180 CSV: quote every field, double embedded quotes, CRLF rows. */
+function toCsv(headers: string[], rows: (string | number | boolean | null | undefined)[][]): string {
+  const cell = (v: string | number | boolean | null | undefined) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  return [headers, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+}
+
+function downloadCsv(filename: string, csv: string) {
+  // BOM so Excel opens UTF-8 names correctly.
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A tier count of null is UNKNOWN (the count failed) and reads as a dash, never 0. */
+const fmtCount = (n: number | null) => (n == null ? '—' : n.toLocaleString());
+
+const today = () => new Date().toISOString().slice(0, 10);
+
 interface Props {
   adminPassword?: string;
   callerEmail?: string | null;
@@ -119,6 +144,9 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [listLoading, setListLoading] = useState(false);
   const [listOpen, setListOpen] = useState(false); // collapse the member list by default — keeps the section compact
+  const [hasMore, setHasMore] = useState(false);   // another page exists beyond what's loaded
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [exporting, setExporting] = useState<string | null>(null); // progress label while a CSV builds
 
   const authHeaders = useCallback(
     (json = false): HeadersInit => {
@@ -151,17 +179,89 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
     if (!ready || !fullMode) return;
     setListLoading(true);
     try {
-      const url = withPassword(`/api/admin/members?list=1&tier=${which}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+      const url = withPassword(`/api/admin/members?list=1&tier=${which}&offset=0${q ? `&q=${encodeURIComponent(q)}` : ''}`);
       const res = await fetch(url, { headers: authHeaders() });
       if (!res.ok) return;
       const d = await res.json();
-      setMembers(d.members || []);
+      setMembers(d.members || []);       // first page REPLACES
+      setHasMore(!!d.hasMore);
       if (d.counts) setCounts(d.counts);
     } catch { /* ignore */ } finally { setListLoading(false); }
   }, [ready, fullMode, authHeaders, withPassword]);
 
+  // Load the NEXT page and APPEND it (offset = how many we already hold). Never renders all at once —
+  // pages 100 at a time past the PostgREST 1000-row cap, so even the ~1,779 Free tier is reachable.
+  const loadMore = useCallback(async (q = '') => {
+    if (!ready || !fullMode || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const url = withPassword(`/api/admin/members?list=1&tier=${tab}&offset=${members.length}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+      const res = await fetch(url, { headers: authHeaders() });
+      if (!res.ok) return;
+      const d = await res.json();
+      setMembers((prev) => [...prev, ...(d.members || [])]); // APPEND, don't replace
+      setHasMore(!!d.hasMore);
+    } catch { /* ignore */ } finally { setLoadingMore(false); }
+  }, [ready, fullMode, loadingMore, tab, members.length, authHeaders, withPassword]);
+
   useEffect(() => { if (ready) loadLog(); }, [ready, loadLog]);
   useEffect(() => { if (ready && fullMode) loadList(tab); }, [ready, fullMode, tab, loadList]);
+
+  // Export EVERY member in the selected tab — pages through the API (100 per page) rather than
+  // dumping only the rows on screen, so the file matches the tab's count, not the loaded slice.
+  const exportMembers = useCallback(async () => {
+    if (!ready || exporting) return;
+    setExporting('Exporting…');
+    try {
+      const all: MemberRow[] = [];
+      for (let page = 0; page < 500; page++) {
+        const url = withPassword(`/api/admin/members?list=1&tier=${tab}&offset=${all.length}`);
+        const res = await fetch(url, { headers: authHeaders() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        const rows: MemberRow[] = d.members || [];
+        all.push(...rows);
+        setExporting(`Exporting… ${all.length.toLocaleString()}`);
+        if (!d.hasMore || rows.length === 0) break;
+      }
+      const csv = toCsv(
+        ['email', 'name', 'tier', 'access_source', 'created_at'],
+        all.map((m) => [m.email, m.name, m.tier, m.accessSource, m.created_at]),
+      );
+      downloadCsv(`mindy-members-${tab}-${today()}.csv`, csv);
+      setMessage({ kind: 'ok', text: `Downloaded ${all.length.toLocaleString()} ${tab === 'all' ? '' : tab + ' '}members.` });
+    } catch (e) {
+      setMessage({ kind: 'err', text: `CSV export failed: ${e instanceof Error ? e.message : 'unknown error'}` });
+    } finally {
+      setExporting(null);
+    }
+  }, [ready, exporting, tab, authHeaders, withPassword]);
+
+  const exportLog = useCallback(async () => {
+    if (!ready || exporting) return;
+    setExporting('Exporting activity…');
+    try {
+      const res = await fetch(withPassword('/api/admin/members?log=1&limit=1000'), { headers: authHeaders() });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const d = await res.json();
+      const rows: LogEntry[] = d.log || [];
+      const csv = toCsv(
+        ['created_at', 'action', 'tier', 'target_email', 'actor_email', 'grant_source', 'note', 'sent_welcome'],
+        rows.map((e) => [e.created_at, e.action, e.tier, e.target_email, e.actor_email, e.grant_source, e.note, e.sent_welcome]),
+      );
+      downloadCsv(`mindy-access-activity-${today()}.csv`, csv);
+      setMessage({
+        kind: 'ok',
+        text: rows.length >= 1000
+          ? 'Downloaded the latest 1,000 activity entries (older entries not included).'
+          : `Downloaded ${rows.length.toLocaleString()} activity entries.`,
+      });
+    } catch (e) {
+      setMessage({ kind: 'err', text: `CSV export failed: ${e instanceof Error ? e.message : 'unknown error'}` });
+    } finally {
+      setExporting(null);
+    }
+  }, [ready, exporting, authHeaders, withPassword]);
 
   const lookup = useCallback(async (override?: string) => {
     const target = (override ?? email).trim();
@@ -258,7 +358,7 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
                 }`}
               >
                 {t === 'all' ? 'All' : t === 'pro' ? 'Pro' : t === 'team' ? 'Team' : 'Free'}
-                {counts && <span className="ml-1.5 text-xs opacity-70">{counts[t].toLocaleString()}</span>}
+                {counts && <span className="ml-1.5 text-xs opacity-70">{fmtCount(counts[t])}</span>}
               </button>
             ))}
             <button
@@ -266,10 +366,17 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
               className="ml-auto rounded-lg border border-hairline px-3 py-1.5 text-xs text-ink-soft hover:bg-surface"
               aria-expanded={listOpen}
             >
-              {listOpen ? 'Hide' : 'Show'}{counts ? ` ${counts[tab].toLocaleString()}` : ''} members {listOpen ? '▲' : '▼'}
+              {listOpen ? 'Hide' : 'Show'}{counts ? ` ${fmtCount(counts[tab])}` : ''} members {listOpen ? '▲' : '▼'}
             </button>
             <button onClick={() => loadList(tab)} className="rounded-lg border border-hairline px-3 py-1.5 text-xs text-muted hover:bg-surface">
               Refresh
+            </button>
+            <button
+              onClick={exportMembers}
+              disabled={!!exporting}
+              className="rounded-lg border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-surface disabled:opacity-50"
+            >
+              {exporting && exporting.startsWith('Exporting…') ? exporting : `Download CSV${counts ? ` (${fmtCount(counts[tab])})` : ''}`}
             </button>
           </div>
 
@@ -313,7 +420,20 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
           </div>
           )}
           {listOpen && (
-            <p className="mt-1.5 text-[11px] text-faint">Showing up to 100 per tier. Use look-up below for a specific email.</p>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <p className="text-[11px] text-faint">
+                Showing {members.length.toLocaleString()}{counts && counts[tab] != null ? ` of ${fmtCount(counts[tab])}` : ''}. {hasMore ? 'Load more, or use the look-up below for a specific email.' : 'All loaded.'}
+              </p>
+              {hasMore && (
+                <button
+                  onClick={() => loadMore()}
+                  disabled={loadingMore}
+                  className="shrink-0 rounded-lg border border-hairline px-3 py-1.5 text-xs text-muted hover:bg-surface disabled:opacity-50"
+                >
+                  {loadingMore ? 'Loading…' : 'Load more →'}
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -425,7 +545,12 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
       <div className="mt-6 border-t border-surface pt-5">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-200">Recent activity</h3>
-          <button onClick={loadLog} className="text-xs text-emerald-400 hover:text-emerald-300">Refresh</button>
+          <div className="flex items-center gap-4">
+            <button onClick={exportLog} disabled={!!exporting} className="text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50">
+              {exporting === 'Exporting activity…' ? exporting : 'Download CSV'}
+            </button>
+            <button onClick={loadLog} className="text-xs text-emerald-400 hover:text-emerald-300">Refresh</button>
+          </div>
         </div>
         {log.length === 0 ? (
           <p className="text-sm text-faint">No grants recorded yet.</p>

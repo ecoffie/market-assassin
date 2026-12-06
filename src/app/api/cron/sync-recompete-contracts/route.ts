@@ -36,6 +36,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchExpiringForNaics, type SyncedContract } from '@/lib/recompete/usaspending-sync';
 import { diffContracts, TRACKED_FIELDS, type ExistingRow } from '@/lib/recompete/change-log';
+import { findFollowOnAward, type FollowOnParent } from '@/lib/recompete/find-followon';
+import { carryKnownAmounts, preserveRicherEnrichment, type EnrichmentFields } from '@/lib/recompete/preserve-enrichment';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+
+const RECOMPETE_JOB = 'sync-recompete-contracts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -69,21 +75,23 @@ const WRITE_CHUNK = 500;
  */
 const READ_CHUNK = 100;
 
-/** Fetch stored copies of the contracts we're about to overwrite, for the diff. */
+type ExistingSyncRow = ExistingRow & EnrichmentFields;
+
+/** Fetch stored copies of the contracts we're about to overwrite, for the diff + enrichment preserve. */
 async function loadExisting(
   supabase: ReturnType<typeof sb>,
   contractIds: string[],
-): Promise<ExistingRow[]> {
-  const rows: ExistingRow[] = [];
+): Promise<ExistingSyncRow[]> {
+  const rows: ExistingSyncRow[] = [];
   for (let i = 0; i < contractIds.length; i += READ_CHUNK) {
     const { data, error } = await supabase
       .from('recompete_opportunities')
-      .select(['contract_id', ...TRACKED_FIELDS].join(','))
+      .select(['contract_id', ...TRACKED_FIELDS, 'total_obligation', 'psc_code', 'description', 'psc_description'].join(','))
       .in('contract_id', contractIds.slice(i, i + READ_CHUNK));
     // A failed read here means we cannot tell what changed. Throw rather than
     // diff against a partial "before" and silently log phantom transitions.
     if (error) throw new Error(`existing-row read failed: ${error.message}`);
-    rows.push(...((data ?? []) as unknown as ExistingRow[]));
+    rows.push(...((data ?? []) as unknown as ExistingSyncRow[]));
   }
   return rows;
 }
@@ -131,9 +139,9 @@ async function upsertContracts(supabase: ReturnType<typeof sb>, contracts: Synce
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasSecret = Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasSecret = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   if (!isVercelCron && !hasSecret) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -152,6 +160,9 @@ export async function GET(request: NextRequest) {
     lim: limit,
   });
   if (targetErr) {
+    if (mode === 'execute') {
+      await reportCronOutcome(RECOMPETE_JOB, 'error', `staleness scan failed: ${targetErr.message}`).catch(() => {});
+    }
     return NextResponse.json(
       { error: `staleness scan failed: ${targetErr.message}` },
       { status: 500 },
@@ -196,6 +207,14 @@ export async function GET(request: NextRequest) {
     }
 
     const naics = target.naics_code;
+    // A stored naics_code that is not a NAICS code (e.g. the "[object Object]" follow-on rows) can never
+    // succeed upstream. Record it as an error that names the bad value, and spend no USASpending call on it.
+    if (!/^\d{2,6}$/.test(String(naics ?? '').trim())) {
+      const message = `invalid NAICS value stored in recompete_opportunities: ${JSON.stringify(naics)}`;
+      failed[String(naics)] = message;
+      await recordAttempt(supabase, String(naics), 'error', 0, message.slice(0, 500));
+      continue;
+    }
     try {
       const { contracts, truncatedGroups } = await fetchExpiringForNaics({
         naics,
@@ -217,9 +236,17 @@ export async function GET(request: NextRequest) {
       {
         // Diff BEFORE the upsert -- afterwards the old values are gone for good.
         const existing = await loadExisting(supabase, contracts.map((c) => c.contract_id));
-        const changes = diffContracts(existing, contracts, new Date().toISOString());
+        const existingById = new Map(existing.map((row) => [row.contract_id, row]));
+        // An UNKNOWN incoming amount (null) keeps the KNOWN stored one. Done BEFORE the diff, so an omitted
+        // amount is neither erased nor logged as a phantom "value changed to null" event.
+        const incoming = contracts.map((c) =>
+          carryKnownAmounts(c, existingById.get(c.contract_id) as Partial<SyncedContract> | undefined));
+        const changes = diffContracts(existing, incoming, new Date().toISOString());
+        // MINDY-007: spending_by_award returns PSC/description NULL. A less-complete
+        // search payload must not erase richer detail/BQ enrichment already stored.
+        const toWrite = incoming.map((c) => preserveRicherEnrichment(c, existingById.get(c.contract_id)));
 
-        await upsertContracts(supabase, contracts);
+        await upsertContracts(supabase, toWrite);
 
         if (changes.length) {
           // Log AFTER the upsert succeeds: a change record for a write that
@@ -264,10 +291,88 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // --- Prune EXPIRED rows (Eric 2026-07-27, the NRWA case). A contract past its period-of-
+  // performance end has already recompeted — its follow-on is (or soon will be) awarded — so it's a
+  // dead lead, not a recompete target. The sync only captures contracts expiring within `months`
+  // (18), so a long follow-on (e.g. a 5-yr award ending 2030) won't enter the table for years, while
+  // the expired parent lingers from when IT was in-window. We FLAG rather than DELETE (reversible,
+  // matches the table's `grouped_synthetic` convention; the map + Layer-1 view filter both key on
+  // quality_flag IS NULL, so flagging removes it from every surface at once). Cheap single UPDATE
+  // per run → the table stays self-pruning and never re-accumulates dead rows.
+  let expiredPruned = 0;
+  let followOnsCaptured = 0;
+  if (mode === 'execute') {
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    // FOLLOW-ON CAPTURE (Eric 2026-07-27) — BEFORE flagging, grab the newly-expired rows' identity
+    // (UEI + NAICS + expiry) and look up each one's already-awarded successor via USASpending,
+    // anchored on the exact recipient UEI (the ONLY safe key — phrase matching returns garbage).
+    // The sync's 18-month window means a long follow-on (ending years out) never enters on its own,
+    // so this is how the winner of a just-recompeted contract becomes visible. Bounded per run
+    // (FOLLOWON_CAP) so ~1 USASpending call each stays inside the budget. Fail-soft throughout: any
+    // error (incl. the predecessor_piid columns not existing yet) is caught and never blocks pruning.
+    const FOLLOWON_CAP = 25;
+    try {
+      const { data: expiring, error: expErr } = await supabase
+        .from('recompete_opportunities')
+        .select('piid, incumbent_uei, naics_code, awarding_agency, period_of_performance_current_end')
+        .is('quality_flag', null)
+        .lt('period_of_performance_current_end', todayStr)
+        .not('incumbent_uei', 'is', null)         // no UEI → can't anchor safely → skip
+        .limit(FOLLOWON_CAP);
+      if (expErr) throw expErr;                    // surface, don't swallow (silent-failure gate)
+      for (const parent of expiring ?? []) {
+        try {
+          const followOn = await findFollowOnAward(parent as FollowOnParent);
+          if (!followOn) continue;
+          const { error: upErr } = await supabase
+            .from('recompete_opportunities')
+            .upsert(followOn, { onConflict: 'contract_id' });
+          // A column-missing error (migration not run yet) lands here → counted as not-captured,
+          // never fatal. Once the migration is live, these upserts succeed.
+          if (!upErr) followOnsCaptured += 1;
+        } catch {
+          /* per-row failure is non-fatal — the badge is a bonus, the prune is the job */
+        }
+      }
+    } catch (e) {
+      failed['__followon_capture__'] = (e as Error).message;
+    }
+
+    // The UPDATE is never capped — Postgres updates every matching row. What IS capped is the
+    // RETURNING payload: `.select()` returns at most 1,000 rows, so on a large prune
+    // `expiredPruned` under-reported the work actually done. The candidate set
+    // (quality_flag IS NULL) is 137,186 rows, so a backlog prune can exceed 1,000 easily.
+    // We only ever needed the NUMBER — ask for an exact affected-row count instead.
+    const { count: prunedCount, error: pruneErr } = await supabase
+      .from('recompete_opportunities')
+      .update({ quality_flag: 'expired' }, { count: 'exact' })
+      .is('quality_flag', null)
+      .lt('period_of_performance_current_end', todayStr);
+    if (pruneErr) {
+      // Surface, never swallow — a silent prune failure lets dead rows accumulate again.
+      failed['__prune_expired__'] = pruneErr.message;
+    } else if (prunedCount === null) {
+      // null = affected-row count unknown; never report 0 pruned as if it were measured.
+      failed['__prune_expired__'] = 'prune ran but the affected-row count was unavailable';
+    } else {
+      expiredPruned = prunedCount;
+    }
+  }
+
   // A truncated or failed shard is a FAILED job, not a quiet short result. This
   // is the exact shape of every bug in this series: an incomplete run that looks
   // complete. The dispatcher records the non-2xx against cron_jobs.
   const incomplete = truncated.length > 0 || Object.keys(failed).length > 0;
+
+  // Long runs outlive the dispatcher's 12s ack. The row stays `dispatched`
+  // unless this write lands. Preview is not the scheduled job.
+  if (mode === 'execute') {
+    const detail = incomplete
+      ? `truncated=${truncated.length} failed=${Object.keys(failed).length}`
+      : undefined;
+    await reportCronOutcome(RECOMPETE_JOB, incomplete ? 'error' : 'success', detail).catch(() => {});
+  }
 
   return NextResponse.json(
     {
@@ -279,6 +384,8 @@ export async function GET(request: NextRequest) {
       synced: synced.length,
       rowsWritten,
       changesLogged,
+      expiredPruned,
+      followOnsCaptured,
       truncated,
       failed,
       ...(incomplete

@@ -12,6 +12,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { isReservedTestDomain } from '@/lib/email/reserved-domains';
 import { createClient } from '@supabase/supabase-js';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -23,23 +24,40 @@ function getSupabase() {
   );
 }
 
+type HealthStatus = 'healthy' | 'degraded' | 'critical' | 'unknown';
+
+/**
+ * Whether the signup_events read can be trusted. Unknown is never zero:
+ * - 'error'   — the read failed (or the table is missing): counts are null, not 0.
+ * - 'no_data' — the read worked and found no signups: attempted is a real 0, but
+ *               there is no success rate to measure, so health is 'unknown', not 'healthy'.
+ * - 'ok'      — real events.
+ */
+type SignupDataStatus = 'ok' | 'no_data' | 'error';
+
+interface FunnelStep {
+  step: string;
+  started: number;
+  completed: number;
+  /** null when nobody started the step: there is no rate to measure, not a 0% drop-off. */
+  dropoffRate: number | null;
+}
+
 interface SignupHealthMetrics {
-  // Recent activity (last 24h)
-  signupsAttempted: number;
-  signupsCompleted: number;
-  signupsFailed: number;
-  successRate: number;
+  // Recent activity (last 24h). null = the read failed (unknown), never 0.
+  signupsAttempted: number | null;
+  signupsCompleted: number | null;
+  signupsFailed: number | null;
+  /** null when there is nothing to measure (read failed, or no signups attempted). */
+  successRate: number | null;
+  dataStatus: SignupDataStatus;
 
-  // Error breakdown
-  errorsByType: Record<string, number>;
+  // Error breakdown. null = the read failed (unknown), not "no errors".
+  errorsByType: Record<string, number> | null;
 
-  // Funnel metrics (last 24h)
-  funnelDropoffs: {
-    step: string;
-    started: number;
-    completed: number;
-    dropoffRate: number;
-  }[];
+  // Funnel metrics (last 24h). null = the funnel read failed (unavailable), not an empty funnel.
+  funnelDropoffs: FunnelStep[] | null;
+  funnelStatus: 'ok' | 'error';
 
   // Synthetic test results
   syntheticTests: {
@@ -49,69 +67,105 @@ interface SignupHealthMetrics {
     error?: string;
   }[];
 
-  // Overall health
-  healthScore: number;
-  healthStatus: 'healthy' | 'degraded' | 'critical';
+  // Overall health. healthScore is null when the status is 'unknown'.
+  healthScore: number | null;
+  healthStatus: HealthStatus;
   alerts: string[];
 }
 
-async function getRecentSignupMetrics(supabase: ReturnType<typeof getSupabase>): Promise<{
-  attempted: number;
-  completed: number;
-  failed: number;
-  errorsByType: Record<string, number>;
-}> {
+
+/** Paginated read — PostgREST caps responses at 1,000 rows silently. See docs/engineering/postgrest-1000-row-cap.md */
+async function readAllRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const PAGE = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) return { data: out, error };
+    if (!data?.length) break;
+    out.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return { data: out, error: null };
+}
+
+type RecentSignupMetrics =
+  | { ok: true; attempted: number; completed: number; failed: number; errorsByType: Record<string, number> }
+  | { ok: false; error: string };
+
+async function getRecentSignupMetrics(supabase: ReturnType<typeof getSupabase>): Promise<RecentSignupMetrics> {
   const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   // Get signup events from the last 24h
-  const { data: events, error } = await supabase
+  // A BAD signup day is exactly when this truncates: attempted/completed/failed are
+  // all .filter().length over this read, so a spike past 1,000 events would cap the
+  // failure count and make the incident look smaller than it is.
+  let { data: events, error } = await readAllRows<{
+    event_type: string; status: string | null; error_type: string | null; created_at: string; user_email: string | null;
+  }>((from, to) => supabase
     .from('signup_events')
-    .select('event_type, status, error_type, created_at')
+    .select('event_type, status, error_type, created_at, user_email')
     .gte('created_at', twentyFourHoursAgo)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false }) // tie-break: equal created_at must not shuffle across pages
+    .range(from, to));
 
-  if (error || !events) {
-    // Table might not exist yet - return zeros
-    return { attempted: 0, completed: 0, failed: 0, errorsByType: {} };
+  if (error) {
+    // A failed read (or a missing table) is UNKNOWN, never zero signups.
+    console.error('[signup-health] signup_events read failed:', error.message);
+    return { ok: false, error: error.message };
   }
+  // the health check's synthetic signups (reserved test domains) are not customers: keep them out of the rates
+  events = events.filter((e) => !isReservedTestDomain(e.user_email ?? ''));
 
   const attempted = events.filter(e => e.event_type === 'signup_started').length;
   const completed = events.filter(e => e.event_type === 'signup_completed').length;
   const failed = events.filter(e => e.status === 'failed').length;
 
   const errorsByType: Record<string, number> = {};
-  events.filter(e => e.error_type).forEach(e => {
-    errorsByType[e.error_type] = (errorsByType[e.error_type] || 0) + 1;
+  events.forEach(e => {
+    const kind = e.error_type;
+    if (!kind) return;
+    errorsByType[kind] = (errorsByType[kind] || 0) + 1;
   });
 
-  return { attempted, completed, failed, errorsByType };
+  return { ok: true, attempted, completed, failed, errorsByType };
 }
 
-async function getFunnelMetrics(supabase: ReturnType<typeof getSupabase>): Promise<{
-  step: string;
-  started: number;
-  completed: number;
-  dropoffRate: number;
-}[]> {
+async function getFunnelMetrics(
+  supabase: ReturnType<typeof getSupabase>,
+): Promise<{ ok: true; steps: FunnelStep[] } | { ok: false; error: string }> {
   const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-  const { data: events } = await supabase
+  // Bind the error: a renamed column fails the WHOLE PostgREST query, and an empty
+  // step-dropoff table is indistinguishable from a broken one at the UI.
+  const { data: rawEvents, error: stepError } = await readAllRows<{ event_type: string; step: string | null; created_at: string; user_email: string | null }>((from, to) => supabase
     .from('signup_events')
-    .select('event_type, step, created_at')
-    .gte('created_at', twentyFourHoursAgo);
+    .select('event_type, step, created_at, user_email')
+    .gte('created_at', twentyFourHoursAgo)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false }) // stable pages: an unordered paged read can skip or repeat rows
+    .range(from, to));
 
-  if (!events) return [];
+  if (stepError) {
+    // A failed read is UNAVAILABLE, never an empty funnel.
+    console.error('[signup-health] step dropoff read failed:', stepError.message);
+    return { ok: false, error: stepError.message };
+  }
+  // readAllRows always returns an array (a failed read returned above). Exclude synthetic health-check signups.
+  const events = rawEvents.filter((e) => !isReservedTestDomain(e.user_email ?? ''));
 
   // Group by step
   const steps = ['email', 'business_description', 'industries', 'agencies', 'geography', 'delivery'];
-  const funnelData = steps.map(step => {
+  const funnelData: FunnelStep[] = steps.map(step => {
     const started = events.filter(e => e.step === step && e.event_type === 'step_started').length;
     const completed = events.filter(e => e.step === step && e.event_type === 'step_completed').length;
-    const dropoffRate = started > 0 ? Math.round((1 - completed / started) * 100) : 0;
+    const dropoffRate = started > 0 ? Math.round((1 - completed / started) * 100) : null;
     return { step, started, completed, dropoffRate };
   });
 
-  return funnelData;
+  return { ok: true, steps: funnelData };
 }
 
 async function runSyntheticTests(): Promise<{
@@ -182,15 +236,25 @@ async function runSyntheticTests(): Promise<{
 }
 
 function calculateHealthScore(metrics: {
-  successRate: number;
+  successRate: number | null;
+  dataStatus: SignupDataStatus;
+  dataError?: string;
   errorsByType: Record<string, number>;
   syntheticTests: { status: string }[];
-}): { score: number; status: 'healthy' | 'degraded' | 'critical'; alerts: string[] } {
+}): { score: number | null; status: HealthStatus; alerts: string[] } {
   let score = 100;
   const alerts: string[] = [];
 
-  // Deduct for low success rate
-  if (metrics.successRate < 50) {
+  if (metrics.dataStatus === 'error') {
+    alerts.push(`Critical: signup_events read failed, signup metrics unavailable (${metrics.dataError ?? 'unknown error'})`);
+  } else if (metrics.dataStatus === 'no_data') {
+    alerts.push('Warning: no signups attempted in the last 24h, success rate unavailable');
+  }
+
+  // Deduct for low success rate (only when there is one to measure)
+  if (metrics.successRate === null) {
+    // nothing to deduct: an unknown rate is reported as unknown below, never as 100%
+  } else if (metrics.successRate < 50) {
     score -= 40;
     alerts.push(`Critical: Signup success rate is ${metrics.successRate}%`);
   } else if (metrics.successRate < 80) {
@@ -221,13 +285,19 @@ function calculateHealthScore(metrics: {
   score = Math.max(0, Math.min(100, score));
 
   // Determine status
-  let status: 'healthy' | 'degraded' | 'critical';
+  let status: HealthStatus;
   if (score >= 80) {
     status = 'healthy';
   } else if (score >= 50) {
     status = 'degraded';
   } else {
     status = 'critical';
+  }
+
+  // Without a measurable success rate the monitor cannot call signups healthy.
+  // Known problems (synthetic failures, auth errors) still surface as degraded/critical.
+  if (metrics.successRate === null && status === 'healthy') {
+    return { score: null, status: 'unknown', alerts };
   }
 
   return { score, status, alerts };
@@ -253,25 +323,39 @@ export async function GET(request: NextRequest) {
     // Run synthetic tests (optional, can be slow)
     const syntheticTests = runSynthetic ? await runSyntheticTests() : [];
 
-    // Calculate success rate
-    const successRate = recentMetrics.attempted > 0
+    // Unknown is never zero: a failed read gives null counts, and no attempts gives no rate.
+    const dataStatus: SignupDataStatus = !recentMetrics.ok ? 'error'
+      : recentMetrics.attempted === 0 ? 'no_data' : 'ok';
+    const attempted = recentMetrics.ok ? recentMetrics.attempted : null;
+    const completed = recentMetrics.ok ? recentMetrics.completed : null;
+    const failed = recentMetrics.ok ? recentMetrics.failed : null;
+    const errorsByType = recentMetrics.ok ? recentMetrics.errorsByType : null;
+    const successRate = recentMetrics.ok && recentMetrics.attempted > 0
       ? Math.round((recentMetrics.completed / recentMetrics.attempted) * 100)
-      : 100; // No signups = healthy (nothing broken)
+      : null;
 
     // Calculate health
     const { score, status, alerts } = calculateHealthScore({
       successRate,
-      errorsByType: recentMetrics.errorsByType,
+      dataStatus,
+      dataError: recentMetrics.ok ? undefined : recentMetrics.error,
+      errorsByType: errorsByType ?? {},
       syntheticTests,
     });
 
+    if (!funnelMetrics.ok) {
+      alerts.push(`Warning: signup funnel read failed, step drop-offs unavailable (${funnelMetrics.error})`);
+    }
+
     const result: SignupHealthMetrics = {
-      signupsAttempted: recentMetrics.attempted,
-      signupsCompleted: recentMetrics.completed,
-      signupsFailed: recentMetrics.failed,
+      signupsAttempted: attempted,
+      signupsCompleted: completed,
+      signupsFailed: failed,
       successRate,
-      errorsByType: recentMetrics.errorsByType,
-      funnelDropoffs: funnelMetrics,
+      dataStatus,
+      errorsByType,
+      funnelDropoffs: funnelMetrics.ok ? funnelMetrics.steps : null,
+      funnelStatus: funnelMetrics.ok ? 'ok' : 'error',
       syntheticTests,
       healthScore: score,
       healthStatus: status,
@@ -280,7 +364,10 @@ export async function GET(request: NextRequest) {
 
     if (format === 'html') {
       const statusColor = status === 'healthy' ? '#10b981' :
-                          status === 'degraded' ? '#f59e0b' : '#dc2626';
+                          status === 'degraded' ? '#f59e0b' :
+                          status === 'unknown' ? '#6b7280' : '#dc2626';
+      const UNAVAILABLE = '<span title="unavailable">unavailable</span>';
+      const show = (n: number | null, suffix = '') => (n === null ? UNAVAILABLE : `${n}${suffix}`);
 
       const html = `
 <!DOCTYPE html>
@@ -311,23 +398,23 @@ export async function GET(request: NextRequest) {
 
   <div class="card">
     <h2>Health Status</h2>
-    <span class="health-badge">${status.toUpperCase()} (${score}/100)</span>
+    <span class="health-badge">${status.toUpperCase()}${score === null ? '' : ` (${score}/100)`}</span>
 
     <div style="margin-top: 20px;">
       <div class="stat">
-        <div class="stat-value">${recentMetrics.attempted}</div>
+        <div class="stat-value">${show(attempted)}</div>
         <div class="stat-label">Signups Attempted (24h)</div>
       </div>
       <div class="stat">
-        <div class="stat-value">${recentMetrics.completed}</div>
+        <div class="stat-value">${show(completed)}</div>
         <div class="stat-label">Completed</div>
       </div>
       <div class="stat">
-        <div class="stat-value">${successRate}%</div>
+        <div class="stat-value">${show(successRate, '%')}</div>
         <div class="stat-label">Success Rate</div>
       </div>
       <div class="stat">
-        <div class="stat-value">${recentMetrics.failed}</div>
+        <div class="stat-value">${show(failed)}</div>
         <div class="stat-label">Failed</div>
       </div>
     </div>
@@ -368,7 +455,7 @@ export async function GET(request: NextRequest) {
     </table>
   </div>
 
-  ${Object.keys(recentMetrics.errorsByType).length > 0 ? `
+  ${errorsByType && Object.keys(errorsByType).length > 0 ? `
   <div class="card">
     <h2>Errors by Type (24h)</h2>
     <table>
@@ -379,7 +466,7 @@ export async function GET(request: NextRequest) {
         </tr>
       </thead>
       <tbody>
-        ${Object.entries(recentMetrics.errorsByType).map(([type, count]) => `
+        ${Object.entries(errorsByType).map(([type, count]) => `
           <tr>
             <td>${type}</td>
             <td>${count}</td>

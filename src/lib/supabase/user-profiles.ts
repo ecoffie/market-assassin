@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { fetchActivePurchases } from '@/lib/billing/access-end-sources';
 
 // Use service role key for server-side operations
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -118,14 +119,38 @@ export async function getOrCreateProfile(email: string, name?: string): Promise<
     return existing as UserProfile;
   }
 
-  // Create new profile with license key
+  // Create new profile with license key.
+  //
+  // TWO SCHEMA BUGS FIXED HERE (measured against the live DB, 2026-07-30) — this insert
+  // could NEVER succeed, which is why paid customers ended up with no profile row:
+  //   1. `name` IS NOT A COLUMN on user_profiles. PostgREST rejected the whole insert with
+  //      "Could not find the 'name' column ... in the schema cache". Same failure class as
+  //      the purchases ledger (#642): write a column that doesn't exist, fail silently,
+  //      still return 200. The caller's `name` arg is kept in the signature (call sites pass
+  //      it) but mapped to company_name only when provided.
+  //   2. `user_id` is NOT NULL with no default — a FK to auth.users. Omitting it violated
+  //      the constraint even after (1) was fixed.
+  //
+  // Because user_id is an auth FK, a buyer who has NOT signed up yet genuinely cannot have
+  // a profile row. That is EXPECTED, not an error: KV is the primary access gate and the
+  // row is created at signup. Same soft-skip contract as src/lib/admin/member-grants.ts.
+  const userId = await resolveAuthUserId(supabase, normalizedEmail);
+  if (!userId) {
+    console.warn(
+      `[getOrCreateProfile] ${normalizedEmail} has no auth account yet — profile deferred to signup `
+      + `(KV grants access meanwhile). Not an error.`,
+    );
+    return null;
+  }
+
   const licenseKey = generateLicenseKey();
 
   const { data: newProfile, error: insertError } = await supabase
     .from('user_profiles')
     .insert({
+      user_id: userId,
       email: normalizedEmail,
-      name: name || null,
+      ...(name ? { company_name: name } : {}),
       license_key: licenseKey,
       access_hunter_pro: false,
       access_content_standard: false,
@@ -145,7 +170,183 @@ export async function getOrCreateProfile(email: string, name?: string): Promise<
   }
 
   console.log(`Created new user profile for ${normalizedEmail} with license key ${licenseKey}`);
+
+  // RECONCILE PRIOR PURCHASES — the pay-then-signup gap.
+  //
+  // Every access flag above is inserted FALSE. If the customer paid BEFORE they
+  // signed up, the webhook already ran and found no row to update (`.eq('email')`
+  // matched zero rows), so its flag write silently did nothing — and because the
+  // webhook gates its KV write on that same result, KV was never written either.
+  // Both gates fail together, and the customer lands here entitled to nothing.
+  //
+  // MEASURED (2026-08-16): <customer email> paid $149/mo at 04:06:00, the
+  // webhook granted tier 'briefings' at 04:06:01 against a profile that did not
+  // exist, and the profile was created at 04:21:22 — 15 minutes later, all-false.
+  // Net: an active paying subscriber with access_briefings=false, while a free
+  // account had it true. He called support to ask why.
+  //
+  // A purchase is the durable record of entitlement, so replay it at the moment
+  // the row finally exists. Best-effort: a reconcile failure must never block
+  // profile creation (the caller needs the row back either way).
+  try {
+    await reconcileEntitlementsFromPurchases(normalizedEmail);
+  } catch (err) {
+    console.error(`[getOrCreateProfile] entitlement reconcile failed for ${normalizedEmail} (non-fatal):`, err);
+  }
+
+  // THE THIRD GATE. Briefing delivery needs THREE things, and the reconcile above
+  // only covers two: access_briefings (profile flag) and briefings_enabled
+  // (notification settings). The one that actually decides whether the cron can
+  // SEE a user is a customer_classifications row — and nothing created it
+  // automatically. Every writer was an /api/admin/* route invoked by hand, and the
+  // table was last populated in bulk on 2026-04-29.
+  //
+  // So the flags drifted apart by design: the Stripe webhook flips
+  // briefings_enabled on its own, gate 3 never moved. MEASURED 2026-08-19: 28
+  // users had briefings_enabled with no classification row, all of them signed up
+  // after the last manual pass — including TWO active $149/mo subscribers who were
+  // paying and receiving nothing.
+  //
+  // Creating the row here makes the gate self-healing at the same chokepoint every
+  // account already passes through. Free tier by default; a purchase upgrades it
+  // through the normal classification path.
+  try {
+    await ensureCustomerClassification(normalizedEmail);
+  } catch (err) {
+    console.error(`[getOrCreateProfile] classification ensure failed for ${normalizedEmail} (non-fatal):`, err);
+  }
+
   return newProfile as UserProfile;
+}
+
+/**
+ * Create a baseline customer_classifications row if the user has none.
+ *
+ * INSERT-ONLY, never an update: an existing row may carry a paid tier, a manual
+ * comp, or an exclusion, and clobbering that with 'free' would REVOKE access. A
+ * unique-violation (23505) is the expected concurrent-signup outcome and is
+ * treated as success.
+ *
+ * Uses the established labels — `free` + `beta_preview` is the existing 123-row
+ * convention for self-serve accounts, not an invented pair.
+ */
+async function ensureCustomerClassification(email: string): Promise<void> {
+  const supabase = getAdminClient();
+  if (!supabase) return;
+
+  const { data: existing, error: readErr } = await supabase
+    .from('customer_classifications')
+    .select('email')
+    .eq('email', email)
+    .maybeSingle();
+  // Bind the error explicitly: a failed READ must not be mistaken for "no row"
+  // and trigger an insert that then collides.
+  if (readErr) {
+    console.error(`[ensureCustomerClassification] read failed for ${email}:`, readErr.message);
+    return;
+  }
+  if (existing) return;
+
+  const { error } = await supabase.from('customer_classifications').insert({
+    email,
+    classification: 'free',
+    briefings_access: 'beta_preview',
+    briefings_expiry: null,      // null = never expires, matching existing rows
+    has_active_subscription: false,
+    classification_version: 3,
+  });
+  // 23505 = another concurrent signup won the race. That is the desired end state.
+  if (error && error.code !== '23505') {
+    console.error(`[ensureCustomerClassification] insert failed for ${email}:`, error.message);
+  }
+}
+
+/**
+ * Re-apply access flags from a user's own completed purchases.
+ *
+ * Reads the purchases ledger (the record of what they PAID for) and re-runs the
+ * same tier→flag mapping the webhook uses, so entitlement survives a profile that
+ * was created after the payment. Idempotent — safe to call on every profile
+ * creation and safe to re-run in a backfill.
+ *
+ * Ignores superseded rows: `superseded_by` marks duplicate checkout writes (two
+ * webhooks in two repos write this table), and replaying a duplicate would grant
+ * the same thing twice.
+ */
+export async function reconcileEntitlementsFromPurchases(email: string): Promise<{
+  tiers: string[];
+  applied: Record<string, boolean>;
+}> {
+  const supabase = getAdminClient();
+  const normalizedEmail = email.toLowerCase().trim();
+  if (!supabase) return { tiers: [], applied: {} };
+
+  const { data: paid } = await fetchActivePurchases(supabase, normalizedEmail, 'tier, bundle, status, superseded_by');
+
+  const rows = (paid || []) as Array<{ tier?: string | null; bundle?: string | null }>;
+  if (rows.length === 0) return { tiers: [], applied: {} };
+
+  // Union every purchase's flags: a customer who bought two products keeps both.
+  const applied: Record<string, boolean> = {};
+  const tiers: string[] = [];
+  for (const row of rows) {
+    if (!row.tier && !row.bundle) continue; // unmapped line item — nothing to grant
+    tiers.push(row.tier || row.bundle || 'unknown');
+    const flags = await updateAccessFlags(normalizedEmail, row.tier || undefined, row.bundle || undefined);
+    Object.assign(applied, flags);
+  }
+
+  // KV is the PRIMARY access gate (resolveAccess reads `briefings:<email>` first,
+  // then falls back to this profile flag). Replaying the profile flag alone would
+  // leave the faster path cold, so mirror it — same as the webhook does.
+  if (applied.access_briefings || applied.access_team) {
+    try {
+      const { grantBriefingsAccess } = await import('@/lib/briefings/access');
+      await grantBriefingsAccess(normalizedEmail);
+    } catch (err) {
+      console.error(`[reconcile] KV mirror failed for ${normalizedEmail} (profile flag still set):`, err);
+    }
+  }
+
+  if (Object.keys(applied).length > 0) {
+    console.log(
+      `[reconcile] replayed ${tiers.length} purchase(s) for ${normalizedEmail}: `
+      + `${tiers.join(', ')} → ${Object.keys(applied).join(', ')}`,
+    );
+  }
+  return { tiers, applied };
+}
+
+/** Best-effort auth.users id lookup for an email (service-role only). Returns null when the
+ *  user has no auth account yet — callers treat that as a soft skip, never a hard error.
+ *  Mirrors resolveAuthUserId in src/lib/admin/member-grants.ts. */
+async function resolveAuthUserId(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  email: string,
+): Promise<string | null> {
+  // 1) Fast path: an existing row may already carry the user_id (covers a casing miss).
+  try {
+    const { data } = await supabase
+      .from('user_profiles')
+      .select('user_id')
+      .eq('email', email)
+      .not('user_id', 'is', null)
+      .maybeSingle();
+    if (data?.user_id) return data.user_id;
+  } catch { /* fall through */ }
+  // 2) Auth admin lookup (paginated); stop as soon as we match.
+  try {
+    for (let page = 1; page <= 5; page++) {
+      const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error || !data?.users?.length) break;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const match = data.users.find((u: any) => (u.email || '').toLowerCase().trim() === email);
+      if (match?.id) return match.id;
+      if (data.users.length < 1000) break; // last page
+    }
+  } catch { /* no admin access / SDK shape mismatch — treat as not found */ }
+  return null;
 }
 
 /**
@@ -237,7 +438,7 @@ export async function grantProductAccess(
   const normalizedEmail = email.toLowerCase().trim();
 
   // Get or create profile first
-  let profile = await getOrCreateProfile(normalizedEmail, options?.name);
+  const profile = await getOrCreateProfile(normalizedEmail, options?.name);
   if (!profile) return null;
 
   // Get the access flag for this tier
@@ -355,7 +556,8 @@ export async function updateAccessFlags(
     // gates still light up automatically). Per-seat invite flow
     // is a separate workstream — see TODO-stripe-team-pricing.md
     // Step 6.
-    if (tier === 'team_monthly' || tier === 'team_annual') {
+    // team_lifetime = "Mindy Teams Lifetime", a one-time manual invoice (src/lib/billing/lifetime-team.ts).
+    if (tier === 'team_monthly' || tier === 'team_annual' || tier === 'team_lifetime') {
       updates.access_team = true;
       updates.access_briefings = true;
     }
@@ -375,10 +577,28 @@ export async function updateAccessFlags(
     // Daily Alerts (free during beta) are separate from Market Intelligence.
   }
 
-  if (Object.keys(updates).length === 0) return {};
-
-  // Ensure profile exists
+  // Ensure the profile exists for EVERY paid checkout — BEFORE the no-flags early return.
+  //
+  // THE BUG THIS FIXES (measured 2026-07-30): getOrCreateProfile used to sit BELOW the
+  // `updates.length === 0` return, so any purchase whose tier/bundle didn't match a branch
+  // above created NO user_profiles row at all — not a row with wrong flags, no row. The
+  // webhook still wrote `purchases` (money recorded), returned 200, and Stripe logged
+  // success. Net: 53 of 137 buyers (39%) had paid with no profile, going back to 2024-08-17.
+  // Venkat Veera was the newest — active $149/mo, zero access.
+  //
+  // A purchase is proof of a customer. Whether their product maps to a flag is a SEPARATE
+  // concern: a Consultant Meeting buyer correctly gets a profile with all-false flags.
   await getOrCreateProfile(normalizedEmail);
+
+  if (Object.keys(updates).length === 0) {
+    // Loud on purpose. An unmapped tier is indistinguishable from "no flags needed" in the
+    // return value ({} either way), which is how this stayed invisible for two years.
+    console.warn(
+      `[updateAccessFlags] no flag mapping for ${normalizedEmail} `
+      + `(tier=${tier ?? 'none'}, bundle=${bundle ?? 'none'}) — profile ensured, no access granted`,
+    );
+    return {};
+  }
 
   // Update access flags
   const { error } = await supabase

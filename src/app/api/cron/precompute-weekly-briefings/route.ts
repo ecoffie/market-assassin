@@ -14,51 +14,28 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { createClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
+import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naics-briefing-expansion';
 import { fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { generateWeeklyDeepDiveFromContracts } from '@/lib/briefings/delivery/weekly-briefing-generator';
+import { fetchContractsForProfile } from '@/lib/briefings/weekly-contracts';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
-import crypto from 'crypto';
+import { hashNaicsProfile, naicsProfileKey } from '@/lib/briefings/naics-profile-hash';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+
+// Fired by exactly ONE cron_jobs row.
+const CRON_JOB_NAME = 'precompute-weekly-briefings';
 
 const PROFILES_PER_RUN = 25; // Upper bound; soft time budget stops safely before platform timeout.
 const MAX_RUN_MS = 210_000;
 const DELAY_BETWEEN_PROFILES_MS = 1000;
 
-// NAICS prefix expansion for 3-digit codes (comprehensive version)
-const NAICS_EXPANSION: Record<string, string[]> = {
-  '236': ['236220', '236210', '236115', '236116', '236117', '236118'], // Construction of Buildings
-  '237': ['237110', '237120', '237130', '237210', '237310', '237990'], // Heavy & Civil Engineering
-  '238': ['238110', '238120', '238130', '238140', '238150', '238160', '238170', '238190', '238210', '238220', '238290', '238310', '238320', '238330', '238340', '238350', '238390', '238910', '238990'], // Specialty Trade Contractors
-  '541': ['541511', '541512', '541513', '541519', '541611', '541612', '541613', '541614', '541618', '541620', '541690', '541710', '541720', '541810', '541820', '541830', '541840', '541850', '541860', '541870', '541890', '541910', '541921', '541922', '541930', '541940', '541990'], // Professional Services
-  '518': ['518210'], // Data Processing, Hosting
-  '519': ['519130', '519190'], // Other Information Services
-  '561': ['561110', '561210', '561311', '561312', '561320', '561330', '561410', '561421', '561422', '561431', '561439', '561440', '561450', '561491', '561492', '561499', '561510', '561520', '561591', '561599', '561611', '561612', '561613', '561621', '561622', '561710', '561720', '561730', '561740', '561790', '561910', '561920', '561990'], // Administrative and Support Services
-};
-
-function expandNaicsCodes(codes: string[]): string[] {
-  const expanded: string[] = [];
-  for (const code of codes) {
-    if (code.length === 3 && NAICS_EXPANSION[code]) {
-      expanded.push(...NAICS_EXPANSION[code]);
-    } else if (code.length === 6) {
-      expanded.push(code);
-    } else {
-      // Try prefix matching for partial codes
-      for (const [prefix, fullCodes] of Object.entries(NAICS_EXPANSION)) {
-        if (code.startsWith(prefix)) {
-          expanded.push(...fullCodes);
-          break;
-        }
-      }
-      // If still no match and it's a valid-looking code, keep it as-is
-      if (expanded.length === 0 && code.length >= 3) {
-        expanded.push(code);
-      }
-    }
-  }
-  return [...new Set(expanded)].slice(0, 10);
-}
+// NAICS query-time expansion is the SHARED curated table now (naics-briefing-expansion.ts). This
+// route's private copy had the per-code fallback bug (checked total accumulated length, not this
+// code's) — fixed in the shared version. Aliased so the call site doesn't churn.
 
 interface NaicsProfile {
   naics_profile: string;
@@ -72,26 +49,6 @@ interface EnhancedNaicsProfile extends NaicsProfile {
   aggregated_psc_codes: string[];
   aggregated_keywords: string[];
   aggregated_agencies: string[];
-}
-
-interface ContractForBriefing {
-  contractNumber: string;
-  contractName: string;
-  agency: string;
-  incumbent: string;
-  value: number;
-  naicsCode: string;
-  expirationDate: string;
-  daysUntilExpiration: number;
-  setAside: string;
-  description: string;
-  numberOfBids?: number;
-  competitionLevel?: string;
-}
-
-function hashNaicsProfile(naicsCodes: string[]): string {
-  const sorted = [...naicsCodes].sort();
-  return crypto.createHash('md5').update(JSON.stringify(sorted)).digest('hex');
 }
 
 function getWeekOfDate(): string {
@@ -116,21 +73,13 @@ function shouldStopForTimeBudget(startTime: number): boolean {
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
   const isTest = request.nextUrl.searchParams.get('test') === 'true';
 
-  if (!isVercelCron && !hasCronSecret && !isTest) {
-    if (process.env.NODE_ENV === 'production') {
-      return NextResponse.json({
-        message: 'Pre-compute Weekly Deep Dive Templates',
-        description: 'Generates weekly templates by NAICS profile (enterprise architecture)',
-        schedule: 'Thursday 8 PM UTC',
-        benefit: '95% reduction in LLM calls (928 users → 49 templates)',
-      });
-    }
-  }
+  // AUTH: the CRON_SECRET bearer (sent by /api/cron/dispatch) for any run; ?test=true also
+  // accepts verified admin auth. ?email= is only a test FILTER, never authorization, and
+  // x-vercel-cron is client-supplied, so it is not trusted. Rejected before any LLM call or send.
+  const cronAuth = await authorizeCronRequest(request, { isTest });
+  if (!cronAuth.ok) return cronAuth.response;
 
   // DAY-OF-WEEK GUARD: Weekly precompute only runs on Thursday (UTC)
   const today = new Date();
@@ -138,6 +87,9 @@ export async function GET(request: NextRequest) {
 
   if (dayOfWeek !== 4 && !isTest) {
     console.log(`[PrecomputeWeekly] Skipped - not Thursday (day ${dayOfWeek})`);
+    // A deliberate day-guard skip IS the job working as designed → success. Without
+    // this a non-Thursday fire would sit at `dispatched` forever.
+    await reportCronOutcome(CRON_JOB_NAME, 'success');
     return NextResponse.json({
       success: true,
       message: `Weekly precompute only runs on Thursday. Today is day ${dayOfWeek}.`,
@@ -177,7 +129,7 @@ function getSupabase() {
     // (briefing_templates) stay on getSupabase() (primary).
     const { data: users, error: usersError } = await getReadClient()
       .from('user_notification_settings')
-      .select('user_email, naics_codes, keywords, agencies')
+      .select('user_email, naics_codes, keywords, agencies') // truncation-ok: briefings_enabled=true; measured 2026-08-23 at 187 rows (table 10,669). Templates are per-NAICS-PROFILE. Revisit if adoption approaches ~1,000 users.
       .eq('briefings_enabled', true);
 
     if (usersError) {
@@ -191,7 +143,7 @@ function getSupabase() {
       if (naicsCodes.length === 0) continue;
 
       const hash = hashNaicsProfile(naicsCodes);
-      const key = JSON.stringify([...naicsCodes].sort());
+      const key = naicsProfileKey(naicsCodes);
 
       if (profileMap.has(hash)) {
         const existing = profileMap.get(hash)!;
@@ -245,6 +197,8 @@ function getSupabase() {
     // Step 2: Check which profiles already have weekly templates
     const { data: existingTemplates } = await getSupabase()
       .from('briefing_templates')
+      // truncation-ok: scoped to ONE (template_date, briefing_type). Templates are per-NAICS-PROFILE,
+      // not per-user — measured 2026-08-23 at a peak of 17 rows (table 1,820). Predicate is the population.
       .select('naics_profile_hash')
       .eq('template_date', weekOf)
       .eq('briefing_type', 'weekly');
@@ -259,6 +213,8 @@ function getSupabase() {
     console.log(`[PrecomputeWeekly] Processing up to ${profilesToProcess.length} profiles (${existingHashes.size} already done)`);
 
     if (profilesToProcess.length === 0) {
+      // Every template for the target date already exists — genuine success.
+      if (!isTest) await reportCronOutcome(CRON_JOB_NAME, 'success');
       return NextResponse.json({
         success: true,
         message: 'All weekly templates already generated',
@@ -284,30 +240,41 @@ function getSupabase() {
 
         // Fetch USASpending data using expanded criteria (NAICS + PSC + keywords)
         const expandedNaics = expandNaicsCodes(profile.naics_codes);
-        const contracts = await fetchContractsForProfile(
+        const contracts = await fetchContractsForProfile({
+          savedNaics: profile.naics_codes,
           expandedNaics,
-          profile.aggregated_psc_codes.slice(0, 10), // Limit to top 10 PSC codes
-          profile.aggregated_keywords.slice(0, 20),   // Limit to top 20 keywords
-          profile.aggregated_agencies.slice(0, 10)    // Limit to top 10 agencies
-        );
+          pscCodes: profile.aggregated_psc_codes.slice(0, 10),
+          keywords: profile.aggregated_keywords.slice(0, 20),
+          agencies: profile.aggregated_agencies.slice(0, 10),
+        });
 
         if (contracts.length === 0) {
-          console.log(`[PrecomputeWeekly] No contracts found for profile, skipping`);
+          console.log(`[PrecomputeWeekly] No in-market contracts found for profile, skipping`);
           continue;
         }
 
-        // Generate AI analysis
         const noticeSummary = await fetchSamOpportunityNoticeSummaryFromCache({
           naicsCodes: expandedNaics,
           pscCodes: profile.aggregated_psc_codes.slice(0, 10),
           keywords: profile.aggregated_keywords.slice(0, 20),
         });
-
+        if (noticeSummary.complete === false) {
+          throw new Error(openSearchFailureReason({
+            code: 'notice_summary_incomplete',
+            message: 'SAM notice summary could not be completed',
+          }));
+        }
 
         const briefing = await generateWeeklyDeepDiveFromContracts(contracts, noticeSummary, {
           naicsProfileHash: profile.naics_profile_hash,
+          savedNaics: profile.naics_codes,
         });
         briefing.processingTimeMs = Date.now() - profileStartTime;
+
+        if (briefing.opportunities.length === 0) {
+          console.log(`[PrecomputeWeekly] No source-grounded opportunities for profile, skipping`);
+          continue;
+        }
 
         // Store template
         const { error: insertError } = await getSupabase().from('briefing_templates').upsert({
@@ -348,6 +315,32 @@ function getSupabase() {
 
     console.log(`[PrecomputeWeekly] Complete: ${templatesGenerated} generated, ${templatesFailed} failed, ${remaining} remaining`);
 
+    // TERMINAL SELF-REPORT. All 4 runs in the preceding 30 days (weekly schedule) were
+    // recorded `dispatched` with http_status NULL — template generation is a Claude/LLM
+    // loop that always outlives the dispatcher's 12s ack. These templates are what
+    // `send-weekly-fast` mails on Friday, so a silently dead precompute means a Friday
+    // with no weekly deep dive for anyone.
+    //
+    // EXECUTION vs ADVANCEMENT stay separate: a run that attempted profiles and generated
+    // NO template completed while advancing nothing (that is the shape of an exhausted LLM
+    // quota) — error. Some failing, or stopping on the time budget with work left, is
+    // partial; the dispatcher window re-fires to finish, which is the design.
+    if (!isTest) {
+      await reportCronOutcome(
+        CRON_JOB_NAME,
+        profilesAttempted > 0 && templatesGenerated === 0
+          ? 'error'
+          : templatesFailed > 0 || remaining > 0
+            ? 'partial'
+            : 'success',
+        profilesAttempted > 0 && templatesGenerated === 0
+          ? `0 templates generated from ${profilesAttempted} profiles attempted`
+          : templatesFailed > 0 || remaining > 0
+            ? `${templatesGenerated} generated, ${templatesFailed} failed, ${remaining} remaining`
+            : undefined,
+      );
+    }
+
     return NextResponse.json({
       success: true,
       templatesGenerated,
@@ -365,6 +358,7 @@ function getSupabase() {
 
   } catch (error) {
     console.error('[PrecomputeWeekly] Fatal error:', error);
+    if (!isTest) await reportCronOutcome(CRON_JOB_NAME, 'error', String(error));
     return NextResponse.json({
       success: false,
       error: String(error),
@@ -373,309 +367,4 @@ function getSupabase() {
       elapsed: Date.now() - startTime,
     }, { status: 500 });
   }
-}
-
-// Scored contract interface for ranking
-interface ScoredContract extends ContractForBriefing {
-  relevanceScore: number;
-  matchFactors: string[];
-}
-
-/**
- * Two-Stage Opportunity Fetch + Score
- * Stage 1: Cast wide net using NAICS + PSC + keywords + agencies
- * Stage 2: Score and rank each opportunity
- */
-async function fetchContractsForProfile(
-  naicsCodes: string[],
-  pscCodes: string[],
-  keywords: string[],
-  agencies: string[]
-): Promise<ContractForBriefing[]> {
-  const rawContracts: ContractForBriefing[] = [];
-  const seenIds = new Set<string>();
-
-  console.log(`[PrecomputeWeekly] Fetching with wide net: ${naicsCodes.length} NAICS, ${pscCodes.length} PSC, ${keywords.length} keywords, ${agencies.length} agencies`);
-
-  // Stage 1A: Fetch by NAICS codes (primary)
-  for (const naics of naicsCodes.slice(0, 5)) {
-    try {
-      const contracts = await fetchUSASpendingContracts({ naics_code: naics });
-      for (const c of contracts) {
-        if (!seenIds.has(c.contractNumber)) {
-          seenIds.add(c.contractNumber);
-          rawContracts.push(c);
-        }
-      }
-    } catch {
-      // Continue on error
-    }
-  }
-
-  // Stage 1B: Fetch by PSC codes (secondary - different contracts)
-  for (const psc of pscCodes.slice(0, 3)) {
-    try {
-      const contracts = await fetchUSASpendingContracts({ psc_code: psc });
-      for (const c of contracts) {
-        if (!seenIds.has(c.contractNumber)) {
-          seenIds.add(c.contractNumber);
-          rawContracts.push(c);
-        }
-      }
-    } catch {
-      // Continue on error
-    }
-  }
-
-  // Stage 1C: Fetch by keywords (catch mislabeled opportunities)
-  for (const keyword of keywords.slice(0, 5)) {
-    if (keyword.length < 3) continue; // Skip short keywords
-    try {
-      const contracts = await fetchUSASpendingContracts({ keyword });
-      for (const c of contracts) {
-        if (!seenIds.has(c.contractNumber)) {
-          seenIds.add(c.contractNumber);
-          rawContracts.push(c);
-        }
-      }
-    } catch {
-      // Continue on error
-    }
-  }
-
-  console.log(`[PrecomputeWeekly] Stage 1 complete: ${rawContracts.length} unique contracts fetched`);
-
-  // Stage 2: Score each contract
-  const scoredContracts: ScoredContract[] = rawContracts.map(contract => {
-    let score = 0;
-    const matchFactors: string[] = [];
-
-    // NAICS match (+25 points)
-    if (naicsCodes.some(n => contract.naicsCode?.startsWith(n) || n.startsWith(contract.naicsCode || ''))) {
-      score += 25;
-      matchFactors.push('NAICS');
-    }
-
-    // PSC match (+15 points) - check description for PSC mentions
-    const descLower = (contract.description || '').toLowerCase();
-    if (pscCodes.some(psc => descLower.includes(psc.toLowerCase()))) {
-      score += 15;
-      matchFactors.push('PSC');
-    }
-
-    // Keyword in title (+20 points) or description (+10 points)
-    const titleLower = (contract.contractName || '').toLowerCase();
-    for (const kw of keywords) {
-      const kwLower = kw.toLowerCase();
-      if (titleLower.includes(kwLower)) {
-        score += 20;
-        matchFactors.push(`Keyword:${kw}`);
-        break; // Only count once
-      } else if (descLower.includes(kwLower)) {
-        score += 10;
-        matchFactors.push(`KeywordDesc:${kw}`);
-        break;
-      }
-    }
-
-    // Target agency match (+15 points)
-    const agencyLower = (contract.agency || '').toLowerCase();
-    if (agencies.some(a => agencyLower.includes(a.toLowerCase()) || a.toLowerCase().includes(agencyLower))) {
-      score += 15;
-      matchFactors.push('Agency');
-    }
-
-    // Expiring soon bonus (+10 points for <180 days, +5 for <365 days)
-    if (contract.daysUntilExpiration < 180) {
-      score += 10;
-      matchFactors.push('Expiring<6mo');
-    } else if (contract.daysUntilExpiration < 365) {
-      score += 5;
-      matchFactors.push('Expiring<1yr');
-    }
-
-    // Low competition bonus (+15 points for 1-2 bids)
-    if (contract.numberOfBids && contract.numberOfBids <= 2) {
-      score += 15;
-      matchFactors.push('LowBids');
-    }
-
-    // High value bonus (+5 points for $1M+, +10 for $10M+)
-    if (contract.value >= 10000000) {
-      score += 10;
-      matchFactors.push('Value$10M+');
-    } else if (contract.value >= 1000000) {
-      score += 5;
-      matchFactors.push('Value$1M+');
-    }
-
-    return {
-      ...contract,
-      relevanceScore: score,
-      matchFactors,
-    };
-  });
-
-  // Sort by score descending, then by value
-  scoredContracts.sort((a, b) => {
-    if (b.relevanceScore !== a.relevanceScore) {
-      return b.relevanceScore - a.relevanceScore;
-    }
-    return b.value - a.value;
-  });
-
-  console.log(`[PrecomputeWeekly] Stage 2 complete: Top scores: ${scoredContracts.slice(0, 5).map(c => c.relevanceScore).join(', ')}`);
-
-  // Return top 15 (strips relevanceScore/matchFactors for clean interface)
-  return scoredContracts.slice(0, 15).map(({ relevanceScore, matchFactors, ...contract }) => contract);
-}
-
-/**
- * Unified USASpending fetch helper
- */
-async function fetchUSASpendingContracts(params: {
-  naics_code?: string;
-  psc_code?: string;
-  keyword?: string;
-}): Promise<ContractForBriefing[]> {
-  const contracts: ContractForBriefing[] = [];
-
-  // Build filters
-  const filters: Record<string, unknown> = {
-    time_period: [{ start_date: '2022-01-01', end_date: '2027-12-31' }],
-    award_type_codes: ['A', 'B', 'C', 'D'],
-  };
-
-  if (params.naics_code) {
-    filters.naics_codes = { require: [params.naics_code] };
-  }
-  if (params.psc_code) {
-    filters.psc_codes = { require: [params.psc_code] };
-  }
-  if (params.keyword) {
-    filters.keywords = [params.keyword];
-  }
-
-  try {
-    const response = await fetch(`https://api.usaspending.gov/api/v2/search/spending_by_award/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        filters,
-        fields: ['Award ID', 'Recipient Name', 'Start Date', 'End Date', 'Award Amount', 'Awarding Agency', 'generated_internal_id'],
-        page: 1,
-        limit: 8,
-        sort: 'Award Amount',
-        order: 'desc',
-      }),
-    });
-
-    if (!response.ok) return contracts;
-
-    const data = await response.json();
-    const awards = data.results || [];
-
-    for (const award of awards.slice(0, 4)) {
-      const awardId = award.generated_internal_id || award['Award ID'];
-      try {
-        const detailRes = await fetch(`https://api.usaspending.gov/api/v2/awards/${awardId}/`);
-        if (detailRes.ok) {
-          const detail = await detailRes.json();
-          const contractData = detail.latest_transaction_contract_data || {};
-          const periodPerf = detail.period_of_performance || {};
-          const endDate = periodPerf.end_date || award['End Date'] || '';
-          const daysUntil = endDate ? Math.ceil((new Date(endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 180;
-          const numberOfBids = parseInt(contractData.number_of_offers_received || '0', 10) || 0;
-
-          contracts.push({
-            contractNumber: detail.piid || award['Award ID'],
-            contractName: detail.description || 'Contract',
-            agency: detail.awarding_agency?.toptier_agency?.name || award['Awarding Agency'] || '',
-            incumbent: detail.recipient?.recipient_name || award['Recipient Name'] || '',
-            value: detail.total_obligation || Number(award['Award Amount']) || 0,
-            naicsCode: detail.latest_transaction_contract_data?.naics || params.naics_code || '',
-            expirationDate: endDate,
-            daysUntilExpiration: daysUntil,
-            setAside: contractData.extent_competed_description || 'Full & Open',
-            description: detail.description || '',
-            numberOfBids,
-            competitionLevel: numberOfBids <= 2 ? 'low' : numberOfBids <= 5 ? 'medium' : 'high',
-          });
-        }
-      } catch {
-        // Skip individual award errors
-      }
-    }
-  } catch {
-    // Skip fetch errors
-  }
-
-  return contracts;
-}
-
-// Legacy function kept for compatibility
-async function fetchContractsForNaics(naicsCodes: string[]): Promise<ContractForBriefing[]> {
-  const allContracts: ContractForBriefing[] = [];
-
-  for (const naics of naicsCodes.slice(0, 3)) {
-    try {
-      const response = await fetch(`https://api.usaspending.gov/api/v2/search/spending_by_award/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filters: {
-            time_period: [{ start_date: '2022-01-01', end_date: '2027-12-31' }],
-            award_type_codes: ['A', 'B', 'C', 'D'],
-            naics_codes: { require: [naics] },
-          },
-          fields: ['Award ID', 'Recipient Name', 'Start Date', 'End Date', 'Award Amount', 'Awarding Agency', 'generated_internal_id'],
-          page: 1,
-          limit: 10,
-          sort: 'Award Amount',
-          order: 'desc',
-        }),
-      });
-
-      if (!response.ok) continue;
-
-      const data = await response.json();
-      const awards = data.results || [];
-
-      for (const award of awards.slice(0, 3)) {
-        const awardId = award.generated_internal_id || award['Award ID'];
-        try {
-          const detailRes = await fetch(`https://api.usaspending.gov/api/v2/awards/${awardId}/`);
-          if (detailRes.ok) {
-            const detail = await detailRes.json();
-            const contractData = detail.latest_transaction_contract_data || {};
-            const periodPerf = detail.period_of_performance || {};
-            const endDate = periodPerf.end_date || award['End Date'] || '';
-            const daysUntil = endDate ? Math.ceil((new Date(endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 180;
-            const numberOfBids = parseInt(contractData.number_of_offers_received || '0', 10) || 0;
-
-            allContracts.push({
-              contractNumber: detail.piid || award['Award ID'],
-              contractName: detail.description || `${naics} Contract`,
-              agency: detail.awarding_agency?.toptier_agency?.name || award['Awarding Agency'] || '',
-              incumbent: detail.recipient?.recipient_name || award['Recipient Name'] || '',
-              value: detail.total_obligation || Number(award['Award Amount']) || 0,
-              naicsCode: naics,
-              expirationDate: endDate,
-              daysUntilExpiration: daysUntil,
-              setAside: contractData.extent_competed_description || 'Full & Open',
-              description: detail.description || '',
-              numberOfBids,
-              competitionLevel: numberOfBids <= 2 ? 'low' : numberOfBids <= 5 ? 'medium' : 'high',
-            });
-          }
-        } catch {
-          // Skip individual award errors
-        }
-      }
-    } catch {
-      // Skip NAICS errors
-    }
-  }
-
-  return allContracts.sort((a, b) => b.value - a.value).slice(0, 10);
 }

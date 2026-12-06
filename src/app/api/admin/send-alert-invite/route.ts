@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 
@@ -50,9 +51,14 @@ export async function POST(request: NextRequest) {
     } else {
       // Get ALL users with alert settings who have NO NAICS codes
       // This includes both Tier 1 (profiles) and Tier 2 (leads) who were backfilled
-      const { data: alertSettings } = await supabase
-        .from('user_notification_settings')
-        .select('user_email, naics_codes');
+      // This IS the invite audience — everyone without NAICS codes. Measured 2026-08-23:
+      // 10,670 rows, so an unpaginated read considered ~1,000 (9%) and every user past the
+      // cap could never be invited on any run, no matter how often it fired.
+      const alertSettings = await fetchAllPaged<{ user_email: string; naics_codes: string[] | null }>(() =>
+        supabase
+          .from('user_notification_settings')
+          .select('user_email, naics_codes')
+          .order('user_email', { ascending: true }));
 
       // Find users with no NAICS codes (they need to set them up)
       usersToInvite = (alertSettings || [])
@@ -179,7 +185,7 @@ function generateInviteEmail(name: string): string {
         <table width="100%" cellpadding="0" cellspacing="0">
           <tr>
             <td align="center" style="padding: 20px 0;">
-              <a href="https://getmindy.ai/alerts/preferences"
+              <a href="https://getmindy.ai/app?panel=settings&section=alerts"
                  style="display: inline-block; background: linear-gradient(135deg, #1e3a8a 0%, #7c3aed 100%); color: white; text-decoration: none; padding: 15px 40px; border-radius: 8px; font-weight: 600; font-size: 16px;">
                 Set Up My Alerts →
               </a>
@@ -200,7 +206,7 @@ function generateInviteEmail(name: string): string {
           GovCon Giants | Federal Contract Intelligence
         </p>
         <p style="margin: 10px 0 0 0; color: #94a3b8; font-size: 12px;">
-          Questions? Reply to this email or contact hello@getmindy.ai
+          Questions? Reply to this email or contact admin@getmindy.ai
         </p>
       </td>
     </tr>

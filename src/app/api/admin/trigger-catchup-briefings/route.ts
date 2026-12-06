@@ -12,10 +12,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchSamOpportunitiesFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { generateDailyBriefFromSam, generateSamGreenEmailHtml } from '@/lib/briefings/delivery/sam-green-email-template';
 import { resolveBriefingAudience } from '@/lib/briefings/delivery/rollout';
 import { sendEmail } from '@/lib/send-email';
 import { DEFAULT_NAICS_CODES } from '@/lib/config/defaults';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const BATCH_SIZE = 10; // Reduced to fit within 60s Vercel timeout (~6s/user)
@@ -25,14 +27,14 @@ const BATCH_SIZE = 10; // Reduced to fit within 60s Vercel timeout (~6s/user)
 function authed(request: NextRequest): boolean {
   const pw = new URL(request.url).searchParams.get('password');
   const bearer = request.headers.get('authorization')?.replace('Bearer ', '');
-  const isCron = request.headers.get('x-cron-dispatch') === '1'
+  const isCron = hasValidCronSecret(request)
     || (!!process.env.CRON_SECRET && bearer === process.env.CRON_SECRET);
   return (!!pw && pw === ADMIN_PASSWORD) || isCron;
 }
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const isCron = request.headers.get('x-cron-dispatch') === '1';
+  const isCron = hasValidCronSecret(request);
   // Dispatcher fires GET → execute so users missed by the main window still get sent.
   const mode = isCron ? 'execute' : (searchParams.get('mode') || 'preview');
   const batches = parseInt(searchParams.get('batch') || '1');
@@ -53,11 +55,17 @@ export async function GET(request: NextRequest) {
   const today = new Date().toISOString().split('T')[0];
 
   // Get counts
-  const { data: processedToday } = await supabase
+  const { data: processedToday, error: processedError } = await supabase
     .from('briefing_log')
+    // truncation-ok: scoped to ONE briefing_date — daily sends peak at 164 rows (measured
+    // 2026-08-23; briefing_log is 56,685 rows, but the PREDICATE is the population).
     .select('user_email, delivery_status')
     .eq('briefing_date', today)
     .in('delivery_status', ['sent', 'skipped']);
+  if (processedError) {
+    console.error('[CatchupBriefings] Could not read today’s delivery log:', processedError.message);
+    return NextResponse.json({ success: false, error: 'Could not read the delivery log. Try again shortly.' }, { status: 503 });
+  }
 
   const processedEmails = new Set((processedToday || []).map((s: { user_email: string }) => s.user_email));
   const sentCount = (processedToday || []).filter((s: { delivery_status: string }) => s.delivery_status === 'sent').length;
@@ -94,11 +102,21 @@ export async function GET(request: NextRequest) {
   for (let batch = 0; batch < batches; batch++) {
     // Refresh audience to exclude newly processed users
     const freshAudience = await resolveBriefingAudience(supabase);
-    const { data: freshProcessed } = await supabase
+    const { data: freshProcessed, error: freshProcessedError } = await supabase
       .from('briefing_log')
+      // truncation-ok: scoped to ONE briefing_date — daily sends peak at 164 rows (measured
+      // 2026-08-23); briefing_log is 56,685 rows but the PREDICATE is the population.
       .select('user_email')
       .eq('briefing_date', today)
       .in('delivery_status', ['sent', 'skipped']);
+    if (freshProcessedError) {
+      console.error('[CatchupBriefings] Could not refresh the delivery log:', freshProcessedError.message);
+      return NextResponse.json({
+        success: false,
+        error: 'Could not refresh the delivery log. Try again shortly.',
+        results: { sent: totalSent, skipped: totalSkipped, failed: totalFailed },
+      }, { status: 503 });
+    }
 
     const freshProcessedEmails = new Set((freshProcessed || []).map((s: { user_email: string }) => s.user_email));
     const usersToProcess = freshAudience.users
@@ -124,6 +142,9 @@ export async function GET(request: NextRequest) {
           keywords: userKeywords.slice(0, 10),
           limit: 25,
         });
+        if (samResult.queryStatus === 'error') {
+          throw new Error(openSearchFailureReason(samResult.queryError));
+        }
 
         if (samResult.opportunities.length === 0) {
           await supabase.from('briefing_log').upsert({

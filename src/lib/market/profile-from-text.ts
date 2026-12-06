@@ -9,20 +9,35 @@
  * codes). Use gpt-4o-mini to read the text and say WHAT THE COMPANY DOES, then
  * ground THAT in real USASpending. The LLM only LABELS the industry; every FACT
  * (codes, $, agencies) still comes from real data.
+ *
+ * IDENTITY BOUNDARY (2026-09-20): keyword coverage returns measured candidate
+ * codes + dollars + distributions. It does NOT establish company NAICS identity.
+ * `naics` stays empty on the text-only path; coverage lives in
+ * `coverageCandidates` for display / later corroboration.
  */
 import { callLLM } from '@/lib/llm/call-llm';
-import { keywordCoverage, deriveCoverageKeywords } from './keyword-coverage';
+import { queryKeywordCoverage, deriveCoverageKeywords } from './keyword-coverage';
 import { sanitizeKeywords, distinctiveKeywords } from './keyword-sanitize';
 import { deriveSemanticKeywords } from './semantic-keywords';
 
 export interface ExtractedProfile {
   industryPhrase: string;          // what the LLM decided this company does
-  naics: string[];                 // grounded 90%-coverage set
+  /**
+   * Company NAICS identity. Only from company-side evidence (SAM registration,
+   * vault, user-confirmed codes, verified awards). Never filled from keyword
+   * coverage alone.
+   */
+  naics: string[];
+  /**
+   * Measured keyword-coverage candidate codes (~90% set). Display + corroboration
+   * evidence only — not company identity, not alert routing by itself.
+   */
+  coverageCandidates: string[];
   topPsc: { code: string; name: string } | null;
   keywords: string[];
   states: string[];
   setAsides: string[];             // SDVOSB / 8(a) / WOSB / HUBZone …
-  agencies: { name: string; amount: number }[];   // top buyers of these NAICS
+  agencies: { name: string; amount: number }[];   // top buyers of the measured market
   totalMarket: number;
   naicsCount: number;
   source: 'llm' | 'keyword-fallback';
@@ -62,7 +77,37 @@ const REGION_TO_STATES: Record<string, string[]> = {
   caribbean: ['PR', 'VI'],
 };
 
-function detectStates(text: string): string[] {
+// N-1 (2026-09-27): a bare two-letter token is NOT a place. "VA medical centers" is the
+// Department of Veterans Affairs, and IN / OR / ME / OK / HI / DE / PA / LA are ordinary
+// words or acronyms too. A state CODE counts only inside an explicit place phrase:
+//   1. an address  — "Norfolk, VA", "Norfolk, VA 23511", "Tampa, FL." (a Capitalized,
+//      not all-caps, word — so "GSA, VA," is not an address — a comma, the code, then a ZIP / punctuation / end / "and|or|&"); the word
+//      before the comma must not be an organisation word ("Veterans Affairs, VA and DoD");
+//   2. a list of ≥2 codes — "MD, VA, DC", "DC/MD/VA", "VA and MD";
+//   3. "based in|located in|headquartered in" + the code.
+// Full state NAMES are unchanged (they are explicit place phrases already).
+const ORG_WORDS = /^(affairs|administration|agency|agencies|department|departments|service|services|command|center|centers|centre|office|offices|bureau|division|directorate|program|programs|system|systems|health|hospital|hospitals|clinics?)$/i;
+const CODE_ALT = ALL_STATE_CODES.join('|');
+
+function detectStateCodes(text: string): string[] {
+  const found = new Set<string>();
+  // 1. Address: "City, ST" followed by ZIP / punctuation / end / a conjunction.
+  const addr = new RegExp(`\\b([A-Z][a-z][A-Za-z.'-]*),\\s+(${CODE_ALT})(?=\\s+\\d{5}\\b|\\s*[.,;:)\\]\\n]|\\s*$|\\s+(?:and|or|&)\\b)`, 'g');
+  for (const m of text.matchAll(addr)) {
+    if (!ORG_WORDS.test(m[1])) found.add(m[2]);
+  }
+  // 2. A list of two or more codes joined by , / & and or.
+  const list = new RegExp(`\\b(?:${CODE_ALT})(?:\\s*(?:,|/|&|\\band\\b|\\bor\\b|,\\s*and\\b)\\s*(?:${CODE_ALT})\\b)+`, 'g');
+  for (const m of text.matchAll(list)) {
+    for (const c of m[0].match(new RegExp(`\\b(?:${CODE_ALT})\\b`, 'g')) || []) found.add(c);
+  }
+  // 3. "based in VA", "located in TX", "headquartered in MD".
+  const based = new RegExp(`\\b(?:based|located|headquartered)\\s+in\\s+(${CODE_ALT})\\b`, 'g');
+  for (const m of text.matchAll(based)) found.add(m[1]);
+  return Array.from(found);
+}
+
+export function detectStates(text: string): string[] {
   const found = new Set<string>();
   const lower = text.toLowerCase();
   // Word-boundary match so "Florida." / "Puerto Rico," (with punctuation) still
@@ -71,9 +116,7 @@ function detectStates(text: string): string[] {
   for (const [name, code] of Object.entries(STATE_NAME_TO_CODE)) {
     if (new RegExp(`\\b${name.replace(/[.]/g, '\\.')}\\b`).test(lower)) found.add(code);
   }
-  for (const code of ALL_STATE_CODES) {
-    if (new RegExp(`\\b${code}\\b`).test(text)) found.add(code);
-  }
+  for (const code of detectStateCodes(text)) found.add(code);
   for (const [region, codes] of Object.entries(REGION_TO_STATES)) {
     if (new RegExp(`\\b${region}\\b`).test(lower)) codes.forEach((c) => found.add(c));
   }
@@ -115,7 +158,7 @@ async function llmIndustryPhrase(text: string): Promise<string | null> {
   }
 }
 
-/** Top agencies buying a set of NAICS — "who to talk to". */
+/** Top agencies buying a measured NAICS set — display of the measured market, not company identity. */
 async function topAgencies(naics: string[]): Promise<{ name: string; amount: number }[]> {
   if (!naics.length) return [];
   try {
@@ -165,14 +208,18 @@ export async function buildProfileFromText(text: string): Promise<ExtractedProfi
     source = 'keyword-fallback';
   }
 
-  // 2) Ground the industry phrase in real USASpending (codes + $ + PSC).
-  const cov = await keywordCoverage(industryPhrase).catch(() => null);
-  const naics = cov?.coverageCodes?.slice(0, 8) || [];
+  // 2) Ground the industry phrase in warehouse description-match (codes + $ + PSC).
+  // Coverage candidates are MEASUREMENT — not company NAICS identity.
+  const covResult = await queryKeywordCoverage(industryPhrase);
+  const cov = covResult.status === 'MARKET_EVIDENCE_FOUND' ? covResult.coverage : null;
+  const coverageCandidates = cov?.coverageCodes?.slice(0, 8) || [];
+  // Text-only path has no SAM / vault / award corroboration → company NAICS unset.
+  const naics: string[] = [];
 
-  // 3) The rest — states, set-asides, and who-buys (all from real data / text).
+  // 3) The rest — states, set-asides, and who-buys (measured market buyers for display).
   const states = detectStates(t);
   const setAsides = detectSetAsides(t);
-  const agencies = await topAgencies(naics);
+  const agencies = await topAgencies(coverageCandidates);
 
   // 4) KEYWORDS BY MEANING — the fix. Single-word tokenization of the sentence
   //    ("commercial HVAC systems" → only "hvac") leaves a thin, generic profile
@@ -225,6 +272,7 @@ export async function buildProfileFromText(text: string): Promise<ExtractedProfi
   return {
     industryPhrase,
     naics,
+    coverageCandidates,
     topPsc: cov?.topPsc || null,
     keywords,
     states,

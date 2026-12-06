@@ -13,13 +13,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
+import { observeFederalContactsUsage } from '@/lib/auth-observability';
 import { getOfficesForAgency } from '@/lib/bigquery/agencies';
 import { deriveSubAgency } from '@/lib/gov-contacts/derive-subagency';
 import { decodeDodaac } from '@/lib/gov-contacts/dodaac';
 import { normalizeOfficeName } from '@/lib/gov-contacts/office-name';
 import { loadDodaacNames, dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { agencySearchTargets } from '@/lib/gov-contacts/agency-search';
-import { getEnhancedAgencyInfo } from '@/lib/utils/command-info';
+import { osbpContactForAgency } from '@/lib/utils/command-info';
+import { isUsableContactCard, placeholderNameFilter, displayContactName } from '@/lib/gov-contacts/contact-quality';
+import { withDodaacPrefix, dodaacPrefixOrExpr } from '@/lib/gov-contacts/dodaac-prefix';
+import { governmentBuyersOnly } from '@/lib/gov-contacts/contact-kind';
 
 export const dynamic = 'force-dynamic';
 
@@ -187,6 +191,20 @@ function classifyRole(t: string): string | null {
   return null;
 }
 
+// Fallback label from the DB role_category when the TITLE yields no specific role (FM-07, Eric/QA
+// 2026-07-28). Mirrors the lib fix in contact-roster.ts — this route has its OWN copy of the role
+// logic (a DUPLICATE), so the same fix must land here or the APP panels (GovDecisionMakers, Target
+// List) show null roles for DoDAAC POCs whose title is just "Primary/Secondary Contact" while
+// role_category='contracting' sits unused. Coarse but honest — better than null when it IS a buyer POC.
+function roleCategoryLabelFromDb(cat: string | null | undefined): string | null {
+  const c = (cat || '').toLowerCase().trim();
+  if (!c) return null;
+  if (c.includes('contract')) return 'Contracting';
+  if (c.includes('small business') || c.includes('osbp') || c.includes('sblo')) return 'Small Business';
+  if (c.includes('program') || c.includes('technical')) return 'Program / Technical';
+  return c[0].toUpperCase() + c.slice(1);
+}
+
 function normalizeTitle(title: string | null): { role: string | null; pocLabel: string | null; roleCategory: string | null } {
   const t = (title || '').trim();
   if (!t) return { role: null, pocLabel: null, roleCategory: null };
@@ -205,6 +223,8 @@ export async function GET(request: NextRequest) {
 
   const auth = requireMIAuthSession(request, email);
   if (!auth.ok) return auth.response;
+  // R0/E6 observability (behaviour-neutral): per-user usage class (listing vs roster/bulk).
+  observeFederalContactsUsage(request, auth.session.email);
 
   const sb = getSupabase();
 
@@ -287,13 +307,14 @@ export async function GET(request: NextRequest) {
     const rosterCodes = await dodaacCodesForAgency(facetAgency);
     let rosterQuery = sb
       .from('federal_contacts')
-      .select('contact_fullname, contact_email, contact_phone, contact_title, solicitation_number, office, department_ind_agency')
+      .select('contact_fullname, contact_email, contact_phone, contact_title, role_category, solicitation_number, office, department_ind_agency')
       .limit(8000);
-    if (rosterCodes.length > 0) {
+    if (rosterCodes.length > 0 && dodaacPrefixOrExpr(rosterCodes)) {
       // DoD: need the DoDAAC in the solicitation number to decode the office.
+      // Shared trigram-indexed prefix predicate (dodaac-prefix.ts); '' = no valid code.
       rosterQuery = rosterQuery
         .not('solicitation_number', 'is', null)
-        .or(rosterCodes.slice(0, 60).map((c) => `solicitation_number.ilike.${c}%`).join(','));
+        .or(dodaacPrefixOrExpr(rosterCodes));
     } else {
       // Civilian: group by SAM's `office` column → require it, not a sol number.
       const agencyKeyword = facetAgency.replace(/department of|dept of|the|,/gi, '').trim().split(/\s+/)[0] || facetAgency;
@@ -315,14 +336,17 @@ export async function GET(request: NextRequest) {
       if (!office && r.office) office = cleanRawOffice(String(r.office)) || '';
       if (!office) continue;
       if (FOREIGN_OFFICE_RE.test(office)) continue;       // domestic only (#43)
+      if (!isUsableContactCard(r)) continue;              // no ghost cards (a phone-number "name")
       const key = (r.contact_email || `${r.contact_fullname}`).toLowerCase();
       if (!key.trim() || seen.has(key)) continue;
       seen.add(key);
       const { role, pocLabel, roleCategory } = normalizeTitle(r.contact_title);
+      // FM-07: fall back to the DB role_category when the title gave no specific bucket.
+      const roleCategoryLabel = roleCategory || roleCategoryLabelFromDb(r.role_category);
       const list = byOffice.get(office) || [];
       list.push({
-        contact_fullname: r.contact_fullname, contact_email: r.contact_email,
-        contact_phone: r.contact_phone, role, pocLabel, roleCategory,
+        contact_fullname: displayContactName(r.contact_fullname) ?? r.contact_fullname, contact_email: r.contact_email,
+        contact_phone: r.contact_phone, role, pocLabel, roleCategory: roleCategoryLabel,
         dodaac: dod?.dodaac || null,
       });
       byOffice.set(office, list);
@@ -402,7 +426,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  let q = sb
+  let q = governmentBuyersOnly(placeholderNameFilter(sb
     .from('federal_contacts')
     .select(
       'id, contact_fullname, contact_title, contact_email, contact_phone, department_ind_agency, office, sub_tier, role_category, solicitation_number',
@@ -414,7 +438,12 @@ export async function GET(request: NextRequest) {
     // like "DIANE FOREST → ASMPT NEXX, INC" on a name search. A real POC always
     // has a department; requiring one drops the junk and loses no reachable
     // contact.
-    .not('department_ind_agency', 'is', null);
+    .not('department_ind_agency', 'is', null)));
+  // Ghost-card guard: rows carrying a real email + agency whose contact_fullname is a SAM
+  // placeholder ("Telephone: 7175503112", "ELECTRONIC MAIL: x@y.gov", "Facsimile: 000...").
+  // Excluded IN THE QUERY by placeholderNameFilter above so `count` stays honest for the
+  // "N of M" label; isUsableContactCard below is the belt-and-suspenders for shapes the
+  // prefix match cannot express (bare role labels, unlabelled digit strings).
 
   if (search) {
     // Strip PostgREST .or() metacharacters so a stray comma/paren can't break the
@@ -453,15 +482,16 @@ export async function GET(request: NextRequest) {
   // Most precise path: an explicit office DoDAAC anchors directly on it. This is
   // how a USACE district card surfaces its own engineers instead of dept-wide DoD.
   if (validDodaac) {
-    q = q.ilike('solicitation_number', `${validDodaac}%`);
+    // Shared trigram-indexed prefix predicate (src/lib/gov-contacts/dodaac-prefix.ts).
+    q = withDodaacPrefix(q, validDodaac);
     anchoredByDodaac = true;
   }
   if (agency && !anchoredByDodaac) {
     const dodaacCodes = await dodaacCodesForAgency(agency);
-    if (dodaacCodes.length > 0) {
-      // solicitation_number STARTS WITH a 6-char DoDAAC. Match any of the
-      // sub-agency's codes. (PostgREST .or with ilike per code.)
-      const orExpr = dodaacCodes.slice(0, 60).map((c) => `solicitation_number.ilike.${c}%`).join(',');
+    // solicitation_number STARTS WITH a 6-char DoDAAC. Match any of the
+    // sub-agency's codes via the shared indexed predicate ('' = no valid code).
+    const orExpr = dodaacPrefixOrExpr(dodaacCodes);
+    if (orExpr) {
       q = q.or(orExpr);
       anchoredByDodaac = true;
     }
@@ -517,6 +547,10 @@ export async function GET(request: NextRequest) {
     // list?") — a US small business won't bid these. Check office + email host.
     const hay = `${r.office || ''} ${r.sub_tier || ''} ${r.contact_email || ''}`;
     if (FOREIGN_OFFICE_RE.test(hay)) return false;
+    // Belt-and-suspenders (see the query-level ILIKE exclusion above): drop a
+    // card too incomplete to be useful — a garbage/placeholder name, or a name
+    // with no org and no contactable field.
+    if (!isUsableContactCard(r)) return false;
     const key = (r.contact_email || `${r.contact_fullname}|${r.department_ind_agency}`).toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
@@ -542,9 +576,12 @@ export async function GET(request: NextRequest) {
       const cleaned = cleanRawOffice(String(r.office));
       if (cleaned) officeName = normalizeOfficeName(cleaned, { mode: 'expand' });
     }
+    const nt = normalizeTitle(r.contact_title);
     return {
       ...r,
-      ...normalizeTitle(r.contact_title),
+      ...nt,
+      // FM-07: role_category falls back to the DB role_category when the title gave none.
+      roleCategory: nt.roleCategory || roleCategoryLabelFromDb((r as { role_category?: string }).role_category),
       // Derived command/branch within the broad parent agency (e.g. "Air Force"
       // under DEPT OF DEFENSE).
       subAgency: deriveSubAgency(r.contact_email, r.solicitation_number),
@@ -588,8 +625,8 @@ export async function GET(request: NextRequest) {
   // command-info directory, NOT federal_contacts). Prepend the agency's
   // small-business contact so the user gets the OSBP person, not just KOs.
   if (agency) {
-    const osbp = getEnhancedAgencyInfo(agency, agency, agency).smallBusinessContact;
-    if (osbp?.director && osbp.director !== `${agency} OSBP Director`) {
+    const { contact: osbp, reason } = osbpContactForAgency(agency);
+    if (reason === 'established' && osbp?.director && osbp.director !== `${agency} OSBP Director`) {
       // Hybrid freshness: the office + mailbox is always the starting point; a
       // named director that was verified against an official source carries a
       // "verified <Mon YYYY>" stamp so the user knows how much to trust the name.
@@ -637,7 +674,7 @@ export async function GET(request: NextRequest) {
     // set. A valid DoDAAC anchors on the solicitation prefix (skipping the agency
     // keyword + office ILIKE, which would otherwise broaden/exclude wrongly).
     if (validDodaac) {
-      eq = eq.ilike('solicitation_number', `${validDodaac}%`);
+      eq = withDodaacPrefix(eq, validDodaac);
     } else if (agency) {
       const parentKeyword = subAgencyToParent(agency);
       const keyword = parentKeyword || agency.replace(/\b(department|dept|of|the|agency|administration|us|u\.s\.|,)\b/gi, ' ').replace(/\s{2,}/g, ' ').trim();

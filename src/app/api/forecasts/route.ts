@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { createClient } from '@supabase/supabase-js';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { loadDodaacNames } from '@/lib/gov-contacts/dodaac-directory';
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta, isUpstreamOutage } from '@/lib/resilience/last-good';
 import { getVocabulary } from '@/lib/market/vocabulary';
+import { resolveForecastAgencies, forecastAgencyOrExpr } from '@/lib/forecasts/agency-identity';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -32,13 +34,27 @@ function getUserEmail(request: NextRequest): string | null {
   return request.headers.get('x-user-email');
 }
 
-async function hasBDAssistAccess(email: string | null): Promise<boolean> {
-  if (!email) return false;
-
-  // For now, allow any authenticated BD Assist user to search
-  // In production, check KV store: bdassist:{email}
-  return true;
-}
+/**
+ * ⚠️ REPLACED 2026-08-23. This function used to be:
+ *
+ *     if (!email) return false;
+ *     // For now, allow any authenticated BD Assist user to search
+ *     return true;                     // ← unconditional
+ *
+ * So the ONLY thing it checked was whether an `x-user-email` header was PRESENT — not who
+ * sent it, and not whether they had ever signed in. Verified against production: a wholly
+ * fabricated `x-user-email: nobody@example.com` returned 65 forecasts; only an entirely
+ * absent header 401'd. That is presence-of-a-string as authentication, which is no
+ * authentication at all, and it is a defect regardless of how Forecasts is eventually
+ * packaged.
+ *
+ * The route now requires a real signed MI session (see the caller below).
+ *
+ * ⚠️ AUTHENTICATION, NOT ENTITLEMENT. This closes `fabricated identity → data`. It does NOT
+ * add a Pro gate: every legitimately signed-in user, Free or Paid, keeps today's behaviour.
+ * What Free vs Pro should mean here is a packaging decision to make from real usage after
+ * the homepage migration, not one to infer from stale pricing copy.
+ */
 
 /**
  * Forecast Intelligence API (PROPRIETARY - REQUIRES AUTHENTICATION)
@@ -63,17 +79,29 @@ export async function GET(request: NextRequest) {
   const isAdmin = hasAdminAccess(request);
   const userEmail = getUserEmail(request);
 
-  // PROPRIETARY SYSTEM - Require authentication for ALL requests
-  if (!isAdmin && !userEmail) {
-    return NextResponse.json({
-      success: false,
-      error: 'Authentication required. Access this feature through Market Intelligence dashboard.',
-    }, { status: 401 });
+  // PROPRIETARY SYSTEM — require a REAL authenticated session for all non-admin requests.
+  //
+  // This check used to be `!isAdmin && !userEmail`: it passed as long as an `x-user-email`
+  // header was PRESENT, whatever it said. Measured on production: `x-user-email:
+  // nobody@example.com` returned 65 forecasts. The email header is caller-supplied and
+  // unsigned, so it identifies nobody — `requireMIAuthSession` verifies the HMAC-signed MI
+  // session token and binds it to that email, which is what the login-gated Map APIs already
+  // do (pursuit-docs, pipeline, the proposal routes).
+  //
+  // ⚠️ AUTHENTICATION, NOT ENTITLEMENT — a signed-in Free user keeps exactly today's access.
+  if (!isAdmin) {
+    const authSession = requireMIAuthSession(request, userEmail);
+    if (!authSession.ok) return authSession.response;
   }
 
   // Query parameters
   const naics = searchParams.get('naics');
   const agency = searchParams.get('agency');
+  // Buying OFFICE / command (e.g. "USCG/SFLC", "SFLC", "N00014"). Comma-separated.
+  const office = searchParams.get('office');
+  // mode=offices → return the office ROLLUP (which commands to target) rather
+  // than individual forecasts. Answers "where is the work", not "what is it".
+  const wantOfficeRollup = (searchParams.get('mode') || '').toLowerCase() === 'offices';
   const state = searchParams.get('state');
   const setAside = searchParams.get('setAside') || searchParams.get('set_aside');
   const fiscalYear = searchParams.get('fiscalYear') || searchParams.get('fy');
@@ -85,26 +113,135 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
+    // Mode: OFFICE ROLLUP — "which commands should I target", not "what is the
+    // work". Agency level is too coarse to act on (DHS = 993 forecasts across
+    // 62 offices); a contractor sells to an office. Filterable by naics/agency/
+    // state so the ranking reflects THEIR market, not the whole corpus.
+    if (wantOfficeRollup) {
+      let q = supabase
+        .from('agency_forecasts')
+        // truncation-ok: RECLASSIFIED — this read is already paged past the cap by the .range() loop
+        // below (33,232 matching rows measured 2026-08-23). The gate scans forward from .select( so
+        // the loop is invisible to it.
+        .select('contracting_office, program_office, source_agency, naics_code, estimated_value_max, fiscal_year, pop_state')
+        .not('contracting_office', 'is', null)
+        .neq('contracting_office', '');
+      if (agency) {
+        // Same shared identity resolver as the list filter below — the office rollup must not
+        // answer a different question than the list it rolls up.
+        const officeAgencyExpr = forecastAgencyOrExpr(resolveForecastAgencies(agency));
+        if (officeAgencyExpr) q = q.or(officeAgencyExpr);
+      }
+      if (naics) {
+        const codes = naics.split(',').map(c => c.trim()).filter(Boolean);
+        if (codes.length) {
+          // <=4 digits = prefix (sector), 6 = exact — same rule as the map.
+          q = q.or(codes.map(c => c.length >= 6 ? `naics_code.eq.${c}` : `naics_code.like.${c}%`).join(','));
+        }
+      }
+      if (office) {
+        const terms = office.split(',').map(t => t.trim()).filter(Boolean);
+        const cl = terms.flatMap(t => [`contracting_office.ilike.%${t}%`, `program_office.ilike.%${t}%`]);
+        if (cl.length) q = q.or(cl.join(','));
+      }
+      // Page past PostgREST's silent 1,000-row cap — a partial read would
+      // silently under-rank the biggest offices.
+      type Row = {
+        contracting_office: string | null; program_office: string | null; source_agency: string | null;
+        naics_code: string | null; estimated_value_max: number | null; fiscal_year: string | null; pop_state: string | null;
+      };
+      const rows: Row[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await q.range(from, from + 999);
+        if (error) throw new Error(`office rollup: ${error.message}`);
+        if (!data?.length) break;
+        rows.push(...(data as Row[]));
+        if (data.length < 1000) break;
+      }
+
+      const byOffice = new Map<string, {
+        office: string; agency: string; forecasts: number; value: number;
+        naics: Set<string>; states: Set<string>; fys: Set<string>;
+      }>();
+      for (const r of rows) {
+        const key = String(r.contracting_office || '').trim();
+        if (!key) continue;
+        const e = byOffice.get(key) || {
+          office: key, agency: String(r.source_agency || ''), forecasts: 0, value: 0,
+          naics: new Set<string>(), states: new Set<string>(), fys: new Set<string>(),
+        };
+        e.forecasts++;
+        e.value += Number(r.estimated_value_max || 0);
+        if (r.naics_code) e.naics.add(String(r.naics_code));
+        if (r.pop_state) e.states.add(String(r.pop_state));
+        if (r.fiscal_year) e.fys.add(String(r.fiscal_year));
+        byOffice.set(key, e);
+      }
+
+      const offices = [...byOffice.values()]
+        .map(o => ({
+          office: o.office,
+          agency: o.agency,
+          forecasts: o.forecasts,
+          totalValue: o.value,
+          naicsVariety: o.naics.size,
+          states: [...o.states].sort().slice(0, 6),
+          fiscalYears: [...o.fys].sort(),
+        }))
+        // Rank by COUNT then value: a single $2B forecast is one shot, whereas a
+        // command with 165 of them is a repeatable relationship — which is the
+        // whole point of targeting an office rather than an agency.
+        .sort((a, b) => b.forecasts - a.forecasts || b.totalValue - a.totalValue)
+        .slice(0, limit);
+
+      return NextResponse.json({
+        success: true,
+        mode: 'offices',
+        count: offices.length,
+        totalOffices: byOffice.size,
+        totalForecasts: rows.length,
+        filters: { agency: agency || null, naics: naics || null, office: office || null },
+        offices,
+      });
+    }
+
     // Mode: Coverage dashboard
     if (mode === 'coverage') {
       if (!isAdmin) {
         return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
       }
 
-      const { data: coverage } = await supabase
-        .from('forecast_coverage_dashboard')
-        .select('*')
+      // `forecast_coverage_dashboard` DOES NOT EXIST (verified live 2026-08-23:
+      // count=null, HTTP 204, error=null — the signature of a missing relation). This route
+      // therefore reported `totalSources: 0, estimatedSpendCoverage: "0.0%", gap: "80.0%"`
+      // with `success: true` — a FABRICATED admin measurement, not an empty one.
+      // The real table is `forecast_sources` (3 active sources), which the byAgency branch
+      // below already reads. Bug Prevention Rule #11: null is UNKNOWN, never zero.
+      const { data: coverage, error: coverageErr } = await supabase
+        .from('forecast_sources')
+        // truncation-ok: forecast_sources is an 11-row CONFIG table (measured 2026-08-23);
+        // one row per agency source, capped by the number of agencies we ingest.
+        .select('agency_code, total_records, estimated_spend_coverage, is_active')
         .order('estimated_spend_coverage', { ascending: false });
 
-      const totalCoverage = coverage?.reduce((sum, s) => sum + (s.estimated_spend_coverage || 0), 0) || 0;
-      const activeSources = coverage?.filter(s => s.is_active) || [];
-      const totalRecords = coverage?.reduce((sum, s) => sum + (s.total_records || 0), 0) || 0;
+      if (coverageErr || coverage === null) {
+        return NextResponse.json({
+          success: false,
+          mode: 'coverage',
+          error: 'Forecast coverage is unavailable — refusing to report 0% as if it were measured.',
+          details: coverageErr?.message ?? 'coverage source returned no rows and no error',
+        }, { status: 503 });
+      }
+
+      const totalCoverage = coverage.reduce((sum, s) => sum + (s.estimated_spend_coverage || 0), 0);
+      const activeSources = coverage.filter(s => s.is_active);
+      const totalRecords = coverage.reduce((sum, s) => sum + (s.total_records || 0), 0);
 
       return NextResponse.json({
         success: true,
         mode: 'coverage',
         summary: {
-          totalSources: coverage?.length || 0,
+          totalSources: coverage.length,
           activeSources: activeSources.length,
           totalRecords,
           estimatedSpendCoverage: `${totalCoverage.toFixed(1)}%`,
@@ -172,12 +309,29 @@ export async function GET(request: NextRequest) {
     }
 
     if (agency) {
-      const agencyTerms = agency.split(',').map(term => term.trim()).filter(Boolean);
-      if (agencyTerms.length > 1) {
-        query = query.or(agencyTerms.map(term => `source_agency.ilike.%${term}%`).join(','));
-      } else if (agencyTerms[0]) {
-        query = query.ilike('source_agency', `%${agencyTerms[0]}%`);
-      }
+      // Shared forecast agency identity (audit 2026-09-14) — exact `source_agency.in.(…)`, never a
+      // substring. Same resolver as the map, MCP and the saved-search alerts, so "DoD"/"Army"
+      // resolve here too and "EPA" can no longer match "d-EPA-rtment".
+      const agencyExpr = forecastAgencyOrExpr(resolveForecastAgencies(agency));
+      if (agencyExpr) query = query.or(agencyExpr);
+    }
+
+    // OFFICE filter — the grain that actually matches how buying works (Eric).
+    // Agency-level is too coarse to act on: "DHS" is 993 forecasts across 62
+    // offices, but USCG/SFLC alone is 165 forecasts worth $1.01B in FY26-28.
+    // A contractor sells to an OFFICE, not to a department.
+    //
+    // Matches contracting_office OR program_office: which one carries the
+    // recognisable command varies by source agency (ONR files it under a bare
+    // DoDAAC "N00014", USCG under "USCG/SFLC"), and a user typing "SFLC"
+    // should find it either way.
+    if (office) {
+      const officeTerms = office.split(',').map(t => t.trim()).filter(Boolean);
+      const clauses = officeTerms.flatMap(t => [
+        `contracting_office.ilike.%${t}%`,
+        `program_office.ilike.%${t}%`,
+      ]);
+      if (clauses.length) query = query.or(clauses.join(','));
     }
 
     if (state) {
@@ -254,14 +408,34 @@ export async function GET(request: NextRequest) {
         .sort((a, b) => b.count - a.count);
 
       // Get top NAICS codes
-      const { data: topNaics } = await supabase
-        .from('forecasts_by_naics')
-        .select('*')
-        .limit(10);
+      // `forecasts_by_naics` DOES NOT EXIST (count=null / HTTP 204 / no error, verified
+      // 2026-08-23), so `topNaics` was ALWAYS null and the field silently rendered empty.
+      // Count the real column from `agency_forecasts` instead, paginated exactly like the
+      // agency tally above — same table, same pattern, a number we actually measured.
+      const naicsCounts: Record<string, number> = {};
+      let naicsOffset = 0;
+      while (true) {
+        const { data: naicsPage } = await supabase
+          .from('agency_forecasts')
+          .select('naics_code')
+          .range(naicsOffset, naicsOffset + agencyPageSize - 1);
+        if (!naicsPage || naicsPage.length === 0) break;
+        naicsPage.forEach((row: { naics_code: string | null }) => {
+          if (row.naics_code) naicsCounts[row.naics_code] = (naicsCounts[row.naics_code] || 0) + 1;
+        });
+        if (naicsPage.length < agencyPageSize) break;
+        naicsOffset += agencyPageSize;
+      }
+      const topNaics = Object.entries(naicsCounts)
+        .map(([naics_code, count]) => ({ naics_code, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 10);
 
       // Get coverage from forecast_sources (the actual table)
       const { data: coverage, error: coverageErr } = await supabase
         .from('forecast_sources')
+        // truncation-ok: forecast_sources is an 11-row CONFIG table (measured 2026-08-23);
+        // one row per agency source, capped by the number of agencies we ingest.
         .select('agency_code, total_records, estimated_spend_coverage, is_active')
         .eq('is_active', true);
       if (coverageErr) console.error('[forecasts] coverage query error:', coverageErr.message);
@@ -407,6 +581,8 @@ export async function GET(request: NextRequest) {
       if (solNums.length > 0) {
         const { data: followOns, error: followOnsErr } = await supabase
           .from('sam_opportunities')
+          // truncation-ok: .in(solNums) bounded by the DoD-signal batch above, never a scan of
+          // the 178,436-row sam_opportunities table.
           .select('solicitation_number, notice_type')
           .in('solicitation_number', solNums)
           .in('notice_type', ['Solicitation', 'Combined Synopsis/Solicitation', 'Award Notice']);

@@ -31,8 +31,13 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getRotatedSAMKey } from '@/lib/sam/utils';
+import { getAttachmentDrainKeys, getRotatedSAMKey } from '@/lib/sam/utils';
 import { fetchNoticeResources } from '@/lib/sam/fetch-notice-resources';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+
+// Fired by exactly ONE cron_jobs row.
+const CRON_JOB_NAME = 'backfill-sam-attachments';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -59,7 +64,7 @@ function authorized(request: NextRequest): boolean {
     const auth = request.headers.get('authorization') || '';
     if (auth === `Bearer ${cronSecret}`) return true;
   }
-  if (request.headers.get('x-vercel-cron')) return true;
+  if (hasValidCronSecret(request)) return true;
   const password = new URL(request.url).searchParams.get('password');
   return password === process.env.ADMIN_PASSWORD;
 }
@@ -89,7 +94,15 @@ export async function GET(request: NextRequest) {
   // gets its own ~1,000/day SAM quota instead of eating into the shared rotation that
   // alerts/sync/descriptions rely on. Falls back to the normal rotation if unset — so
   // once the backlog is drained and the key is removed, this cron keeps working normally.
-  const apiKey = process.env.SAM_ATTACHMENT_DRAIN_KEY || getRotatedSAMKey();
+  // KEY POOL, not one key. This ran on a single SAM_ATTACHMENT_DRAIN_KEY (~1,000
+  // calls/day) against a 14,660-row active queue — roughly two weeks. The SOW backfill
+  // finished its checkable work on 2026-08-04 in about two minutes and left 9 dedicated
+  // keys idle, so the attachment drain borrows them: same isolation from alerts/sync,
+  // ~9x the quota. Those 14,660 rows are also what BLOCKS the 6,118 opportunities the
+  // SOW job still cannot check, so this is the upstream constraint, not a side quest.
+  const drainKeys = getAttachmentDrainKeys();
+  let keyIdx = 0;
+  const apiKey = drainKeys[0] || '';
   if (!apiKey) {
     return NextResponse.json(
       { success: false, error: 'SAM API key not configured' },
@@ -135,6 +148,7 @@ export async function GET(request: NextRequest) {
   const { data: rows, error } = await queryBuilder;
 
   if (error) {
+    await reportCronOutcome(CRON_JOB_NAME, 'error', `fetch failed: ${error.message}`);
     return NextResponse.json(
       { success: false, error: `fetch failed: ${error.message}` },
       { status: 500 }
@@ -142,6 +156,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!rows || rows.length === 0) {
+    await reportCronOutcome(CRON_JOB_NAME, 'success');
     return NextResponse.json({
       success: true,
       message: 'No rows left to fetch attachments for',
@@ -155,7 +170,14 @@ export async function GET(request: NextRequest) {
   const failures: Array<{ noticeId: string; reason: string }> = [];
 
   for (const row of rows) {
-    const attachments = await fetchNoticeResources(row.notice_id, apiKey);
+    // Fail over across the pool: a null result may be a 429 on the current key, so try
+    // the next before recording a failure. Only when every key is spent do we give up on
+    // the row and leave it unstamped for the next run.
+    let attachments = await fetchNoticeResources(row.notice_id, drainKeys[keyIdx]);
+    while (attachments === null && keyIdx < drainKeys.length - 1) {
+      keyIdx++;
+      attachments = await fetchNoticeResources(row.notice_id, drainKeys[keyIdx]);
+    }
 
     if (attachments === null) {
       // Fetch failure (SAM down, rate limit, opp archived, etc).
@@ -198,8 +220,30 @@ export async function GET(request: NextRequest) {
     .or('attachments.is.null,attachments.eq.[]')
     .eq('active', true);
 
+  // TERMINAL SELF-REPORT. All 50 runs in the 30 days before this was wired were
+  // recorded `dispatched` with http_status NULL: the loop is 150 notices × 200ms
+  // plus fetch time, so it always outlives the dispatcher's 12s ack and this body
+  // reaches a closed connection.
+  //
+  // EXECUTION vs ADVANCEMENT stay separate. Every row failing is the shape of a
+  // spent/dead SAM key pool and advances nothing — error. Some failing is partial.
+  // A run where SAM honestly reported no attachments is a success: the rows were
+  // stamped with the sentinel, which IS advancement.
+  const stamped = withAttachments + withoutAttachments;
+  await reportCronOutcome(
+    CRON_JOB_NAME,
+    failed === 0 ? 'success' : stamped === 0 ? 'error' : 'partial',
+    failed === 0
+      ? undefined
+      : `${failed}/${rows.length} notices failed (keys=${drainKeys.length})`,
+  );
+
   return NextResponse.json({
     success: failed === 0,
+    // Pool size, so a silent collapse back to one key is visible. If this reads 1
+    // the drain is back on a single ~1,000/day key and the ETA is ~14 days again.
+    keysAvailable: drainKeys.length,
+    keyUsed: keyIdx,
     processed: rows.length,
     withAttachments,
     withoutAttachments,

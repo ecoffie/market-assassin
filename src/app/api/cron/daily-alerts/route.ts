@@ -1,17 +1,21 @@
+import { getDailyAlertTier } from '@/lib/alerts/daily-alert-tier';
 import { NextRequest, NextResponse } from 'next/server';
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
+import { dailyAlertViewAllCta } from '@/lib/alerts/daily-alert-view-all';
+import { MINDY_DAY } from '@/lib/mindy/mindy-day';
 import { createClient } from '@supabase/supabase-js';
 import {
   fetchSamOpportunities,
   fetchSamOpportunitiesFromCache,
   fetchSamOpportunityNoticeSummaryFromCache,
-  scoreOpportunity,
+  scoreOpportunityDetailed,
+  type OpportunityMatchEvidence,
   SAMOpportunity,
   SAMNoticeSummary,
 } from '@/lib/briefings/pipelines/sam-gov';
 import { searchGrantsByNAICS, scoreGrant, GrantOpportunity, GRANT_RELEVANCE_THRESHOLD } from '@/lib/briefings/pipelines/grants-gov';
 import { expandNAICSCodes } from '@/lib/utils/naics-expansion';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
-import { getVocabularyForCodes } from '@/lib/market/vocabulary';
 import Anthropic from '@anthropic-ai/sdk';
 import { getCapabilityVector } from '@/lib/alerts/capability-vector';
 import { fetchHiddenMatchPool, findHiddenMatches, type HiddenMatch } from '@/lib/alerts/hidden-match';
@@ -25,21 +29,43 @@ import {
 import { logToolError, ToolNames, ErrorTypes } from '@/lib/tool-errors';
 import { persistSentAlert, upsertAlertLog } from '@/lib/alerts/delivery-log';
 import { sendEmail } from '@/lib/send-email';
+import { retryFailedDailyAlerts } from '@/lib/alerts/retry-failed-daily';
+import { openSearchFailureReason, retryOpenSearchToday, isOpenSearchFailure, openSearchAttempts, openUnavailablePartialNote, OPEN_UNAVAILABLE_LINE, MAX_SAME_DAY_OPEN_SEARCH_ATTEMPTS, type OpenSearchError } from '@/lib/alerts/open-search-failure';
+import { isMailboxSuppressed } from '@/lib/email/suppression';
 import { getInsightForNoticeType, bucketNoticeType, renderInsightHtml } from '@/lib/briefings/mindy-insights';
 import { runwayRank } from '@/lib/opportunities/runway';
+import { applyOpenAlertMode, filterMarketToSavedIndustry, openMarketNote, preferDistinctiveInOpenMarket, OPEN_NOW_HEADING, OPEN_NOW_EXPLAIN, type OpenKeywordOutcome, type KeywordScanCoverage } from '@/lib/alerts/open-contract-d';
+import { renderMatchReason, renderStageLabel, OPEN_STILL_OPEN_EXPLAIN } from '@/lib/alerts/match-evidence-copy';
+import { alertModeFromAggregated } from '@/lib/alerts/alert-mode';
+import {
+  COMING_BACK_PANEL_PATH,
+  loadComingBackSection,
+  renderComingBackSection,
+  type ComingBackDecision,
+} from '@/lib/alerts/coming-back-to-market';
+import { prioritiesFromAggregated } from '@/lib/alerts/naics-priorities';
+import { knownNaicsForMatch } from '@/lib/codes/validate-market-codes';
+import { planDailyBatch, shouldFailForPending, NO_TARGETING_REASON, FINAL_RUN_UTC_HOUR, FINAL_RUN_UTC_MINUTE } from '@/lib/alerts/daily-pending';
 import { userInRollout } from '@/lib/intelligence/feature-flag';
 import { appendEmailUtm, createEmailTrackingToken, generateTrackedLink, generateTrackingPixel } from '@/lib/engagement';
 import { generateEmailToken } from '@/lib/api-auth';
-import { DEFAULT_PROFILE_NAICS } from '@/lib/alerts/profile-setup';
+// DEFAULT_PROFILE_NAICS import removed 2026-07-27 — the daily-alert path no longer
+// substitutes a generic profile for users with no targeting; it skips them instead
+// (see the "NO TARGETING → SKIP" block below). The constant still exists for the
+// onboarding/seed paths that legitimately use it.
 import {
   getAlertEmailCta,
-  renderAlertTopBannerHtml,
-  renderBootcampPromoHtml,
   renderKeywordSetupNudgeHtml,
-  renderMindyV10PromoHtml,
 } from '@/lib/alerts/email-promo';
-import { eligibleSetAsides } from '@/lib/market/set-aside-eligibility';
-import { MINDY_APP_URL, MINDY_SITE_URL, renderMindyEmailLogo } from '@/lib/mindy/email-branding';
+import { eligibleSetAsides, eligibleSetAsidesCombined } from '@/lib/market/set-aside-eligibility';
+import { loadVaultEligibility, type VaultEligibilityMap } from '@/lib/market/vault-eligibility';
+import { MINDY_APP_URL, MINDY_SITE_URL, mindyDashboardUrlFor } from '@/lib/mindy/email-branding';
+import { computeTodaysLens, type TodaysLens } from '@/lib/dashboard/todays-lens';
+import { userNeedsMindySetup } from '@/lib/alerts/profile-setup';
+import { renderTodaysLensEmailBlock } from '@/lib/alerts/todays-lens-email';
+import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 export const maxDuration = 300;
 
@@ -49,7 +75,14 @@ export const maxDuration = 300;
 // Each user requires ~2-3 Supabase queries, so 35 users ≈ 105 queries in 60s
 // May 12, 2026: Raised after fixing skipped/failed users being reprocessed every batch
 // and moving per-user AI tips behind a feature flag.
-const BATCH_SIZE = parseInt(process.env.DAILY_ALERT_BATCH_SIZE || '150', 10);
+// Aug 3, 2026: BATCH_SIZE=150 was ASPIRATIONAL and never reached. MEASURED throughput
+// is a steady ~12.5 users/minute across every day sampled, so a run hits
+// maxDuration=300s at ~65 users and dies mid-batch. 70 is the honest ceiling
+// (70 / 12.5 = 336s — still slightly over, but a run that ENDS cleanly beats one that
+// is killed with a user in flight).
+// The real capacity lever is the NUMBER OF RUNS, not batch size: 1,594 daily users at
+// ~12.5/min needs ~128 active minutes, and the best day only had 104. See cron_jobs.
+const BATCH_SIZE = parseInt(process.env.DAILY_ALERT_BATCH_SIZE || '70', 10);
 
 // Lazy initialization to avoid build-time errors
 function getSupabase() {
@@ -102,6 +135,8 @@ interface AlertUser {
   // alerts are delivered HERE — the client's real inbox — instead of user_email.
   alert_recipient_email?: string | null;
   naics_codes: string[];
+  naics_source?: 'user_confirmed' | 'derived_suggestion' | 'system_default' | null;
+  aggregated_profile?: Record<string, unknown> | null;
   psc_codes?: string[] | null;
   keywords: string[] | null;
   business_type: string | null;
@@ -117,52 +152,6 @@ interface AlertUser {
   last_alert_sent?: string;
   created_at?: string | null;
   total_alerts_sent?: number | null;
-}
-
-// Alert tier types
-type AlertTier = 'free' | 'paid';
-
-// Products that grant paid tier (daily alerts)
-const PAID_TIER_ACCESS_FLAGS = [
-  'access_hunter_pro',       // Alert Pro subscription
-  'access_assassin_standard',
-  'access_assassin_premium',
-  'access_recompete',
-  'access_contractor_db',
-  'access_content_standard',
-  'access_content_full_fix',
-  'access_briefings',
-];
-
-/**
- * Check if user has paid tier access (any product purchase)
- * Free tier users should use weekly-alerts cron instead
- */
-async function getUserAlertTier(email: string): Promise<AlertTier> {
-  try {
-    // Check user_profiles for any access flag
-    const { data: profile } = await getSupabase()
-      .from('user_profiles')
-      .select('*')
-      .eq('email', email.toLowerCase())
-      .single();
-
-    if (!profile) {
-      return 'free';
-    }
-
-    // Check if user has ANY paid access flag
-    for (const flag of PAID_TIER_ACCESS_FLAGS) {
-      if ((profile as any)[flag] === true) {
-        return 'paid';
-      }
-    }
-
-    return 'free';
-  } catch (error) {
-    console.error(`[Daily Alerts] Error checking tier for ${email}:`, error);
-    return 'free'; // Default to free on error
-  }
 }
 
 interface SentOpportunity {
@@ -219,12 +208,15 @@ function isDeliveryTimeForTimezone(timezone: string | undefined): boolean {
   return localHour >= 5 && localHour <= 8;
 }
 
+/** A ranked alert row: display score, unclamped rank, and the evidence behind both. */
+type RankedOpp = SAMOpportunity & { score: number; rank?: number; evidence?: OpportunityMatchEvidence };
+
 /**
  * Save failed email for retry
  */
 async function saveFailedAlert(
   email: string,
-  opportunities: (SAMOpportunity & { score: number })[],
+  opportunities: RankedOpp[],
   error: string
 ) {
   await upsertAlertLog(getSupabase(), {
@@ -232,16 +224,45 @@ async function saveFailedAlert(
     alert_date: new Date().toISOString().split('T')[0],
     alert_type: 'daily',
     opportunities_count: opportunities.length,
+    // The retry re-sends from THIS payload (there is no description to recompute
+    // from), so it must carry the match evidence and stage the email renders.
     opportunities_data: opportunities.slice(0, 20).map(o => ({
       noticeId: o.noticeId,
       title: o.title,
       agency: o.department,
       naics: o.naicsCode,
       deadline: o.responseDeadline,
+      postedDate: o.postedDate,
+      noticeType: o.noticeType,
+      setAside: o.setAside,
+      evidence: o.evidence,
     })),
     delivery_status: 'failed',
     error_message: error,
     retry_count: 0,
+  });
+}
+
+/**
+ * The Open search itself failed (query error / statement timeout). NOT an empty market:
+ * recorded as 'failed' with the reason, an EMPTY payload (nothing for the cross-day
+ * re-send loop to send), and retry_count = attempts already made today, which is what
+ * the same-day guard reads to re-admit the user (see lib/alerts/open-search-failure.ts).
+ */
+async function saveOpenSearchFailedAlert(
+  email: string,
+  err: OpenSearchError | undefined,
+  priorAttempts: number,
+) {
+  await upsertAlertLog(getSupabase(), {
+    user_email: email,
+    alert_date: new Date().toISOString().split('T')[0],
+    alert_type: 'daily',
+    opportunities_count: 0,
+    opportunities_data: [],
+    delivery_status: 'failed',
+    error_message: openSearchFailureReason(err),
+    retry_count: priorAttempts,
   });
 }
 
@@ -263,87 +284,45 @@ async function saveSkippedAlert(
 }
 
 /**
- * Retry failed alerts from previous runs
+ * Retry failed alerts from previous runs. The loop lives in
+ * `@/lib/alerts/retry-failed-daily` so its contract is tested: a retry honors
+ * alerts_enabled / is_active and mailbox suppression, and a guard-blocked send is
+ * recorded as skipped — never stamped 'sent'.
  */
 async function retryFailedAlerts(): Promise<{ retried: number; succeeded: number }> {
-  const results = { retried: 0, succeeded: 0 };
-
-  // Get failed alerts from last 3 days with retry_count < 3
-  const threeDaysAgo = new Date();
-  threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-  const today = new Date().toISOString().split('T')[0];
-
-  const { data: failedAlerts } = await getSupabase()
-    .from('alert_log')
-    .select('*')
-    .eq('alert_type', 'daily')
-    .eq('delivery_status', 'failed')
-    .lt('retry_count', 3)
-    .gte('alert_date', threeDaysAgo.toISOString().split('T')[0])
-    .lt('alert_date', today);
-
-  if (!failedAlerts || failedAlerts.length === 0) return results;
-
-  console.log(`[Daily Alerts] Retrying ${failedAlerts.length} failed alerts...`);
-
-  for (const alert of failedAlerts) {
-    results.retried++;
-
-    try {
-      // Get user settings (unified table)
-      const { data: user } = await getSupabase()
-        .from('user_notification_settings')
-        .select('*')
-        .eq('user_email', alert.user_email)
-        .single();
-
-      if (!user || !alert.opportunities_data) continue;
-
-      // Resend email
-      await sendDailyAlertEmail(
+  const supabase = getSupabase();
+  const r = await retryFailedDailyAlerts({
+    supabase,
+    isSuppressed: (recipient) => isMailboxSuppressed(supabase, recipient),
+    send: (alert, user) =>
+      sendDailyAlertEmail(
         alert.user_email,
-        alert.opportunities_data.map((o: any) => ({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // Map the stored payload back onto the fields the email reads. It used to spread
+        // the stored keys as-is, so department / NAICS / due date came through as
+        // `agency` / `naics` / `deadline` and rendered blank. `evidence` (stored since
+        // 2026-09-26) gives the retry the same reason line and stage label; rows failed
+        // before that have none and render no reason line rather than an invented one.
+        (alert.opportunities_data || []).map((o: any) => ({
           ...o,
+          department: o.department ?? o.agency,
+          naicsCode: o.naicsCode ?? o.naics,
+          responseDeadline: o.responseDeadline ?? o.deadline,
           score: 50, // Default score for retry
           uiLink: `https://sam.gov/opp/${o.noticeId}/view`,
         })),
-        user as AlertUser
-      );
-
-      // Mark as sent
-      await getSupabase()
-        .from('alert_log')
-        .update({
-          delivery_status: 'sent',
-          sent_at: new Date().toISOString(),
-          error_message: null,
-        })
-        .eq('id', alert.id);
-
-      results.succeeded++;
-      console.log(`[Daily Alerts] Retry succeeded for ${alert.user_email}`);
-
-    } catch (err: any) {
-      // Increment retry count
-      await getSupabase()
-        .from('alert_log')
-        .update({
-          retry_count: (alert.retry_count || 0) + 1,
-          error_message: err.message,
-        })
-        .eq('id', alert.id);
-
-      console.error(`[Daily Alerts] Retry failed for ${alert.user_email}:`, err.message);
-    }
+        user as unknown as AlertUser,
+      ),
+  });
+  if (r.retried > 0) {
+    console.log(`[Daily Alerts] Retry: ${r.retried} examined, ${r.succeeded} sent, ${r.skipped} retired`, r.skipReasons);
   }
-
-  return results;
+  return { retried: r.retried, succeeded: r.succeeded };
 }
 
 /**
- * Core job logic - PAID TIER ONLY
- * Free tier users are skipped (they get weekly alerts via weekly-alerts cron)
- * Paid tier = any product purchase (MA, Recompete, Content, Database, etc.)
+ * Core job logic. Every user with alert_frequency='daily' gets daily alerts (PERMANENT MODEL, decided 2026-06-03;
+ * see the DAILY_ALERT_BETA note in the loop). The paid-only gate exists but is OFF unless DAILY_ALERT_BETA=off.
  */
 async function runDailyAlertJob(options?: {
   skipTimezoneCheck?: boolean;
@@ -376,7 +355,7 @@ async function runDailyAlertJob(options?: {
   }
 
   try {
-    console.log('[Daily Alerts] Starting daily alert job (PAID TIER ONLY)...');
+    console.log('[Daily Alerts] Starting daily alert job (all daily-frequency users; paid-only gate off unless DAILY_ALERT_BETA=off)...');
 
     // First, retry any failed alerts from previous runs
     const retryResults = await retryFailedAlerts();
@@ -400,7 +379,7 @@ async function runDailyAlertJob(options?: {
       users = await fetchAllPaged<AlertUser>(() => {
         let q = getSupabase()
           .from('user_notification_settings')
-          .select('*')
+          .select('*') // truncation-ok: fetchAllPaged applies .range() until drained
           .eq('is_active', true)
           .eq('alerts_enabled', true)
           .in('alert_frequency', ['daily', 'weekdays', 'weekends', 'mwf', 'tth'])
@@ -415,6 +394,9 @@ async function runDailyAlertJob(options?: {
       console.error('[Daily Alerts] Error fetching users:', usersError);
       return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
     }
+    // Internal test accounts never receive the scheduled customer alert. An explicit
+    // ?testEmail= run still reaches them, so the team can QA the email on purpose.
+    if (!options?.testEmail) users = users.filter((u) => !isInternalTestAccount(u.user_email));
 
     if (!users || users.length === 0) {
       console.log('[Daily Alerts] No daily alert users found');
@@ -424,6 +406,18 @@ async function runDailyAlertJob(options?: {
         sent: 0,
         retryResults
       });
+    }
+
+    // Vault certifications for everyone in this run — ONE batched query, not a
+    // per-user lookup inside the loop. Fails soft to an empty map (= today's
+    // business_type-only behaviour), so a Vault read problem can never narrow a
+    // user's alerts or take the cron down.
+    const vaultEligibility: VaultEligibilityMap = await loadVaultEligibility(
+      getSupabase(),
+      users.map((u) => u.user_email),
+    );
+    if (vaultEligibility.size) {
+      console.log(`[Daily Alerts] Vault certifications loaded for ${vaultEligibility.size} user(s) — eligibility unioned with business_type`);
     }
 
     const totalEligible = users.length;
@@ -438,12 +432,13 @@ async function runDailyAlertJob(options?: {
     // Page this too: once daily volume exceeds 1000, a capped read here would return
     // an INCOMPLETE already-processed set → users past row 1000 look un-processed and
     // get re-sent (duplicate alerts). Order for clean .range() paging.
-    let alreadyProcessedToday: { user_email: string; delivery_status: string }[] = [];
+    type ProcessedRow = { user_email: string; delivery_status: string; error_message?: string | null; retry_count?: number | null };
+    let alreadyProcessedToday: ProcessedRow[] = [];
     try {
-      alreadyProcessedToday = await fetchAllPaged<{ user_email: string; delivery_status: string }>(() =>
+      alreadyProcessedToday = await fetchAllPaged<ProcessedRow>(() =>
         getSupabase()
           .from('alert_log')
-          .select('user_email, delivery_status')
+          .select('user_email, delivery_status, error_message, retry_count') // truncation-ok: fetchAllPaged applies .range() until drained
           .eq('alert_date', today)
           .eq('alert_type', 'daily')
           .in('delivery_status', ['sent', 'skipped', 'failed'])
@@ -454,21 +449,87 @@ async function runDailyAlertJob(options?: {
       console.error('[Daily Alerts] Error fetching already-processed set:', e);
     }
 
-    const alreadyProcessedEmails = new Set((alreadyProcessedToday || []).map((s: { user_email: string }) => s.user_email));
+    // A failed OPEN SEARCH is the one 'failed' row that is not final for the day: the user is
+    // searched again by a later run, up to MAX_SAME_DAY_OPEN_SEARCH_ATTEMPTS. Every other
+    // sent/skipped/failed row still means "done today". priorOpenSearchAttempts carries the
+    // count forward so the next failure records attempt N+1.
+    const priorOpenSearchAttempts = new Map<string, number>();
+    for (const r of alreadyProcessedToday || []) {
+      if (isOpenSearchFailure(r)) priorOpenSearchAttempts.set(r.user_email, openSearchAttempts(r));
+    }
+    const alreadyProcessedEmails = new Set(
+      (alreadyProcessedToday || []).filter((r) => !retryOpenSearchToday(r)).map((r) => r.user_email),
+    );
     if (options?.forceResend && options.testEmail) {
       alreadyProcessedEmails.delete(options.testEmail);
     }
     const alreadyProcessedCount = alreadyProcessedEmails.size;
 
-    // Filter out already-processed users and apply BATCH_SIZE limit
-    const usersToProcess = (users as AlertUser[])
-      .filter(u => !alreadyProcessedEmails.has(u.user_email))
-      .slice(0, BATCH_SIZE);
+    // Filter out already-processed users and apply BATCH_SIZE limit.
+    //
+    // ROTATE THE STARTING POINT EACH DAY. The audience is ordered by user_email, and
+    // every run drains from the top — so when the day runs short of capacity, the
+    // SAME people lose out, every time. Measured 2026-08-01: processing stopped at the
+    // letter M, and N-Z (435 users) received NOTHING. Not random loss — a systematic
+    // penalty on the back half of the alphabet, every under-capacity day.
+    //
+    // A day-of-year offset makes the cut-off point walk the list instead. Anyone
+    // missed today starts near the front tomorrow. This does NOT fix a capacity
+    // shortfall (see BATCH_SIZE + the cron schedule for that) — it stops the shortfall
+    // always landing on the same inboxes, which is the part that reads as "Mindy
+    // stopped sending me alerts" to one specific user while looking fine in aggregate.
+    //
+    // PARTITION BEFORE BATCHING (2026-11-10, src/lib/alerts/daily-pending.ts). Users not
+    // due today and users with no targeting used to be sliced INTO the batch and then
+    // dropped by a bare `continue` with no alert_log row — so they stayed "pending" all
+    // day, were re-selected by every run and ate batch slots (~38 real users/run of 70).
+    // Now only due + targeted users compete for slots.
+    const dayOfYear = Math.floor(
+      (Date.parse(today) - Date.parse(`${new Date(today).getUTCFullYear()}-01-01`)) / 86_400_000
+    );
+    // Offset is a fraction of the pending list so the start point sweeps the whole
+    // alphabet over a cycle, then wraps (contiguous window, no gaps, no repeats).
+    const plan = planDailyBatch({
+      users: users as AlertUser[],
+      processed: alreadyProcessedEmails,
+      utcDay: new Date().getUTCDay(),
+      batchSize: BATCH_SIZE,
+      dayOfYear,
+      skipDayCheck: !!options?.testEmail,
+    });
+    const usersToProcess = plan.batch;
 
-    const remainingAfterFilter = (users as AlertUser[]).filter(u => !alreadyProcessedEmails.has(u.user_email)).length;
+    // No-targeting users: one VISIBLE 'skipped' row per user per day. The row is what
+    // takes them out of every later run's pending set. A write failure is non-fatal —
+    // they are excluded from the batch either way, so they can never eat slots.
+    let noTargetingRecorded = 0;
+    if (plan.noTargeting.length > 0) {
+      const rows = plan.noTargeting.map((u) => ({
+        user_email: u.user_email,
+        alert_date: today,
+        alert_type: 'daily',
+        opportunities_count: 0,
+        opportunities_data: [],
+        delivery_status: 'skipped',
+        error_message: NO_TARGETING_REASON,
+        retry_count: 0,
+      }));
+      for (let k = 0; k < rows.length; k += 200) {
+        const chunk = rows.slice(k, k + 200);
+        try {
+          await upsertAlertLog(getSupabase(), chunk);
+          noTargetingRecorded += chunk.length;
+        } catch (e) {
+          console.error('[Daily Alerts] Failed to record no_targeting skipped rows:', e);
+        }
+      }
+      console.log(`[Daily Alerts] ${plan.noTargeting.length} due user(s) have no NAICS and no keywords — recorded skipped '${NO_TARGETING_REASON}' (${noTargetingRecorded} written)`);
+    }
+
+    const remainingAfterFilter = plan.pending.length;
     const remainingAfterBatch = remainingAfterFilter - usersToProcess.length;
 
-    console.log(`[Daily Alerts] Batching: ${alreadyProcessedCount} already processed today, processing ${usersToProcess.length} of ${remainingAfterFilter} remaining (${remainingAfterBatch} for next run)`);
+    console.log(`[Daily Alerts] Batching: ${alreadyProcessedCount} already processed today, ${plan.notDueToday.length} not due today, ${plan.noTargeting.length} no targeting, processing ${usersToProcess.length} of ${remainingAfterFilter} due+targeted remaining (${remainingAfterBatch} for next run)`);
 
     if (usersToProcess.length === 0) {
       console.log('[Daily Alerts] All users already processed today');
@@ -478,6 +539,9 @@ async function runDailyAlertJob(options?: {
         sent: 0,
         alreadyProcessed: alreadyProcessedCount,
         totalEligible,
+        notDueToday: plan.notDueToday.length,
+        noTargeting: plan.noTargeting.length,
+        pendingAfterRun: 0,
         retryResults
       });
     }
@@ -492,13 +556,20 @@ async function runDailyAlertJob(options?: {
       skipped: 0,
       failed: 0,
       noNaics: 0,
+      noTargeting: plan.noTargeting.length, // no NAICS AND no keywords → recorded skipped 'no_targeting', never batched
       noOpps: 0,
+      openSearchFailed: 0, // the Open query errored — recorded failed + retryable, never counted as noOpps
+      openUnavailablePartial: 0, // final attempt still failing; other useful sections sent with the 'could not be checked' line (also counted in sent)
       wrongTimezone: 0,
       deduplicated: 0,
-      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead)
+      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead); only when DAILY_ALERT_BETA=off
+      tierUnknownSkipped: 0, // tier lookup failed: skipped this run, not recorded as sent, retried next run (never treated as free)
       errors: [] as string[],
     };
 
+    // Users this run actually started (a guardrail break stops early). pendingAfterRun is
+    // derived from it so an interrupted run reports the users it never reached.
+    let attempted = 0;
     for (const user of usersToProcess) {
       // Check guardrails before processing each user
       const guardrailCheck = guardrails.check();
@@ -519,6 +590,7 @@ async function runDailyAlertJob(options?: {
         break; // Stop processing more users
       }
 
+      attempted++;
       try {
         // DISABLED: Timezone filtering removed Apr 17, 2026
         // All daily-frequency users receive alerts in same batch (not staggered by timezone)
@@ -527,18 +599,8 @@ async function runDailyAlertJob(options?: {
         //   continue;
         // }
 
-        // Day-of-week skip for partial-week frequencies.
-        // 0 = Sun, 1 = Mon, 2 = Tue, ... 6 = Sat.
-        if (!options?.testEmail) {
-          const dayOfWeek = new Date().getUTCDay();
-          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-          const isMWF = dayOfWeek === 1 || dayOfWeek === 3 || dayOfWeek === 5;
-          const isTTh = dayOfWeek === 2 || dayOfWeek === 4;
-          if (user.alert_frequency === 'weekdays' && isWeekend) continue;
-          if (user.alert_frequency === 'weekends' && !isWeekend) continue;
-          if (user.alert_frequency === 'mwf' && !isMWF) continue;
-          if (user.alert_frequency === 'tth' && !isTTh) continue;
-        }
+        // Day-of-week gating now happens BEFORE batching (planDailyBatch → notDueToday),
+        // so a not-due user never occupies a batch slot.
 
         // Note: This route ONLY processes users where alert_frequency='daily' (line 327 query filter)
         // Users with alert_frequency='weekly' go through weekly-alerts route instead.
@@ -557,7 +619,12 @@ async function runDailyAlertJob(options?: {
 
         if (!isBetaPeriod) {
           // Post-beta: Check tier - free tier users should use weekly alerts
-          const tier = await getUserAlertTier(user.user_email);
+          const tier = await getDailyAlertTier(getSupabase(), user.user_email);
+          if (tier === 'unknown') {
+            results.tierUnknownSkipped++;
+            metrics.recordUserSkipped();
+            continue;
+          }
           if (tier === 'free') {
             console.log(`[Daily Alerts] ${user.user_email} is free tier - will receive weekly alerts instead`);
             results.freeTierSkipped++;
@@ -567,14 +634,35 @@ async function runDailyAlertJob(options?: {
         }
         // During beta: All daily-frequency users get alerts (tier check skipped)
 
-        // Get NAICS codes - use defaults if user has none configured
-        // Note: smart_user_profiles table was removed, using default NAICS as fallback
-        let userNaics = user.naics_codes || [];
+        // NO TARGETING → SKIP, don't substitute a default profile.
+        //
+        // This used to fall back to DEFAULT_PROFILE_NAICS (541512/541611/541330/
+        // 541990/561210 — generic IT + admin consulting) whenever the user had no
+        // codes. The result: 279 users with NO NAICS and NO keywords received daily
+        // alerts for work that had nothing to do with their business — averaging 82
+        // alerts each, every one of them mailed in the last 7 days. A janitorial firm
+        // and a cybersecurity firm got the same five codes. It LOOKED like the product
+        // was working (send counts climbed) while relevance was zero.
+        //
+        // Keywords count as targeting for the skip gate only: a keyword-only
+        // profile is matchable. They do not unrestricted-OR into a NAICS/PSC
+        // market (Contract D). Market Discovery still sends that market when
+        // distinctive hits are zero. Focused omits Open instead.
+        //
+        // These users are reached by the existing "Complete Your Profile" flow
+        // (/api/admin/send-profile-reminders) instead of a generic daily alert, and
+        // resume automatically the moment they set real targeting.
+        const userNaics = knownNaicsForMatch(user.naics_codes || []);
+        const hasKeywords = (user.keywords || []).length > 0;
 
-        if (userNaics.length === 0) {
-          // Use default NAICS codes for users without profile
-          userNaics = DEFAULT_PROFILE_NAICS;
-          console.log(`[Daily Alerts] Using default NAICS for ${user.user_email}: ${userNaics.join(', ')}`);
+        if (userNaics.length === 0 && !hasKeywords) {
+          // Unreachable in normal runs: planDailyBatch removes these before batching
+          // (same knownNaicsForMatch + keywords test). Kept as a guard — and it records
+          // the row, so it can never become an invisible re-selected user again.
+          results.noTargeting++;
+          console.log(`[Daily Alerts] SKIP ${user.user_email}: no NAICS and no keywords — nothing to match on (was: generic default profile)`);
+          await saveSkippedAlert(user.user_email, NO_TARGETING_REASON).catch(() => {});
+          continue;
         }
 
         // Normalize codes — expand short prefixes ("541" → 541xxx) but KEEP
@@ -596,26 +684,20 @@ async function runDailyAlertJob(options?: {
         // Get user keywords
         const userKeywords = user.keywords || [];
 
-        // VOCABULARY EXPANSION (flag: VOCAB_ALERT_EXPANSION) — widen the match with
-        // the REAL buyer work-words for the user's NAICS (naics_vocabulary, mined
-        // from award text). An opp whose title/description uses a buyer-word the
-        // user never typed as a keyword now matches. Top 5 highest-weight terms
-        // only (keeps the OR query small + avoids generic noise), and NOT for
-        // default-only profiles (would inject generic 5415xx terms for everyone).
-        // Flows through the EXISTING keyword OR-match in sam-gov.ts — no matcher
-        // change. Fails soft: any error → the user's own keywords, unchanged.
-        let vocabTerms: string[] = [];
-        const usingDefaults = (user.naics_codes || []).length === 0;
-        if (process.env.VOCAB_ALERT_EXPANSION === 'on' && !usingDefaults) {
-          try {
-            const vocab = await getVocabularyForCodes(userNaics, { limit: 5 });
-            const have = new Set(userKeywords.map((k: string) => k.toLowerCase()));
-            vocabTerms = vocab.map((t) => t.term).filter((t) => !have.has(t.toLowerCase())).slice(0, 5);
-          } catch { /* vocab unavailable — degrade to the user's own keywords */ }
-        }
-        const matchKeywords = [...userKeywords, ...vocabTerms];
+        // VOCABULARY TERMS NO LONGER ADMIT ROWS (2026-09-26).
+        //
+        // VOCAB_ALERT_EXPANSION appended the top-5 mined buyer words for the user's
+        // NAICS to the keyword list. Under Contract D keywords only PREFER inside the
+        // NAICS/PSC market, so those words never widened recall — they only chose
+        // which market rows counted as "keyword hits". Measured on live profiles:
+        // a fire-alarm/security firm's alert led with three "Berlin Roof Replacement"
+        // notices (vocab "roof"), a medical-linen firm's only row was "Residential
+        // Reentry Services" (vocab "reentry"), an AI firm carried "renal disease".
+        // A term the user never typed may not decide what they are shown as a match.
+        // The flag is inert until someone decides whether vocab earns a rank-only role.
+        const matchKeywords = userKeywords;
 
-        console.log(`[Daily Alerts] ${user.user_email}: ${userNaics.length} NAICS → ${expandedNaics.length} expanded, ${uniquePSCs.length} PSCs, ${userKeywords.length} keywords${vocabTerms.length ? ` +${vocabTerms.length} vocab [${vocabTerms.join(', ')}]` : ''}`);
+        console.log(`[Daily Alerts] ${user.user_email}: ${userNaics.length} NAICS → ${expandedNaics.length} expanded, ${uniquePSCs.length} PSCs, ${userKeywords.length} keywords`);
 
         // Get recently sent opportunity IDs for deduplication
         const recentlySentIds = await getRecentlySentOpportunityIds(user.user_email);
@@ -626,7 +708,14 @@ async function runDailyAlertJob(options?: {
         // in by the query regardless, so a bad value can no longer zero a user out.
         // Canonical eligibility (src/lib/market/set-aside-eligibility.ts). A cert
         // EXPANDS what you can bid; unrestricted work is OR'd in by the query.
-        const setAsides = eligibleSetAsides(user.business_type);
+        // business_type is ONE string; the Vault is an ARRAY the user actually
+        // maintains, so it is routinely richer ("Small Business" + vault
+        // [WOSB, EDWOSB]). Union both or those firms never see the pools
+        // reserved for them. Empty vault map => identical to the old behaviour.
+        const setAsides = eligibleSetAsidesCombined(
+          user.business_type,
+          vaultEligibility.get((user.user_email || '').toLowerCase()),
+        );
 
         // Get states to search (multi-state or single state with expansion)
         const userStates = user.location_states?.length
@@ -640,6 +729,12 @@ async function runDailyAlertJob(options?: {
         let newOpportunities: SAMOpportunity[] = [];
         let allActiveOpportunities: SAMOpportunity[] = [];
         let noticeSummary: SAMNoticeSummary | undefined;
+        let openKeywordOutcome: OpenKeywordOutcome | undefined;
+        // Carried to the email: a keyword check over a TRUNCATED market scan must say
+        // coverage was incomplete, never "no keyword match" (openMarketNote).
+        let keywordScan: KeywordScanCoverage = {};
+        let comingBack: ComingBackDecision = { kind: 'omit', reason: 'no_naics_market' };
+        let openSearchError: OpenSearchError | undefined;
         try {
           noticeSummary = await fetchSamOpportunityNoticeSummaryFromCache({
             naicsCodes: expandedNaics,
@@ -649,7 +744,8 @@ async function runDailyAlertJob(options?: {
           });
 
           // PSC = what was actually BOUGHT — the most precise opportunity signal.
-          // OR'd with NAICS/keywords in the cache fetcher (psc_code.like.X%).
+          // OR'd with NAICS in the cache fetcher (psc_code.like.X%). Keywords
+          // prefer inside that market (Contract D); they do not expand it.
           // Prefer the user's MANUAL psc_codes, but fall back to the PSCs we
           // already auto-derived from their NAICS (uniquePSCs, via the crosswalk
           // above) when they haven't entered any. This was computed-then-discarded
@@ -665,9 +761,45 @@ async function runDailyAlertJob(options?: {
             setAsides,
             states: userStates,
             limit: 200, // Get more from cache, filter locally
+            savedNaics: userNaics,
+            // Opt-in (daily alerts only): scan the whole market for keyword matches and
+            // return every preferred row. Newness, dedupe and RANKING below run on all of
+            // them; the final cut happens after ranking, not by deadline inside the fetch.
+            fullMarketKeywordScan: true,
           });
+          if (cacheResult.queryStatus === 'error') {
+            // UNKNOWN, not zero. Do not rank, do not fall back to "all active", do not
+            // reach the no-opportunities skip below. The live-API fallback in the catch is
+            // deliberately NOT used: a database incident would turn into one live SAM call
+            // per user against a 10/min budget (cache-first rule).
+            openSearchError = cacheResult.queryError ?? { message: 'open search failed' };
+          }
 
-          allActiveOpportunities = cacheResult.opportunities;
+          const appliedOpen = applyOpenAlertMode(
+            {
+              rows: cacheResult.opportunities,
+              distinctiveMatchCount: cacheResult.distinctiveMatchCount ?? cacheResult.keywordMatchCount ?? 0,
+              outcome: cacheResult.openKeywordOutcome ?? 'no_keywords_configured',
+            },
+            alertModeFromAggregated(user.aggregated_profile),
+            userKeywords,
+          );
+          allActiveOpportunities = appliedOpen.rows;
+          openKeywordOutcome = appliedOpen.outcome;
+          keywordScan = { scanTruncated: cacheResult.scanTruncated, marketRowsScanned: cacheResult.marketRowsScanned };
+          if (keywordScan.scanTruncated) {
+            console.warn(`[Daily Alerts] ${user.user_email}: keyword scan truncated at ${keywordScan.marketRowsScanned} market rows — email will disclose incomplete coverage`);
+          }
+
+          const industry = filterMarketToSavedIndustry(
+            allActiveOpportunities,
+            userNaics,
+            (opp) => opp.naicsCode,
+          );
+          if (industry.droppedOffIndustry > 0) {
+            console.log(`[Daily Alerts] ${user.user_email}: dropped ${industry.droppedOffIndustry} off-industry PSC/NAICS rows`);
+            allActiveOpportunities = industry.rows;
+          }
 
           // Filter for "new" opportunities (posted in last 24 hours)
           const oneDayAgo = new Date();
@@ -695,7 +827,23 @@ async function runDailyAlertJob(options?: {
                 postedFrom: getDateDaysAgo(1),
                 limit: 50,
               }, samApiKey);
-              newOpportunities = newResult.opportunities;
+              const liveIndustry = filterMarketToSavedIndustry(
+                newResult.opportunities,
+                userNaics,
+                (opp) => opp.naicsCode,
+              );
+              const livePreferred = preferDistinctiveInOpenMarket(
+                liveIndustry.rows,
+                userKeywords,
+                (opp) => `${opp.title} ${opp.description}`,
+              );
+              const liveApplied = applyOpenAlertMode(
+                livePreferred,
+                alertModeFromAggregated(user.aggregated_profile),
+                userKeywords,
+              );
+              newOpportunities = liveApplied.rows;
+              openKeywordOutcome = liveApplied.outcome;
               console.log(`[Daily Alerts] ${user.user_email}: Fallback to API, found ${newOpportunities.length} new`);
             } catch (apiError: any) {
               console.error(`[Daily Alerts] API fallback also failed for ${user.user_email}:`, apiError.message);
@@ -703,6 +851,29 @@ async function runDailyAlertJob(options?: {
           } else {
             console.warn(`[Daily Alerts] ${user.user_email}: Skipping live SAM fallback because SAM_API_KEY is not configured`);
           }
+        }
+
+        // Set only on the FINAL same-day attempt of a still-failing Open search: the run goes on to
+        // evaluate the OTHER sections, and sends them only if one is useful (see below).
+        let openUnavailable: { error: OpenSearchError; priorAttempts: number } | null = null;
+        if (openSearchError) {
+          const prior = priorOpenSearchAttempts.get(user.user_email) ?? 0;
+          if (prior + 1 < MAX_SAME_DAY_OPEN_SEARCH_ATTEMPTS) {
+            await saveOpenSearchFailedAlert(user.user_email, openSearchError, prior);
+            console.warn(`[Daily Alerts] ${user.user_email}: Open search FAILED (attempt ${prior + 1}) — recorded failed, NOT "no opportunities": ${openSearchFailureReason(openSearchError)}`);
+            // Its own counter, NOT results.failed: postSendValidation reads failed/(sent+failed)
+            // as an EMAIL send-failure rate, and no send was attempted here.
+            results.openSearchFailed++;
+            metrics.recordUserSkipped();
+            continue;
+          }
+          // Final attempt. Open is UNKNOWN for today: no Open rows, no fallback to "all active",
+          // no notice summary (it may be partial) — and nothing downstream may read it as zero.
+          openUnavailable = { error: openSearchError, priorAttempts: prior };
+          newOpportunities = [];
+          allActiveOpportunities = [];
+          noticeSummary = undefined;
+          openKeywordOutcome = undefined;
         }
 
         // FAILSAFE: If no NEW opportunities, fall back to ALL active opportunities
@@ -731,18 +902,26 @@ async function runDailyAlertJob(options?: {
         // Tiebreaker: actionable RUNWAY (higher = more days to respond) so a
         // strong-fit opp with real runway leads the email, not a 1-day scramble.
         // The email's own urgency badge still flags the tight ones lower down.
-        let scoredOpps = opportunities.map(opp => ({
-          ...opp,
-          score: scoreOpportunity(opp, {
-            naics_codes: userNaics, // Original codes, not expanded
-            agencies: user.agencies || [],
-            keywords: userKeywords,
-            business_description: user.business_description || null,
-            business_type: user.business_type || null,
-            setAsides: user.set_aside_preferences || undefined,
-          }),
-        })).sort((a, b) => {
-          if (b.score !== a.score) return b.score - a.score;
+        // Sort on the UNCLAMPED rank: the 0–100 display score tied 6 of 7 notices
+        // at 100 on a real alert, leaving the order to the deadline. Evidence rides
+        // along so the email shows why each notice is here instead of recomputing it.
+        const userPscForLabel = (user.psc_codes || []).filter(Boolean);
+        const scoreProfile = {
+          naics_codes: userNaics, // Original codes, not expanded
+          // The PSCs the market query used (user's own, else derived) — only to label
+          // which market admitted a row.
+          psc_codes: userPscForLabel.length > 0 ? userPscForLabel : uniquePSCs,
+          agencies: user.agencies || [],
+          keywords: userKeywords,
+          business_description: user.business_description || null,
+          business_type: user.business_type || null,
+          setAsides: user.set_aside_preferences || undefined,
+        };
+        let scoredOpps: RankedOpp[] = opportunities.map(opp => {
+          const d = scoreOpportunityDetailed(opp, scoreProfile);
+          return { ...opp, score: d.score, rank: d.rank, evidence: d.evidence };
+        }).sort((a, b) => {
+          if (b.rank !== a.rank) return b.rank - a.rank;
           return runwayRank(b.responseDeadline) - runwayRank(a.responseDeadline);
         });
 
@@ -783,26 +962,31 @@ async function runDailyAlertJob(options?: {
           // Continue without grants - don't fail the whole alert
         }
 
+        if (userNaics.length > 0 || (user.psc_codes || []).some(Boolean)) {
+          comingBack = await loadComingBackSection({
+            storedNaics: userNaics,
+            storedPsc: (user.psc_codes || []).filter(Boolean),
+            naicsSource: user.naics_source ?? null,
+            keywords: userKeywords,
+            businessType: user.business_type,
+            businessDescription: user.business_description ?? null,
+            naicsPriorities: prioritiesFromAggregated(user.aggregated_profile),
+          });
+        }
+
         // If dedupe eliminated everything, resurface a small set of active opportunities
         // instead of sending nothing. This keeps daily alerts behaving like a daily pulse
         // product rather than an exact-match-only trigger.
         let usedRepeatFallback = false;
         if (scoredOpps.length === 0 && allActiveOpportunities.length > 0) {
-          const resurfacedOpps = allActiveOpportunities
-            .map(opp => ({
-              ...opp,
-              score: scoreOpportunity(opp, {
-                naics_codes: userNaics,
-                agencies: user.agencies || [],
-                keywords: userKeywords,
-                business_description: user.business_description || null,
-                business_type: user.business_type || null,
-                setAsides: user.set_aside_preferences || undefined,
-              }),
-            }))
+          const resurfacedOpps: RankedOpp[] = allActiveOpportunities
+            .map(opp => {
+              const d = scoreOpportunityDetailed(opp, scoreProfile);
+              return { ...opp, score: d.score, rank: d.rank, evidence: d.evidence };
+            })
             .filter(opp => getDaysUntil(opp.responseDeadline) <= 14)
             .sort((a, b) => {
-              if (b.score !== a.score) return b.score - a.score;
+              if (b.rank !== a.rank) return b.rank - a.rank;
               // Real runway first (pursuable over tight), soonest-deadline only
               // as the final tiebreaker within the same runway tier.
               const rank = runwayRank(b.responseDeadline) - runwayRank(a.responseDeadline);
@@ -818,11 +1002,29 @@ async function runDailyAlertJob(options?: {
           }
         }
 
+        // OPEN UNAVAILABLE (final attempt): send only if another section is genuinely useful —
+        // Coming Back cards or relevant grants. NOT Today's Lens, action tips or hidden matches
+        // (hidden matches are no longer rendered in the email). Nothing useful → record the
+        // failure; an email with nothing in it is never sent.
+        let partialSections: string[] = [];
+        if (openUnavailable) {
+          if (comingBack.kind === 'show' && comingBack.rows.length > 0) partialSections.push('coming_back');
+          if (scoredGrants.length > 0) partialSections.push('grants');
+          if (partialSections.length === 0) {
+            await saveOpenSearchFailedAlert(user.user_email, openUnavailable.error, openUnavailable.priorAttempts);
+            console.warn(`[Daily Alerts] ${user.user_email}: Open search still failing on the final attempt and no other useful section — recorded failed, no email`);
+            results.openSearchFailed++;
+            metrics.recordUserSkipped();
+            continue;
+          }
+        }
+
         // Even if no NEW opportunities, we still want to send if there are deadlines or active opportunities
         const hasNewOpps = scoredOpps.length > 0 || scoredGrants.length > 0;
         const hasActiveDeadlines = allActiveOpportunities.length > 0;
+        const hasComingBack = comingBack.kind === 'show';
 
-        if (!hasNewOpps && !hasActiveDeadlines) {
+        if (!hasNewOpps && !hasActiveDeadlines && !hasComingBack) {
           console.log(`[Daily Alerts] No new or active opportunities for ${user.user_email}`);
           await saveSkippedAlert(user.user_email, 'no_new_or_active_opportunities', {
             naicsCodes: userNaics.slice(0, 5),
@@ -882,10 +1084,24 @@ async function runDailyAlertJob(options?: {
           console.warn('[hidden-match] non-fatal', user.user_email, hmErr instanceof Error ? hmErr.message : hmErr);
         }
 
+        // Today's Lens — the grounded map hook (same lens the app hero shows), rendered into the
+        // email so contractors get the "why open the map today" strand counts + a pre-filtered map
+        // CTA in their inbox. ADDITIVE: the opportunity list is the primary payload; a lens failure
+        // must NEVER block the alert, so we .catch(() => null) and simply omit the block on null.
+        // The lens reports open-market strand counts; with Open unavailable it would contradict
+        // "could not be checked", so a partial send omits it.
+        const todaysLens = openUnavailable ? null : await computeTodaysLens(user.user_email).catch((lensErr) => {
+          console.warn(`[Daily Alerts] Today's Lens failed for ${user.user_email} (omitting block):`, lensErr instanceof Error ? lensErr.message : lensErr);
+          return null;
+        });
+
         // Send email - now includes all active opportunities for deadline tracking and action tips
         try {
           metrics.recordEmailAttempted();
-          await sendDailyAlertEmail(
+          // The guard's exact reason (suppressed:<r> / suppression_check_failed /
+          // synthetic_client_address). Kept in the row's context, not error_message.
+          let guardReason: string | null = null;
+          const emailDelivered = await sendDailyAlertEmail(
             user.user_email,
             scoredOpps,
             user,
@@ -893,8 +1109,34 @@ async function runDailyAlertJob(options?: {
             allActiveOpportunities,
             actionTips,
             noticeSummary,
-            hiddenMatches
+            hiddenMatches,
+            {
+              openKeywordNote: openUnavailable ? undefined : (openMarketNote(openKeywordOutcome ?? 'no_keywords_configured', keywordScan) ?? undefined),
+              comingBack,
+              openUnavailable: !!openUnavailable,
+              onBlocked: (reason) => { guardReason = reason; },
+            },
+            todaysLens,
+            isUsingFallback,
           );
+
+          // sendEmail() returns false (not throw) when the send GUARD blocks the
+          // recipient — suppression-list hit or the per-recipient daily email cap
+          // (EMAIL_DAILY_CAP). Ignoring that boolean recorded a phantom "sent"
+          // (last_alert_sent stamped, total_alerts_sent++, alert_log=sent) while
+          // NO email actually left — making a real non-delivery invisible to every
+          // "who didn't get an alert" query. Record it as a visible skip instead.
+          if (emailDelivered === false) {
+            // error_message stays exactly 'send_guard_blocked' (watch-key-accounts and
+            // throughput-digest match on it); the reason rides in the context object.
+            await saveSkippedAlert(user.user_email, 'send_guard_blocked', {
+              opportunitiesCount: scoredOpps.length + scoredGrants.length,
+              guard_reason: guardReason,
+            });
+            console.warn(`[Daily Alerts] ⚠️ Send guard blocked ${user.user_email} (${guardReason ?? 'reason not reported'}) — recorded as skipped, NOT sent`);
+            results.skipped++;
+            continue;
+          }
 
           // Track successful send
           metrics.recordEmailSent();
@@ -923,6 +1165,12 @@ async function runDailyAlertJob(options?: {
                 naics: o.naicsCode,
                 deadline: o.responseDeadline,
                 score: o.score,
+                rank: o.rank,
+                basis: o.evidence?.basis,
+                keywordsInTitle: o.evidence?.keywords.title,
+                keywordsInDescription: o.evidence?.keywords.body,
+                agencyMatch: o.evidence?.agencies,
+                stage: o.evidence?.stage.respondability,
                 repeatFallback: usedRepeatFallback || undefined,
               })),
               // 💡 Hidden matches appended with a flag so the Source Feed can badge them.
@@ -937,10 +1185,16 @@ async function runDailyAlertJob(options?: {
               })),
             ],
             currentTotalAlertsSent: (user as any).total_alerts_sent,
+            // A partial send is a real send (final for the day, never re-sent) whose Open section
+            // could not be checked — the note keeps it distinguishable in every alert_log report.
+            errorMessage: openUnavailable
+              ? openUnavailablePartialNote(openUnavailable.error, openUnavailable.priorAttempts + 1, partialSections)
+              : null,
           });
 
-          console.log(`[Daily Alerts] ✅ Sent ${scoredOpps.length} opps to ${user.user_email}`);
+          console.log(`[Daily Alerts] ✅ Sent ${scoredOpps.length} opps to ${user.user_email}${openUnavailable ? ` (PARTIAL: Open unavailable; sections=${partialSections.join(',')})` : ''}`);
           results.sent++;
+          if (openUnavailable) results.openUnavailablePartial++;
 
         } catch (emailError: any) {
           console.error(`[Daily Alerts] Email send failed for ${user.user_email}:`, emailError.message);
@@ -1000,7 +1254,7 @@ async function runDailyAlertJob(options?: {
       }
     }
 
-    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Failed: ${results.failed}, Remaining: ${remainingAfterBatch}`);
+    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Tier unknown: ${results.tierUnknownSkipped}, Failed: ${results.failed}, Open search failed: ${results.openSearchFailed}, Remaining: ${remainingAfterBatch}`);
 
     // Save metrics to database
     await metrics.save();
@@ -1014,20 +1268,40 @@ async function runDailyAlertJob(options?: {
       duration: metrics.getSnapshot().duration_ms,
     });
 
+    // Due, targeted users still unprocessed after this run. On the FINAL run of the send
+    // window that is a delivery failure: return non-2xx so cron_job_runs.http_status shows
+    // it, and log to tool_errors. Nothing about what was sent changes.
+    const pendingAfterRun = Math.max(0, plan.pending.length - attempted);
+    const failForPending = !options?.testEmail && shouldFailForPending(new Date(), pendingAfterRun);
+    if (failForPending) {
+      const msg = `Daily alert window ended with ${pendingAfterRun} due, targeted recipient(s) unprocessed (final run >= ${FINAL_RUN_UTC_HOUR}:${String(FINAL_RUN_UTC_MINUTE).padStart(2, '0')} UTC, batch ${BATCH_SIZE}, eligible ${totalEligible}, processed today ${alreadyProcessedCount + attempted}).`;
+      console.error(`[Daily Alerts] ${msg}`);
+      await logToolError({
+        tool: ToolNames.ALERTS,
+        errorType: ErrorTypes.INTERNAL,
+        errorMessage: msg,
+        requestPath: '/api/cron/daily-alerts',
+      }).catch(() => {});
+    }
+
     return NextResponse.json({
-      success: true,
+      success: !failForPending,
       results,
       batching: {
         batchSize: BATCH_SIZE,
         totalEligible,
         alreadyProcessedToday: alreadyProcessedCount,
+        notDueToday: plan.notDueToday.length,
+        noTargeting: plan.noTargeting.length,
+        noTargetingRecorded,
         processedThisRun: usersToProcess.length,
         remainingForNextRun: remainingAfterBatch,
       },
+      pendingAfterRun,
       retryResults,
       metrics: metrics.getSnapshot(),
       guardrailStats: guardrails.getStats(),
-    });
+    }, { status: failForPending ? 500 : 200 });
   } catch (error: any) {
     console.error('[Daily Alerts] Error:', error);
 
@@ -1062,7 +1336,7 @@ async function runDailyAlertJob(options?: {
 export async function POST(request: NextRequest) {
   // Verify cron secret
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!hasValidCronSecret(request)) {
     if (process.env.NODE_ENV === 'production') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -1104,15 +1378,17 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // If checking/testing for a specific email
+  // If checking/testing for a specific email. `?email=` is a FILTER, never authorization: a test send
+  // needs the CRON_SECRET bearer (admins use the ?password= path above, which takes the same email).
   if (email && test) {
+    if (!hasValidCronSecret(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     return runDailyAlertJob({ testEmail: email, skipTimezoneCheck: true });
   }
 
   // Check if this is a Vercel cron request
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasCronSecret = hasValidCronSecret(request);
 
   // Run the job if triggered by Vercel cron or has CRON_SECRET
   if (isVercelCron || hasCronSecret) {
@@ -1121,7 +1397,7 @@ export async function GET(request: NextRequest) {
 
   // Otherwise return documentation
   return NextResponse.json({
-    message: 'Daily Alerts Cron Job (PAID TIER ONLY)',
+    message: 'Daily Alerts Cron Job',
     usage: {
       test: 'GET ?email=xxx&test=true to send test alert',
       manual: 'POST with Authorization: Bearer {CRON_SECRET}',
@@ -1129,12 +1405,11 @@ export async function GET(request: NextRequest) {
     },
     schedule: 'Every day at 6 AM local time (based on user timezone)',
     tiers: {
-      free: 'Free tier users get WEEKLY alerts (5 opps max via weekly-alerts cron)',
-      paid: 'Paid tier users get DAILY alerts (unlimited opps via this cron)',
+      current: 'Every user with daily frequency gets daily alerts (decided 2026-06-03)',
+      paidOnlyGate: 'Off unless DAILY_ALERT_BETA=off; then free users go to weekly and a failed tier lookup is retried, never treated as free',
     },
     features: [
-      'Paid tier users only (any product purchase)',
-      'Free tier users redirected to weekly-alerts cron',
+      'All daily-frequency users (paid-only gate off by default)',
       'Deduplication (won\'t send same opp twice in 7 days)',
       'Retry failed emails (up to 3 attempts)',
       'Timezone-aware delivery (~6 AM local)',
@@ -1256,6 +1531,8 @@ Return ONLY a JSON array of strings, each tip under 100 characters:
 ["tip 1", "tip 2", "tip 3"]`,
       }],
     });
+    // Cost attribution (#2970): this direct Claude call logged nothing.
+    void recordLlmUsage({ tool: 'daily_alerts', job: 'summary', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
 
     const text = message.content[0].type === 'text' ? message.content[0].text : '';
     const jsonMatch = text.match(/\[[\s\S]*\]/);
@@ -1274,12 +1551,17 @@ Return ONLY a JSON array of strings, each tip under 100 characters:
 
 /** Admin fixture send — renders the live template with sample opps (no cron batching). */
 async function sendFixtureDailyAlertTest(toEmail: string) {
+  // A REALISTIC profile, not an empty one. An all-empty fixture trips
+  // userNeedsMindySetup() (no naics AND no keywords), so every template test rendered the
+  // red "Fix My Alert Filters" setup nudge in place of the content a real subscriber sees —
+  // which is exactly what a fixture is supposed to preview. Caught 2026-08-17 from an inbox
+  // screenshot. These values are illustrative fixture data only; nothing is persisted.
   const fixtureUser: AlertUser = {
     user_email: toEmail,
-    naics_codes: [],
-    keywords: null,
-    business_type: null,
-    business_description: null,
+    naics_codes: ['541512', '541519'],
+    keywords: ['cybersecurity', 'help desk', 'network support'],
+    business_type: 'Small Business',
+    business_description: 'Federal contractor: cybersecurity, help desk, network support.',
     set_aside_preferences: null,
     agencies: [],
     location_state: null,
@@ -1290,10 +1572,22 @@ async function sendFixtureDailyAlertTest(toEmail: string) {
   };
 
   const cached = await fetchSamOpportunitiesFromCache({ limit: 10 });
-  const opportunities = (cached.opportunities || []).slice(0, 3).map((opp, i) => ({
-    ...opp,
-    score: 72 - i * 8,
-  }));
+  // Score with the SAME function the live path uses, so the fixture shows the real
+  // "why this is here" line and stage label. Hard-coded scores with no evidence
+  // rendered cards with no reason line and no stage prefix, so a regression in that
+  // copy would pass fixture QA unseen.
+  const fixtureProfile = {
+    naics_codes: fixtureUser.naics_codes || [],
+    agencies: fixtureUser.agencies || [],
+    keywords: fixtureUser.keywords || [],
+    business_description: fixtureUser.business_description || null,
+    business_type: fixtureUser.business_type || null,
+    setAsides: fixtureUser.set_aside_preferences || undefined,
+  };
+  const opportunities: RankedOpp[] = (cached.opportunities || []).slice(0, 3).map((opp) => {
+    const d = scoreOpportunityDetailed(opp, fixtureProfile);
+    return { ...opp, score: d.score, rank: d.rank, evidence: d.evidence };
+  });
 
   if (opportunities.length === 0) {
     return NextResponse.json(
@@ -1302,9 +1596,19 @@ async function sendFixtureDailyAlertTest(toEmail: string) {
     );
   }
 
+  // Compute the REAL Today's Lens for this address, exactly as the live send path does
+  // (see the runDailyAlertJob call site). Without it the fixture passed no lens, so
+  // todaysLensHtml rendered EMPTY and the map hero — the whole point of the email — was
+  // silently missing from every template test. Caught 2026-08-17: a fixture send arrived
+  // with the keyword-setup nudge where the map should have been.
+  const fixtureLens = await computeTodaysLens(toEmail).catch((lensErr) => {
+    console.error('[daily-alerts] fixture computeTodaysLens threw:', lensErr);
+    return null;
+  });
+
   const sent = await sendDailyAlertEmail(toEmail, opportunities, fixtureUser, [], [], [], undefined, [], {
     transactional: true,
-  });
+  }, fixtureLens);
   if (!sent) {
     return NextResponse.json(
       {
@@ -1322,21 +1626,44 @@ async function sendFixtureDailyAlertTest(toEmail: string) {
     sent: true,
     to: toEmail,
     opportunities: opportunities.length,
-    keywordSetupCta: true,
+    // Report what the email ACTUALLY rendered, not a literal. This was hardcoded `true`
+    // from when the fixture user had an empty profile; once that user gained real NAICS +
+    // keywords the flag kept claiming a setup nudge that is no longer shown. A response
+    // field that contradicts the email is worse than no field.
+    keywordSetupCta: userNeedsMindySetup(fixtureUser),
+    mapBlock: Boolean(fixtureLens),
   });
 }
 
 // Send daily alert email - alert product format (distinct from Market Intelligence briefings)
 async function sendDailyAlertEmail(
   email: string,
-  opportunities: (SAMOpportunity & { score: number })[],
+  opportunities: RankedOpp[],
   user: AlertUser,
   grants: (GrantOpportunity & { score: number })[] = [],
   allActiveOpportunities: SAMOpportunity[] = [],
   actionTips: string[] = [],
   noticeSummary?: SAMNoticeSummary,
   hiddenMatches: HiddenMatch[] = [],
-  sendOptions?: { transactional?: boolean },
+  sendOptions?: {
+    transactional?: boolean;
+    openKeywordNote?: string;
+    comingBack?: ComingBackDecision;
+    /** Open search failed on every same-day attempt: render OPEN_UNAVAILABLE_LINE, claim no count and no zero. */
+    openUnavailable?: boolean;
+    /** Passed through to sendEmail(): receives the send guard's reason when it blocks. */
+    onBlocked?: (reason: string) => void;
+  },
+  todaysLens?: TodaysLens | null,
+  /**
+   * True when NO opportunity was actually new and we substituted existing active ones so the
+   * email is not empty. The substitution is fine; calling the result "new" is not. Computed
+   * at the call site since 2026, never passed here — so the subject and headline said
+   * "N new opportunities" about rows whose newness was never established.
+   *
+   * Unknown is not new.
+   */
+  isUsingFallback = false,
 ): Promise<boolean> {
   const emailDate = new Date().toISOString().split('T')[0];
   const tokenResult = await createEmailTrackingToken(email, 'daily_alert', emailDate);
@@ -1351,9 +1678,10 @@ async function sendDailyAlertEmail(
 
   const encodedEmail = encodeURIComponent(email.toLowerCase().trim());
   const preferencesAuth = generateEmailToken(email);
-  // One-click "Track in Mindy" (the alert→action fix): a signed token so the
-  // add-to-pipeline GET link authenticates straight from the email. Reuses the
-  // same email-token scheme as the preferences link.
+  // "Track in Mindy": a signed token so the link can prove it came from this email. The link
+  // opens a CONFIRMATION page and never saves on its own: mail scanners fetch every link on
+  // delivery, and when this GET saved they created pipeline rows nobody chose (2026-10-06).
+  // The save happens only on that page's button POST. Same email-token scheme as preferences.
   const actionAuth = generateEmailToken(email);
   const trackUrl = (opp: { noticeId?: string; title: string; agency?: string; naicsCode?: string }) => {
     const p = new URLSearchParams({
@@ -1368,89 +1696,179 @@ async function sendDailyAlertEmail(
     if (opp.naicsCode) p.set('naics', opp.naicsCode);
     return `${MINDY_SITE_URL}/api/actions/add-to-pipeline?${p.toString()}`;
   };
-  const unsubscribeUrl = `${MINDY_SITE_URL}/api/alerts/unsubscribe?email=${encodedEmail}`;
+
+  // "View opportunity" must open THAT opportunity — so it uses the map's typed
+  // exact-opportunity address, ?opp=<notice_id>, the SAME contract Share, the
+  // Favorites page and /today already use (opportunity-map/route.ts ~8049 →
+  // openOppDrawer; guarded by opp-deeplink.unit.test.ts). One code path, so the
+  // email cannot drift from the three surfaces that already work.
+  //
+  // ⚠️ DO NOT re-add market filters (naics/subAgency/agency/state) to a
+  // PER-OPPORTUNITY link. They do not scope the destination, they can DELETE it:
+  //   · The map's scope-params deep-link IIFE (route.ts ~8141) parses those params
+  //     and applies them through __applySavedSearch inside a 40x150ms retry loop.
+  //     So boot painted broad results first and ~1-2s later the filters landed and
+  //     the target vanished into "No opportunities match" — results, then nothing.
+  //     With opp= alone that IIFE early-returns ("nothing asked for"), so there is
+  //     no delayed writer to race and the drawer stays open.
+  //   · state came from the RECIPIENT's profile — a fact about the reader, not the
+  //     opportunity. It filters on pop_state, populated on only 4,047 of 10,993
+  //     open rows (36.8%; the documented SAM sparsity), while the opportunity was
+  //     selected for this email by NAICS/agency and need never carry one. Measured
+  //     on prod: 571 of 2,078 live NAICS x sub-agency scopes (27.5%) go to EXACTLY
+  //     0 the moment any state filter is applied.
+  // A notice with no id is the only case that still needs a fallback: keep the
+  // opportunity's OWN agency/NAICS (never the reader's state) so it lands on that
+  // work rather than the unfiltered 136K-pin national map.
+  const mapUrl = (opp: { noticeId?: string; agency?: string; naicsCode?: string; subTier?: string }) => {
+    if (opp.noticeId) {
+      return `${MINDY_SITE_URL}/opportunity-map?opp=${encodeURIComponent(opp.noticeId)}`;
+    }
+    const p = new URLSearchParams();
+    if (opp.naicsCode) p.set('naics', opp.naicsCode);
+    if (opp.subTier) p.set('subAgency', opp.subTier);
+    else if (opp.agency) p.set('agency', opp.agency);
+    const q = p.toString();
+    return `${MINDY_SITE_URL}/opportunity-map${q ? `?${q}` : ''}`;
+  };
+
+  // Grants land on the map's grants dataset (DATASET={buyers,companies,grants}
+  // in opportunity-map/route.ts), scoped to the user's state when we have one.
+  // Was: a straight exit to grants.gov — off Mindy, no return path.
+  const grantsMapUrl = () => {
+    const p = new URLSearchParams({ mode: 'grants' });
+    if (user.location_state) p.set('state', user.location_state);
+    return `${MINDY_SITE_URL}/opportunity-map?${p.toString()}`;
+  };
+  const unsubscribeUrl = signedUnsubscribeUrl(email, 'daily_alert');
   const preferencesUrl = `${MINDY_SITE_URL}/alerts/preferences?email=${encodedEmail}&token=${encodeURIComponent(preferencesAuth.token)}&ts=${preferencesAuth.ts}`;
-  const mindyDashboardUrl = MINDY_APP_URL;
+  const mindyDashboardUrl = mindyDashboardUrlFor(email);
   const alertCta = getAlertEmailCta(preferencesUrl, mindyDashboardUrl, user);
   const totalCount = opportunities.length + grants.length;
 
-  const opportunitiesHtml = opportunities.slice(0, 20).map((opp, i) => {
+  // ── EDITORIAL ROWS (2026-08-19 visual reset) ──────────────────────────────────────
+  // Eric: the email read as "three different products stitched together" — a dark
+  // dashboard, alert-heavy SaaS cards, a purple grants module, then a fourth footer
+  // style. One system now: warm white, dark ink, thin rules, restrained accents.
+  //
+  // SHOW THE BEST 5, NOT ALL OF THEM. The email answers "what changed that I need to
+  // know?", not "here is the database" — the rest live behind an honest link to the Map.
+  const EMAIL_ROW_LIMIT = 5;
+  const shownOpps = opportunities.slice(0, EMAIL_ROW_LIMIT);
+
+  // WHY THIS MATCHED — a plain reason, replacing the old "100%" badge.
+  // That badge was an internal RELEVANCE score (NAICS 40 + agency 30 + keywords x10,
+  // clamped to 100), so any opp matching NAICS + agency + a few keywords rendered
+  // "100%" — it saturated and stopped discriminating while implying a fit precision it
+  // never had. The score still does its real job (ORDERING these rows); it is just no
+  // longer shown as a percentage. The reason below is derived from the SAME profile
+  // facts the scorer uses, so it is grounded — never narrated.
+
+// ── MINDY DAY BANNER (day-of only) ─────────────────────────────────────────────────
+// ~1,500 people get this alert every morning; 760 are registered for the session. The
+// gap is the point — this reaches the ones who are not.
+//
+// SELF-EXPIRING BY CONSTRUCTION: it renders ONLY on MINDY_DAY.iso and only until the
+// session ends. No flag to remember to turn off, and no chance of a stale "today!"
+// banner going out tomorrow to 1,500 people. Every value reads MINDY_DAY — the same
+// config the reminder emails use, so this cannot drift from the real room or time.
+function mindyDayBannerHtml(): string {
+  try {
+    const nowIso = new Date().toISOString().slice(0, 10);
+    if (nowIso !== MINDY_DAY.iso) return '';
+    // 20:00 UTC = 4pm ET, comfortably after a 10am-1pm ET session. Past that, drop it.
+    if (new Date().getUTCHours() >= 20) return '';
+    return `
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;margin:0 0 22px 0;">
+    <tr>
+      <td style="border:1px solid #ddd6fe;background:#faf5ff;border-radius:10px;padding:14px 16px;">
+        <p style="margin:0;color:#6d28d9;font-size:10.5px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;">Live today &middot; free</p>
+        <p style="margin:6px 0 0;color:#0f172a;font-size:15px;font-weight:700;line-height:1.4;">
+          Mindy Day &mdash; ${MINDY_DAY.timeLabel}
+        </p>
+        <p style="margin:5px 0 0;color:#475569;font-size:13px;line-height:1.55;">
+          A live working session: build your own federal market map on real government data.
+        </p>
+        <p style="margin:10px 0 0;">
+          <a href="${MINDY_DAY.joinUrl}" style="color:#6d28d9;font-size:13.5px;font-weight:700;text-decoration:none;">Join on Zoom &rarr;</a>
+          <span style="color:#94a3b8;font-size:12px;"> &nbsp;&middot;&nbsp; ${MINDY_DAY.zoomCapacity.toLocaleString('en-US')} seats${MINDY_DAY.livestreamUrl ? `, or <a href="${MINDY_DAY.livestreamUrl}" style="color:#6d28d9;text-decoration:none;font-weight:600;">watch the livestream</a>` : ''}</span>
+        </p>
+      </td>
+    </tr>
+  </table>`;
+  } catch {
+    return ''; // a banner must never break the alert it rides on
+  }
+}
+  // "Why this is here" comes from the evidence computed at ranking time
+  // (lib/alerts/match-evidence-copy). It used to print NAICS + the raw set-aside
+  // code only — "Matched on NAICS 611430 · NONE" — hiding the keyword that
+  // actually admitted the notice and printing SAM's no-set-aside literal as a reason.
+  const matchReason = (opp: RankedOpp): string => renderMatchReason(opp);
+  const opportunitiesHtml = shownOpps.map((opp, i) => {
     const daysUntil = getDaysUntil(opp.responseDeadline);
-    const urgencyColor = daysUntil <= 7 ? '#dc2626' : daysUntil <= 14 ? '#d97706' : '#16a34a';
-    const urgencyBadge = daysUntil <= 3
-      ? `<span style="background: #dc2626; color: white; padding: 3px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; margin-left: 4px;">🔥 ${daysUntil <= 0 ? 'DUE NOW' : `${daysUntil} DAYS LEFT`}</span>`
-      : daysUntil <= 7
-        ? `<span style="background: #f97316; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 4px;">⚡ ${daysUntil} days</span>`
-        : daysUntil <= 14
-          ? `<span style="background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 4px;">📅 2 weeks</span>`
-          : '';
-
-    const noticeTypeColors: Record<string, { bg: string; text: string }> = {
-      'Solicitation': { bg: '#ede9fe', text: '#6d28d9' },
-      'RFP': { bg: '#ede9fe', text: '#6d28d9' },
-      'RFQ': { bg: '#dbeafe', text: '#1e40af' },
-      'Sources Sought': { bg: '#f3e8ff', text: '#7c3aed' },
-      'Presolicitation': { bg: '#ffedd5', text: '#c2410c' },
-      'Combined Synopsis/Solicitation': { bg: '#ccfbf1', text: '#0f766e' },
-    };
-    const noticeColors = noticeTypeColors[opp.noticeType || ''] || { bg: '#f1f5f9', text: '#475569' };
-    const scoreColor = opp.score >= 75 ? '#16a34a' : opp.score >= 50 ? '#84cc16' : opp.score >= 30 ? '#eab308' : '#f97316';
-    const scoreBadge = `<span style="background: ${scoreColor}20; color: ${scoreColor}; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; margin-left: 4px;">${opp.score}%</span>`;
-
+    // Urgency is EDITORIAL, not alarmist: a small rust-red word, no fire emoji, no pink
+    // row background. Red means urgency; it must not dominate the email.
+    const urgent = daysUntil <= 7;
+    const dayLabel = daysUntil <= 0 ? 'DUE TODAY' : `${daysUntil} DAY${daysUntil === 1 ? '' : 'S'} LEFT`;
+    const reason = matchReason(opp);
+    // Stage first: a Special Notice ("ceiling increase") or Presolicitation has
+    // nothing to submit and must not read as a bid. 'NONE' is not a set-aside.
+    const realSetAside = opp.setAside && !/^none$/i.test(opp.setAside) ? opp.setAside : '';
+    const meta = [renderStageLabel(opp), realSetAside, opp.naicsCode ? `NAICS ${opp.naicsCode}` : '']
+      .filter(Boolean).join(' &middot; ');
     return `
       <tr>
-        <td style="padding: 14px 16px; border-bottom: 1px solid #e5e7eb;${daysUntil <= 3 ? ' background: #fef2f2;' : ''}">
-          <div style="margin-bottom: 6px;">
-            <span style="background: ${noticeColors.bg}; color: ${noticeColors.text}; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">
-              ${opp.noticeType || 'Solicitation'}
-            </span>
-            ${opp.setAside ? `<span style="background: #e0e7ff; color: #3730a3; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 4px;">${opp.setAside}</span>` : ''}
-            ${urgencyBadge}
-            ${scoreBadge}
-          </div>
-          <a href="${trackedUrl(trackUrl(opp), 'track_in_mindy', `track_${opp.noticeId || i + 1}`)}" style="color: #1e40af; font-weight: 600; text-decoration: none; font-size: 14px; line-height: 1.4;">
-            ${i + 1}. ${opp.title.slice(0, 90)}${opp.title.length > 90 ? '...' : ''}
-          </a>
-          <div style="color: #6b7280; font-size: 12px; margin-top: 5px;">
-            ${opp.department || 'Federal'}${opp.subTier ? ` › ${opp.subTier}` : ''} &nbsp;•&nbsp;
-            NAICS ${opp.naicsCode || 'N/A'}
-          </div>
-          <div style="margin-top: 8px;">
-            <a href="${trackedUrl(trackUrl(opp), 'track_in_mindy', `track_btn_${opp.noticeId || i + 1}`)}" style="display: inline-block; background: #1e40af; color: #ffffff; padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none;">📌 Track in Mindy</a>
-            <a href="${trackedUrl(opp.uiLink, 'sam_gov_opportunity', `sam_${opp.noticeId || i + 1}`)}" style="color: #64748b; font-size: 12px; text-decoration: none; margin-left: 12px;">View on SAM.gov →</a>
-          </div>
-          <div style="color: #64748b; font-size: 11px; margin-top: 4px;">
-            📅 Posted ${formatDate(opp.postedDate)} &nbsp;•&nbsp;
-            <span style="color: ${urgencyColor}; font-weight: 600;">Due ${formatDate(opp.responseDeadline)}</span>
-          </div>
+        <td style="padding:18px 0;border-bottom:1px solid #eceff3;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+              <td style="color:#64748b;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;">
+                ${(opp.department || 'Federal').slice(0, 42)}
+              </td>
+              <td align="right" style="color:${urgent ? '#b91c1c' : '#94a3b8'};font-size:11px;font-weight:700;letter-spacing:0.6px;white-space:nowrap;">
+                ${dayLabel}
+              </td>
+            </tr>
+          </table>
+          <p style="margin:7px 0 0 0;">
+            <a href="${trackedUrl(trackUrl(opp), 'track_in_mindy', `track_${opp.noticeId || i + 1}`)}" style="color:#0f172a;font-size:16px;font-weight:700;line-height:1.35;text-decoration:none;">${opp.title.slice(0, 90)}${opp.title.length > 90 ? '…' : ''}</a>
+          </p>
+          <p style="color:#64748b;font-size:12px;line-height:1.5;margin:6px 0 0 0;">${meta}</p>
+          <p style="color:#94a3b8;font-size:12px;line-height:1.5;margin:3px 0 0 0;">
+            Posted ${formatDate(opp.postedDate)} &middot; Due ${formatDate(opp.responseDeadline)}${reason ? ` &middot; ${reason}` : ''}
+          </p>
+          <p style="margin:11px 0 0 0;">
+            <a href="${trackedUrl(mapUrl(opp), 'open_in_map', `map_${opp.noticeId || i + 1}`)}" style="color:#4f46e5;font-size:13px;font-weight:700;text-decoration:none;">View opportunity &rarr;</a>
+            <a href="${trackedUrl(trackUrl(opp), 'track_in_mindy', `track_btn_${opp.noticeId || i + 1}`)}" style="color:#94a3b8;font-size:13px;font-weight:600;text-decoration:none;margin-left:18px;">Track</a>
+          </p>
         </td>
       </tr>
     `;
   }).join('');
 
-  const moreCount = opportunities.length > 20 ? opportunities.length - 20 : 0;
+  // Everything not shown above. The old copy ("+ N more…") was a dead sentence; this is
+  // now a real link to all of today's NEW matches — distinct from "explore the whole
+  // market", which is a different action and is labelled separately at the foot.
+  const moreCount = Math.max(0, opportunities.length - EMAIL_ROW_LIMIT);
 
-  // "Your full market" breadth banner — mirrors the in-app My Market dossier
-  // ("you're seeing 5 of 40"). Uses ONLY data already in this send loop
-  // (allActiveOpportunities = the user's full open-market match count from the
-  // same cache the dossier reads) — NO new per-user query in the hot path.
-  // Tier-safe destination: /market-intelligence does access verification —
-  // FREE recipients see the upsell/checkout, existing/Pro auto-redirect to their
-  // dashboard — so the same email works for the mixed free+Pro alert audience
-  // (My Market itself is OAuth-gated /app, unreachable from a free email).
-  // Recompetes mentioned without a count (true, no query needed).
-  const shownCount = Math.min(opportunities.length, 20);
-  const fullMarketOpen = Math.max(allActiveOpportunities.length, opportunities.length);
-  const moreInMarket = Math.max(0, fullMarketOpen - shownCount);
-  const myMarketBannerHtml = (moreInMarket > 0 && shownCount > 0) ? `
-  <div style="margin: 16px 0; background: #064e3b; background: linear-gradient(135deg, #064e3b 0%, #065f46 100%); border-radius: 12px; padding: 18px 20px; text-align: center;">
-    <p style="color: #6ee7b7; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 6px 0;">Your Market</p>
-    <p style="color: #ffffff; font-size: 15px; margin: 0 0 12px 0; line-height: 1.5;">
-      You're seeing <strong>${shownCount}</strong> of <strong>${fullMarketOpen}</strong> open opportunities matched to your profile — <strong style="color:#6ee7b7;">${moreInMarket} more</strong> plus expiring recompetes are assembled in My Market.
-    </p>
-    <a href="${trackedUrl(`${MINDY_SITE_URL}/market-intelligence`, 'my_market', 'my_market_banner')}" style="background:#10b981;color:#04241b;padding:10px 20px;border-radius:999px;font-weight:700;font-size:13px;text-decoration:none;display:inline-block;">See your full market →</a>
-  </div>
-  ` : '';
+  // THE CTA MUST NAME THE POPULATION IT LANDS ON (population-contract.ts). History:
+  //  · It once printed totalCount (contracts + grants) on a contracts-only panel, and said
+  //    "new matches" about a destination with no time window.
+  //  · Then it said "View all N matching contracts" -> the legacy /app alerts panel, a retired surface the
+  //    email legacy-destination guard flagged on every such send (prod 2026-11-22, 305 in 12h).
+  // Now: the Map's Open horizon scoped to this alert's NAICS (a market link — never the reader's
+  // state). That shows every open contract in those codes, not the N rows ranked here, so the
+  // copy states the two facts separately: how many didn't fit, and what the Map shows. No
+  // "all N", no "new". See src/lib/alerts/daily-alert-view-all.ts.
+  const viewAllCta = dailyAlertViewAllCta({
+    siteUrl: MINDY_SITE_URL,
+    naicsCodes: user.naics_codes,
+    moreCount,
+  });
+
+  // REMOVED (Eric 2026-08-06): the green market-breadth banner + its upsell CTA. It pushed
+  // the /market-intelligence subscription page — buyer framing. We seek CASUAL BROWSERS:
+  // the map hero at the top IS the market-browse path (browse, not buy).
 
   // Mindy Insight — pick the dominant notice-type bucket from this
   // user's batch, fetch one teaching quote for that bucket. The helper
@@ -1491,40 +1909,30 @@ async function sendDailyAlertEmail(
     : null;
   const mindyInsightHtml = renderInsightHtml(mindyInsight);
 
-  // 💡 Hidden match section — opps matched to capabilities, NOT NAICS codes. Honest
-  // label. Each link carries a distinct `hidden_match_<id>` content tag for CTR
-  // measurement. Omitted entirely when there are none (no noise).
-  const escHtml = (s: string) => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const hiddenMatchHtml = hiddenMatches.length > 0 ? `
-  <div style="margin-top: 24px;">
-    <div style="background: #7c3aed; background: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%); padding: 16px 20px; border-radius: 12px 12px 0 0;">
-      <h2 style="color: white; margin: 0; font-size: 18px; font-weight: 700;">💡 Hidden match — your kind of work</h2>
-      <p style="color: #e9e3ff; margin: 4px 0 0 0; font-size: 13px;">Matched to your capabilities &amp; past performance — <b>not</b> your NAICS codes. Worth a look.</p>
-    </div>
-    <div style="background: #ffffff; border: 1px solid #ddd6fe; border-top: none; border-radius: 0 0 12px 12px;">
-      <table style="width: 100%; border-collapse: collapse;">
-        ${hiddenMatches.map((m) => {
-          const daysUntil = getDaysUntil(m.deadline || '');
-          const urgencyColor = daysUntil <= 7 ? '#dc2626' : daysUntil <= 14 ? '#d97706' : '#16a34a';
-          const link = trackedUrl(m.url, 'hidden_match_opportunity', `hidden_match_${m.noticeId}`);
-          return `
-            <tr>
-              <td style="padding: 14px 16px; border-bottom: 1px solid #ede9fe;">
-                <a href="${link}" style="color: #6d28d9; font-weight: 600; font-size: 14px; text-decoration: none;">${escHtml(m.title)}</a>
-                <div style="color: #64748b; font-size: 12px; margin-top: 4px;">
-                  ${escHtml(m.agency || 'Federal agency')}${m.naics ? ` · NAICS ${m.naics}` : ''}
-                  ${m.deadline ? ` · <span style="color: ${urgencyColor}; font-weight: 600;">${daysUntil <= 0 ? 'Due now' : `${daysUntil} days left`}</span>` : ''}
-                </div>
-              </td>
-            </tr>`;
-        }).join('')}
-      </table>
-      <div style="padding: 10px 16px; background: #faf5ff; text-align: center; border-top: 1px solid #ede9fe;">
-        <span style="color: #7c3aed; font-size: 12px;">Found by matching your capabilities to the actual scope of work — opportunities your codes would miss.</span>
-      </div>
-    </div>
-  </div>
-  ` : '';
+  // REMOVED (Eric 2026-08-06): the "Hidden match — your kind of work" email section. The
+  // hiddenMatches DATA still feeds the Source Feed badge (above); we just don't render a
+  // capability-match block in the email — browse-first, less to scroll. Map hero leads.
+
+  // Today's Lens map hook — the SAME grounded lens the app hero renders, in the inbox. Additive;
+  // omitted entirely when the caller couldn't compute it (todaysLens == null).
+  // Pass trackedUrl so the "Open Today's Map" click is LOGGED + UTM-tagged (campaign=daily_alert) —
+  // the same click-tracker every other link here uses. Makes email→map reach measurable (Mission Control).
+  // The lead's supporting line — counted from THE ACTUAL matches in this email, never
+  // estimated. Each clause is omitted when its count is 0, so the sentence can never
+  // read "0 close this week". (ground_in_real_data: these are facts about the payload.)
+  const _closingSoon = opportunities.filter((o) => getDaysUntil(o.responseDeadline) <= 7).length;
+  const _setAside = opportunities.filter((o) => !!o.setAside && o.setAside !== 'None').length;
+  const _leadBits = [
+    _closingSoon > 0 ? `${_closingSoon} close this week` : '',
+    _setAside > 0 ? `${_setAside} ${_setAside === 1 ? 'is' : 'are'} set-aside` : '',
+  ].filter(Boolean);
+  const leadBreakdown = _leadBits.length
+    ? `<p style="color:#475569;font-size:14px;line-height:1.6;margin:9px 0 0 0;">${_leadBits.join(' &middot; ')}</p>`
+    : '';
+
+  const todaysLensHtml = todaysLens
+    ? renderTodaysLensEmailBlock(todaysLens, MINDY_SITE_URL, trackedUrl, { sentOn: new Date().toISOString().slice(0, 10) })
+    : '';
 
   const htmlContent = `
 <!DOCTYPE html>
@@ -1533,164 +1941,131 @@ async function sendDailyAlertEmail(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.5; color: #1f2937; max-width: 620px; margin: 0 auto; padding: 20px; background: #f8fafc;">
+<body style="margin:0;padding:0;background:#faf9f7;">
+<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5;color:#0f172a;max-width:600px;margin:0 auto;padding:28px 24px 36px;background:#ffffff;">
 
-  ${renderAlertTopBannerHtml(alertCta, trackedUrl)}
+  <!-- ── HEADER: a masthead line + a thin rule. No dark slab. ──────────────────────
+       The 2026-08-19 reset (Eric): "the email needs a full visual reset, not just a
+       better top section… it feels like three different products stitched together."
+       One system now — warm white, dark ink, thin rules, restrained accents. -->
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr>
+      <td style="color:#0f172a;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;">Mindy &middot; Saved Search Alert</td>
+      <td align="right" style="color:#94a3b8;font-size:11px;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;white-space:nowrap;">${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}).toUpperCase()}</td>
+    </tr>
+  </table>
+  <div style="height:1px;background:#e5e7eb;margin:12px 0 22px 0;"></div>
+  ${mindyDayBannerHtml()}
 
-  <!-- Header -->
-  <div style="background: #0f172a; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 28px 24px; text-align: center;">
-    ${renderMindyEmailLogo(52)}
-    <h1 style="color: white; margin: 0; font-size: 22px; font-weight: 700;">
-      🎯 Mindy Saved Search Alert
-    </h1>
-    <p style="color: #94a3b8; margin: 6px 0 0 0; font-size: 14px;">
-      ${formatDate(new Date().toISOString())} • ${totalCount} matches found
-    </p>
-    <p style="color: #cbd5e1; margin: 10px auto 0 auto; font-size: 12px; line-height: 1.5; max-width: 440px;">
-      ${alertCta.headerSubtitle}
-    </p>
-    <p style="margin: 16px 0 0 0;">
-      <a href="${trackedUrl(alertCta.url, alertCta.trackingLabel, 'header_dashboard')}" style="background: #7c3aed; color: white; padding: 10px 18px; text-decoration: none; border-radius: 999px; font-weight: 700; font-size: 13px; display: inline-block;">
-        ${alertCta.label}
-      </a>
-    </p>
-  </div>
-
-  ${alertCta.needsKeywordSetup ? renderKeywordSetupNudgeHtml(preferencesUrl, trackedUrl) : ''}
-
-  <!-- Filter summary -->
-  <div style="background: #1e293b; padding: 12px 20px; border-bottom: 1px solid #334155;">
-    <p style="color: #cbd5e1; font-size: 12px; margin: 0;">
-      <strong style="color: #f8fafc;">Filters:</strong>
-      NAICS ${user.naics_codes?.slice(0, 3).join(', ') || 'Any'}${user.naics_codes?.length > 3 ? ` +${user.naics_codes.length - 3}` : ''}
-      ${user.business_type ? ` • ${user.business_type}` : ''}
-      ${user.location_state ? ` • ${user.location_state}` : ''}
-    </p>
-  </div>
+  <!-- ── LEAD: the news, then the standing context. This is the fix for the confusing
+       "17 new" vs "1,089 total" — they are different facts, so they get different
+       weights instead of competing as two big numbers. ── -->
+  <p style="color:#0f172a;font-size:23px;font-weight:700;line-height:1.3;margin:0;">
+    ${sendOptions?.openUnavailable
+      ? 'Your market update for today.'
+      : `${totalCount} new ${totalCount === 1 ? 'opportunity matches' : 'opportunities match'} your market.`}
+  </p>
+  ${leadBreakdown}
+  ${sendOptions?.openKeywordNote ? `<p style="color:#475569;font-size:14px;line-height:1.6;margin:9px 0 0 0;">${sendOptions.openKeywordNote}</p>` : ''}
+  ${todaysLensHtml}
 
   ${mindyInsightHtml}
 
-  ${opportunities.length > 0 ? `
-  <!-- Opportunities list -->
-  <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: none;">
-    <table style="width: 100%; border-collapse: collapse;">
-      ${opportunitiesHtml}
-    </table>
-    ${moreCount > 0 ? `
-    <div style="padding: 14px 16px; background: #f8fafc; text-align: center; border-top: 1px solid #e5e7eb;">
-      <span style="color: #64748b; font-size: 13px;">+ ${moreCount} more opportunities matching your profile</span>
-    </div>
-    ` : ''}
-  </div>
+  ${sendOptions?.openUnavailable ? `
+  <!-- ── OPEN NOW could not be checked (search failed on every attempt today). UNKNOWN, not zero. ── -->
+  <p style="color:#0f172a;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin:32px 0 0 0;">${OPEN_NOW_HEADING}</p>
+  <div style="height:1px;background:#e5e7eb;margin:10px 0 16px 0;"></div>
+  <p style="color:#475569;font-size:14px;line-height:1.6;margin:0;">${OPEN_UNAVAILABLE_LINE}</p>
+  ` : opportunities.length > 0 ? `
+  <!-- ── OPEN NOW: respondable SAM. Never mixed with Coming Back recompetes. ── -->
+  <p style="color:#0f172a;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin:32px 0 0 0;">${OPEN_NOW_HEADING}</p>
+  <div style="height:1px;background:#e5e7eb;margin:10px 0 0 0;"></div>
+  <p style="color:#475569;font-size:13px;line-height:1.6;margin:14px 0 0 0;">${isUsingFallback ? OPEN_STILL_OPEN_EXPLAIN : OPEN_NOW_EXPLAIN}</p>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+    ${opportunitiesHtml}
+  </table>
+  ${moreCount > 0 ? `
+  <p style="margin:18px 0 0 0;">
+    <span style="color:#475569;font-size:14px;">${viewAllCta.remainder}</span>
+    <a href="${trackedUrl(viewAllCta.href, 'view_all_new', 'view_all_new')}" style="color:#4f46e5;font-size:14px;font-weight:700;text-decoration:none;">${viewAllCta.label} &rarr;</a>
+  </p>` : ''}
   ` : `
-  <!-- No New Opportunities Message -->
-  <div style="background: #ffffff; padding: 24px;">
-    <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 20px; text-align: center;">
-      <div style="font-size: 36px; margin-bottom: 12px;">📭</div>
-      <h3 style="color: #0369a1; margin: 0 0 8px 0; font-size: 16px; font-weight: 700;">No New Opportunities Today</h3>
-      <p style="color: #0c4a6e; margin: 0; font-size: 14px; line-height: 1.5;">
-        No new opportunities matching your alert filters were available today.
-      </p>
-    </div>
-  </div>
+  <!-- Quiet day — honest, no fabricated rows, no emoji. -->
+  <p style="color:#0f172a;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin:32px 0 0 0;">${OPEN_NOW_HEADING}</p>
+  <div style="height:1px;background:#e5e7eb;margin:10px 0 16px 0;"></div>
+  <p style="color:#475569;font-size:14px;line-height:1.6;margin:0;">Nothing new matched your filters today. Coming Back below is work returning to market later — not an open solicitation.</p>
   `}
 
-  ${myMarketBannerHtml}
-
-  ${hiddenMatchHtml}
+  ${renderComingBackSection(sendOptions?.comingBack ?? { kind: 'omit', reason: 'none_qualify' }, {
+    panelUrl: `${MINDY_SITE_URL}${COMING_BACK_PANEL_PATH}`,
+    trackedUrl,
+  })}
 
   ${grants.length > 0 ? `
-  <!-- Grants Section -->
-  <div style="margin-top: 24px;">
-    <div style="background: #1e3a8a; background: linear-gradient(135deg, #1e3a8a 0%, #7c3aed 100%); padding: 16px 20px; border-radius: 12px 12px 0 0;">
-      <h2 style="color: white; margin: 0; font-size: 18px; font-weight: 700;">
-        🎓 Grant Opportunities
-      </h2>
-      <p style="color: #e9e3ff; margin: 4px 0 0 0; font-size: 13px;">
-        ${grants.length} federal grants matching your profile
-      </p>
-    </div>
-    <div style="background: #ffffff; border: 1px solid #ede9fe; border-top: none; border-radius: 0 0 12px 12px;">
-      <table style="width: 100%; border-collapse: collapse;">
-        ${grants.map((grant, i) => {
-          const daysUntil = getDaysUntil(grant.closeDate);
-          const urgencyColor = daysUntil <= 14 ? '#dc2626' : daysUntil <= 30 ? '#d97706' : '#16a34a';
-          const scoreColor = grant.score >= 60 ? '#16a34a' : grant.score >= 40 ? '#84cc16' : '#eab308';
-          const fundingText = grant.awardCeiling ? `Up to $${(grant.awardCeiling / 1000).toFixed(0)}K` : '';
-
-          return `
+  <!-- ── GRANTS: the SAME editorial treatment as opportunities. Grants are another form
+       of intelligence, not another product embedded in the email — so no gradient panel. ── -->
+  <p style="color:#0f172a;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin:34px 0 0 0;">Grants</p>
+  <div style="height:1px;background:#e5e7eb;margin:10px 0 0 0;"></div>
+  <p style="color:#475569;font-size:13px;line-height:1.6;margin:14px 0 0 0;">${grants.length} new ${grants.length === 1 ? 'grant matches' : 'grants match'} your profile</p>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+    ${grants.slice(0, 3).map((grant, i) => {
+      const gDays = getDaysUntil(grant.closeDate);
+      const gUrgent = gDays <= 14;
+      const funding = grant.awardCeiling ? `Up to $${(grant.awardCeiling / 1000).toFixed(0)}K` : '';
+      return `
+      <tr>
+        <td style="padding:16px 0;border-bottom:1px solid #eceff3;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
             <tr>
-              <td style="padding: 14px 16px; border-bottom: 1px solid #e5e7eb;">
-                <div style="margin-bottom: 6px;">
-                  <span style="background: #ede9fe; color: #6d28d9; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">
-                    GRANT
-                  </span>
-                  ${fundingText ? `<span style="background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 4px;">${fundingText}</span>` : ''}
-                  <span style="background: ${scoreColor}20; color: ${scoreColor}; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; margin-left: 4px;">${grant.score}%</span>
-                </div>
-                <a href="${trackedUrl(grant.link, 'grants_gov_opportunity', `grant_${grant.oppNumber || i + 1}`)}" style="color: #6d28d9; font-weight: 600; text-decoration: none; font-size: 14px; line-height: 1.4;">
-                  ${i + 1}. ${grant.title.slice(0, 90)}${grant.title.length > 90 ? '...' : ''}
-                </a>
-                <div style="color: #6b7280; font-size: 12px; margin-top: 5px;">
-                  ${grant.agency} &nbsp;•&nbsp;
-                  <span style="color: ${urgencyColor};">Closes ${formatDate(grant.closeDate)}</span>
-                </div>
-              </td>
+              <td style="color:#64748b;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;">${(grant.agency || 'Federal').slice(0, 42)}</td>
+              <td align="right" style="color:${gUrgent ? '#b91c1c' : '#94a3b8'};font-size:11px;font-weight:700;letter-spacing:0.6px;white-space:nowrap;">CLOSES ${formatDate(grant.closeDate).toUpperCase()}</td>
             </tr>
-          `;
-        }).join('')}
-      </table>
-    </div>
-  </div>
+          </table>
+          <p style="margin:7px 0 0 0;">
+            <a href="${trackedUrl(grantsMapUrl(), 'open_in_map', `grant_map_${grant.oppNumber || i + 1}`)}" style="color:#0f172a;font-size:16px;font-weight:700;line-height:1.35;text-decoration:none;">${grant.title.slice(0, 90)}${grant.title.length > 90 ? '…' : ''}</a>
+          </p>
+          ${funding ? `<p style="color:#64748b;font-size:12px;line-height:1.5;margin:6px 0 0 0;">${funding}</p>` : ''}
+          <p style="margin:11px 0 0 0;">
+            <a href="${trackedUrl(grantsMapUrl(), 'open_in_map', `grant_btn_${grant.oppNumber || i + 1}`)}" style="color:#4f46e5;font-size:13px;font-weight:700;text-decoration:none;">View grant &rarr;</a>
+          </p>
+        </td>
+      </tr>`;
+    }).join('')}
+  </table>
   ` : ''}
 
-  <!-- Feedback Section -->
-  <div style="background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 10px; padding: 16px 20px; margin-top: 20px; text-align: center;">
-    <p style="color: #6d28d9; margin: 0 0 12px 0; font-size: 14px; font-weight: 600;">
-      Was this alert helpful?
-    </p>
-    <div style="display: inline-block;">
-      <a href="${trackedUrl(`${MINDY_SITE_URL}/api/feedback?email=${encodeURIComponent(email)}&type=helpful&source=daily_alert`, 'feedback_helpful')}" style="background: #22c55e; color: white; padding: 8px 20px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px; display: inline-block; margin: 0 6px;">
-        👍 Yes
-      </a>
-      <a href="${trackedUrl(`${MINDY_SITE_URL}/api/feedback?email=${encodeURIComponent(email)}&type=not_helpful&source=daily_alert`, 'feedback_not_helpful')}" style="background: #ef4444; color: white; padding: 8px 20px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px; display: inline-block; margin: 0 6px;">
-        👎 No
-      </a>
-    </div>
-  </div>
+  <!-- ── YOUR MARKET: the filters, moved OFF the top and made quiet. They were a heavy
+       navy bar competing with the opportunities themselves. ── -->
+  <p style="color:#0f172a;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin:34px 0 0 0;">Your market</p>
+  <div style="height:1px;background:#e5e7eb;margin:10px 0 14px 0;"></div>
+  <p style="color:#475569;font-size:13px;line-height:1.7;margin:0;">
+    NAICS ${user.naics_codes?.slice(0, 3).join(' &middot; ') || 'Any'}${user.naics_codes?.length > 3 ? ` &middot; +${user.naics_codes.length - 3}` : ''}<br>
+    ${[user.business_type, user.location_state].filter(Boolean).join(' &middot; ') || 'All set-asides &middot; All states'}
+  </p>
+  <p style="margin:14px 0 0 0;">
+    <a href="${trackedUrl(preferencesUrl, 'manage_preferences', 'your_market')}" style="color:#4f46e5;font-size:13px;font-weight:700;text-decoration:none;">Adjust preferences &rarr;</a>
+  </p>
 
-  ${renderMindyV10PromoHtml(trackedUrl)}
+  <!-- ── FEEDBACK: a quiet question, not a consumer survey. ── -->
+  <div style="height:1px;background:#e5e7eb;margin:32px 0 0 0;"></div>
+  <p style="color:#94a3b8;font-size:12px;line-height:1.6;margin:16px 0 0 0;">
+    Was today's alert useful?
+    <a href="${trackedUrl(`${MINDY_SITE_URL}/api/feedback?email=${encodeURIComponent(email)}&type=helpful&source=daily_alert`, 'feedback_helpful')}" style="color:#4f46e5;font-weight:700;text-decoration:none;margin-left:8px;">Yes</a>
+    <span style="color:#cbd5e1;"> &middot; </span>
+    <a href="${trackedUrl(`${MINDY_SITE_URL}/api/feedback?email=${encodeURIComponent(email)}&type=not_helpful&source=daily_alert`, 'feedback_not_helpful')}" style="color:#4f46e5;font-weight:700;text-decoration:none;">No</a>
+  </p>
 
-  ${renderBootcampPromoHtml(trackedUrl)}
-
-  <div style="background: #4c1d95; background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%); border-radius: 10px; padding: 24px; margin-top: 20px; text-align: center;">
-    <h3 style="color: white; margin: 0 0 8px 0; font-size: 17px; font-weight: 700;">
-      ${alertCta.footerHeadline}
-    </h3>
-    <p style="color: #ddd6fe; margin: 0 0 16px 0; font-size: 13px; line-height: 1.5;">
-      ${alertCta.footerBody}
-    </p>
-    <a href="${trackedUrl(alertCta.url, alertCta.trackingLabel, 'ranked_dashboard')}" style="background: white; color: #5b21b6; padding: 11px 24px; text-decoration: none; border-radius: 6px; font-weight: 700; font-size: 14px; display: inline-block;">
-      ${alertCta.label}
-    </a>
-    <p style="color: #c4b5fd; font-size: 11px; margin: 10px 0 0 0;">
-      ${alertCta.footerFinePrint}
-    </p>
-  </div>
-
-  <!-- Footer -->
-  <div style="background: #f1f5f9; padding: 18px 20px; border-radius: 0 0 12px 12px; text-align: center; margin-top: 1px;">
-    <p style="color: #64748b; font-size: 12px; margin: 0;">
-      <a href="${trackedUrl(preferencesUrl, 'manage_preferences')}" style="color: #475569; text-decoration: none;">Manage Preferences</a>
-      &nbsp;•&nbsp;
-      <a href="${trackedUrl(mindyDashboardUrl, 'open_mindy_dashboard', 'footer_dashboard')}" style="color: #475569; text-decoration: none;">Mindy Dashboard</a>
-      &nbsp;•&nbsp;
-      <a href="${trackedUrl(unsubscribeUrl, 'unsubscribe')}" style="color: #475569; text-decoration: none;">Unsubscribe</a>
-    </p>
-    <p style="color: #94a3b8; font-size: 11px; margin: 8px 0 0 0;">
-      © ${new Date().getFullYear()} Mindy • getmindy.ai
-    </p>
-  </div>
+  <!-- ── FOOTER ── -->
+  <div style="height:1px;background:#e5e7eb;margin:26px 0 0 0;"></div>
+  <p style="color:#0f172a;font-size:13px;font-weight:700;margin:18px 0 0 0;">Mindy</p>
+  <p style="color:#94a3b8;font-size:12px;line-height:1.6;margin:3px 0 0 0;">Federal market intelligence, updated daily.</p>
+  <p style="color:#94a3b8;font-size:12px;line-height:1.6;margin:12px 0 0 0;">
+    <a href="${trackedUrl(preferencesUrl, 'manage_preferences')}" style="color:#64748b;text-decoration:none;">Preferences</a>
+    <span style="color:#cbd5e1;"> &middot; </span>
+    <a href="${trackedUrl(unsubscribeUrl, 'unsubscribe')}" style="color:#64748b;text-decoration:none;">Unsubscribe</a>
+  </p>
+  <p style="color:#cbd5e1;font-size:11px;line-height:1.6;margin:14px 0 0 0;">Data sourced from federal procurement and agency records.</p>
+</div>
   ${trackingToken ? generateTrackingPixel(trackingToken) : ''}
 </body>
 </html>
@@ -1713,17 +2088,33 @@ async function sendDailyAlertEmail(
     // Coach-managed client rows deliver to the client's real inbox (alert_recipient_email);
     // everyone else falls back to their own address.
     to: user.alert_recipient_email || email,
-    subject: `Mindy Alert: ${totalCount} New Opportunities${grants.length > 0 ? ' + Grants' : ''} - ${formatDate(new Date().toISOString())}`,
+    // Mindy is already the SENDER, so "Mindy Alert:" was spending the most valuable
+    // subject-line real estate re-stating it. The inside of the email is now more
+    // sophisticated than the subject was (Eric 2026-08-19); this matches its voice and
+    // leads with the number that matters.
+    // UNKNOWN IS NOT NEW. On the fallback path nothing was new -- we substituted existing
+    // active opportunities so the email is not empty, which is fine -- but the subject said
+    // "N new opportunities" about rows whose newness was never established. isUsingFallback
+    // was computed and never consulted.
+    // A partial send (Open unavailable) is never on the fallback path — it has no Open rows — so
+    // its count-free subject lives in the non-fallback arm.
+    subject: isUsingFallback
+      ? `${totalCount} ${totalCount === 1 ? 'opportunity' : 'opportunities'} in your market — ${formatDate(new Date().toISOString())}`
+      : sendOptions?.openUnavailable
+        ? `Your market update — ${formatDate(new Date().toISOString())}`
+        : `${totalCount} new ${totalCount === 1 ? 'opportunity' : 'opportunities'} in your market — ${formatDate(new Date().toISOString())}`,
     html: htmlContent,
     emailType: 'daily_alert',
     eventSource: 'daily_alert',
     transactional: sendOptions?.transactional,
+    onBlocked: sendOptions?.onBlocked,
     tags: {
       email_type: 'daily_alert',
       alert_type: 'daily',
       match_count: totalCount,
       sam_match_count: opportunities.length,
       grant_match_count: grants.length,
+      open_unavailable: sendOptions?.openUnavailable ? 'true' : 'false',
       naics_primary: user.naics_codes?.[0] || 'none',
       user_segment: user.business_type || 'uncertified',
       state: user.location_state || 'none',

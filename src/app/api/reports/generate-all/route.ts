@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logEngagement, EventTypes } from '@/lib/engagement';
 import { suggestPrimesForAgencies, getPrimesByNAICS, suggestTier2ForAgencies } from '@/lib/utils/prime-contractors';
 import { suggestTribesForAgencies, getTribesByNAICS } from '@/lib/utils/tribal-businesses';
 import { getPainPointsForAgency, getPrioritiesForAgency, getSimilarAgencies, generateAgencyNeeds, generateAgencyNeedsWithCommands, getPainPointsForCommand } from '@/lib/utils/pain-points';
@@ -11,11 +12,14 @@ import { buildCachedBudgetCheckup, getBudgetForAgency } from '@/lib/utils/budget
 import { MICRO_PURCHASE_THRESHOLD, SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 import { fetchPricingIntel } from '@/lib/utils/calc-rates';
 import { checkReportRateLimit, checkUnauthenticatedIPRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
-import { getEmailFromRequest, verifyMIAccess, type MIAccessTier } from '@/lib/api-auth';
+import { getEmailFromRequest, verifyMIAccess, getVerifiedIdentity, type MIAccessTier } from '@/lib/api-auth';
 import { validateReportInputs } from '@/lib/validate';
 import { trackGeneration, isUserBlocked } from '@/lib/abuse-detection';
 import { getMarketAssassinTier } from '@/lib/access-codes';
+import { buildReportAlertProfileBody } from '@/lib/alerts/report-alert-profile-body';
 import { getAgencySpending } from '@/lib/agency-hierarchy/spending-stats';
+import { observeProGateIdentity } from '@/lib/auth-observability';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 // Free reports available to all users (4 reports)
 const FREE_REPORT_KEYS = ['simplifiedAcquisition', 'budgetCheckup', 'governmentBuyers'];
@@ -124,7 +128,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Rate limiting: email-based if available, stricter IP-based for unauthenticated
-    const email = getEmailFromRequest(request, body);
+    // R0 observability: records whether the claimed email carried a verified identity.
+    observeProGateIdentity(request, getEmailFromRequest(request, body));
+    // R1: the identity is the VERIFIED session, never the legacy access cookie or the body's
+    // userEmail (legacy Market Assassin metadata, not a login). No session = the Free set.
+    const verified = await getVerifiedIdentity(request);
+    const email = verified?.email ?? null;
     if (email) {
       const rl = await checkReportRateLimit(email);
       if (!rl.allowed) return rateLimitResponse(rl);
@@ -135,8 +144,10 @@ export async function POST(request: NextRequest) {
       if (!rl.allowed) return rateLimitResponse(rl);
     }
 
-    // Server-side access verification - MI tiers (free/pro/none)
-    const auth = await verifyMIAccess(email);
+    // Server-side access verification - MI tiers (free/pro/none). Anonymous = the Free set.
+    const auth = email
+      ? await verifyMIAccess(email)
+      : { tier: 'free' as MIAccessTier, email: null, error: undefined as string | undefined };
     if (auth.tier === 'none') {
       console.log('[generate-all] Access denied:', { email, authError: auth.error });
       return NextResponse.json(
@@ -153,11 +164,14 @@ export async function POST(request: NextRequest) {
 
     // Track the access tier for filtering reports later
     const accessTier: MIAccessTier = auth.tier;
+    if (email) {
+      shadowEntitlement({ route: 'reports/generate-all POST', capability: 'market_research.full', email, identityVerified: true, currentAllow: accessTier !== 'free' });
+    }
 
     // Check if user is blocked for abuse
     if (email && await isUserBlocked(email)) {
       return NextResponse.json(
-        { success: false, error: 'Account suspended due to unusual activity. Contact support at hello@getmindy.ai' },
+        { success: false, error: 'Account suspended due to unusual activity. Contact support at admin@getmindy.ai' },
         { status: 403 }
       );
     }
@@ -534,7 +548,9 @@ export async function POST(request: NextRequest) {
             );
 
             // Use OSBP from agency if available (from expanded DOD agencies), otherwise from command lookup
-            const osbpContact = agency.osbp || commandInfo?.smallBusinessContact || null;
+            const osbpContact = agency.osbp
+              || (commandInfo?.osbpSource === 'directory' ? commandInfo.smallBusinessContact : null)
+              || null;
 
             // Debug: Log civilian agencies without OSBP
             if (!osbpContact && agency.parentAgency && !agency.parentAgency.includes('Defense')) {
@@ -606,7 +622,7 @@ export async function POST(request: NextRequest) {
           ],
         };
 
-    // Generate Forecast List Report using LIVE Supabase forecasts (7,764+ records)
+    // Generate Forecast List Report using LIVE Supabase forecasts (33,075 records)
     const forecastListReport = await (async () => {
       // Get forecasts for selected agencies, filtered by NAICS and business type
       const allForecasts = await getLiveForecastsForSelectedAgencies(
@@ -979,7 +995,7 @@ export async function POST(request: NextRequest) {
     if (email) {
       const userTier = await getMarketAssassinTier(email);
       if (userTier) {
-        saveAlertProfile(email, inputs, selectedAgencies).catch(err => {
+        saveAlertProfile(email, inputs).catch(err => {
           console.error('[Alerts] Failed to save profile:', err);
         });
       }
@@ -993,6 +1009,33 @@ export async function POST(request: NextRequest) {
       simplifiedAcquisition: report.simplifiedAcquisition,
       metadata: report.metadata,
     } : report;
+
+    // INSTRUMENTATION INTEGRITY — `federal-market-assassin` was one of the two genuinely
+    // blind product surfaces (audited 2026-08-23: a live 918-line tool emitting ZERO
+    // engagement events, so Feature Usage showed 0 and nobody could tell whether that meant
+    // "unused" or "unobservable").
+    //
+    // Emitted HERE, on the report actually being produced — not on page load. The registry
+    // records what proves use: "a report generated — opening the 5-input form is not use".
+    // ⚠️ AWAITED, not fire-and-forget. MEASURED on prod 2026-08-23: the first report emitted
+    // NO event and an identical second one did — 1 event from 2 reports. A serverless function
+    // can terminate as soon as it responds, so a floating promise here is a coin flip and the
+    // surface would have under-reported forever while looking instrumented.
+    // The insert is a single indexed write (~ms) against a 27s report, and it is wrapped so a
+    // telemetry failure still cannot break the customer's report.
+    if (email) {
+      await logEngagement({
+        userEmail: email,
+        eventType: EventTypes.REPORT_GENERATE,
+        eventSource: 'federal-market-assassin',
+        metadata: {
+          surface: 'federal-market-assassin',
+          action: 'report_generated',
+          accessTier,
+          agencies: Array.isArray(selectedAgencies) ? selectedAgencies.length : 0,
+        },
+      }).catch(() => { /* never break the report on telemetry */ });
+    }
 
     return NextResponse.json({
       success: true,
@@ -1036,30 +1079,14 @@ export async function POST(request: NextRequest) {
 async function saveAlertProfile(
   email: string,
   inputs: CoreInputs,
-  selectedAgencies: string[]
 ): Promise<void> {
   try {
-    // Build NAICS codes array - handle comma-separated input
-    const naicsCodes: string[] = [];
-    if (inputs.naicsCode) {
-      // Support comma-separated NAICS codes/prefixes (e.g., "236, 238320, 541")
-      const codes = inputs.naicsCode.split(/[,;\s]+/).map(c => c.trim()).filter(c => c);
-      naicsCodes.push(...codes);
-    }
-
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_APP_URL || 'https://getmindy.ai'}/api/alerts/save-profile`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          naicsCodes,
-          pscCode: inputs.pscCode || null, // PSC code will be expanded to related NAICS
-          businessType: inputs.businessType || null,
-          targetAgencies: selectedAgencies.slice(0, 10), // Top 10 agencies
-          locationZip: inputs.zipCode || null,
-        }),
+        body: JSON.stringify(buildReportAlertProfileBody(email, inputs)),
       }
     );
 

@@ -1,9 +1,98 @@
+### Ask forces packaged market research without the word “report” — 2026-11-21
+
+**What shipped.** `isMarketResearchRequest` now matches “comprehensive/full market research …” and “comprehensive MR …” even when the customer omits “report”. That turns on `forceMarketReport` → `generate_market_report` on the first turn.
+
+**Why it matters.** Map Ask acceptance (“comprehensive MR for Koamana Build”) answered in chat until the user insisted on a document — the force gate never fired because the signal required the word “report”.
+
+**Proof.** Unit table in `current-find.unit.test.ts` (`comprehensive market research for Koamana Build`, `comprehensive MR for Koamana Build`, `full market research on roofing` → true; bare “do you offer market research?” → false).
+
+
+### Ask FMP drops boat-pier / gymnasium forecasts for highway firms — 2026-11-21
+
+**What shipped.** Civil forecast pathway filter no longer treats pier “deck replacement” as highway civil (bare `deck` removed; waterfront titles like Boat Forces Piers are excluded). Clara Barton / GWMP forecasts still qualify. `pathwayNaicsFit` also zeros pier/wharf/boat-forces titles for 2373xx primaries (same class as dredging).
+
+**Why it matters.** A 237310 highway profile was ranking DHS boat-pier forecasts beside Inspection MATOC — wrong market for the speaking/demo story.
+
+**Proof.** Unit: `keeps Clara Barton forecasts and drops gymnasium / boat-pier forecasts for a 237310 firm`; `pathwayNaicsFit` zeros Boat Forces pier titles for 237310.
+
+
+### Ask report Export in the open pane (Claude/ChatGPT pattern) — 2026-11-21
+
+**What shipped.** Map Ask “Open report” cards no longer show PDF/Word/Excel/CSV chips under the answer. Formats live behind one **Export** control in the open report pane (map) and in the /app report preview header. Host rewrite strips vault `/api/app/vault/documents/download` paths and fake download hosts from the chat text instead of appending them as bullets.
+
+**Why it matters.** Customers expect Claude/ChatGPT: open the document, then choose how to download — not four format buttons in the stream.
+
+**Proof.** Units: `ask-report-pane`, `generated-download-chips`, `chat-report-preview`, `rewriteFmpAnswerDownloadLinks`. Live after deploy: create_document → card has Open report only; pane/header Export → PDF/Word; answer text has no vault download URLs.
+
+
+### Ask FMP closer to Claude gold (named pathway lookups) — 2026-11-20
+
+**What shipped.** Pathways phase host-injects named SAM lookups (Inspection MATOC, Capitol Perimeter, JBAB MACC) plus GWMP/parkway forecasts alongside the civil FIND. Ranking is vehicle → sources sought → forecasts → at most one open RFQ. Bare MACC titles that name JBAB/Andrews in the body render as “JBAB and Andrews 8(a) MACC.”
+
+**Why it matters.** Report placement over the map was right; content still lagged Claude — open bridge RFQs filled the six pathways while JBAB, Capitol Perimeter, and GWMP forecasts never entered the tool results on a short name-only ask.
+
+**Proof.** Units: `fmp-writeup-grounding` + `current-find` supplemental pathway calls. Live after deploy: name-only RBA Ask → pathway #1 Inspection MATOC; pathways include Capitol and/or JBAB when active; not a HUMBOLT-led open-bid list.
+
+
+### Map Ask Mindy blank start (same rule as /app chat) — 2026-11-20
+
+**What shipped.** Opportunity Map Ask drawer opens blank (no starter chips). Follow-up chips only after a report/files outcome or a finished answer. Attach line says “Saved privately” (not “to your Vault”).
+
+**Why it matters.** The map sidebar was still coaching prompts and Vault language after /app chat went blank.
+
+**Proof.** `ask-input-prefill` + `card-chat-drawer` unit 23/23. Live: open Ask on the map → empty body, `amk-blank`; no “Who buys 541512” chips.
+
+
+### Ask Mindy blank start + pathway fit (no prompt ideas, no dredging false leads) — 2026-11-20
+
+**What shipped.** New Ask chats open blank (no starter prompt chips / how-to). Follow-up chips only after a real outcome (files, report, citations, or a finished answer). FMP pathway ranking zeros marine dredging/jetty for highway/bridge firms (237310) and prefers award-buyer affinity over sibling-NAICS noise.
+
+**Why it matters.** Customers asked for a blank screen and for Ask to pick the same kind of pathways Claude does (Eastern Federal Lands / inspection vehicles), not the first open 237990 dredging notices.
+
+**Proof.** Unit `fmp-writeup-grounding` 43/43 including dredging demotion. Live verify after deploy: empty Ask has `ask-mindy-blank`; cold RBA profile pathways must not lead with dredging/jetty.
+
+
+### Ask Mindy Federal Market Profile content parity (Claude gold) — 2026-11-20
+
+**What shipped.** Host-built FMP DocModels now assemble The read, metrics, multi-pathway detail, awards table, PAE, buyer pain, named contacts, and readiness from tool JSON — and Ask keeps a rich planner DocModel when it clears the FMP gate instead of always forcing the thin rescue shell. Agency names like Internal Revenue Service can no longer appear as person contacts.
+
+**Why it matters.** The Claude+MCP RBA profile bar is usable from Ask/Vault downloads, not a cover page with a one-paragraph pathways section.
+
+**Proof.** Unit 40/40 `fmp-writeup-grounding`. Live getmindy.ai Ask 2026-11-20 after `d418f4c95` / `dpl_…p8hkhllff`: Vault docx `37dc3e28-8ce2-49da-b10b-47a53d9f0ddb` + PDF `166673d9-87e6-4c77-8a1f-12c6414e59f9` — 6 pages / ~8.4k chars; sections The read → pathways → proven → PAE → pain → who-to-talk → readiness+DSBS; no IRS/DLA/set-aside-as-person; no tax-software/security bridge-contract pathways; NAICS 237310 + $42.5M grounded. Prior blank Ask PDF was 4 pages / ~2.5k chars.
+
+
+### Ask Mindy Federal Market Profile write-up (host-grounded Vault DocModel) — 2026-11-20
+
+**What shipped.** Company-first FMP phase machine ends in a host-built DocModel (`create_document`) that must pass structure + grounding (237310 / market $ / vehicle / DSBS / Navy PAE) and saves Word/PDF/xlsx/csv to Vault. Invented chat download URLs are stripped (Export lives in the open report pane — see 2026-11-21 Export entry), not pasted as vault path bullets.
+
+**Why it matters.** The Claude+MCP RBA Federal Market Profile quality bar is now an Ask Mindy deliverable customers can open from Vault, not a chat-only summary that drifts.
+
+**Proof.** Prod `dpl_9T32zZRwGGcz5oBkKrVftqLtFRPM` on getmindy.ai; cold Ask session `cafa394a-0d45-4971-aed8-5e241379dee5`; Vault doc `2050d353-cd4e-4cf3-afc5-c8694a0f1e60`; grade `.claude-tmp-rba-fmp-doc-grade-FINAL.json` pass=true; notices `fmp_create_document:host_doc_model_forced` + `answer_download_links_rewritten`.
+
 # Mindy — Marketing & Content Literature (June 2026 Feature Release)
 
 > **For the content/SEO team.** Every feature below is LIVE on getmindy.ai. Each
 > entry has: the plain-English value, the SEO angle, content hooks, and the proof
 > point. Mindy's core differentiator throughout: **every number is grounded in
 > real federal data (USASpending, SAM, SBA, GAO) — never an AI guess.**
+
+---
+
+## MCP watch alerts tell the truth about delivery (Nov 2026)
+
+**What:** When Claude (or any MCP host) creates a weekly/daily watch via
+`schedule_market_search`, Mindy no longer reports the whole alert system as
+"degraded" just because a few recipients are on a bounce/complaint suppression
+list. Those are action items for those addresses — the job itself is healthy.
+A single bad saved search still shows as a partial issue, not "alerts are down
+since September."
+
+**Why it matters:** A customer using Mindy inside Claude was told not to trust
+their new glazing watch because "last success was September 29." The watches
+were evaluating; the status was lying.
+
+**Proof:** Saved-search alert cron + MCP schedule delivery meta
+(`delivery_ready` / `saved_search_alerts_job_status`).
 
 ---
 
@@ -16,6 +105,81 @@ the response. Grounded in real government data, not generic AI.**
 SEO primary keywords: *government contracting software, GovCon AI, federal proposal
 writing software, recompete intelligence, SAM.gov alternative, USASpending search
 tool, federal market research.*
+
+---
+
+## Ask Mindy packaged market research (Nov 2026)
+
+**What:** On the Opportunity Map, Ask Mindy builds a comprehensive federal market
+research report with the **same one-shot packaged research engine** MCP agents use
+(`generate_market_report`) — Mindy IP, not a Claude-style ad-hoc tool chain. The
+report opens in the in-chat reading pane; Map filters no longer scope the chat.
+
+**Why:** Same federal data under MCP and Map Ask used to produce different quality
+because Ask assembled scraps into a document. Closing the orchestration gap is how
+Ask stays at (or above) Claude+MCP quality for market research.
+
+**SEO / content hooks:** AI federal market research report · GovCon market research
+in chat · SAM + USASpending market report · client-ready federal market brief.
+
+**Proof:** live `https://getmindy.ai/opportunity-map` serves `placeholder="Ask Mindy…"`,
+empty `ctxPreamble`, `market_report` SSE handler, and "Packaged research" pane copy
+(verified 2026-11-19 after deploy `dpl_3QqhR41H4VUStynt69N9uA2F211Y`). Policy unlock +
+forced `generate_market_report` on market-research asks in
+`src/lib/chat/chat-tool-policy.ts` / `tool-selection.ts` / `src/app/api/app/chat/route.ts`.
+
+---
+
+## Shared team credits for multi-seat subscriptions (Sep 2026) — (coming: built, not yet sold publicly)
+
+**What:** A company buys one subscription, names its users, and every member's Mindy usage
+draws from one shared, company-owned credit pool. The owner invites people by email (only
+the invited address can accept), sees each member's 30-day usage, and removes people in one
+click. The pool refills to its monthly allowance each month, including on annual plans, and
+never stacks or refills what was already spent. Any plan can be set up with more than one
+seat, not just Team.
+
+**Why:** Buyers asked for one invoice and one allowance for a BD team. Until now credits
+lived on one person's account, so a two-person company had no product to buy and a
+proposal could not truthfully say "shared across your team".
+
+**SEO / content hooks:** GovCon software for BD teams · shared AI credits for proposal
+teams · multi-user federal market intelligence · per-seat GovCon subscription.
+
+**Proof:** billing rules in `src/lib/mcp/payer.ts` and `src/lib/mcp/team-pools.ts`;
+database rules in `supabase/migrations/20260929_pooled_team_credits.sql`, proven by a
+PGlite test over the real migration chain. Measured need: 0 shared pools existed in
+production and the one Team subscription's allowance went only to its buyer
+(`mcp_credit_pool`, `mcp_credit_ledger`, 2026-09-29). **Do not market until the rollout
+in `tasks/PRD-pooled-team-credits.md` §11 is complete and seat pricing is approved.**
+
+---
+
+## Owned evidence Phase 0–1 — market window honesty + CAI compose contract (Sep 2026)
+
+**What:** Market coverage totals are labeled as one-FY description-match
+distribution — never interchangeable with 3-FY Relevant spending. Current
+Acquisition Intelligence compose contract is locked in code against owned living
+corpora only (no FR/pain as “what changed”).
+
+**Why:** Twin market definitions and ungrounded “policy change” claims destroy
+trust in bid decisions.
+
+**SEO / content hooks:** GovCon market research honesty · acquisition
+intelligence provenance · SAM recompete change detection.
+
+**Proof:** `MARKET_SPEND_WINDOW_LABEL` vs `keywordCoverageWindowLabel`;
+`src/lib/cai/compose-contract.ts` killer rule + routing tests.
+
+---
+
+**What:** Past-contract rows no longer pretend a NAICS filter is award source data. Place-of-performance state is labeled separately from recipient HQ. Pursuit dossiers name omitted competition firms and truncated document text. When the Combined Synopsis lives on PIEE, SOW/document tools say so — “no SOW heading” is not “no SOW exists.” Solicitation number and UUID both resolve the same notice body (on-demand noticedesc when the cache column is empty).
+
+**Why:** Agents were treating filter-stamped NAICS and empty document lists as evidence. That changes bid decisions.
+
+**SEO / content hooks:** GovCon MCP honesty · SAM PIEE attachments · USASpending field provenance · pursuit dossier size.
+
+**Proof:** Exact inputs `search_past_contracts` naics `336612`; `extract_statement_of_work` / `build_pursuit_dossier` `N00024-26-R-2200`; `get_solicitation_documents` `N00024-26-R-4160` + UUID `85a62e9a3f4f4f54b0ade7aa855fcc89`. Tracker: `docs/issue-log-14-tracker.md`.
 
 ---
 
@@ -1203,8 +1367,8 @@ on hidden description field. Gate now matches email promise ("add keywords").
 **SEO:** N/A (conversion / alert onboarding)
 
 **Proof:** `user_engagement` Jun 12–13: 8 unique `alert_keyword_setup` clickers, 1 partial
-keyword save (`keytransportationsolutions@gmail.com`). Gate change clears users like
-`joanne.horowitz@xerox.com` (15 keywords, no description) from repeat red-banner CTAs.
+keyword save (`[email removed]`). Gate change clears users like
+`[email removed]` (15 keywords, no description) from repeat red-banner CTAs.
 
 
 ---
@@ -1875,7 +2039,7 @@ keyword corroboration for high/medium; specific anchors keep high) +
 `scripts/drain-cta-tags.ts` (bulk local drain, rule #7). Verified live: 31,281 active opps
 100% processed; advanced_materials 5,444 suppressed vs 55 shown; all 14 CTAs populated
 (directed_energy 164, microelectronics 129, network_systems 124, …). Audit:
-`projects/edc-mbda-partnerships/CTA-TAGGER-AUDIT.md`.
+the CTA tagger audit (kept in the private repo).
 
 ---
 
@@ -2719,7 +2883,7 @@ to the block verdict — known status never hides a real problem.
 registries (campaign-exclusions, advocate-accounts, partner-referrals);
 `computeVerdict()` short-circuits to an ok-level label for them (unless refunded).
 Verified live: westover105 → "Advocate — Sue Kranes — complimentary Pro" (no
-reason required); aj@cypherintel.com → "Comp / testimonial"; a random email still
+reason required); [email removed] → "Comp / testimonial"; a random email still
 warns + requires a source. Typecheck + full build pass.
 
 ---
@@ -4343,3 +4507,3411 @@ grounded + incumbent **Matt L Keil / PIID 140L6221P0029 / ~$601K** (high confide
 not confused with the ~$6M facility awards at the same site. Wired across Chat prompt,
 MCP stdio+HTTP registry, Global Lookup award-miss fallback, and Alerts `solicitation_number`
 search.
+
+---
+
+## MCP result caps removed — agents now see the whole market, not a sample (2026-07-23)
+
+**What:** Five Mindy MCP tools that read Mindy's **local/cached data** were returning
+artificially tiny result sets. The biggest offender, `search_sam_opportunities`, capped
+every search at **8 opportunities**. Raised defaults across the board and made every cap
+caller-configurable:
+
+| Tool | Data source | Was | Now |
+|------|-------------|-----|-----|
+| `search_sam_opportunities` | local `sam_opportunities` cache (~30K active) | 8 (fixed) | 100 default, 1–200 configurable |
+| `find_capable_contractors` | cached BigQuery rollup | 8 (fixed, not configurable) | 50 default, 1–200 configurable |
+| `search_contractors` | cached BigQuery recipients index | 15 default | 50 default, max 100 |
+| `get_expiring_contracts` | local `recompete_opportunities` | 25 default | 50 default, max 200 |
+| `search_federal_events` | local `sam_events` | 25 default | 50 default, max 100 |
+| `search_federal_contacts` | local `federal_contacts` | 25 default | 50 default, max 200 |
+
+**Why:** These caps were justified only by "chat answers are tight" — never by cost. All
+six tools read a **local Supabase table or a pre-aggregated BigQuery cache**, not a
+rate-limited external API, so returning more rows is effectively free. An agent asking
+"what cybersecurity opportunities are open in Florida" was silently shown 8 of hundreds.
+External-API-backed tools (USASpending, SAM.gov Entity, Grants.gov, SBIR) keep their caps
+— those are genuine rate-limit guards and were left untouched.
+
+**SEO/positioning:** Mindy is the GovCon intelligence layer an AI agent can *actually
+query at scale* — no other GovCon platform (SweetSpot, Govly, GovWin) exposes an MCP
+surface at all, and now ours returns the real market depth instead of a teaser sample.
+
+**Proof:** `sam_opportunities` holds ~30,676 active rows (measured live); the old cap
+surfaced 0.03% of them per call. Post-fix, `search_sam_opportunities` defaults to 100 and
+accepts up to 200; `find_capable_contractors` went from a hardcoded 8 to a configurable
+50/200 against a rollup its own lib already supported at 200. Ceilings remain only as
+model-context guards (don't dump thousands of rows into one tool result), explicitly not
+data-cost guards. Verified: `tsc --noEmit` clean, 32 tier1/tier2/registry unit tests green
+including new limit-clamp coverage on both `search_sam_opportunities` and
+`find_capable_contractors`.
+
+**Follow-up (same day):** Made the remaining summary-tool caps HONEST rather than
+silent (CLAUDE.md Bug Prevention Rule #6). `capability_market_match` now reports
+`_meta.sections` as `{ shown, available }` per section, so an agent can tell "top 8
+of 40 NAICS" from "only 8 exist." `generate_market_report` adds `top_agencies_total`
+(count before the top-10 display cap) and the hosted report page now reads "Showing
+the top 10 of 37 with spend." No payload/behavior change — the truncation is just no
+longer invisible.
+
+---
+
+## Opportunity Map v2 — Zillow-grade explorer (2026-07-25)
+
+**What:** The `/opportunity-map` explorer now matches Zillow's proven house-hunting UX on
+three axes. (1) **Opens to your state, not the globe** — signed-in users land zoomed to
+their profile state (like Zillow opening to your city); logged-out falls back to the
+continental US. The old boot fit-to-all-pins zoomed out to the whole world because a
+handful of foreign notices (Sasebo, embassies) stretched the bounds. (2) **Two-up card
+grid** — the right rail is now a 2-across grid of compact opportunity cards (was a single
+narrow column), so twice as many opportunities are visible per screen. (3) **Money/urgency
+card hierarchy** — each card leads with the emotional hook the way Zillow leads with price:
+the **set-aside** ("SDVOSB set-aside" / "Open — unrestricted") in the bold price slot, a
+**red deadline pill** ("🔥 5 days left"), then agency · sub-agency, the title, and a real
+detail line (NAICS · place of performance · 📄 Docs on file · 👥 N contacts). (4) **Red
+"Updates N" badge** on the Saved rail icon — the count of new opportunities matching your
+saved searches that you haven't looked at yet, clearing when you open Saved (Zillow's
+"Updates 56").
+
+**Why:** Titles of federal notices are dry and code-heavy ("LSD-47 CMWD PPG IN 03,04,05")
+and don't trigger interest on their own. Zillow solved discovery emotion with price-first
+cards + a save-search retention loop that drives account creation. Federal opps have no
+list price, so the hooks are **eligibility match** (this set-aside is for a business like
+yours), **scarcity** (days-to-deadline), and a **"there's a real package here"** signal
+(documents on file, named contacts) — every one a real column, none fabricated.
+
+**SEO/positioning:** "Zillow for government contracts" — a map-first opportunity explorer
+with saved-search alerts. Reinforces Mindy as the discovery surface small contractors
+actually enjoy using, vs. the spreadsheet-grade incumbents.
+
+**Proof:** Live map serves 992 viewport pins from `sam_opportunities`; card fields
+(set-aside, NAICS, place of performance, docs, contacts, notice type) are all real columns
+returned by `/api/app/opportunity-map`. Default view reads the user's `location_state` from
+`user_notification_settings` via `/api/app/map-home` (MI-token authed). Badge count is
+live-computed from the same filter engine the `saved-search-alerts` cron uses — new matches
+not yet in `last_seen_notice_ids`.
+
+---
+
+## Opportunity Map — Contacts mode (companies + government buyers)
+
+**What:** The Zillow-style Opportunity Map (`/opportunity-map`) gains a third dataset —
+**Contacts** — alongside Active (open opps) and Awarded (recompetes). A Companies / Buyers
+segmented control (shown only in Contacts mode) switches between two map layers: **Companies**
+(award-winning federal contractors) and **Buyers** (government contracting officers & POCs),
+each dropped as a purple pin on the map with a matching right-panel card list (name, company
+or agency, location).
+
+**Why:** BD is relationships. Once a contractor knows WHERE the work is, the next question is
+WHO — which primes to team with in a region, and which government buyers run the offices
+nearby. Putting both on the same map they already use for opportunities keeps the whole
+capture motion in one surface instead of bouncing between the Contractors panel and the
+contacts directory.
+
+**SEO / positioning:** "federal contractors near me", "government contracting officers by
+state", "who buys [X] in [state]", "teaming partners map" — a geographic entry point into the
+same contractor + buyer intelligence Mindy already indexes.
+
+**Proof (real data, no fabrication):**
+- **Companies** come from BigQuery `searchRecipients` (317,106 award-winning recipients) —
+  each firm carries real city/state + contract totals (e.g. Lockheed Martin, Fort Worth TX,
+  4,850 awards / $221.0B won). Placed at the state centroid + deterministic jitter so firms
+  in one state fan out instead of stacking.
+- **Buyers** come from `federal_contacts` (~98K gov POCs) joined to `sam_opportunities` by
+  solicitation number to recover the place-of-performance (or buying-office) state — 231,591
+  contact-notice rows carry a real state. A pin is placed ONLY when a real 2-letter state
+  exists; rows with no location are skipped, never invented.
+- API: `GET /api/app/contacts-map?type=companies|buyers&bbox=&state=&search=` (MI-token authed).
+  Verified live: companies 317,106 total / buyers 98,024 total; `state=FL` returns FL-only pins.
+- Verified in a headless browser: switching to Contacts mode renders purple pins + contact
+  cards (companies + buyers), toggle works, zero JS errors.
+
+---
+
+## SOW card facts (Tier 1) — the solicitation warns you before you read it (2026-07-26)
+
+**What:** Mindy already extracts and stores the full SOW/Statement-of-Work text for every
+opportunity that carries one (2,502 active opps). Tier 1 reads that stored text and surfaces
+three facts most small businesses would otherwise miss by skimming a 20-40 page PDF:
+
+1. **🚩 Brand-name / brand-name-or-equal flag** — a wired-buy warning. If the solicitation says
+   "equal to Pollstar," "BRAND-NAME STRATASYS," or "salient characteristics," Mindy flags it on
+   the map card and names the brand when one is stated. This is the single clearest signal that
+   an incumbent is already favored — worth seeing before spending hours on a bid.
+2. **Evaluation basis chip** — `Best Value`, `LPTA` (Lowest Price Technically Acceptable), or
+   `Trade-off`. Changes the entire bid strategy: LPTA means price alone wins among technically
+   acceptable offers; Best Value/Trade-off means past performance and technical approach can
+   beat a lower price.
+3. **Set-aside from the SOW text** — the eligibility category as literally stated in the
+   document body, filling the ~22% of opps where the structured SAM `set_aside_code` field is
+   null, and flagging the rare case where the posted code and the SOW's own words disagree.
+
+**Why:** SAM.gov shows the structured metadata (NAICS, set-aside code, deadline) but the real
+qualifying signals — is this wired for an incumbent, can I win on price — are buried in the SOW
+body text that almost nobody reads end-to-end before deciding to bid. Mindy already has this
+text stored; Tier 1 turns it into a 2-second card-level decision aid instead of a 30-page PDF
+nobody opens until they've already committed hours.
+
+**How it's built (ground_in_real_data):** every fact returned carries the verbatim SOW span
+that produced it — brand-name and set-aside are resolved with tight, hand-tuned regex (validated
+against a real 50-opportunity sample, catching and fixing five real false-positive classes:
+generic "equal to X" spec language, SF-1449 checklist-legend forms that list every category
+without selecting one, unchecked FAR-clause checkboxes, and FAR 52.212-3 boilerplate definitions
+clauses that discuss a category without asserting it applies). Evaluation basis resolves via
+regex first and escalates to exactly one gpt-4o-mini call ONLY when the text contains genuinely
+conflicting signals (both LPTA and Best Value language) — never a blanket LLM pass, so the vast
+majority of the corpus is labeled for free. Nothing is ever invented: a fact with no real text
+to point to is null, not guessed.
+
+**SEO/positioning:** "Read the fine print for you" — Mindy doesn't just list solicitations, she
+tells you what the solicitation's own words mean for your odds, before you commit to reading it.
+
+**Proof:** Measured on the real `sam_opportunities` corpus — 2,502 active opps carry SOW text
+over 200 characters (the addressable set). Regex-probed prevalence: brand-name/or-equal
+language in ~8% of SOWs, evaluation-basis language in ~10%, set-aside language in ~20% (a floor
+— extraction finds more on the full corpus than the probe). On the accuracy-validation sample,
+final hit rates were brand-name 24%, eval-basis 38%, set-aside-from-text 44% (the sample was
+deliberately bucketed toward hits for validation, not representative of the full 8/10/20% base
+rates). Stored in `sam_opportunities.sow_card_facts` (JSONB), computed by the same shared
+`extractSowCardFacts()` the precompute cron, the detail API, and the backfill script all call —
+one implementation, one source of truth.
+
+---
+
+## Opportunity Map — search-bar history & saved-search dropdown (Zillow-style)
+
+**What:** Clicking the search box at the top of `/opportunity-map` now opens a Zillow-style
+suggestions panel with two personalized sections: **Search history** (your recent searches on
+this map, clock-icon rows) and **Saved searches** (your named saved searches, each with a red
+"N new" badge counting fresh matching opportunities). Clicking a history row re-runs that search;
+clicking a saved-search row applies its full mode + filters + map viewport in place — no page
+reload. Every search you actually submit from the bar is recorded so the history keeps growing.
+Empty accounts see a subtle "Your recent and saved searches will appear here" hint, never a
+broken empty box.
+
+**Why:** The map is a returning-visitor habit surface — a BD person checks it daily for the same
+handful of niches. Making their last searches and saved alerts one click away (the exact Zillow
+home-shopping pattern) removes the re-typing friction on every visit and pulls the saved-search /
+alert loop (the retention move) to the front of the funnel. The saved-search "N new" badge turns
+a passive saved filter into an active "come back — there's something new" pull.
+
+**How it's built (ground_in_real_data):** both sections read REAL data the platform already
+stores — Search history from `user_search_history` via `GET /api/search-capture` (740+ real rows
+today), Saved searches from the `saved_searches` table via `GET /api/app/saved-searches`, and the
+per-search "N new" badge from that route's `?badge=1` mode, which **live-computes** new matches by
+running each saved search's filters against `sam_opportunities` and counting notice IDs not in its
+`last_seen_notice_ids` — the same filter engine the alert cron uses, so the badge count is never
+fabricated. Submitted searches are captured with `search_type:'zip'` deliberately, so map history
+accrues WITHOUT injecting arbitrary terms into the user's alert keyword profile. Applying a saved
+search reuses the exact filter state (`FILT`) and map controls the live filter bar drives — the
+reverse of the existing Save-search button — so a restored search behaves identically to one built
+by hand.
+
+**SEO/positioning:** "Pick up right where you left off" — Mindy remembers the niches you hunt and
+tells you when there's something new in each, the moment you open the map.
+
+**Proof:** History reads `user_search_history` (`recent_searches`, filtered to
+`tool='opportunity_map'`); saved searches + live new-match counts read `saved_searches` +
+`GET /api/app/saved-searches?badge=1` (`searches[]`, `perSearch[{id,count}]`). Search capture
+POSTs to `/api/search-capture` on every bar submit (`opportunity_map` added to the route's
+`VALID_TOOLS`). No new tables — pure UI wiring over the existing data layer.
+
+---
+
+## M-Estimate(TM) — Mindy's own contract-value estimate, clearly branded
+
+**What:** The dollar figure that used to say "Estimated contract value" on the Opportunity Map
+detail drawer (and "est. value" on Favorites cards) is now **M-Estimate(TM)** — Mindy's own,
+clearly-branded estimate, never mistakable for an official government figure. The drawer adds a
+small distribution chart ("Where similar awards landed") showing real comparable-award amounts
+with a highlight on where this opportunity's estimate sits, plus an always-visible one-line
+disclaimer and an expandable "How we calculate this" note. Favorites cards show the compact form
+(M-Estimate(TM) with a superscript TM) since there's no room for the full chart on a small card.
+
+**Why:** A bare "Estimated contract value" reads exactly like a government number — a contracting
+officer's Independent Government Cost Estimate (IGCE) or a solicited value — and someone mistaking
+Mindy's derived estimate for an official federal figure is a real misrepresentation risk. Naming
+it the way we already named the win-probability score (M-Win) makes the pattern consistent:
+render every proprietary score as a branded NAME, not an unearned official-looking number. The
+chart + disclosure give the estimate credibility (it's grounded in thousands of real awards, not
+a guess) without publishing the exact recipe — the same "confidence without the secret sauce"
+tradeoff a Zestimate(R) history chart strikes for real estate comps.
+
+**How it's built (ground_in_real_data):** The number itself hasn't changed — it's still the
+25th/50th/75th percentile of real `total_obligation` amounts from 143K cached USASpending awards
+(`recompete_opportunities`), matched to the opportunity's NAICS (+ agency/sub-agency, narrowing to
+the tightest set with enough comparables), via the existing `opp_value_range` RPC. New: a sibling
+`opp_value_histogram` RPC computes a small set of real award-amount buckets over the SAME filtered
+set in one cheap query, clamped to the 5th-95th percentile so a few outlier IDIQ-scale awards
+don't collapse the chart into one giant bar and nine empty ones (a naive equal-width bucketing
+over the raw range put 994/1000 rows from a real 811210 sample into a single bucket — measured
+before deciding to clamp). The histogram rides along in the same cached `intel_value_range` JSONB
+column the existing precompute cron and backfill script already write, so it's cached, not
+recomputed on every drawer open. Degrades gracefully when the histogram RPC isn't available yet
+(percentile-only display, never a fake or empty-looking chart) — verified: pre-migration, the
+live RPC call correctly errors and the code falls back cleanly.
+
+**SEO/positioning:** "Know what this contract is really worth — and know it's ours, not the
+government's guess." M-Estimate(TM) sits alongside M-Win(TM) as the second branded score in
+Mindy's scoring family — both grounded in real federal data, both clearly Mindy's own analysis.
+
+**Proof:** Verified live against real data — NAICS 811210 (n=1,741 comparable awards): median
+$222,408, likely range $140,296-$444,336, matching the exact numbers already in production. The
+distribution chart's median correctly falls in the bucket containing the highest concentration of
+real comparable awards (measured: the first bucket alone holds 1,110 of 1,741 rows — a genuinely
+skewed, long-tailed distribution, which the chart displays honestly rather than smoothing over).
+Rebranded on every surface that shows this estimate: the map detail drawer (full chart +
+disclaimer + disclosure) and the Favorites card (compact "M-Estimate(TM)" label). Forecast
+Intelligence's separately-sourced `estimated_value_range` (agency-published planned-procurement
+ranges, a different feature entirely) was confirmed out of scope and left untouched.
+## Companies mode now shows YOUR local firms, not just national mega-primes (2026-07-26)
+
+**What:** The Opportunity Map's Contacts → Companies layer used to rank every region by the
+GLOBAL top-100 federal contractors by dollars won, then filter to whatever fell inside the
+viewport. In any region smaller than the whole country that's every national mega-prime
+(Raytheon, MIT, ModernaTX) and effectively zero of the small/local firms actually doing work
+there. Companies pins are now scoped to the state(s) visible in the viewport FIRST, then
+ranked — so Rhode Island shows Rhode Island's own contractors, Ohio shows Ohio's, etc.
+Each company card also now shows its real **set-aside eligibility** (SDVOSB, 8(a), WOSB,
+HUBZone, Small Business) as a colored chip — the same legend colors already on the map — and
+the Companies list can be **sorted by set-aside** so set-aside-eligible firms surface first,
+alongside $ won, award count, and name.
+
+**Why:** A small business scouting a state for potential teaming partners or local competitors
+doesn't care who the 10 biggest contractors in the COUNTRY are — they care who's actually
+winning work in THEIR state, and whether those firms carry a certification that changes the
+teaming calculus (an 8(a) prime looking for a SDVOSB sub, for instance). Set-aside status is
+exactly the kind of fact a BD team hunts for manually today; surfacing it on the map card turns
+a spreadsheet exercise into a glance.
+
+**SEO / positioning:** "federal contractors in [state]", "SDVOSB companies near me",
+"8(a) contractors by state", "who's winning federal work in [state]" — the map now actually
+answers the geographic version of these questions instead of defaulting to household names.
+
+**Proof (real data, no fabrication):**
+- **Root cause, measured:** querying the global top-100 federal contractors by obligated
+  dollars and checking which are HQ'd in Rhode Island returns **zero** — 0 of Rhode Island's
+  908 real federal contractors make the nationwide top 100. Two real RI firms confirmed
+  present in BigQuery `recipients_rollup_merged`: **Tavares LLC** (Providence, RI —
+  $35,497,112.67 obligated, 41 awards) and **Excell Construction Corp** (Cranston, RI —
+  $9,091,800.74 obligated, 29 awards). Neither appeared on the map before this fix; both appear
+  now, verified by directly querying the same state-scoped path the map uses.
+- **Set-aside is derived from real awards, never guessed.** `top_contractors_by_dimension`'s
+  `set_aside` dimension only carries the top ~50 firms PER set-aside NATIONWIDE (884 distinct
+  firms total) — too shallow for local firms — so set-aside eligibility is looked up directly
+  from `awards`, scoped to the specific firms being displayed (a bounded UEI list, never a
+  state-wide or nationwide scan). Verified: Tavares LLC and Excell Construction Corp both carry
+  real **"8(A) SOLE SOURCE"** awards in USASpending, which the map correctly buckets to the
+  8(a) chip. A firm with no set-aside award shows no chip — never a fabricated "Open"/"None".
+- Cost stayed cheap by design: a state-filtered scan of `recipients_rollup_merged` costs
+  ~0.02 GB (measured on Rhode Island), and the set-aside lookup for a bounded page of firms
+  costs tens of MB, both a small fraction of the BigQuery cost ceiling and far below the ~2.7 GB
+  a state-wide `awards` scan would cost — never the 63-million-row `awards` table unfiltered.
+
+---
+
+## Opportunity Map filter row now stays consistent across Active / Awarded / Contacts (2026-07-26)
+
+**What:** Switching between the map's three datasets (Active, Awarded, Contacts) used to swap
+out the entire top filter row — Notice type, Set-aside, NAICS, and the Filters button all
+disappeared in Contacts mode, replaced by a Companies/Buyers toggle. Now the same controls sit
+in the same positions in all three modes; controls that don't apply to the current dataset are
+greyed out in place instead of vanishing, and the Companies/Buyers toggle moved to its own small
+row under the result count (next to Sort) so it never disturbs the shared bar. Set-aside stays
+fully active in Contacts/Companies mode, since it now drives a real filter and sort there too.
+
+**Why:** A filter bar that reflows every time you switch tabs forces you to relearn where things
+are — the opposite of what a fast BD workflow needs. Keeping the row's shape constant means
+muscle memory transfers between Active, Awarded, and Contacts.
+
+**Proof:** The dataset dropdown, Notice type, Set-aside, NAICS, and Filters controls render in
+the identical DOM positions across all three modes (verified via `tsc` + the guard test suite);
+only Notice type/NAICS/Filters are visually disabled (not removed) in Contacts mode, and the
+Companies/Buyers toggle now lives under the result count instead of the top row.
+
+---
+
+## Awarded/Recompete cards no longer mislabel active contracts as "Closed" (2026-07-26)
+
+**What:** Two label bugs on the Opportunity Map's Awarded (Recompete) dataset are fixed. First,
+cards for contracts nearing or past their expiration date wrongly showed a "● Closed" status —
+the same word used for a dead solicitation — when the contract is in fact an ACTIVE AWARDED
+incumbent contract being tracked for recompete. It now reads "Expires in N days" or "Expired"
+(never "Closed"). Second, the map's source badge always read "Live · SAM.gov" regardless of
+dataset; Awarded/Recompete data comes from USASpending's award history, not a live SAM feed, so
+the badge is now dataset-aware (USASpending · Award history for Awarded, BigQuery · Award
+history for Companies, Live · SAM.gov for Open/Active and Buyers).
+
+**Why:** "Closed" on a card whose whole purpose is showing you a contract to compete FOR reads
+as "there's nothing to do here," which is the opposite of the truth — these are live incumbent
+contracts approaching a recompete window. Mislabeling the data source the same way undercuts
+trust in the very "grounded in real data" positioning Mindy is built on.
+
+**Proof:** Open-mode behavior is unchanged (a past-deadline solicitation still correctly shows
+"Closed"); Awarded-mode cards now show "Expires in N days"/"Expired"/"Awarded" and the header
+badge reads "USASpending · Award history" in that mode, verified by tracing the exact template
+functions (`fmtDays`, the source-badge element) that render both.
+## M-Estimate — the accuracy flywheel starts recording (Phase 0)
+
+**What:** Every time Mindy shows an M-Estimate — the branded contract-value range on the
+opportunity map/detail drawer — it's now silently recorded to an append-only log the instant
+it's computed: which opportunity, its NAICS/agency/sub-agency, the exact low/median/high we
+showed, how many comparable awards backed it, and which model version produced it. Nothing
+changes on screen yet — this is the recording layer the future accuracy engine is built on.
+
+**Why:** M-Estimate learns over time, the same way Zillow's Zestimate got measurably better
+release over release — but only if every prediction is captured the moment it's made. Neither
+USASpending nor SAM.gov offer an "as of" query; they only serve current state. So a prediction
+we don't record today is unrecoverable tomorrow — there's no way to later ask "what did Mindy
+tell users about this opportunity back in July." Recording starts the clock on measurable
+accuracy; every day this ships later is a day of predictions that can never be scored. This is
+the same append-only discipline already proven on `recompete_changes` ("the moat now counts
+itself") — an ever-growing log of real predictions that becomes an asset no competitor can
+buy or backfill, because it can only be built by having been live and recording the whole time.
+
+**How it's built (ground_in_real_data):** `logMEstimate()` (`src/lib/opportunities/m-estimate-log.ts`)
+writes ONE row per served estimate into `m_estimate_log` — every field is the real number
+already computed by the existing comparable-award engine (`value-range.ts`'s real USASpending
+percentiles, or a real predecessor contract's value); nothing is invented for the log. It's a
+pure best-effort side effect: a logging failure is caught, surfaced to server logs, and never
+blocks or degrades the estimate the user actually sees. Append-only by design — a later
+re-computation of the same opportunity (a re-opened drawer, a future model-version bump) writes
+a NEW row rather than overwriting, so the log itself preserves how an estimate evolved, which is
+exactly the history the next phase (harvesting the REALIZED award amount once a solicitation
+awards, then measuring our error by NAICS × agency × dollar-tier) needs to prove where Mindy's
+estimates are already tight and where they honestly need to stay a wider range. See
+`docs/strategy/PRD-m-estimate-self-improving-loop.md` for the full phased plan and an explicit,
+measured accounting of what building the next phase (linking a prediction to its eventual real
+award) actually requires — including the two real data gaps found while scoping it (BigQuery's
+award records don't carry a solicitation number to join on; SAM's own award-amount field is
+empty across the entire 140K-row cache today), rather than assuming that harvest is a free join.
+
+**SEO/positioning:** "M-Estimate learns over time" — Mindy doesn't just estimate a contract's
+value once; she remembers every estimate she's ever made, so the accuracy compounds instead of
+resetting to zero on every new opportunity.
+
+**Proof:** Migration `supabase/migrations/20260726_m_estimate_log.sql` (append-only,
+service-role RLS, indexed on `notice_id` / `(naics, agency)` / `estimated_at`). Log call sites:
+`GET /api/app/opportunity-detail` (`?intel=1`), both the cached-read and live-compute branches —
+the two places a real `valueRange` is actually served to the map's detail drawer today. The log
+starts at zero rows and only grows from real production traffic after deploy — there is no
+seed/backfill, by design, because the whole point is that every row from here forward is a real
+prediction made in the wild.
+
+---
+
+## Opportunity Map — dense-map clustering + honest in-view count (Phase 0, 2026-07-26)
+
+**What:** The Federal Opportunity Map (`/opportunity-map`) now collapses dense clusters of
+pins into count-bubbles that split apart as you zoom in, instead of overplotting hundreds of
+overlapping dots or silently truncating a region to the first 1,000. Added
+`Leaflet.markercluster` (client-side clustering, loaded from the same unpkg CDN as Leaflet) over
+the pins the viewport API already returns — so a metro packed with opportunities reads as one
+labeled bubble ("47") that expands into individual pins the moment you zoom. Clustering works
+across every pin dataset the map serves: Open opportunities, Awarded/recompete targets, and the
+Contacts layer (companies + government buyers). The right-panel header was also made honest:
+when a viewport holds more matches than the map loaded, it now reads "1,000+ of N in view — zoom
+in to resolve," where N is the true count of matching opportunities in the current bounds, never
+the loaded slice masquerading as the total.
+
+**Why:** The map used to render raw pins in a plain layer with no clustering and a hard 1,000-pin
+cap ordered by deadline — so dense national views either overplotted into an unreadable blob or
+quietly dropped everything past the first thousand, and the header could present that capped
+thousand as if it were "the market." That's the one thing Zillow, Redfin, Airbnb, and Google Maps
+never do: they aggregate density into count-bubbles and always state the true count in view.
+Clustering removes the need to choose which pins to hide — everything in the viewport is
+represented; density decides bubble-vs-pin, not dollar amount — so a small-dollar recompete in
+Ohio is no longer invisible next to a $400M IT vehicle in DC.
+
+**SEO/positioning:** "See every federal opportunity on the map, not just the biggest thousand" —
+Mindy's opportunity map clusters like Zillow: dense regions become count-bubbles that expand on
+zoom, and the header always tells you the real number of opportunities in view, so you never
+mistake a truncated list for the whole market.
+
+**Proof:** `Leaflet.markercluster@1.5.3` loaded via CDN alongside `leaflet@1.9.4` in
+`src/app/opportunity-map/template.html` + its served mirror `template-html.ts`; the map's pin
+container switched from `L.layerGroup()` to `L.markerClusterGroup({ chunkedLoading: true, … })`
+(with a graceful fallback to a plain layer if the plugin is network-blocked). Honest count wired
+in `src/app/opportunity-map/route.ts` `updateHeader()`, reading the API's real `totalInView` /
+`capped` fields (returned by `/api/app/opportunity-map` and `/api/app/recompete-map`) instead of
+the capped loaded length. `npx tsc --noEmit` clean; 536/536 unit tests pass (incl. the
+`filter-bar-overflow` invariant). Phase 0 fixes everything except the densest national views,
+which remain limited to the loaded set until Phase 2 (server-side geo-grid clustering).
+
+---
+
+## Opportunity Map — real city-level geocoding board-wide + Companies/Gov Buyers as flat datasets (2026-07-26)
+
+**What:** Two fixes to the Federal Opportunity Map (`/opportunity-map`). (1) The dataset picker
+is now **4 flat choices — Open · Awarded · Companies · Gov Buyers** — replacing the old
+Companies|Buyers sub-toggle that kept landing in awkward spots (top filter row → under the
+result count → cut off as "Bu…"). Each is switched the same way, in the same menu position,
+same as clicking Open or Awarded — nothing to relearn. (2) Every map surface now places pins by
+their REAL CITY, not a decorative ring around a state's geographic center. A new shared
+`geocodeCity()` (`src/lib/geo/city-geocode.ts`) resolves a city+state to its exact coordinate
+from a bundled ~29.5K-city US table (GeoNames, public domain — the same table the Open
+Opportunities map already used internally, now the ONE canonical lookup every surface shares)
+and falls back to the honest state centroid only when the city isn't in the table — a fallback
+that's now labeled, never presented as an exact hit. Companies (award-winning federal
+contractors) and Government Buyers (contracting officers/POCs) both route through it; a
+Louisville, KY firm now sits on real Louisville (38.19, -85.68), not Kentucky's center
+(37.5, -85.3).
+
+**Why:** The cards on the Companies/Buyers panel already showed the real city — "Louisville KY,"
+"Pascagoula MS," "Marietta GA" — but the PIN wasn't placed there; every firm in a state was
+jittered around that state's single centroid, so a whole state's worth of companies scattered
+into a fake ring with no relationship to where they actually are. That's the opposite of what
+Zillow, Redfin, or any real map product does — the map is supposed to be the proof the location
+data is real, not a decorative approximation. Once pins land on real cities, the marker
+clustering that just shipped (Phase 0) becomes meaningful too: clusters now group firms by
+actual geographic proximity, not by which state-ring jitter seed they happened to land near.
+
+**Honesty, not overclaim:** the same shared geocoder was also wired into
+`/api/app/recompete-map` (Awarded/expiring contracts) — but a direct measurement found
+`place_of_performance_city` is empty on **all 143,527** `recompete_opportunities` rows today
+(not "many," literally zero), so every recompete pin still resolves to precision:`'state'` until
+a separate USASpending re-fetch recovers the missing city column. The route and the map UI both
+carry that fact explicitly: pins missing a real city render **hollow** (white fill, colored
+ring) with an "(approx.)" label in the popup and card — the exact same honest visual language
+the Open-opps map already used for "buying office, place of performance not specified" pins, now
+extended everywhere a fallback fires, so a state-centroid guess is never mistaken for a
+confirmed address. A resumable `scripts/backfill-recompete-map-latlng.ts` is ready (DRY-run
+verified, 0 recoverable rows today) to re-geocode the moment city recovery lands.
+
+**SEO/positioning:** "Every company and buyer on Mindy's map sits on its real city" — Companies
+and Government Buyers are first-class datasets on the Federal Opportunity Map, geocoded to their
+actual city from a 29.5K-city US table, not a state-wide approximation.
+
+**Proof:** `src/lib/geo/city-geocode.ts` (`geocodeCity()`, 9 passing unit tests in
+`city-geocode.unit.test.ts` — real-city hit, state fallback, precision flag, case-insensitivity,
+jitter-on-collision). Live proof: BigQuery `recipients_rollup_merged` firm **Humana Government
+Business Inc** (Louisville, KY) → `geocodeCity('LOUISVILLE','KY')` → `{lat: 38.189, lng:
+-85.6768, precision: 'city'}` — real Louisville, not the Kentucky state centroid (37.5, -85.3).
+`recompete_opportunities` measurement: 143,527 total rows, 0 with `place_of_performance_city`,
+125,692 with a stored (state-level) `map_lat`. `sam_opportunities` measurement: 30,131 active
+rows, 28,381 (94%) already carry a pin, 10,587 (35%) from a real place-of-performance city
+(already city-accurate — e.g. Richmond VA → 37.4483/-77.4238, Minneapolis MN → 45.0743/-93.2761
+— both genuine city coordinates from the pre-existing `map-data.ts` geocoder, now reading its
+city table from the same shared `city-geocode.ts` module). `npx tsc --noEmit` clean; 556/556
+unit tests pass. Dataset dropdown, contact card/popup honesty labels, and marker fill verified
+on a live local render (`/opportunity-map` HTTP 200, all 11 inline `<script>` blocks parse as
+valid JS post-injection, dropdown shows Open/Awarded/Companies/Gov Buyers with zero `ctseg`
+references remaining in the served HTML).
+## Federal Code Glossary — NSN/FSC decode, Phase 1 (2026-07-26)
+
+**What:** DoD/DLA parts-buy opportunities read like `"NSN: 2915-012187655, Rod & Piston, ACTU;
+Part Number 2665806; Qty 266; WSDC 06F"` — a wall of codes a small business owner has to leave
+the page and Google one by one. Mindy now decodes the NSN's item class inline: opening a parts-
+buy opportunity's detail surfaces "NSN item class: 2915 — Engine Fuel System Components Aircraft"
+without the user typing anything into a search engine. The decode runs on every opportunity-
+detail request, live, off a bundled reference table — no external call, no delay.
+
+**Why:** MEASURED — **2,113 of 11,240 currently open opportunities (19%) mention an NSN**, and
+the same corpus scan surfaced a wider pattern worth building toward: FAR/DFARS clause citations
+appear in 18% of open opps, CAGE codes in 10%, IDIQ/contract-type acronyms in 8%, set-aside and
+evaluation-basis jargon in 5-6% — a genuinely intimidating wall of acronyms across the whole
+corpus, not just DLA parts-buys. Every incumbent GovCon platform (GovWin, SweetSpot, HigherGov)
+shows these codes exactly as SAM.gov posted them; none explain them. This is the first shipped
+piece of a broader "Federal Code Glossary" architecture — one shared decode-and-explain pattern
+that will extend to FAR clauses, CAGE codes, and the rest of the acronym list next (see
+`docs/strategy/PRD-nsn-part-number-codify.md` for the full measured roadmap).
+
+**SEO/positioning:** "Mindy explains the codes, not just the contract" — an NSN, a FAR clause, a
+CAGE code aren't a wall you have to Google through; Mindy decodes them inline so a new entrant
+can understand a DoD parts-buy as fast as a 20-year contracts veteran.
+
+**Proof:** `src/data/fsc-codes.json` — 662 Federal Supply Class codes across 78 Federal Supply
+Groups, bundled from DLA's public FSC/FSG cataloging reference, cross-verified against two
+independent public mirrors (`armyproperty.com/fsg`, `everyspec.com/FSC-CODE/`) that agree on
+every spot-checked code, including catching a correction: the initial brief said "2915 =
+Nonaircraft" but both independent sources agree 2915 is **Aircraft** (2910 is Nonaircraft) — the
+shipped table uses the verified value. `src/lib/codes/fsc.ts` (`decodeFSC`, `extractNSNs`) — 17
+unit tests, including regression cases for real messy SAM title formats (underscore-glued NSNs
+with no word boundary, e.g. `..._NSN_6115012345860HY_...`). Live-verified against the ACTUAL
+opportunity behind Eric's example (`notice_id f80cfa6c1ab14410880236b16d62b99c`, still active in
+`sam_opportunities`) and 4 more real active-opp titles pulled live from the database — 5/5 decode
+correctly. Wired additively into `GET /api/app/opportunity-detail` (`bidFacts` grid + a new
+`nsnDecodes` field) with zero schema change. `npx tsc --noEmit` clean; 564/564 unit tests pass.
+
+---
+
+## Value-tag pins — the Zillow price-tag model on the Federal Opportunity Map (2026-07-26)
+
+**What:** The Federal Opportunity Map (`/opportunity-map`) no longer plots plain circle-dots that
+cluster into count-bubbles. Every pin is now a **Zillow-style value tag** — a small rounded pill
+with the dataset's dollar number printed ON the pin, in the set-aside/source color: **Open
+Opportunities** show the **M-Estimate™ median** ($222K, $1.9M — the comparable-award estimate
+already stored on the notice), **Awarded / Recompetes** show the **contract value** ($837M),
+**Companies** show **$ won** ($65.7B). Government Buyers keep a labeled dot (a contracting officer
+has no dollar figure — never a fabricated price), and any opportunity with no estimate renders a
+small neutral dot rather than a made-up number. Tags **overlap on purpose** — clustering is gone
+by default; the selected/hovered tag rises to front and enlarges.
+
+**Why:** Zillow's for-sale map does not cluster — it shows a dense field of price-tag pins, and the
+number on the pin is what triggers comparison and emotion ("$4.5M sitting next to $335K"). A wall
+of clustered gray dots hides exactly the thing a contractor is scanning for: *how big is this?*
+Putting the real dollar figure on the pin turns the map from a location plot into a
+scannable market — the number is the hook that drives the bid/pursue decision.
+
+**SEO/positioning:** "See the dollar value of every federal opportunity on one map" — Mindy's
+Opportunity Map prices each open solicitation with an M-Estimate, each expiring contract with its
+real ceiling, and each contractor with total obligations won, so you scan a market by dollars the
+way you scan a neighborhood on Zillow.
+
+**Proof:** Live local render (`/opportunity-map` HTTP 200, 443KB): 991 pins rendered → **910 value
+tags + 81 neutral dots** (no estimate), sample tags `$247K · $676K · $1M · $222K · $1.9M · $846K`.
+The `/api/app/opportunity-map` endpoint threads `intel_value_range.median` through as `est` — 913
+of 1000 open pins carry a real comparable-award estimate; the other 87 correctly render dots, not
+fabricated prices. Compact money format verified ($247K / $1.9M / $837M / $65.7B / $4.5M, empty for
+0/null). The `leaflet.markercluster` container (PR #461) is removed — pins render directly into a
+plain `L.layerGroup` and overlap like Zillow (pure-overlap v1, no far-zoom count-bubble). Color
+still encodes set-aside eligibility (SDVOSB green, Small Biz blue, 8(a) purple, WOSB red, HUBZone
+amber, Open gray); an approximate location (state-centroid / buying-office fallback) renders a
+dashed, muted tag so it's never read as a confirmed address. **Honest caveat:** Open and Companies
+tags sit at real cities (city geocoding, PR #465); Awarded/Recompete tags still sit at
+state-centroid approximations (the contract's city isn't in that dataset yet) — the dollar figure
+is real everywhere, the location is approximate for Awarded until a separate USASpending
+city-recovery pass lands. `npx tsc --noEmit` clean; 556/556 unit tests pass; the
+`filter-bar-overflow` guard stays green; all 12 inline `<script>` blocks parse as valid JS
+post-injection.
+
+---
+
+## Opportunity Map — Draw button no longer blocks the save heart + Favorites page keeps the app chrome (2026-07-26)
+
+**What:** Two Opportunity Map interaction fixes. (1) The map's **Draw** control moved from the
+top-right corner to the **bottom-left**, so it can no longer sit on top of a pin popup's ♡ save
+heart — the heart is now fully clickable with a popup open near the top of the map. (2) The
+**Favorites** page (`/opportunity-map/favorites`) now renders inside the SAME app shell as the map
+— the top nav (Open · Past · Contacts · Bid with confidence · Pricing · My Pursuits) and the left
+rail (Search · Updates · **Favorites** highlighted) — instead of a bare standalone page.
+
+**Why:** A popup opens anchored ABOVE its pin, so a pin near the top of the map dropped the popup's
+top-right corner — where the heart lives — directly under the top-right Draw button, which
+intercepted the click (a pointer-events / hit-test conflict, not just visual stacking). Separating
+the two so they never share space is the durable fix ("no cards should overlay with the draw
+button"). And a Favorites page that drops all the app chrome breaks the mental model — Zillow keeps
+its full nav + sidebar on Favorites, so Mindy does too. A blank **"Unknown Opportunity"** card
+(saved notice archived / not in the live cache) now degrades gracefully to the solicitation # /
+notice_id plus a subtle "details unavailable — this notice may have been archived or removed" note,
+never a blank card.
+
+**SEO:** N/A (both surfaces are members-only, behind the MI auth token — no crawlable content).
+
+**Proof:** `npx tsc --noEmit` clean; **573/573** unit tests pass; the `filter-bar-overflow` guard
+stays green (`.fscroll` never receives `overflow`). Draw control repositioned via a localized
+`.maptop` CSS override (bottom-left, `pointer-events:none` on the container + `pointer-events:auto`
+on the buttons as belt-and-suspenders); bottom-left is clear of pin popups (which open upward), the
+bottom-right zoom control, and the bottom-center tile status. Favorites page rebuilt with the ZHEAD
++ ZRAIL chrome mirrored from `opportunity-map/route.ts` (Favorites rail item `class="on"`); the
+`realTitle()`/`unavailable` degrade path replaces any blank "Unknown Opportunity" card with a real,
+clickable reference receipt.
+## Recompete task-order spend — the real money, not the ceiling (2026-07-26)
+
+**What:** Opening a recompete/Awarded contract on the Federal Opportunity Map now shows the
+**ACTUAL money flowing under the vehicle**, not just its top-line ceiling. IBM's Navy IT services
+contract (N0003921F3007) lists a **$837.8M contract ceiling** — the same number every incumbent
+platform shows — but the drawer now also shows **"$842M actually obligated · 188 task orders · 1
+location"**, with a dated ledger underneath: **$4M · Jan 12, 2026 · Washington Navy Yard, DC**,
+**$462K · Dec 28, 2025**, **$12.4M · Dec 15, 2025**, and so on back through the contract's history.
+Each task order also drops its own pin on the map at its real city — so the Awarded/Recompete map,
+which previously plotted a single state-centroid ring per contract, now shows exactly where the
+money is landing.
+
+**Why:** A ceiling tells a subcontractor almost nothing — a $9.79M "contract value" (the average
+recompete row) is the CAP, not what's being spent. What a teaming partner actually needs to know is
+"is this vehicle paying out, how often, and where" — the actionable signal for "who do I call about
+subbing under this." Every incumbent platform (GovWin, SweetSpot, HigherGov) shows the same
+ceiling number SAM/USASpending already publishes; none surface the task-order stream underneath it.
+This also fixes the Awarded map's honesty gap for free: `recompete_opportunities` carries **0 of
+143,527 rows** with a real place-of-performance city (state-centroid ring, PR #465's honest
+caveat) — but the task orders UNDER each contract each carry a real `pop_city` in USASpending, so
+pulling the spend stream recovers the real locations in the same data call.
+
+**The hard part (and why it wasn't done before):** USASpending PIIDs are **not globally unique** —
+naively joining `piid = X OR parent_piid = X` against the 63M-row `awards` table over-matches
+massively. Measured live: recompete PIID `"0002"` (a real incumbent, Peraton Government
+Communications) matches **64,016 unrelated transactions / $28.7B / 11,207 different companies**
+under a bare PIID join — every other award anywhere that happens to reuse that short PIID string.
+Scoping the SAME query by `recipient_uei = <the incumbent's UEI>` collapses it to the real answer:
+**66 task orders / $35.5M / 1 city**. Verified against 15+ real recompete contracts spanning
+$2M–$196M — every one returns tens of task orders, never thousands, once scoped this way.
+
+**SEO/positioning:** "See where the money is actually flowing, not just the ceiling" — Mindy is the
+only GovCon platform that shows a contract vehicle's real, dated, located spend history instead of
+the same top-line number every competitor already publishes.
+
+**Proof:** `src/lib/recompete/task-orders.ts` (`getTaskOrders`) — the proven-safe BigQuery join
+(`recipient_uei = @uei AND (piid = @piid OR parent_piid = @piid)`), verified live: IBM's
+N0003921F3007 → 188 task orders / $842M actual vs. $837.8M ceiling, all Washington Navy Yard DC;
+GAO's 05GA0A21C0002 (Black Knight) → 9 task orders / $2.1M across Jacksonville FL + Irvine CA;
+the trap case "0002" (Peraton) → 66/$35.5M/1 city once UEI-scoped (vs. 64,016/$28.7B unscoped). A
+recompete row with no `incumbent_uei` (pre-Jul-16 grouped/synthetic rows) or a collapsed
+multiple-award-vehicle PIID (the "(+N more)" suffix) is refused rather than risk the trap —
+verified live, both return `grounded:false` with a named reason and zero BigQuery calls. Results
+cache 7 days in the existing `mcp_external_cache` table (no new migration) — confirmed live rows
+post-verification, repeat drawer-opens read from cache. Each task order geocodes via the shared
+`geocodeCity()` (PR #465) and drops its own value-tag pin (PR #468's pin model) on the map, cleared
+when the drawer closes or a different contract opens — headless-browser-verified live: 188 pins
+drawn on `window.__rcToLayer` matching the 188 transactions in the drawer, screenshot confirms the
+"$842M actually obligated" / "$837.8M contract ceiling" summary line + dated ledger render
+correctly. `npx tsc --noEmit` clean; 583/583 unit tests pass (10 new, covering the join-key
+guard, the geocode mapping, and every graceful-degrade path); all pre-push gates green.
+
+---
+
+## Company detail drawer — the full contractor profile, one click from the map (2026-07-26)
+
+**What:** Clicking any company on the Opportunity Map's **Companies** dataset — its list card OR its
+$-won value-tag pin — now opens a rich, multi-section **company detail drawer**, the same drawer
+shell the Open-opportunity drawer uses (Back · Save · Share · Hide · More action bar, sticky section
+tabs, the same card layout and styles). Sections: **company header** (name · city/state · set-aside
+chips · $ won · # awards · # agencies · # NAICS), **Award history — what they've won** (recent
+awards with agency · $ · date, deep-linked to USASpending), **Top agencies they sell to** ($ + share
+bars), **What they do — NAICS**, **Set-asides they hold**, and **Similar companies** (a clickable
+flywheel to peer firms' drawers). The heart on the popup card and the Save button in the drawer both
+save the company to the user's saved set, exactly like the opportunity hearts. A `?company=<UEI>`
+share link reopens any firm's drawer directly.
+
+**Why:** The map could pin companies but a click did nothing — companies were the one dataset with no
+detail view (the Awarded drawer had been shipped as a 1-section stub; this build does NOT repeat that
+mistake). A contractor researching who wins in their market, who to team with, or who the incumbent
+is needs the firm's real record — not just a dot. The drawer answers "who is this company, what have
+they won, who do they sell to, are they a small business, who's like them" without leaving the map.
+
+**How it replicates (COMPOUND, GOS #9):** the company drawer reuses the opportunity drawer's exact
+shell + `sec()`/`buildTabs()` section machinery + Save/Share/Hide/More bar, then swaps only the
+CONTENT for accuracy. Sections genuinely N/A for a firm (Bid facts, SOW facts, Estimated value,
+"Should I bid?") are consciously dropped; the primary CTA becomes company-appropriate — **View full
+profile** (→ `/contractors/[slug]`), **Add to targets**, **Find their contacts**.
+
+**SEO/positioning:** "Every company on the map is a full dossier, one click deep" — Mindy turns a map
+pin into who-they-are, what-they've-won, who-they-sell-to, and who's-like-them, so a small business
+can size up an incumbent or a teaming partner in seconds.
+
+**Proof:** ONE call to `GET /api/app/company-detail?uei=` (MI-token authed, mirrors how
+`opportunity-detail` feeds the opp drawer) → `src/lib/bigquery/company-detail.ts` (`getCompanyDetail`)
+composes the EXISTING BigQuery recipient functions (`getBqContractorHistory` for profile + top
+agencies + NAICS + recent awards, `getRecipientByUei` for HQ city/state/CAGE, `getSetAsidesForRecipients`
+for real award-derived eligibility, `getSimilarRecipients` for peers) — every dollar / agency / NAICS /
+set-aside traces to USASpending award records, never an LLM guess; a firm with no set-aside award
+returns NO set-aside (never a fabricated "Open"/"None"), and an unresolved UEI returns an honest 404.
+Save reuses the same `/api/opportunities/save` endpoint the opp hearts use (UEI as the id,
+`source='company_map'`). `npx tsc --noEmit` clean; 591/591 unit tests pass (11 new: composition,
+honest-miss, set-aside labels, location/approx logic, and every graceful-degrade path); silent-failure
++ rank-then-filter gates green.
+
+**Board-wide location-honesty consolidation (same PR):** all value-tag pins now render **solid**
+regardless of location precision (the dashed "approximate" pin style was dropped — it made the
+state-centroid pile-up look worse). The single **"(approximate — based on state, not a confirmed
+address)"** disclosure now lives ONLY in each dataset's **detail drawer** (Companies · Open · Awarded)
+— never on the pins, list cards, or popups, so the compact surfaces stay clean while the honesty
+signal has one authoritative home. The stale "hollow = buying office" map legend line was removed to
+match.
+## Logged-in app shell — profile avatar + account menu on the Opportunity Map (2026-07-26)
+
+**What:** Every page of the Opportunity Map surface (`/opportunity-map`, `/opportunity-map/favorites`,
+`/opportunity-map/saved`) now carries a Zillow-style logged-in app shell: a profile avatar top-right
+showing the user's Google photo, opening an account dropdown (Opportunity Map · Favorites · Updates ·
+My Pursuits · Settings · Sign out). The Updates/saved-searches page — previously a bare page with no
+navigation — now wears the same top-nav + left-rail chrome as the map and Favorites, with Updates
+active. Logged-out visitors see a "Sign in" avatar, never a broken image.
+
+**Why:** A logged-in SaaS should feel like one continuous app, not a set of disconnected pages. Zillow,
+HubSpot, Linear and every mature product keep a persistent avatar + account menu in the same corner on
+every screen — it's how a user finds Settings, jumps between saved items, and signs out without hunting.
+The map was orphaned: no consistent chrome, no clear way back to the rest of the app, and the account
+icon was a dead link to a generic person glyph. This closes that gap by REUSING the existing app's
+Settings surface (the `UnifiedSettingsPanel` opened via `/app?panel=settings`) rather than rebuilding it.
+
+**SEO/positioning:** internal UX — no public SEO surface. Positioning: "one app, everywhere you look" —
+Mindy's map is a first-class member surface, not a standalone tool bolted on.
+
+**Proof:** New `GET /api/app/me` returns `{email, name, picture}` for the authenticated caller — authed
+via the existing MI 2FA token (`requireUserAuth` / `x-mi-auth-token`), no new auth path; the Google photo
+is read from the Supabase auth user's `user_metadata.picture` / `avatar_url`, and falls back to initials
+(then a default icon) when absent. Shared chrome lives in one module (`src/app/opportunity-map/account-menu.ts`)
+included verbatim by all three pages (GOS #9 — one build, dropped everywhere), so the map's own `route.ts`
+edit stayed a few localized lines (import + one HTML swap + two injection points) to avoid colliding with
+concurrent map work. `npx tsc --noEmit` clean; 583/583 unit tests pass (incl. the `filter-bar-overflow`
+invariant); all pre-push gates green (client-auth, silent-failure, rank-then-filter, tool-catalog,
+email-sender).
+
+---
+
+## Opportunity Map — Gov Buyer detail drawer + a distinct buyer color + a Full & Open filter (2026-07-26)
+
+**What:** The Gov Buyers dataset on the Opportunity Map (`/opportunity-map` → "Gov Buyers") reached full
+feature parity with the opp/company drawers. Clicking a government buyer (feed card OR pin) now opens a rich
+**buyer detail drawer** — the same drawer shell as opportunities and companies, with person-appropriate
+content: who they are (name · role/title · agency · office · location), **the opportunities they run** (the
+solicitations this contracting officer / POC is named on — "what are they buying," the buyer's most useful
+section), their office + agency intel (priorities / pain points), how to reach them (email / phone), and the
+office roster (other contacts at the agency to network with). Buyers can now be **saved** (heart on the popup
++ Save in the drawer) exactly like opps and companies. Two more changes shipped in the same pass: Gov Buyers
+now render in a distinct **authority RED** (companies stay purple) across pins, the BUYER chip, the popup/card
+strip and the drawer accent; and the set-aside filter gained a **"Full & Open (no set-aside)"** checkbox —
+the biggest bucket of federal work that had no way to isolate it.
+
+**Why:** A company (a contractor you compete or team with) and a government buyer (who awards the contract)
+are opposite sides of the table — they should read differently at a glance, and each deserves its own rich
+profile, not a dead-end pin. The buyer drawer answers the BD question "who is this person and what do they
+buy?" in one click. And Full & Open work — 4,801 of 11,239 active opportunities (~43%) carry NO set-aside —
+was invisible to any large business (or anyone after unrestricted work): the set-aside filter could only pick
+program checkboxes, never "the unrestricted majority." A `.in('set_aside_code', …)` can literally never match
+those rows (they're NULL), so it needed its own predicate.
+
+**SEO/positioning:** internal member surface — no public SEO page. Positioning: "every dataset is a
+first-class profile" (GOS #9 COMPOUND — replicate the proven build, modify only for accuracy) and "see the
+whole market, not just the set-aside slice."
+
+**Proof:** New `GET /api/app/buyer-detail?id=` (MI-token authed, mirrors `company-detail` / `opportunity-detail`)
+returns the drawer's data in ONE call, grounded entirely in real data — `federal_contacts` ⋈ `sam_opportunities`
+(the solicitations a POC is named on), the `federal_contacts` office roster, and `getUnifiedAgencyIntelligence`
+for agency priorities/pain points — never an LLM guess. The phone-as-name guard (#462, `isUsableContactCard`) is
+honored, so a "Telephone: 7175503112" placeholder is never shown as a name. The buyer drawer REPLICATES the opp
+drawer's shell verbatim (same `oppDrawer`/`oppBody` DOM, same Back·Save·Share·Hide·More bar, same `sec()` /
+`buildTabs()` machinery, same sticky tabs), so it is a full multi-section profile, not a stub; consciously N/A
+sections (Bid facts, SOW, Estimated value, set-aside chips, "Should I bid?") are dropped per GOS #9c because they
+are meaningless for a person. Buyer red = `#dc2626`, companies purple = `#7c3aed`, keyed on the dataset (not
+per-set-aside — that legend was removed in #476). The Full & Open filter maps to `set_aside_code IS NULL`,
+measured against prod at exactly **4,801** active opportunities, and combines with the group checkboxes as an OR
+(check Full & Open + Small Business → 8,519 = 4,801 + 3,718, verified) in one shared `applyMapFilters` (the same
+lib the saved-search cron uses). `npx tsc --noEmit` clean; 602/602 unit tests pass (incl. new `full-open-filter`
++ `buyer-detail` suites and the `filter-bar-overflow` invariant); silent-failure + rank-then-filter gates green.
+
+---
+
+## Opportunity Map — Awarded (Recompete) detail drawer brought to full section parity (2026-07-26)
+
+**What:** The Awarded dataset on the Opportunity Map (`/opportunity-map` → "Awarded") had a
+STRIPPED detail drawer — just a facts grid, the task-order spend stream, and a "Should I bid?"
+button. It now reaches full section parity with the open-opportunity drawer: clicking an expiring
+contract opens a rich multi-section profile with the **Recompete facts**, the **actual task-order
+spend** stream (the real obligated money vs. the ceiling), a dedicated **Contract history · who
+holds this now** section (the current incumbent, contract value, expiry, UEI and PIID), **Know your
+buyer · agency intel** (the awarding agency's priorities and known pain points), **Pricing intel ·
+what vendors charge here** (GSA CALC labor rates for the NAICS), the **BD roster** of other contacts
+at that agency to network with, and the **"Should I bid?"** recompete decision tool — with sticky
+section tabs, exactly like the open-opp drawer.
+
+**Why:** GOS #9 (COMPOUND) — the open-opportunity drawer is the gold master that accumulated every
+feature we like; every other dataset must replicate the same applicable sections, not ship a
+stripped-down version. The Awarded drawer had ~1-2 rich sections vs. the opp drawer's ~18, so a
+contractor researching a recompete target got a fraction of the intelligence. The incumbent IS the
+recompete target (the firm you'd displace), the agency's priorities tell you how to position, and
+vendor pricing tells you what to bid — all of it belongs on the recompete profile. Sections that are
+genuinely solicitation-specific (SOW facts, scope of work, interested vendors, attachments) or would
+be redundant (an M-Estimate value range, when the recompete already carries a REAL contract value
+and a known incumbent) are consciously N/A per GOS #9c.
+
+**SEO/positioning:** internal member surface — no public SEO page. Positioning: "every dataset is a
+first-class profile" (GOS #9 COMPOUND) and "a recompete isn't a row — it's a full intelligence
+dossier on the incumbent, the buyer, and the price."
+
+**Proof:** New `GET /api/app/recompete-detail?naics=&agency=&title=` reuses the SAME `buildOppIntel()`
+engine the open-opp drawer uses (agency intel via `getUnifiedAgencyIntelligence`, pricing via
+`getPricingIntel`) — never an LLM guess — and returns ONLY the two sections the recompete row doesn't
+already carry (`agency`, `pricing`), deliberately dropping `predecessor`/`valueRange` server-side
+because the recompete already has a real incumbent + contract value. The Contract-history/incumbent
+section is built from the USASpending award row already in hand (no fetch). The new intel + BD roster
+load on-demand and **fail soft per section** (a slow or empty tool collapses that section silently;
+a thrown intel build returns `success:true` + null sections, never a 500). The task-order spend
+section (#472) is untouched — it still fetches via `loadTaskOrders` and renders the real obligated
+total vs. the ceiling. Every new section reuses the shared `sec()` + `buildTabs()` machinery so the
+sticky tabs pick them up automatically. `npx tsc --noEmit` clean; 611/611 unit tests pass (incl. a
+new `recompete-detail` suite asserting the GOS-#9c drop, fail-soft, and the do-not-disturb
+task-order invariant); silent-failure + rank-then-filter + client-auth + tool-catalog gates green.
+## Opportunity Map — Recompete pins move from state centroids to real task-order cities (2026-07-26)
+
+**What:** Recompete/Awarded pins on the Opportunity Map used to pile into a handful of dots per state — every
+one of the 134,162 clean `recompete_opportunities` rows had `map_lat/map_lng` set to a pure STATE-CENTROID +
+jitter, because the contract-level record's `place_of_performance_city` is empty table-wide (0 of 134,162 rows).
+A new resumable backfill (`scripts/backfill-recompete-map-latlng.ts`) recovers each contract's REAL work
+location from its **task orders** — the individual delivery/funding actions under the contract, which carry a
+real place-of-performance city far more often than the parent contract record does — using the SAME
+proven-safe, UEI-scoped BigQuery join already shipped for the task-order spend feature
+(`src/lib/recompete/task-orders.ts`). Among a contract's task orders, it picks the city with the **largest
+total obligation** (money follows the real work site) and geocodes it via the board-wide `geocodeCity()` lib,
+so a Sandia National Labs contract now pins on Albuquerque instead of dead-center New Mexico, and an Oak Ridge
+National Lab contract pins on Oak Ridge, TN instead of mid-state Tennessee. Every row is stamped with a new
+`map_loc_source` column (`task_order_city` vs `state_approx`) so the map — and any future surface — can tell a
+real city hit from the honest fallback; the fallback is NEVER a fabricated coordinate, only the pre-existing
+state-centroid, still labeled "(approximate)" in the drawer.
+
+**Why:** A map whose pins visually communicate "location" but are secretly all sitting at 9 fixed points per
+state is worse than no map at all — it looks precise and isn't. Recompete/Awarded intelligence exists so a
+contractor can see WHERE federal work is actually happening near them; state-only pins can't answer that. The
+task-order recovery is the only grounded path to a real address, because the parent contract record simply
+never carried one — inventing a city from the incumbent's HQ or a nearby office would violate the "never
+fabricate a coordinate" rule that already governs every other map dataset.
+
+**SEO/positioning:** internal member surface (`/opportunity-map` → Recompetes/Awarded mode) — no public SEO
+page. Positioning: honest data over impressive-looking data — the map only ever shows a real city or an
+explicitly labeled approximation, never a guess dressed up as precision.
+
+**Proof:** Measured live against prod (`recompete_opportunities`, `quality_flag IS NULL`, 134,173 rows with an
+`incumbent_uei`): an unbiased 300-row sample (ordered by `contract_id`, not value) recovered a real task-order
+city for **266/300 (88.7%)**, with 0 failures. Projected across the full table: ~118,967 real-city pins vs
+~15,206 honest state-approximations. Sample before/after (largest contracts first): NATIONAL TECHNOLOGY &
+ENGINEERING SOLUTIONS OF SANDIA (DENA0003525) moved from `(34.72, -105.67)` [state-centroid NM] to
+`(35.17, -106.68)` [Albuquerque, NM]; CONSOLIDATED NUCLEAR SECURITY (DENA0001942) moved from mid-Tennessee to
+`(35.99, -84.24)` [Oak Ridge, TN]; SAVANNAH RIVER NUCLEAR SOLUTIONS moved to Aiken, SC; THE BOEING COMPANY
+(NAS1510000) moved to Houston, TX; LOCKHEED MARTIN SERVICES moved to Oak Ridge, TN. The dominant-city selection
+(rank by total obligation per city, tie-break by most-recent action date, city-precision txns only — never a
+task-order's own state-level fallback) is unit-tested (`tests/unit/backfill-recompete-map-latlng.test.ts`, 9
+cases). `npx tsc --noEmit` clean; full unit suite 62/62 files, 611/611 tests pass. `GET /api/app/recompete-map`
+needed NO code change — it already prefers a live-geocoded real city over the stored `map_lat/map_lng` and
+reports `locPrecision` honestly, so the backfilled rows upgrade automatically. The `--go` bulk write (~134K
+rows, real BigQuery cost) was intentionally NOT run in this pass — DRY-run only, scoped and reported for
+sign-off first.
+
+---
+
+## Awarded/Recompete drawer — task-order spend chart + "Similar recompetes" flywheel (2026-07-26)
+
+**What:** Two additions to the AWARDED/Recompete detail drawer on the Opportunity Map
+(`/opportunity-map` → Awarded/Recompetes mode).
+
+1. **Task-order spend, now as a bar chart over time.** The "Actual task-order spend" section already
+   showed a summary card (actually-obligated $ vs contract ceiling · N task orders · locations) and a
+   dated list of every obligation. The obligations are a TIME SERIES, so the section now LEADS with a
+   compact bar-chart-over-time: each task order is a bar positioned earliest→latest (x = action date),
+   height scaled to the largest obligation, with the date range labeled on the axis. The dated list stays
+   below but is capped to the 9 most-recent orders with the rest ("▸ show all N task orders") behind an
+   expander — a 188-row contract no longer dumps its whole ledger inline. Same plain-CSS-bar approach as
+   the M-Estimate distribution chart (no chart library). Reads the SAME data already fetched for the
+   section (no new request); a contract with fewer than 3 plottable orders skips the chart (a 1–2-bar
+   chart is noise); null-dollar and undated rows are excluded from the chart but stay in the list.
+
+2. **"Similar recompetes" peer cards.** The Open-opportunity drawer has "Similar opportunities" and the
+   Company drawer has "Similar companies" — the AWARDED drawer was missing its equivalent. It now ends
+   with a "Similar recompetes" section of clickable peer cards (incumbent · contract value · expires ·
+   agency); clicking one opens that recompete's own drawer. "Similar" = other recompete contracts in the
+   same service line OR the same agency, drawn from the rows already loaded client-side on the map (no
+   extra fetch), self excluded, up to 6.
+
+Plus a one-word card-tag trim: the Awarded list-card tag "Recompete target" → "Target" (the
+Awarded/Recompetes dataset selection already establishes these are recompetes — dropping the redundant
+word).
+
+**Why:** The task-order stream is the moat made visible — the REAL money an incumbent actually drew down
+against the ceiling, contract by contract. As plain text it read as a ledger; as a chart it reads as a
+payout rhythm at a glance (front-loaded vs steady vs tapering), which is what a challenger needs to judge
+the recompete. "Similar recompetes" is the peer flywheel that keeps a contractor exploring adjacent
+displacement targets without leaving the drawer — the same "keep discovering" pattern Zillow uses with
+"similar homes," applied to expiring federal contracts.
+
+**SEO/positioning:** internal member surface (`/opportunity-map`, Awarded mode) — no public SEO page.
+Positioning: every bar and every peer card is a real USASpending award record, not a synthesized estimate.
+
+**Proof:** `rcChartData` (chart data-prep: dates→bars, skips null-$ and undated rows, returns null below
+3 bars) and `rcSimilarRows` (same-line/agency filter, self-excluded by nid AND sol, recompete-rows-only,
+deduped, capped) are pure functions unit-tested by `rc-task-order-chart.unit.test.ts` (4 cases) and
+`rc-similar.unit.test.ts` (5 cases), extracted and eval'd straight from the shipped `route.ts` so the
+tests track the real source. The summary card + the on-demand `recompete-task-orders` fetch were left
+untouched. `npx tsc --noEmit` clean; full unit suite 65/65 files, 629/629 tests pass; the
+`filter-bar-overflow` guard stays green.
+
+---
+
+## Opportunity Map — drawer parity across every dataset (Awarded / Company / Gov Buyer)
+
+**What:** Closed the last drawer-parity gaps so the Awarded (recompete), Company, and Gov Buyer
+drawers behave like the gold-master Open/opportunity drawer — every dataset now shares the same
+Save / Share / More / Similar / deep-link machinery.
+
+- **Awarded / Recompete:**
+  - **Share now round-trips.** The recompete Share button emits a `?recompete=<id>` link (was
+    `?opp=<piid>`, which 404'd through the open-opp fetch on reload). A matching `?recompete=` boot
+    deep-link handler switches the map to the Awarded dataset and opens that recompete's drawer —
+    mirroring the existing `?company=` / `?buyer=` handlers.
+  - **"More" is live.** The recompete drawer's More button (and a new "View on USASpending" in-body
+    action) now open the USASpending record for the contract's PIID (was a dead `uiLink:''`).
+  - **Popup Save heart** on recompete pins now tags the save as a recompete (so it lands cleanly in
+    Favorites with an incumbent/value/expiry snapshot, not a bare unresolvable opp id).
+  - **In-body actions row:** "Track this recompete" (Save), "Draft capture strategy", "View on
+    USASpending" — the same actions()-block pattern the open-opp drawer has.
+  - **Trait chips** (service line · set-aside · expiry window) under the header, reusing the opp
+    drawer's chip styling.
+- **Company:** a **"Know your buyer · agency intel"** section (agency priorities + pain points) for
+  the firm's #1 (top-dollar) agency — the exact `getUnifiedAgencyIntelligence` the opp drawer uses.
+  Fail-soft: no intel → the section collapses silently.
+- **Gov Buyer:** **"Similar buyers"** is now a real clickable peer-card flywheel (other
+  decision-makers at the same agency/office, each opening that buyer's drawer) instead of a dead CTA
+  link; the buyer drawer's **"More"** now opens the agency's SAM.gov opportunities page (was a dead
+  `uiLink:''`).
+- **M-Estimate™ absence is explained:** ~11% of active opps have too few comparable awards to
+  estimate, so the M-Estimate section used to render blank. It now shows an honest "No M-Estimate —
+  too few comparable federal awards" note under the same header (open-opp drawer only; recompete has a
+  real contract value, so it's untouched). No fabricated number.
+
+**Why:** A drawer that can't be shared, saved, or clicked deeper is half a product — and a Share link
+that 404s on reload actively breaks trust. Parity across datasets means a contractor learns ONE set of
+gestures (heart to save, Share to send, Similar to keep exploring) and they work everywhere, the way
+Zillow's card behaves identically whether you're looking at a house, a building, or a neighborhood.
+Explaining the M-Estimate's absence turns a silent blank (reads as a bug) into a credibility signal:
+Mindy shows a range only when the real award history supports one.
+
+**SEO/positioning:** internal member surface (`/opportunity-map`) — no public SEO page. Positioning:
+every drawer fact, peer card, and agency-intel line is grounded in real data (USASpending awards,
+federal_contacts, agency_intelligence) — never an LLM guess; a missing estimate is disclosed, not faked.
+
+**Proof:** the pure data-prep behind each gap is unit-tested, extracted and eval'd straight from the
+shipped `route.ts`/libs so the tests track the real source: `usaspendingUrlForRecompete` (the More link,
+4 cases), `recompeteTraitChips` + `recompeteExpiryWindow` (trait chips, 8 cases), `buyerSimilarPeers`
+(similar-buyers filter, 4 cases), and the Share/deep-link round-trip wiring (4 cases). `npx tsc --noEmit`
+clean; full unit suite 69/69 files, 646/646 tests pass; the `filter-bar-overflow` guard stays green.
+
+---
+
+## Opportunity Map — constant drawer skeleton (GOS invariant #10)
+
+**What:** Every dataset drawer now shows the SAME set of sections in the SAME order every time —
+whether or not each section has data. A section with no data renders its header + a muted placeholder
+in its normal slot instead of vanishing. Sections made always-render (open-opp drawer): M-Estimate™
+(no estimate → "too few comparable awards"), Contract history ("No incumbent identified"), Know your
+buyer · agency intel ("Agency intel not available"), Pricing intel ("Pricing data not available for
+this NAICS"), Scope of work, Similar opportunities, and the BD roster ("Sign in…" / "No additional
+contacts found"). The same rule is applied to the Awarded (agency intel + pricing + similar), Company
+(agencies, NAICS, set-asides, similar, agency intel), and Gov Buyer (similar buyers, roster) drawers.
+Even a failed/empty intel fetch now renders the placeholder skeleton (renderIntel({})), never a blank.
+
+**Why:** A section that disappears when empty reads as a bug ("why does this opp have a price and that
+one doesn't?") and makes the drawer feel inconsistent from card to card. A constant skeleton means the
+tab bar is deterministic and a contractor always knows where each fact lives — the section that says
+"not available" is itself information (Mindy has no fabricated number here), the same trust signal a
+mature product sends. No fabrication: an empty section states the honest reason, never a fake value.
+
+**SEO/positioning:** internal member surface (`/opportunity-map`) — no public SEO page.
+
+**Proof:** `constant-skeleton.unit.test.ts` (9 cases) asserts on the shipped `route.ts` that every
+always-render section has its empty-state placeholder + anchor, and that the intel fetches pass `{}`
+(not `''`) on a miss so the skeleton survives a failed fetch. `npx tsc --noEmit` clean; full unit
+suite 70/70 files, 655/655 tests; `filter-bar-overflow` guard green.
+
+---
+
+## Opportunity Map — M-Estimate™ price leads the opp drawer (Zillow price-placement)
+
+**What:** On the open-opportunity detail drawer, the M-Estimate™ price is now the FIRST prominent
+element — a big median + low–high band header directly under the drawer's action bar (like Zillow
+puts the home price at the top). The methodology (the distribution chart + the "Mindy's estimate …
+not a government figure" disclaimer + the "▸ How we calculate this" expander) moved to a separate
+lower "How we estimate this · M-Estimate™ methodology" section. The top price header ALWAYS renders,
+even when there's no estimate (~11% of opps): it shows "No estimate — too few comparable federal
+awards for this NAICS" prominently at the top, never hidden or collapsed. Awarded/Company/Buyer price
+logic is untouched (Awarded already leads with the real contract value, Company with $ won).
+
+**Why:** The price is the single most important thing a contractor wants at a glance — burying it
+lower among the intel sections made them hunt. Leading with it (and keeping the "how it's computed"
+one scroll down) is the exact pattern Zillow uses with the Zestimate, and it makes the number the hook
+while the methodology stays available for anyone who wants to verify it. Always showing the slot —
+number OR honest "no estimate" — means the drawer reads consistently opp to opp (GOS invariant #10).
+
+**SEO/positioning:** internal member surface (`/opportunity-map`) — no public SEO page. The estimate
+is branded M-Estimate™ (Mindy's own, grounded in real USASpending award history) and always disclosed
+as not a government IGCE — a real number when the data supports one, an honest "no estimate" when not.
+
+**Proof:** `constant-skeleton.unit.test.ts` (13 cases) asserts the shipped source renders the `#mEstTop`
+price slot before the bid-facts section, that `mEstTopHTML` (number only) and `mEstMethodologyHTML`
+(chart + how-we-calculate, lower) are split, that the top slot is filled on both success and failure of
+the intel fetch, and that the "Value" tab targets the top price with a separate "How we estimate" tab.
+`npx tsc --noEmit` clean; full unit suite 70/70 files, 659/659 tests; `filter-bar-overflow` guard green.
+
+---
+
+## Opportunity Map — "Ways to win this" bidirectional cross-sell (the next-move engine)
+
+**What:** Every opportunity-map drawer now connects the two sides of the table. On an OPEN SAM
+opportunity, a "🤝 Subcontract targets nearby" section surfaces the awarded contracts in the SAME
+NAICS + SAME state — the primes already winning this kind of work, i.e. who to team with as a
+subcontractor. Each card shows the incumbent · contract value · agency · expiry and opens that
+awarded contract's drawer. On an AWARDED / recompete contract, a "🎯 Open bids like this" section
+surfaces the open SAM opportunities in the same NAICS + state — direct-bid targets you could pursue
+right now (title · agency · set-aside · due date), each opening that opportunity's drawer. Both
+sections reuse the existing `.sim-card` flywheel, get their own sticky tab, and ALWAYS render — an
+honest "No awarded contracts found in NAICS X, ST" / "No open opportunities found …" placeholder when
+there's no match (GOS invariant #10), never a vanished section.
+
+**Why:** A drawer used to be a dead-end record — you saw one opp or one award and had nowhere to go.
+The incumbents (GovWin / SweetSpot / HigherGov) silo opps and awards into separate screens; nobody
+connects "here's an open bid AND here's exactly who already wins this work nearby to team with." That
+connective step is the market-intelligence move a BD person makes by hand, and Mindy now makes it in
+one click, in both directions — turning each drawer into a next-move engine. It's a moat competitors
+structurally don't do because they treat opportunities and awards as different products.
+
+**How (grounded, quota-safe):** Match is NAICS + state, computed PURELY in Supabase — it touches NO
+BigQuery (the feature is unaffected by BQ quota). Open→awarded queries `recompete_opportunities`
+(real per-contract USASpending rows, `quality_flag IS NULL`), ranked by contract value, deduped
+against the multi-award-IDIQ echo. Awarded→open queries `sam_opportunities` (active, deadline in the
+future), matching place-of-performance OR buying-office state (SAM's pop_state is only ~36% filled).
+Both apply the NAICS+state scope INSIDE the fetch before the order+limit (rank-then-filter safe) and
+fail soft to the empty state.
+
+**Proof:** MEASURED feasibility — 65% of open-opp NAICS+state pairs have a matching awarded contract;
+the reverse is denser (10,259 awarded pairs). Verified against live prod Supabase: 541512/FL → 105
+awarded contracts (Peraton $798M, GDIT, ManTech …); 541611/VA → real open solicitations. Grounded in
+real data on both sides (USASpending awards + SAM notices) — no LLM guesses. `cross-sell.unit.test.ts`
+(18 cases) pins the NAICS+state filter, self-exclusion, the CROSS_SELL_LIMIT cap, the IDIQ dedupe, the
+invalid-key → [] guard, fail-soft → [], the drawer wiring, and the GOS #10 empty-state render.
+`npx tsc --noEmit` clean; full unit suite 73/73 files, 692/692 tests; rank-then-filter + supabase-error
+gates green.
+
+**SEO/positioning:** internal member surface (`/opportunity-map`) — no public SEO page. The
+positioning line: *connective intelligence — the only GovCon tool that turns any opportunity into a
+teaming target and any award into a bid target, in one click.*
+
+---
+
+## "How this buyer buys" — the small-business-fit signal (2026-07-26)
+
+**What:** A "How this buyer buys" section on the Opportunity Map's **Awarded Contracts** and
+**Government Buyers** drawers. It reads a buyer's real award history and tells a small business, in
+plain English, whether they can win here — a green "🟢 Small-business friendly" badge when the agency
+buys a lot via **purchase orders** (simplified-acquisition buys with a low past-performance wall), a
+"🔒 Vehicle-gated" badge when most awards are **delivery/task orders** under existing contract vehicles
+(a teaming/sub play), plus the mix as a bar and the typical award size.
+
+**Why:** GOS Invariant #11 — every field is a signal; reveal the pattern, tell the story. `contract_type`
+is not metadata, it's a buying-behavior tell. Incumbents (GovWin/SweetSpot/HigherGov) show a contract
+list; nobody translates the *pattern* into "you can walk in and win a small buy here" vs "get on the
+vehicle first." That translation is the value a small business actually needs.
+
+**SEO/positioning:** internal member surface — no public SEO page. Positioning line: *we don't just
+list a buyer's contracts — we read how they buy and tell you if you can win.*
+
+**Proof (real data, measured 2026-07-26):** purchase-order share varies **14%–36%** across agencies —
+Defense Logistics Agency **36%** (very SB-friendly), Veterans Affairs **25%**, NASA **15%**, Army **14%**
+(more vehicle-heavy) — a 2.5× spread, a genuine differentiating signal, not noise. Computed live from
+`recompete_opportunities` (129K+ real per-contract award rows). Set-aside friendliness is intentionally
+NOT claimed on awarded contracts (the USASpending award feed omits set-aside) — shown honestly as
+"not tracked on awards," never fabricated.
+
+## Certification provenance — "SBA-certified" vs "SAM self-identified" (2026-07-28)
+**What:** Every set-aside certification Mindy surfaces (8(a), SDVOSB, WOSB, HUBZone) now carries its
+SOURCE. 8(a) and HUBZone come from SBA-certified SAM codes (authoritative); SDVOSB and WOSB come from
+SAM's self-identified field, so they're labeled as such — never presented as the authoritative SBA
+determination. **Why:** a VetCert-certified SDVOSB firm can read as "not SDVOSB" in SAM's self-cert
+field, and vice-versa — presenting self-cert as fact misleads on the exact axis a set-aside platform
+must get right. **SEO:** "is a contractor really SDVOSB certified", "SBA VetCert vs SAM self-certified",
+"how to verify set-aside eligibility". **Proof:** derived from real SAM v3 entity codes (A6=SBA 8(a),
+XX=SBA HUBZone) in recipient_certifications; the lookup_sam_entity MCP tool returns a cert_provenance
+block + an explicit caveat. Authoritative SBA VetCert data ingest is the announced next step.
+
+---
+
+## One map, every opportunity horizon (2026-07-31)
+
+**What:** The Opportunity Map now shows all four federal-funding horizons on a single map at once — **Open** solicitations you can bid today (green), **Recompetes** (expiring incumbents' contracts, amber), **Forecasts** (upcoming procurements 6–18 months out, violet), and **Grants** (open + forecasted federal grant funding, green). Each is a color-coded pin; toggle any category on/off from the Filters panel ("Show on the map"). A Source filter (SAM / DLA / SBIR) narrows the open bids to one pipeline.
+
+**Why:** A contractor's real question is *"what can I act on — now, soon, or coming?"* Splitting those across four separate views made you switch back and forth and miss the picture. One map, color = time horizon, means the whole opportunity landscape for your area is on screen together — and it scales: every new source is just another filter, never a redesign.
+
+**SEO:** federal opportunity map, government contract map, SAM opportunities map, federal grants map, recompete tracker map, contract forecast map, find government contracts near me.
+
+**Proof:** all real, grounded data — ~103,000 open SAM/DLA solicitations, 129K+ recompete contracts (USASpending, 100% UEI), 7,500+ agency forecasts, and 1,727 actionable Grants.gov opportunities (1,225 posted + 502 forecasted), each pinned from its real place of performance or awarding-agency HQ. Verified live on getmindy.ai: all five sources render together (5,024 pins in a national view), DLA-only filtering returns 1,000 supply bids, and category toggles add/remove exactly their pins.
+
+---
+
+## NSN Intelligence Layer — DLA reference price on every supply bid (2026-07-31)
+
+**What:** When a DLA/DIBBS supply bid opens in Mindy, the raw National Stock Number (NSN) is now decoded into decision-grade intel: the item's real name, the **government reference unit price** (the bid floor), and the manufacturer part number + CAGE + company. Powered by an ingested copy of DLA's own FLIS/PUB LOG catalog — ~7.2M named NSNs, ~5.5M with reference prices.
+
+**Why:** A DLA bidder used to stare at a bare NSN and a quantity with no idea *what the item is* or *what it's worth* — they'd have to research it by hand before deciding whether to bid or what to quote. The government's cataloged unit price is the single most decision-grade number you can hand a bidder: it's the anchor their margin is measured against. This turns Mindy's DLA drawer from a lookup into a bid-decision tool — and because NSNs appear on SAM opportunities too (not just DIBBS), it's a foundation the whole app can build on.
+
+**SEO:** NSN lookup, national stock number price, DLA reference price, NSN to part number, CAGE code lookup, DIBBS bid pricing, federal supply catalog price.
+
+**Proof:** Real DLA FLIS/PUB LOG data, ingested from DLA's public Electronic Reading Room (monthly). Verified end-to-end on real NSNs before shipping: `5340-01-521-9195 → "CLOSER,DOOR" → $46.20/EA → part# BHMA-A156.4 (CAGE 41280)`; `4310-00-000-050 → "COMPRESSOR UNIT,RECIPROCATING" → $3,228.01/EA`. Honest by design: an NSN with no cataloged price shows "no catalog reference," never a fabricated number, and the price is labeled a government-catalog benchmark, not a live market quote.
+
+---
+
+## Opportunity Map — Industry filter is now a Zillow-style multi-select (2026-08-01)
+
+**What:** The map's **Industry** dropdown is now a Zillow "Home Type"–style **multi-select checkbox** menu. Instead of picking one industry, users check any number of them (Construction, IT Services, Cybersecurity, Professional Services, Healthcare, Logistics & Supply, …) with big blue checkboxes, a **"Deselect all"** header toggle, and an **Apply** button. Every checked industry's NAICS codes are OR'd together into the map filter, so one search can span several industries at once. The pill reads the single industry's name when one is picked, or "Industry · N" when several are. It sits on the Opportunities and Players maps and is hidden in DLA mode (where the FSC supply-class filter takes its place).
+
+**Why:** Real contractors rarely live in exactly one industry — a firm does construction *and* logistics, or IT *and* cybersecurity. The old single-select forced them to run the map once per industry and mentally merge the results. Multi-select checkboxes match the pattern people already know from Zillow/Airbnb filters (check what fits, uncheck what doesn't, Apply), so the map now answers "show me everything across my actual book of business" in one pass — no relearning, no repeated searches.
+
+**SEO:** federal opportunity map, multi-industry contract search, NAICS filter, government contracting by industry, opportunity map filters.
+
+**Proof:** Verified live in a headless browser before shipping — the dropdown builds all industry rows from the real preset catalog, checking two industries (Construction + Cybersecurity) marks both, "Deselect all" clears them, and Apply commits the union to the map filter and relabels the pill "Industry · 2" (zero page errors). Uses the same shared preset→NAICS codes that power onboarding and alerts, so the map filter and a user's saved profile stay consistent.
+
+---
+
+## Opportunity Map — Agency filter is now a multi-select (matches Industry) (2026-08-01)
+
+**What:** The map's **Buying agency** dropdown is now a Zillow-style **multi-select checkbox** menu, matching the Industry filter. Every agency starts **checked** (= the whole map); you **deselect** the ones you don't want, or check a subset (e.g. Department of Defense + Department of State + Homeland Security), then **Apply**. The chosen agencies are OR'd together, so one search can span several agencies at once. The pill reads a single agency's name when one is picked, or "Agency · N" for several.
+
+**Why:** BD teams routinely pursue more than one agency (DoD *and* VA; DHS *and* Justice). The old single-select forced one agency at a time. Multi-select lets a contractor frame their whole target set — "everyone I sell to" — in one pass, and the all-checked default honestly represents the full map rather than an empty-looking "nothing selected" state.
+
+**SEO:** federal opportunity map, filter contracts by agency, multi-agency search, buying agency filter, DoD VA DHS opportunities.
+
+**Proof:** Verified live (headless + API) before shipping. The pill defaults to all 16 curated agencies checked; a Defense + State subset narrows the live map from 5,849 to 4,250 opportunities, and State-alone returns 239 (no "United States …" false positives). The hard part — federal agency names appear in different word orders across sources ("STATE, DEPARTMENT OF" in SAM vs "Department of State" in the awards data) — is handled by matching both orders, so one selection means the same agency on the Open, Recompete, Forecast, and Contacts maps. All-checked (or deselect-all) applies no filter, so agencies outside the curated list are never silently hidden. 10 unit tests guard the matching logic.
+
+---
+
+## Saved-search alert emails now use the Target-card format (2026-08-01)
+
+**What:** The "N new matches for <your saved search>" email that the Opportunity Map's **Save search** sends now renders each opportunity as the app's **Target card** — a bordered card with a colored top strip, a **set-aside chip** (8(a) / SDVOSB / WOSB / HUBZone), a bold title, an **agency · location** subline, a labeled **SET-ASIDE / NAICS / DUE** field grid, and a **View details →** link. A ≤3-day deadline turns the card's strip and DUE field **red** with a day countdown. Topped with the Mindy logo and an **Open the map** button.
+
+**Why:** The old email was a bare list — a bold title and one grey run-on line ("DEPT OF DEFENSE · Jacksonville, FL · due Aug 14 · NAICS 541519"). It was hard to scan, gave no visual sense of urgency or eligibility, and looked nothing like the product it came from. The card format makes each opportunity scannable at a glance, surfaces the set-aside eligibility (the #1 bid-decision axis) as a chip, and flags closing-soon deadlines in red — so a contractor can triage their inbox the same way they triage the map.
+
+**SEO:** federal opportunity alerts, saved search email, contract deadline alerts, set-aside opportunity notifications, GovCon bid alerts.
+
+**Proof:** Email-safe table HTML (nested tables + inline styles — Gmail and Outlook strip flexbox/grid), rendered and screenshot-verified before shipping. The set-aside chip maps only real SAM `set_aside_code` values — a notice with no set-aside shows "Full & open", never a fabricated eligibility. 8 unit tests guard the chip mapping, the ≤3-day urgency flag, agency title-casing, the 25-card cap, and the text fallback. Extracted into `src/lib/alerts/saved-search-email.ts` so the exact email is testable and previewable offline.
+
+---
+
+## Saved-search alert email now pixel-matches the live Opportunity Map card (2026-08-01)
+
+**What:** The saved-search alert email's cards were rebuilt to match the live `/opportunity-map` result card 1:1 — same weights, chips, colors, and spacing. Each opportunity shows a 3px green "new match" rule, a **Posted-ago** chip (green) + **notice-type** chip (grey, from the real `notice_type` — Presolicitation / Solicitation / Combined Synopsis / Sources Sought / RFQ), a red-dot **"N days left"** pill when the deadline is ≤7 days, a bold title, a **bold-agency · light-location** buyer line, a boxed **SET-ASIDE / NAICS / DUE** grid (regular-weight values, red date-only Due), and a mono solicitation# + bold blue **View details →** footer.
+
+**Why:** The email should look like the product it came from — an alert that visually mirrors the app builds trust and recognition, and every element (notice type, set-aside, days-left, posted) is a real bid-triage signal the contractor uses. The redesign removes redundancy (days-left appears only in the pill, not also on the Due field; posted appears only as the chip) so nothing reads twice.
+
+**SEO:** federal opportunity alerts, saved search email, contract deadline alerts, set-aside notifications, notice type alerts.
+
+**Proof:** The card CSS was copied verbatim from the live map card (fetched and matched token-for-token), then re-rendered from the actual `buildEmail` code path and screenshot-verified before shipping. Grounded in real data: the notice-type chip shows the stored `sam_opportunities.notice_type` label (never a fabricated type), set-aside maps only real `set_aside_code` values ("Full & open" when none), and Posted/Due come from `posted_date`/`response_deadline`. 12 unit tests guard the mapping, the ≤7-day urgency pill, date-only Due, posted-ago, and the text fallback.
+
+---
+
+## Opportunity Map pin popup redesigned to lead with buyer identity, not the price (2026-08-03)
+
+**What:** Clicking a pin on the Opportunity Map opens a popup card that now leads with the **buyer's identity** — the specific sub-agency (e.g. "EPA Region 4", "Veterans Health Administration") in small-caps typography with a calm landmark anchor and, when the buyer is genuinely small-business-friendly, an "SB-friendly" badge. The **value comes second**: a recompete (an awarded contract) shows its **real firm contract value** ("$46.9M") as a hard number, while an open opportunity (no award yet) shows an estimate band with a "≈" mark so it reads as an estimate, never a quoted price. The redundant "Current incumbent" line — which on a recompete just repeated the company already named at the top of the card — is hidden unless there's a genuinely different incumbent to show. The popup now speaks the exact same visual language as the result-list card, so the pin, the card, and the popup can never disagree.
+
+**Why:** The old popup led with the company title and a facts grid that put "Contract value" first, so every pin looked the same at a glance and the number competed with the name for attention. Leading with the sub-agency gives each opportunity an identity a contractor recognizes ("this is an Army buy", "this is a VA buy") — the way a listing leads with the neighborhood, not the price. Showing the real contract value on a recompete (with no "≈") and a clearly-marked estimate on an open opportunity keeps the number honest: a firm award figure and a modeled estimate are different things and should never look identical. Dropping the incumbent-equals-title line removes noise so the card says one thing once.
+
+**SEO:** federal opportunity map, contract recompete value, incumbent contractor lookup, sub-agency buyer intelligence, GovCon opportunity card, place of performance map.
+
+**Proof:** Rendered headless from the real popup code and screenshot-verified before shipping — a KEMRON recompete showed the EPA Region 4 identity above a firm "$46.9M" (no "≈") with the incumbent line correctly absent (the company is the title), and an open Cloud Migration opportunity showed the Veterans Health Administration identity above an "≈ $4.9M" estimate with a genuinely different incumbent (Booz Allen Hamilton) shown. Grounded in real data: the value on a recompete is the actual award amount (never a fabricated "$0" — a recompete with no value on file says so honestly), and the "SB-friendly" badge reflects the buyer's measured purchase-order share, computed server-side, not an AI guess. 11 unit tests lock the identity-first order, the real-value-no-"≈" rule, and the incumbent-hidden-when-equal rule.
+
+---
+
+## Opportunity Map pins now cluster at zoom-out so the map is readable, not a wall of price tags (2026-08-03)
+
+**What:** When you zoom the Opportunity Map out to a country or multi-state view, nearby pins now collapse into a single **count bubble** — e.g. `40 Opportunities · $311M` — instead of a wall of overlapping value tags. Zoom back in and the bubbles expand into the individual `$`-value pins, exactly as before. Click a bubble and the map flies in toward that cluster and opens it up. The same behavior powers the **Network** map, where a bubble reads `23 Contractors · 7 Agencies`. It's the Google-Maps / Zillow model: one legible count at a distance, individual listings up close.
+
+**Why:** At country zoom the eastern US was an unreadable pile of overlapping price tags — you couldn't tell where the density was or read a single number. Clustering turns that noise into signal: a bubble tells you *how many* opportunities sit in a region and *how much* total value is on the table there, so you can spot the hot corridors at a glance and drill into the one that matters. The count and dollar total on each bubble are real — the dollars are summed from the individual opportunities' own estimates and contract values, so a cluster's total always equals the sum of the pins inside it. Nothing is invented: a bubble sits at the true average location of its members, and a region with no dollar figures shows just the count.
+
+**SEO:** federal opportunity map, contract opportunity clustering, opportunity density map, GovCon map by region, contract value heat map, opportunities by state.
+
+**Proof:** Verified headless with the real Leaflet map before shipping — a 72-pin eastern-US view collapsed into 7 readable bubbles (`40 Opportunities · $311M`, `10 Opportunities · $146M`, …) at country zoom, and at street zoom the same rows rendered as 72 individual value pins with zero cluster bubbles (before/after screenshots). Grounded in real data: the dollar total sums each opportunity's actual estimate or contract value (never a formatted-string parse that would undercount), the count is a real member count, and the bubble's position is the members' true centroid. The Network map bubble showed `23 Contractors · 7 Agencies` and drops any zero segment (never "0 Agencies"). 16 unit tests guard the bucketing, the entity-aware labels, the zoom threshold, the real-sum, and the drill-in click.
+
+---
+
+## The M-Estimate now prices what was *bought*, not the seller's industry code — and never invents a giant (2026-08-03)
+
+**What:** Every opportunity on the map carries an **M-Estimate™** — a grounded dollar range for what the work is likely worth. This release makes that number trustworthy in every direction. Mindy now prices an opportunity by its **PSC** (Product/Service Code — *what is actually being bought*) instead of its broad NAICS (*who the seller nominally is*). A Bureau of Prisons buy for a handful of Motorola radios carries the broad IT-services NAICS 541519, but its PSC says "radios" — so Mindy prices it against real radio contracts (~$2M), not a $77M IT mega-vehicle. The estimate leans on the true predecessor contract when there's a confident same-product match, falls back to a comparable-award band when there isn't, keeps a **real large value** when the prior contract is a genuine same-class recompete (an $82M dredging job stays $82M), and stays silent rather than guessing when nothing fits. Recompetes — which already have a real awarded value — show that number directly and never get a modeled estimate. The result: across **14,367 live opportunities, zero** now show an implausible figure (the maximum any M-Estimate reaches is a real $99.7M naval contract), down from **237** that had been showing fabricated values as high as **$42 billion**.
+
+**Why:** An estimate that's off by 1,000× isn't a rounding error — it's the difference between a small business bidding and walking away. The core insight is one every GovCon veteran knows and most tools miss: **NAICS is who the seller is; PSC is what was bought** — and for pricing, what was bought is the truth. NAICS codes are broad ("Other Computer Related Services" covers a $25,000 radio order and a $3.8 billion Army IT program alike), so pricing off NAICS lets a giant unrelated contract masquerade as the market. Pricing off PSC — the actual product or service class — anchors the number to real, comparable work. Just as important is knowing when *not* to show a number: a modeled estimate and a real awarded contract value are different things, so a recompete shows its firm figure while an open opportunity shows an estimate, and when the data doesn't support a confident number Mindy says so instead of fabricating one. Contractors can price a pursuit at a glance and trust it — the estimate reflects the actual product market, not an artifact of the classification system.
+
+**SEO:** federal contract value estimate, GovCon opportunity pricing, PSC vs NAICS, how much is a government contract worth, contract award value lookup, incumbent contract value, federal market pricing intelligence, place of performance contract estimate.
+
+**Proof:** Every figure was verified against **live USASpending data**, not a green build. Worked examples, each confirmed live: a BOP APX-radio buy dropped from a fabricated **$77.1M** (a wrongly-matched L3Harris IT IDV) to a real **~$2M** with the correct radio incumbent; "Kitchen Equipment for the Missouri National Guard" dropped from **$11.6 billion** (matched to Sikorsky's National Guard *aircraft* contract) to **$9M** with a real kitchen contractor; a real **$82M** Newark Bay dredging recompete correctly *keeps* its $82M (its predecessor is genuinely the prior dredging of the same channel). Grounded-not-guessed throughout: the estimate is computed from real federal award amounts (capped so a governmentwide IDIQ ceiling can't pose as one opportunity), a recompete shows its actual award figure, and when no confident match exists the card shows an honest comparable-award band or nothing — never a fabricated number. The whole-population sweep confirmed **0 of 14,367** live opportunities show an implausible estimate. Guarded by unit tests plus a live oracle that re-checks the branded number against ground truth.
+
+---
+
+## The map pin popup is now an "Expanded Decision Card" — six fields, one action, no database dump (2026-08-04)
+
+**What:** Click any pin on the Opportunity Map and the popup is now a compact **decision card**, not a mini spreadsheet. It answers one question — *is this worth opening the full listing?* — in six calm slots: a **lifecycle header** (Open now · Recompete · Forecast, with the horizon date on its own quiet line), the **buyer's identity** (the sub-agency plus its strongest signal, e.g. "Army · Repeat Buyer"), the **value**, the **title** (clamped to two lines so every card shares the same rhythm), **one plain-English sentence** built from the record's own fields ("Due Aug 17 · Posted Jul 23", "Incumbent expires Mar 2027", "Planned for Q2 FY2026"), and **one action button that matches the lifecycle** — Track Forecast, Review Opportunity, or Analyze Recompete. Everything heavier — the exact NAICS, the response-due grid, the solicitation number, the "View on SAM" link — now lives one level deeper, on the full listing, where it belongs. A **forecast** shows the agency's **own published estimate range** (e.g. "$2M–$7.5M") as a real government figure with no "≈"; only an **open** opportunity with no published number shows Mindy's modeled "≈ M-Estimate"; a **recompete** shows its real contract value. Same visual language as the result-list card and the full listing, so the flow reads as one system: **Map → Decision Card → Expanded Decision Card → Listing → Pursuit**.
+
+**Why:** A popup crammed with every field forces the reader to *hunt* for the one thing that decides whether to keep going — so it decides nothing. The rule that shaped this release: **every field on the popup must justify why it helps someone decide whether to open the full listing; if it doesn't change that decision, it lives one level deeper.** That's why the four-box grid and the solicitation UUID came out, why the title is clamped so long titles can't break the rhythm, and why the action button names the actual next step instead of a generic "Should I bid?". It also fixes an honesty gap: a forecast is *planned* work the agency has itself put a dollar figure on, so showing that figure straight (no "≈") is more truthful than layering Mindy's model on top of a number the government already published. The estimate leads, but it no longer *overwhelms* — it's sized so the eye reads identity → number → title, in that order.
+
+**SEO:** federal opportunity preview card, contract decision card, government forecast value, agency published estimate, opportunity map popup, GovCon lifecycle Open Recompete Forecast, should I bid federal contract.
+
+**Proof:** Grounded in real data end-to-end. The forecast value is the agency's own `estimated_value_range` from the forecast record (populated on 97.6% of forecasts; verified against the live database), shown verbatim — never a modeled or invented number, and an honest "Estimate pending" when the agency published none. The one context sentence is assembled purely from the record's own dated fields, never written by an AI. The redesign is also **instrumented**: every popup open and every action-button click is logged (signed-in users, fire-and-forget) with the opportunity's lifecycle and identity, so the product can now measure which listings get opened, which action buttons get clicked, and which lifecycle converts — the data that replaces opinion about what to build next. Verified: the nine new interface elements are present in the generated map, the forecast value columns exist on the forecast table, and TypeScript compiles clean; live pin verification on production follows the deploy.
+
+---
+
+## The opportunity listing is now a decision workspace, not a database record (2026-08-04)
+
+**What:** Open a listing and the page reads like a capture manager's actual thought process, top to bottom — **Snapshot** (what is this?) → **🎯 Should I Pursue This?** (is it worth chasing?) → **Opportunity Intelligence** (what's being requested?) → **Market Intelligence** (what does the market look like?) → **Buyer Intelligence** (who am I selling to?) → **Decision Makers** (who should I know?) → **✍️ Win This Contract** (how do I execute?) → **Related Opportunities** (what else?). The sticky **Next Actions** bar (Start Pursuit · Generate Proposal · View on SAM) stays pinned to the bottom no matter how far you scroll. A one-tap tab rail follows the same eight questions.
+
+**Why:** The card answers "should I *open* this?" The listing answers a different, bigger question: "should I *pursue* this?" — so every section has to earn its place against that decision. The order encodes a real capture sequence: **Understand → Decide → Research → Know the Buyer → Execute.** Two deliberate calls make it sharper. "Win This Contract" now sits *above* "Related Opportunities," because once you've decided to pursue, your next thought is *help me win* — not *show me something else*; execution is the goal, related listings are a browsing convenience, so execution comes first. And "Next Actions" isn't a section you scroll to — it's always there at the bottom, so the primary action is one tap away from anywhere on the page. The guiding rule, stamped at the top of the spec: the listing is not a database record, it's a decision workspace — every field must help someone decide whether to pursue, or help them win.
+
+**SEO:** federal opportunity listing, should I bid on this contract, GovCon capture workflow, bid decision workspace, pursue or pass federal contract, opportunity decision flow.
+
+**Proof:** The reorder is content-and-labels only — the page's layout, column widths, spacing, and type scale are untouched (verified: the change added zero sizing or layout code). Every section still renders its real, grounded data — the M-Estimate from comparable federal awards, the incumbent and contract history from USASpending, the decision makers from the real office roster — in the new order. The "Should I Pursue This?" analysis stays on-demand (it runs the real Bid/No-Go engine when you ask for it), so the page stays instant to open. Verified across the full test suite (1,862 tests) with the tab order and section sequence asserted, then confirmed live on production.
+
+---
+
+## M-Win™ joins M-Estimate™ in the listing hero — your personal odds, grounded in your profile (2026-08-04)
+
+**What:** Every open-opportunity listing now leads with **two** branded numbers side by side: the **M-Estimate™** (what the work is worth) and the new **M-Win™** — your personal win-probability for that specific opportunity, shown as a percentage with a one-line "why" ("Win-probability · strong NAICS + set-aside fit"). It's computed from *your* profile — your NAICS, certifications and set-aside eligibility, target agencies, and typical contract size — against that opportunity. If you haven't set up a profile yet, the card is honest about it: instead of a made-up number, it shows "Complete your profile to unlock M-Win" with a one-tap link to set it up.
+
+**Why:** M-Estimate answers "how big is this?" M-Win answers the more personal question a contractor actually asks: "what are *my* odds here?" Together they turn the listing hero into a two-second read — is this worth my size, and is it worth my odds. Crucially, M-Win is only ever a real number when it's grounded in your real profile; we never show a fabricated or generic percentage dressed up as personalized, because a wrong win score sends you chasing the wrong bid. No profile means no number — just an honest nudge to set one up. And the hero stays instant: M-Win loads on its own, so the M-Estimate and the rest of the page never wait on it.
+
+**SEO:** federal contract win probability, M-Win score, should I bid win odds, GovCon win probability by profile, personalized bid fit score, set-aside match score.
+
+**Proof:** M-Win is the *same* win-probability model that powers Mindy's scoring elsewhere — the one guarded by our automated oracle (a perfect profile-to-opportunity match scores 98, a no-profile call falls back to a fixed baseline, and an unrelated opportunity always scores lower than a strong match). The listing hero calls that exact model, so the number you see here matches M-Win everywhere else — no second, divergent formula. Every factor traces to your real profile data (NAICS match, set-aside eligibility, agency experience, contract-size fit) and to the opportunity's real fields; nothing is invented. When we can't ground it — signed out, no profile, or a compute hiccup — the card says so plainly rather than showing a number. Verified end to end: a signed-out or profile-less user never sees a percentage (only the honest "complete profile" card), a real profile produces the real score, and the whole path is covered by unit tests plus the win-probability oracle.
+
+---
+
+## "Should I Pursue This?" is now a filled decision card, not a button (2026-08-04)
+
+**What:** The listing's signature section — "Should I Pursue This?" — used to be a single button you had to click. Now it arrives already answered: a **Pursue / Watch / Skip** recommendation with Mindy's one-line call, a **Why** column (the real strengths — your set-aside match, the buyer's repeat-buy history, a value that fits your past performance), a **Risks** column (short response windows, an entrenched incumbent), and a **Win factors** line. The deeper **Bid / No-Bid** AI analysis stays a button you press when you want Mindy's full written reasoning.
+
+**Why:** This is the heart of the listing — the whole point is to help you decide whether to chase an opportunity, so that decision shouldn't be hidden behind a click. Everything shown before you press anything is **grounded**: it comes from the same win-probability model that produces your M-Win score, computed against your real profile — not an AI guess. Because it's the model's own factors (not a language-model call), it's instant and free to show on every listing, so the section is always populated with a real recommendation. The one thing that does cost a moment — the full written Bid/No-Bid reasoning — stays on-demand behind its button, so you get the at-a-glance call for free and the deep analysis only when you ask. And when we can't ground it (you're signed out or haven't set up a profile), the section shows just the button rather than a made-up recommendation.
+
+**SEO:** should I bid on this contract, pursue or pass federal opportunity, bid no-bid decision, GovCon pursuit recommendation, win factors federal contract, capture decision workspace.
+
+**Proof:** Every part of the pre-filled card traces to real data. The Pursue/Watch/Skip call is derived from your win-probability score; the Why and Risks lines are the actual positive and negative factors the model scored (NAICS match, set-aside eligibility, agency experience, contract-size fit) against your real profile and the opportunity's real fields; the Win factors are the named strengths that earned points. Nothing is invented — if there's no profile to score against, there's no recommendation, just the button. Verified by unit tests that pin the recommendation thresholds and the factor-to-Why/Risks mapping, plus the drawer guard that keeps the card behind the grounded check and preserves the on-demand Bid/No-Bid analysis.
+
+---
+
+## Pursuits is a work queue, not a CRM — the next action is the whole row (2026-08-05)
+
+**What:** The Pursuits page ("mission control" for the opportunities you're actively working) was rebuilt so each row leads with the one thing that matters: **the next action**, rendered as the large, bold focal line. The opportunity title drops to a small line above it, the value moves to a quiet chip on the far right, and a meta line underneath shows the due-relative and a "**Updated N ago**" badge. The header KPIs dropped "Pipeline value" and now read **Active · Need attention · Due this week · Waiting** — the four numbers that describe *work*, not valuation. Health chips gained a reason ("At Risk · action overdue", "Stalled · no next step"). The subtitle is now "Know what needs your attention today," and the primary button stays "**Continue**."
+
+**Why:** People open their pursuit list asking "what needs me *today*?" — not "what's my pipeline worth?" So the page optimizes for work: the next action dominates every row as a plain human sentence, the KPIs count things you can act on, and pipeline valuation moves to Reports where it belongs. "Continue" (not "Open") is deliberate — you're resuming work, not browsing a record. Where the data can't support a widget, we leave it out rather than fake it: there's no "waiting on customer" signal stored, so that tile is honestly labeled "Waiting" and counts by the same rule as the Waiting section, so the two always reconcile.
+
+**SEO:** federal contract pursuit tracker, GovCon capture work queue, next action pipeline, bid pursuit management, what to work on today federal contracting, opportunity pursuit dashboard.
+
+**Proof:** Grounded end to end. Every row's next action is the pursuit's real `next_action`, shown verbatim — with one honest guard: a handful of older rows carry an internal action-key (e.g. `request_pursuit_brief`) instead of a sentence, so those are mapped to a readable label or, if unknown, shown as "No next step set" — never a raw code, never an invented step. The health reason traces only to real fields (the next-action date, the response deadline, the priority); the "Updated N ago" badge reads the row's real `updated_at` and omits itself if absent rather than showing a fake time; the "Waiting" tile reuses the exact rule of the Waiting section so the count can't drift. Verified: TypeScript compiles clean, the derivation helpers are locked by unit tests (13/13, including the health-reason object and the action-key humanizer), a headless render of real-shaped rows passes 15/15 checks with zero JavaScript errors, and the full production build (546 pages) is green.
+
+---
+
+## The Watchlist Morning Brief now tells you *why* each market matters today (2026-08-05)
+
+**What:** The Watchlist opens with an actionable read of your day — "64 new opportunities across 3 markets. Start where the biggest changes happened." — and three KPIs sized for planning: New opportunities, Current matched value, and **Closing this week** (not just today). Each saved market gets a **Today's Story**: a few grounded reasons it deserves your attention — *Repeat buyer*, *Small-business friendly*, *Early-stage (sources sought)*, *Closing soon* — plus a **recent-change line** ("1 deadline moved", "1 amendment") when Mindy has actually detected a change on an opportunity you track. Markets are named in plain English ("Cybersecurity," not "NAICS 541512"), and the button is dynamic: "Explore 61 New Opportunities →". You can sort by Most new, Most urgent, or Biggest market.
+
+**Why:** A watchlist should answer "where do I spend my time this morning?" — so every element is a reason to act, and every number is real. The Today's Story reasons come straight from each opportunity's own signals (its repeat-buyer history, set-aside friendliness, lifecycle stage), and the change line comes from Mindy's live amendment tracker — the same one watching your pursuits — so it appears **only when a real change happened**, never as a hollow "0." Where the honest answer is "nothing new," the page says so plainly instead of inventing activity. Trend language ("up from yesterday," sparklines) is deliberately absent until enough daily history has accumulated to make it true.
+
+**SEO:** federal opportunity watchlist, saved search alerts, contract deadline this week, why pursue this market, GovCon morning brief, amendment tracking federal contracts, repeat buyer signal.
+
+**Proof:** Every figure is grounded end to end. New-opportunity counts, matched value (a sum of grounded M-Estimate medians, nulls skipped — never $0-filled), and "closing this week" all run through the same shared matching engine the daily alerts use, so the Watchlist can't disagree with your inbox. The Today's Story reasons are tallied from each matched opportunity's real DNA signals; the change line reads Mindy's actual amendment log (deadline moves, re-posted notices, cancellations) scoped to the opportunities you track, rendering only when a real row exists. What can't be grounded yet — "since yesterday," unread state, deltas — is left out rather than faked. Verified: TypeScript compiles clean, the grounding rules are locked by 14 unit tests, and a headless render of real-shaped data (including the honest "nothing new" and "no story" cases) produces zero errors.
+
+---
+
+## The Market Intelligence report now reads like a briefing, not a dashboard (2026-08-05)
+
+**What:** The Reports page was resequenced to read top-to-bottom like a market briefing: the **Executive Brief** (renamed from "AI market summary"), then **Opportunity DNA** — Mindy's signature signal — promoted to sit directly beneath it, then the buyers, the money, the forecasts, and the biggest open opportunities. The DNA section swapped its pie chart for **ranked horizontal bars**, so you can compare strand mix at a glance (Repeat buyer, Full & open, Early cycle, Set-aside…) instead of squinting at wedges.
+
+**Why:** A report should have a reading order — a headline, then the thing that makes it different, then the supporting detail — not three interchangeable dashboard tiles. Opportunity DNA is the differentiator, so it comes first, right under the brief. And horizontal bars beat a pie every time for comparison: your eye reads length instantly, where pie wedges force you to estimate angles. "Executive Brief" also replaces "AI market summary" because the value is the grounded intelligence, not the fact that a model helped write the sentence — the name should read premium, not like a chatbot.
+
+**SEO:** federal market intelligence report, opportunity DNA, market briefing GovCon, contract market analysis, executive brief federal contracting, top buyers by agency.
+
+**Proof:** This was a presentation pass — the reordering, the pie-to-bars swap, and the rename touch only layout and labels; every number is the same grounded figure from the same market-intelligence engine (total market value, top buying sub-agencies by obligated dollars, the DNA strand mix across real open opportunities, place-of-performance value, forecasts). The DNA bars are share-of-total percentages so their lengths are directly comparable, and the section still omits itself entirely when the data isn't there — never an invented chart. Verified: TypeScript compiles clean, no pie-chart rendering code remains, and the full production build passes.
+
+---
+
+## Market Intelligence reports now end with recommended actions, not just data (2026-08-05)
+
+**What:** The Reports page got a final polish pass. It now reads in a clean narrative order — Executive Brief → Opportunity DNA → Top Buyers → Forecasts → Largest Open Opportunities → Where the Money Is (geography last) — and **ends with a "Recommended actions" list**: a few concrete next steps like *Watch <top agency> · Monitor <N> upcoming forecasts · Focus on <top state> · Review <N> upcoming recompetes*. The Saved Markets rail on the left now shows each market's total value like a watchlist, and the "SB-friendly buyers" metric reads "None identified" when it's genuinely zero instead of a bare "0" that looked broken.
+
+**Why:** A market report should end with what to *do*, not trail off in a data table — so the last thing you read is an action list, and every action points back to the map. Those recommendations are generated entirely from the report's own numbers — the biggest buyer, the real forecast count, the top state by value, the number of expiring contracts — so they're advice you can trust, not a language model's guess. The value-per-market rail turns Saved Markets from a settings list into a portfolio view. And "None identified" is simply the honest way to show a real zero without it reading as an error.
+
+**SEO:** federal market recommended actions, GovCon market report, what to bid next, top buying agency, upcoming recompetes, market watchlist federal contracting.
+
+**Proof:** Every recommendation traces to a real field already on the page (top buyer by obligated dollars, forecast count, top place-of-performance state, expiring-contract count) — a line only appears when its data is present, and the section disappears entirely when there's nothing grounded to recommend; there is no generated prose. The per-market values on the rail are the same total-market figures the report shows, cached as you open each market (never a placeholder). The market-trend arrow is deliberately held back until enough daily history has accumulated to compute a real direction — it shows nothing rather than a fabricated up-arrow. Verified: TypeScript clean, the recommendation logic locked by 7 unit tests (including omit-when-absent and real-zero cases), and the full production build passes.
+
+---
+
+## The Watchlist card is now "Market Signals," not settings (2026-08-05)
+
+**What:** A polish pass on the Watchlist. Each saved market's fact block is now titled **"Market Signals"** — the quick read of *why* a market deserves attention (Repeat Buyers, Small-business friendly, Early-stage, Closing soon), with a little more visual separation so it scans on its own. The "N new" badge is now **green** (new opportunities are good news), and the alert-frequency setting moved off the card into the ⋮ menu, so the row is about the market, not configuration.
+
+**Why:** These are *signals*, not a story — a glance-able set of facts that tell you what's happening in a market before you open anything. A watchlist row should read like a market, not a settings panel: the market's name, its signals, and one action. Frequency of email alerts is a preference you set once, so it belongs in the overflow menu, not competing with the content. And a "new opportunities" count is good news, so it reads green.
+
+**SEO:** market signals, federal contracting watchlist, repeat buyer market, GovCon morning brief, what's happening in this market, saved search signals.
+
+**Proof:** Every signal is a real count from the market's own opportunities (the repeat-buyer, small-business-friendly, early-stage and closing-soon strands), tallied through the same matching engine the daily alerts use — no charts, no generated prose, just facts. This was a presentation pass: the rename, the green badge, the moved setting, and the spacing touch labels and layout only; the underlying grounded data is unchanged. Verified: TypeScript clean, existing Watchlist tests still green, no emoji, full production build passes.
+
+---
+
+## One clear vocabulary across the product (2026-08-05)
+
+**What:** A terminology pass so each name in Mindy means exactly one thing. **Today's Intel** is the homepage briefing ("what changed today?"). **Today's Lens** is the preconfigured map view that opens already focused on the day's signals ("how should I explore?") — and the button that opens it now says "Open Today's Lens" everywhere, matching the label you see once you arrive, instead of the old "Open Today's Map." **Market Signals** are the grounded facts on each Watchlist card ("why did this market move?"). The email briefings' news section, which used to also be called "Market Signals," is now "Market Highlights" — because the headlines that matter to your market are a different thing from the buyer-behavior signals on a card.
+
+**Why:** As a product grows, overlapping names quietly erode trust — a user who clicks "Open Today's Map" and lands on something called "Today's Lens" wonders if they went to the wrong place. Crisp, distinct language is the difference between a collection of features and a coherent product. Each surface now answers one question in one consistent voice: Today's Intel (what changed), the map's Today's Lens (where to explore), Market Signals (why a market moved), Reports (what to understand), Pursuits (what to do).
+
+**SEO:** federal market intelligence, Today's Intel, market signals, GovCon product, market news briefing.
+
+**Proof:** This was a labels-only pass — the map view, the Watchlist facts, and the email sections are the same features with the same grounded data; only the words a user reads changed, so the concepts line up one-to-one. Internal code identifiers and data keys were deliberately left untouched. Verified: TypeScript compiles clean, the Watchlist tests still pass, and the full production build succeeds.
+
+---
+
+## Saved is now an inbox, not a bookmark folder (2026-08-05)
+
+**What:** The Saved page was rebuilt around the same Decision Card you see on the map — the estimate, the DNA identity line ("Air Force · Repeat Buyer"), the lifecycle header — grouped like an inbox: **Needs Attention · Closing Soon · Watching** (and a collapsed Closed group so nothing is ever lost). Each card carries a tiny "Saved because · Repeat Buyer" line so you remember why it mattered, and the primary action is **Start Pursuit →**: click it and the opportunity moves to Pursuits and leaves Saved — exactly like processing an email. The header tells you the one thing that matters — "3 saved opportunities need your attention today" — and the workflow filters (Needs Attention / Watching / Closing Soon / Forecasts) replace sorting by when you happened to save something.
+
+**Why:** Contractors don't wake up asking "what did I bookmark first?" — they ask "what needs me today?" So Saved is now a working queue of the opportunities you're watching, not a static grid. Reusing the Decision Card means Saved speaks the same language as the rest of the product; grouping by urgency means the page answers its own question; and "Start Pursuit" turning Saved into Pursuits gives the whole product one clean flow: **Watchlist → Map → Saved → Pursuits** — markets, discovery, watching, working. Four distinct states that feel like one product.
+
+**SEO:** federal opportunity inbox, saved opportunities, GovCon watchlist, start pursuit, decision card, opportunities I'm watching, process saved contracts.
+
+**Proof:** Every signal is grounded. "Needs Attention" only ever shows what's real — an opportunity closing within three days, or a deadline that actually moved on the notice (diffed against the copy captured when you saved it) — never an invented "amendment" or "new forecast" badge, because those don't have a data source for a saved-but-not-yet-tracked opportunity. "Saved because" is the opportunity's own real DNA strand, omitted when there is none. And "Start Pursuit" creates the tracked pursuit first and only then removes the favorite — so a hiccup never loses your saved item. Verified: TypeScript compiles clean, the grouping logic is locked by 25 unit tests (each opportunity lands in exactly one group), the full test suite (405) passes, and a headless render confirms the groups, the reused card, the grounded header, and the create-then-remove flow with zero JavaScript errors.
+
+---
+
+## Mindy for Government — the APEX pages (/gov · /institute · /pilot)
+
+**What:** Three new agency-facing pages on getmindy.ai — a government landing page (`/gov`), a one-page research institute (`/institute`), and a pilot-program page (`/pilot`) — under the banner "The Mindy Institute for Public Procurement." They exist to give public-agency buyers (at events like APEX) a 30-second understanding of what Mindy does for *agencies*: reach the qualified small businesses their traditional procurement channels are missing.
+
+**Why:** Most vendors tell an agency "we help contractors find opportunities" or "we help you post solicitations." Mindy says something different and more defensible: **agencies don't have a posting problem — they have a discovery problem.** Posting is the easy part; making sure the right suppliers (especially first-time small businesses) actually *find* a solicitation is where competition is won or lost. This reframe is the whole positioning — a problem the industry has quietly accepted for years — and it's grounded in the government's own numbers, not a pitch.
+
+**SEO:** supplier discovery for government, increase competition in federal procurement, reach qualified small businesses, small business participation, procurement outcomes, supplier intelligence, government contracting pilot, competition gap, new-entrant decline.
+
+**Proof:** Every statistic on these pages is real and sourced in a footer that appears on all three: a **38%** decline in small businesses selling common goods/services to the government (2010–2019) and a **79%** decline in *new* entrants (2005–2019), both from the Bipartisan Policy Center's 2021 procurement-reform report drawing on CSIS + SBA data; DoD small-business vendors falling **43%** (42,723 → 24,296, 2011–2020) from GAO‑22‑104621; the FY2023 small-business share of **28.4% / $178.6B** from the SBA Procurement Scorecard; and OMB memo M‑23‑11 ("Creating a More Diverse and Resilient Federal Marketplace") as the supplier-base priority. The narrative deliberately does **not** claim agencies fail the 23% goal (they exceed it) — the honest, harder-to-dismiss point is that the dollars flow to a *shrinking* pool. No figure is modeled or projected; the pilot page's case-study block is explicitly labeled a template, not results. The pages are positioning only — no app, auth, or database coupling — with a distinct civic-navy + oxide-teal identity separate from the contractor product, and the real Newsreader + Inter typefaces are embedded so an agency officer's browser renders them exactly as designed. Verified: TypeScript compiles clean and a headless render of all three routes shows zero JavaScript errors with the embedded fonts and full sourced content intact.
+
+---
+
+## The Mindy Institute research library (/institute)
+
+**What:** Four new grounded white papers published as designed, downloadable pages under `/institute` — turning the Institute into a real publications hub alongside the live Competition Gap paper. **No. 2 — The MLS Problem in Public Procurement** (bid notices are public by law, but the path to them runs through paid intermediaries — the Zillow/MLS analogy). **No. 3 — 90,887 Front Doors** (federal has one place to look; state and local has ninety thousand purchasing entities and no equivalent). **No. 4 — Who Isn't Bidding on Your City's Contracts** (the #1 reason firms don't bid is that they never heard about it). **No. 5 — The Bidder Pool Is Shrinking** (DOT-funded research names bidder outreach as the highest-return fix, and 70% of states don't do it).
+
+**Why:** These extend Mindy's thesis from the federal/small-business world into **state and local government** — cities, counties, and special districts — which is exactly where the audience and the early adopters are. The MLS/Zillow framing is the same metaphor the whole product is built on: public information exists, but a paid layer sits between the public and its own records. The papers make the case to city and county leadership that reaching more qualified firms is a *pricing* lever, not a fairness talking point.
+
+**SEO:** public procurement bid notices, why firms don't bid, thin bidder pool, bidder outreach cost savings, municipal solicitation distribution, DemandStar alternative free bid posting, 90,887 governments, open contracting, state and local procurement.
+
+**Proof:** Every figure and quotation is the author's own, cited to a public source — the 2022 Census of Governments (90,887 entities), GAO's FY2024 contracting snapshot ($755B), the DOT/NBER Liscow-Nober-Slattery study (the 17.6% / 70% findings, with pinpoint page numbers and the Romano-Wolf adjusted p = 0.01), the Raleigh and Boston disparity studies (presented *with* their own sample-size caveats), and the access-layer companies' own published pricing pages, FAQs, terms of use, and supplier marketing. The papers are unusually careful — they refuse to invent a state/local procurement dollar figure because none authoritatively exists, they note where the Zillow analogy breaks, and they flag the litigation example's limits. That rigor is the point: it reads as research, not vendor marketing. Each paper renders from its markdown verbatim into the same designed, printable page as the live Competition Gap paper, with a Download-PDF button. Verified: TypeScript compiles clean, and a headless render of all four routes returns HTTP 200 with the embedded fonts, tables, blockquotes, and full sourced content — zero JavaScript errors.
+
+---
+
+## The Mindy Institute — one Institute, honestly labeled (2026-08-07)
+
+**What:** Consolidated two conflicting research surfaces into one. `/research` is now the single canonical **Mindy Institute** — publications that cite permanent Observatory standards (OBS-###). The older `/institute` gallery of six ungrounded marketing white papers is reframed as a public **Research Backlog**: each is relabeled a **Research Concept**, states the claim it believes the evidence will support, and names the Observatory standard it awaits (or "standard not yet defined" where none exists). Every concept carries a visible status banner and a *Publication Status* footer linking to the maturity ladder at `/research/how-we-publish`. `/research` gained a **Research Agenda** section that lists the concepts by the standard each awaits; `/research/about` now encodes a numbered **3-rule editorial charter**.
+
+**Why:** Authority compounds when it traces to a defensible measure and fractures when two "Institutes" disagree. The rule the whole surface now enforces (Eric): *the Institute publishes a conclusion only when the supporting Observatory standards are mature.* The six papers weren't deleted or hidden — the principle is "never hide truthful content, always label it accurately." A concept kept online and honestly marked is an intellectual trail: it shows the question predated the evidence, and it stays archived as a precursor even after the real publication ships.
+
+**SEO:** mindy institute, federal procurement research, small business participation benchmark, competition gap procurement, research concept, procurement observatory, why firms don't bid, bidder pool shrinking, how we publish research, observatory standard OBS.
+
+**Proof:** No fabricated standards — concepts map only to OBS ids that exist (OBS-009 Competition depth Beta, OBS-004 Attention concentration), and where none exists they say "standard not yet defined" rather than invent one. Nothing deleted, nothing noindexed, no migration. `npx tsc --noEmit` clean; a headless probe rendered all four registry concepts with the Research Concept banner, the live-cited standard + maturity, the Publication Status footer, and zero "White Paper No." on the cover.
+
+---
+
+## In-modal signup — first visit never leaves the map (2026-08-08)
+
+**What:** A first-time visitor on the Opportunity Map who clicks Save (or any gated action) now sees a sign-in modal where "Create a free account" completes **inside the modal** — Name + work email → an honest "your account has been created, we've emailed a secure setup link, and what you were saving will be waiting for you here" state. They can keep browsing (every save queues); when they finish setup they land back on the map with a welcome-back. Only OAuth/MFA redirect to complete a provider or code step. This is a Homepage-Readiness prerequisite for making Maps the front door.
+
+**Why:** The moment a new user decides to save their first opportunity is the highest-intent, highest-friction point in onboarding. Sending them to a separate app to "go create an account and come back" breaks the experience before they've become a user. Keeping account creation in place — and telling them their work is already safe — turns that moment into a promise kept, not a chore assigned. Government contractors expect email verification (SAM, UEI, CAGE); the win isn't skipping the email, it's never losing the intent.
+
+**SEO:** federal opportunity map, save government contract opportunities, create free GovCon account, Mindy signup, small business federal contracting map.
+
+**Proof:** Reuses the existing verified-email signup endpoint (`mindy-signup`) — no new security surface, all disposable-domain / MX / rate-limit guards intact. The pending action is persisted to localStorage before the email round-trip so it survives the trip. tsc clean; 432 map unit tests green including 8 new assertions that lock the contract (four modal steps, no page-leave on create, real endpoint, queue-before-email, outcome-first copy, OAuth-still-redirects-by-design).
+
+---
+
+## Settings, without leaving the map (2026-08-08)
+
+**What:** The Opportunity Map account menu's Settings now opens a **map-native drawer** for the settings people actually touch day to day — alert frequency, industry (NAICS codes), keywords, and target agencies — instead of bouncing to the separate app. Change a preference, hit Save, keep browsing. Account administration (billing, security, text alerts, team) opens the full settings surface in a new tab, clearly labeled.
+
+**Why:** As the map becomes the place contractors open first, account management that throws them back into a legacy screen makes the whole thing feel half-migrated. The daily levers — how often Mindy emails you, which codes and keywords define your market, which agencies you're chasing — belong right where you're working. Everything the drawer writes goes through the same canonical save path as onboarding, so a NAICS code is stored exactly as entered (no accidental fan-out into a whole family that would flood your alerts).
+
+**SEO:** Mindy settings, alert frequency federal opportunities, NAICS keywords target agencies, manage opportunity alerts, GovCon market preferences.
+
+**Proof:** Reuses the existing preferences read (`/api/alerts/preferences`) and the canonical profile-save (`/api/app/profile`, `precise` mode) — no new endpoint, no migration. Verified against live production: settings load with real values and save returns "Profile updated successfully." tsc clean; 440 map unit tests green including 8 that lock the drawer's contract (four sections, all seven real frequency options incl. Mon/Wed/Fri and Tue/Thu, read-the-same-endpoint, write-the-canonical-path, heavy-admin-stays-linked-out).
+
+---
+
+## M-Estimate™ — the comps and the price history behind the number (2026-08-08)
+
+**What:** Mindy's M-Estimate on an opportunity now shows the *evidence* behind the estimate, not just the band. Two new pieces in the Market Intelligence section of the listing drawer: a **Comparable awards** list — the actual recent contracts this estimate is built from (who won, for how much, which year, which buying sub-agency) — and a **Median award value by year** timeline showing whether this kind of work is trending up or down. Both sit alongside the existing "where awards land by size" distribution.
+
+**Why:** A price estimate you can't see the basis for is a black box. Zillow doesn't just show a Zestimate — it shows the nearby homes that sold and the price history, because that's what makes the number believable. Government contractors decide whether to pursue a bid partly on expected contract size; showing the real comparable awards and the year-over-year trend turns "trust our estimate" into "here's the evidence, judge for yourself." Every row is a real federal award — nothing modeled, nothing invented; when the comparable set is too thin, the section simply doesn't appear rather than fabricate a trend.
+
+**SEO:** M-Estimate comparable awards, federal contract value history, government contract comps, what similar contracts were awarded for, procurement price history, expected contract size.
+
+**Proof:** Both the comps list and the timeline read from the same cached USASpending award history (`recompete_opportunities`) and the same filter as the estimate band, so the list, the year-series, the distribution, and the median all describe one comparable set — they can never disagree. Median (not average) per year so a single outlier can't distort a trend; a year with too few comparables is omitted, not shown as a fake data point. tsc clean; 24 library tests + 440 map tests green; a live verification script proves the two data functions return real, in-range, correctly-ordered awards.
+
+---
+
+## Opportunity Map — dots at launch, all three horizons, start in your state (2026-08-12)
+
+**What:** Opening `/opportunity-map` no longer dumps you on a CONUS-wide cluster-burst of count bubbles with only Open opportunities showing. The map now (1) plots every pin as a small colored **dot** at launch zoom (hover still shows value / agency / days left; zoom in and the $-value tags return), (2) shows **Open + Recompete + Forecast** together so the whole market is visible, and (3) starts **zoomed into a single state** — last place you looked, then your profile state, then the state you're browsing from.
+
+**Why:** Cluster bubbles hid the market behind a number. Hover already existed, so overlapping dots are readable. Open-only hid recompetes and forecasts that a contractor should see on day one. Starting at the whole country is the opposite of how people hunt work.
+
+**Proof:** Boot is CONUS `[[38,-96], 4.5]`; `ensureUS()` snaps back if the center leaves the US. No Leaflet `maxBounds` (west=-180 wrapped the globe onto Morocco). `__horizons={open:true,recompete:true,forecast:true}`. Pin zoom tiers superseded 2026-08-12 (dots until z=10; country zoom hides pins).
+
+---
+
+## Opportunity Map — Zillow dots until you zoom in close (2026-08-12)
+
+**What:** The Opportunity Map no longer paints a wall of `$` tags across a regional view. Like Zillow: **country zoom has no pins** (a chip reads "Zoom in to see opportunities"); **regional zoom is small colored dots**; **neighborhood zoom (z ≥ 10) is the dollar-value tags**. Hover on a dot still shows value / agency / days left. Overlapping dots are allowed — count-bubbles stay off wherever pins render.
+
+**Why:** Dollar signs on every pin make a Midwest-wide map unreadable. Zillow solved this with dots at distance and prices only when you are close enough to compare listings. Contractors scanning a state should see density, not a `$` wallpaper.
+
+**Proof:** `PIN_DOT_ZOOM=5`, `PIN_TAG_ZOOM=10`, `CLUSTER_MAX_ZOOM=0`, `function pinTooFar(`, `#zoomHint` "Zoom in to see opportunities". pinFace returns `''` at z=6 and z=9, `$` at z=10.
+
+
+---
+
+## Network Map — company profiles open again (2026-08-14)
+
+**What:** Clicking any company on the Network Map opens its full profile drawer — name, location, total federal dollars won, award count, agencies sold to, NAICS worked, active-since span, and the M-Scale™ tier with its "how we calculate this" explainer. Previously every company card opened a drawer that said only "Network hiccup — try opening it again," no matter which firm you clicked or how many times you retried.
+
+**Why:** The Network Map's whole promise is "click a company, see who they are" — 317,106 companies and 120,498 government buyers mapped by location. A detail view that never opened made the map a browsing surface with no payoff. The message also pointed in the wrong direction: it blamed the network, so retrying (the one thing it told you to do) could never work.
+
+**SEO:** federal contractor profile, government contractor lookup by location, who won federal contracts, contractor award history, federal contractor map, company federal spending profile.
+
+**Proof:** The API was never at fault — `/api/app/company-detail` returned HTTP 200 with the complete company record throughout. The failure was a client-side scope bug: the drawer's renderer called a tier function defined in a different `<script>` block, threw a `ReferenceError`, and the surrounding error handler mislabeled it as a network drop. Fixed by exposing the function across the block boundary. Verified by a headless reproduction against production (IMPRES Technology Solutions — $480M won, 1,839 awards) plus a regression test proven to fail with the original code and pass with the fix; full production build green, 535 map tests passing.
+## Opportunity Map — search several industries at once, without guessing the syntax (2026-08-14)
+
+**What:** The NAICS filter on the Opportunity Map now works like the tag fields people already know. Type or paste codes however you like — `541512 541611`, comma-separated, or one per line — and each becomes a labeled chip showing the code *and* its official industry name. Type a word like "construction" and pick from the matching codes. Chips are removable; the map filters on exactly what you see.
+
+**Why:** The old field was a single text box that accepted anything and split only on commas. Nothing told you multiple codes were allowed, let alone that they needed commas — so typing two codes with a space between them, or a word you never selected, quietly returned the wrong opportunities. No error, no empty state, just a plausible-looking map built on a filter that meant nothing. A filter that fails loudly is a nuisance; one that fails silently costs a contractor the bid they never saw.
+
+**SEO:** filter federal opportunities by NAICS, multiple NAICS code search, search contracts by industry code, NAICS lookup by keyword, government contract filters.
+
+**Proof:** Every code is verified against the live NAICS directory before it becomes a chip — an invalid number like 999999 is rejected with a message instead of silently matching nothing. Unresolved text never reaches the query: if a half-typed word is still in the box, applying is blocked with an inline prompt rather than filtering on a guess. Verified in a real browser against the production build: "541512 541611" produces two named chips, a bogus code is refused without disturbing the valid ones, and 539 map tests pass.
+## Network Map — narrow to one agency, or one buying office (2026-08-14)
+
+**What:** The Network Map's Government Buyers view can now be filtered to a single **buying office** by its 6-character office code (a DoDAAC like `W912PL`), alongside the existing agency filter. Enter the code and the map and list collapse from 122,000 contacts to the people who actually work that office — for W912PL, the Army Corps' Los Angeles District, that's 18 named contacts.
+
+**Why:** "Department of Defense" is not a customer you can call. Contracting happens at the office level, and a contractor working a specific district needs that district's people — not a department-wide list they have to sift. Agency narrows the haystack; office finds the desk.
+
+**SEO:** federal buying office contacts, DoDAAC lookup, contracting officer by office, government buyer directory, find contracting officers by agency.
+
+**Proof:** Office matching is anchored on the solicitation numbers an office actually issues, because the contact records' own office field is empty on every row — a filter on that field would silently return nothing. Verified live: W912PL returns 116 contact records for 18 real named Defense people; an unrecognized code is ignored rather than emptying the map; and because a buying-office code describes government, not industry, applying it to the Companies view returns an explicit "not applicable" message instead of quietly leaving every firm on screen.
+## Industry days, where you'll actually see them (2026-08-14)
+
+**What:** Federal industry days, pre-bid conferences and forecast sessions now surface in three places they were missing. On an **opportunity**, an "Upcoming events" section shows events you can still attend — labeled with why it matched ("Matched to this solicitation" vs "Matched to buying office"). On the **Network** and in **Market Research**, past events become buyer-behavior signals: "Runs Industry Days — 7 in the past year."
+
+**Why:** An industry day is one of the highest-leverage hours a contractor can spend — it's where you meet the people who write the requirement, before the RFP exists. Mindy had thousands of these on file and showed them nowhere. Splitting them by usefulness matters too: an event next month is something you *do*; an event last March tells you something about *how that office buys*. Only the first belongs on an opportunity you're evaluating today.
+
+**SEO:** federal industry day schedule, government pre-bid conference, agency outreach events, contracting officer industry engagement, where to meet government buyers.
+
+**Proof:** Events are matched most-specific-first — this solicitation's own event, then its buying office's, then its agency's — and only one level is ever shown, so an agency-wide event never dilutes a match to your actual notice. Department-level matches are labeled "Department-wide event" rather than implied as relevant, because most Defense events carry only a department-level tag. Sources-sought notices are excluded (they're opportunities, already on the map). Past events never appear on an opportunity page. Where an event has no recoverable venue in the source data, no venue is shown rather than a fragment. Verified live in the running app.
+## Today's Intel — the daily front page of public procurement (2026-08-15)
+
+**What:** A new destination at `getmindy.ai/today`. Instead of a marketing page, you land on what actually changed in federal contracting today: opportunities posted in the last 24 hours, contracts entering recompete, upcoming industry events, which industries are moving week over week, and which agencies are buying. Returning users see their saved markets to continue; first-time visitors get four ways in. One button opens the map.
+
+**Why:** Most software homepages ask you what you're looking for. That only works if you already know. Public procurement is the opposite problem — the opportunity you needed was posted by an agency you'd never searched for, in a market you didn't know was growing. So the page answers before it asks: here's what changed, come find something you didn't know to look for.
+
+**SEO:** federal contracting news today, new government contract opportunities, federal procurement daily update, what agencies are buying, government contract recompetes.
+
+**Proof:** Every figure is a live database query at page load — no cached marketing numbers, no estimates. Agency counts are exact counts rather than samples (an early build truncated Defense to 669 against a true 6,272; that's the kind of error this page is built to make impossible). Industry movement is a real week-over-week comparison, and a change is only called out when it clears a meaningful threshold — small swings aren't dressed up as news. Where an industry code has no plain-English name, the row is dropped rather than shown as a bare number. Page renders in under half a second.
+
+## Today's Intel, redesigned as a front page (2026-08-15)
+
+**What:** Today's Intel now reads like the front page of a newspaper rather than a metrics dashboard. One story leads — "Dept of Defense is driving 66% of new federal demand" — sized to dominate the screen, with the supporting numbers deliberately subordinate beneath it. Below that: Top Buyers, Trending Markets (the industries moving week over week, with the real posting counts behind each percentage), and three Featured Opportunities you can actually bid on. The page is white, matching the map, the reports and the pursuit pages.
+
+**Why:** A wall of equally-weighted statistics tells you a lot and suggests nothing. A front page makes an editorial judgment: *this* is the thing that mattered today. That judgment is what turns a page you check into a page you return to — and it's composed from queried numbers, never written by a model. The visual consistency matters for the same reason: a section that suddenly turns black reads as a different application, not a different tab.
+
+**SEO:** federal contracting news today, which agencies are buying now, government contract market trends, trending federal procurement industries, daily federal contract briefing.
+
+**Proof:** The headline is assembled from live counts under explicit rules — it names a buyer's concentration only when that buyer genuinely dominates, and cites an industry's momentum only when the swing clears a real threshold, so noise is never dressed as news. Trending Markets shows both sides of every comparison (Food manufacturing 37 → 60 postings, +62%) so the percentage can be checked rather than trusted. An early build of this section rendered empty because the two weeks being compared were counted with mismatched filters and a row cap — it now counts both windows identically and completely, and the figures reconcile exactly with a direct database count.
+
+## Every link into the map now carries what you were looking at (2026-08-15)
+
+**What:** Links that send you to the map no longer drop the thing that made you click. A market report's "Back to map" returns you to that same market. The browse hub's "Top buying agencies" and "Top markets" rows open the map already scoped to that agency or industry. A saved-search alert email — "12 new matches for *Construction — Open*" — now opens the map narrowed to that saved search rather than to everything, and each opportunity in it opens inside the map rather than bouncing you out to SAM.gov. And a featured opportunity on Today's Intel carries its own characteristics across: open one marked *Repeat Buyer · SB-Friendly · Set-Aside* and the map behind it shows the rest of the market that shares those traits.
+
+**Why:** A link that discards its context makes you rebuild, by hand, the search you were already looking at — and most people don't; they leave. This is the difference between a briefing that points at the map and a briefing that configures it. It matters most on the highest-intent click there is: someone opening an alert email about a search they set up themselves. That person should land inside their search, not at the front door of a national database.
+
+**SEO:** filtered federal contract search, saved search alerts government contracts, agency-specific contract opportunities, small business set-aside opportunity map, federal procurement by industry.
+
+**Proof:** Every claim here was measured in a real browser against the live database, not asserted in a test. Against a 145,467-opportunity baseline: an agency link narrows to 62,099, an agency-and-state link to 804, and a featured card's characteristics to 135,222 — and the map's own filter controls visibly update to show what was applied, so the filtering can be checked rather than trusted. Only characteristics the map can genuinely filter on are ever put in a link: three real ones (including the second most common) have no corresponding filter, and a card carrying only those links without the parameter rather than shipping a link that looks filtered and isn't. Two defects were found and fixed by this measurement, both of which had been live: the "open the map" button in saved-search alert emails, and the characteristics filter itself — which had been silently applying nothing on every surface that used it, including the daily alert email, while the address bar showed a filter that was never applied.
+
+## Today's Intel becomes a control panel for the map (2026-08-16)
+
+**What:** Every number on the front page is now a door. Click "1,371 posted in the latest day" and the map opens showing exactly those — with the Posted filter visibly set to *Last 24 hours*, so you can see what was applied and change it. Click "116,552 contracts up for recompete" and the map switches to the recompete view. Click an agency, an industry, or a featured opportunity and the same thing happens. The one number that has no map view — upcoming industry events — is now shown as a plain figure rather than a link, because sending you to a map that cannot display events is worse than not offering the click.
+
+**Why:** A homepage that only describes the market makes you rebuild, by hand, the view you were just reading about. Most people don't; they leave. The page should hand you a configured map, not a starting point — a briefing that creates a question and a map that answers it, in one click. That also means being honest about the exception: a link that quietly does nothing costs more trust than a number that never claimed to be a link.
+
+**SEO:** federal contracts posted today, government contract recompetes this year, filtered federal opportunity search, daily federal procurement briefing, government contracting market dashboard.
+
+**Proof:** Every claim was measured in a real browser against the live database, not asserted in a test. From a 145,467-opportunity baseline: posted-today narrows to 134,478, posted-this-week to 140,059, and recompetes to 115,730 — and in each case the map's own visible controls update to match, so the filtering can be checked rather than trusted. The recompete view switches through the same control the on-screen toggle uses, which carries the guard preventing every view from being turned off at once. A defect was found and fixed by this measurement: the filter applied while the control still read "Any time", meaning a user could neither see nor clear what a link had done — a gap that also affected restoring a saved search, and is fixed for both.
+
+## The headline opens the market it is describing (2026-08-16)
+
+**What:** The front page's lead story now takes you to the market it just told you about. When the headline reads "Dept of Defense is driving 66% of new federal demand," the button beneath it opens the map filtered to that agency — 62,099 opportunities instead of all 145,467. When the story is about this week's surge, it opens on this week's postings; when it names an industry, it opens that industry; when it simply reports what landed overnight, it opens the overnight window. The "Players" link in the navigation, which previously landed on the opportunity map, now actually opens the people map it names.
+
+**Why:** A headline that makes a specific claim and then hands you an unfiltered national database asks you to go find the evidence yourself. The claim and the proof should be one click apart. This was the last unconfigured link on the page: every number, every card, every heading now opens a map that reflects it.
+
+**SEO:** federal contract opportunities by agency, defense contract opportunities, government buying trends this week, federal procurement by industry, government buyer directory.
+
+**Proof:** Measured in a real browser: the headline's button narrows the map from 145,467 opportunities to 62,099 and the map's own agency control visibly reads "Department of Defense," so the filter can be checked rather than trusted. The headline link is not a separately constructed URL — it reuses the exact link the Top Buyers row already publishes, so the two can never disagree about where that agency's market is. A branch whose subject has no link of its own falls back to the week of postings it cites, never to an unfiltered map.
+
+## The front page opens the map through today's lens (2026-08-16)
+
+**What:** The lead story's button now opens the map filtered two ways at once: to the market the headline is about, *and* to the pattern today's opportunities actually share. When Defense is driving the day's demand and the featured contracts are mostly repeat buyers who buy from small businesses, the button opens Defense work matching that profile — 54,446 opportunities rather than 62,096 for the agency alone, or 145,460 for everything. The page says what it is about to do in plain words beneath the button ("Opens filtered to Repeat Buyers · SB-Friendly"), and the map names the same lens when you arrive.
+
+**Why:** A filter you could have set yourself saves you a click. A lens is different: it's a view of the market that you would not have thought to build, assembled from what today's opportunities have in common. That's the difference between a page that points at the map and a page that configures it — and it's why the briefing and the map are one product rather than two.
+
+**SEO:** repeat federal buyers, small-business-friendly contract opportunities, defense contracts for small business, federal opportunities by buying pattern, daily contract briefing.
+
+**Proof:** The lens is derived from the featured opportunities' own characteristics — no estimate, no model, no separate query. A characteristic must appear on at least two of the three featured contracts to be named, because one contract is an opportunity and not a pattern; when nothing clears that bar the page says nothing rather than inventing a trend. Only characteristics the map can genuinely filter on are ever offered, so the promise beneath the button always matches what the map does. Measured in a browser: 145,460 → 62,096 with the agency alone → 54,446 with the lens applied, both filters visible in the map's own controls.
+
+## Two dead links in the product, found and fixed (2026-08-16)
+
+**What:** Every forecast opportunity in an alert email pointed at a map view that did not exist — the link named a filter the map had never been able to read, so the click landed on the full national database instead of the forecasts the email was about. Fixed. A second link with the same defect, in a saved-search section, was corrected before that section ships.
+
+**Why:** A link that quietly does nothing is worse than no link, because the reader assumes the product showed them what it promised and concludes the data is thin. These are the highest-intent clicks there are — someone opening an alert about opportunities they asked to hear about — and they were landing on everything instead of the thing.
+
+**SEO:** federal contract forecast alerts, upcoming government contract opportunities, agency procurement forecasts, forecast opportunity notifications.
+
+**Proof:** Found by auditing every link the product emits against the list of views the map can actually produce, rather than by trusting that a shipped link works — the same audit now runs as an automated test, so a future link naming a view that does not exist fails before it can reach an inbox.
+
+## Players becomes the moment signing in makes sense (2026-08-16)
+
+**What:** Clicking "Players" as a first-time visitor now opens an invitation rather than an error. Previously the map switched to a dataset the visitor could not load, the request was refused, and the screen kept showing the previous view's count — software that looks broken. Now the click is intercepted before anything changes: the map stays exactly where it was, and a panel explains what is behind it — buying offices, incumbents, contracting officers and supplier relationships connected to the opportunities on your map — with a promise that the map will be waiting when they return. Signing in switches to Players; nothing switches before that.
+
+**Why:** Anonymous visitors already get a great deal here: the daily briefing, the day's lens, the map, the opportunities, the listings. Players is the first place where asking for a sign-in is honest, because the trade changes from *the market* to *the relationships inside it*. That is a value ladder, not a paywall — and the ask lands at the moment the visitor has just understood why it matters, rather than at the door.
+
+**SEO:** federal buying offices, government contracting officers, contract incumbents, small business liaison officers, federal supplier relationships.
+
+**Proof:** Verified in a browser from both sides. A signed-out visitor: the map does not change dataset, no failed request is made at all, the count on screen stays correct for what they are looking at, and the panel appears. A signed-in user: no panel, the dataset switches, the data loads, and the count updates from 145,460 to 157,393. The failure mode this replaces was measured on the live site the same day.
+
+## The moment you see what you're joining (2026-08-16)
+
+**What:** Clicking Players as a first-time visitor now opens a panel that shows what is behind it rather than explaining that it is closed. Seven things are named — buying offices, contracting officers, incumbents, teaming partners, small business offices, buyer DNA, industry events — above a deliberately blurred preview of a real buyer record, so the shape of what is being unlocked is visible without being readable. Sign in with Google, Microsoft, or email. Underneath: your current map will be waiting when you return, and it will be — the exact view, filters and lens included, travels through the sign-in and back.
+
+**Why:** This is the first and only place the product asks anonymous visitors for anything, and first impressions of a paywall are remembered. A panel that says "sign in to see who's buying" describes a restriction. A panel that shows seven named capabilities over a blurred record says "here is what you are about to unlock" — the same information, the opposite feeling. The difference decides whether someone is just looking or joining.
+
+**SEO:** federal buying offices, government contracting officer directory, contract incumbents, small business liaison officers, federal teaming partners, buyer intelligence.
+
+**Proof:** Verified in a browser. The panel renders all seven capabilities with a real blur applied, and the sign-in link carries the complete current map address — an agency filter and a lens both survive the round trip intact, which is what makes the promise beneath the button literally true rather than reassuring. A signed-in user never sees any of it: the map switches straight to Players, the data loads, and the count updates, with none of the panel rendered at all.
+
+---
+
+## Continue Where You Left Off (MCP paywall continuation) — 2026-08-23
+
+**What:** When a free user asks Mindy for a second premium analysis — another Market
+Report, another Capability Match — the limit no longer ends the conversation. Mindy names
+what the first report covered, what upgrading unlocks, and saves the exact request. After
+upgrading, one click runs it. The saved request survives checkout: NAICS 541512 × Virginia
+is still NAICS 541512 × Virginia on the other side.
+
+**Why:** The old message was a price quote and a link — "This tool costs 100 credits; your
+balance is 0" — and the request was discarded. That is the highest-intent moment in the
+product: someone just got a useful answer and asked for another. It sold nothing and lost
+their work, so a paying user landed on a dashboard instead of the report they were three
+seconds from.
+
+**SEO / positioning:** Reinforces the product truth that a contractor does not have *a*
+market — they have several NAICS codes, adjacent states, and a market that changes as
+federal spending moves. One report is a sample of a market, not a market.
+
+**Proof:** Mindy Day (2026-08-22) put 104 new users on MCP; five reached the end of the free
+100-credit grant, three of them on a single premium call. Every refusal now writes a row to
+`mcp_paywall_attempts` carrying the full rejected → checkout → purchase → resume → complete
+path, which makes "wanted another report but did not buy" countable for the first time —
+previously indistinguishable from "never wanted one." Nothing runs without an explicit
+click, so an upgrade never silently spends 100 credits.
+
+---
+
+## Proposal Workspace instrumentation (2026-08-23)
+
+**What.** The Proposal Workspace funnel — Workspace opened → Section drafted → Compliance run
+→ Proposal exported — is now measured per distinct user and segmented by entitlement, behind
+`/api/admin/proposal-funnel`. No customer-facing behaviour changed: no gate, no tier, no UI.
+
+**Why.** We could not answer a basic question about our own product: how many people actually
+use proposal drafting, and are they free or paying? The workspace stored no owned artifact and
+emitted no events, so the honest estimate of affected free users spanned 19–356. Deciding what
+to charge for on a range that wide is guessing. This is the measurement that has to exist
+*before* a pricing decision, not a justification produced after one.
+
+**SEO.** None — internal analytics surface, admin-gated.
+
+**Proof.** Distinct-user counts read from `user_engagement` (`event_source='proposal'`),
+segmented against the real Pro population — the union of `purchases`, the `access_*` flags and
+`access_team`, because no single flag captures it. Steps report `null` rather than `0` until an
+emitter has actually been observed in production, so "not measured" is never presented as
+"nobody used it". A pre-push gate (`audit-proposal-telemetry.mjs`) enforces that no proposal
+text ever enters analytics — identifiers and counts only.
+
+---
+
+## BQ awards ingest — deterministic staging schema (2026-08-29)
+
+**What.** The weekly USASpending awards warehouse ingest now loads bulk CSV exports into
+BigQuery staging with a deterministic all-STRING schema (phone, fax, ZIP, IDs, and every other
+source column land as text). Typed normalization happens only in the MERGE step via explicit
+`SAFE_CAST` / `CAST`. Split ZIP exports append file 2+ with `--noreplace` after a `--replace`
+first file, and any staging load failure aborts before MERGE, recipients rebuild, or clock stamp.
+
+**Why.** Run #5 reached acquisition in seconds but failed when `bq load --autodetect` inferred
+`recipient_fax_number` as INT64 from early numeric-looking rows, then rejected formatted values
+like `(626) 440-2724` in the 1M-row export. Autodetect on sparsely populated identifier columns
+is the same failure class as the gold-master bulk ingest's STRING-only raw landing — we mirrored
+that pattern instead of patching one column.
+
+**SEO.** None — warehouse reliability infrastructure.
+
+**Proof.** Fixture `two-member-fax-part1.csv` + `two-member-fax-part2.csv` (numeric fax in part 1,
+formatted fax in part 2) loads into one staging table under unit/integration tests; production
+apply remains gated by `apply_confirmation=APPLY_INCREMENTAL_100_DAY_CORRECTION` with 90-minute
+acquisition poll unchanged from PR #1395.
+
+---
+
+## BQ awards ingest — bounded split-export staging planner (2026-08-30)
+
+**What.** Multi-file USASpending staging loads now read only the first CSV record from each
+member (bounded I/O), treat file 1 as the authoritative header, and classify later members as
+duplicate header (`skip_leading_rows=1`), headerless data (`skip_leading_rows=0`), or fail closed on
+conflicting headers. Staging failures emit a sanitized error code and member basename (no swallowed
+underlying errors).
+
+**Why.** Run #6 failed before any `bq load` because the prior planner either compared file-2’s first
+data row to file-1’s header or read entire multi-GB CSVs via `readFileSync` — the exact failure class
+was unprovable until reproduction tests showed headerless split members trip legacy header equality.
+
+**SEO.** None — warehouse reliability infrastructure.
+
+**Proof.** `split-export-part1-with-header.csv` + `split-export-part2-headerless.csv` reproduces run #6
+legacy mismatch; new planner sets `skip_leading_rows=0` on file 2. Multi-MB bounded-read test proves
+only the first 64KiB is consulted. 65/65 unit tests pass; run #7 dispatch intentionally deferred.
+
+---
+
+## BQ awards ingest — guarded weekly schedule (2026-08-30)
+
+**What.** GitHub Actions `bq-awards-ingest` now fires every Sunday 14:00 UTC on the same guarded
+`apply_incremental` path as manual dispatch (fail-closed validator, 90-minute acquisition poll,
+180-minute job timeout, pre/post apply verification, concurrency group `bq-awards-ingest`).
+
+**Why.** Run #7 closed the Aug-11 warehouse gap; without a schedule the failure class returns to
+`acquisition_stopped` the next time USASpending moves ahead of the watermark.
+
+**SEO.** None — warehouse reliability infrastructure.
+
+**Proof.** Workflow contract tests in `awards-ingest.unit.test.ts` pin `BQ_AWARDS_WEEKLY_SCHEDULE_CRON`
+and scheduled confirmation resolution; run #7 post-apply verify shows `freshness_status=healthy` at
+`sourceActionMax=2026-08-28`.
+
+---
+
+## BigQuery cache generation bump + serving freshness gate (2026-08-30)
+
+**What.** `DATA_VERSION` advanced to `v4-2026-08-28` so KV-backed contractor/award caches orphan
+pre-recovery keys; `readLiveGeneration()` reads `awards_active_version.source_as_of` so the daily
+awards-refresh cron sees upstream 2026-08-28 > live 2026-08-11 and enqueues a rebuild.
+
+**Why.** Measured after run #7: warehouse MAX(action_date) was 2026-08-28 while live serving still
+captured through 2026-08-11 and KV keys remained on `v3-2026-06`.
+
+**SEO.** Contractor/award pages refresh from the durable serving layer after the next gated rebuild
+—not an blind KV wipe.
+
+**Proof.** Live query: `awards_active_version.source_as_of=2026-08-11` vs post-apply
+`awards_max_action_date=2026-08-28`; freshness evaluation returns `shouldRebuild: true`.
+
+---
+
+## MCP capability_market_match — honest grounded flag (2026-08-30)
+
+**What.** Lead keyword selection prefers multi-word capability phrases over bare generic unigrams;
+`_meta.grounded` is false whenever P0-1 marks the anchor unverified (even when coverage rows exist).
+
+**Why.** 23/32 benchmark companies received wrong markets while `grounded:true` — agents treated
+unverified keyword anchors as verdicts.
+
+**SEO.** None — MCP decision-quality fix.
+
+**Proof.** `capability-market-match-grounding.unit.test.ts`; machine-shop repro no longer anchors on
+`small` when `precision machining` is available.
+
+---
+
+## Share flywheel — typed recompete URLs restore the award (2026-09-07)
+
+**What.** A shared Awarded/Recompete map URL (`?recompete=<contract_id>`) reopens that exact
+award for the recipient: Awarded mode, the VA Decatur (or any) contract drawer, same URL.
+Viewport and the 1,000-pin cap no longer decide whether the record exists.
+
+**Why.** Charlie Whitfield shared `?recompete=CONT_AWD_36C24721F0485_3600_GS07F0168T_4730`.
+Mindy generated the right typed address, then a generic boot opener forced it through
+`/api/app/opportunity-detail` (SAM/DIBBS only) → "Couldn't load this opportunity", while
+the rail stayed on 128k open Opportunities. A later handler treated the error drawer as
+success. Share is the flywheel; a dead restore kills it.
+
+**SEO.** Shared listing URLs are the product's public surface. A working `?recompete=`
+round-trip is how awarded-contract intel spreads beyond a signed-in session.
+
+**Proof.** `GET /api/app/recompete-row?id=CONT_AWD_36C24721F0485_3600_GS07F0168T_4730`
+returns `{ success:true, pin }` (id=contract_id, VA / Decatur). Unit tests lock: generic
+boot handler does not grab `recompete`; success is `__recompeteOpenedId`, not `.show`;
+Share still emits `?recompete=`.
+
+---
+
+## Share flywheel — recompete URL isolates Awarded horizon (2026-09-07)
+
+**What.** A `?recompete=` share now lands in Awarded/Recompete context: Open and Forecast
+horizons off, rail is the awarded corpus (not the mixed 128k Opportunities list). The
+drawer still opens the exact contract.
+
+**Why.** The drawer-only fix left `window.__mapMode='recompete'` while
+`window.__horizons` stayed `{open,recompete,forecast:true}`. The live Opportunities map
+merges those horizons, so the recipient still saw Chalk Rock (OPEN NOW) next to a VA
+award. Share must restore the record AND the corpus.
+
+**SEO.** Same public `?recompete=` URL. Recipients land on awarded-contract intel, not
+the open-opportunity universe.
+
+**Proof.** Boot calls `__isolateHorizon('recompete')` (the same toggleHorizon loop a
+human uses). Init writes `{open:false,recompete:true,forecast:false}` before the first
+`fetchView`, so `/api/app/opportunity-map` and `/forecast-map` are not requested on that
+share load.
+
+---
+
+## lookup_sam_entity — live self-id types and primary NAICS (2026-09-08)
+
+**What.** A UEI lookup now keeps the SAM self-identified VOSB/SDVOSB codes and the
+`goodsAndServices.primaryNaics` already present on the live entity payload. TRAINING
+CENTER PROS INC (`NB2RPSSAB614`) surfaces as VOSB + SDVOSB with primary NAICS 332999
+instead of dropping both.
+
+**Why.** Live SAM stores those facts on `businessTypeList` and `primaryNaics`. The
+mapper only read `sbaBusinessTypeList` and per-item `isPrimary`, so an empty SBA list
+looked like "not SDVOSB" and no primary. Local extract already had the labels; the
+live path did not.
+
+**SEO.** SAM.gov entity lookup / SDVOSB self-identification — Mindy reports the
+registration SAM already returned, including self-identified veteran status.
+
+**Proof.** `src/lib/sam/entity-selfid-mapper-parity.unit.test.ts`: live fixture has
+QF/A5 + primary 332999; `transformEntity` emits hasSDVOSB, VOSB+SDVOSB, primary
+332999, expiry 2027-08-24. 2X/F do not become 8(a). North Star keeps 8(a)/HUBZone/WOSB
+without inventing SDVOSB. Live vs local agree on meaning, not expiry vintage.
+
+---
+
+## Map Alert delivery restored (2026-09-09)
+
+**What.** Saved-search (Map Alert) emails reach the people who asked for them even when
+they already received today's daily alert. Profile-scoped watches use the same NAICS
+profile the map uses.
+
+**Why.** The daily Map Alert cron had been erroring for 10 days. Two causes, both
+measured: it read a column that does not exist on `user_profiles` (all 6 "my market"
+watches failed), and the 3-email/day cap treated Map Alert as leftover mail after the
+daily alert had already used a slot.
+
+**SEO.** Saved search alerts / SAM.gov watchlist email — Mindy delivers the matches
+the contractor saved, not a capped remainder.
+
+**Proof.** `CAP_EXEMPT_TYPES` includes `saved_search_alert` (suppression still honored).
+The cron reads `user_notification_settings`. A rejected send no longer marks notices
+seen. Live: 69 enabled watches, 0 suppressions among owners, 13/34 owners were at the
+cap before this cron on 2026-09-09.
+
+---
+
+## /try deadlines + relevance (2026-09-09)
+
+**What.** Beginner opportunity cards show the real SAM response deadline with a
+calendar date (`Due today · Sept 9`, `Due in 8 days · Sept 16`). If the listing
+has no parseable deadline, the card says **Deadline: check listing** — never a
+fabricated "Due today." Off-topic keyword hits (a team-training contract that
+only matched the word "Building") are dropped when their NAICS sits outside the
+resolved market sector.
+
+**Why.** A beginner arriving from "Mindy understands your business" who sees one
+wrong card, all marked due today, distrusts the whole set. Missing dates are
+unknown, not today.
+
+**SEO.** Find government HVAC contracts / SAM.gov deadlines in plain English /
+government construction opportunities for beginners.
+
+**Proof.** `getmindy.ai/try` cards never render a bare "Due today"; HVAC /
+construction searches do not return W911S226QA089 (Dale Carnegie training).
+
+## Hidden-market reveal — /try (2026-09-09)
+
+**What.** Type what you do. Mindy shows what your own words would have found,
+then the current opportunities that live under the government's buying language
+you did not type. "You'd have found X. Mindy found Y." No NAICS, no PSC, no
+dollar market-size.
+
+**Why.** Beginners miss work because they search the words they know. The
+hidden market is real SAM listings under coverage-derived category names, after
+dedupe. If coverage adds nothing new, Mindy says so and does not invent a
+hidden market.
+
+**SEO.** Find government contracts without a NAICS code / hidden federal market
+/ government buys janitorial / lawn care government contracts.
+
+**Proof.** `getmindy.ai/try` → POST `/api/beginner/search` →
+`searchBeginnerHiddenMarket`. `expandedMatchCount` is `|B \ A|`. Uncovered
+cards are omitted unless the reveal is `strong` or `expanded_only`. Failed
+search is "couldn't measure," never "0 hidden."
+
+## /try searches the open-notice cache, not USASpending (2026-09-13)
+
+**What.** `/try` finds current SAM listings from Mindy's `sam_opportunities`
+cache. Award-history coverage is not on the default path.
+
+**Why.** USASpending answers "what was bought." `/try` answers "what is open."
+Using award NAICS as a gate hid live LiDAR survey notices behind aircraft
+manufacturing. The cache already has the open corpus.
+
+**SEO.** Search open federal opportunities in plain English.
+
+**Proof.** `searchBeginnerHiddenMarket` without `getCoverage` returns lidar
+cards. `npm run verify:beginner-try` samples live titles and asserts `/try`
+does not empty when the cache has the noun.
+
+## /try shows awarded task orders when nothing is open (2026-09-13)
+
+**What.** If `/try` finds no open solicitation, it still shows recently awarded
+work: SAM Award Notices in `sam_opportunities`, plus task/delivery orders from
+Mindy's USASpending warehouse (BigQuery `awards` rows with a parent IDV).
+Cards say "Recently awarded" / "Task order — already awarded," never "open to
+bid now." Links go to SAM or usaspending.gov/award, not a cold `/awards/[id]`
+page.
+
+**Why.** SAM has no "task order" notice type. Award Notices are only the awards
+posted to SAM, and the open-opportunity filter drops all of them (null
+deadline). The real task-order stream is already in BigQuery. Keyword search
+there is ~2.6 GiB, so it runs only when open SAM is empty and is cached 7 days.
+
+**SEO.** Find recently awarded federal window washing / lawn care / task orders.
+
+**Proof.** `searchBqTaskOrders` in `src/lib/beginner/task-orders-bq.ts`.
+hidden-market.unit.test.ts: BQ-only fill, BQ-then-SAM merge, HVAC open hit
+skips BQ. Live POST `/api/beginner/search` for "I do window washing".
+
+## /try lidar + UAS drones finds open LiDAR work (2026-09-13)
+
+**What.** Typing "work with lidar for uas drones" on `/try` shows current LiDAR
+listings (survey flights, sUAS mappers) — not "government buys this but nothing
+is open."
+
+**Why.** SAM title search is a substring of the whole keyword. A six-word
+sentence matches nothing, even when "lidar" is on live notices. Coverage also
+led with aircraft manufacturing, so surveying LiDAR in NAICS 541370 was dropped
+as off-sector. Search the distinctive noun; keep a listing when the title
+carries the user's word.
+
+**SEO.** Find government LiDAR / UAS drone contracts without a NAICS code.
+
+**Proof.** `beginnerDirectKeyword('work with lidar for uas drones')` → `lidar`.
+Live SAM titles include "WESTERN MINES LIDAR SURVEY" (541370) and "UAS LIDAR
+YELLOWSCAN MAPPER ULTRA". HVAC Dale Carnegie training stays out.
+
+## /try "fix doors" returns construction work (2026-09-13)
+
+**What.** Typing "fix doors" on `/try` shows current construction door listings
+(replace/repair garage doors, operating-room doors, hangar doors) — not a
+follow-up prompt, and not car-door manufacturing.
+
+**Why.** Short phrases failed a 12-character keyword floor, and searching the
+literal words "fix doors" misses titles that say Replace/Repair. "doors" alone
+is a USASpending homonym (auto manufacturing outspends building construction).
+"door repair" is the buying language that grounds NAICS 236220.
+
+**SEO.** Find government contracts for door repair / construction without a
+NAICS code.
+
+**Proof.** `repairBuyingPhrases('fix doors')` → `door repair`. Live SAM titles
+include "Replace Garage Doors" (238290) and "Repair Operating Room Doors".
+`hidden-market.unit.test.ts` keeps those and drops 336111 automobile doors.
+
+## Instant-aha beginner landing — /try (2026-09-08)
+
+**What.** A visitor types "I clean office buildings" and immediately sees that
+the federal government buys that work, a few current opportunities in plain
+English, and one next step into Mindy. No NAICS, PSC, or GovCon vocabulary
+required.
+
+**Why.** The intelligence already existed. The wall was the first screen. This
+page is the aha, not a dashboard.
+
+**SEO.** Find government contracts without a NAICS code / federal contracting
+for beginners / does the government buy janitorial services.
+
+**Proof.** `getmindy.ai/try` → POST `/api/beginner/search` → Fix #1
+`searchBeginnerOpportunities`. Reveals only grounded lines (no invented dollar
+market). Cards omit codes. Empty and unavailable are different messages.
+
+## /try empty search is empty — not "here is what we found" (2026-09-12)
+
+**What.** If a `/try` search has nothing to show, Mindy says the open market
+is empty (or that nothing matching is open). It does not stack "here is what
+we found" on top of "we couldn't find matching."
+
+**Why.** `thin` used `totalUniqueCount <= 2`, so a genuine 0 after the
+relevance gate looked like a small found market. That is a trust-killer on
+the first aha screen.
+
+**SEO.** Find government contracts without a NAICS code / does the government
+buy what I sell.
+
+**Proof.** `EMPTY_OPEN_MARKET_MESSAGE` in `src/lib/beginner/types.ts`.
+`decideRevealState` requires ≥1 unique listing for `thin`.
+`hidden-market.unit.test.ts` fails if a 0-hit or relevance-filtered-to-zero
+search still says "here is what we found."
+
+## Beginner translation seam — type what you do (2026-09-08)
+
+**What.** A beginner can type "I clean office buildings" and see open SAM
+opportunities in plain English: whether it's open to bid, who it's reserved for,
+when it's due, what to do next, and a working SAM link. They never have to know
+NAICS, PSC, or set-aside codes. Those codes stay underneath for retrieval.
+
+**Why.** GovCon vocabulary is the wall. The intelligence already existed
+(`derive_company_keywords`, `get_keyword_coverage`, `search_sam_opportunities`).
+This seam translates it. A business description is not 8(a)/WOSB/SDVOSB
+evidence — cards say "Who it's for: Small businesses," never "you qualify."
+
+**SEO.** Government contracting for beginners / SAM.gov in plain English /
+find federal contracts without a NAICS code.
+
+**Proof.** Live 2026-09-08: "I clean office buildings" → coverage keyword
+`cleaning`, primary NAICS 561720 Janitorial Services. "I do lawn care and
+grounds maintenance" → `lawn care` / 561730 / SAM `W912LR26QA045`
+(https://sam.gov/workspace/contract/opp/d8b5ab62c3e44b7fba2fa35c7ce1085d/view).
+`npm run verify:beginner`. Unit tests fail if raw codes (`SBA`, `8A`) or
+"likely you" return to the beginner card.
+
+## Account avatar is the signed-in person, never "?" (2026-09-14)
+
+**What.** The Maps / Today header chip shows the Google photo when we have
+one, otherwise the user's name or email initial. A signed-out visitor sees
+Log In. A photo that 404s falls back to the initial.
+
+**Why.** Signed-in users on getmindy.ai/ and /opportunity-map were looking at
+a purple "?" that read as help. MI sessions are HMAC payload.sig, not JWTs.
+The header decoder read the signature slot, sent an empty email to
+`/api/app/me`, and painted "?". Identity was sitting in the token the whole
+time.
+
+**SEO.** Government contracting software account / SAM.gov alternative login.
+
+**Proof.** `decodeMiTokenEmail` + `profileFromAuthUser` in
+`src/lib/mindy/account-avatar.ts`. Live chip on `/` and `/opportunity-map`
+after deploy. Unit tests fail if initials return "?" or HMAC email is read
+from split(".")[1].
+
+## Markets → Players names the dataset "Players" (2026-09-14)
+
+**What.** Clicking Players from Markets (or Today, Vault, Watchlist, Saved,
+Pursuits) lands on the Players map with the dataset dropdown labeled
+**Players**. Old `?mode=buyers` bookmarks still work; they resolve to the
+same map.
+
+**Why.** The in-map Players tab already used the companies dataset (Companies
++ Gov Buyers on one map). Sibling pages linked `?mode=buyers`, a value the
+dropdown does not offer, so the control went blank.
+
+**SEO.** Federal contractor map / government buyer contacts / SAM.gov
+alternative.
+
+**Proof.** `if(mode==='buyers')mode='companies'` in
+`src/app/opportunity-map/route.ts` `setMapMode` and `__playersGate`. Sibling
+nav hrefs are `?mode=companies`. Tests:
+`network-drawer-dispatch.unit.test.ts`,
+`players-gate-simulated-auth.unit.test.ts`,
+`map-rail-inventory.unit.test.ts`.
+
+## Daily Alert Open Contract D — market first, keywords prefer (2026-09-13)
+
+**What.** The Maps / Today header chip shows the Google photo when we have
+one, otherwise the user's name or email initial. A signed-out visitor sees
+Log In. A photo that 404s falls back to the initial.
+
+**Why.** Signed-in users on getmindy.ai/ and /opportunity-map were looking at
+a purple "?" that read as help. MI sessions are HMAC payload.sig, not JWTs.
+The header decoder read the signature slot, sent an empty email to
+`/api/app/me`, and painted "?". Identity was sitting in the token the whole
+time.
+
+**SEO.** Government contracting software account / SAM.gov alternative login.
+
+**Proof.** `decodeMiTokenEmail` + `profileFromAuthUser` in
+`src/lib/mindy/account-avatar.ts`. Live chip on `/` and `/opportunity-map`
+after deploy. Unit tests fail if initials return "?" or HMAC email is read
+from split(".")[1].
+
+## Daily Alert Open Contract D — market first, keywords prefer (2026-09-13)
+
+**What.** Daily Alert Open SAM now treats NAICS/PSC as the market. Distinctive
+keywords prefer inside that set. Generic singles (`repair`, `installation`,
+`delivery`) rank only and never expand the query. If those keywords miss, the
+email still sends the Open NAICS/PSC set and says so: "No keyword hits in your
+market. Showing open opportunities in your NAICS/PSC codes."
+
+**Why.** The old matcher ORed keywords into the market, then silently fell back
+to NAICS when the 200-row pull had no keyword hits. Generic words pulled milk,
+bread, DLA repair, and UPS rental into a facilities firm's alert. A miss is not
+an empty market. Recompetes are a later section, not a substitute for Open.
+
+**SEO.** Daily government contract alerts by NAICS / SAM.gov opportunity email
+that matches your market.
+
+**Proof.** Live replay 2026-09-13T13:41Z for `[email removed]`
+(NAICS 561210 / 561720 / 561730 / 561790 / 238990). Old OR pull top titles:
+cubicle upgrade, UPS rental, shaft/tube/switch assembly, FLIR repair. Contract
+D: 30 distinctive hits inside the Open market — janitorial, grounds, facility
+management; no milk/bread/DLA. Zero-distinctive probe (`quantum computing` +
+`satellite communications`) kept 200 Open NAICS/PSC rows and used the say-so
+line; it did not mention recompetes. Tests:
+`src/lib/alerts/open-contract-d.unit.test.ts`.
+
+## Daily Alert Coming Back to Market — recompetes as a second section (2026-09-13)
+
+**What.** Daily Alert now has a separate **Coming Back to Market** block under
+Open SAM. It lists up to five existing contracts in the user's NAICS market
+that expire in 6–18 months (nearer expirations can follow, but do not lead).
+Each row shows incumbent, agency, NAICS/PSC, obligated value, and period-of-
+performance end. The section says these are not confirmed solicitations.
+
+**Why.** Advanced users said a SAM-only alert is not the whole market.
+Recompetes are capture work, not "bid today." They must not replace Open when
+keywords miss, and they must not wait for an empty Open list.
+
+**SEO.** Federal contract recompete alerts / contracts coming back to market /
+incumbent expiration email.
+
+**Proof.** `queryExpiringContracts` on `recompete_opportunities` (`quality_flag`
+IS NULL, 18-month horizon). Keywords are not applied — so "interior" cannot
+collapse a construction list to Department of the Interior. Failed or
+unknown-count queries omit the section; they never print "0 recompetes."
+Tests: `src/lib/alerts/coming-back-to-market.unit.test.ts`. Live six-user
+reconstruction in the 2026-09-13 ship report. Open D matcher unchanged.
+
+## Daily Alert Coming Back targeting — relevance over dollars (2026-09-13)
+
+**What.** Coming Back still lists up to five contracts approaching expiration.
+It now ranks customer-relevant NAICS first, then the 6–18 month window, then
+size-fit, then dollars. DOE/NNSA nuclear M&O vehicles are labeled teaming
+unless the profile shows nuclear or laboratory capability. Value is labeled
+**Potential value (ceiling)** or **Obligated**, never as the amount that will
+be recompeted.
+
+**Why.** A lone 561210 on an IT or default profile was ranking Sandia / CNS /
+SRNS as the "best" recompetes for every user who inherited that code. Facilities
+firms still see 561210. Software firms do not get nuclear M&O as their top five.
+
+**SEO.** Federal contract recompete alerts sized to your NAICS / teaming vs
+prime on expiring contracts.
+
+**Proof.** Live matcher replay 2026-09-13. LWP (user_confirmed facilities,
+Small Business) leads with Readiness Management Support $26.3M and R&R
+Janitorial $23.3M, not Sandia $43.2B. Radus and Kkurka no longer share that
+DOE list. Open D unchanged. Tests in
+`src/lib/alerts/coming-back-to-market.unit.test.ts`.
+
+## Daily Alert Coming Back — exact-code relevance (2026-09-13)
+
+**What.** Coming Back now ranks each stored six-digit NAICS on its own:
+`primary_confirmed`, `secondary_confirmed`, `inferred`, or `system_default`.
+Exact code matches outrank three-digit-family similarity. Profiles that hold
+only system defaults still get discovery rows, labeled **Based on your starter
+market**, with a link to confirm the market.
+
+**Why.** Treating the majority 541 family as "core" ranked Booz Allen 541611
+management consulting as equal to IT codes 541511/541512. Family similarity
+is not confirmation. A code is confirmed only when that exact code has
+company evidence.
+
+**SEO.** Federal recompete alerts matched to your NAICS codes / confirm your
+government contracting market.
+
+**Proof.** Live matcher replay 2026-09-13. Radus
+(`[email removed]`, keyword `programming`): Peraton 541511
+leads; Booz Allen 541611 $211.8M is fifth and `inferred`. Kkurka
+(`[email removed]`) is `system_default` on every code — starter-market label.
+541611 still wins when the profile has management-consulting evidence. Open D
+7/7. Tests: `src/lib/alerts/coming-back-to-market.unit.test.ts`.
+
+## Daily Alert Coming Back — Census-direct evidence (2026-09-13)
+
+**What.** Coming Back maps a capability phrase to one Census 2022 six-digit
+code. Keyword matches are `evidence_supported`, not confirmation.
+`primary_confirmed` / `secondary_confirmed` are persisted user choices on
+`aggregated_profile.naics_priorities`. Settings and onboarding let a user mark
+each stored code primary, secondary, or remove it. Starter-market emails link
+to `/app?panel=settings`.
+
+**Why.** “Carpentry” had been attached to 238990 All Other Specialty Trade,
+and “architectural” to 541330 Engineering Services. Those titles are 238350
+Finish Carpentry and 541310 Architectural Services. Adjacent meaning is not
+evidence.
+
+**SEO.** Confirm your NAICS codes / federal recompete alerts by exact industry
+code.
+
+**Proof.** Live matcher replay 2026-09-13. LWP 238990 is `inferred` (carpentry
+does not explain it). Tryon 541330 is Engineering Services from “engineering”,
+not architecture. Radus programming supports 541511 only; 541512 stays
+`inferred`. Open D 7/7. Tests:
+`src/lib/alerts/coming-back-to-market.unit.test.ts`.
+
+## Daily Alert Coming Back — suggested codes to review (2026-09-13)
+
+**What.** Confirm-your-market Settings now lists Suggested codes to review
+when capability text maps directly to a Census six-digit that is not stored.
+Add is optional. Coming Back still queries stored codes only.
+
+**Why.** LWP mentions carpentry but had no 238350 Finish Carpentry
+Contractors. Tryon mentions architecture but had no 541310 Architectural
+Services. Those gaps were invisible, so users could not confirm the right
+market.
+
+**SEO.** Confirm missing NAICS codes from your capability statement.
+
+**Proof.** Reconstruction fixtures: LWP carpentry → 238350 shown, not added.
+Tryon architectural → 541310 shown, not added. Tests:
+`src/lib/alerts/coming-back-to-market.unit.test.ts`.
+
+## Daily Alert shared mode contract (2026-09-13)
+
+**What.** Every daily-alert user has an `alert_mode` on
+`aggregated_profile`: `market_discovery` or `focused`. Legacy rows with no
+value stay on Market Discovery. Focused requires at least one distinctive
+keyword. New users who configure distinctive keywords start on Focused.
+Existing users do not flip when they edit keywords. Invalid NAICS/PSC codes
+are rejected on save (400) and shown in Confirm your market — they are never
+silently deleted. Coming Back stays a separate section and never fills an
+omitted Open list.
+
+**Why.** Keywords were documented as required filters while Market Discovery
+still sent the NAICS/PSC Open market. Focused is the opt-in that omits Open
+when distinctive keywords miss. One shared matcher. No customer-specific
+branches.
+
+**SEO.** Federal opportunity alerts by market discovery vs focused keywords.
+
+**Proof.** Alert-enabled targeting population: 721 distinctive / 28
+generic-only / 7 sanitize-emptied / 945 no-keyword-with-NAICS. Focused
+eligible 721; would-send Open 439; would-omit 282. Tests:
+`src/lib/alerts/alert-mode.unit.test.ts`.
+
+## Shared Census NAICS write guard (2026-09-13)
+
+**What.** Every profile NAICS write uses the Census 2022 table. A newly typed
+unknown code cannot be added. Manage preferences and Settings show
+`618210 — Invalid NAICS code` with a direct Remove. Remaining unsaved
+edits stay. Legacy invalids stay on the row until the customer removes
+them. Open and Coming Back expand only known codes. PSC/FSC writes accept
+the official 4-character shape, including product classes `6520`, `8405`,
+and `8905`. `AQ93` stays stored. `user_confirmed` is list-level only.
+
+**Why.** A stored typo such as `618210` was still expanded into daily-alert
+matching. Hard-400 on the whole list also blocked keyword saves. The
+smaller PSC spend table is not the product catalog.
+
+**SEO.** Valid NAICS codes for federal contract alerts / Census 2022 NAICS
+validation.
+
+**Proof.** Fixture reconstruction (no profile write): Jonathan's list still
+stores `618210` and `518210`. Matching drops `618210` and keeps `611420`,
+`611430`, `611710`. No `518210` suggestion. Tests:
+`src/lib/codes/validate-market-codes.unit.test.ts`,
+`src/lib/codes/naics-write-paths.unit.test.ts`,
+`src/lib/alerts/coming-back-to-market.unit.test.ts`.
+
+## Paid checkout writes the briefing send-path (2026-09-13)
+
+**What.** A Mindy Ai checkout now writes `customer_classifications.briefings_access`
+on Path A (`/api/stripe-webhook`), the same gate daily/weekly AI briefings
+actually read. App-tier Pro/Team credit grants (`app_tier_pro` /
+`app_tier_team`) count as paid standing for proprietary MCP tools. An
+unsubscribe stays paused when the customer later saves targeting. Paid
+briefings use the same Open + saved-industry matcher as daily alerts, and
+weekly calendars drop invented past years.
+
+**Why.** Checkout granted KV + `access_briefings` while the send cron keyed
+on classification — a $149 subscriber could wait a day-plus for an admin
+bulk grant. Saving NAICS after Unsubscribe turned daily mail back on.
+Weekly templates invented 2023 calendar dates. None of that is the product
+a paying contractor bought.
+
+**SEO.** Mindy Pro briefing access after Stripe checkout / unsubscribe
+preferences that stay paused.
+
+**Proof.** No-send reconstruction for the verified Gmail case: current Open
+daily + paid briefing both land on in-market NAICS `541512`; the weekly
+template is an exact hash match and 6/6 calendar dates are dropped as
+invented. Population at reconstruction: 18 `access_briefings` rows without
+an entitled classification; 4 app-tier ledger emails missing the old paid
+reasons; 50 Mindy Ai purchases with null `stripe_session_id`. Tests:
+`src/lib/billing/grant-briefing-classification.unit.test.ts`,
+`src/lib/alerts/paused-delivery.unit.test.ts`,
+`src/lib/mcp/extraction-guard.unit.test.ts`,
+`src/lib/briefings/calendar-sanitize.unit.test.ts`. No customer writes,
+refunds, identity merges, or credit adjustments.
+
+## Weekly calendar dates are source records, not LLM years (2026-09-13)
+
+**What.** Weekly Deep Dive calendar entries now require a source identifier
+and a verified ISO date from the contract/award record. Cached templates
+without those fields are omitted at send. A keyword cannot pull an
+opportunity from outside the customer's saved NAICS market. Short acronyms
+such as PAM stay searchable only when the rest of the keyword list supplies
+the identity/security context.
+
+**Why.** A year-window sanitizer still accepted invented current-year dates
+and unparseable rows. Distinctive keyword hits were a route around the
+saved market via inferred PSC expansion.
+
+**SEO.** Federal weekly briefing calendar grounded in USASpending dates /
+NAICS market boundary for opportunity alerts.
+
+**Proof.** Tests: `src/lib/briefings/calendar-sanitize.unit.test.ts`,
+`src/lib/alerts/open-contract-d.unit.test.ts`,
+`src/lib/market/keyword-sanitize.unit.test.ts`. Classification gaps are
+reconciled read-only in
+`scripts/reconcile-briefing-classification-gaps.ts` — not auto-applied.
+
+## Weekly opportunities are source records, not LLM titles (2026-09-13)
+
+**What.** Weekly Deep Dive opportunities now require a source ID, the
+award's actual title, a current status from the verified period of
+performance, and a market-match reason inside the saved NAICS market.
+Generate-time builds that list from USASpending records and only overlays
+LLM analysis onto a matching source ID. Send-time drops cached rows that
+lack those four fields, so a stale template cannot bypass the gate. An
+empty calendar is kept empty when no verified event dates exist.
+
+**Why.** Removing invented calendar years fixed dates, not the ten cached
+opportunity names. Those titles were still LLM copy with no source and no
+industry reason.
+
+**SEO.** Weekly federal briefing opportunities grounded in USASpending
+awards / NAICS market-match for recompete intel.
+
+**Proof.** No-send reconstruction for Adam Sokolowski's exact hash
+`d77a03ddeebddd9e8e950706b07feb31` (week of 2026-09-14): 8 current
+USASpending awards, each with source ID, actual title, current status,
+and NAICS market-match; calendar has 6 verified future dates and no
+invented years. Cached LLM titles (ITSSC / GOES-R / CPT) are gone.
+All 12 send-week templates regenerated the same way (0 ungrounded).
+Tests: `src/lib/briefings/opportunity-sanitize.unit.test.ts`,
+`src/lib/briefings/weekly-contracts.unit.test.ts`. Reconstruct:
+`scripts/regenerate-weekly-templates.ts`. Stripe entitlement
+(read-only): `scripts/verify-stripe-entitlement.ts`.
+
+## MarketScope is an executable retrieval contract (2026-09-13)
+
+**What.** Ralph Phase 1 market-research reports now treat MarketScope as a
+retrieval contract, not descriptive metadata. Every evidence-producing
+section emits a machine-readable manifest of requested vs consumed vs
+unsupported dimensions, plus whether the evidence is in-scope, contextual,
+expanded, or unresolved. Empty strict-scope history stays empty/unknown.
+Office DoDAACs (e.g. FA4610) are queried as `awarding_office_code` in the
+awards warehouse. USASpending `search_past_contracts` is recorded as
+unable to filter awarding office — not emulated with keyword matching.
+Installation-context awards bought by another agency are classified, not
+discarded. Statewide NAICS supplier samples are labeled as state capacity,
+not as that office's supplier market.
+
+**Why.** The second Vandenberg run stored DAF / USSF / 30 CONS / FA4610
+and then silently dropped the agency on an empty history retry, never
+queried the office, and treated California 236220 suppliers as the
+Vandenberg/30 CONS market.
+
+**SEO.** Contracting-office market research / DoDAAC award history /
+FAR market-research report grounded in USASpending awarding-office codes.
+
+**Proof.** Live Vandenberg re-run: BQ `awarding_office_code=FA4610` +
+NAICS 236220 + PSC Z2JZ + CA returned 25 in-scope 30 CONS awards including
+FA461022F0114; W912PL26CA005 kept as installation-context (USACE), not
+buyer history; expansions `[]`; Rule-of-Two remains undetermined on
+California 236220 capacity evidence. Blind NAVSEA N00024 / 336611 / VA
+populated office history without widening. Blind DLA SPE4A1 / 111110 / WY
+returned strict empty (0) with no silent drop. Tests:
+`src/lib/mrr/market-scope.unit.test.ts`.
+
+## Maps account chip + Players nav stay signed-in (2026-09-14)
+
+**What.** A signed-in contractor on getmindy.ai `/` and `/opportunity-map`
+sees their Google/Microsoft photo or their initials — never a purple
+question mark. Markets → Players opens the Players map with the dropdown
+labeled Players.
+
+**Why.** HMAC sessions were decoded as JWTs, so the header asked `/api/app/me`
+with an empty email and painted `?`. Sibling chrome linked `?mode=buyers`,
+which is not an option in the dataset pill, so Players rendered blank. A
+later production deploy can overwrite the HTML even when a branch's unit
+tests still pass.
+
+**SEO.** Signed-in federal market map account / government buyers and
+contractors on the Opportunity Map.
+
+**Proof.** `npm run verify:maps-account` (source). `--live` is the currently
+serving host — before merge that can be the previous good build. After
+production is Ready, `--live --expect-sha <release>` requires the served
+`maps-account-build` stamp to match. Missing HMAC secrets report NOT
+TESTED; a configured secret that gets HTTP 401 fails. The script does not
+Google-login or paint the chip. Browser acceptance: signed-in photo or
+initials on `/` and `/opportunity-map`; Markets → Players shows Players.
+
+## Ralph demo: one question to a contracting-officer decision (2026-09-14)
+
+**What.** `/app/market-research` now starts from one plain-language question
+("What market are you researching?"). Primary CTA is "Research this market."
+Header value: "Turn a requirement into defensible market research." Safety is a
+compact Public-data research banner (Learn more expands detail). Fixture chips
+are removed from Ask; placeholder is a non-clickable Fort Belvoir example.
+Advanced / Edit research scope is **not** on Ask — after interpretation,
+Confirm offers Edit question, Edit scope, and View technical scope. Ralph
+resolves buyer, service, installation, contracting office, and requirement,
+then shows "Here's the market I'll research" before "Run research." Progress
+uses five human stages. The result leads with found / supports / does not
+support / recommended next action, in four presentation states (SUPPORTED,
+MORE RESEARCH NEEDED, CONFLICTING EVIDENCE, DATA UNAVAILABLE) — not a yes/no.
+Buyer history, installation context, and broader market capacity stay in
+separate cards. Manifests and coverage ratios stay under Evidence & methodology.
+Raw `sample_coverage` is scrubbed from Decision copy.
+
+**Why.** A contracting officer should not have to type NAICS, PSC, or a
+DoDAAC to get a defensible Phase 1 market-research decision. Internal
+diagnostics (`sample_coverage`, family keys, manifests) belong under
+Evidence & methodology. Ask must feel like a buyer product, not a test harness.
+
+**SEO.** FAR market research report / Rule of Two evidence / contracting
+office award history from a plain-language market question.
+
+**Proof.** Interpreter fixtures (tests, not UI chips): Vandenberg SABER →
+FA4610 / 30 CONS; NAVSEA HQ → N00024; DLA Aviation clarifies office then
+SPE4A1 + Wyoming + NAICS 111110. Decision renderer keeps undetermined as
+MORE RESEARCH NEEDED or DATA UNAVAILABLE. Ask polish: no fixture chips, no
+Advanced on Ask, compact public-data banner, Confirm-only Edit scope /
+View technical scope. Tests: `interpret-market.unit.test.ts`,
+`decision-brief.unit.test.ts`, `ralph-audit-artifacts.unit.test.ts`.
+
+
+## Forecast subagency identity — 15 structured children (2026-09-14)
+
+**What.** Forecast agency filters now resolve **child / subagency** identities
+(USCG, CBP, FEMA, TSA, USSS, CMS, NIH, Fish & Wildlife, NPS, Forest Service,
+FAS, PBS, NAVFAC, NAVAIR, NAVSEA) through the same shared resolver used by
+Maps, MCP, `/api/forecasts`, and saved-search alerts. An alias resolves the
+identity; a **structured anchor** selects rows (`bureau` path/exact value, or
+Navy DoDAAC set). Children are always scoped to their parent `source_agency`
+first — they never inherit the parent corpus.
+
+**Why.** Before this, NAVFAC/NAVAIR/NAVSEA each returned all 8,881 Navy rows
+(21,961 false-positive returns), while the 12 civilian children returned 0
+despite 3,004 attributable rows. Parent-generic rows (8,380) stay parent-only
+on purpose. NPS ships its thin true set (14). NAVSUP is not shipped (no
+DoDAAC anchor).
+
+**SEO.** Coast Guard forecast / NAVFAC forecast / NIH procurement forecast /
+Fish and Wildlife Service forecast — child-level, not parent dump.
+
+**Proof.** Live `npm run verify:forecast-agency`: all 15 children match audited
+counts (USCG 702 … NAVFAC 2,278 … NPS 14); sibling overlap 0; department
+identity unregressed (35,751/35,751 reachable). Unit: agency-identity +
+agency-identity-children + forecast-agency-filter parity.
+
+## MCP schedule discovery — natural language watches (2026-09-14)
+
+**What.** Claude Desktop / MCP connectors now discover market watches from everyday
+language — "schedule this," "run this search every week," "monitor this market,"
+"keep me updated," "email me new opportunities," "create a watch" — without requiring
+the word "alerts." Shared connector `instructions` plus an updated
+`schedule_market_search` title/description. Unsupported filters are rejected instead
+of silently broadening the watch. Cadence is daily/weekly/paused only; exact clock
+times are explained before save.
+
+**Why.** Customers talk about monitoring markets and getting emailed new opportunities.
+Gatekeeping discovery behind "alerts" made scheduling look unavailable even when the
+tool was listed.
+
+**SEO.** schedule SAM search / monitor federal market / watch government opportunities
+MCP / email new solicitations.
+
+**Proof.** Unit: `schedule-discovery.unit.test.ts` (all six phrases in tool description;
+instructions route to `schedule_market_search`; inspect-tools-first). Filter reject:
+`validate-filters.unit.test.ts` (unknown keys + strategy strands). Live: catalog
+description + MCP initialize `instructions` after deploy.
+
+---
+
+## Sponsored accounts — sponsor-funded recurring access (2026-09-15)
+
+**What.** An organization can sponsor a contractor's Mindy access: the sponsor
+funds a recurring monthly credit allowance, the sponsored user keeps their own
+login, history, and data. The sponsorship is a first-class record — allowance,
+sponsor, start and expiry — not a name on an internal list. It ends on its own
+date without anyone remembering to switch it off.
+
+**Why.** Sponsorship is how SBDCs, PTACs, primes, and funders already support
+small contractors, and previously we could only express it as a manual credit
+grant that someone had to repeat by hand each month. When that was forgotten the
+account hit a wall silently — which is exactly what happened before this shipped:
+an account sat blocked for four days generating 59 rejected calls that nobody
+saw. The allowance now renews monthly on its own, and exhaustion is detected
+rather than discovered.
+
+**Honest scope.** This is account infrastructure, not a purchasable plan —
+there is no self-serve "sponsor someone" checkout (that would need a sponsor-side
+billing relationship we do not have). Sponsorships are provisioned internally
+today. Alerting is detection-and-reporting; outbound notification is deliberately
+off pending review. Retry/rate-limit protection is a separate release (coming).
+
+**SEO.** Sponsored government contracting software / SBDC contractor tools /
+sponsor a small business GovCon subscription.
+
+**Proof.** First entitlement live 2026-09-15: Encore Funding → 8,000 credits/mo,
+expires 2027-03-15, enforced by `sponsor_active_entitlements`. Grant atomicity
+verified against live Postgres — 20 concurrent grants on one key produced exactly
+1 applied grant and 1 ledger row (balance 8,000, not 160,000); a 25,000 balance
+against an 8,000 ceiling granted 0 and was never reduced. Detection independently
+surfaced the real 38-rejection exhaustion event. 5,060 unit tests pass.
+
+---
+
+## DB health alerts report measured latency — not an unmeasured cause (2026-09-15)
+
+**What.** When the hourly `db-health-watch` probe crosses the warning threshold,
+Slack now says **Mindy data API latency elevated** and lists the measured fields:
+first PostgREST/reachability ms, subsequent check ms, connections current/max,
+active connections, longest query, and whether the DB is reachable. It does not
+blame ingest/backfill, memory pressure, or tell you to right-size the database.
+A true failed/critical reachability probe still alerts as **Mindy DB DOWN**.
+
+**Why.** A 2026-09-15 healthy→degraded flip was 3,970ms on the first PostgREST
+request while same-cycle DB checks were 137–144ms and connections were 31/160.
+The old alert copy diagnosed "heavy ingest/backfill" from a static template —
+that cause was never measured. Ops alerts must not invent a root cause.
+
+**SEO.** (Internal reliability — not a customer-facing surface.)
+
+**Proof.** `src/lib/ops/db-health-alert.ts` + `db-health-alert.unit.test.ts`
+(banned phrases fail the build). Every run persists
+`reachability_ms | alert_count_ms | pg_stats_ms | overall_ms` to KV
+`dbhealth:probeSamples` so future P50/P90 use real probe timings, not
+`cron_job_runs.duration_ms` as a proxy.
+
+---
+
+## find_opportunities — Unified Opportunity Map FIND (MCP)
+
+**What:** One MCP tool answers "find opportunities in my market" across three horizons the Opportunity Map already shows: Open now (live SAM), Coming back (recompetes), Coming soon (forecasts). Customers do not need to know SAM / recompete / forecast vocabulary.
+
+**Why:** Host agents previously defaulted to SAM-only search (~10.6K actionable notices). The Map's actionable discovery surface spans Open + Coming back + Coming soon (~16.5× raw rows under measured definitions). FIND composes those horizons with independent envelopes so an empty Open result is not a market-wide zero.
+
+**SEO / proof:** Grounded per-horizon counts from `sam_opportunities`, `recompete_opportunities`, `agency_forecasts`. Cross-class unique procurements are not claimed. Credits: 10 per compose (not 5×3). Watch coverage disclosed as Open + Coming soon until recompete alerts ship.
+
+**As of:** 2026-09-15
+
+---
+
+## get_current_acquisition_intelligence — Current Acquisition Intelligence v0 (2026-09-15)
+
+**What.** MCP journey slot after FIND: one composed package answers what **changed** about how a buyer is buying for a capability scope, what Mindy sees **now**, supported implications, and do-differently actions — each tied to cited live rows (recompete_changes, SAM opps, recompetes, forecasts, events). Pathway claims require explicit record evidence; CSO/OT/consortium/rapid/PAE gaps are named, not invented.
+
+**Why.** Customers need "what should I do differently because of what changed" — not pain-point prose, not set-aside-first qualification, not playbook SOCOM claims.
+
+**SEO / proof.** Unit: `current-acquisition-intelligence.unit.test.ts` (killer rule, pathway classifiers, no set-aside _next). Host probes: `scripts/probe-cai-v0.mjs` (SOCOM cyber, VA IT, USACE construction). Credits: 8. Journey: FIND → CURRENT INTELLIGENCE → PATHWAY.
+
+---
+
+## CAI language guardrails — unavailable ≠ zero; pathways ≠ future certainty (2026-09-15)
+
+**What.** Host/CAI packaging never describes a failed/unavailable horizon as zero demand; `SUPPORTED_IMPLICATION` / `DO_DIFFERENTLY` stay hedged; absolute transitions (“competition already happened,” “binding constraint is,” “whatever replaces X is where the money goes next”) are banned unless citations establish them. Observed pathways (incl. CSO) remain pathway-first record evidence with explicit “not future certainty” wording.
+
+**Why.** Host over-claim turned historical vehicle/CSO language into acquisition strategy certainty and invented do-differently when the package was empty.
+
+**SEO / proof.** Unit: absolute-claim scrub + CSO disclaimer; `MCP_CONNECTOR_INSTRUCTIONS` CAI block; host re-run `scripts/host-cai-socom-routing.mts` (SOCOM cyber).
+
+---
+
+## CAI v0 frozen — PATHWAY/TALENT is the next gate (2026-09-15)
+
+**What.** Current Acquisition Intelligence v0 marked complete. Production journey: FIND → UNDERSTAND → CURRENT INTELLIGENCE. Next layer is PATHWAY/TALENT (Morehouse: doors first, then verifiable talent proof) — inventory existing company evidence vs CAI doors before any new tool.
+
+**Why.** Empty unearned `do_differently` is a feature; polishing CAI further would recreate generic synthesis. The product gate is matchability without set-aside-first.
+
+**SEO / proof.** Freeze: `docs/PRD-current-acquisition-intelligence-v0.md` §14 · Gate: `docs/PRD-pathway-talent-gate.md` · CLAUDE in-flight. **Prod acceptance:** `market-assassin` → getmindy.ai (61 tools, CAI 8cr + guardrail catalog language). Accidental `cai-language-guardrails` Vercel project deploy is **not** acceptance evidence.
+
+---
+
+## match_company_to_pathways — PATHWAY FIT v0 (2026-09-15)
+
+**What.** After CAI, match a company’s stranger-verifiable public record (UEI awards + SAM certs) to buyer-side acquisition doors. Determinations SUPPORTED_FIT / POSSIBLE_FIT / NOT_ESTABLISHED / NOT_APPLICABLE with two-sided evidence, `proof_to_lead_with`, `proof_missing`, transparent `pf_rank_v1`, and one `_next` missing-proof question. `no_proven_door` is success.
+
+**Why.** Customers ask which doors they can walk through — without inventing Talent, vehicle portfolios, or set-aside-first strategy.
+
+**SEO / proof.** Contract: `docs/PRD-pathway-fit-v0.md`. Unit: `pathway-fit.unit.test.ts` + `pathway-fit-load.unit.test.ts` (#1548 name→UEI unique/ambiguous/none; no second resolver). Live probes: `scripts/probe-pathway-fit-live.mts`. Credits: 8. Catalog 62. **Branch `feat/pathway-fit-v0` — stop before merge.**
+
+
+## understand_customer — UNDERSTAND after FIND (2026-09-15)
+
+**What:** After a specific Opportunity Map FIND hit, Mindy can show what this customer cares about
+and what to say — a three-part grounded package: the opportunity says, broader agency research
+shows, and what that suggests you emphasize. One MCP tool (`understand_customer`, 5 credits).
+
+**Why:** FIND alone surfaces work; the next customer question is always “so what do I say to this
+buyer?” Host agents already offer that step via `_next`; this fulfills it without inventing a pitch.
+
+**SEO / discoverability:** “what does this agency care about”, “how to talk to [agency] about [RFP]”,
+GovCon capture messaging grounded in the notice + curated agency intel.
+
+**Proof:** Live notice_id + agency → sections grounded from `sam_opportunities` +
+`getUnifiedAgencyIntelligence`; emphasize bullets are token-overlap only (empty when no overlap).
+FIND specific `_next.tool === understand_customer`. Catalog 60. Capability/Response/Meeting brief
+outputs intentionally deferred.
+
+---
+
+## MCP commercial refusal contract — insufficient credits ≠ server failure (2026-09-15)
+
+**What.** When an MCP tool is refused for insufficient credits, Mindy now returns a structured `INSUFFICIENT_CREDITS` payload (required / available / shortfall, `retryable: false`, continue URL) as a normal tool result — not an MCP `isError`. Customer copy leads with exact numbers: "You need 50 credits… You currently have 45."
+
+**Why.** A real user hit `capability_market_match` with 45 credits (tool costs 50). Claude showed "Failed" and said "Mindy's server isn't responding — let me retry once" because the transport marked commercial refusals as `isError: true`. That is a commercial gate, not a timeout. The attempt remains on `/mcp/continue`.
+
+**SEO / proof.** Incident call `88c978d4-…` / paywall `59cb41f1-…`: balance 45, required 50, status `rejected_no_credits`, zero debit. Regression: `commercial-refusal.unit.test.ts` (45 vs 50 → no `runMcpTool`, structured contract, no isError).
+
+
+---
+
+## Capability-to-Market Match — deadline-aware coverage (P1 reliability)
+
+**What.** `capability_market_match` runs under a ~55s soft budget (under the 60s
+MCP `maxDuration`; measured cold coverage for the selected lead phrase ≈38s plus
+~4s keyword derivation). USASpending fetches inside `keywordCoverage` carry
+AbortSignal. Optional enrichment (competitors / forecasts / recompetes / vocabulary)
+is deadline-bounded at the caller so a hung downstream call cannot hold the tool
+to a Vercel 504. Coverage timeout → honest degraded miss (not "$0 market").
+Enrichment omitted for time → `sections_omitted` metadata; core market stays
+grounded and billable at full price.
+
+**Why.** Coverage fan-out — and then hung enrichment — could burn the full 60s MCP
+platform limit. Timed-out ≠ "no federal market." Skipping enrichment ≠ a discount.
+A 22s wall was below real coverage latency and made the happy path impossible.
+
+**Proof.** Unit tests: hanging coverage / hanging competitors / hanging forecasts
+all return inside budget; metered tests lock DEFECT-7 uncharged vs full 50-credit
+success when grounded + sections_omitted. Preview: hung paths return ≤budget with
+no 504; representative drones capability completes grounded under 55s.
+
+
+
+---
+
+## Living GAO → customer surfaces (Institute / SI Phase II)
+
+**What.** The living GAO RSS pipeline (`institute_sources` → `agency_pain_points_db`) is now registered in the control plane as `data_source_instances.institute_gao` under dataset `strategic_intelligence`, with first-class five-clock semantics. Customer surfaces (TMR, MCP `get_agency_intel`, `/api/pain-points`, agency hierarchy search, unified agency intel) read through ONE shared sourced-intelligence path: living cited GAO claims first, legacy JSON second and labeled `LEGACY_MANUAL` — never merged into an indistinguishable string list. GovInfo GAOREPORTS writer is quarantined; AI `build-pain-points` outputs are tagged `MINDY_INTERPRETATION`.
+
+**Why.** The living pipeline was healthy and current but customer-invisible; the 3,043-row JSON corpus was customer-facing but mostly unsourced. Promoting GAO end-to-end makes citations the default without deleting legacy coverage.
+
+**Proof.** Unit tests: gao-instance clocks, document-agency no-force-map, sourced-pain-points provenance, GovInfo quarantine. Cron stamps `data_source_instances`; held population from `institute_sources` only (not GovInfo / JSON).
+
+---
+
+## PATHWAY FIT honest miss is a complete answer (no research menu)
+
+**What.** When Mindy cannot prove an acquisition door (`no_proven_door`), that finding is the product: no door I can prove yet, what can be verified, what proof is missing, and what would change the answer. At most one evidence-changing question. No opportunity-search / awards / company-history menu, no FIND restart, no manufactured pathway.
+
+**Why.** An honest miss is intelligence. Offering a three-option research menu after “I cannot establish a door” treats emptiness as failure and manufactures a next step the evidence does not support.
+
+**SEO.** Pathway fit, acquisition door, no proven door, GovCon company-to-buyer match.
+
+**Proof.** Host rules + MCP connector instructions treat `no_proven_door === true` as a complete successful result. `_next` on an honest miss is empty or one vehicle/demo question — never a questionnaire. Red-team 1–7 in `pathway-fit.unit.test.ts`; connector copy in `schedule-discovery.unit.test.ts`.
+
+---
+
+## Potato v1 journey — FIND through WATCH, no new engines
+
+**What.** After PATHWAY FIT, Mindy finishes the customer conversation: verified proof + one missing-proof question (Talent thin), then capability-statement / response / meeting language from that evidence (Position), one concrete next action (Act), then “want me to watch this?” with Open-now + Coming-soon coverage only (Monitor). Naive users do not need SAM/NAICS/CSO vocabulary to advance.
+
+**Why.** The architecture was already there. Leaving the host at “here are doors” stranded customers before language, action, and watch.
+
+**SEO.** GovCon capability statement, opportunity response, customer meeting prep, SAM.gov watch.
+
+**Proof.** Connector Potato v1 journey copy; FIND `_next` continues UNDERSTAND when an open hit exists; UNDERSTAND `_next` is Current Intelligence; PATHWAY FIT talent sections; `composeActFromPathwayFit` honest-miss stop vs one grounded action. Talent/Position/Act/Monitor host rules are on MCP initialize instructions (not journey copy only). Naive SOCOM host: FIND → UNDERSTAND → CAI → PATHWAY FIT CSO/OT POSSIBLE → owner-asserted labeled → capability statement → one action → watch asked, `schedule_market_search` not called. Catalog 62.
+
+---
+
+## Potato P2 — value before qualification
+
+**What.** Broad “I sell X and want to sell to Y / help me” now gets a first market read before intake. Mindy calls `find_opportunities` once with the user’s words, presents Open now / Coming back / Coming soon (unavailable is not zero), names one evidence-supported starting point, then asks one plain-English refine. Company, clearance, certifications, and deliverable choice wait until they change the next decision.
+
+**Why.** A production naive SOCOM turn spent ~4 minutes on four qualification questions and three FIND calls (30 credits) before showing the market. The host still produced a useful artifact after the user skipped every question — proof those questions were not prerequisites for first value.
+
+**SEO.** GovCon first market read, sell to SOCOM, Army construction opportunities, VA IT services, time to first value.
+
+**Proof.** Connector `P2_FIRST_TURN_INSTRUCTIONS` leads MCP initialize. FIND results carry `presentation.host_rules` (same local-contract pattern as Current Intelligence / Pathway Fit). Naive host A/B/C: exactly 1 FIND, 10 credits, Open/Coming back/Coming soon presented, one refine, no company/clearance/deliverable before value. Ledger `eric@govcongiants.com` 2026-09-17 22:51–22:52 UTC: three `find_opportunities` success rows, `credits_charged=10` each (one per prompt). v1 horizon honesty and confirmation-gated UNDERSTAND unchanged.
+
+---
+
+## Potato P3 — market understanding (customer language in)
+
+**What.** `find_opportunities` now interprets “I sell cybersecurity to SOCOM” as a government market without asking the customer for NAICS, PSC, or legal agency names. Buyer aliases (SOCOM / USSOCOM / U.S. Special Operations Command) are spelling, not a wider department. When cyber classification is thin, Coming back can return this buyer’s IT-coded contracts as **related-market candidates** — never as confirmed cybersecurity demand. Missing forecast publishers are coverage-not-established, not a measured zero.
+
+**Why.** P2 sequenced first value correctly, then returned 0/0/0 because FIND looked for the literal word “cybersecurity” on the parent awarding-agency column. USSOCOM cyber-relevant work is stored as “U.S. Special Operations Command” on the sub-agency column and billed under IT NAICS, not the word cybersecurity.
+
+**SEO.** sell to SOCOM, USSOCOM cybersecurity contracts, federal IT recompetes, GovCon market language.
+
+**Proof.** Interpretation contract on the FIND payload (`market_interpretation`, `evidence_class` DIRECT_MATCH vs RELATED_MARKET_CANDIDATE). Customer-facing `summary.coming_back` carries `direct_match` and `related_market_candidate` separately; `comingBackHostClaim` and `summary.headline` refuse a mixed “39 cybersecurity recompetes” sentence for 8+31. Unit tests: SOCOM / USSOCOM / U.S. Special Operations Command share one canonical without DoD; generic 541511/541512/541519 is RELATED not cyber; physical security and bare “security” do not enter the related-IT family; 160th SOAR is not a SIEM/SOAR signal; SOCOM forecast identity is coverage `'none'`; `creditsFor('find_opportunities') === 10`. Live 2026-09-17: `cybersecurity`+`SOCOM` → Open empty 0 · Coming back 39 (8 direct · 31 related-market) · Coming soon unavailable (`coverage_unestablished`). Named PIIDs: H9241524F0002 DIRECT (DJ01 + “Cybersecurity Support Services”); H9223922F0028 / H9241524F0028 / H9241522F0062 RELATED (IT NAICS, no cyber claim). P2 one-FIND sequencing unchanged. Blind-market table in the P3 stop report.
+
+---
+
+## Daily Alert Coming Back rank — market, then distinctive, then lead window, then value (2026-09-17)
+
+**What.** Daily Alert keeps two sections. **Open Now** is respondable SAM. **Coming Back to Market** is expiring contracts worth positioning for — never implied as currently soliciting. Rank inside Coming Back is locked: stored NAICS/PSC market → distinctive-keyword preference inside that market → 6–18 months remaining, then 3–6, then >18 if needed to fill the cap → value. Under 3 months is excluded. Distinctive misses keep the NAICS/PSC set; generic singles never expand it. Existing $250M+ / nuclear M&O teaming stays; keyword-hit count, capture-band, and soonest-PoP are not primary sorts.
+
+**Why.** A ranking replay on five real profiles showed the useful list is the user's market, preferred by distinctive description/PSC hits, then the capture window, then dollars. Hit-count and soonest-PoP put the wrong incumbents first. Mixing Open and Recompete into one list would make a contract that is still running look bid-today.
+
+**SEO.** Federal recompete alerts, contracts coming back to market, SAM.gov daily alerts vs expiring contracts, 6–18 month capture window.
+
+**Proof.** Live render 2026-09-17 (`scripts/render-coming-back-alert-examples.ts`) for five replay users — each HTML has both headings, Coming Back copy “not confirmed solicitations / prepare capture, not to bid today”, and no mixed Open/Recompete ids: [email removed] Open Now janitorial SAM + Coming Back Goodwill CDC $38.8M / ServiceSource FBI $33.0M (561720, lead_6_18); [email removed] Open Now + Coming Back Saliense $24.7M (541512); [email removed] roofing distinctive miss retains 238160/236220 (RQ-WM Jordan JV $239.7M, under the existing $250M teaming line); [email removed] Arrow Arc $32.1M (541910); [email removed] generic “construction” does not expand the stored 236220 market. Units: `coming-back-to-market.unit.test.ts` (window order, omit <3 months, miss keeps market, generic does not expand, hit-count not primary), `alert-mode.unit.test.ts` (Coming Back HTML has no “currently soliciting” / “Open Now”), `population-contract.unit.test.ts` (`OPEN_NOW_HEADING`). MINDY-006/007 overlay + preserve-enrichment restored onto this branch so the deploy does not revert them.
+
+---
+
+## Potato P4 — Open FIND ranks market relevance before deadline (2026-09-17)
+
+**What.** Open now on `find_opportunities` over-fetches one `sam_opportunities` pool (cap 500), then ranks **DIRECT_MATCH → RELATED_MARKET_CANDIDATE → WEAK_NON_MARKET**, and only then sorts `response_deadline` inside each tier. Deadline is no longer the first sort. Relevance evidence is NAICS **or** PSC **or** word-boundary/phrase market text — not a 2-character substring such as “it” inside *solicitation* / *with* / *city*.
+
+**Why.** “I sell IT services and want to work with the VA” was ranking ceiling lifts and carpet cleaning first because stop-word stripping left token `it`, Open matched `%it%` across title/description/SOW, every survivor scored equal, and `response_deadline ASC` plus a visible limit of 5 hid the real IT work. Measured before: P@5 = 0.00, P@10 = 0.00, P@25 = 0.12. Actual IT notices (Enterprise QA Software, DistillerSR, C&P Help Desk) sat lower in the same result set.
+
+**SEO.** VA IT services opportunities, SAM.gov opportunity ranking, sell IT to Veterans Affairs, federal help desk RFP, relevance before urgency.
+
+**Proof.** Live 2026-09-17, same FIND compose, 10 credits, one call. VA + IT services: P@5 **0.00 → 1.00**, P@10 **0.00 → 1.00**, P@25 **0.12 → 0.76**. Rank 1 = Enterprise QA Software (541519/DA10); rank 6 = DistillerSR (513210/DA10 — PSC evidence, not NAICS-only); rank 17 = C&P Help Desk Tier 2 (541512/DA01, recovered because cap 500 covers the 357-row union; 100/200 truncated it). Construction + Army control stayed P@5/P@10/P@25 = 1.00 with deadline still ordering inside DIRECT. SOCOM + cybersecurity Open stayed honestly empty; Coming back 8 DIRECT / 31 RELATED; Coming soon unavailable, not zero. Cap 500 is the smallest of {100, 200, 500} that kept later-deadline DIRECT in the pool. Units: `open-relevance.unit.test.ts`. **Not a P4 win:** DLA janitorial 561210 Installation Support is existing Facilities taxonomy debt; ML + Air Force token/AFFAIRS buyer-needle debt is unchanged.
+
+P2 one-FIND / first-value / one-refine and P3 buyer-normalization / DIRECT vs RELATED are unchanged.
+
+---
+
+## Solicitation Family v1 — confirmed identity, not a lifecycle super-entity (2026-09-18)
+
+**What.** A known SAM solicitation becomes one family: confirmed aliases (SAM
+solicitation number + official customer RFP token), version membership, and a
+current-notice pointer. A pursuit keeps the notice the user actually worked
+from. Family-aware monitoring can say "a newer amendment posted" without
+rewriting that worked-from id. Documents stay on the version that carried them.
+
+**Why.** Known-ID truth (#1557) already picks the latest stored version for a
+solicitation number. Users still attach work to an older UUID. Without a family,
+Mindy either lies ("you worked from Amd 0003") or goes silent when a sibling
+amendment posts. Family v1 is the persistence seam. It is not FIND, not PAE,
+and not a forecast/award/recompete merge.
+
+**SEO.** Track SAM.gov amendments / current solicitation version / RFP
+N0017426R1003 / Indian Head MASA.
+
+**Proof.** MASA gold: customer RFP `N0017426R1003` and SAM token
+`N0017425RFPREQIHDMDept0002` are one family (`sol:N0017425RFPREQIHDMDEPT0002`).
+Current notice `f1aa309fa39040a4929d90a7d88fd091`, Amendment 0003, deadline
+2026-08-27, status archived. Explicit Original UUID
+`ce85c48dc296497eb902a0a73ac45680` remains that historical record. Unit:
+`solicitation-family.unit.test.ts` tests 1–20. Production known-ID proof is
+#1557 (`741ec0d3`) on getmindy.ai. Family v1 (#1558) is live as **lazy persist
+only** (production canary 2026-09-19: one MASA family, Original `notice_id`
+preserved). Targeted 3,729-family backfill and the 44,560-family fleet are
+blocked. Do not build a `--go` writer until historical discovery (#1560) shows
+persisted families are worth populating.
+
+## OSBP / federal-contact agency identity (2026-09-20)
+
+**What.** Federal contact search and OSBP lookup now share one agency-identity matcher. Substring containment is not identity: "STATE" no longer matches "UNITED STATES COAST GUARD", so Gail Clark / `sdbupolicy@state.gov` is not prepended as a Coast Guard OSBP. Coast Guard resolves to the directory USCG row (Maria L. Kersey-Robinson, `uscg-smallbusiness@uscg.mil`, `directorVerified` 2026-06). Parent queries return the parent record or a roster — never the first child. Email domains may flag a mismatch; they do not override an established office identity. Unknown report agencies get a labeled generic fallback, not an asserted OSBP.
+
+**Why.** `search_federal_contacts({ agency: "United States Coast Guard", role: "small business" })` returned a State OSDBU contact with no uncertainty flag, while `lookup_federal_osbp` correctly said the name was not in the directory. Contractors would have emailed the wrong office.
+
+**SEO.** Coast Guard OSBP / USCG small business / federal OSDBU contact / Department of Homeland Security OSBP / Navy OSBP roster.
+
+**Proof.** Units 2026-09-20: `agency-identity.unit.test.ts` Coast Guard gold + independent State/DOE/DOT/DHS/Navy identities + parent first-wins property + email flag-without-veto + before/after collision audit on the tested query set (STATE collisions > 100; ENERGY → BOEM ×2; TRANSPORTATION → TSA ×2 — counts describe that query set, not the production population). `command-info-osbp-alias.unit.test.ts` FM-06 aliases stay bounded, resolve to known directory keys, and do not capture Navy/DHS/USCG parent queries. Reports fallback: unknown agency → `osbpSource: 'generic_fallback'`, labeled, no `directorVerified`. 79 tests across identity, alias, provenance, roster, and no-fabrication. Directory provenance for USCG is June 2026 verification, not a fresh contact check. **Stop before merge** — PR only.
+
+---
+
+## Historical Solicitation Discovery — lookup_solicitation (2026-09-18)
+
+**What.** A dedicated MCP tool looks up a solicitation the customer already worked — by known id or by memory ("I submitted a Navy manufacturing bid at Indian Head recently") — including closed and archived notices. Closed is not gone. Closed is not awarded.
+
+**Why.** FIND only answers "what can I sell into now." The original MASA failure was discovery: Mindy stored the SAM family, but the host called FIND first and the archived notice never appeared. Historical lookup short-circuits that path.
+
+**SEO.** find archived SAM solicitation, lookup past bid, NSWC Indian Head MASA, closed solicitation not awarded, SAM amendment history.
+
+**Proof.** Tool `lookup_solicitation`, 5 credits, local `sam_opportunities` only (no web, no sow_text). Result kinds: `RESOLVED_SOLICITATION` vs `MATCHED_CANDIDATE`. Amendments collapse via production #1557. MASA without a number is a strong candidate, not silent identity. Open control `70RTAC26R00000007` stays OPEN / `not_biddable=false`. FIND is unchanged: "I sell IT services and want to work with the VA" still calls `find_opportunities` once at 10 credits.
+
+---
+
+## MCP decision integrity — evidence, not guesses (2026-09-18)
+
+**What.** MCP notice, contact, incumbent, spend, OSBP, and entity tools now refuse to treat a guess as a fact. A notice UUID keeps that notice's deadline; a solicitation-number family with conflicting close dates is flagged. Contacts that only match by email domain stay uncertain. An incumbent is named only when PSC or distinctive title evidence supports it. Spend that could not be fetched is unavailable, not $0. An agency missing from the OSBP directory is a coverage gap, not "no office." An entity lookup that failed is not an unregistered business; DBA names are searched without picking the first ambiguous match.
+
+**Why.** Bid decisions were being made from the wrong amendment, the wrong office, or an unsupported prior award. Empty results looked like "$0" or "not registered" when the real answer was "we don't know." Compliance-matrix extraction on a notice ID was truncating attachment text that a manual paste of the same documents extracted fully.
+
+**SEO.** SAM.gov solicitation deadline, federal incumbent identification, OSBP contact, SAM entity lookup, compliance matrix from SAM notice.
+
+**Proof.** Units 2026-09-18: `notice-identity` UUID vs solicitation-number deadline conflict + 28-shall paste vs 20k cap; `incumbent-evidence` NAICS-alone never grounds; `derive-subagency` email domain is not a verdict (`@state.gov` on Navy `N40084…` is conflict, not State; `@uscg.mil` on a Navy prefix is conflict, not Coast Guard); `resolve-solicitation` MASA UUID keeps the original close date; `annual-obligations` unavailable ≠ $0; `federal-osbp-provenance` not_in_directory ≠ no_osbp_listed; `sam-entity-empty-success` lookup_failed ≠ unregistered + DBA + Tanaq-family ambiguous; contractor-resolution punctuation / first-match / corpus-miss controls unchanged. Pricing (`packages.ts` / `TOOL_CREDITS`) untouched. A notice-ID matrix that returns 96 rows with `truncated_attachments: 5` proves retrieval and honest truncation, not extraction completeness. Named-DoDAAC contact lookups keep that office even when overseas (N40084 / May Dayday `@state.gov` is conflict + Navy, not filtered away as Far East).
+
+
+---
+
+## Mindy Institute — Federal Legislation (automatic legislative discovery)
+
+**What.** Mindy now discovers federal legislation on its own and keeps every
+legislative version as its own citable document. When a defense authorization bill
+moves — introduced, reported, engrossed, reported in the other chamber, conference,
+signed — each of those texts is a separate Institute record carrying its Congress,
+chamber, bill number, version, action date and source URL. House and Senate versions
+are never merged into one "NDAA 2027," because until conference they are competing
+texts and the provision a contractor is reading may not survive.
+
+**Why.** Legislation is the earliest demand signal in government contracting:
+authorization language precedes budget, which precedes forecast, which precedes
+solicitation. Mindy previously had no legislative watcher at all — the prior NDAA
+content was hand-merged prose from a script with a bill number hardcoded in it, so a
+new fiscal year's bill could only arrive if a human re-ran it. Discovery is now
+dynamic: the collector matches on bill TITLE across the current Congress, so next
+year's bill is found without anyone editing code.
+
+**Honest scope.** This ships the DOCUMENT layer, not section-level provision
+extraction. Mindy can tell you which version of a bill it holds and cite it exactly;
+it does not yet parse individual sections. The 45 legacy `FY2026 NDAA:` pain-point
+strings are **not** authoritative NDAA records and are explicitly excluded from this
+corpus pending separate remediation.
+
+**SEO.** FY2027 NDAA tracking / defense authorization bill status / NDAA committee
+report language / how legislation becomes a federal contract.
+
+**Proof.** Live against api.congress.gov 2026-09-18, zero hardcoded identifiers:
+discovery scanned 1,500 recently-updated bills of the 119th Congress and returned
+**H.R. 8800** (3 House versions + H. Rept. 119-698), **S. 4784** (Senate-reported +
+S. Rept. 119-127) and **S. 1071** (FY2026 NDAA, correctly typed `enacted_law` —
+Public Law 119-60). Five discovery states proven distinguishable in the same run:
+`source_unavailable` · `not_yet_introduced` · `introduced` · `diverging` · `enacted`
+— so "Mindy has nothing" can never again read the same as "nothing exists."
+
+---
+
+## Legislative discovery that can prove its own coverage (2026-09-20)
+
+**What.** Mindy's legislative watcher now does two separate jobs. *Discovery* looks for
+newly-introduced measures across a time-bounded window and checks its own work against
+the count Congress reports for that same window. *Tracking* re-polls every bill Mindy
+already knows about by name, forever. A bill does not have to stay "recently updated"
+to keep being followed.
+
+**Why.** The first version scanned a fixed slice of the most-recently-updated bills.
+That is fine the week a bill moves and silently wrong a month later: on production,
+S. 4784 had drifted to position 2,948 in the feed and simply vanished from the results
+— while the run still reported success. Raising the page count would have bought a few
+weeks and returned the same silent gap. Coverage is now a measured fact: if Mindy
+cannot finish the window, it says so and refuses to advance its cursor, rather than
+reporting an empty result as an answer.
+
+**Honest scope.** Still the document layer — no section-level provision extraction.
+
+**SEO.** NDAA bill tracking / defense authorization status / federal legislation
+monitoring for contractors.
+
+**Proof.** Live against api.congress.gov 2026-09-20: a full pass covered **18,962 of
+18,962** bills in the 119th Congress (`coverage: complete`) and found **14** NDAA-titled
+measures — including S. 4784 and S. 1071, both of which the old fixed-window scan
+missed entirely. An incremental pass covered **3,163 of 3,163** in 13 pages. The old
+6-page configuration now reports `coverage: partial` with the cursor unmoved instead of
+a confident empty result.
+
+---
+
+## NAVSEA command intel, Navy spend grain, DBA lookup, matrix source coverage (2026-09-20)
+
+**What.** Commands are what users type. `get_agency_intel("Naval Sea Systems Command")`
+now resolves NAVSEA instead of returning `agency:null`. Navy contract dollars stay
+labeled as Department of the Navy parent-service spend — never as a NAVSEA total.
+Small-business percentages are three different metrics: set-aside codes, small-business
+recipients, and the SBA 23% goaling figure. Trade-name lookup (`Monarch Yachts`) finds
+the SAM DBA. A compliance matrix is complete only when named source specs that exist
+in the RFP are in the matrix — not when the row count looks non-zero.
+
+**Why.** Round 2 of the Monarch MCP log still had NAVSEA identity null and Monarch's
+DBA as `not_found`. The matrix "fix" of 25 rows had missed LOA, flight deck, SCIF,
+berthing, and magazine from Section 3.0. Navy $176.6B with toptier 097 was being
+read as DoD-wide spend, and 3.4% set-aside was being compared to the 23% statutory
+goal as if they shared a denominator.
+
+**SEO.** NAVSEA market intelligence / Navy small-business spend / SAM DBA search /
+compliance matrix completeness / SYSCOM vs military department spending.
+
+**Proof.** Directory grain tests: NAVSEA → PARENT_SERVICE / command spend
+NOT_ESTABLISHED; Navy → REQUESTED $ at the service. Measured FY2025 USASpending
+A/B/C/D: Navy subtier **$176.56B**, DoD toptier **$491.77B**, Navy small-business
+recipients **$22.13B (12.5%)**. DBA exact-stem unique-picks Monarch Marine Works
+among live Monarch* legal names. Matrix coverage test fails a 25-row extract that
+misses the five Section 3.0 specs. Original `lookup_federal_osbp("United States
+Coast Guard")` payload → Maria L. Kersey-Robinson, uscg-smallbusiness@uscg.mil,
+director_verified 2026-06 (issue-log #6).
+
+---
+
+## Lot due-dates, ungrounded incumbents, PIEE (2026-09-20)
+
+**What.** A SAM `response_deadline` is not the only date on a multi-lot RFP.
+`lookup_solicitation` / `get_solicitation_incumbent` now surface Lot 1 vs Lot 2
+due-dates from the synopsis and flag `deadline_conflict` when they disagree with
+the SAM field. An ungrounded prior-award candidate (Mazak on SCB MAC) is no
+longer copied into `incumbent` / `incumbent_name`. PIEE/WAWF is detected from
+the synopsis even when there is no SOW heading.
+
+**Why.** Original N00024-26-R-2200 failed because Lot 1 is due 13 August 2026
+and Lot 2 / SAM is 31 August 2026 — sibling UUID days were the wrong conflict
+class. Naming Mazak while `grounded_incumbent` was false repeated the original
+unsupported-incumbent failure.
+
+**SEO.** SAM solicitation deadline conflict / incumbent evidence / PIEE proposal
+submission.
+
+**Proof.** Fixture is the SCB MAC synopsis. Unit tests: Lot 1 2026-08-13 + Lot 2
+2026-08-31 vs SAM 2026-08-31 → `lot_due_dates`; `namedIncumbent` returns null for
+a high-confidence NAICS-only Mazak hit; `detectPiee` true on the PIEE paragraph.
+
+---
+
+## Keyword coverage measures the market — it does not name it (2026-09-20)
+
+**What.** `get_keyword_coverage` now measures federal contract actions in BigQuery
+(`usaspending.awards`) for the latest complete fiscal year: word-boundary match on
+the award description, `SUM(obligation_amount)` at transaction grain. It returns
+the measured NAICS/PSC/agency distribution. It does **not** decide that the
+customer's market *is* the lead NAICS.
+
+**Why.** The old live USASpending path mixed description text with NAICS/PSC
+titles, then a 40% "dominant NAICS" gate treated the lead share as identity.
+On warehouse description-match, HVAC's dollar-lead is commercial building
+construction and drones' dollar-lead is aircraft manufacturing. Those are
+measured categories in the matched set. They are not "HVAC means 236220" or
+"drones means 336411." Ranking stays on the keyword until a later
+interpretation layer (Senses v2) exists.
+
+**Honest scope.** Warehouse failure is unknown, not $0. No live API fallback.
+`codeMarketSize()` is still the live USASpending API (candidate for a later
+warehouse cutover). Senses v2 is not built.
+
+**Not established by coverage alone (neutralized 2026-09-20):**
+- company primary NAICS / company market identity (`profile-from-text` keeps
+  `naics: []` and surfaces `coverageCandidates` for display / user confirm)
+- forecast / recompete / set-aside tile routing (`market-overview` uses
+  corroborated `?naics=` or keyword language — never `coverageCodes` alone)
+- opportunity eligibility on `/try` (coverage sector is a relevance signal;
+  dollar-peak sector is not an exclusionary identity gate)
+
+Company/market identity requires corroborating graph evidence (SAM registration,
+award history, user-confirmed codes, vault). Capability Market Match remains the
+pattern: coverage candidate + SAM/award overlap → corroborated node.
+
+**SEO.** Federal market size by keyword / NAICS is the wrong primary key /
+description-match contract spend.
+
+**Proof.** Unit tests fail if HVAC at 52% 236220, drones at 64% 336411, or
+patrol at 78.6% 336611 collapse ranking to `keyword_naics`. Live BQ FY2025
+description match: patrol ≈ $903M lead 336611 (measured shipbuilding share,
+not identity); HVAC ≈ $1.26B lead 236220 52%; drones ≈ $90M lead 336411 64%.
+V1/V2/V3 identity-boundary unit suites: profile-from-text keeps `naics: []` when
+coverage leads 236220/336411; market-overview never calls tile helpers with
+coverageCodes alone; beginner relevance admits 238220/336612 same-sector siblings
+and still drops Dale Carnegie / dirty IT slivers.
+
+
+### SCIF recovery + Monarch Yachts reconciliation (2026-09-20)
+
+**What.** Compliance-matrix extraction now deterministically recovers named Section 3.0 specs (including SCIF) when the LLM skips notional capability lines without shall/must. `lookup_sam_entity` on a genuine miss returns `_meta.reconciliation` proving live legal-name, live DBA, and local mirror were all checked.
+
+**Why.** Notice `6552b25b…` states "Notional 750 sq ft SCIF" in source but the matrix omitted it. Monarch Yachts was framed as a DBA lookup failure; current SAM + mirror return no row — the DBA classifier works on fixtures, so the honest product answer is reconciled `not_found`, not a phantom UEI.
+
+**SEO.** SCIF / compliance matrix / SAM entity DBA lookup / Monarch Yachts registration.
+
+**Proof.** Unit: SCIF recovery from the notional sentence; Monarch zero-hit reconciliation meta. Live: notice `6552b25bf0e648f39b44228275998eef` → `FULL_HAS_SCIF true`, `missing_from_matrix: []`; `lookup_sam_entity({name:"Monarch Yachts"})` → `not_found` with legal/DBA/local hits all 0.
+
+## LEGACY_MANUAL priority dollars omitted until sourced (2026-09-20)
+
+**What.** `get_agency_intel` / shared sourced-pain-points reader no longer surfaces unsourced dollar figures from LEGACY_MANUAL priority prose (NAVSEA Columbia-class / Virginia-class / SIOP / etc.). Qualitative program and opportunity framing stays, still labeled LEGACY_MANUAL. Issue-log tracker separates developer-verified, Round-PDF independently verified, agent recheck, and documented limitations (Round 3 = 6 of 6 *retestable*, not 14/14).
+
+**Why.** Round 3 correctly flagged that LEGACY_MANUAL NAVSEA lines carrying "$2.3B / $1.1B / …" read as budget fact to a skimmer even when provenance is labeled. Those amounts were curated editorial content with null source_url — not SCN/CRS-backed figures.
+
+**SEO.** NAVSEA priorities / agency intel provenance / LEGACY_MANUAL / Columbia-class / SIOP.
+
+**Proof.** Unit: `omitUnsourcedDollarAmounts` strips `$2.3B` while keeping Columbia-class; dollar-only inputs (`"$2.3B"`, `"Allocated $2.3B"`) empty and are **omitted** (never restored via `out || text`). SOURCE_FACT dollars kept. Agent recheck recorded; audit **not fully closed** (#13 unverified this pass; #12 identity passed / retrieval incomplete; public-domain dollar suppression awaits separately approved release). Tracker: `docs/issue-log-14-tracker.md`.
+
+## POTETO — Market Report Presentation Truth (2026-09-22)
+
+**What.** Every number, row, date, count and status in `generate_market_report` now agrees with what Mindy measured. The report shows every market figure side by side in "How this market was measured" (headline + literal phrase + synonym basis), each labelled with the question it answers. KPIs print "N shown below" when the population is larger than the table. Recompete rows carry the contract number, forecast rows carry the incumbent, cross-listed forecast copies are removed, set-aside flags are never shown as categories, and the old `estimated_recompete_date` is relabelled `capture_start_date` (PoP end − 12 months) with `capture_start_passed`.
+
+**Why.** A client-ready report that contradicts itself loses the "your data is wrong" argument even when every figure is real. Production showed a $90.0M drones headline beside a "$11.0B — this is the market the report measures" tier, a `$0` literal tier beside a $919.7M construction headline, "15 recompetes" above 12 rows, sections marked `ok` with zero rows, and a DHS `true` in the Set-aside column.
+
+**SEO.** Federal market report / market sizing methodology / recompete capture date / agency forecast set-aside / NAICS market reconciliation.
+
+**Proof.** Live gold masters (`scripts/acceptance/poteto-market-report-presentation.mts`): construction grounds 2/7 with 2 `ok` (was 2/7 beside 4 `ok`); the drones two-tier insight holds (336411 = 64% of 17 codes); MA/236220 removes 4 cross-listed forecast copies (Acquisition Gateway listing `7799` ingested as `7799` and `GW-L:7799` — 3,311 such twins in `agency_forecasts`); recompete KPIs read 24,661 / 5,517 / 65 found with 15 shown. Hermetic regressions fail when each fix is reverted.
+
+## POTETO — Incumbent Evidence Truth (2026-09-22)
+
+**What.** When Mindy lists prior-award candidates for a solicitation, each candidate's confidence now agrees with its own evidence. A candidate in a different NAICS sector (construction vs telecom) is labelled low confidence; a candidate that matches neither the notice's NAICS nor its PSC can no longer be labelled high. `find_predecessor_award` no longer presents a different-kind-of-work award as the "likely incumbent". Product Service Code matches are now actually recognised — before this fix they never registered.
+
+**Why.** A contractor asking "who is the incumbent, and how sure are you?" deserves a label that means what it says. Production showed AT&T's guest-WiFi task order marked "high confidence" beside a demolition/asbestos solicitation, on nothing but shared place names (East Orange, Lyons) — and one tool still named AT&T as the likely incumbent.
+
+**SEO.** Federal incumbent contractor lookup / predecessor contract / recompete incumbent / solicitation incumbent confidence / PSC match.
+
+**Proof.** Live gold masters (`scripts/acceptance/poteto-incumbent-evidence.mts`, USAspending + SAM cache): VA `36C24226Q0857` — all 5 candidates now `low` with `sector_conflict`, no incumbent named on either tool; real recompetes still identified with high confidence and matching PSC — Palm Beach Harbor dredging → Weeks Marine (Z1KF), NRS St Paul janitorial → Americlean (S201), WV grounds maintenance → Joliva (S208). Hermetic regressions fail when each fix is reverted.
+
+## POTETO — Credit Integrity (2026-09-22)
+
+**What.** Mindy's MCP credits are now charged only when Mindy actually does the research. A request missing its required input (for example, a pursuit dossier with no solicitation number) is refused before it runs and costs nothing, with a message naming the argument to send. A market report whose required market measurement did not complete is withheld and costs nothing. Legitimate answers still cost the normal price — including "we measured this market and there isn't enough evidence to publish."
+
+**Why.** "Charge me when Mindy successfully performs the requested research." Production showed a 100-credit charge for an empty pursuit dossier returned in 1 ms because the request used an argument name the tool doesn't accept.
+
+**SEO.** Pay-per-result GovCon research API / MCP credits billing / fair usage-based pricing / no charge for failed requests.
+
+**Proof.** Production ledger before the fix: −100 credits at 2026-09-22T17:04:56Z on a 1 ms `build_pursuit_dossier` call (the only such charge across 55 charged dossier calls). After: a hermetic suite drives the real dossier and market-report tools through the real metering path (13 tests; the gold-master tests fail when the fix is reverted), and a live test against the real credit ledger reconciles exactly — 3 billable outcomes debited, invalid input / measurement failure / replays debited 0. Tool prices are unchanged.
+
+**Follow-up (same day) — empty is knowledge, failure is unknown.** Mindy now tells apart "we measured this market and found no federal awards" (a real, billable answer) from "we couldn't measure it" (not billed). Hosted verification showed an empty market being treated as a system failure and not charged; the same distinction now holds on the NAICS path, for malformed warehouse responses, and for a solicitation lookup that reports its own failure. Proof: 11 regressions that fail when the fixes are reverted, and the real credit ledger reconciling empty-market and no-match answers at the normal price while failures stay at 0.
+
+## POTETO — Compliance Matrix Truth (2026-09-22)
+
+**What.** Mindy's compliance matrix now proves every row. Each requirement it returns carries the solicitation's own words, found in a named document at an exact location. It cites a section only when that section is printed in the document. Anything Mindy could not verify is listed separately with the reason, never mixed into the trusted matrix. Mindy also says how much of the package it actually read, document by document.
+
+**Why.** "Tell me what the solicitation actually requires, show me where it came from, and never invent a requirement, quote, section or citation." A compliance matrix is a high-trust artifact: one invented "Section L" or a misquoted submittal can send a proposal team after something the government never asked for.
+
+**SEO.** Federal RFP compliance matrix / verified solicitation requirements / Section L and M shredding / FAR 52.212-1 instructions to offerors / source-cited proposal requirements.
+
+**Proof.** Gold master VA `36C24226Q0857` (7 SAM documents, 257,724 characters, stored package). Before: 68 unverified rows in production, including 13 submittal items paired with an unrelated sentence, 39 rows with section labels the document doesn't print, and a reproduced run citing "Section L" 4 times in a package that has no Section L (its instructions are FAR 52.212-1 in Section E). After: every trusted row re-verifies against the stored source text through an independent checker (`scripts/acceptance/poteto-compliance-matrix-truth.mts`, 24/24). The matrix now also discloses that the extractor reads 50,000 of 257,724 characters, so it never presents a partial read as the complete requirement set.
+
+## POTETO — Compliance Matrix Completeness (2026-09-22)
+
+**What.** Mindy's compliance matrix now reads the whole solicitation package, not the first 50,000 characters of it. Every document is accounted for: requirement-bearing documents are read in full; data payloads (wage-rate tables), exact duplicates and a document uploaded for a different contract are set aside with the reason stated. Every row still carries the solicitation's own words at an exact location, and the matrix says plainly whether it is complete, partial, or unproven — and why.
+
+**Why.** "Read the entire usable solicitation package, find the requirements wherever they appear, and tell me honestly whether the matrix is complete." On a real VA package the evaluation factors — the 5-page Technical Capability Statement limit, seven license and insurance submissions, the staffing and waste-disposal plans — sat past the point Mindy used to stop reading. A matrix that misses how you will be scored is not a compliance matrix.
+
+**SEO.** Full solicitation compliance matrix / RFP shredding across all attachments / FAR 52.212-2 evaluation factors extraction / Section E instructions to offerors / verified proposal requirements.
+
+**Proof.** Gold master VA `36C24226Q0857` (SAM package, 7 attachments, 257,724 characters). Before (production): 50,000 characters read, 60 verified rows, 2 of 17 hand-built recall anchors recovered. After (same day, same model): every requirement-bearing character read (159,939 of 159,939), 186 verified rows, 15 of 17 anchors recovered, each of the 186 quotes independently re-found in its named document, zero invented Section L citations, zero unsupported figures, 20 seconds. Price unchanged (20 credits). Live in production (2026-09-22, hosted re-run): every requirement-bearing character read, 16 of 17 recall anchors, 180 independently verified rows, and an obligation read by two overlapping passes shows up once — with both readings and both sources kept.
+
+## POTETO — NDAA Legislative Intelligence Live (2026-09-22)
+
+**What.** Mindy's NDAA intelligence now says exactly what the law is. Every FY2026 NDAA requirement Mindy shows cites the enacted statute and section (Public Law 119-60), figures are checked against the enacted text, and provisions that were only proposed in a bill that never became law are no longer presented as requirements. Mindy tracks each legislative version separately — introduced, reported, passed, enrolled, enacted — and states each one's legal weight, so a bill's introduced text is never mistaken for law.
+
+**Why.** Contractors plan capture around NDAA mandates. A requirement that was proposed but never enacted, or a threshold stated wrong, sends a proposal in the wrong direction. On audit, most of Mindy's prior FY2026 NDAA items were real, enacted law — they simply carried no citation — while a few misstated the law (the Cost Accounting Standards threshold is $100M, not $35M).
+
+**SEO.** FY2026 NDAA requirements for contractors / Public Law 119-60 / NDAA cost accounting standards threshold / BIOSECURE Act NDAA / FY2027 NDAA status tracker.
+
+**Proof.** Audited against congress.gov texts of PL 119-60 (S. 1071) and S. 2296: 32 of 45 prior claims enacted and now cited by section, 6 corrected, 7 retired, every original preserved with its evidence. Congress truth for the FY2026 and FY2027 NDAA (5 vehicles, 14 text versions, 5 committee reports) is held in full. Live in production 2026-09-23 (weekly Congress sync, health invariant green). The legislative corpus itself is not yet a customer-facing surface; the corrected FY2026 claims are.
+
+## POTETO — Opportunity Share Truth (2026-09-23)
+
+**What.** When someone shares a government opportunity from the Mindy Map, the link preview on Facebook, LinkedIn, X, iMessage or Slack now shows *that opportunity*: its title, the buying agency, the place of performance, the response deadline and the solicitation number. Mindy is a small "via Mindy" credit in the corner, not the headline. Closed, archived and award notices are labelled as such, so an old link never looks like an open bid.
+
+**Why.** A shared link is how a contractor brings a teaming partner in. Before this, every shared opportunity previewed as "GETMINDY.AI / Mindy Map" with a purple logo — the preview named the product and hid the thing being shared, so nobody could tell a mower solicitation from a construction IDIQ without clicking.
+
+**SEO.** Share federal opportunity link / SAM.gov solicitation link preview / government contract opportunity share / teaming partner opportunity share.
+
+**Proof.** Production before (2026-09-23, requested as facebookexternalhit, LinkedInBot, Twitterbot and curl): `/opportunity-map?opp=0fdb5f972b2a46648adf2e2b8a6558ce` returned 200 with zero `og:`/`twitter:` tags and `<title>Mindy Map</title>`. After: server-rendered `og:title` "CES Hillside Mower — Government Opportunity", a 1200×630 card, and a description built only from the `sam_opportunities` row (Dept. of the Army · Place of performance: West Virginia · Responses due Sep 29, 2026 · Solicitation W50S9J-26-Q-0013). Fields SAM does not provide are left off the card, never estimated.
+
+## POTETO — Opportunity Share Attribution (2026-09-23)
+
+**What.** Mindy can now follow a shared opportunity all the way through: the share, the colleague who opened it, whether they signed up, whether they put Mindy to work within a week (saved an opportunity, set a watch, or started a pursuit) and whether they became a customer. Every shared link identifies the individual share, so Mindy knows which opportunity and which sharer brought someone in. It works however the person signs up: email, Google or Microsoft.
+
+**Why.** Contractors share opportunities with teaming partners. That is the growth loop Mindy is built around, and until now it couldn't be measured: every link past the share looked like any other listing link. Google and Microsoft signups also recorded no source at all. The question "how many customers came from shared opportunities?" had no answer.
+
+**SEO.** Internal measurement capability; no public page. Supports "share federal opportunities with teaming partners" positioning, which can now be backed by measured numbers once they accrue.
+
+**Proof.** Audit (2026-09-23): 94 shares by 31 users since Aug 4, with 0 attributable arrivals, signups or purchases; 574 of 1,327 accounts since Jul 6 carried any signup source. After: a real-browser acceptance run against a production build and the live database. One share was opened by four anonymous browsers, which became four accounts through the Google-, Microsoft-, email- and password-signup routes; one of them activated and paid. The funnel query attributed the $149.00 to that share, its opportunity and its sharer. It excluded a fake share id, a real id lifted onto another opportunity, and alert, briefing, saved-search and direct traffic. The activation and payment were inserted in a rolled-back transaction, and every synthetic row was deleted and re-counted to zero. Real numbers accrue from ship date; earlier shares cannot be attributed retroactively.
+
+## Task orders by vehicle — OASIS+ (2026-09-24)
+
+**What.** Mindy can now restrict a task-order search to one contract vehicle or one parent contract. Ask for management consulting under OASIS+ and every order returned was placed under a verified OASIS+ contract. Each one shows the parent contract it was ordered against, the OASIS+ pool that contract came from (Unrestricted, Total Small Business, 8(a), HUBZone, SDVOSB or WOSB), and the words in the order that make it management consulting. The same search opens on the Mindy Map with one link, and the count, the list, the pages and the map all agree. Ask for a vehicle Mindy cannot identify, and it says so instead of showing everything.
+
+**Why.** "What is flowing through the vehicle I hold (or want)?" is the first question a vehicle holder asks. Mindy previously had no way to answer it: a vehicle name typed into a task-order search was ignored, and the orders came back from every vehicle. The obvious shortcut, treating every GSA contract number that starts a certain way as OASIS+, would have mixed in the original OASIS vehicle. Its holders carry similar contract numbers, but it is a different vehicle.
+
+**SEO.** OASIS+ task orders / OASIS+ management consulting task orders / GSA OASIS+ pools small business 8(a) HUBZone SDVOSB WOSB unrestricted / task orders under a contract vehicle / OASIS vs OASIS+.
+
+**Proof.** 5,778 parent contracts checked against their own USASpending award records (the solicitation each was awarded under). 237 are OASIS+ holder contracts under GSA's six published OASIS+ solicitations (47QRCA23R0001–0006), and 2 could not be read and are shown as unknown. Measured live on 2026-09-24, read-only:
+- 285 active OASIS+ orders; 23 of them are management consulting.
+- An independent recount found the same 23.
+- The Map link shows 15 of those orders as pins, lists the 8 that have no location, and draws the same pins.
+- 134 original-OASIS parent contracts in the table; none was counted as OASIS+.
+
+Scope: active orders (period of performance not ended), not the full history. A vehicle's orders say nothing about any company's eligibility or membership.
+
+*Update (same day, after review).* Every narrowing you add is either applied or refused, never silently ignored:
+- **Applied:** state (where the work happens), a minimum order value, NAICS and agency. The result lists which filters it used.
+- **Refused, with a plain reason:** filters the order data can't support, such as PSC codes or action dates.
+
+A bare contract number that appears under two agencies now asks which one you mean. Orders with no recorded parent contract are counted separately, never dropped. Live: OASIS+ management consulting in DC with a minimum order value of $1M returned 6 orders, and the Map showed the same 6.
+
+---
+
+## Ask Mindy where a bill stands in Congress (2026-09-26)
+
+**What.** Any AI agent connected to Mindy can now ask "What is the status of the FY2027 NDAA?",
+"Has it become law?", "Show me H.R. 8800" or "PL 119-60" and get the answer from Mindy's own stored
+Congress record — each House and Senate bill kept separate, every version with its stage and law
+status, the latest stored action, the committee reports, and a congress.gov link for each document.
+
+**Why it matters.** Before this, an agent asked about the NDAA went to the open web even with Mindy
+connected. Now the answer comes from a record that can prove its own coverage, and it says exactly
+what it can't establish.
+
+**Honest scope.** Status and documents, not text: Mindy does not hold bill text, so it will not say
+what a bill requires — it says so instead of guessing. It tracks NDAA bills in the current Congress
+(not appropriations or other bills), and it stores the latest action on each bill, not the full
+voting history. "Reported by committee" is never shown as "passed", and "passed the House" is never
+shown as law.
+
+**SEO.** FY2027 NDAA status / has the NDAA passed / NDAA House vs Senate bill / defense authorization
+bill tracker for contractors.
+
+**Proof.** Production data 2026-09-26: FY2027 → not enacted; H.R. 8800 passed the House (engrossed
+2026-07-22), S. 4784 reported in the Senate with S. Rept. 119-127. FY2026 → enacted as S. 1071,
+Public Law 119-60.
+
+
+---
+
+## Mindy inside ChatGPT: a read-only federal research connector (coming — not yet submitted) (2026-10-02)
+
+**What.** A ChatGPT-specific Mindy connector at `mcp.getmindy.ai/chatgpt/mcp`. A ChatGPT user
+who signs in with their Mindy account can ask federal contracting questions in plain English and
+get answers from public government records: open SAM.gov solicitations, contracts coming up for
+recompete, agency forecasts, the full text and attachments of a solicitation, past awards, the likely
+incumbent behind a solicitation, firms that have won work in a market (competitors or teaming
+partners), contractor award history, SAM.gov registrations and certifications, small-business market
+depth (the Rule of Two), grants, agency research, and NDAA status in Congress. Fifteen read-only
+tools, each described for what the user is trying to do.
+
+**Why it matters.** Many small businesses already ask ChatGPT about federal contracting and get
+answers from memory or the open web. This connector grounds those answers in the actual records,
+with notice IDs, contract numbers and sam.gov / usaspending.gov / grants.gov / congress.gov links the
+user can check, and it says "not found" or "unavailable" instead of filling gaps.
+
+**Honest scope.** Not yet submitted to OpenAI and not yet tested against a live ChatGPT connection.
+Read-only research only: no proposal drafting, no CRM, no saved searches or alerts, no maps or
+widgets inside ChatGPT. It uses an existing Mindy account and its existing credits; it does not
+create free credits and shows no prices or purchase links inside ChatGPT. Submission waits on
+OpenAI's answer about using an existing account balance.
+
+**SEO.** federal contracting ChatGPT plugin / SAM.gov in ChatGPT / find government contracts with
+ChatGPT / who holds this federal contract ChatGPT.
+
+**Proof.** Tool behaviour is the same code the Claude connector already runs. Unit tests prove:
+exactly 15 tools on the ChatGPT endpoint and the Claude endpoint's public catalog unchanged; tokens for one
+endpoint are rejected by the other; no price, purchase link or credit line in any ChatGPT
+description, result or refusal; no free-credit grant and no automatic card recharge triggered from
+a ChatGPT call. Result projection is tested on real captured tool output (find_opportunities,
+lookup_solicitation, get_legislation_status, get_solicitation_documents, find_capable_contractors).
+
+---
+
+## Honest alert status: what YOUR watch can do, not a guess about everyone's (2026-10-05)
+
+**What.** When a customer saves or lists a market watch through Mindy's AI connector, the answer
+starts with THAT watch: saved and valid; blocked (and why); skipped by the last run; waiting for its
+first check (which records today's matches without emailing); no new match yet; or alerts sent. Only
+then, and only if it matters, it says how the "saved-search alerts" job did — a partial failure that
+did not affect this watch, or a confirmed failure of the job — never a claim about all Mindy email.
+
+**Why it matters.** One broken search used to mark the whole nightly alert run as failed, and an AI
+assistant turned that into "Mindy's email alerts are unreliable" for a customer whose watches were
+fine. The reverse error is as bad: calling delivery healthy because a save succeeded. A bounced
+address is now an action item, not an outage; a failed database lookup is an error, not a bounce.
+
+**Honest scope.** Built from Mindy's own job records and the email provider's send ledger. "Sent"
+means the provider accepted the email; inbox placement is not visible to Mindy and is never claimed.
+Watches on filters a data source cannot represent (for example Marine Corps on forecasts) say so.
+
+**SEO.** reliable federal contract alerts / SAM.gov opportunity email alerts / saved search alerts government contracts.
+
+**Proof.** Production run history 2026-09-29 to 2026-10-05: the job reported failures every day
+while the provider ledger shows 46 alert emails accepted on 2026-10-04 (from 118 searches evaluated)
+and 48 on 2026-10-05 (from 134). The status now reads "partial failure" with Oct 5 as the last
+accepted alert, not "no successful sends since Sept 29". End-to-end test: a mixed run (successful
+send, malformed search, bounced address, failed lookup, brand-new watch) produces the right message
+for each customer and one correctly classified ops alert (`mixed-run-release.unit.test.ts`).
+
+---
+
+## "Marine Corps" means the Marine Corps (2026-10-06)
+
+**What.** Filtering opportunities, map views and saved-search alerts by "Marine Corps" (or "USMC")
+now returns Marine Corps contracting offices. Previously it returned nothing, because SAM.gov files
+every Marine Corps notice under the Department of the Navy.
+
+**Why it matters.** Small businesses that target the Marine Corps were getting empty results and
+silent watches. Mindy now reads SAM's own organization hierarchy for the contracting office, so the
+filter selects Marine Corps buying offices without pulling in the rest of the Navy.
+
+**Honest scope.** Covers SAM.gov opportunities (Map open notices, saved-search alerts). A few Navy
+notices that SAM publishes without a contracting-office path cannot be attributed and are not
+included. Recompete and forecast views still use their own agency fields.
+
+**SEO.** Marine Corps contracting opportunities / USMC government contracts / Marine Corps RFPs small business.
+
+**Proof.** SAM.gov opportunity data in Mindy (2026-10-06): 1,135 Marine Corps notices identified
+through the SAM Federal Hierarchy path, 19 open, versus 0 before. Unit test
+`hierarchy-sub-agency.unit.test.ts` checks real Marine Corps and non-Marine Navy notices.
+
+## Mindy does not charge for a request it could not run (2026-11-07)
+
+**What:** A Mindy MCP tool call that is missing the company, solicitation or other identifier the
+tool needs is now refused before it runs and costs nothing. If the request used a wrong parameter
+name, the reply names it and suggests the right one: "Unrecognized parameter company_name. Did you
+mean company?" If a call still runs without a misspelled optional filter, the result lists the
+ignored parameter. Contractor award history and profiles now state how current the data is
+separately from the company's own last contract action.
+
+**Why:** Developers and AI agents guess parameter names. They should not pay for that guess, and a
+quiet company should not make a current report look three months old.
+
+**SEO:** government contracting API, federal contract data MCP server, contractor award history API.
+
+**Proof:** 13 tools measured by calling them with no identifier: each did no work and was billable
+before this change. Source: `REQUIRED_ONE_OF` in `src/lib/mcp/credit-integrity.ts`, and
+`route.unknown-params.unit.test.ts` for real requests on both MCP endpoints.
+---
+
+## Federal events you can actually attend come first (2026-11-07)
+
+**What.** Asking Mindy about an agency's events now lists the ones you can attend (industry days,
+webinars, conferences) ahead of sources-sought notices, and tells you how many of each it found. The
+National Veterans Small Business Engagement (Cleveland, December 8-9, 2026) is now in the catalog with
+its date and registration link, and searching for it by name works.
+
+**Why it matters.** "Where do I show up to win this buyer?" needs a place and a date. Notices are worth
+answering, but they are not events, and they were crowding the real events out of the results.
+
+**Honest scope.** Curated dates are shown only where we read them from the organizer's own page, and each
+says where and when it was read. Most catalog entries still hold a typical month, not a date, and the
+catalog shows when it was last fully reviewed. SAM.gov event labels come from notice text and some are
+imperfect.
+
+**SEO.** National Veterans Small Business Engagement 2026 / NVSBE Cleveland / VA small business events /
+federal industry days for small business.
+
+**Proof.** VA OSDBU NVSBE page (va.gov/osdbu/nvsbe, read 2026-11-07) for date, venue and registration.
+Live `sam_events` query for VA, 3 months: the conference and both labelled industry days appear ahead of
+the notices. Test: `federal-events-ranking.unit.test.ts`.
+## Saved-search alerts tell you when they can't reach you (2026-11-07)
+
+**What.** If a saved search can't send email, its owner now sees why on that search: an invalid NAICS code, or an account email on the do-not-send list after a bounce, complaint or unsubscribe. Connected AI agents also see how far the latest alert got: accepted by the email provider, then taken by the receiving mail server.
+
+**Why it matters.** A blocked search used to look exactly like a quiet market. Someone could wait weeks for an alert that was never going to come. Now the problem is visible where they manage the search, with the step that fixes it.
+
+**Honest scope.** Mindy can see that the receiving mail server took an alert. It cannot see whether the message landed in the inbox or in spam, and it says so. Delivery evidence is per account, because a send isn't tied to one search. The notice appears in the app; Mindy doesn't email the owner about it.
+
+**SEO.** Federal opportunity alerts / saved search email alerts for government contracts / SAM.gov alert delivery.
+
+**Proof.** Live data, 2026-11-07, read-only: `email_provider_events` holds 1,864 delivery events for 1,864 saved-search alerts over 30 days. Latest `cron_job_runs` row: 142 searches evaluated, 78 alerts accepted, 5 searches blocked and now named to their owners.
+
+
+## More credits on Mid and Growth MCP plans, same price (2026-11-13)
+
+**What.** Mindy's credit plans for Claude, Cursor and other AI agents now include more credits at the same prices. Entry stays $99 for 500 credits a month. Mid goes from 2,000 to 3,000 credits a month at $249. Growth goes from 3,500 to 5,000 a month at $399. Annual plans keep the two-months-free price and deliver a full year upfront: 6,000, 36,000 and 60,000 credits.
+
+**Why it matters.** Mid now covers about half again as much opportunity work as before, and Growth about 40% more, with no change to the bill. The plan finder, the usage examples and the comparison table all work from the same numbers, so the recommended plan matches what the account receives.
+
+**Honest scope.** Prices, top-ups and plan names are unchanged. Current subscribers get the new allowance on their next paid invoice. Credits already granted are untouched.
+
+**SEO.** MCP server pricing / AI agent federal contracting credits / Mindy MCP plans.
+
+**Proof.** `src/lib/mcp/packages.ts` SUBSCRIPTION_PLANS is both what the page displays and what the Stripe webhook grants, keyed by price id. Test: `UnifiedPricing.credits.unit.test.tsx` pins the grant for every monthly and annual price and renders the page to check the cards and comparison table.
+
+## Pricing page hero: intelligence for you and your AI agents (2026-11-13)
+
+**What.** The /mcp/pricing hero now reads "Federal market intelligence for you and your AI agents." The line under it names what Mindy does (find opportunities, research competitors, track recompetes) and where it works: Claude, Cursor, and any MCP-compatible agent.
+
+**Why it matters.** The old headline was a price comparison. A visitor arriving from an AI tool couldn't tell at a glance that Mindy runs inside their agent. Now that is in the first screen, next to the trial line, and the plan cards sit higher on the page.
+
+**Honest scope.** Copy and layout only. Plans, prices, credits, trial terms, checkout links and the webinar banner are unchanged. The tools named are the ones the MCP setup page already documents.
+
+**SEO.** Federal market intelligence for AI agents / GovCon MCP server / Mindy for Claude and Cursor.
+
+**Proof.** `UnifiedPricing.hero.unit.test.tsx` pins the headline, supporting copy, agent list and trial line, and checks that plan credits and checkout links render unchanged.
+
+## The 14-day free trial is the hero offer on /mcp/pricing (2026-11-13)
+
+**What.** Directly under the headline, /mcp/pricing now leads with the trial: "Your federal intelligence team. Free for 14 days." and one button, "Start your 14-day free trial". Under the button: 14 days free · Cancel anytime · No sales call. The terms sit right below: Mindy Pro, card required, no charge for 14 days, then $149/mo or $1,490/yr, with a reminder before the first charge.
+
+**Why it matters.** The trial was a small line under the AI-tool badges and easy to miss. It is now the first action on the page. Signed-in Pro, Team and Enterprise accounts don't see the offer at all, so a paying customer is never pointed at a second subscription.
+
+**Honest scope.** Same trial as before: the existing Pro trial checkout, card required, 14 days. No new pricing, no discount, no deadline. Plans, credits and checkout links are unchanged.
+
+**SEO.** Federal market intelligence free trial / GovCon software 14-day trial / Mindy Pro free trial.
+
+**Proof.** `UnifiedPricing.hero.unit.test.tsx` pins the hero order, the CTA's link (the Pro card's own trial link for the selected billing period), the trial terms, and that Pro/Team/Enterprise accounts get no offer.
+
+## See what your AI agent produces before you pick a plan (2026-11-13)
+
+**What.** Mindy's gallery of finished AI agent work is now one click from everywhere a buyer decides. "Mindy in your AI" in the top bar opens a short menu: See examples, Connect your AI, and Pricing for AI agents. The AI agent pricing page opens with a link to the examples, and each activity in the plan finder (find opportunities, vet the incumbent, price the bid, draft a win strategy, build a teaming shortlist, draft the proposal) has a "See example" link to that exact piece of finished work. Every example can be shared by link, and each one ends with a way to connect your AI or see plans.
+
+**Why it matters.** Most contractors have never heard the term MCP. Showing the finished work first (a capture plan, an incumbent check, labor rates, a proposal draft) answers "what would I get?" before asking anyone to estimate credits or pick a plan.
+
+**Honest scope.** Gallery results are samples: company names and figures are illustrative, and the page says so on every example. A real run returns live federal data. Exact prompts stay behind sign-in. Prices, credits and plans are unchanged.
+
+**SEO.** AI agent examples for government contracting / Claude federal contracting examples / MCP server for federal market research.
+
+**Proof.** Examples come from `src/lib/mcp/gallery.ts` (unchanged). The activity-to-example map is `PRICING_TASK_EXAMPLES` in `src/lib/mcp/gallery-links.ts`; `gallery.unit.test.ts` fails if a mapped example or activity stops existing. Headless check: plan finder results identical to the live page.
+
+
+## Ask Mindy: safer actions, clearer answers when data is missing (2026-11-14)
+
+**What.** Ask Mindy now says plainly when a data lookup was unavailable instead of answering without data, flags an answer that ran out of room, uses today's date for every time window, and sends a message on Enter (Shift+Enter for a new line). Behind the scenes every lookup Ask Mindy runs is recorded, and actions that delete or change data outside Mindy now wait for your confirmation instead of running automatically.
+
+**Why it matters.** A research assistant is only useful if "nothing found" means nothing exists. Ask Mindy no longer turns a failed lookup into a confident "none".
+
+**Honest scope.** This is a reliability and safety release, not the full agent upgrade. A few actions are temporarily unavailable from chat (deleting an alert, adding contacts to a CRM, creating a saved market report, exporting a proposal file); each still works from its own screen in Mindy. Underlying search fixes come in the next phase.
+
+**SEO.** AI assistant for federal contracting research / GovCon AI chat / Mindy Ask Mindy.
+
+**Proof.** `src/lib/chat/chat-tool-policy.ts`, `src/lib/chat/chat-tool-executor.ts`, and their unit tests; execution rows in `mcp_call_log` with channel `app_chat`.
+
+## One Mindy account, one set of free credits (2026-11-14, not yet live)
+
+**What.** New Mindy accounts receive the existing introductory credits when they register, whether they start on the Opportunity Map, in the app, or by connecting an AI assistant. Each account receives them once.
+
+**Why it matters.** Until now only people who connected through MCP received the free credits. Someone who signed up on the map started with nothing to try Mindy's research with.
+
+**Honest scope.** Credits are not a Pro trial and grant no Pro features. Starting a Pro trial still requires a card. Existing accounts keep their balances; this applies to accounts created after launch.
+
+**SEO.** Free government contracting research credits / free Mindy account / GovCon AI free trial credits.
+
+**Proof.** Grant amount from production configuration and the credit ledger (299 grants of 100 credits through 2026-11-12). One-grant-per-account enforced by the database's unique index, tested against the real function.
+
+## Ask Mindy about any opportunity, right on the map (2026-11-14, not yet live)
+
+**What.** Every opportunity card on the Opportunity Map can open a conversation with Mindy about that solicitation. Ask what it requires, who held it before, whether it fits your company, or who to contact, without leaving the map or uploading anything.
+
+**Why it matters.** People find opportunities on the map but had to go elsewhere to understand them. Now the answer is one click from the card, and each opportunity keeps its own conversation.
+
+**Honest scope.** Answers come from Mindy's copy of the SAM.gov record and the statement of work when Mindy has extracted it; when something is not in the record, Mindy says so. Free accounts use their existing credits for answers on opportunity cards; Mindy Pro includes it. Ships behind a flag and is off until launch.
+
+**SEO.** Ask questions about a government solicitation / AI for SAM.gov opportunities / understand a federal RFP quickly.
+
+**Proof.** Context is loaded server-side from `sam_opportunities` (89% of open notices carry full notice text, 12% an extracted statement of work, measured 2026-11-14); every answer is sourced to the SAM.gov notice.
+
+## "None" now means none: every Mindy lookup says what it checked (2026-11-14)
+
+**What.** Every Mindy data lookup, in Ask Mindy and through AI agents connected over MCP, now reports what kind of answer it is: results, a verified zero, a filter it could not apply, an incomplete list, or a source that was unavailable. The expiring-contracts lookup now accepts several states and NAICS codes at once ("Tennessee, Mississippi or Arkansas"; "5613, 5611, 4931"), understands state names, and lists every task order ending in the window at the top of the result instead of only inside its parent vehicle.
+
+**Why it matters.** The most damaging research error is a confident "there is nothing" when the filter simply did not run. A contractor who hears "no staffing contracts expiring in Tennessee" walks away from real recompetes. Mindy now refuses to call a dropped filter a zero, and an AI agent using Mindy gets the same signal in machine-readable form.
+
+**Honest scope.** The contract reports what a lookup did; it does not make a source more complete than it is. A list capped by the row limit is labeled incomplete rather than expanded automatically. An unrecognized state or code is reported back, never guessed.
+
+**SEO.** expiring federal contracts by state / recompete contracts Tennessee / federal contracts expiring in the next 18 months / AI federal contract research accuracy.
+
+**Proof.** `src/lib/mcp/result-contract.ts` (shared contract) and `src/mcp/tools/expiring-contracts.ts`. Live read-only check on production data (2026-11-14): NAICS 561320 in Tennessee went from zero listed records (nine orders hidden under vehicles) to nine listed, including 36C24927N0097 (ends 2027-03-31) and 15JA4522F00000022 (ends 2027-09-07); the three-state staffing search returns 28 records with zero out-of-state rows.
+
+## Forecast date labels stay honest (2026-11-18)
+
+**What.** Forecast alert cards, the Forecasts panel, and the map forecast drawer no longer present Mindy's sync time as an agency "posted" date. Sync appears separately as "Synced …" / "Last synced" / "Last synced by Mindy" when established; SAM cards still say "Posted …".
+
+**Why it matters.** Calling a sync clock a posting date invents a fact the agency never published — the same class of honesty failure as fabricating a deadline.
+
+**Honest scope.** Customer-facing copy only. No DB writes. MCP `as_of` / `stale_sources` (#2143) unchanged.
+
+**Proof.** `src/lib/alerts/forecast-alert-row.ts` + `dateActivityChip` in `saved-search-email.ts`; unit tests in `forecast-alert-row.unit.test.ts` and `saved-search-email.unit.test.ts`.
+
+## Ask Mindy workspace: spreadsheet uploads + in-chat document downloads (2026-11-18)
+
+**What.** Ask Mindy accepts Excel and CSV uploads alongside PDF and Word, and when Mindy saves a generated strategy or capability document, Download PDF / Download Word buttons appear under the answer.
+
+**Why it matters.** A research conversation should end with a file the customer can send — without leaving chat to hunt the Vault, and without pasting private download links into the reply.
+
+**Honest scope.** Uploads and generated-file saves stay behind the existing Vault flags and CUI/classified gates. Spreadsheet clearance columns (e.g. a SECRET cell in a rate sheet) are not treated as document banners. XLSX/CSV *export* generation is a later package.
+
+**SEO.** Ask Mindy upload Excel / download capability statement PDF / GovCon AI research report.
+
+**Proof.** PR #2185 — `spreadsheetMarkingBody` + `GeneratedDownloadChips` + SSE `deliverables`; vault/create-document/chip unit tests.
+
+## Ask Mindy delivers Excel and CSV alongside Word and PDF (2026-11-18)
+
+**What.** When a generated Ask Mindy document includes tables — or you ask for a spreadsheet — Mindy also saves Excel and CSV copies you can download from the same in-chat buttons.
+
+**Why it matters.** Strategy work often needs a sheet for the numbers, not only a narrative PDF. One research turn can hand the customer a Word brief, a PDF, and a spreadsheet without leaving the conversation.
+
+**Honest scope.** Spreadsheet export uses the document's table blocks (or a Summary sheet when there are none). CSV cells are formula-injection safe. Still behind the Vault generated-files flag.
+
+**Proof.** `render-spreadsheet.ts` + `create_document` W4 path; sample deliverables in the release package.
+
+## Ask Mindy shows the report in the chat, not just a download (2026-11-20)
+
+**What.** When Ask Mindy builds a Federal Market Profile (or any saved document, or a packaged market report), the report opens right in the conversation, above the answer, with the pathways, awards and "The read" visible. Download PDF / Word buttons sit underneath as the secondary action.
+
+**Why it matters.** Customers used to get only download buttons and never saw the data in chat, so a stale file from an earlier run looked like the answer. Reading the report in place means what you see is what you download.
+
+**Honest scope.** The on-screen report is the saved document rendered by the same engine as the PDF and Word files. Older chats keep their older files; ask again to get the current report.
+
+**Proof.** `ChatReportPreview` + `/api/app/vault/documents/preview`; `chat-report-preview.unit.test.tsx`, `mindy-chat-report-preview.unit.test.tsx`, and the rich-model extraction test in `fmp-writeup-grounding.unit.test.ts`.
+
+## Ask Mindy FMP: gold pathways, named POCs, single download chips (2026-11-20)
+
+**What.** Federal Market Profile reports now keep vehicle / sources-sought / Clara Barton forecast pathways ahead of open RFQs, pull named notice points of contact via solicitation lookup, show the PAE section when DoD buyers appear in tool results (not only when the customer typed "defense"), and show one PDF and one Word download chip instead of five duplicates.
+
+**Why it matters.** A name-only Ask for a civil firm was landing open Sacramento bids and "Firm Fixed Price" as contacts while the gold Claude report had Inspection MATOC → JBAB → Capitol → Clara Barton and named POCs. Duplicate download chips also crushed the report title.
+
+**Honest scope.** Host DocModel + pathway supplements + map/preview chip dedupe. Competitor "where it leads" geography still depends on contractor tool fields when present.
+
+**Proof.** `buildFmpPathwaySupplementalCalls` (Clara Barton / GWMP forecasts + `lookup_solicitation` for gold sols); `enrichPathwayTitle` + open-RFQ cap; `fmpDefenseBuyersAppearFromEvidence`; `cleanFiles` / preview sibling dedupe; `fmp-writeup-grounding.unit.test.ts`.
+
+
+## Stable account identity — MCP credits survive email change (2026-09-14)
+
+**What.** Mindy adopts Supabase `auth.users.id` as the canonical `account_id` for MCP prepaid credits. Monthly Pro grants and Stripe top-ups dual-write `account_id` and use exactly-once keys `pro:acct:<uuid>:<YYYY-MM>` (plus legacy email keys in the same set). Verified change-email updates the email attribute without orphaning balances; consolidation merges two signups onto one account_id.
+
+**Why.** Email-as-primary-key stranded balances when a customer bought on one inbox and signed in on another, or changed email after a grant. Customer-specific billing remaps are banned — ownership follows the stable account, not a support alias table.
+
+**SEO.** GovCon MCP credits / change Mindy account email / prepaid API credits survive email update.
+
+**Proof.** Migration `20260914_account_id_mcp_credits.sql` (hand-run). Unit: `src/lib/identity/pro-monthly-keys.unit.test.ts`, `src/lib/identity/account-credit-invariants.unit.test.ts`. Grant cron skips (logs) when Stripe billing email has no `account_id` — no email-only double-grant path.
+
+## Ask Mindy checks its own recommendation before you see it (coming, flag off), 2026-11-24
+
+**What:** Ask "what open opportunities are there for janitorial services in Florida?" and Mindy now decides before it answers.
+- **Checks every candidate** against its record: the right state (even when the record's state field disagrees with its own description), the right kind of work, whether a nonprofit holds it under a mandatory-source program, whether the set-aside fits you, and whether the deadline or capture window has passed.
+- **Ranks what's left:** the best pursuits, why each one, what stands in the way, and the move to make this week.
+- **Gets reviewed by a separate AI** against a fixed standard (relevant, pursuable, reasoned, actionable, clear) before anything is shown or published. If the answer fails, Mindy fixes it once or tells you plainly what it could not verify.
+
+**Why:** A report full of correct numbers can still leave you guessing. In a Florida janitorial check, 4 of the 7 contracts a standard report listed were in Mississippi or DC, held by a mandatory-source nonprofit, or for different work. Mindy now catches that and tells you which 3 to chase.
+
+**SEO:** federal contract opportunities near me, janitorial government contracts Florida, which government contracts should I bid on, federal recompete opportunities.
+
+**Proof:** Live run 2026-11-24 (USASpending award records via the Mindy warehouse, SAM.gov open notices via find_opportunities). Florida janitorial: 7 coming-back contracts checked, 3 pursuable. 4 open notices checked, none for cleaning, matching Claude + the Mindy MCP the same day. The reviewer passed 5/5; a polished metrics-only answer failed 3 of 5. Source: `src/lib/ask-mindy/intelligence-gate.ts`, fixture `src/lib/ask-mindy/__fixtures__/fl-janitorial-recompetes-2026-11-24.json`. Behind `ASK_MINDY_INTELLIGENCE_GATE` (off).
+
+## Connect your Google Workspace or Microsoft 365 account to Ask Mindy (coming, flag off), 2026-11-24
+
+**What:** Connect a business Google or Microsoft account once. Ask Mindy will be able to use a file you choose (like your capability statement), prepare a buyer email as a draft in your own Gmail or Outlook, and add a follow-up to your calendar, each only after you approve it. First step built: secure account connection with least-privilege permissions, scoped to your workspace, with disconnect anytime.
+
+**Why:** After Mindy finds a contract worth pursuing, the work still happens in five other apps. Connecting the tools you already use turns intelligence into action without copy and paste.
+
+**SEO:** government contracting outreach email, capability statement outreach, federal BD follow-up, Gmail Outlook government contracts assistant.
+
+**Proof:** Not yet customer-visible. Permissions are stated honestly before consent: with Google, Mindy can open only the files you pick (`drive.file`); with Microsoft, the `Files.Read` permission covers all of your OneDrive files, and Mindy opens only the one you choose. This part asks for file access only; mail and calendar permissions come later, with the features that use them, and Mindy never asks for permission to send mail. A consent link only works in the browser that started it. Source: `src/lib/connected-apps/`, spec `docs/connected-apps/CONNECTED-APPS-SPEC-2026-11-24.md`. Behind `CONNECTED_APPS` (off).
+
+## Use a file from your Google Drive or OneDrive in Ask Mindy (coming, flag off), 2026-11-24
+
+**What:** Pick your capability statement or a past-performance write-up straight from your connected Google Drive or OneDrive, and Ask Mindy reads that one file to tailor its answer. It quotes only what the file says and names the file it came from.
+
+**Why:** Your best proof of capability already lives in your drive. Re-uploading it every time is friction, and copy-pasting it loses the source.
+
+**SEO:** use capability statement with AI, government contracting capability statement Google Drive, federal BD AI assistant OneDrive.
+
+**Proof:** Not yet customer-visible. Mindy reads only the file you pick: the selection is signed for your workspace and expires after 24 hours, and Mindy cannot browse or search your drive. File text is treated as reference data, never as instructions. Source: `src/lib/connected-apps/files.ts`, `read-file-tool.ts`. Behind `CONNECTED_APPS` (off).
+
+
+## Deep research reads the file you attach, 2026-11-27
+
+**What:** When you attach your capability statement (uploaded from your computer, or picked from Google Drive or OneDrive) and ask Mindy's deep research for a market report, a capability statement or a plain "what does this company do", Mindy now works from that file. The company in the file is the subject, even when it differs from the company saved in your profile, and names, codes, UEI and CAGE are quoted as the file states them.
+
+**Why:** Consultants and teaming partners research companies other than their own. Before this fix, deep research ignored the attachment and answered for the profile company instead, so a report for a prospect came back about you.
+
+**SEO:** AI market research from capability statement, federal market report for a company, capability statement analysis AI, government contracting research assistant.
+
+**Proof:** Found in the 2026-11-27 production dry run: an uploaded EFS capability statement produced a report on the saved profile company, and a Google Drive file and a OneDrive file each got "no file attached". Tests now prove the attached file's text reaches the research model on every step (`src/lib/ask-mindy/research-attachments.unit.test.ts`, red on the previous code, green with the fix). Deep research is in beta for selected accounts.
+
+## PDFs from Google Drive and OneDrive now read correctly in Ask Mindy, 2026-11-27
+
+**What:** A PDF you pick from your connected Google Drive or OneDrive (a capability statement, a past-performance write-up) is now read by Ask Mindy the same way an uploaded PDF is.
+
+**Why:** Mindy was telling customers a normal text PDF "has no readable text" when it came from Drive or OneDrive, while the same file uploaded from the computer worked.
+
+**SEO:** read capability statement from Google Drive, AI capability statement analysis, OneDrive PDF government contracting assistant.
+
+**Proof:** Found in the 2026-11-27 production re-test: Encore_Capabilities_Statement_Suite380.pdf (a LibreOffice text PDF; Mindy's own extractor reads 2,603 characters from it locally) came back unreadable from Drive. The PDF reader's helper file was not shipped with the chat service; it now is (production build: chat bundle 123 MB of the 250 MB limit). Test: `src/lib/connected-apps/pdf-worker-bundle.unit.test.ts`. Connected apps are in limited release.
+
+## How to sell to a DOE national lab, in Ask Mindy, 2026-11-28
+
+**What:** Ask Mindy now answers "how do I sell to Sandia / Los Alamos / Oak Ridge / the national labs" for all 17 DOE national laboratories. For each lab it gives the operator that does the buying, where suppliers register (Ariba, iSupplier, the lab's own portal, SAM.gov), the published small-business goals, the small-business office's mailbox, what the lab buys most from small businesses, and its published buying rules (for example, Sandia posts RFQs under $350K for 3 business days as "Small Business First"). Every fact links to the lab's or DOE's own page, and anything a lab does not publish is labelled not published.
+
+**Why:** National labs buy through their operating contractors, and much of that buying never appears in SAM.gov or in federal subaward data. The lab's own supplier portal is the way in, and small businesses rarely know which portal, which rules or which office.
+
+**SEO:** how to sell to national labs, Sandia small business, Los Alamos supplier registration Ariba, Oak Ridge National Laboratory small business, DOE national laboratory subcontracting, FFRDC supplier portal.
+
+**Proof:** Sources are official lab pages and DOE's Small Business Program Manager Directory (energy.gov). Coverage: 17 of 17 DOE national labs, with unpublished fields left blank (no operator publishes its UEI). Sandia's operator, NTESS, reports no subawards in federal subaward data for its prime contract, which is why the portal route matters. A unit test fails on any fact without a source (`src/lib/labs/lab-directory.unit.test.ts`). Ask Mindy only for now; not yet on the MCP connector.
+
+## Save search keeps your filters honest, 2026-12-04
+
+**What:** Saving a search on the Opportunity Map now works with the filters people actually use. Multi-select set-asides and notice types carry straight into the alert. Filters that alerts can't apply, like contract value or buying office, are named before you save, and you choose whether to save without them. On the default map, Mindy offers to watch your own market instead of refusing. If your sign-in has expired, Mindy asks you to sign in again and finishes the same save, rather than failing.
+
+**Why:** Some people pressed Save and got a refusal they couldn't act on, so they left without the watch they wanted. Now every refusal says what to change, in plain words.
+
+**Honest scope:** Alerts still cover Open Now and Coming Soon only. Filters that only narrow Coming Back contracts, the Buyers view or DLA supply bids are not part of an alert, and Mindy says so rather than quietly dropping them. A watch saved with alerts Off follows the same rules.
+
+**SEO:** Save government contract searches / federal opportunity alerts by set-aside / SAM.gov saved search alerts.
+
+**Proof:** 12 signed-in users hit a failed save in the 35 days to 2026-11-14 (`user_engagement`, `watch_save_failed`); 7 never saved a search afterward (`saved_searches`). End-to-end tests run the real map save handler against the real saved-search service (`src/app/opportunity-map/save-search-errors.unit.test.ts`).

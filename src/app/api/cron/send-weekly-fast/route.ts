@@ -8,6 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import {
@@ -16,7 +17,11 @@ import {
 } from '@/lib/briefings/delivery/rollout';
 import { logToolError, recordToolSuccess, ToolNames, ErrorTypes } from '@/lib/tool-errors';
 import { MINDY_APP_URL } from '@/lib/mindy/email-branding';
-import crypto from 'crypto';
+import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
+import { createEmailTrackingToken, generateTrackingPixel } from '@/lib/engagement';
+import { sanitizeBriefingCalendar } from '@/lib/briefings/calendar-sanitize';
+import { sanitizeWeeklyOpportunities } from '@/lib/briefings/opportunity-sanitize';
+import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 const BATCH_SIZE = 200; // Increased for better coverage
 const BRAND_COLOR = '#1e3a8a';
@@ -52,7 +57,11 @@ const SUCCESS_COLOR = '#10b981';
 
 interface WeeklyOpportunity {
   rank: number;
+  sourceId?: string;
+  title?: string;
   contractName: string;
+  status?: string;
+  marketMatchReason?: string;
   agency: string;
   incumbent: string;
   value: number;
@@ -78,12 +87,7 @@ interface WeeklyBriefing {
   opportunities: WeeklyOpportunity[];
   teamingPlays: WeeklyTeamingPlay[];
   marketSignals: { headline: string; source: string; implication: string; actionRequired: boolean }[];
-  calendar: { date: string; event: string; type: string; priority: string }[];
-}
-
-function hashNaicsProfile(naicsCodes: string[]): string {
-  const sorted = [...naicsCodes].sort();
-  return crypto.createHash('md5').update(JSON.stringify(sorted)).digest('hex');
+  calendar: { sourceId?: string; date: string; event: string; type: string; priority: string }[];
 }
 
 /**
@@ -209,20 +213,12 @@ export async function GET(request: NextRequest) {
   const testEmail = request.nextUrl.searchParams.get('email');
   const isTest = request.nextUrl.searchParams.get('test') === 'true';
 
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
 
-  if (!isVercelCron && !hasCronSecret && !(testEmail && isTest)) {
-    if (process.env.NODE_ENV === 'production') {
-      return NextResponse.json({
-        message: 'Send Weekly Deep Dive (Fast) - Uses Pre-computed Templates',
-        description: 'Matches users to templates, sends in ~100ms per user',
-        schedule: 'Friday 7 AM UTC',
-        capacity: '500+ users per run',
-      });
-    }
-  }
+  // AUTH: the CRON_SECRET bearer (sent by /api/cron/dispatch) for any run; ?test=true also
+  // accepts verified admin auth. ?email= is only a test FILTER, never authorization, and
+  // x-vercel-cron is client-supplied, so it is not trusted. Rejected before any LLM call or send.
+  const cronAuth = await authorizeCronRequest(request, { isTest });
+  if (!cronAuth.ok) return cronAuth.response;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -275,6 +271,8 @@ function getSupabase() {
     // Step 1: Get all pre-computed weekly templates
     const { data: templates, error: templatesError } = await getSupabase()
       .from('briefing_templates')
+      // truncation-ok: scoped to ONE (template_date, briefing_type). Templates are per-NAICS-PROFILE,
+      // not per-user — measured 2026-08-23 at a peak of 17 rows (table 1,820). Predicate is the population.
       .select('*')
       .eq('template_date', weekOf)
       .eq('briefing_type', 'weekly');
@@ -313,6 +311,10 @@ function getSupabase() {
     let usersToProcess = audienceResolution.users.filter(u => u.naics_codes.length > 0);
     activeCohortId = audienceResolution.activeCohort?.id || null;
 
+    // Internal test accounts never receive a scheduled briefing; an explicit
+    // ?email= QA run below can still reach one on purpose.
+    if (!testEmail) usersToProcess = usersToProcess.filter(u => !isInternalTestAccount(u.email));
+
     if (testEmail) {
       usersToProcess = usersToProcess.filter(u => u.email === testEmail.toLowerCase());
       if (usersToProcess.length === 0) {
@@ -325,12 +327,27 @@ function getSupabase() {
 
     // Check for already sent this week - FILTER BY briefing_type='weekly'
     // CRITICAL: Filter by briefing_type to avoid collision with daily briefings
-    const { data: sentThisWeek } = await getSupabase()
+    const { data: sentThisWeek, error: sentErr } = await getSupabase()
       .from('briefing_log')
+      // for any single predicate (daily 164 / weekly 147 / pursuit 149) vs the 1,000 cap. The table is
+      // 56,685 rows, but TABLE SIZE IS NOT THE POPULATION — the predicate is. Revisit if daily sends
+      // ever approach ~1,000 users/day.
+      // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
       .select('user_email')
       .eq('briefing_date', weekOf)
       .eq('briefing_type', 'weekly')
       .in('delivery_status', ['sent', 'skipped']);
+
+    // FAIL CLOSED on a dedup-query error (silent-failure follow-up, 2026-07-28): if this fails and we
+    // swallow it, sentEmails is empty → every already-sent user re-sent a DUPLICATE weekly briefing.
+    if (sentErr) {
+      console.error('[SendWeeklyFast] dedup query (briefing_log) failed — aborting to avoid duplicate sends:', sentErr.message);
+      return NextResponse.json({
+        success: false,
+        error: 'Dedup query failed; aborted this run to avoid duplicate briefings. Will retry next tick.',
+        detail: sentErr.message,
+      }, { status: 503 });
+    }
 
     const sentEmails = new Set((sentThisWeek || []).map((s: { user_email: string }) => s.user_email));
     usersToProcess = usersToProcess
@@ -361,13 +378,29 @@ function getSupabase() {
         }
 
         const briefing = template.briefing_content as WeeklyBriefing;
-        if (!briefing || !briefing.opportunities || briefing.opportunities.length === 0) {
+        if (!briefing) {
           briefingsSkipped++;
           continue;
         }
+        const opportunities = sanitizeWeeklyOpportunities(briefing.opportunities || []);
+        briefing.opportunities = opportunities.kept as WeeklyOpportunity[];
+        if (opportunities.dropped.length > 0) {
+          console.log(`[SendWeeklyFast] ${user.email}: omitted ${opportunities.dropped.length} ungrounded weekly opportunities`);
+        }
+        if (briefing.opportunities.length === 0) {
+          briefingsSkipped++;
+          continue;
+        }
+        const calendar = sanitizeBriefingCalendar(briefing.calendar || []);
+        briefing.calendar = calendar.kept;
+        if (calendar.dropped.length > 0) {
+          console.log(`[SendWeeklyFast] ${user.email}: omitted ${calendar.dropped.length} ungrounded calendar dates`);
+        }
 
         // Generate email HTML
-        const emailHtml = generateWeeklyEmailHtml(briefing);
+        // Open/click tracking — see send-briefings-fast for why this was missing.
+        const tokenResult = await createEmailTrackingToken(user.email, 'weekly_deep_dive', today.toISOString().split('T')[0]);
+        const emailHtml = generateWeeklyEmailHtml(briefing, tokenResult?.token);
         const emailText = generateWeeklyEmailText(briefing);
 
         await sendEmail({
@@ -469,7 +502,7 @@ function getSupabase() {
   }
 }
 
-function generateWeeklyEmailHtml(briefing: WeeklyBriefing): string {
+function generateWeeklyEmailHtml(briefing: WeeklyBriefing, trackingToken?: string): string {
   const preferencesUrl = MINDY_APP_URL;
 
   return `
@@ -544,7 +577,9 @@ function generateWeeklyEmailHtml(briefing: WeeklyBriefing): string {
             <div class="opp-meta-row"><span class="opp-meta-label">Agency:</span><span class="opp-meta-value">${escapeHtml(opp.agency)}</span></div>
             <div class="opp-meta-row"><span class="opp-meta-label">Incumbent:</span><span class="opp-meta-value">${escapeHtml(opp.incumbent)}</span></div>
             <div class="opp-meta-row"><span class="opp-meta-label">Value:</span><span class="opp-meta-value" style="color: ${SUCCESS_COLOR};">$${formatValue(opp.value)}</span></div>
-            <div class="opp-meta-row"><span class="opp-meta-label">Window:</span><span class="opp-meta-value">${escapeHtml(opp.window)}</span></div>
+            <div class="opp-meta-row"><span class="opp-meta-label">Status:</span><span class="opp-meta-value">${escapeHtml(opp.status || opp.window)}</span></div>
+            <div class="opp-meta-row"><span class="opp-meta-label">Why it matched:</span><span class="opp-meta-value">${escapeHtml(opp.marketMatchReason || '')}</span></div>
+            <div class="opp-meta-row"><span class="opp-meta-label">Source:</span><span class="opp-meta-value">${escapeHtml(opp.sourceId || '')}</span></div>
           </div>
           <div class="displacement-box">
             <div class="displacement-label">Displacement Angle</div>
@@ -580,7 +615,7 @@ function generateWeeklyEmailHtml(briefing: WeeklyBriefing): string {
     ${briefing.marketSignals?.length > 0 ? `
       <div class="section" style="background: #f8fafc;">
         <div class="section-header">
-          <h2>📡 MARKET SIGNALS</h2>
+          <h2>📡 MARKET HIGHLIGHTS</h2>
         </div>
         ${briefing.marketSignals.map(signal => `
           <div class="signal-item">
@@ -614,6 +649,7 @@ function generateWeeklyEmailHtml(briefing: WeeklyBriefing): string {
       <p style="color: #94a3b8; font-size: 11px;">© ${new Date().getFullYear()} Mindy</p>
     </div>
   </div>
+${trackingToken ? generateTrackingPixel(trackingToken) : ''}
 </body>
 </html>
 `;
@@ -624,14 +660,20 @@ function generateWeeklyEmailText(briefing: WeeklyBriefing): string {
 
   for (const opp of briefing.opportunities) {
     text += `${opp.rank}. ${opp.contractName}\n`;
+    text += `   Source: ${opp.sourceId || ''}\n`;
     text += `   Agency: ${opp.agency}\n`;
     text += `   Incumbent: ${opp.incumbent}\n`;
     text += `   Value: $${formatValue(opp.value)}\n`;
-    text += `   DISPLACEMENT: ${opp.displacementAngle}\n\n`;
+    text += `   Status: ${opp.status || opp.window}\n`;
+    text += `   Why it matched: ${opp.marketMatchReason || ''}\n`;
+    if (opp.displacementAngle) {
+      text += `   DISPLACEMENT: ${opp.displacementAngle}\n`;
+    }
+    text += '\n';
   }
 
   if (briefing.marketSignals?.length > 0) {
-    text += `MARKET SIGNALS\n${'-'.repeat(20)}\n`;
+    text += `MARKET HIGHLIGHTS\n${'-'.repeat(20)}\n`;
     for (const signal of briefing.marketSignals) {
       text += `- ${signal.headline}\n`;
       text += `  Source: ${displaySource(signal.source)}\n`;

@@ -27,18 +27,16 @@ import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { getAgencySatForNaics } from '@/lib/bigquery/agencies';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
-
 // Normalize an agency name so the BQ SAT data ("DEPARTMENT OF VETERANS AFFAIRS")
-// matches the saved target's name ("Department of Veterans Affairs"). Strip
-// punctuation/case + the "department of" filler down to core tokens.
-function normalizeAgencyName(s: string): string {
-  return (s || '')
-    .toUpperCase()
-    .replace(/[.,]/g, ' ')
-    .replace(/\b(DEPARTMENT|DEPT|OF|THE|U S|US|ADMINISTRATION|AGENCY|NATIONAL)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+// matches the saved target's name ("Department of Veterans Affairs"). This is the
+// SHARED canonical (agency-key.ts) — this route used to carry a byte-identical
+// private copy named normalizeAgencyName; imported under that alias to dedup
+// without churning the call sites (FM-07 drift-trap cleanup, 2026-07-28).
+import { normalizeAgencyKey as normalizeAgencyName } from '@/lib/gov-contacts/agency-key';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { toNullableAmount } from '@/lib/market/tmr-set-aside';
+import { insertTargetRow } from '@/lib/target-list/spend-incumbents';
+import { spendFieldsFromSnapshot, targetRowKey, signTargetUndo } from '@/lib/target-list/target-snapshot';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -441,6 +439,7 @@ export async function POST(request: NextRequest) {
 
   // Tier gate. Saved-target lists are a Mindy Pro feature.
   const access = await verifyMIAccess(email);
+  shadowEntitlement({ route: 'app/target-list POST', capability: 'target_list.manage', email: email, identityVerified: true, currentAllow: !(access.tier === 'free' && !access.isStaff) });
   if (access.tier === 'free' && !access.isStaff) {
     return NextResponse.json(
       {
@@ -474,11 +473,24 @@ export async function POST(request: NextRequest) {
   const officeCode = (body.office_code ? String(body.office_code) : '').toUpperCase().trim();
   if (officeCode && /^[A-Z][A-Z0-9]{5}$/.test(officeCode)) {
     try {
-      const { data: ref, error: refErr } = await getSupabase()
-        .from('dodaac_directory')
-        .select('office_name, sub_agency')
+      // Read the display view, so a SAVED target stores the name the user
+      // actually saw (current SAM name where known, else FPDS) rather than the
+      // historical one — this value is persisted, so a stale label sticks.
+      let { data: ref, error: refErr } = await getSupabase()
+        .from('dodaac_directory_display')
+        .select('office_name:display_name, sub_agency')
         .eq('dodaac', officeCode)
         .maybeSingle();
+      if (refErr) {
+        // View missing (migration not run) — fall back to the base table.
+        const fb = await getSupabase()
+          .from('dodaac_directory')
+          .select('office_name, sub_agency')
+          .eq('dodaac', officeCode)
+          .maybeSingle();
+        ref = fb.data as typeof ref;
+        refErr = fb.error;
+      }
       if (refErr) console.error('[target-list] dodaac query error:', refErr.message);
       if (ref?.office_name) officeName = ref.office_name;
       if (ref?.sub_agency && !subAgencyName) subAgencyName = ref.sub_agency;
@@ -504,12 +516,34 @@ export async function POST(request: NextRequest) {
     source_naics: typeof body.source_naics === 'string' ? body.source_naics.trim() || null : null,
     source_psc: typeof body.source_psc === 'string' ? body.source_psc.trim() || null : null,
 
-    set_aside_spending: num(body.set_aside_spending),
+    set_aside_spending: toNullableAmount(body.set_aside_spending), // unknown stays NULL, not 0
     contract_count: num(body.contract_count),
     sat_ratio: num(body.sat_ratio),
     pain_point_count: num(body.pain_point_count),
     open_opp_count: num(body.open_opp_count),
     upcoming_event_count: num(body.upcoming_event_count),
+
+    // Total spend / window / scope / incumbents come ONLY from a server-signed target_snapshot that
+    // verifies for this caller and for the identity ACTUALLY being inserted: the office name and
+    // sub-agency AFTER the DoDAAC rename above, plus the office code. If the rename resolved a different
+    // office than the snapshot was issued for, the key differs and all four are NULL. Client-supplied
+    // amounts are ignored.
+    // KNOWN SAFE-FAIL (Codex round 7, logged not fixed): when the DoDAAC directory returns a different
+    // DISPLAY name for the same code (a rename/refresh), the inserted office_name no longer matches the
+    // snapshot's row key, so the snapshot is rejected and the four fields save NULL (incumbents dropped).
+    // It never saves a wrong value; spendFieldsFromSnapshot logs the 'wrong_row' rejection.
+    ...spendFieldsFromSnapshot(body.target_snapshot, {
+      email: email.toLowerCase(),
+      rowKey: targetRowKey({
+        office_name: officeName,
+        sub_agency_name: subAgencyName,
+        agency_name: body.agency_name,
+        office_code: officeCode || body.office_code || null,
+      }),
+      logPrefix: '[target-list] POST',
+      // My Target List Undo: a server-signed receipt of the deleted row's own values.
+      undoReceipt: body.target_undo,
+    }),
 
     status: typeof body.status === 'string' && (VALID_STATUSES as readonly string[]).includes(body.status) ? body.status : 'targeting',
     priority: typeof body.priority === 'string' && (VALID_PRIORITIES as readonly string[]).includes(body.priority) ? body.priority : 'medium',
@@ -518,11 +552,8 @@ export async function POST(request: NextRequest) {
   };
 
   try {
-    const { data, error } = await getSupabase()
-      .from('user_target_list')
-      .insert(insertPayload)
-      .select()
-      .single();
+    // Retries without the spend/incumbent columns if the migration has not run yet.
+    const { data, error } = await insertTargetRow(getSupabase(), insertPayload, '[target-list] POST');
 
     if (error) {
       // 23505 = unique violation — office already saved. Return 409
@@ -635,14 +666,18 @@ export async function DELETE(request: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let q: any = getSupabase().from('user_target_list').delete().eq('id', id);
     q = asClient ? q.eq('workspace_id', workspaceId) : q.eq('user_email', email.toLowerCase());
-    const { error } = await q;
+    // select('*') returns the deleted row with whatever columns exist (works before the migration).
+    const { data: deleted, error } = await q.select('*');
 
     if (error) {
       console.error('[target-list] DELETE error:', error);
       return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true });
+    // Undo receipt: the deleted row's own spend/incumbents, server-signed (target-undo:v1, 10 min).
+    const row = Array.isArray(deleted) ? deleted[0] : null;
+    const undo_receipt = row ? signTargetUndo(row as Record<string, unknown>, { email: email.toLowerCase() }) : null;
+    return NextResponse.json({ success: true, undo_receipt });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error('[target-list] DELETE threw:', err);

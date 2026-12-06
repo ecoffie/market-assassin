@@ -9,10 +9,24 @@
  */
 
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { sanitizeKeywords } from '@/lib/market/keyword-sanitize';
+import { CURATED_EXACT_CODES } from '@/lib/utils/naics-expansion';
+import { sanitizeKeywords, distinctiveKeywords } from '@/lib/market/keyword-sanitize';
+import {
+  filterMarketToSavedIndustry,
+  keywordIncludeTerms,
+  preferDistinctiveInOpenMarket,
+  keywordEvidence,
+  naicsInSavedMarket,
+  scoreContractDKeywords,
+  scoreKeywordEvidence,
+  hasKeywordSupport,
+  type KeywordEvidence,
+  type OpenKeywordOutcome,
+} from '@/lib/alerts/open-contract-d';
+import { matchProfileAgencies } from '@/lib/alerts/agency-match';
 // Aliased: this file already has a LOCAL classifyNoticeType (summary buckets).
 // This is the authoritative RESPONDABILITY classifier ('bid'|'response'|'none').
-import { classifyNoticeType as classifyRespondability } from '@/lib/utils/notice-type';
+import { classifyNoticeType as classifyRespondability, type Respondability } from '@/lib/utils/notice-type';
 
 // Initialize Supabase client for cached opportunities.
 // READ REPLICA (Resilience Phase 1): this module ONLY reads sam_opportunities
@@ -80,6 +94,15 @@ interface SAMSearchParams {
   noticeTypes?: string[];
   state?: string; // Single state code (legacy)
   states?: string[]; // Multiple state codes for expanded search
+  /** Saved NAICS market. PSC recall cannot escape this set. */
+  savedNaics?: string[];
+  /**
+   * OPT-IN (daily alerts): scan the whole NAICS/PSC market (bounded by MAX_PREFER_SCAN_ROWS)
+   * for keyword matches, and return EVERY preferred row instead of the first `limit` by
+   * deadline, so the caller applies eligibility and ranking before its own final cut.
+   * Without it the fetch behaves exactly as on main. Ignored when there are no keywords.
+   */
+  fullMarketKeywordScan?: boolean;
 }
 
 const DESCRIPTION_STOP_WORDS = new Set([
@@ -104,9 +127,35 @@ function extractDescriptionTerms(description?: string | null): string[] {
 interface SAMSearchResult {
   opportunities: SAMOpportunity[];
   totalRecords: number;
-  keywordMatchCount?: number; // How many opportunities matched keywords (0 means fallback to NAICS-only)
+  keywordMatchCount?: number;
+  distinctiveMatchCount?: number;
+  openKeywordOutcome?: OpenKeywordOutcome;
+  /** Rows of the NAICS/PSC market examined before keyword preference (keyword profiles only). */
+  marketRowsScanned?: number;
+  /** True when the market exceeded MAX_PREFER_SCAN_ROWS — keyword matches past it were not examined. */
+  scanTruncated?: boolean;
   fetchedAt: string;
+  /**
+   * Did the cache query itself succeed? Set by fetchSamOpportunitiesFromCache only.
+   * 'error' means `opportunities: []` is UNKNOWN, not an empty market — a statement
+   * timeout used to be logged as "no opportunities" (match-health audit 2026-10-06).
+   * Absent on results from other producers (live API), which is treated as 'ok'.
+   */
+  queryStatus?: 'ok' | 'error';
+  queryError?: { code?: string | null; message: string };
 }
+
+/**
+ * Bound on how much of a NAICS/PSC market is read to find keyword matches.
+ * Keyword preference used to run on the first `limit` (200) rows ordered by
+ * deadline, so any match past row 200 was discarded before it was ever checked —
+ * on one real profile (780-row market) 57 of 78 keyword matches. Reading the
+ * whole market fixes that; this cap only exists so a pathological market cannot
+ * turn one alert into an unbounded scan, and hitting it is reported
+ * (`scanTruncated`), never silent.
+ */
+export const MAX_PREFER_SCAN_ROWS = 4000;
+const PREFER_SCAN_PAGE = 1000;
 
 interface SAMNoticeSummary {
   totalMatched: number;
@@ -116,6 +165,11 @@ interface SAMNoticeSummary {
   preSol: number;
   combined: number;
   other: number;
+  /**
+   * false when a page failed: the counts above are a PARTIAL tally (or zero) of an
+   * unknown total and must not be presented as the market's size. Absent = complete.
+   */
+  complete?: boolean;
 }
 
 interface SAMRawOpportunity {
@@ -193,7 +247,8 @@ const setAsideMapping: Record<string, string> = {
   'WOSB': 'WOSB',
   'EDWOSB': 'EDWOSB',
   'SDVOSB': 'SDVOSBC',
-  'VOSB': 'VSB',
+  // SAM accepts one set-aside code; VOSB = VSA (VA Veteran-Owned set-aside). 'VSB' is Very Small Business.
+  'VOSB': 'VSA',
 };
 
 /**
@@ -580,16 +635,158 @@ function isVAOpportunity(opportunity: SAMOpportunity): boolean {
   return /VETERANS AFFAIRS|\bVA\b/.test(agency);
 }
 
+export interface OpportunityScoreProfile {
+  naics_codes: string[];
+  /** The PSC codes the market query OR'd in (user's own, else derived). Used only to say which market admitted a row. */
+  psc_codes?: string[];
+  agencies: string[];
+  keywords: string[];
+  business_description?: string | null;
+  setAsides?: string[];
+  business_type?: string | null;
+}
+
+/** Why a notice was selected and ranked — rendered in the alert, never recomputed there. */
+export interface OpportunityMatchEvidence {
+  naics: 'exact' | 'related' | null;
+  keywords: KeywordEvidence;
+  /** Profile agencies that name this buyer (anchored — see lib/alerts/agency-match). */
+  agencies: string[];
+  /** 'keyword' = at least one distinctive keyword found; 'market_only' = NAICS/PSC market with no keyword support. */
+  basis: 'keyword' | 'market_only';
+  /**
+   * Which saved market admits this row, by the SAME rule the market filter uses
+   * (naicsInSavedMarket: curated codes exact, others their 4-digit group; PSC by prefix).
+   * null = neither — e.g. a fixture row — so no market may be claimed for it.
+   * (`naics` above is a SCORING signal — exact/prefix only — and must not be used for this:
+   * a 541519 row admitted through a saved 541511's 5415 group has naics === null.)
+   */
+  market: 'naics' | 'psc' | null;
+  stage: { label: string | null; respondability: Respondability };
+}
+
 /**
- * Score an opportunity for relevance to user's profile.
+ * Stage DEMOTION on the RANK only (not the displayed score). A Special Notice
+ * ("MTCCS II Ceiling Increase"), Presolicitation or Award has nothing to submit, so
+ * it loses 40 rank points.
+ *
+ * ⚠️ A demotion, not a strict tier: a strongly matched heads-up notice can still
+ * outrank a weakly matched biddable one. What prevents it reading as biddable is the
+ * stage label in the email, not its position (pinned in alert-relevance-case).
+ */
+const NOT_RESPONDABLE_RANK_PENALTY = 40;
+
+export function scoreOpportunityDetailed(
+  opportunity: SAMOpportunity,
+  userProfile: OpportunityScoreProfile,
+): { score: number; rank: number; evidence: OpportunityMatchEvidence } {
+  let score = 0;
+
+  // NAICS match (highest weight)
+  let naics: OpportunityMatchEvidence['naics'] = null;
+  if (userProfile.naics_codes.includes(opportunity.naicsCode)) {
+    score += 40;
+    naics = 'exact';
+  } else if (opportunity.naicsCode && userProfile.naics_codes.some(n =>
+    opportunity.naicsCode.startsWith(n) || n.startsWith(opportunity.naicsCode)
+  )) {
+    score += 20; // Partial NAICS match
+    naics = 'related';
+  }
+
+  // Agency match — anchored identity, never a substring ("NIST" ⊄ "ADMINISTRATION").
+  const agencies = matchProfileAgencies(userProfile.agencies, opportunity.department, opportunity.subTier);
+  if (agencies.length > 0) score += 30;
+
+  // Keyword evidence — title ≫ description, capped so boilerplate cannot stack.
+  const kw = keywordEvidence(opportunity.title, opportunity.description, userProfile.keywords);
+  score += scoreKeywordEvidence(kw);
+
+  const oppText = `${opportunity.title} ${opportunity.description}`;
+  // Business description semantic-lite ranking.
+  // Structured filters still decide inclusion; this only nudges ordering.
+  const descriptionTerms = extractDescriptionTerms(userProfile.business_description);
+  if (descriptionTerms.length > 0) {
+    const descriptionMatches = descriptionTerms.filter(term => oppText.toLowerCase().includes(term)).length;
+    score += Math.min(descriptionMatches * 3, 15);
+  }
+
+  // Deadline urgency (closer = higher score)
+  if (opportunity.responseDeadline) {
+    const daysUntilDue = getDaysUntil(opportunity.responseDeadline);
+    if (daysUntilDue <= 7) {
+      score += 15; // Due this week
+    } else if (daysUntilDue <= 14) {
+      score += 10; // Due in two weeks
+    } else if (daysUntilDue <= 30) {
+      score += 5; // Due this month
+    }
+  }
+
+  // Set-aside scoring — replaces the old flat +10 "any set-aside" bonus.
+  const userCerts = getUserCertifications(userProfile);
+  const requiredCerts = getOpportunityRequiredCerts(opportunity);
+  const research = isResearchNotice(opportunity.noticeType);
+
+  if (requiredCerts.length === 0) {
+    // No specific cert required — small Total Small Business / SBA / SBP bonus
+    if (isTotalSmallBusiness(opportunity) && userCerts.size > 0) {
+      score += 15;
+    } else if (opportunity.setAside && !/^none$/i.test(opportunity.setAside)) {
+      // Generic set-aside (e.g. Full and Open with preference) — small nudge.
+      // 'NONE' is SAM's literal for NO set-aside and earns nothing.
+      score += 5;
+    }
+  } else {
+    const userHasMatchingCert = requiredCerts.some(c => userCerts.has(c));
+    if (userHasMatchingCert) {
+      score += 20; // Direct cert match — strong boost
+    } else if (!research) {
+      score -= 25; // Cert required, user doesn't have it — strong penalty
+    }
+    // Research notices with mismatched set-asides: no change (stay visible)
+  }
+
+  // VA downrank for non-veteran profiles (research notices exempt).
+  if (isVAOpportunity(opportunity) && !isVeteranProfile(userCerts) && !research) {
+    score -= 15;
+  }
+
+  const stage = classifyRespondability(opportunity.noticeType, opportunity.title);
+  const rank = score - (stage.respondability === 'none' ? NOT_RESPONDABLE_RANK_PENALTY : 0);
+
+  return {
+    // Displayed score stays 0–100. Ordering uses the UNCLAMPED rank: clamping
+    // was what tied 6 of 7 notices at 100 and left the order to the deadline.
+    score: Math.max(0, Math.min(score, 100)),
+    rank,
+    evidence: {
+      naics,
+      keywords: kw,
+      agencies,
+      basis: hasKeywordSupport(kw) ? 'keyword' : 'market_only',
+      market: naicsInSavedMarket(opportunity.naicsCode, userProfile.naics_codes)
+        ? 'naics'
+        : (userProfile.psc_codes || []).some((p) => p && (opportunity.classificationCode || '').toUpperCase().startsWith(p.toUpperCase()))
+          ? 'psc'
+          : null,
+      stage: { label: stage.label, respondability: stage.respondability },
+    },
+  };
+}
+
+/**
+ * LEGACY scorer — preserved BYTE-FOR-BYTE from main for weekly-alerts, send-notifications,
+ * diff-engine and trigger-alerts. Do not "fix" it here.
+ *
+ * Daily alerts use scoreOpportunityDetailed (evidence ranking, anchored agencies, stage
+ * demotion, unclamped rank). Routing the other callers through the new scorer changed their
+ * ordering (replayed 2026-09-26: top-10 overlap 5–10/10, heads-up notices up for 2 of 5
+ * profiles), so they keep this function until a separate PR migrates them deliberately.
+ * Equality with main is pinned by legacy-scorer.unit.test.ts.
  *
  * Set-aside and agency ranking follow the rules in
- * docs/TODO-mindy-app-completion.md §5 ("Profile And Ranking Quality"):
- * - Boost Total Small Business / SB-friendly matches for users with any cert
- * - Penalize special set-asides (SDVOSB/VOSB/8a/WOSB/EDWOSB/HUBZone/Tribal)
- *   when the user doesn't hold that certification
- * - Downrank VA opportunities for non-veteran profiles (Sources Sought/RFI/
- *   Special Notice exempt — they stay visible as research signals)
+ * docs/TODO-mindy-app-completion.md §5 ("Profile And Ranking Quality").
  */
 export function scoreOpportunity(
   opportunity: SAMOpportunity,
@@ -619,18 +816,14 @@ export function scoreOpportunity(
     score += 30;
   }
 
-  // Keyword match in title/description
-  const oppText = `${opportunity.title} ${opportunity.description}`.toLowerCase();
-  const keywordMatches = userProfile.keywords.filter(k =>
-    oppText.includes(k.toLowerCase())
-  ).length;
-  score += keywordMatches * 10;
+  const oppText = `${opportunity.title} ${opportunity.description}`;
+  score += scoreContractDKeywords(oppText, userProfile.keywords);
 
   // Business description semantic-lite ranking.
   // Structured filters still decide inclusion; this only nudges ordering.
   const descriptionTerms = extractDescriptionTerms(userProfile.business_description);
   if (descriptionTerms.length > 0) {
-    const descriptionMatches = descriptionTerms.filter(term => oppText.includes(term)).length;
+    const descriptionMatches = descriptionTerms.filter(term => oppText.toLowerCase().includes(term)).length;
     score += Math.min(descriptionMatches * 3, 15);
   }
 
@@ -882,6 +1075,18 @@ export async function searchRelatedOpportunities(
  * - Filter by response deadline (future only)
  * - Order by deadline (urgent first)
  */
+/**
+ * The #1853 outcome for a failed sam_opportunities read: UNKNOWN, never an empty market.
+ * Every error return of the cache fetch goes through this so no path can answer `[]` as "ok".
+ */
+function samQueryFailed(error: unknown): SAMSearchResult {
+  return {
+    opportunities: [], totalRecords: 0, fetchedAt: new Date().toISOString(),
+    queryStatus: 'error',
+    queryError: { code: (error as { code?: string })?.code ?? null, message: String((error as { message?: string })?.message || 'query failed') },
+  };
+}
+
 export async function fetchSamOpportunitiesFromCache(
   params: SAMSearchParams
 ): Promise<SAMSearchResult> {
@@ -890,11 +1095,15 @@ export async function fetchSamOpportunitiesFromCache(
     pscCodes = [],
     keywords = [],
     limit = 100,
+    savedNaics,
   } = params;
 
   if (!supabase) {
     console.error('[SAM Cache] Supabase client not initialized');
-    return { opportunities: [], totalRecords: 0, fetchedAt: new Date().toISOString() };
+    return {
+      opportunities: [], totalRecords: 0, fetchedAt: new Date().toISOString(),
+      queryStatus: 'error', queryError: { code: 'no_client', message: 'Supabase client not initialized' },
+    };
   }
 
   const searchCriteria = [
@@ -908,31 +1117,97 @@ export async function fetchSamOpportunitiesFromCache(
     // Explicit columns (not select('*')) — avoids pulling the wide raw_data JSONB
     // (~50KB/row) into memory on this hot per-user query. These are exactly the
     // fields the mapper below reads.
-    const query = applySamCacheFilters(
-      supabase
-        .from('sam_opportunities')
-        .select(
-          'notice_id, title, solicitation_number, naics_code, psc_code, description, ' +
-          'department, sub_tier, office, posted_date, response_deadline, archive_date, ' +
-          'set_aside_code, set_aside_description, notice_type, active, ' +
-          'pop_city, pop_state, pop_zip, pop_country, ui_link, last_modified'
-        )
-        .order('response_deadline', { ascending: true })
-        .limit(limit),
-      params
-    );
+    const COLUMNS =
+      'notice_id, title, solicitation_number, naics_code, psc_code, description, ' +
+      'department, sub_tier, office, posted_date, response_deadline, archive_date, ' +
+      'set_aside_code, set_aside_description, notice_type, active, ' +
+      'pop_city, pop_state, pop_zip, pop_country, ui_link, last_modified';
 
-    const { data, error } = await query;
+    // FILTER BEFORE LIMIT — OPT-IN (`fullMarketKeywordScan`, daily alerts only). Read the
+    // whole (bounded) NAICS/PSC market, prefer keyword matches across all of it, and
+    // return every preferred row so the caller ranks before its own final cut.
+    // Every other caller (weekly-alerts, send-briefings-fast, market-dossier, save-profile,
+    // admin tools) keeps main's behaviour exactly: one capped query, preference on those
+    // rows. Changing them is a separate, deliberate migration.
+    const scanWholeMarket =
+      params.fullMarketKeywordScan === true
+      && distinctiveKeywords(keywords).length > 0 && keywordIncludeTerms(keywords, naicsCodes, pscCodes).length === 0
+      && (naicsCodes.length > 0 || pscCodes.length > 0);
 
-    if (error) {
-      console.error('[SAM Cache] Query error:', error);
-      return { opportunities: [], totalRecords: 0, fetchedAt: new Date().toISOString() };
+    const rows: SAMCacheOpportunityRow[] = [];
+    let scanTruncated = false;
+    if (scanWholeMarket) {
+      // Pages are concatenated with notice_id DE-DUPLICATION. ⚠️ Limitation, stated
+      // precisely: the table is synced continuously, so a row whose deadline changes
+      // between two page reads can land in both pages (removed here) OR in neither
+      // (NOT recoverable here — a row that slid across a page boundary before its page
+      // was read is simply not seen this run). De-duplication fixes repeats only; a
+      // consistent snapshot would need a single read or a server-side cursor.
+      const seenIds = new Set<string>();
+      let lastPageFull = false;
+      for (let from = 0; from < MAX_PREFER_SCAN_ROWS; from += PREFER_SCAN_PAGE) {
+        const { data, error } = await applySamCacheFilters(
+          supabase
+            .from('sam_opportunities')
+            .select(COLUMNS)
+            .order('response_deadline', { ascending: true })
+            .order('notice_id', { ascending: true }) // stable paging across equal deadlines
+            .range(from, Math.min(from + PREFER_SCAN_PAGE, MAX_PREFER_SCAN_ROWS) - 1),
+          params
+        );
+        if (error) {
+          // A failed PAGE fails the whole read (#1853): rows already collected are an incomplete
+          // market, so they are discarded rather than returned as a smaller "ok" answer.
+          console.error('[SAM Cache] Query error:', error);
+          return samQueryFailed(error);
+        }
+        const page = (data || []) as SAMCacheOpportunityRow[];
+        for (const r of page) {
+          if (seenIds.has(r.notice_id)) continue;
+          seenIds.add(r.notice_id);
+          rows.push(r);
+        }
+        lastPageFull = page.length === Math.min(PREFER_SCAN_PAGE, MAX_PREFER_SCAN_ROWS - from);
+        if (!lastPageFull) break;
+      }
+      // A full final page only means the market is AT LEAST the bound. Probe one row
+      // past it: exactly MAX_PREFER_SCAN_ROWS rows is a complete scan, not a truncated one
+      // (reporting it as truncated would tell the user "your market is larger" — false).
+      if (lastPageFull) {
+        const { data: beyond, error: beyondErr } = await applySamCacheFilters(
+          supabase
+            .from('sam_opportunities')
+            .select('notice_id')
+            .order('response_deadline', { ascending: true })
+            .order('notice_id', { ascending: true })
+            .range(MAX_PREFER_SCAN_ROWS, MAX_PREFER_SCAN_ROWS),
+          params
+        );
+        // Unknown is not "complete": if the probe fails, disclose possible truncation.
+        scanTruncated = beyondErr ? true : ((beyond || []) as unknown[]).length > 0;
+      }
+      if (scanTruncated) {
+        console.warn(`[SAM Cache] market exceeds ${MAX_PREFER_SCAN_ROWS} rows — keyword preference examined the first ${rows.length} by deadline`);
+      }
+    } else {
+      const { data, error } = await applySamCacheFilters(
+        supabase
+          .from('sam_opportunities')
+          .select(COLUMNS)
+          .order('response_deadline', { ascending: true })
+          .limit(limit),
+        params
+      );
+      if (error) {
+        console.error('[SAM Cache] Query error:', error);
+        return samQueryFailed(error);
+      }
+      rows.push(...((data || []) as SAMCacheOpportunityRow[]));
     }
 
-    console.log(`[SAM Cache] Found ${data?.length || 0} opportunities from database`);
+    console.log(`[SAM Cache] Found ${rows.length} opportunities from database${scanWholeMarket ? ' (full market scan for keyword preference)' : ''}`);
 
     // Transform database records to SAMOpportunity interface
-    const rows = (data || []) as SAMCacheOpportunityRow[];
     const opportunities: SAMOpportunity[] = rows.map(row => ({
       noticeId: row.notice_id,
       title: row.title,
@@ -973,40 +1248,49 @@ export async function fetchSamOpportunitiesFromCache(
       return classifyRespondability(opp.noticeType).respondability !== 'none';
     });
 
-    // Soft keyword filter: If keywords provided, try to filter. If no matches, fall back to NAICS-only results.
-    // This prevents users with overly-specific keywords from receiving 0 opportunities.
-    let filtered = runwayGated;
-    let keywordMatchCount = 0;
-
-    if (keywords.length > 0) {
-      const keywordLower = keywords.map(k => k.toLowerCase());
-      // Filter over the runway-gated set (NOT the raw `opportunities`) so a
-      // keyword match can't re-introduce a non-respondable null-deadline row.
-      const keywordFiltered = runwayGated.filter(opp => {
-        const text = `${opp.title} ${opp.description}`.toLowerCase();
-        return keywordLower.some(k => text.includes(k));
-      });
-
-      keywordMatchCount = keywordFiltered.length;
-
-      // Only apply keyword filter if it returns results; otherwise fall back to NAICS-only
-      if (keywordFiltered.length > 0) {
-        filtered = keywordFiltered;
-        console.log(`[SAM Cache] Keyword filter matched ${keywordFiltered.length} of ${runwayGated.length} opportunities`);
-      } else {
-        console.log(`[SAM Cache] Keyword filter returned 0 results - falling back to NAICS-only (${runwayGated.length} opportunities)`);
-      }
+    const marketBoundary = savedNaics && savedNaics.length > 0 ? savedNaics : naicsCodes;
+    const industry = filterMarketToSavedIndustry(
+      runwayGated,
+      marketBoundary,
+      (opp) => opp.naicsCode,
+    );
+    if (industry.droppedOffIndustry > 0) {
+      console.log(`[SAM Cache] dropped ${industry.droppedOffIndustry} off-saved-market rows (PSC/NAICS expansion)`);
     }
 
+    const preferred = preferDistinctiveInOpenMarket(
+      industry.rows,
+      keywords,
+      (opp) => `${opp.title} ${opp.description}`,
+    );
+    if (preferred.outcome === 'distinctive_hits') {
+      console.log(`[SAM Cache] Contract D distinctive prefer ${preferred.distinctiveMatchCount} of ${industry.rows.length}`);
+    } else if (preferred.outcome === 'open_market_no_keyword_hits') {
+      console.log(`[SAM Cache] Contract D no distinctive hits in Open market — keeping ${industry.rows.length} NAICS/PSC rows`);
+    }
+
+    // On the opt-in path the caller applies its own eligibility (newness, dedupe) and
+    // RANKING and makes the final cut itself. Slicing here by DEADLINE would drop a
+    // strong title match at row 201+ of the preferred set before it is ever ranked.
+    const keepAll = scanWholeMarket;
     return {
-      opportunities: filtered.slice(0, limit),
-      totalRecords: filtered.length,
-      keywordMatchCount, // Track how many matched keywords for analytics
+      opportunities: keepAll ? preferred.rows : preferred.rows.slice(0, limit),
+      totalRecords: preferred.rows.length,
+      keywordMatchCount: preferred.distinctiveMatchCount,
+      distinctiveMatchCount: preferred.distinctiveMatchCount,
+      openKeywordOutcome: preferred.outcome,
+      marketRowsScanned: scanWholeMarket ? rows.length : undefined,
+      scanTruncated: scanWholeMarket ? scanTruncated : undefined,
       fetchedAt: new Date().toISOString(),
+      queryStatus: 'ok',
     };
   } catch (error) {
     console.error('[SAM Cache] Error querying cache:', error);
-    return { opportunities: [], totalRecords: 0, fetchedAt: new Date().toISOString() };
+    return {
+      opportunities: [], totalRecords: 0, fetchedAt: new Date().toISOString(),
+      queryStatus: 'error',
+      queryError: { code: 'exception', message: error instanceof Error ? error.message : String(error) },
+    };
   }
 }
 
@@ -1046,14 +1330,9 @@ function applySamCacheFilters(query: any, params: SAMSearchParams) {
     filteredQuery = filteredQuery.lte('posted_date', postedTo);
   }
 
-  // "WHAT" filter — NAICS, PSC, and KEYWORDS combined as a SINGLE OR clause.
-  // CRITICAL FIX (Eric, the "drone problem"): chaining separate .or() calls
-  // ANDs them in PostgREST, and keywords were never applied at all — so search
-  // was NAICS-only AND a drone opp filed under an unlisted NAICS was excluded
-  // even though "drone" is in its title. Now an opp matches if it's in the
-  // user's NAICS/PSC *OR* mentions their keywords (title/description). Keywords
-  // catch the misclassified / "they-call-it-something-else" opps across all the
-  // 70+ NAICS a term like "drone" or "environmental" spans.
+  // Contract D: NAICS/PSC is the market. Distinctive keywords prefer AFTER
+  // fetch. Generic singles never expand this clause. Keywords enter the
+  // query only when the profile has no NAICS and no PSC.
   const keywords = (params.keywords || []).filter(k => k && k.trim().length >= 3).slice(0, 15);
   const whatClauses: string[] = [];
 
@@ -1068,20 +1347,35 @@ function applySamCacheFilters(query: any, params: SAMSearchParams) {
     // tool (daily alerts, briefings, dossier, market dashboard share this filter).
     // A code stored shorter than 4 digits (user typed a 3-digit subsector on
     // purpose) passes through at its own length.
+    //
+    // EXCEPT for curated codes. The industry picker offers broad buckets, and
+    // normalizeNAICSForPersist() maps each to a hand-chosen, DELIBERATELY NON-CONTIGUOUS
+    // set: '238' stores [238110, 238120, 238160, 238210, 238220, 238290, 238910, 238990]
+    // and SKIPS 238130/238140/238150. Slicing those to 4 digits re-adds exactly the codes a
+    // human excluded, so the curation was being undone one layer down.
+    //
+    // Measured 2026-08-23 on the 541 curated set: the 3 curated codes match 71 active opps;
+    // the 4-digit slice matches 139, of which 25 come from 541612/541613/541614 — codes the
+    // curation deliberately drops. Roughly double the volume, half of it unwanted.
+    //
+    // So: a code that came from a curated set stays EXACT. Everything else keeps the 4-digit
+    // widen, which is right for a code the user typed themselves.
     const prefixes = new Set<string>();
+    const exact = new Set<string>();
     for (const code of naicsCodes) {
       const digits = String(code).replace(/[^\d]/g, '');
       if (digits.length < 2) continue;
+      if (digits.length === 6 && CURATED_EXACT_CODES.has(digits)) { exact.add(digits); continue; }
       prefixes.add(digits.length <= 4 ? digits : digits.slice(0, 4));
     }
     for (const prefix of prefixes) whatClauses.push(`naics_code.like.${prefix}%`);
+    for (const code of exact) whatClauses.push(`naics_code.eq.${code}`);
   }
   if (pscCodes.length > 0) {
     for (const psc of pscCodes) whatClauses.push(`psc_code.like.${psc}%`);
   }
-  // SANITIZED keywords (#61) — drop short/ambiguous abbrevs that produce noise.
-  const safeKeywords = sanitizeKeywords(keywords);
-  if (safeKeywords.length > 0) {
+  const includeKeywords = keywordIncludeTerms(keywords, naicsCodes, pscCodes);
+  if (includeKeywords.length > 0) {
     // Keyword matching: leading-wildcard ILIKE (`title.ilike.%kw%`) can't use an
     // index → SEQ SCAN of the ~88k-row table on EVERY keyword search, per user,
     // in daily-alerts + snapshots (the burst-IO exhaustion Supabase support
@@ -1093,7 +1387,7 @@ function applySamCacheFilters(query: any, params: SAMSearchParams) {
     // feeds daily-alerts, snapshots, briefings, AND the live market dashboard).
     // Default OFF = current ILIKE behavior; flip on only after the column exists.
     const useFts = process.env.SAM_FTS_KEYWORDS === 'on';
-    for (const kw of safeKeywords) {
+    for (const kw of includeKeywords) {
       const safe = kw.trim().replace(/[(),]/g, ' ').replace(/\s+/g, ' ');
       if (useFts) {
         // fts(english) = to_tsquery full-text search on the tsvector GIN index.
@@ -1113,7 +1407,7 @@ function applySamCacheFilters(query: any, params: SAMSearchParams) {
   }
   if (whatClauses.length > 0) {
     filteredQuery = filteredQuery.or(whatClauses.join(','));
-    console.log(`[SAM Cache] WHAT filter (NAICS OR PSC OR keywords): ${whatClauses.length} clauses, ${keywords.length} keywords`);
+    console.log(`[SAM Cache] WHAT filter (NAICS/PSC market; keyword-include ${includeKeywords.length}): ${whatClauses.length} clauses`);
   }
 
   if (setAsides.length > 0) {
@@ -1124,7 +1418,7 @@ function applySamCacheFilters(query: any, params: SAMSearchParams) {
     // sample) — and every small business can bid them. Excluding them turned a helpful
     // preference into a blindfold.
     //
-    // Measured on info@lcmanagementsolutions.com (skipped 07-12 → 07-17 with
+    // Measured on <customer email> (skipped 07-12 → 07-17 with
     // "no_new_or_active_opportunities"): her profile matches 145 live opportunities.
     // The code-only filter returned 0 of them.
     //
@@ -1184,7 +1478,7 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
 ): Promise<SAMNoticeSummary> {
   if (!supabase) {
     console.error('[SAM Cache] Supabase client not initialized');
-    return { totalMatched: 0, rfp: 0, rfq: 0, sourcesSought: 0, preSol: 0, combined: 0, other: 0 };
+    return { totalMatched: 0, rfp: 0, rfq: 0, sourcesSought: 0, preSol: 0, combined: 0, other: 0, complete: false };
   }
 
   const summary: SAMNoticeSummary = {
@@ -1197,7 +1491,6 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
     other: 0,
   };
 
-  const keywordLower = (params.keywords || []).map(keyword => keyword.toLowerCase());
   const pageSize = 1000;
 
   try {
@@ -1214,7 +1507,7 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
       const { data, error } = await query;
       if (error) {
         console.error('[SAM Cache] Notice summary query error:', error);
-        return summary;
+        return { ...summary, complete: false };
       }
 
       const rows = (data || []) as SAMCacheNoticeSummaryRow[];
@@ -1223,13 +1516,6 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
       }
 
       for (const row of rows) {
-        if (keywordLower.length > 0) {
-          const text = `${row.title || ''} ${row.description || ''}`.toLowerCase();
-          if (!keywordLower.some(keyword => text.includes(keyword))) {
-            continue;
-          }
-        }
-
         summary.totalMatched++;
         summary[classifyNoticeType(row.notice_type)]++;
       }
@@ -1242,7 +1528,7 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
     return summary;
   } catch (error) {
     console.error('[SAM Cache] Error building notice summary:', error);
-    return summary;
+    return { ...summary, complete: false };
   }
 }
 

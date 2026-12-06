@@ -11,6 +11,8 @@
  * Outreach log per target (Slice 3D) will hang off a row-expand or
  * a per-target detail page — left as a follow-up.
  */
+import { FAR_THRESHOLDS_CITATION, microPurchaseLabel, satLabel } from '@/lib/far/thresholds';
+import MindyLoader from '@/components/app/MindyLoader';
 import { useState, useEffect, useCallback } from 'react';
 import { Search, Target, Sparkles, Handshake, MapPin, Star, Lightbulb, AlertTriangle, Mic, FileText, Laptop, Ticket, Calendar, type LucideIcon } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
@@ -19,6 +21,9 @@ import { getActiveWorkspace, getActiveWorkspaceName } from '../activeWorkspace';
 import { useToast } from '../Toast';
 import { useAppTracker } from '../track';
 import SaveContactButton from '../contacts/SaveContactButton';
+import SavedOnMapList from '../saved/SavedOnMapList';
+import TargetSpendIncumbents from './TargetSpendIncumbents';
+import type { TargetIncumbent } from '@/lib/target-list/spend-incumbents';
 import { normalizeOfficeName } from '@/lib/gov-contacts/office-name';
 
 interface TargetRow {
@@ -43,6 +48,11 @@ interface TargetRow {
   // provenance migration or when the user searched without that code.
   source_naics: string | null;
   source_psc: string | null;
+  // Saved when tracked (2026-12-05). NULL = unknown / saved before the columns existed — never $0.
+  total_spending?: number | null;
+  total_spending_window?: string | null;
+  total_spending_scope?: string | null;
+  incumbents?: Array<TargetIncumbent | string> | null;
   added_at: string;
   updated_at: string;
 }
@@ -53,7 +63,7 @@ interface TargetRow {
 // annual conferences (typical_month only). The 3 source types
 // surface distinct UI cues so the user knows which is which.
 interface TargetEvent {
-  source: 'sam' | 'ai' | 'static_series' | 'static_conference';
+  source: 'sam' | 'sba' | 'ai' | 'static_series' | 'static_conference';
   title: string;
   event_type: string;
   event_date: string | null;
@@ -110,7 +120,12 @@ export default function MyTargetListPanel({
   // per load, so the badges no longer depend on the save-time snapshot (which
   // 4 of 5 save paths left at 0). One batch call covers every target.
   // open_opp_count is null for non-office-anchored targets (keep stored value).
-  const [enrichmentByTarget, setEnrichmentByTarget] = useState<Record<string, { pain_point_count: number; open_opp_count: number | null }>>({});
+  const [enrichmentByTarget, setEnrichmentByTarget] = useState<Record<string, {
+    pain_point_count: number;
+    open_opp_count: number | null;
+    // "How this buyer buys" SB-fit badge (same signal as the map drawers); null when not grounded.
+    buyer_behavior?: { tone: 'friendly' | 'mixed' | 'gated'; label: string; poPct: number } | null;
+  }>>({});
   // Slice 5 — AI event discovery. Tracks which target is mid-discovery
   // (spinner on its button) so the user gets feedback during the
   // ~3-5s Serper + Groq round trip.
@@ -460,6 +475,10 @@ export default function MyTargetListPanel({
         showToast({ message: data?.error || 'Could not remove', variant: 'error' });
         return;
       }
+      // Server-signed receipt of the deleted row's spend/incumbents (10 min). Undo sends it back; the
+      // POST never trusts reposted plain values for those fields.
+      const deletedJson = await res.json().catch(() => null);
+      const undoReceipt: string | null = typeof deletedJson?.undo_receipt === 'string' ? deletedJson.undo_receipt : null;
       showToast({
         message: `Removed ${original.office_name}`,
         variant: 'info',
@@ -473,12 +492,16 @@ export default function MyTargetListPanel({
               // Strip id + user_email from the captured row — the POST
               // will assign a new id and we set user_email explicitly
               // below (TS complains if we let the spread overwrite).
-              const { id: _omitId, user_email: _omitEmail, ...rest } = original;
-              void _omitId; void _omitEmail;
+              const {
+                id: _omitId, user_email: _omitEmail,
+                total_spending: _ts, total_spending_window: _tw, total_spending_scope: _tsc, incumbents: _inc,
+                ...rest
+              } = original;
+              void _omitId; void _omitEmail; void _ts; void _tw; void _tsc; void _inc;
               const restore = await authedFetch('/api/app/target-list', email, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...rest, user_email: email }),
+                body: JSON.stringify({ ...rest, user_email: email, target_undo: undoReceipt }),
               });
               const r = await restore.json();
               if (r?.success) {
@@ -508,35 +531,7 @@ export default function MyTargetListPanel({
   const isFree = tier === 'free';
 
   if (loading) {
-    return (
-      <div className="p-6 space-y-6">
-        {/* Keep the real header visible so the page doesn't look blank/broken
-            while loading (Eric: "add the moving thing so users know it's
-            loading"). */}
-        <div>
-          <h1 className="text-2xl font-bold text-white">My Target List</h1>
-          <div className="flex items-center gap-2 mt-2 text-sm text-muted">
-            <span className="inline-block w-4 h-4 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
-            Loading your target list…
-          </div>
-        </div>
-        {/* Pulsing skeleton rows that mirror the real target cards, so the
-            structure is visible and it clearly reads as "working." */}
-        <div className="space-y-3">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="border border-surface rounded-lg p-4 bg-ground/40 animate-pulse">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 w-1/3 bg-surface rounded" />
-                  <div className="h-3 w-1/2 bg-surface/70 rounded" />
-                </div>
-                <div className="h-8 w-20 bg-surface rounded" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
+    return <MindyLoader title="Loading your target list" steps={["Your saved agencies and offices", "Open work at each office", "Contacts"]} />;
   }
 
   return (
@@ -674,8 +669,22 @@ export default function MyTargetListPanel({
                 // from the live eventsByTarget map.
                 const live = enrichmentByTarget[t.id];
                 const painCount = live ? live.pain_point_count : t.pain_point_count;
-                const oppCount = live && live.open_opp_count !== null ? live.open_opp_count : t.open_opp_count;
+                // open_opp_count: the LIVE enrichment count is office-anchored + correct. The frozen
+                // t.open_opp_count is a save-time snapshot that, for dept-level / non-anchored targets,
+                // is the inflated DEPT-WIDE number (the "Dept of Defense = 8,000 opps" bug — CLAUDE.md;
+                // the backfill only fixed office-anchored rows). So we ONLY trust the live count; when
+                // it's absent we show nothing rather than the stale, inflated snapshot (audit 2026-07-27).
+                const oppCount = (live && live.open_opp_count !== null) ? live.open_opp_count : null;
                 const eventCount = eventsByTarget[t.id]?.length ?? t.upcoming_event_count;
+                // "How this buyer buys" SB-fit badge — same grounded signal as the map drawers.
+                const behavior = live?.buyer_behavior ?? null;
+                const behaviorStyle = behavior
+                  ? (behavior.tone === 'friendly'
+                      ? { emoji: '🟢', cls: 'bg-emerald-500/10 text-emerald-300' }
+                      : behavior.tone === 'gated'
+                        ? { emoji: '🔒', cls: 'bg-red-500/10 text-red-300' }
+                        : { emoji: '🟡', cls: 'bg-amber-500/10 text-amber-300' })
+                  : null;
                 return (
                 <div key={t.id} className="rounded-xl border border-surface bg-ground/40 p-4 hover:border-hairline transition-colors">
                   <div className="flex items-start justify-between gap-3">
@@ -690,25 +699,47 @@ export default function MyTargetListPanel({
                         {t.sub_agency_name || t.agency_name}
                         {t.location && <> · {t.location}</>}
                       </p>
+                      <TargetSpendIncumbents
+                        totalSpending={t.total_spending == null ? null : Number(t.total_spending)}
+                        totalSpendingWindow={t.total_spending_window}
+                        totalSpendingScope={t.total_spending_scope}
+                        incumbents={t.incumbents}
+                      />
 
                       {/* Signal pills */}
                       <div className="flex flex-wrap gap-2 text-[10px]">
-                        <span className="px-2 py-0.5 rounded bg-surface text-emerald-400">
-                          {fmtMoney(t.set_aside_spending)} spend
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-surface text-ink-soft">
-                          {t.contract_count} contracts
-                        </span>
+                        {/* spend / contracts are SAVE-TIME snapshots; ~87% of targets were saved with
+                            zeros (auto_setup / search-save paths). A "$0 spend" / "0 contracts" pill
+                            reads as a real fact ("this office is worthless") — the count-as-fabrication
+                            class. Gate them >0 like the pain/opps/events pills (audit 2026-07-27). */}
+                        {Number(t.set_aside_spending) > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-surface text-emerald-400">
+                            {fmtMoney(t.set_aside_spending)} spend
+                          </span>
+                        )}
+                        {Number(t.contract_count) > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-surface text-ink-soft">
+                            {t.contract_count} contracts
+                          </span>
+                        )}
                         <span
                           className="px-2 py-0.5 rounded bg-surface text-ink-soft"
                           title={
                             (t.sat_ratio || 0) > 0
-                              ? `${Math.round(t.sat_ratio * 100)}% of this office's sampled contracts are under the $350K Simplified Acquisition Threshold — easier-entry territory.`
-                              : 'No small-dollar contracts (<$350K) appeared in our USAspending sample. Our pipeline pulls awards sorted by amount + date, which skews toward larger contracts. True small-contract count requires the SAM Contract Data API (pending approval).'
+                              ? `${Math.round(t.sat_ratio * 100)}% of this office's sampled contracts are under the ${satLabel} Simplified Acquisition Threshold (${FAR_THRESHOLDS_CITATION}) — easier-entry territory.`
+                              : `No small-dollar contracts (under ${satLabel}) appeared in our USAspending sample. Our pipeline pulls awards sorted by amount + date, which skews toward larger contracts. True small-contract count requires the SAM Contract Data API (pending approval).`
                           }
                         >
                           {(t.sat_ratio || 0) > 0 ? `${Math.round(t.sat_ratio * 100)}% SAT` : 'SAT —'}
                         </span>
+                        {behavior && behaviorStyle && (
+                          <span
+                            className={`px-2 py-0.5 rounded ${behaviorStyle.cls}`}
+                            title={`How this buyer buys: ${behavior.label} — ${behavior.poPct}% of this agency's awards are purchase orders (simplified-acquisition buys a small business can win directly) vs delivery orders under a vehicle you must already hold.`}
+                          >
+                            {behaviorStyle.emoji} {behavior.label}
+                          </span>
+                        )}
                         {painCount > 0 && (
                           <button
                             type="button"
@@ -719,7 +750,7 @@ export default function MyTargetListPanel({
                             {painCount} pain pts {painExpandedId === t.id ? '▼' : '▸'}
                           </button>
                         )}
-                        {oppCount > 0 && (
+                        {oppCount !== null && oppCount > 0 && (
                           <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300">
                             {oppCount} open opps
                           </span>
@@ -809,6 +840,7 @@ export default function MyTargetListPanel({
                             form inline beneath the card. */}
                         <button
                           type="button"
+                          data-tip="target-list-outreach"
                           onClick={() => setExpandedId(expandedId === t.id ? null : t.id)}
                           className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
                         >
@@ -820,6 +852,7 @@ export default function MyTargetListPanel({
                     {/* Right rail: status dropdown + remove */}
                     <div className="shrink-0 flex flex-col items-end gap-2">
                       <select
+                        data-tip="target-list-status"
                         value={t.status}
                         onChange={(e) => updateTarget(t.id, { status: e.target.value as TargetRow['status'] })}
                         className={`text-xs px-2 py-1 rounded border outline-none cursor-pointer ${statusColor(t.status)}`}
@@ -942,6 +975,17 @@ export default function MyTargetListPanel({
           </div>
         </>
       )}
+
+      {/* Companies and buyers hearted on the Opportunity Map ("Add to targets" / "Add to CRM").
+          They live in user_saved_opportunities, a separate list from user_target_list; shown here
+          as-is (no merge, no migration) so a map save is never invisible in /app. */}
+      <SavedOnMapList
+        email={email}
+        kinds={['company', 'buyer']}
+        title="Saved from the map"
+        description="Companies and government buyers you saved on the Opportunity Map."
+        emptyText="No companies or buyers saved on the map yet."
+      />
     </div>
   );
 }
@@ -1111,12 +1155,14 @@ function EventSection({
           const EventIcon = EVENT_TYPE_ICONS[ev.event_type] || EVENT_TYPE_ICONS.other;
           const sourceLabel = ev.source === 'sam'
             ? 'SAM.gov'
+            : ev.source === 'sba'
+              ? 'SBA events'
             : ev.source === 'ai'
               ? '✨ Mindy found'
               : ev.source === 'static_conference'
                 ? 'Annual conference'
                 : 'Event series';
-          const sourceColor = ev.source === 'sam'
+          const sourceColor = ev.source === 'sam' || ev.source === 'sba'
             ? 'text-emerald-400'
             : ev.source === 'ai'
               ? 'text-sky-300'

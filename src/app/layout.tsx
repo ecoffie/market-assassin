@@ -1,20 +1,26 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import Script from "next/script";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import AttributionTracker from "@/components/AttributionTracker";
+import PartnerReferralClaimer from "@/components/mindy/PartnerReferralClaimer";
+import RefCapture from "@/components/RefCapture";
+import ChunkReloadGuard from "@/components/ChunkReloadGuard";
+import TrialRepeatGuard from "@/components/TrialRepeatGuard";
 import "./globals.css";
+// Self-hosted fonts (formerly next/font/google, whose build-time download failed production builds).
+import "./self-hosted-fonts.css";
+import { FONT_CLASS, ROOT_PRELOADS, preloadFonts } from "@/lib/fonts/self-hosted";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: "swap",
-});
+// GA4 measurement id for the "Mindy — Web" property (stream: getmindy.ai).
+// Env-gated: unset → the tag block below renders nothing, so preview/local builds
+// never pollute production analytics.
+const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
+// Google Ads base tag. ONE gtag.js load serves both GA4 and Ads — loading it
+// twice would double-count pageviews. Whichever id exists drives the loader;
+// each destination gets its own config line below.
+const GOOGLE_ADS_ID = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
+const GTAG_LOADER_ID = GA_ID || GOOGLE_ADS_ID;
 
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  display: "swap",
-});
 
 // Brand copy is anchored to the Mindy landing page (src/app/mindy-landing/
 // page.tsx) so link previews on getmindy.ai match what visitors see when
@@ -31,13 +37,26 @@ export const metadata: Metadata = {
   // link equity and Google may pick the wrong one to rank.
   metadataBase: new URL("https://getmindy.ai"),
   alternates: {
+    // ⚠️ APEX OWNERSHIP — read before the /today homepage flip.
+    //
+    // This is the ROOT layout, so `canonical: "/"` is the DEFAULT for any page that does not
+    // set its own. Verified live 2026-08-23: real pages do override it (/pricing → /pricing,
+    // /contractors → /contractors), so today only /mindy-landing — the current homepage —
+    // resolves to the apex. That is correct while /mindy-landing IS the homepage.
+    //
+    // AT CUTOVER, when `/` serves Today's Intel: /mindy-landing must stop claiming the apex.
+    // It becomes rollback/legacy, not a competing homepage — give it an explicit
+    // `alternates: { canonical: "/mindy-landing" }` in its own metadata (or noindex it),
+    // because otherwise TWO pages claim "https://getmindy.ai" and Google picks one.
+    // /today already sources its canonical from MAPS_HOME_URL (src/lib/mindy/maps-home.ts),
+    // which becomes the apex in the same edit.
     canonical: "/",
   },
   title: "Mindy — Your 24/7 Federal Market Intelligence Analyst",
-  description: "Mindy scans 24,000+ federal opportunities daily, scores your fit, and tells you which to pursue. The big contractors have armies. You have Mindy.",
+  description: "Mindy scans federal opportunities daily, scores your fit, and tells you which to pursue. The big contractors have armies. You have Mindy.",
   openGraph: {
     title: "Meet Mindy.",
-    description: "Your 24/7 Federal Market Intelligence Analyst. While you sleep, Mindy scans 24,000+ opportunities, scores your fit, and tells you what to bid on.",
+    description: "Your 24/7 Federal Market Intelligence Analyst. While you sleep, Mindy scans federal opportunities, scores your fit, and tells you what to bid on.",
     siteName: "Mindy",
     type: "website",
     // og:image is auto-wired from src/app/opengraph-image.tsx — the
@@ -70,12 +89,48 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  preloadFonts(ROOT_PRELOADS);
   return (
     <html lang="en" className="dark">
       <body
-        className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-slate-950 text-slate-100`}
+        className={`${FONT_CLASS.inter} ${FONT_CLASS.jetbrainsMono} antialiased bg-slate-950 text-slate-100`}
       >
+        {/* GA4 — getmindy.ai had NO analytics at all until 2026-07-28: no pageviews,
+            no bounce rate, no funnel. Verified with a real browser load (0 tracking
+            requests, window.gtag undefined). Every change to the front door was
+            shipping unmeasured.
+            Mirrors the proven govcon-funnels/src/app/layout.tsx pattern: one
+            gtag.js load, afterInteractive so it never blocks paint, env-gated so a
+            missing id is a no-op rather than a broken script.
+            Property: "Mindy — Web", stream getmindy.ai (SEPARATE from the
+            GovCon Giants property, which only streams govcongiants.com — keeps the
+            product's numbers out of the marketing site's). */}
+        {/* One-time pop-up for the Nov 28 live event (src/lib/events/event-popup.ts). */}
+        <Script src="/event-popup.js" strategy="lazyOnload" />
+        {/* "Get help" button on every page (src/lib/support/help-widget.ts). */}
+        <Script src="/help-widget.js" strategy="lazyOnload" />
+        {GTAG_LOADER_ID && (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${GTAG_LOADER_ID}`}
+              strategy="afterInteractive"
+            />
+            <Script id="gtag-init" strategy="afterInteractive">
+              {`
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
+                ${GA_ID ? `gtag('config', '${GA_ID}', { page_path: window.location.pathname });` : ''}
+                ${GOOGLE_ADS_ID ? `gtag('config', '${GOOGLE_ADS_ID}');` : ''}
+              `}
+            </Script>
+          </>
+        )}
+        <ChunkReloadGuard />
         <AttributionTracker />
+        <PartnerReferralClaimer />
+        <RefCapture />
+        <TrialRepeatGuard />
         {children}
         <SpeedInsights />
       </body>

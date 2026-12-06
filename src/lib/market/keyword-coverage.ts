@@ -11,38 +11,108 @@
  * This returns, for a keyword: the full ranked NAICS list, the total market, and
  * the smallest code set that covers ~90% of the spend (for eligibility filtering).
  */
-import { fiscalYearTimePeriod } from '@/lib/utils/fiscal-year';
-import { sectorSubTradeKeywords } from './sector-expansions';
-import { isDistinctiveKeyword, keywordCandidates } from './keyword-sanitize';
-import { codesForTerm } from './vocabulary';
+import { fiscalYearTimePeriod, latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
+import { termOfArtSynonyms, sectorSubTradeKeywords, termOfArtPscCodes } from './sector-expansions';
+
+/**
+ * How many curated alternates the identity fallback may measure.
+ *
+ * Bounded because each is a live BQ query — but they run in PARALLEL, so the
+ * cost is fan-out width, not latency. It was 4, which silently truncated an
+ * 11-trade construction family to its first four and left "concrete" (the
+ * single largest trade, $441.8M) out of the union — the family then measured
+ * SMALLER than a subtrade it should contain. The curated lists are short and
+ * hand-authored; cover the whole family rather than an arbitrary prefix.
+ */
+export const MAX_IDENTITY_FALLBACK_TERMS = 12;
+import {
+  KEYWORD_COVERAGE_PRIMARY_SENSE,
+  KEYWORD_COVERAGE_QUESTION,
+  KEYWORD_COVERAGE_SOURCE,
+  KEYWORD_COVERAGE_WINDOW_KIND,
+  KeywordCoverageNotEstablishedError,
+  descriptionMatchPattern,
+  keywordCoverageWindowLabel,
+  type CoverageEvidenceStatus,
+} from './keyword-coverage-contract';
+import type { KeywordCoverageBqRow } from './keyword-coverage-bq';
 
 const BASE = 'https://api.usaspending.gov/api/v2/search/spending_by_category';
 
-// Vocabulary synonym expansion — a SMALL set of ubiquitous abbreviations/aliases
-// that federal award text spells out in full, so the naics_vocabulary table keys
-// them by the long form. Without this, "IT support" and "help desk" find no vocab
-// row (the table has "information technology" → 541512/541519, never "it"). We
-// EXPAND to the real vocab term (which then resolves to real codes) — not a
-// hardcoded code map, so the lead still comes from actual buyer data. Keep this
-// list tiny and only for aliases the vocab genuinely lacks; the vocab is primary.
-const VOCAB_SYNONYMS: Record<string, string> = {
-  'it': 'information technology',
-  'it support': 'information technology',
-  // Route help/service-desk to "information technology" (reaches 541512/541513/
-  // 541519 — real IT service codes). NOT "technical support": that vocab term is
-  // dominated by 541620 Environmental Consulting (a false friend), which would
-  // mislead the lead. Verified against naics_vocabulary.
-  'help desk': 'information technology',
-  'helpdesk': 'information technology',
-  'service desk': 'information technology',
-};
+/**
+ * Thrown when a caller AbortSignal aborts keywordCoverage mid-flight.
+ * Distinct from "no market found" (null) — a timeout is NOT evidence of zero spend.
+ */
+export class CoverageDeadlineError extends Error {
+  readonly code = 'deadline_exceeded' as const;
+  constructor(message = 'keywordCoverage deadline exceeded') {
+    super(message);
+    this.name = 'CoverageDeadlineError';
+  }
+}
+
+export interface KeywordCoverageOptions {
+  /** Abort in-flight warehouse work. Do not cache aborted results as empty markets. */
+  signal?: AbortSignal;
+  /** Per-request ceiling (ms). Combined with `signal` via AbortSignal.any when available. */
+  perFetchMs?: number;
+  /** Audit only — do not use in product default. Filters award_id prefix (e.g. CONT_AWD_). */
+  awardIdPrefix?: string;
+}
+
+export {
+  KEYWORD_COVERAGE_PRIMARY_SENSE,
+  KEYWORD_COVERAGE_SENSES_AVAILABLE,
+  KEYWORD_COVERAGE_SOURCE,
+  KEYWORD_COVERAGE_WINDOW_KIND,
+  KEYWORD_COVERAGE_QUESTION,
+  keywordCoverageWindowLabel,
+  KeywordCoverageNotEstablishedError,
+  type CoverageEvidenceStatus,
+} from './keyword-coverage-contract';
+
+export interface KeywordCoverageQueryResult {
+  status: CoverageEvidenceStatus;
+  coverage: KeywordCoverage | null;
+  degraded: boolean;
+  reason?: string;
+}
+
+const DEFAULT_PER_FETCH_MS = 12_000;
+
+function assertNotAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new CoverageDeadlineError();
+}
+
+function isAbortLike(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return err instanceof Error && (err.name === 'AbortError' || err.message === 'aborted');
+}
+
+function fetchSignal(opts?: KeywordCoverageOptions): AbortSignal | undefined {
+  const parent = opts?.signal;
+  const per = opts?.perFetchMs ?? DEFAULT_PER_FETCH_MS;
+  const timed = AbortSignal.timeout(per);
+  if (!parent) return timed;
+  // Node 20+: abort when either the tool deadline or the per-fetch ceiling fires.
+  const any = (AbortSignal as typeof AbortSignal & {
+    any?: (signals: AbortSignal[]) => AbortSignal;
+  }).any;
+  return any ? any([parent, timed]) : parent;
+}
 
 /** How agency rankings + discovery filter USAspending — keyword/PSC, never NAICS. */
-export type MarketFilterMode = 'keyword' | 'keyword_psc' | 'psc' | 'naics';
+export type MarketFilterMode = 'keyword' | 'keyword_psc' | 'keyword_naics' | 'psc' | 'naics';
 
 export interface MarketFilter {
   keywords?: string[];
   psc_codes?: string[];
+  /**
+   * NAICS the market is pinned to while STILL keyword-constrained ('keyword_naics').
+   * USASpending ANDs its filters, so this narrows to "awards in this code whose text
+   * says the keyword" — not the whole code.
+   */
+  naics_codes?: string[];
   mode: MarketFilterMode;
   /** Human label for UI — e.g. 'keyword "demolition" + PSC P500' */
   rankingLabel: string;
@@ -78,20 +148,52 @@ export function pscLiteralProduct(keyword: string, pscName: string): boolean {
 }
 
 /**
- * A keyword whose market is THIS concentrated in a single NAICS is treated as
- * that NAICS: rank agencies by the code (authoritative spending_by_category),
- * not the keyword/PSC award text. Below this share the keyword genuinely sprawls
- * across many codes (memory: "drones" top code ~28%, $243M across 70+ codes) and
- * keyword/PSC ranking wins. Matches the 0.40 "dominant" convention already used
- * for topPscPct below.
+ * Historical 40% concentration threshold. Kept exported so old tests can name it.
+ * It is NOT used to collapse a keyword into a NAICS (or to treat BQ work-text
+ * leadCodePct as the user's market). Measurement ≠ identity.
  */
 export const DOMINANT_NAICS_SHARE = 0.40;
 
+/** Coverage never establishes NAICS identity. Senses v2 will own interpretation. */
+export const NAICS_IDENTITY_NOT_ESTABLISHED = 'NOT_ESTABLISHED' as const;
+export type NaicsIdentityStatus = typeof NAICS_IDENTITY_NOT_ESTABLISHED;
+
 /**
  * Single source of truth for ranking + agency discovery filters.
- * Keyword = default; add top PSC when the market concentrates on one product code.
- * NAICS is never returned here — it is eligibility-only (set-aside / pain points).
+ * Keyword = default. Curated term-of-art PSC pins still apply. Coverage
+ * NAICS/PSC percentages never change the mode — they are measured shares.
  */
+/**
+ * The keyword set the SECTIONS should measure — the literal term plus its term-of-art
+ * synonyms when one is curated.
+ *
+ * The synonyms already drove code DISCOVERY (which NAICS/PSC a market buys through),
+ * but the filter handed to agencies/contractors/recompetes carried only the literal
+ * word, so those sections measured a narrower market than the one the report had just
+ * discovered. Hypersonics is the clearest case: the literal term finds the program
+ * offices that spell it out, while the surrounding work is bought as scramjet / ramjet
+ * / boost-glide / CPS and never says "hypersonic".
+ *
+ * USASpending ORs a keywords array, so this widens WITHIN the market rather than
+ * escaping it. Every expansion set is curated and live-verified per term — see
+ * TERM_OF_ART_EXPANSIONS.
+ */
+export function marketKeywords(keyword: string): string[] {
+  const syn = termOfArtSynonyms(keyword);
+  if (!syn?.length) return [keyword];
+  // Literal first (it is what the user typed and what labels read back), then the
+  // curated expansion, deduped case-insensitively.
+  const seen = new Set([keyword.toLowerCase()]);
+  const out = [keyword];
+  for (const t of syn) {
+    const k = t.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(t);
+  }
+  return out;
+}
+
 export function buildMarketFilter(opts: {
   coverage?: KeywordCoverage | null;
   pscCode?: string;
@@ -100,43 +202,46 @@ export function buildMarketFilter(opts: {
   const { coverage, pscCode } = opts;
 
   if (coverage?.keyword) {
-    // DOMINANT-NAICS GUARD (Eric, Jul 15 2026): when one NAICS is the majority of
-    // the whole market, that market effectively IS that NAICS — rank by the code,
-    // not the keyword. A keyword search for "commercial & institutional building
-    // construction" concentrates in 236220 (~majority); ranking it by the derived
-    // airfield-structures PSC / award text surfaced NASA over DOD/USACE. Returning
-    // null makes the callers (target-market-research, fpds-top-n) fall through to
-    // their NAICS path and rank by the derived 90%-coverage set. A cross-cutting
-    // keyword like "drones" (lead code ~28% < 0.40) keeps keyword/PSC ranking.
-    //
-    // ⚠️ Reads leadCodePct (the SEMANTICALLY-RIGHT code's share), NOT topCodePct (the
-    // biggest by $). The question this gate asks is "is the code this keyword MEANS
-    // dominant?" — not "is some code dominant?". They differ when the right-lead logic
-    // promotes a code: "hvac" leads 238220 Plumbing/HVAC Contractors (20.5%, the
-    // specialty trade Eric wants) while 236220 General Building holds 55.6% because big
-    // building contracts merely mention HVAC. Gating on the biggest would push hvac into
-    // NAICS ranking led by GENERAL CONSTRUCTION — surfacing general contractors for an
-    // HVAC search, the exact thing the lead promotion exists to prevent.
-    if (coverage.leadCodePct >= DOMINANT_NAICS_SHARE) return null;
-    const kw = coverage.keyword;
-    const pscIsSpecific = Boolean(
-      coverage.topPsc?.code
-      && coverage.topPscPct >= 0.40
-      && !isGenericPsc(coverage.topPsc.name)
-      && pscLiteralProduct(kw, coverage.topPsc.name),
-    );
-    if (pscIsSpecific && coverage.topPsc) {
+    // TERM-OF-ART PSC PIN (FM-10) — curated product knowledge, not a BQ share.
+    // EOD → 1385/1386 even when Facilities Support holds the description-matched $.
+    if (coverage.pinnedPscCodes?.length) {
+      // The PSC set IS the market ("what was bought"). ANDing the literal phrase back in returned $0 for a
+      // multi-word phrase that matches no award text (hospital construction, 2026-11-22).
       return {
-        keywords: [kw],
-        psc_codes: [coverage.topPsc.code],
+        psc_codes: coverage.pinnedPscCodes,
         mode: 'keyword_psc',
-        rankingLabel: `keyword "${kw}" + PSC ${coverage.topPsc.code} (${coverage.topPsc.name})`,
+        rankingLabel: `keyword "${coverage.keyword}" + PSC ${coverage.pinnedPscCodes.join('/')} (term of art)`,
       };
     }
+    // BQ work-text coverage MEASURES NAICS/PSC shares. It does not identify the
+    // user's market. Do not collapse to leadCodePct / topPscPct (HVAC≠236220,
+    // drones≠336411, patrol≠shipbuilding). Senses v2 owns interpretation.
+    const kw = coverage.keyword;
+    // RC-1 continuity: when the literal phrase measured NOTHING and the market was measured through curated
+    // alternates (identityResolvedVia), the agency/contractor sections must search those SAME terms. Searching
+    // the literal again returned $0 — the VA construction report showed a $1.6B market with no buyers and no
+    // competitors (2026-11-22). USASpending ORs a keywords array, so this is the headline's own measurement set.
+    if (coverage.identityResolvedVia?.length) {
+      const seen = new Set<string>();
+      const terms = [kw, ...coverage.identityResolvedVia].filter((t) => {
+        const k = t.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      return {
+        keywords: terms,
+        mode: 'keyword',
+        rankingLabel: `keyword "${kw}" measured via ${terms.length - 1} curated trade term${terms.length - 1 === 1 ? '' : 's'} (${coverage.identityResolvedVia.join(', ')})`,
+      };
+    }
+    const expanded = marketKeywords(kw);
     return {
-      keywords: [kw],
+      keywords: expanded,
       mode: 'keyword',
-      rankingLabel: `keyword "${kw}"`,
+      rankingLabel: expanded.length > 1
+        ? `keyword "${kw}" + ${expanded.length - 1} term-of-art synonyms`
+        : `keyword "${kw}"`,
     };
   }
 
@@ -160,34 +265,48 @@ export function marketFilterToUsaspending(
   const out = { ...base };
   if (marketFilter.keywords?.length) out.keywords = marketFilter.keywords;
   if (marketFilter.psc_codes?.length) out.psc_codes = marketFilter.psc_codes;
+  // 'keyword_naics': keyword AND code. USASpending ANDs filters, so the market stays
+  // inside the keyword while ranking by the dominant code.
+  if (marketFilter.naics_codes?.length) out.naics_codes = marketFilter.naics_codes;
   return out;
 }
 
 export interface KeywordCoverage {
   keyword: string;
-  totalMarket: number;            // $ total across all codes that bought this
+  /**
+   * Set when the literal phrase measured NOTHING and identity was established
+   * from the curated sector/term-of-art corpus instead. The report labels the
+   * market by what the user asked for, and discloses what actually resolved it.
+   */
+  /**
+   * The curated TERMS whose measurements recovered this market. Evidence only —
+   * it does NOT rename the capability. "building construction and renovation"
+   * measured via [roofing, masonry, concrete] is still construction, not roofing.
+   */
+  identityResolvedVia?: string[];
+  identityBasis?: 'literal' | 'curated_sector_family';
+  totalMarket: number;            // $ total: SUM(obligation_amount) on description-matched FY actions
   naicsCount: number;             // distinct NAICS that bought it
-  // NOTE: allNaics is NOT purely amount-sorted — the "right lead" logic promotes the
-  // semantically-correct code to the head (e.g. "hvac" leads 238220 Plumbing/HVAC
-  // Contractors, the specialty trade, even though 236220 General Building has more $).
-  // So allNaics[0] is the LEAD, not the biggest. Read the two pcts below deliberately.
+  // Dollar-sorted. v1 lead = biggest by action obligations in the description-matched
+  // set. Vocab/title promotion is HOLD (Senses v2) so a NAICS title containing the
+  // keyword cannot become the lead without matching work text.
   allNaics: { code: string; name: string; amount: number; pct: number }[];
   coverageCodes: string[];        // smallest NAICS set covering ~coverageTarget (amount-ranked)
   coveragePct: number;            // what the coverageCodes actually capture (~0.9)
   /**
-   * % of the market held by the single BIGGEST NAICS by dollars — the displayed
-   * "the obvious code is only 28%, you'd miss the other 72%" teaching stat.
-   * ⚠️ Do NOT use this for the dominant-NAICS ranking gate — use leadCodePct.
+   * % of the measured description-matched set held by the single biggest NAICS.
+   * Teaching stat only. Not market identity.
    */
   topCodePct: number;
   /**
-   * % held by the LEAD code (allNaics[0] — the semantically-right code after
-   * promotion). This is the ranking gate's input: "is the code this keyword actually
-   * MEANS dominant enough to trust NAICS ranking?" Splitting these two fixed a real
-   * bug — they were one field, so the report/banner showed "biggest code = only 0%"
-   * for drones (reading the promoted 0.2% sliver 339930 instead of 336411's 28.4%).
+   * % held by allNaics[0] (v1 = dollar leader). Measured share, not identity.
    */
   leadCodePct: number;
+  /**
+   * Always NOT_ESTABLISHED for BQ work-text coverage. Downstream must not treat
+   * leadCodePct / topCodePct as "this keyword IS this NAICS".
+   */
+  naicsIdentityStatus: NaicsIdentityStatus;
   // PSC view (the GovCon-expert lesson: PSC = what was BOUGHT, NAICS = who the
   // seller IS — PSC's top code is usually the literal product, e.g. "Unmanned
   // Aircraft" vs NAICS "Aircraft Manufacturing"). Surfaced to TEACH the user.
@@ -199,6 +318,35 @@ export interface KeywordCoverage {
   // Structures $491M vs Ammunition Facilities $66M — building work vs ordnance work,
   // which NAICS lumps together but PSC separates cleanly).
   topPscList: { code: string; name: string; amount: number; pct: number }[];
+  /**
+   * Set when this keyword is a TERM OF ART pinned to specific PSC codes (e.g. "explosive ordnance
+   * disposal" → PSC 1385/1386). v1 description-match does not PSC-pin; always null until Senses v2.
+   */
+  pinnedPscCodes: string[] | null;
+  transactionCount: number;
+  uniqueAwardCount: number;
+  fiscalYear: number;
+  /** Phase 0: always latest_complete_fy — not MARKET_SPEND_WINDOW. */
+  windowKind: typeof KEYWORD_COVERAGE_WINDOW_KIND;
+  /** Host-facing window label (includes FY + "description match"). */
+  windowLabel: string;
+  /**
+   * Phase 0: this total answers description-matched FY distribution — NOT the
+   * 3-FY category/code market-size question used by TMR Relevant spending.
+   */
+  questionKind: typeof KEYWORD_COVERAGE_QUESTION;
+  source: typeof KEYWORD_COVERAGE_SOURCE;
+  sourceMaxActionDate: string | null;
+  allAgencies: { name: string; amount: number; pct: number }[];
+  primarySense: typeof KEYWORD_COVERAGE_PRIMARY_SENSE;
+  evidenceStatus: 'MARKET_EVIDENCE_FOUND';
+}
+
+/** Always false: get_keyword_coverage reports measured shares, not market identity. */
+export function coverageEstablishesNaicsIdentity(
+  _coverage?: KeywordCoverage | null,
+): false {
+  return false;
 }
 
 // keywordCandidates() moved to @/lib/market/keyword-sanitize (single source of
@@ -254,279 +402,296 @@ export function buildSearchKeywords(opts: {
 }
 
 // In-memory cache (10-min TTL). keywordCoverage is called 3× on a single onboarding
-// confirm screen (profile-from-text, market-overview, code suggestions), each doing
-// several USASpending round-trips. Dedupe so calls 2-3 are instant and we don't
-// triple the live-API flake surface during a demo. USASpending data is slow-moving,
-// so a short per-instance cache is safe.
+// confirm screen (profile-from-text, market-overview, code suggestions). Dedupe so
+// calls 2-3 skip a warehouse round-trip. Cache HEALTHY payloads only (FOUND and
+// genuine NO_MATCHES). Never cache abort or NOT_ESTABLISHED as an empty market.
 const _covCache = new Map<string, { at: number; val: KeywordCoverage | null }>();
 const COV_TTL_MS = 10 * 60 * 1000;
+
+function coverageCacheKey(keyword: string, coverageTarget: number, awardIdPrefix?: string): string {
+  return `${keyword.trim().toLowerCase()}|${coverageTarget}|${awardIdPrefix || 'all'}`;
+}
+
+/**
+ * Union several curated-alternate measurements into ONE market.
+ *
+ * A broad capability ("building construction and renovation") is a FAMILY of
+ * trades, not whichever trade happens to measure biggest. Summing the per-term
+ * NAICS/PSC/agency buckets keeps the market broad and keeps the reported total
+ * consistent with the codes behind it.
+ *
+ * ⚠️ Award-level double counting: the same award can match two terms (a job
+ * described as "roofing and masonry"). The NAICS/PSC/agency buckets are summed
+ * because a dollar bought through 238160 is genuinely 238160 spend under either
+ * term; `uniqueAwardCount` is summed as an UPPER BOUND and labelled as such,
+ * because BQ returns counts, not ids, so exact de-duplication is not available
+ * here. The totals are therefore "at most" figures for a multi-term family —
+ * stated rather than silently precise.
+ */
+function mergeCoverageRows(rows: KeywordCoverageBqRow[], keyword: string): KeywordCoverageBqRow {
+  if (rows.length === 1) return { ...rows[0], keyword };
+  const bucket = (all: { code: string; name: string; amount: number }[]) => {
+    const m = new Map<string, { code: string; name: string; amount: number }>();
+    for (const b of all) {
+      const hit = m.get(b.code);
+      if (hit) hit.amount += b.amount;
+      else m.set(b.code, { ...b });
+    }
+    return [...m.values()].sort((a, b) => b.amount - a.amount);
+  };
+  const agencyMap = new Map<string, { name: string; amount: number }>();
+  for (const r of rows) {
+    for (const a of r.agencies) {
+      const hit = agencyMap.get(a.name);
+      if (hit) hit.amount += a.amount;
+      else agencyMap.set(a.name, { ...a });
+    }
+  }
+  const naics = bucket(rows.flatMap((r) => r.naics));
+  const pscs = bucket(rows.flatMap((r) => r.pscs));
+  return {
+    ...rows[0],
+    keyword,
+    totalMarket: rows.reduce((s, r) => s + r.totalMarket, 0),
+    transactionCount: rows.reduce((s, r) => s + r.transactionCount, 0),
+    uniqueAwardCount: rows.reduce((s, r) => s + r.uniqueAwardCount, 0),
+    naics,
+    pscs,
+    agencies: [...agencyMap.values()].sort((a, b) => b.amount - a.amount),
+    naicsCount: naics.length,
+    pscCount: pscs.length,
+    maxActionDate: rows.map((r) => r.maxActionDate).filter(Boolean).sort().at(-1) ?? null,
+  };
+}
+
+function rowToCoverage(row: KeywordCoverageBqRow, coverageTarget: number): KeywordCoverage {
+  const total = row.totalMarket;
+  const codes = row.naics
+    .filter((n) => n.code)
+    .map((n) => ({
+      code: n.code,
+      name: n.name,
+      amount: n.amount,
+      pct: total > 0 ? n.amount / total : 0,
+    }));
+  const coverage: string[] = [];
+  let captured = 0;
+  for (const c of codes) {
+    if (captured >= coverageTarget) break;
+    coverage.push(c.code);
+    captured += c.pct;
+  }
+  const coveragePct = coverage.reduce((s, code) => {
+    const hit = codes.find((c) => c.code === code);
+    return s + (hit?.pct ?? 0);
+  }, 0);
+  const biggestPct = codes[0]?.pct ?? 0;
+  const pscs = row.pscs.map((p) => ({
+    code: p.code,
+    name: p.name,
+    amount: p.amount,
+    pct: total > 0 ? p.amount / total : 0,
+  }));
+  const agencies = row.agencies.map((a) => ({
+    name: a.name,
+    amount: a.amount,
+    pct: total > 0 ? a.amount / total : 0,
+  }));
+  return {
+    keyword: row.keyword,
+    totalMarket: total,
+    naicsCount: row.naicsCount,
+    allNaics: codes,
+    coverageCodes: coverage,
+    coveragePct,
+    topCodePct: biggestPct,
+    leadCodePct: biggestPct,
+    pscCount: row.pscCount,
+    topPsc: pscs[0] ? { code: pscs[0].code, name: pscs[0].name } : null,
+    topPscPct: pscs[0]?.pct ?? 0,
+    topPscList: pscs,
+    pinnedPscCodes: null,
+    transactionCount: row.transactionCount,
+    uniqueAwardCount: row.uniqueAwardCount,
+    fiscalYear: row.fiscalYear,
+    windowKind: KEYWORD_COVERAGE_WINDOW_KIND,
+    windowLabel: keywordCoverageWindowLabel(row.fiscalYear),
+    questionKind: KEYWORD_COVERAGE_QUESTION,
+    source: KEYWORD_COVERAGE_SOURCE,
+    sourceMaxActionDate: row.maxActionDate,
+    allAgencies: agencies,
+    primarySense: KEYWORD_COVERAGE_PRIMARY_SENSE,
+    evidenceStatus: 'MARKET_EVIDENCE_FOUND',
+    naicsIdentityStatus: NAICS_IDENTITY_NOT_ESTABLISHED,
+  };
+}
 
 /**
  * Resolve a keyword to its market coverage. coverageTarget = the spend fraction
  * the derived code set should capture (default 0.9 = 90%).
+ *
+ * Primary market = BigQuery usaspending.awards description match, latest complete
+ * FY, SUM(obligation_amount). Live USASpending is not used as primary or fallback.
+ *
+ * Pass `opts.signal` from capability_market_match (or any budgeted caller). On abort
+ * this throws CoverageDeadlineError — never caches null as "no market".
+ * Warehouse failure throws KeywordCoverageNotEstablishedError (not null).
  */
-export async function keywordCoverage(keyword: string, coverageTarget = 0.9): Promise<KeywordCoverage | null> {
-  const cacheKey = `${(keyword || '').trim().toLowerCase()}|${coverageTarget}`;
-  const hit = _covCache.get(cacheKey);
-  if (hit && Date.now() - hit.at < COV_TTL_MS) return hit.val;
-  const val = await keywordCoverageUncached(keyword, coverageTarget);
-  _covCache.set(cacheKey, { at: Date.now(), val });
-  return val;
+export async function keywordCoverage(
+  keyword: string,
+  coverageTarget = 0.9,
+  opts?: KeywordCoverageOptions,
+): Promise<KeywordCoverage | null> {
+  const result = await queryKeywordCoverage(keyword, coverageTarget, opts);
+  if (result.status === 'NOT_ESTABLISHED') {
+    throw new KeywordCoverageNotEstablishedError(result.reason || 'warehouse query failed');
+  }
+  return result.coverage;
 }
 
-async function keywordCoverageUncached(keyword: string, coverageTarget = 0.9): Promise<KeywordCoverage | null> {
+/**
+ * Honest coverage query: FOUND | NO_MATCHES_MEASURED | NOT_ESTABLISHED.
+ * MCP/HTTP should map this — never coerce NOT_ESTABLISHED to $0 or empty.
+ */
+export async function queryKeywordCoverage(
+  keyword: string,
+  coverageTarget = 0.9,
+  opts?: KeywordCoverageOptions,
+): Promise<KeywordCoverageQueryResult> {
+  assertNotAborted(opts?.signal);
   const raw = (keyword || '').trim();
-  if (raw.length < 2) return null;
+  if (raw.length < 2) {
+    return { status: 'NO_MATCHES_MEASURED', coverage: null, degraded: false };
+  }
 
-  // kw can be a single phrase OR an array (USASpending ORs the array) — the array
-  // form grounds a sector's specialty sub-trades in one call.
-  //
-  // PAGINATION: spending_by_category is hard-capped at limit:100 PER PAGE. A single
-  // page silently truncated the market to the top-100 codes — so a broad term like
-  // "hvac" reported exactly naicsCount=100 (a fake, cap-shaped number) and undercut
-  // totalMarket by dropping everything past rank 100. We now follow page_metadata
-  // .hasNext up to MAX_PAGES so the count + $ are REAL, not cap-artifacts. Bounded
-  // at 5 pages (500 codes) to keep cold-cache latency sane; the 10-min coverage
-  // cache absorbs the extra calls. (Eric, Jul 11 2026 — "found 100 NAICS" wasn't true.)
-  const MAX_COVERAGE_PAGES = 5;
-  const fetchCat = async (kw: string | string[], cat: 'naics' | 'psc') => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const all: any[] = [];
-    try {
-      for (let page = 1; page <= MAX_COVERAGE_PAGES; page++) {
-        const res = await fetch(`${BASE}/${cat}/`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            filters: { keywords: Array.isArray(kw) ? kw : [kw], time_period: [fiscalYearTimePeriod()], award_type_codes: ['A', 'B', 'C', 'D'] },
-            category: cat, limit: 100, page,
-          }),
-        });
-        if (!res.ok) break;
-        const j = await res.json();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const rows = (j.results || []).filter((r: any) => r.code && (r.amount || 0) > 0);
-        all.push(...rows);
-        if (!j.page_metadata?.hasNext) break;
-      }
-    } catch { /* return what we have so far */ }
-    return all.sort((a: { amount: number }, b: { amount: number }) => b.amount - a.amount);
-  };
+  const cacheKey = coverageCacheKey(raw, coverageTarget, opts?.awardIdPrefix);
+  const hit = _covCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < COV_TTL_MS) {
+    return hit.val
+      ? { status: 'MARKET_EVIDENCE_FOUND', coverage: hit.val, degraded: false }
+      : { status: 'NO_MATCHES_MEASURED', coverage: null, degraded: false };
+  }
+
+  const signal = fetchSignal(opts);
   try {
-    // Resolve the keyword to the market a user would SEE if they fact-checked on
-    // USASpending. USASpending keyword search is EXACT-PHRASE, so "Demolition
-    // Services" returns only the 6 NAICS / $8M where that literal bigram appears,
-    // while the core term "demolition" returns the real 68-NAICS / $1.4B market.
-    // The old loop stopped at the first candidate with ANY data → it locked onto
-    // the narrow phrase and under-reported the market by ~170× (Eric QC, demolition).
+    // Dynamic import keeps @google-cloud/bigquery out of any Client Component
+    // graph that touches pure helpers / types from this module.
+    const { runKeywordCoverageBq } = await import('./keyword-coverage-bq');
+    const row = await runKeywordCoverageBq({
+      keyword: raw,
+      fiscalYear: latestCompleteFiscalYear(),
+      awardIdPrefix: opts?.awardIdPrefix,
+      signal,
+    });
+    // ── RC-1 FALLBACK: a multi-word phrase measures NOTHING as an exact literal ──
+    // descriptionMatchPattern escapes the whole phrase, so "building construction
+    // and renovation" becomes \bbuilding construction and renovation\b — which no
+    // award description contains verbatim. "drones" only works because it is ONE
+    // token. The identity is already available (sectorSubTradeKeywords returns the
+    // real trades: electrical contractor, roofing, masonry, concrete…); the query
+    // just never asked. Consult the curated corpus BEFORE declaring no market —
+    // that is what "map the anchor against the authoritative index before
+    // declaring lead_naics:null" means in this codebase.
     //
-    // Fix: try candidates most→least specific, but PREFER the candidate that
-    // surfaces the larger market when a broader term materially beats the phrase.
-    // "Materially" = ≥3× the running-best total (a core term that captures the
-    // whole industry, not just a sibling phrase). This keeps genuine distinct
-    // products (where the phrase IS the market) while unburying the real number.
-    let rows: { code: string; name?: string; amount: number }[] = [];
-    let pscRows: { code: string; name?: string; amount: number }[] = [];
-    let kw = raw;
-    let bestTotal = 0;
-    let bestDistinctive = false;
-    const sumAmt = (rs: { amount: number }[]) => rs.reduce((s, r) => s + (r.amount || 0), 0);
-    for (const cand of keywordCandidates(raw)) {
-      const [n, p] = await Promise.all([fetchCat(cand, 'naics'), fetchCat(cand, 'psc')]);
-      if (n.length === 0) continue;
-      const candTotal = sumAmt(n);
-      const candDistinctive = cand.includes(' ') || isDistinctiveKeyword(cand);
-      // First non-empty candidate seeds the result; a later (broader) candidate
-      // only wins if it captures ≥3× the market the current best does — this
-      // unburies "demolition" from "demolition services" (×170 more market).
-      // BUT a GENERIC word (not distinctive: "production", "management") must NOT
-      // hijack a DISTINCTIVE one on size alone — "production" ($36B defense mfg)
-      // was overriding "video" ($1B, the real market) and dropping the user's own
-      // code (Candice / Whitty-CAP, Jul 8 2026). So the ≥3× override is only
-      // allowed when the challenger is at least as distinctive as the incumbent.
-      const canOverride = candTotal >= bestTotal * 3 && (candDistinctive || !bestDistinctive);
-      if (rows.length === 0 || canOverride) {
-        rows = n; pscRows = p; kw = cand; bestTotal = candTotal; bestDistinctive = candDistinctive;
-      }
-    }
-    if (rows.length === 0) return null;
-
-    // Sector expansion (Eric, Jun 22 2026) — a literal keyword like "construction"
-    // can't reach the 238xxx specialty trades (their awards say "electrical" /
-    // "plumbing", not "construction"). When the term hits a broad sector, also
-    // ground its sub-trade keywords and merge the NAICS in, so the auto-derived
-    // coverage set includes the specialty trades. Still award-backed real $;
-    // deduped by code (keep the larger amount when a code appears in both passes).
-    const subTrades = sectorSubTradeKeywords(raw);
-    if (subTrades) {
-      const subRows = await fetchCat(subTrades, 'naics');
-      if (subRows.length) {
-        const byCode = new Map<string, { code: string; name?: string; amount: number }>();
-        for (const r of [...rows, ...subRows]) {
-          const ex = byCode.get(r.code);
-          if (!ex || (r.amount || 0) > (ex.amount || 0)) byCode.set(r.code, r);
-        }
-        rows = Array.from(byCode.values()).sort((a, b) => (b.amount || 0) - (a.amount || 0));
-      }
-    }
-
-    // LEAD PROMOTION / INJECTION (the "236220-over-238220" fix, Jul 11 2026).
-    // Keyword search ranks by how AGENCIES coded their awards, which surfaces the
-    // big mislabeled catch-all, not the code that literally describes the work:
-    //   "landscaping" → #1 562119 "Other Waste" ($2.3B) over 561730 "Landscaping
-    //                   Services" ($656M) — agencies bury grounds work under waste primes.
-    //   "welding"     → #1 336611 "Ship Building" over the welding trade code.
-    //   "security guard" → USASpending never floats 561612 into the head at all.
-    // The naics_vocabulary table (real buyer words → code, TF-IDF ranked) is the
-    // AUTHORITATIVE lead signal; USASpending stays authoritative for the dollars.
-    // We (a) reorder when the right code is already in the set, and (b) INJECT it
-    // (with its real award $, fetched from USASpending) when it was buried below
-    // the cutoff. Title-match is the fallback for terms not yet in the vocabulary.
-    //
-    // sigWords: significant words in the query. A word normally dropped as generic
-    // English ("support", "help", "guard") is KEPT when it's real buyer vocabulary
-    // — "IT support" / "help desk" are exactly the defining words for 5415xx, so
-    // pre-filtering them left the promotion block with nothing to work on (the
-    // whole-industry '—' misses: it-support, security-guard). Validated against the
-    // vocabulary table, not a hand-list.
-    const rawWords = raw.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/)
-      .filter((w) => w.length >= 2);
-    // Query TERMS to look up in the vocabulary = each word PLUS each adjacent word
-    // pair (bigram). Bigrams matter: the backfill stored "pest control" → 561710,
-    // "grounds maintenance" → 561730, "information technology" → 541513/541512 as
-    // BIGRAM rows that no single word reproduces ("control" alone is ambiguous;
-    // "pest control" is not). Single-word-only lookup was the whole miss for these.
-    const bigrams: string[] = [];
-    for (let i = 0; i < rawWords.length - 1; i++) bigrams.push(`${rawWords[i]} ${rawWords[i + 1]}`);
-    // Expand known abbreviations to their spelled-out vocab term ("it" →
-    // "information technology", "help desk" → "technical support"). The expansion
-    // is looked up like any other term, so its codes come from real award data.
-    const synExpansions = [...bigrams, ...rawWords]
-      .map((t) => VOCAB_SYNONYMS[t])
-      .filter((t): t is string => Boolean(t));
-    const lookupTerms = Array.from(new Set([...synExpansions, ...bigrams, ...rawWords])).slice(0, 14);
-    // Vocabulary lookup per term (best-effort, one parallel pass; reused below for
-    // both keeping generic-but-real words AND choosing/injecting the lead code).
-    const termVocab = new Map<string, { code: string; weight: number }[]>();
-    try {
-      const lists = await Promise.all(lookupTerms.map((t) => codesForTerm(t, { limit: 15 })));
-      lookupTerms.forEach((t, i) => termVocab.set(t, lists[i]));
-    } catch { /* vocab unavailable — fall back to distinctiveness + title-match */ }
-    const hasVocab = (t: string) => (termVocab.get(t)?.length ?? 0) > 0;
-    // Significant words: distinctive-by-English OR real buyer vocabulary. A word
-    // dropped as generic English ("support", "guard") is KEPT when the vocab knows
-    // it, so "IT support" / "security guard" aren't left with nothing to match.
-    const sigWords = rawWords.filter(
-      (w) => (w.length >= 4 && isDistinctiveKeyword(w)) || hasVocab(w),
-    );
-    const titleMatches = (name: string | undefined) => {
-      const n = (name || '').toLowerCase();
-      return sigWords.some((w) => w.length >= 4 && n.includes(w));
-    };
-    if (rows.length > 0 && (sigWords.length || bigrams.some(hasVocab) || synExpansions.some(hasVocab))) {
-      // AGGREGATE vocab weight per code across ALL terms, bigrams weighted higher
-      // (2×) — they're the specific signal. A code that several query terms agree on
-      // rises above a single word's misleading top hit: "welding" alone points at
-      // 333992 (welding-MACHINERY mfg), but "fabrication" + "metal" reinforce 332710
-      // (the machine-shop TRADE code), which is the right lead. This is the fix for
-      // the weight-of-one-word class (welding/metal) — real data, cross-confirmed.
-      const codeScore = new Map<string, number>();
-      const scoreTerm = (t: string, mult: number) => {
-        for (const c of termVocab.get(t) || []) {
-          codeScore.set(c.code, (codeScore.get(c.code) || 0) + c.weight * mult);
-        }
-      };
-      for (const s of synExpansions) scoreTerm(s, 2); // alias expansions = specific
-      for (const b of bigrams) scoreTerm(b, 2);
-      for (const w of sigWords) scoreTerm(w, 1);
-      const vocabRanked = Array.from(codeScore.entries())
-        .map(([code, score]) => ({ code, score }))
-        .sort((a, b) => b.score - a.score);
-      const vocabCodes = new Set(vocabRanked.map((c) => c.code));
-      const isRightLead = (r: { code: string; name?: string }) =>
-        vocabCodes.has(r.code) || titleMatches(r.name);
-
-      if (rows.length > 1 && !isRightLead(rows[0])) {
-        // (a) Reorder: the right code is already in the set, just not at the head.
-        // Prefer the HIGHEST-scoring vocab code that's present (not just any).
-        let idx = -1;
-        for (const v of vocabRanked) {
-          const i = rows.findIndex((r) => r.code === v.code);
-          if (i > 0) { idx = i; break; }
-          if (i === 0) { idx = 0; break; } // already lead → stop, nothing to do
-        }
-        if (idx < 0) idx = rows.findIndex((r) => titleMatches(r.name));
-        if (idx > 0) {
-          const [promoted] = rows.splice(idx, 1);
-          rows.unshift(promoted);
-        }
-      }
-
-      // (b) Inject: the vocab's top code isn't in the set at all (USASpending buried
-      // it below the keyword-ranking cutoff — e.g. "security guard" never floats
-      // 561612 into the head). Pull that code's REAL award $ by querying its NAICS
-      // directly, and lead with it. Both the code (vocabulary) and its dollars
-      // (USASpending) are real — nothing fabricated. Single best vocab code only.
-      const topVocab = vocabRanked[0]?.code;
-      if (topVocab && !rows.some((r) => r.code === topVocab)) {
-        try {
-          const sized = await codeMarketSize({ naics: topVocab });
-          const amount = sized?.totalMarket || 0;
-          if (amount > 0) {
-            // codeMarketSize's NAICS query returns the code's own Census name as
-            // the first row — carry it so the lead card reads a real title, not a code.
-            rows.unshift({ code: topVocab, name: sized?.leadName || topVocab, amount });
+    // Deliberately a FALLBACK, not a replacement: a literal that DOES measure
+    // (drones, roofing) keeps its own evidence and its synonym-driven broad-market
+    // behaviour untouched.
+    if (row.transactionCount === 0) {
+      const alts = sectorSubTradeKeywords(raw) ?? termOfArtSynonyms(raw) ?? [];
+      // Try the curated alternates and keep the one that measures the LARGEST
+      // market. Taking the first hit would pin a broad sector to whichever trade
+      // happens to be listed first ("electrical contractor" = $79K stands in for
+      // the whole construction market). The broad market is the answer; do NOT
+      // reduce a keyword report to one narrow slice.
+      // PARALLEL, not sequential: the caller's deadline bounds the whole report,
+      // and four serial BQ round-trips blew it (observed: deadline_exceeded, which
+      // then reads as "no market" — re-creating the very failure being fixed).
+      // One round-trip's latency, N queries.
+      assertNotAborted(opts?.signal);
+      const settled = await Promise.allSettled(
+        alts.slice(0, MAX_IDENTITY_FALLBACK_TERMS).map((alt) =>
+          runKeywordCoverageBq({
+            keyword: alt,
+            fiscalYear: latestCompleteFiscalYear(),
+            awardIdPrefix: opts?.awardIdPrefix,
+            signal,
+          }).then((row) => ({ row, term: alt })),
+        ),
+      );
+      const measured: { row: KeywordCoverageBqRow; term: string }[] = [];
+      for (const r of settled) {
+        if (r.status === 'rejected') {
+          // A deadline hit during the fan-out is the CALLER's deadline — surface it.
+          if (r.reason instanceof CoverageDeadlineError) throw r.reason;
+          if (isAbortLike(r.reason, opts?.signal) || isAbortLike(r.reason, signal)) {
+            throw new CoverageDeadlineError();
           }
-        } catch { /* injection is best-effort; the set without it is still valid */ }
+          continue; // one alternate failing is not the market failing
+        }
+        if (r.value.row.transactionCount > 0) measured.push(r.value);
+      }
+
+      if (measured.length > 0) {
+        // ── IDENTITY IS NOT THE WINNING SUBTRADE ────────────────────────────
+        // Picking the largest alternate made "building construction and
+        // renovation" silently BECOME "roofing" — roofing is the term that
+        // measured best, not the customer's capability. Identity selection and
+        // market measurement are different questions, so they are answered
+        // separately:
+        //   MEASUREMENT: union every curated alternate that returned rows, so a
+        //     broad phrase stays broad when the evidence supports several
+        //     related trades.
+        //   IDENTITY: stays the phrase the user typed. identityResolvedVia
+        //     records the measurement TERMS as evidence, never as a rename.
+        // A single measuring alternate is still just that one term's market —
+        // no union to build, and nothing broader is claimed.
+        const mergedRow = mergeCoverageRows(measured.map((m) => m.row), raw);
+        const cov = rowToCoverage(mergedRow, coverageTarget);
+        const resolved: KeywordCoverage = {
+          ...cov,
+          identityResolvedVia: measured.map((m) => m.term),
+          identityBasis: 'curated_sector_family',
+          // A term-of-art PSC pin defines the market by what was bought (was never populated: always null).
+          pinnedPscCodes: termOfArtPscCodes(raw),
+        };
+        if (!opts?.signal?.aborted && !signal?.aborted) {
+          _covCache.set(cacheKey, { at: Date.now(), val: resolved });
+        }
+        return { status: 'MARKET_EVIDENCE_FOUND', coverage: resolved, degraded: false };
       }
     }
-
-    const total = rows.reduce((s: number, r: { amount: number }) => s + r.amount, 0);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const allNaics = rows.map((r: any) => ({ code: r.code, name: r.name || r.code, amount: r.amount, pct: r.amount / total }));
-
-    // SMALLEST code set that captures coverageTarget of the spend — so it must walk
-    // the codes by DOLLARS, not by allNaics' display order (whose head is the promoted
-    // semantic lead, not the biggest). Walking display order spent a slot on a 0.2%
-    // sliver for "drones" and needed 10 codes where 9 reach 90%.
-    const byAmount = [...allNaics].sort((a, b) => b.amount - a.amount);
-    const coverageCodes: string[] = [];
-    let cum = 0;
-    for (const r of byAmount) {
-      coverageCodes.push(r.code);
-      cum += r.pct;
-      if (cum >= coverageTarget) break;
+    if (row.transactionCount === 0) {
+      if (!opts?.signal?.aborted && !signal?.aborted) {
+        _covCache.set(cacheKey, { at: Date.now(), val: null });
+      }
+      return { status: 'NO_MATCHES_MEASURED', coverage: null, degraded: false };
     }
-
-    // PSC view — "what was bought" (the expert's point). Top PSC is usually the
-    // literal product (e.g. 1550 Unmanned Aircraft) vs NAICS's vendor catch-all.
-    const pscTotal = pscRows.reduce((s: number, r: { amount: number }) => s + r.amount, 0);
-    const topPsc = pscRows[0] ? { code: pscRows[0].code, name: pscRows[0].name || pscRows[0].code } : null;
-    const topPscList = pscRows.slice(0, 5).map((r) => ({
-      code: r.code,
-      name: r.name || r.code,
-      amount: r.amount,
-      pct: pscTotal > 0 ? r.amount / pscTotal : 0,
-    }));
-
+    const coverage = { ...rowToCoverage(row, coverageTarget), pinnedPscCodes: termOfArtPscCodes(raw) };
+    if (!opts?.signal?.aborted && !signal?.aborted) {
+      _covCache.set(cacheKey, { at: Date.now(), val: coverage });
+    }
+    return { status: 'MARKET_EVIDENCE_FOUND', coverage, degraded: false };
+  } catch (err) {
+    if (err instanceof CoverageDeadlineError) throw err;
+    if (isAbortLike(err, opts?.signal) || isAbortLike(err, signal)) {
+      throw new CoverageDeadlineError();
+    }
+    const reason = err instanceof Error ? err.message : String(err);
     return {
-      keyword: kw,
-      totalMarket: total,
-      naicsCount: rows.length,
-      allNaics,
-      coverageCodes,
-      coveragePct: cum,
-      // Biggest by DOLLARS (the displayed stat) vs the promoted LEAD (the gate's input).
-      topCodePct: byAmount[0]?.pct ?? 0,
-      leadCodePct: allNaics[0].pct,
-      pscCount: pscRows.length,
-      topPsc,
-      topPscPct: pscTotal > 0 && pscRows[0] ? pscRows[0].amount / pscTotal : 0,
-      topPscList,
+      status: 'NOT_ESTABLISHED',
+      coverage: null,
+      degraded: true,
+      reason: reason.slice(0, 400),
     };
-  } catch {
-    return null;
   }
 }
+
+/** Exported for tests — never cache from callers. */
+export function __resetKeywordCoverageCacheForTests(): void {
+  _covCache.clear();
+}
+
+export { descriptionMatchPattern };
 
 /**
  * Market size for an EXACT PSC and/or NAICS — no keyword broadening.
@@ -543,33 +708,79 @@ async function keywordCoverageUncached(keyword: string, coverageTarget = 0.9): P
  */
 export async function codeMarketSize(opts: {
   psc?: string;
+  /** Several PSCs measured as ONE market (a term-of-art pin). Takes precedence over `psc`. */
+  pscCodes?: string[];
+  /** Awarding toptier agency name — scopes the measurement to that buyer (e.g. Department of Veterans Affairs). */
+  agency?: string;
   naics?: string;
-}): Promise<{ totalMarket: number; topPsc: { code: string; name: string } | null; basis: 'psc' | 'naics'; leadName?: string } | null> {
-  const psc = (opts.psc || '').trim();
+  signal?: AbortSignal;
+  perFetchMs?: number;
+  /**
+   * Throw when the query for the measured basis FAILS (HTTP error, network error,
+   * malformed body) instead of returning null. null then means only "measured, no
+   * awards". For callers that treat this as REQUIRED evidence (the market report),
+   * where an unreachable upstream must not read as an empty market.
+   */
+  strict?: boolean;
+}): Promise<{
+  totalMarket: number;
+  topPsc: { code: string; name: string } | null;
+  basis: 'psc' | 'naics';
+  leadName?: string;
+  /** Phase 0: live USASpending 1-FY category total — not MARKET_SPEND_WINDOW. */
+  windowKind: 'latest_complete_fy_live_api';
+  windowLabel: string;
+  questionKind: 'code_pinned_fy_category_total';
+  fiscalYear: number;
+} | null> {
+  const pscList = (opts.pscCodes?.length ? opts.pscCodes : [opts.psc || '']).map((c) => (c || '').trim().toUpperCase()).filter(Boolean);
+  const psc = pscList.join(',');
   const naics = (opts.naics || '').trim();
   if (!psc && !naics) return null;
+  assertNotAborted(opts.signal);
 
   // Prefer PSC (literal product bought); fall back to NAICS (vendor industry).
   const basis: 'psc' | 'naics' = psc ? 'psc' : 'naics';
+  const fyPeriod = fiscalYearTimePeriod();
+  const fiscalYear = latestCompleteFiscalYear();
   const filters: Record<string, unknown> = {
-    time_period: [fiscalYearTimePeriod()],
+    time_period: [fyPeriod],
     award_type_codes: ['A', 'B', 'C', 'D'],
   };
-  if (basis === 'psc') filters.psc_codes = [psc];
+  if (basis === 'psc') filters.psc_codes = pscList;
   else filters.naics_codes = [naics];
+  const agencyName = (opts.agency || '').trim();
+  if (agencyName) filters.agencies = [{ type: 'awarding', tier: 'toptier', name: agencyName }];
 
+  const covOpts: KeywordCoverageOptions = { signal: opts.signal, perFetchMs: opts.perFetchMs };
+  // In strict mode only the BASIS category is required evidence; the other one is
+  // enrichment (topPsc / leadName) and keeps the lenient [] on failure.
+  const failOn = (cat: 'psc' | 'naics', why: string): never | [] => {
+    if (opts.strict && cat === basis) throw new Error(`codeMarketSize ${cat} query failed: ${why}`);
+    return [];
+  };
   const fetchCat = async (cat: 'psc' | 'naics') => {
     try {
+      assertNotAborted(opts.signal);
       const res = await fetch(`${BASE}/${cat}/`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ filters, category: cat, limit: 100 }),
+        signal: fetchSignal(covOpts),
       });
-      if (!res.ok) return [];
+      if (!res.ok) return failOn(cat, `HTTP ${res.status}`);
       const j = await res.json();
+      if (!Array.isArray(j?.results)) return failOn(cat, 'malformed body (no results array)');
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return (j.results || []).filter((r: any) => r.code && (r.amount || 0) > 0)
         .sort((a: { amount: number }, b: { amount: number }) => b.amount - a.amount);
-    } catch { return []; }
+    } catch (err) {
+      if (err instanceof CoverageDeadlineError) throw err;
+      if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        throw new CoverageDeadlineError();
+      }
+      if (opts.strict && cat === basis) throw err;
+      return [];
+    }
   };
 
   try {
@@ -583,8 +794,24 @@ export async function codeMarketSize(opts: {
     const leadName = basis === 'naics'
       ? (naicsRows.find((r: { code: string; name?: string }) => r.code === naics)?.name || undefined)
       : undefined;
-    return { totalMarket: total, topPsc, basis, leadName };
-  } catch {
+    return {
+      totalMarket: total,
+      topPsc,
+      basis,
+      leadName,
+      windowKind: 'latest_complete_fy_live_api',
+      // NOT keywordCoverageWindowLabel: that says "description match", and this total
+      // is every award coded to the NAICS/PSC — no description is matched at all.
+      windowLabel: `FY${fiscalYear} (1 complete fiscal year · all awards coded ${basis === 'psc' ? 'PSC' : 'NAICS'} ${basis === 'psc' ? pscList.join('/') : naics}${agencyName ? ` · ${agencyName} only` : ''})`,
+      questionKind: 'code_pinned_fy_category_total',
+      fiscalYear,
+    };
+  } catch (err) {
+    if (err instanceof CoverageDeadlineError) throw err;
+    if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+      throw new CoverageDeadlineError();
+    }
+    if (opts.strict) throw err;
     return null;
   }
 }

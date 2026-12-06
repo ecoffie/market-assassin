@@ -45,6 +45,8 @@ import type {
   ScrapeLogEntry,
   SourceId,
 } from '@/lib/scrapers/types';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+import { researchInstancePatch } from '@/lib/scrapers/research-instance-stamp';
 
 // ============================================================================
 // CONFIGURATION
@@ -67,15 +69,28 @@ function getSupabase() {
 export async function GET(request: NextRequest) {
   const startTime = Date.now();
 
-  // Verify cron secret OR admin password
+  // ── Auth ────────────────────────────────────────────────────────────────
+  // This route previously accepted ONLY `x-vercel-cron-secret` or `?password=`.
+  // The dispatcher (`api/cron/dispatch`) sends `Authorization: Bearer
+  // $CRON_SECRET`, which matched NEITHER — so the scheduled job could not
+  // authenticate, and the admin password was pasted into the stored
+  // `cron_jobs.route` value as a workaround. That put a live credential in a
+  // database row, in every dispatcher log line, and in any query of that table.
+  //
+  // Accepting the dispatcher's own mechanism removes the reason the secret was
+  // ever inlined. The other two paths are kept for Vercel-native cron and manual
+  // admin invocation.
   const headersList = await headers();
   const cronSecret = headersList.get('x-vercel-cron-secret');
   const isVercelCron = cronSecret === process.env.CRON_SECRET;
 
-  const password = request.nextUrl.searchParams.get('password');
-  const isAdmin = password === ADMIN_PASSWORD;
+  const bearer = headersList.get('authorization')?.replace('Bearer ', '');
+  const isDispatcher = Boolean(process.env.CRON_SECRET) && bearer === process.env.CRON_SECRET;
 
-  if (!isVercelCron && !isAdmin) {
+  const password = request.nextUrl.searchParams.get('password');
+  const isAdmin = Boolean(ADMIN_PASSWORD) && password === ADMIN_PASSWORD;
+
+  if (!isVercelCron && !isDispatcher && !isAdmin) {
     return NextResponse.json(
       { error: 'Unauthorized. Use Vercel cron or provide password.' },
       { status: 401 }
@@ -96,6 +111,7 @@ export async function GET(request: NextRequest) {
     const supabase = getSupabase();
     const { data: sources } = await getSupabase()
       .from('multisite_sources')
+      // truncation-ok: enabled scrape sources — measured 2026-08-23 at 25 rows.
       .select('id')
       .eq('is_enabled', true);
 
@@ -185,6 +201,8 @@ export async function GET(request: NextRequest) {
       totalUpdated += result.updatedCount;
       totalUnchanged += result.unchangedCount;
 
+      if (!dryRun) await stampResearchInstance(sourceId, result);
+
       // Log completion
       await logScrapeComplete(logId, {
         status: result.success ? 'success' : 'failed',
@@ -209,6 +227,20 @@ export async function GET(request: NextRequest) {
         error: message
       };
 
+      if (!dryRun) {
+        await stampResearchInstance(sourceId, {
+          success: false,
+          source: sourceId,
+          opportunities: [],
+          totalFound: 0,
+          newCount: 0,
+          updatedCount: 0,
+          unchangedCount: 0,
+          durationMs: Date.now() - sourceStartTime,
+          scrapedAt: new Date().toISOString(),
+        });
+      }
+
       // Update source health for failure
       await updateSourceHealth(sourceId, false, 0, Date.now() - sourceStartTime, message);
     }
@@ -216,6 +248,41 @@ export async function GET(request: NextRequest) {
 
   // Return response
   const totalDurationMs = Date.now() - startTime;
+
+  // ── Long-job completion reporting ────────────────────────────────────────
+  // ONE route serves three cron_jobs rows (source is a query param), so the
+  // job name cannot be inferred from the path. Only a run scraping exactly one
+  // mapped source reports — a multi-source or unmapped run has no single job to
+  // speak for, and guessing would write a status onto the wrong job.
+  //
+  // This is where DARPA and NSF looked green for 30 straight days: the route
+  // returned 200 having scraped nothing, and nobody could tell which job that
+  // 200 belonged to. A source that found NOTHING is reported `partial`, never
+  // success — a 200 is not evidence of advancement.
+  const CRON_JOB_BY_SOURCE: Record<string, string> = {
+    nih_reporter: 'snapshot-multisite-nih',
+    nsf_sbir: 'snapshot-multisite-nsf',
+    darpa_baa: 'snapshot-multisite-darpa',
+  };
+  if (!dryRun && sourcesToScrape.length === 1) {
+    const jobName = CRON_JOB_BY_SOURCE[sourcesToScrape[0]];
+    if (jobName) {
+      const r = results[sourcesToScrape[0]] as {
+        error?: string; totalFound?: number; success?: boolean; errors?: Array<{ message?: string }>;
+      } | undefined;
+      if (r?.error || r?.success === false) {
+        await reportCronOutcome(jobName, 'error', r.error || r.errors?.[0]?.message || 'scrape failed').catch(() => {});
+      } else if (!r || !r.totalFound) {
+        await reportCronOutcome(
+          jobName,
+          'partial',
+          'scraped 0 records — a 200 is not evidence of advancement',
+        ).catch(() => {});
+      } else {
+        await reportCronOutcome(jobName, 'success').catch(() => {});
+      }
+    }
+  }
 
   return NextResponse.json({
     success: true,
@@ -349,6 +416,28 @@ async function upsertOpportunities(
 /**
  * Generate content hash for change detection
  */
+const RESEARCH_INSTANCE: Record<string, string> = {
+  nih_reporter: 'research_nih_reporter',
+  darpa_baa: 'research_darpa_baa',
+  nsf_sbir: 'research_nsf_sbir',
+};
+
+/** A failed or empty research fetch is unreachable. A landed fetch stamps a real clock. */
+async function stampResearchInstance(sourceId: string, result: ScrapeResult): Promise<void> {
+  const key = RESEARCH_INSTANCE[sourceId];
+  if (!key) return;
+  const patch = researchInstancePatch({
+    success: result.success,
+    totalFound: result.totalFound,
+    newCount: result.newCount,
+    updatedCount: result.updatedCount,
+    unchangedCount: result.unchangedCount,
+    now: new Date().toISOString(),
+  });
+  const { error } = await getSupabase().from('data_source_instances').update(patch).eq('source_key', key);
+  if (error) console.error(`[Multisite] instance stamp ${key} failed:`, error.message);
+}
+
 function generateContentHash(opp: ScrapedOpportunity): string {
   const content = JSON.stringify({
     title: opp.title,

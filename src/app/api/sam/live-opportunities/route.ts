@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
     // list codes but cannot express "...or unrestricted". Unrestricted (full-and-open)
     // work is the LARGEST pool and every one of these firms can bid it, so any value
     // here HIDES eligible work rather than focusing the search — which is exactly the
-    // bug that skipped info@lcmanagementsolutions.com daily for six days (her profile
+    // bug that skipped <customer email> daily for six days (her profile
     // matched 145 opportunities; the filter returned 0).
     //
     // It was also the wrong code: 'Small Business' -> 'SBP' is the PARTIAL small
@@ -152,6 +152,7 @@ export async function POST(request: NextRequest) {
           agency: opp.department?.name || opp.fullParentPathName?.split('.')[0] || 'Unknown Agency',
           office: opp.office?.name || opp.officeAddress?.city || '',
           naics: opp.naicsCode || '',
+          psc: opp.classificationCode || '',   // SAM's PSC ("what was bought") — for PSC-scoped history
           setAside: opp.typeOfSetAside || null,
           setAsideDescription: opp.typeOfSetAsideDescription || null,
           postedDate: opp.postedDate || '',

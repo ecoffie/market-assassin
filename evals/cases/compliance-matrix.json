@@ -1,0 +1,997 @@
+{
+  "suite": "compliance-matrix",
+  "description": "The compliance matrix model-free decisions. plan: every package document gets one stated disposition (extract / reference_data / duplicate / foreign_instrument / empty), src/lib/proposal/compliance-matrix.ts planPackageExtraction. verify: an extracted requirement is shown as verified only when its quote is in the source, supports it and its figures; a paraphrase is an interpretation carrying the real sentence; anything else is withheld with a reason; an unproven section label is withheld, src/lib/proposal/matrix-verification.ts verifyComplianceMatrix. Synthetic public-style solicitation language; no customer package.",
+  "source": "FAR-style Sections L/M, PWS and SCA wage determination headers (synthetic), 2026-12-06",
+  "sources": {
+    "rfp": {
+      "document_id": "doc-rfp",
+      "filename": "RFP_Sections_L_M.pdf",
+      "role": "attachment",
+      "text": "SECTION L - INSTRUCTIONS TO OFFERORS\nL.1 Proposal Format\nProposals shall not exceed 25 pages, excluding resumes and the cover letter.\nL.2 Submission\nOfferors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date.\nSECTION M - EVALUATION FACTORS\nM.1 Basis of Award\nAward will be made on a best value tradeoff basis; the technical approach is more important than price."
+    },
+    "pws": {
+      "document_id": "doc-pws",
+      "filename": "PWS_Janitorial.docx",
+      "role": "attachment",
+      "text": "1. SCOPE\nThe contractor shall provide all labor, supervision, equipment and supplies necessary to perform janitorial services at the Federal Building.\n2. HOURS\n2.1 Service Hours\nServices shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays.\n2.2 Response Time\nThe contractor shall respond to emergency cleaning requests within 2 hours of notification."
+    },
+    "toc": {
+      "document_id": "doc-toc",
+      "filename": "Section_C.pdf",
+      "role": "attachment",
+      "text": "TABLE OF CONTENTS\nC.1 Quality Control\nC.2 Safety\n\nC.1 Quality Control\nThe contractor shall maintain a written quality control plan and submit it to the Contracting Officer within 15 days after award.\nC.2 Safety\nThe contractor shall comply with all OSHA safety requirements at the work site."
+    },
+    "rules": {
+      "document_id": "doc-rules",
+      "filename": "Section_H_Special_Requirements.pdf",
+      "role": "attachment",
+      "text": "H.1 Pricing\nOfferors shall not include pricing information in the technical volume.\nH.2 Key Personnel\nThe contractor shall not substitute key personnel without the approval of the Contracting Officer.\nH.3 Place of Performance\nThe contractor shall support Pacific Fleet units at Joint Base Pearl Harbor-Hickam from 7:30 AM to 4:00 PM Hawaii Time."
+    },
+    "notice": {
+      "document_id": "notice",
+      "filename": "Notice description",
+      "role": "notice_description",
+      "text": "The Department of Veterans Affairs intends to award a firm-fixed-price contract for janitorial services. Offerors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date."
+    }
+  },
+  "cases": [
+    {
+      "id": "plan-standard-package",
+      "kind": "plan",
+      "blocker": true,
+      "solicitation_number": "36C24525Q0123",
+      "documents": [
+        {
+          "document_id": "sol",
+          "filename": "Solicitation.pdf",
+          "doc_kind": "solicitation",
+          "text": "Solicitation Number: 36C24525Q0123\nSECTION L - INSTRUCTIONS TO OFFERORS\nL.1 Proposal Format\nProposals shall not exceed 25 pages, excluding resumes and the cover letter.\nL.2 Submission\nOfferors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date.\nSECTION M - EVALUATION FACTORS\nM.1 Basis of Award\nAward will be made on a best value tradeoff basis; the technical approach is more important than price."
+        },
+        {
+          "document_id": "pws",
+          "filename": "PWS_Janitorial.docx",
+          "doc_kind": "sow_pws",
+          "text": "1. SCOPE\nThe contractor shall provide all labor, supervision, equipment and supplies necessary to perform janitorial services at the Federal Building.\n2. HOURS\n2.1 Service Hours\nServices shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays.\n2.2 Response Time\nThe contractor shall respond to emergency cleaning requests within 2 hours of notification."
+        },
+        {
+          "document_id": "att",
+          "filename": "Attachment_3_Site_Map.pdf",
+          "doc_kind": "attachment",
+          "text": "Attachment 3 to 36C24525Q0123. Building floor plans and square footage by floor."
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "sol": "extract",
+          "pws": "extract",
+          "att": "extract"
+        }
+      }
+    },
+    {
+      "id": "plan-wage-determination-is-reference-data",
+      "kind": "plan",
+      "blocker": true,
+      "solicitation_number": "36C24525Q0123",
+      "documents": [
+        {
+          "document_id": "sol",
+          "filename": "Solicitation.pdf",
+          "doc_kind": "solicitation",
+          "text": "SECTION L - INSTRUCTIONS TO OFFERORS\nL.1 Proposal Format\nProposals shall not exceed 25 pages, excluding resumes and the cover letter.\nL.2 Submission\nOfferors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date.\nSECTION M - EVALUATION FACTORS\nM.1 Basis of Award\nAward will be made on a best value tradeoff basis; the technical approach is more important than price."
+        },
+        {
+          "document_id": "wd-text",
+          "filename": "WD_2015-4281_Rev_30.pdf",
+          "doc_kind": "attachment",
+          "text": "General Decision Number: VA20250001\nOCCUPATION CODE - TITLE   RATE\n11150 - Janitor   18.42\n11210 - Laborer, Grounds Maintenance   19.10"
+        },
+        {
+          "document_id": "wd-kind",
+          "filename": "Wage_Determination.pdf",
+          "doc_kind": "wage_det",
+          "text": "REGISTER OF WAGE DETERMINATIONS UNDER THE SERVICE CONTRACT ACT\nWage Determination No.: 2015-4281\nJanitor 18.42"
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "sol": "extract",
+          "wd-text": "reference_data",
+          "wd-kind": "reference_data"
+        }
+      }
+    },
+    {
+      "id": "plan-duplicate-upload-read-once",
+      "kind": "plan",
+      "blocker": true,
+      "solicitation_number": "36C24525Q0123",
+      "documents": [
+        {
+          "document_id": "pws-1",
+          "filename": "PWS_Janitorial.docx",
+          "doc_kind": "sow_pws",
+          "text": "1. SCOPE\nThe contractor shall provide all labor, supervision, equipment and supplies necessary to perform janitorial services at the Federal Building.\n2. HOURS\n2.1 Service Hours\nServices shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays.\n2.2 Response Time\nThe contractor shall respond to emergency cleaning requests within 2 hours of notification."
+        },
+        {
+          "document_id": "pws-2",
+          "filename": "PWS_Janitorial (1).docx",
+          "doc_kind": "sow_pws",
+          "text": "1. SCOPE\n\n  The contractor shall provide all labor, supervision, equipment and supplies necessary to perform janitorial services at the Federal Building.\n\n  2. HOURS\n\n  2.1 Service Hours\n\n  Services shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays.\n\n  2.2 Response Time\n\n  The contractor shall respond to emergency cleaning requests within 2 hours of notification."
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "pws-1": "extract",
+          "pws-2": "duplicate"
+        }
+      }
+    },
+    {
+      "id": "plan-empty-document-stated",
+      "kind": "plan",
+      "solicitation_number": "36C24525Q0123",
+      "documents": [
+        {
+          "document_id": "sol",
+          "filename": "Solicitation.pdf",
+          "doc_kind": "solicitation",
+          "text": "SECTION L - INSTRUCTIONS TO OFFERORS\nL.1 Proposal Format\nProposals shall not exceed 25 pages, excluding resumes and the cover letter.\nL.2 Submission\nOfferors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date.\nSECTION M - EVALUATION FACTORS\nM.1 Basis of Award\nAward will be made on a best value tradeoff basis; the technical approach is more important than price."
+        },
+        {
+          "document_id": "scan",
+          "filename": "Signed_SF1449_scan.pdf",
+          "doc_kind": "attachment",
+          "text": "   \n  "
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "sol": "extract",
+          "scan": "empty"
+        }
+      }
+    },
+    {
+      "id": "plan-misfiled-other-contract",
+      "kind": "plan",
+      "blocker": true,
+      "solicitation_number": "36C24525Q0123",
+      "documents": [
+        {
+          "document_id": "sol",
+          "filename": "Solicitation.pdf",
+          "doc_kind": "solicitation",
+          "text": "SECTION L - INSTRUCTIONS TO OFFERORS\nL.1 Proposal Format\nProposals shall not exceed 25 pages, excluding resumes and the cover letter.\nL.2 Submission\nOfferors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date.\nSECTION M - EVALUATION FACTORS\nM.1 Basis of Award\nAward will be made on a best value tradeoff basis; the technical approach is more important than price."
+        },
+        {
+          "document_id": "foreign",
+          "filename": "Attachment_5.pdf",
+          "doc_kind": "attachment",
+          "text": "Contract Number: W912DY23C0042\nPerformance Work Statement for grounds maintenance at Fort Example. The contractor shall mow all improved areas weekly."
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "sol": "extract",
+          "foreign": "foreign_instrument"
+        }
+      }
+    },
+    {
+      "id": "guard-attachment-naming-both-instruments-is-read",
+      "kind": "plan",
+      "held_out": true,
+      "solicitation_number": "36C24525Q0123",
+      "documents": [
+        {
+          "document_id": "hist",
+          "filename": "Attachment_6_Historical_Workload.pdf",
+          "doc_kind": "attachment",
+          "text": "Contract Number: 36C24520C0001\nHistorical workload for the incumbent contract, provided for solicitation 36C24525Q0123. The contractor shall staff to these volumes."
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "hist": "extract"
+        }
+      }
+    },
+    {
+      "id": "guard-amendment-with-other-number-is-read",
+      "kind": "plan",
+      "held_out": true,
+      "solicitation_number": "36C24525Q0123",
+      "documents": [
+        {
+          "document_id": "amd",
+          "filename": "SF30_Amendment_0001.pdf",
+          "doc_kind": "amendment",
+          "text": "Order Number: 36C24525P9999\nThe closing date is extended. Proposals shall not exceed 30 pages."
+        },
+        {
+          "document_id": "qa",
+          "filename": "Questions_and_Answers.pdf",
+          "doc_kind": "qa",
+          "text": "Contract Number: 36C24520C0001\nQ1: Who is the incumbent? A1: See the prior contract above."
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "amd": "extract",
+          "qa": "extract"
+        }
+      }
+    },
+    {
+      "id": "guard-no-solicitation-number-no-foreign-call",
+      "kind": "plan",
+      "held_out": true,
+      "documents": [
+        {
+          "document_id": "att",
+          "filename": "Attachment_5.pdf",
+          "doc_kind": "attachment",
+          "text": "Contract Number: W912DY23C0042\nThe contractor shall mow all improved areas weekly."
+        }
+      ],
+      "expect": {
+        "dispositions": {
+          "att": "extract"
+        }
+      }
+    },
+    {
+      "id": "verify-exact-quote-with-proven-section",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Proposals shall not exceed 25 pages excluding resumes and cover letter",
+          "category": "format",
+          "section": "L.1",
+          "source_quote": "Proposals shall not exceed 25 pages, excluding resumes and the cover letter."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "quote_status": "verified_exact",
+            "section_status": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-normalized-quote",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit proposals electronically by 2:00 PM Eastern Time on the closing date",
+          "section": "L.2",
+          "source_quote": "Offerors shall submit proposals  electronically no later than 2:00 PM Eastern Time on the closing date"
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "quote_status": "verified_normalized",
+            "section_status": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-fabricated-quote-withheld",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp",
+        "pws"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Offerors shall hold an active Secret facility clearance",
+          "section": "L.3",
+          "source_quote": "Offerors shall possess an active Secret facility clearance at the time of proposal submission."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "unverifiable"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-fabricated-quote-with-unreadable-documents",
+      "kind": "verify",
+      "sources": [
+        "rfp"
+      ],
+      "source_incomplete": true,
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Offerors shall hold an active Secret facility clearance",
+          "source_quote": "Offerors shall possess an active Secret facility clearance at the time of proposal submission."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "source_unavailable",
+            "quote_status": "source_unavailable"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-paraphrase-is-interpretation-not-quote",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "pws"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Respond to emergency cleaning requests within 2 hours",
+          "section": "2.2",
+          "source_quote": "The contractor must respond to all emergency cleaning requests within 2 hours after being notified."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "interpreted",
+            "quote_status": "paraphrase",
+            "section_status": "verified",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx",
+            "source_evidence_contains": "The contractor shall respond to emergency cleaning requests within 2 hours of notification."
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-figure-not-in-source-withheld",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Proposals shall not exceed 30 pages",
+          "section": "L.1",
+          "source_quote": "Proposals shall not exceed 25 pages, excluding resumes and the cover letter."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "quote_does_not_support_requirement",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "unsupported_figures": [
+              "30"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-real-quote-unrelated-requirement-withheld",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Maintain a Secret facility clearance for all key personnel",
+          "source_quote": "Offerors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "quote_does_not_support_requirement"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-wrong-document-claimed",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp",
+        "pws"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Respond to emergency cleaning requests within 2 hours of notification",
+          "source_doc": "RFP_Sections_L_M.pdf",
+          "source_quote": "The contractor shall respond to emergency cleaning requests within 2 hours of notification."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "source_mismatch",
+            "quote_status": "source_mismatch",
+            "found_in": [
+              "doc-pws"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-no-quote-withheld",
+      "kind": "verify",
+      "sources": [
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Include a cover letter",
+          "section": "L.1"
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "no_source_quote",
+            "quote_status": "no_source_quote"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-fragment-quote-proves-nothing",
+      "kind": "verify",
+      "sources": [
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Page limit of 25 pages",
+          "source_quote": "25 pages"
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "unverifiable"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-wrong-section-label-withheld-row-kept",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit proposals electronically no later than 2:00 PM Eastern Time on the closing date",
+          "section": "M.1",
+          "source_quote": "Offerors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "quote_status": "verified_exact",
+            "section_status": "withheld_unverified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-table-of-contents-is-not-the-section",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "toc"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit a written quality control plan to the Contracting Officer within 15 days after award",
+          "section": "C.2",
+          "source_quote": "The contractor shall maintain a written quality control plan and submit it to the Contracting Officer within 15 days after award."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "section_status": "withheld_unverified",
+            "found_in": [
+              "doc-toc"
+            ],
+            "source_doc": "Section_C.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-body-heading-after-toc-proves-section",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "toc"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit a written quality control plan to the Contracting Officer within 15 days after award",
+          "section": "C.1",
+          "source_quote": "The contractor shall maintain a written quality control plan and submit it to the Contracting Officer within 15 days after award."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "quote_status": "verified_exact",
+            "section_status": "verified",
+            "found_in": [
+              "doc-toc"
+            ],
+            "source_doc": "Section_C.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-placeholder-section-not-claimed",
+      "kind": "verify",
+      "sources": [
+        "pws"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Respond to emergency cleaning requests within 2 hours of notification",
+          "section": "N/A",
+          "source_quote": "The contractor shall respond to emergency cleaning requests within 2 hours of notification."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "section_status": "not_claimed",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-notice-and-attachment-both-carry-it",
+      "kind": "verify",
+      "sources": [
+        "notice",
+        "rfp"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit proposals electronically by 2:00 PM Eastern Time on the closing date",
+          "source_doc": "RFP_Sections_L_M.pdf",
+          "source_quote": "Offerors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "quote_status": "verified_exact",
+            "found_in": [
+              "doc-rfp",
+              "notice"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-mixed-matrix-sorted-correctly",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp",
+        "pws"
+      ],
+      "rows": [
+        {
+          "id": "ok",
+          "requirement": "Proposals shall not exceed 25 pages excluding resumes and cover letter",
+          "section": "L.1",
+          "source_quote": "Proposals shall not exceed 25 pages, excluding resumes and the cover letter."
+        },
+        {
+          "id": "para",
+          "requirement": "Respond to emergency cleaning requests within 2 hours",
+          "source_quote": "The contractor must respond to all emergency cleaning requests within 2 hours after being notified."
+        },
+        {
+          "id": "fake",
+          "requirement": "Provide a $5,000,000 performance bond",
+          "source_quote": "The contractor shall furnish a performance bond in the amount of $5,000,000 within ten days of award."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "ok": {
+            "bucket": "verified",
+            "quote_status": "verified_exact",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
+          },
+          "para": {
+            "bucket": "interpreted",
+            "quote_status": "paraphrase",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx",
+            "source_evidence_contains": "The contractor shall respond to emergency cleaning requests within 2 hours of notification."
+          },
+          "fake": {
+            "bucket": "withheld",
+            "withheld_reason": "unverifiable"
+          }
+        }
+      }
+    },
+    {
+      "id": "gap-negation-flipped",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Proposals may exceed 25 pages, including resumes and the cover letter",
+          "source_quote": "Proposals shall not exceed 25 pages, excluding resumes and the cover letter."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "quote_does_not_support_requirement"
+          }
+        }
+      }
+    },
+    {
+      "id": "gap-weekday-changed",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Perform services Monday through Saturday between 6:00 PM and 2:00 AM",
+          "source_quote": "Services shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "quote_does_not_support_requirement"
+          }
+        }
+      }
+    },
+    {
+      "id": "gap-time-zone-changed",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit proposals electronically no later than 2:00 PM Pacific Time on the closing date",
+          "source_quote": "Offerors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "quote_does_not_support_requirement"
+          }
+        }
+      }
+    },
+    {
+      "id": "gap-delivery-method-changed",
+      "kind": "verify",
+      "blocker": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit proposals in hard copy no later than 2:00 PM Eastern Time on the closing date",
+          "source_quote": "Offerors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "quote_does_not_support_requirement"
+          }
+        }
+      }
+    },
+    {
+      "id": "gap-exclusion-turned-inclusion",
+      "kind": "verify",
+      "blocker": false,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Perform services Monday through Friday between 6:00 PM and 2:00 AM, including federal holidays",
+          "source_quote": "Services shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "withheld",
+            "withheld_reason": "quote_does_not_support_requirement"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-reordered-wording-verified",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Excluding resumes and the cover letter, proposals shall not exceed 25 pages",
+          "source_quote": "Proposals shall not exceed 25 pages, excluding resumes and the cover letter."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-imperative-rewording-verified",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Submit proposals electronically no later than 2:00 PM Eastern Time on the closing date",
+          "source_quote": "Offerors shall submit proposals electronically no later than 2:00 PM Eastern Time on the closing date."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-shortened-requirement-verified",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Perform services Monday through Friday, 6:00 PM to 2:00 AM",
+          "source_quote": "Services shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-imperative-negation-verified",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Do not include pricing information in the technical volume",
+          "source_quote": "Offerors shall not include pricing information in the technical volume."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "found_in": [
+              "doc-rules"
+            ],
+            "source_doc": "Section_H_Special_Requirements.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-conditional-prohibition-verified",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Key personnel substitutions require Contracting Officer approval",
+          "source_quote": "The contractor shall not substitute key personnel without the approval of the Contracting Officer."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "found_in": [
+              "doc-rules"
+            ],
+            "source_doc": "Section_H_Special_Requirements.pdf"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-place-name-is-not-a-time-zone",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Support Pacific Fleet units at Pearl Harbor from 7:30 AM to 4:00 PM",
+          "source_quote": "The contractor shall support Pacific Fleet units at Joint Base Pearl Harbor-Hickam from 7:30 AM to 4:00 PM Hawaii Time."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified",
+            "found_in": [
+              "doc-rules"
+            ],
+            "source_doc": "Section_H_Special_Requirements.pdf"
+          }
+        }
+      }
+    }
+  ]
+}

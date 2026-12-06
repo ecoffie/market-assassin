@@ -17,8 +17,9 @@
  */
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe';
+import { getOrCreateStripeCustomerId } from '@/lib/stripe/resolve-customer';
 import { getWriteClient } from '@/lib/supabase/server-clients';
-import { getBalance, applyCreditOnce } from './credits';
+import { applyCreditOnce } from './credits';
 import { CREDIT_PACKAGES, creditsForPackage, type CreditPackage } from './packages';
 import { sendCreditReceiptEmail } from './credit-emails';
 import { sendEmail } from '@/lib/send-email';
@@ -97,7 +98,7 @@ export async function getAutoRecharge(email: string): Promise<AutoRechargeSettin
     userEmail: user,
     enabled: false,
     thresholdCredits: 100,
-    refillPackage: 'plus',
+    refillPackage: 'refill', // the single top-up SKU (GOS #015); legacy 'plus'/'scale' safely fall back to CREDIT_PACKAGES[0]
     hasCard: false,
     cardBrand: null,
     cardLast4: null,
@@ -162,9 +163,19 @@ export async function createSetupCheckout(email: string, baseUrl: string): Promi
   const stripe = getStripe();
   const existing = await getAutoRecharge(user);
   // Setup-mode Checkout wants a concrete Customer. Reuse ours if we already have one;
-  // otherwise create one now so the customer id is deterministic (not left to Checkout).
+  // otherwise resolve-or-create so the customer id is deterministic (not left to Checkout).
+  //
+  // ⚠️ This used to call stripe.customers.create() directly whenever OUR stored id was
+  // missing, without asking Stripe whether a customer for this email already existed. Every
+  // click of the setup button before the id was persisted minted a NEW customer:
+  // eric@govcongiants.com accumulated THREE (08:14, 08:27, 08:29 on 2026-07-16), all tagged
+  // source=mcp_autorecharge. That fragments billing silently — the read side then has to guess
+  // which record is real (see resolveStripeCustomerByEmail). getOrCreateStripeCustomerId checks
+  // Stripe first, so a repeat click reuses the existing customer instead of adding another.
   const customerId = existing.stripeCustomerId
-    || (await stripe.customers.create({ email: user, metadata: { user_email: user, source: 'mcp_autorecharge' } })).id;
+    || (await getOrCreateStripeCustomerId(stripe, user, {
+         metadata: { source: 'mcp_autorecharge' },
+       })).customerId;
   const session = await stripe.checkout.sessions.create({
     mode: 'setup',
     currency: 'usd',
@@ -216,14 +227,69 @@ export async function handleAutoRechargeSetup(session: Stripe.Checkout.Session):
 }
 
 function packFor(id: string): CreditPackage {
-  return CREDIT_PACKAGES.find((p) => p.id === id) ?? CREDIT_PACKAGES[0];
+  const hit = CREDIT_PACKAGES.find((p) => p.id === id);
+  if (hit) return hit;
+  // A stored id that no longer exists (the retired 'plus'/'scale' packs) still charges
+  // correctly via this fallback — but SILENTLY, which is how it stayed invisible: the
+  // /mcp/account <select> has no option matching the stale id, so the dropdown renders
+  // blank while the backend quietly bills the current SKU (found 2026-07-27 on the only
+  // auto-recharge row, stuck on 'plus' since the 07-19 repricing). Log it so the drift is
+  // findable instead of silent; the row itself should be migrated to a live id.
+  console.warn(
+    `[autorecharge] unknown refill package "${id}" — falling back to "${CREDIT_PACKAGES[0].id}" ` +
+      `($${CREDIT_PACKAGES[0].usd}/${CREDIT_PACKAGES[0].credits} cr). Migrate this row to a current package id.`,
+  );
+  return CREDIT_PACKAGES[0];
+}
+
+/**
+ * THE eligibility rule for an automatic payment — mirrored EXACTLY by the SQL
+ * `mcp_recharge_gate()` that the atomic claim (mcp_autorecharge_claim) enforces.
+ *
+ * Owner-approved invariant: an automatic payment is permitted only if the account would
+ * still qualify after removing all ChatGPT-originated consumption in the current
+ * attribution window — the window opened by the most recent INDEPENDENT FUNDING EVENT
+ * (successful auto-recharge, customer-paid top-up, subscription allowance / renewal; the
+ * SQL allowlist mcp_grant_resets_chatgpt_window(), mirrored in ./grant-reasons.ts).
+ * `chatgptSpend` is that window's sum (S = mcp_credit_balance.chatgpt_spend_since_recharge),
+ * so `balance + chatgptSpend` is the balance the account would have had without ChatGPT.
+ *
+ *   balance >= T                    → 'sufficient'
+ *   balance <  T, balance + S >= T  → 'chatgpt_caused'  (ChatGPT drained it — no charge)
+ *   balance <  T, balance + S <  T  → 'eligible'
+ *
+ * T is the CURRENT threshold. This TS copy is a fast pre-filter only; the SQL claim is
+ * authoritative (it re-reads both numbers under the settings-row lock).
+ */
+export type RechargeGateReason = 'eligible' | 'sufficient' | 'chatgpt_caused';
+export function rechargeGate(balance: number, chatgptSpend: number, threshold: number): RechargeGateReason {
+  const b = Number(balance) || 0;
+  const s = Number(chatgptSpend) || 0;
+  if (b >= threshold) return 'sufficient';
+  if (b + s >= threshold) return 'chatgpt_caused';
+  return 'eligible';
+}
+
+/**
+ * Balance + ChatGPT-attributed spend for the gate. Throws on a read error: a payment
+ * decision must never be made from an unknown number (fail CLOSED — no charge).
+ */
+async function getRechargeBalance(email: string): Promise<{ balance: number; chatgptSpend: number }> {
+  const { data, error } = await getWriteClient()
+    .from('mcp_credit_balance')
+    .select('balance, chatgpt_spend_since_recharge')
+    .eq('user_email', email)
+    .maybeSingle();
+  if (error) throw new Error(`getRechargeBalance failed: ${error.message}`);
+  const row = data as { balance: number; chatgpt_spend_since_recharge: number } | null;
+  return { balance: Number(row?.balance ?? 0), chatgptSpend: Number(row?.chatgpt_spend_since_recharge ?? 0) };
 }
 
 export interface RechargeOutcome {
   charged: boolean;
   credits?: number;
   newBalance?: number;
-  reason?: string; // when not charged: 'disabled' | 'sufficient' | 'debounced' | 'daily_cap' | 'declined' | ...
+  reason?: string; // when not charged: 'disabled' | 'sufficient' | 'chatgpt_caused' | 'debounced' | 'daily_cap' | 'declined' | ...
 }
 
 async function markSuccess(email: string): Promise<void> {
@@ -274,8 +340,9 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
     if (!settings.hasCard || !settings.stripeCustomerId || !settings.stripePaymentMethodId) {
       return { charged: false, reason: 'no_card' };
     }
-    const balance = await getBalance(user);
-    if (balance >= settings.thresholdCredits) return { charged: false, reason: 'sufficient' };
+    const { balance, chatgptSpend } = await getRechargeBalance(user);
+    const gate = rechargeGate(balance, chatgptSpend, settings.thresholdCredits);
+    if (gate !== 'eligible') return { charged: false, reason: gate };
 
     // Atomic claim — the concurrency + debounce + daily-cap guard.
     const { data: claimRows } = await getWriteClient().rpc('mcp_autorecharge_claim', {
@@ -334,23 +401,33 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
   }
 }
 
-/** Emails of users who are enabled, not paused, have a card, and are BELOW threshold. */
+/**
+ * Emails of users who are enabled, not paused, have a card, and pass rechargeGate()
+ * (below threshold AND below it even with ChatGPT-attributed spend added back). A read
+ * error THROWS so the cron fails loudly instead of reporting "0 candidates" as success.
+ */
 export async function listRechargeCandidates(limit = 200): Promise<string[]> {
-  const { data: settings } = await getWriteClient()
+  const { data: settings, error: settingsError } = await getWriteClient()
     .from('mcp_autorecharge')
     .select('user_email, threshold_credits')
     .eq('enabled', true)
     .eq('paused', false)
     .not('stripe_payment_method_id', 'is', null)
     .limit(limit);
+  if (settingsError) throw new Error(`listRechargeCandidates(settings) failed: ${settingsError.message}`);
   if (!settings?.length) return [];
   const emails = (settings as { user_email: string; threshold_credits: number }[]).map((s) => s.user_email);
-  const { data: balances } = await getWriteClient()
+  const { data: balances, error: balancesError } = await getWriteClient()
     .from('mcp_credit_balance')
-    .select('user_email, balance')
+    .select('user_email, balance, chatgpt_spend_since_recharge')
     .in('user_email', emails);
-  const balByEmail = new Map((balances as { user_email: string; balance: number }[] | null ?? []).map((b) => [b.user_email, b.balance]));
+  if (balancesError) throw new Error(`listRechargeCandidates(balances) failed: ${balancesError.message}`);
+  type BalRow = { user_email: string; balance: number; chatgpt_spend_since_recharge: number };
+  const balByEmail = new Map((balances as BalRow[] | null ?? []).map((b) => [b.user_email, b]));
   return (settings as { user_email: string; threshold_credits: number }[])
-    .filter((s) => (balByEmail.get(s.user_email) ?? 0) < s.threshold_credits)
+    .filter((s) => {
+      const b = balByEmail.get(s.user_email);
+      return rechargeGate(b?.balance ?? 0, b?.chatgpt_spend_since_recharge ?? 0, s.threshold_credits) === 'eligible';
+    })
     .map((s) => s.user_email);
 }

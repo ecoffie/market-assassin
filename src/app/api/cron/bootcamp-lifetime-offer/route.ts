@@ -7,13 +7,14 @@ import {
   bootcampLifetimeSubject,
   bootcampLifetimeHtml,
 } from '@/lib/mindy/bootcamp-lifetime-offer';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 /**
  * GET /api/cron/bootcamp-lifetime-offer
  *
  * Post-bootcamp lifetime-offer blast. Sends bootcamp alumni pricing ($2,997 vs
  * public $4,997 Founders) to bootcamp leads only — not advertised on site.
- * (deduped on email_type). One-time campaign — run it after July 25.
+ * (deduped on email_type). One-time campaign — run it after the launch event (see MINDY_DAY).
  *
  * Skips anyone who already has briefings/Pro access (no point pitching lifetime
  * to a current subscriber/lifetime owner) and the comp/testimonial list.
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const password = url.searchParams.get('password');
   const bearer = request.headers.get('authorization')?.replace('Bearer ', '');
-  const isDispatch = request.headers.get('x-cron-dispatch') === '1';
+  const isDispatch = hasValidCronSecret(request);
   const authed = password === ADMIN_PASSWORD || (process.env.CRON_SECRET && bearer === process.env.CRON_SECRET) || isDispatch;
   if (!authed) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 

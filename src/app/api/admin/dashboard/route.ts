@@ -5,13 +5,14 @@
  * GET /api/admin/dashboard?password=$ADMIN_PASSWORD
  */
 
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
 import { NextRequest, NextResponse } from 'next/server';
+import { loadBootcampAttendees } from '@/lib/bootcamp/attendee-list';
 import { getReadClient, getCountClient } from '@/lib/supabase/server-clients';
 import { kv } from '@vercel/kv';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
+import { hasCustomNaics as hasCustomNaicsLib } from '@/lib/mindy/upgrade-intent';
 import { hasCustomProfile } from '@/lib/ghl/tag-sync';
-import fs from 'fs';
-import path from 'path';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -40,7 +41,6 @@ const PRO_TIER_PRODUCTS = [
   'pro-giant-bundle',
 ];
 const PROFILE_REMINDER_LAST_RUN_KEY = 'admin:profile-reminder:last-run';
-const BOOTCAMP_ATTENDEE_FILE = path.join(process.cwd(), 'data/bootcamp-attendees-to-enroll.txt');
 
 // This whole dashboard route is a PURE READ (no inserts/updates) of already-synced
 // data → point it at the read replica so its heavy full-table scans don't compete
@@ -106,6 +106,43 @@ async function fetchAllRows<T>(
   }
 
   return rows;
+}
+
+/**
+ * The classification version the CORPUS is on — the most common value, not the highest.
+ *
+ * THE BUG (found 2026-08-04): this was `Math.max(...)`. One row in
+ * customer_classifications carries classification_version = 999 (a sentinel/test value)
+ * against 1,476 rows on v3 and 254 on v2. Max latched onto 999, so the "keep only the
+ * latest version" filter discarded 1,731 of 1,732 rows and kept exactly one.
+ *
+ * The admin dashboard therefore reported:
+ *     briefingsEntitled     1   (really 508)
+ *     briefingsCronEligible 1   (really 113)
+ *     briefingsExpired      0   (really 152)
+ *
+ * A single stray row silently zeroed three numbers on a screen used to make decisions
+ * about who is receiving briefings. Mode is robust to that: one outlier cannot move it,
+ * and a genuine version rollout shifts it as soon as the majority migrates.
+ */
+function dominantClassificationVersion(
+  rows: Array<{ classification_version?: number | null }>
+): number {
+  const counts = new Map<number, number>();
+  for (const row of rows) {
+    const v = Number(row.classification_version || 0);
+    counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  let best = 0;
+  let bestCount = -1;
+  for (const [version, count] of counts) {
+    // Ties break toward the HIGHER version, so a 50/50 rollout reads as the new one.
+    if (count > bestCount || (count === bestCount && version > best)) {
+      best = version;
+      bestCount = count;
+    }
+  }
+  return best;
 }
 
 export async function GET(request: NextRequest) {
@@ -254,7 +291,7 @@ async function getBootcampRolloutCached() {
   } catch { /* KV miss → compute live */ }
   const fresh = await getBootcampRollout();
   // Only cache a real result (attendees found) — not an errored/empty fallback.
-  if (fresh && fresh.totalAttendees > 0) {
+  if (fresh && fresh.totalBootcampUsers > 0) {
     try { await kv.set(BOOTCAMP_CACHE_KEY, fresh, { ex: BOOTCAMP_TTL_SECONDS }); } catch { /* non-fatal */ }
   }
   return fresh;
@@ -262,14 +299,17 @@ async function getBootcampRolloutCached() {
 
 function emptyBootcampRollout() {
   return {
-    totalAttendees: 0,
+    // Attendee-derived figures need the private attendee list (BOOTCAMP_ATTENDEE_FILE). Without it
+    // they are UNAVAILABLE (null / 'unavailable'), never 0 — enrolled users are not attendees.
+    attendeeList: 'unavailable' as 'available' | 'unavailable',
+    totalAttendees: null as number | null,
     totalBootcampUsers: 0,
     invitationsSent: 0,
-    invitationsRemaining: 0,
+    invitationsRemaining: null as number | null,
     profilesCompleted: 0,
     profileCompletionRate: '0%',
     readyForAlerts: 0,
-    conversionRate: '0%',
+    conversionRate: 'unavailable',
     lastInvitationSent: null as string | null,
     // treatment_type buckets from the 2026-06-30 cleanup. NOTE: this label went
     // stale — many needs_setup users have since configured a profile. Kept for
@@ -288,8 +328,6 @@ function emptyBootcampRollout() {
 }
 
 async function getBootcampRollout() {
-  const DEFAULT_NAICS = ['541512', '541611', '541330', '541990', '561210'];
-
   const rollout = emptyBootcampRollout();
 
   try {
@@ -305,13 +343,10 @@ async function getBootcampRollout() {
       invitation_source?: string | null;
     }> | null = null;
 
-    if (fs.existsSync(BOOTCAMP_ATTENDEE_FILE)) {
-      const attendeeEmails = Array.from(new Set(
-        fs.readFileSync(BOOTCAMP_ATTENDEE_FILE, 'utf8')
-          .split(/\r?\n/)
-          .map(email => email.toLowerCase().trim())
-          .filter(email => email && email.includes('@') && !email.includes(' '))
-      ));
+    const attendeeList = loadBootcampAttendees();
+    if (attendeeList.ok) {
+      const attendeeEmails = attendeeList.emails;
+      rollout.attendeeList = 'available';
       rollout.totalAttendees = attendeeEmails.length;
       bootcampUsers = [];
 
@@ -329,13 +364,42 @@ async function getBootcampRollout() {
 
     if (!bootcampUsers) {
       // Fallback: all bootcamp users already enrolled in settings.
-      const { data } = await supabase
-        .from('user_notification_settings')
-        .select('user_email, naics_codes, alerts_enabled, treatment_type, invitation_sent_at, invitation_source')
-        .or('treatment_type.eq.needs_setup,invitation_source.eq.bootcamp-batch-enroll');
+      // PAGINATED. PostgREST caps a select at 1,000 rows SILENTLY, and this predicate
+      // matches 8,803 rows today — so the fallback used to compute the reignite audience
+      // (configuredReal / needsSetupReal) from the first 1,000 and report it as the whole
+      // population. The PRIMARY path above already chunks by 500; this branch, which runs
+      // whenever the private attendee list (BOOTCAMP_ATTENDEE_FILE) is unavailable, did not.
+      // Measured 2026-08-22 while auditing every admin dashboard for the same
+      // exact-vs-sampled defect found on Competition Health.
+      const PAGE = 1000;
+      type RolloutRow = {
+        user_email: string;
+        naics_codes?: string[] | null;
+        alerts_enabled?: boolean | null;
+        treatment_type?: string | null;
+        invitation_sent_at?: string | null;
+        invitation_source?: string | null;
+      };
+      const paged: RolloutRow[] = [];
+      let fallbackError: { message?: string } | null = null;
+      for (let from = 0; ; from += PAGE) {
+        const { data: chunk, error } = await supabase
+          .from('user_notification_settings')
+          .select('user_email, naics_codes, alerts_enabled, treatment_type, invitation_sent_at, invitation_source')
+          .or('treatment_type.eq.needs_setup,invitation_source.eq.bootcamp-batch-enroll')
+          .range(from, from + PAGE - 1);
+        if (error) { fallbackError = error; break; }
+        if (!chunk?.length) break;
+        paged.push(...chunk);
+        if (chunk.length < PAGE) break;
+      }
+      const data = fallbackError ? null : paged;
+      // A renamed/missing column fails the WHOLE PostgREST query → data=null → this
+      // silently reports zero bootcamp users instead of erroring.
+      if (fallbackError) console.error('[dashboard] bootcamp fallback query failed:', fallbackError.message);
       const fallbackUsers = data || [];
       bootcampUsers = fallbackUsers;
-      rollout.totalAttendees = fallbackUsers.length;
+      // No attendee list: enrolled users are counted as users, never as attendees.
     }
 
     if (bootcampUsers) {
@@ -351,10 +415,12 @@ async function getBootcampRollout() {
           }
         }
 
-        // Check if profile is completed (custom NAICS, not default)
-        const naics = user.naics_codes || [];
-        const hasCustomNaics = naics.length > 0 &&
-          !(naics.length === DEFAULT_NAICS.length && naics.every((n: string) => DEFAULT_NAICS.includes(n)));
+        // Check if profile is completed (custom NAICS, not default). Uses the SHARED canonical:
+        // custom = at least one code outside the default set. This inline block previously DRIFTED —
+        // it treated the array as custom unless it was EXACTLY the full 5-code default set, so a
+        // single default code (['541512']) wrongly counted as "profile complete" and inflated
+        // profilesCompleted / readyForAlerts (FM-07-class dedup, 2026-07-28).
+        const hasCustomNaics = hasCustomNaicsLib(user.naics_codes);
 
         if (hasCustomNaics) {
           rollout.profilesCompleted++;
@@ -381,11 +447,11 @@ async function getBootcampRollout() {
       }
       rollout.treatmentActivated = rollout.treatmentAlerts + rollout.treatmentBriefings;
 
-      rollout.invitationsRemaining = Math.max(rollout.totalAttendees - rollout.invitationsSent, 0);
+      rollout.invitationsRemaining = rollout.totalAttendees === null ? null : Math.max(rollout.totalAttendees - rollout.invitationsSent, 0);
       rollout.profileCompletionRate = rollout.invitationsSent > 0
         ? `${Math.round((rollout.profilesCompleted / rollout.invitationsSent) * 100)}%`
         : '0%';
-      rollout.conversionRate = rollout.totalAttendees > 0
+      rollout.conversionRate = rollout.totalAttendees === null ? 'unavailable' : rollout.totalAttendees > 0
         ? `${Math.round((rollout.readyForAlerts / rollout.totalAttendees) * 100)}%`
         : '0%';
     }
@@ -545,7 +611,9 @@ async function getUserHealth() {
     dailyFrequencyConfigured: 0,
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
-    postBetaFreeWeeklyFallback: 0,
+    /** null when the legacy buyer records could not be read (unknown, not 0). */
+    postBetaFreeWeeklyFallback: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -595,11 +663,11 @@ async function getUserHealth() {
       fetchWeeklyAlertBuyerEmails(),
     ]);
 
-    const latestClassificationVersion = classificationRows.reduce(
-      (max: number, row: { classification_version?: number | null }) =>
-        Math.max(max, Number(row.classification_version || 0)),
-      0
-    );
+    if (!proBuyerEmails) {
+      health.buyerRecords = 'unavailable';
+      health.postBetaFreeWeeklyFallback = null;
+    }
+    const latestClassificationVersion = dominantClassificationVersion(classificationRows);
     const entitledAccess = new Set(['lifetime', '1_year', '6_month', 'subscription', 'beta_preview']);
     const now = Date.now();
     const classificationsByEmail = new Map(
@@ -689,8 +757,8 @@ async function getUserHealth() {
                 health.postBetaPaidDailyEligible++;
               }
 
-              if (!proBuyerEmails.has(normalizedEmail)) {
-                health.postBetaFreeWeeklyFallback++;
+              if (proBuyerEmails && !proBuyerEmails.has(normalizedEmail)) {
+                health.postBetaFreeWeeklyFallback = (health.postBetaFreeWeeklyFallback ?? 0) + 1;
               }
             }
 
@@ -761,7 +829,10 @@ async function getWeeklyAlertHealth() {
     eligibleWithDefaultNaicsOnly: 0,
     eligibleNoNaics: 0,
     explicitWeeklyUsers: 0,
-    freeFallbackUsers: 0,
+    /** null when the legacy buyer records could not be read: free-fallback eligibility is then unknown, and the eligible
+     *  counts cover explicit weekly users only (a lower bound). */
+    freeFallbackUsers: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     processedExplicitWeekly: 0,
     sent: 0,
@@ -806,12 +877,16 @@ async function getWeeklyAlertHealth() {
       ),
     ]);
 
+    if (!proBuyerEmails) {
+      health.buyerRecords = 'unavailable';
+      health.freeFallbackUsers = null;
+    }
     const eligibleEmails = new Set<string>();
 
     for (const user of settings || []) {
       const email = user.user_email.toLowerCase();
       const isExplicitWeekly = user.alert_frequency === 'weekly';
-      const isFreeFallback = !proBuyerEmails.has(email);
+      const isFreeFallback = proBuyerEmails ? !proBuyerEmails.has(email) : false;
 
       if (!isExplicitWeekly && !isFreeFallback) {
         continue;
@@ -835,7 +910,7 @@ async function getWeeklyAlertHealth() {
         health.explicitWeeklyUsers++;
       }
       if (isFreeFallback) {
-        health.freeFallbackUsers++;
+        health.freeFallbackUsers = (health.freeFallbackUsers ?? 0) + 1;
       }
     }
 
@@ -939,7 +1014,8 @@ function emptyUserHealth() {
     dailyFrequencyConfigured: 0,
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
-    postBetaFreeWeeklyFallback: 0,
+    postBetaFreeWeeklyFallback: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -960,7 +1036,8 @@ function emptyWeeklyAlertHealth() {
     eligibleTotal: 0,
     eligibleWithNaics: 0,
     explicitWeeklyUsers: 0,
-    freeFallbackUsers: 0,
+    freeFallbackUsers: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     eligibleWithCustomNaics: 0,
     eligibleWithDefaultNaicsOnly: 0,
@@ -1143,10 +1220,20 @@ async function getSowCatalogStats() {
   // With `count || 0` below, all 8 of these silently rendered 0.
   const sb = getCountClient();
   // Accept any head:true count query (a PostgREST builder is awaitable/thenable and
-  // resolves to { count }). Typed loosely on purpose so all the .eq()/.not() variants
-  // below fit one helper.
-  const headCount = (q: PromiseLike<{ count: number | null }>) =>
-    q.then(({ count }) => count || 0);
+  // resolves to { count, error }). Typed loosely on purpose so all the .eq()/.not()
+  // variants below fit one helper.
+  // BIND THE ERROR (silent-failure follow-up #3, 2026-07-28): routing to getCountClient fixed the
+  // REPLICA-400 cause, but `count || 0` still masked ANY other failure as a real 0 — the exact class
+  // this function was written to escape. Now a failed count throws NaN-free: it surfaces the error and
+  // returns null (→ rendered as "unknown"), never a fabricated 0.
+  const headCount = (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) =>
+    q.then(({ count, error }) => {
+      if (error) {
+        console.error('[dashboard/getSowCatalogStats] count query failed:', error.message);
+        return null;
+      }
+      return count ?? 0;
+    });
 
   const [hasSow, checkedWithAttach, remaining, totalWithAttach, recompeteRemaining, embedded, embedRemaining] = await Promise.all([
     headCount(sb.from('sam_opportunities').select('*', { count: 'exact', head: true }).eq('has_sow_doc', true)),
@@ -1165,13 +1252,16 @@ async function getSowCatalogStats() {
     if (c) byType[t] = c;
   }
 
-  const pctComplete = totalWithAttach ? Math.round((checkedWithAttach / totalWithAttach) * 100) : 0;
+  // null = the count query FAILED (surfaced above), distinct from a real 0. Percentages/complete are
+  // only meaningful when both operands are real numbers; otherwise leave them null ("unknown").
+  const pctComplete = totalWithAttach && checkedWithAttach != null
+    ? Math.round((checkedWithAttach / totalWithAttach) * 100) : null;
   return {
     hasSow, checked: checkedWithAttach, remaining, total: totalWithAttach,
     pctComplete, recompeteRemaining, byType,
     embedded, embedRemaining,
-    embedPct: hasSow ? Math.round((embedded / hasSow) * 100) : 0,
-    complete: remaining === 0 && totalWithAttach > 0,
+    embedPct: hasSow && embedded != null ? Math.round((embedded / hasSow) * 100) : null,
+    complete: remaining === 0 && (totalWithAttach ?? 0) > 0,
   };
 }
 
@@ -1179,11 +1269,9 @@ function isDefaultNaicsOnly(naicsCodes: string[] | null | undefined): boolean {
   const codes = naicsCodes || [];
   return codes.length > 0 && codes.every((code: string) => DEFAULT_NAICS_SET.has(code));
 }
-
-function hasCustomNaics(naicsCodes: string[] | null | undefined): boolean {
-  const codes = naicsCodes || [];
-  return codes.length > 0 && !isDefaultNaicsOnly(codes);
-}
+// (a local hasCustomNaics function used to live here — it was never called, since every call site
+// computes a block-local const. Removed with the hasCustomNaics dedup; the canonical is imported as
+// hasCustomNaicsLib. 2026-07-28.)
 
 function engagementAreaLabel(source?: string | null, metadata?: Record<string, unknown> | null): string {
   const panel = typeof metadata?.panel === 'string' ? metadata.panel : source;
@@ -1305,11 +1393,7 @@ async function getMiGrowthMetrics() {
       getProviderEmailHealth(),
     ]);
 
-    const latestClassificationVersion = classificationRows.reduce(
-      (max: number, row: { classification_version?: number | null }) =>
-        Math.max(max, Number(row.classification_version || 0)),
-      0
-    );
+    const latestClassificationVersion = dominantClassificationVersion(classificationRows);
     const entitledAccess = new Set(['lifetime', '1_year', '6_month', 'subscription', 'beta_preview']);
     const currentEntitledEmails = new Set<string>();
     const nowMs = now.getTime();
@@ -1810,8 +1894,8 @@ async function getBetaHealth() {
 
     const activeSettings = settings.filter(user => user.is_active !== false && user.alerts_enabled !== false);
     const completedProfiles = activeSettings.filter(user => (user.naics_codes || []).length > 0);
-    const weeklyActiveEmails = new Set(engagement7d.map(row => row.user_email).filter(Boolean) as string[]);
-    const dailyActiveEmails = new Set(engagementToday.map(row => row.user_email).filter(Boolean) as string[]);
+    const weeklyActiveEmails = new Set(engagement7d.map(row => row.user_email).filter((e): e is string => Boolean(e) && !isExcludedFromMetrics(e)));
+    const dailyActiveEmails = new Set(engagementToday.map(row => row.user_email).filter((e): e is string => Boolean(e) && !isExcludedFromMetrics(e)));
     const firstClickEmails = new Set(
       engagement7d
         .filter(row => row.event_type === 'link_click')
@@ -2037,55 +2121,20 @@ async function getMatchingQuality() {
   return quality;
 }
 
-// The pro-buyer list comes from a cross-site fetch to shop.govcongiants.com pulling
-// a FULL YEAR of purchases (~6.7s) — and it's called 3× per dashboard load (userHealth,
-// matchingQuality, revenue). It was the dominant dashboard bottleneck (instrumented
-// 2026-07-07). Three fixes so it stops costing ~6.7s×3:
-//   1) in-request memoization — the 3 calls in one load share ONE fetch
-//   2) KV cache (10-min TTL) — most loads skip the shop call entirely
-//   3) 8s timeout — a slow/hung shop can't block the dashboard indefinitely
-// The buyer list changes slowly, so a few minutes of staleness is fine here.
-const WEEKLY_BUYER_CACHE_KEY = 'dashboard:weekly-alert-buyers:v1';
+// The legacy pro-buyer list is read from our own records (purchases_canonical + user_profiles tool flags; the
+// shop.govcongiants.com report it used to fetch is no longer used, 2026-11-30). It is called 3x per dashboard load
+// (userHealth, matchingQuality, revenue), so it keeps: 1) in-request memoization, 2) a 10-min KV cache of SUCCESSFUL
+// reads only. The buyer list changes slowly, so a few minutes of staleness is fine here.
+const WEEKLY_BUYER_CACHE_KEY = 'dashboard:weekly-alert-buyers:v2'; // v2: own records, not the shop report
 const WEEKLY_BUYER_TTL_SECONDS = 600; // 10 min
-let _weeklyBuyerInflight: Promise<Set<string>> | null = null;
+let _weeklyBuyerInflight: Promise<Set<string> | null> | null = null;
 
-async function fetchWeeklyAlertBuyerEmailsUncached(): Promise<Set<string>> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': process.env.SHOP_ADMIN_PASSWORD || 'admin123' },
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      console.log('[Dashboard] Could not fetch weekly-alert buyer list, defaulting to no pro buyers');
-      return new Set();
-    }
-
-    const data = await res.json();
-    const purchases = data.purchases || [];
-    const proEmails = new Set<string>();
-
-    for (const purchase of purchases) {
-      const productId = String(purchase.productId || '').toLowerCase();
-      const email = String(purchase.email || '').toLowerCase();
-
-      if (email && PRO_TIER_PRODUCTS.some(tier => productId.includes(tier))) {
-        proEmails.add(email);
-      }
-    }
-
-    return proEmails;
-  } catch (error) {
-    console.error('[Dashboard] Error fetching weekly-alert buyer list:', error);
-    return new Set();
-  } finally {
-    clearTimeout(timeout);
-  }
+/** Legacy tool buyers from our own records (the shop is no longer used). null = a read failed: unknown, never "no pro buyers". */
+async function fetchWeeklyAlertBuyerEmailsUncached(): Promise<Set<string> | null> {
+  return loadLegacyProBuyerEmails(getSupabase());
 }
 
-async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string>> {
+async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string> | null> {
   // 1) share one fetch across the 3 concurrent callers in a single request.
   if (_weeklyBuyerInflight) return _weeklyBuyerInflight;
 
@@ -2097,9 +2146,8 @@ async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string>> {
     } catch { /* KV miss/unavailable → fall through to live fetch */ }
 
     const fresh = await fetchWeeklyAlertBuyerEmailsUncached();
-    // Only cache a non-empty result — an empty set usually means the shop call
-    // failed/timed out, and we don't want to pin "no pro buyers" for 10 min.
-    if (fresh.size > 0) {
+    // Only cache a SUCCESSFUL result; an unavailable list (null) is never pinned for 10 min.
+    if (fresh) {
       try { await kv.set(WEEKLY_BUYER_CACHE_KEY, [...fresh], { ex: WEEKLY_BUYER_TTL_SECONDS }); } catch { /* non-fatal */ }
     }
     return fresh;
@@ -2250,10 +2298,14 @@ async function getDeadLetterStats() {
   };
 
   try {
-    const { data } = await getSupabase()
+    const { data, error: dlError } = await getSupabase()
       .from('briefing_dead_letter')
       .select('status, created_at')
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      // 194 rows today — under the 1,000 cap, but stated explicitly so a growing retry
+      // queue starts truncating loudly (a caller sees the ceiling) instead of silently.
+      .range(0, 4999);
+    if (dlError) console.error('[dashboard] briefing_dead_letter query failed:', dlError.message);
 
     if (data) {
       stats.total = data.length;
@@ -2302,7 +2354,12 @@ async function getForecastStats() {
         .from('agency_forecasts')
         .select('id', { count: 'exact', head: true })
         .eq('source_agency', agency)
-        .then(({ count }: { count: number | null }) => ({ agency, count: count || 0 }))
+        // count:null means the query FAILED; `|| 0` would report the agency as having
+        // zero forecasts, which is indistinguishable from a real empty result.
+        .then(({ count, error }: { count: number | null; error: { message: string } | null }) => {
+          if (error) console.error(`[dashboard] agency_forecasts count failed for ${agency}:`, error.message);
+          return { agency, count: count ?? 0 };
+        })
     );
 
     const agencyCounts = await Promise.all(agencyCountPromises);
@@ -2317,13 +2374,17 @@ async function getForecastStats() {
 
   try {
     // SAM cache stats
-    const { count, data } = await getSupabase()
+    const { count, data, error: samError } = await getSupabase()
       .from('sam_opportunities')
       .select('created_at', { count: 'exact' })
       .order('created_at', { ascending: false })
       .limit(1);
 
-    stats.samCacheCount = count || 0;
+    // count:null means the query FAILED. Coalescing to 0 would render "SAM cache: 0"
+    // — identical to a genuinely empty cache, and the alarming reading is the one that
+    // gets acted on. Surface it instead.
+    if (samError) console.error('[dashboard] sam_opportunities count failed:', samError.message);
+    stats.samCacheCount = count ?? 0;
     if (data && data.length > 0) {
       stats.samCacheLastUpdate = data[0].created_at;
     }

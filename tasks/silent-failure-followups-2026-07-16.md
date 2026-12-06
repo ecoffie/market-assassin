@@ -56,14 +56,14 @@ Runs as **step 3/6 of `.githooks/pre-push`** — fires without being invoked.
 
 Baselined so only *new* ones block: **77 swallowed-error** (rule 1, after #311 + the `.mjs` widening) and **78 silent-zero** (rule 2, PR #310). They are still there. Most are probably benign; some are probably real.
 
-**The finding that matters most:** the two sites whose own comments say they were *fixed* are **still violations**:
+**The finding that matters most:** ✅ **FIXED 2026-07-28** — the two sites whose own comments said they were *fixed* while still being violations now genuinely bind + surface the error:
 
-| site | its comment | what actually happened |
+| site | its comment | fix |
 |---|---|---|
-| `admin/dashboard:1149` | *"With `count \|\| 0` below, all 8 of these silently rendered 0"* | switched to `getCountClient()`, still no `error` bound |
-| `admin/mrr-goal:210` | *"`count \|\| 0` below was silently reporting 0 sends"* | same |
+| `admin/dashboard` getSowCatalogStats | *"With `count \|\| 0` below, all 8 of these silently rendered 0"* | `headCount` now binds `{ count, error }`, logs + returns `null` on error (rendered "unknown", never a fake 0); percentages/complete go null when an operand is null |
+| `admin/mrr-goal:210` | *"`count \|\| 0` below was silently reporting 0 sends"* | both counts bind `{ count, error }`, log on error, only assign on success |
 
-Both were repaired by routing around the **specific cause** (the replica 400s every HEAD — see memory `supabase-read-replica-gotchas`) while leaving the **class** intact. If the query fails for any *other* reason, they silently render 0 again.
+Both had been repaired by routing around the **specific cause** (the replica 400s every HEAD — see memory `supabase-read-replica-gotchas`) while leaving the **class** intact. Now the class is closed at these 2 sites; the audit baseline dropped 95→93 as a result. The rest of the silent-zero 78 are overwhelmingly cosmetic admin-display figures (triaged 2026-07-28: none of the count-null sites gate a write/skip/cap — the `=== 0`/`.slice()` hits are all on array `.length`, not the count vars). Drive the baseline down opportunistically; no bulk edit.
 
 **Next step:** triage the silent-zero 78 by the only question that matters — *is the zero load-bearing?* A displayed figure is cosmetic; a zero that drives a decision (`if (n === 0) skip`, `fetchedAll`, a cap check) is a live bug. Drive the baseline down; don't bulk-edit.
 
@@ -138,3 +138,88 @@ Four systems, one root cause: **a failure that renders as a plausible value.**
 - `OK — no findings` → the file is in an excluded directory
 
 Each was fixed at the callsite before. Each came back. **The gate (#310) is the only version of this that stops recurring** — everything else in the table above is a repair, not a prevention.
+
+---
+
+## Occurrence #2 of the SAME class — a backfill stamped a fallback sentinel on a transient error (2026-07-26)
+
+Same shape as everything above: **a failure rendered as a legitimate-looking result.** This one is a
+NEW sub-class the #310 gate is structurally blind to, so it is written as a RULE (a line-scan can't
+catch it — see below).
+
+**What happened.** `scripts/backfill-recompete-map-latlng.ts` recovers each recompete contract's real
+city from its task orders (BigQuery, via `getTaskOrders`), stamping `map_loc_source='task_order_city'`
+(real city found) or `'state_approx'` (genuinely no task-order city → honest state-centroid fallback).
+Mid-drain the **BigQuery daily quota was exhausted** (`Custom quota exceeded for QueryUsagePerDay`).
+`getTaskOrders` returns `{ grounded:false, reason:'query_error' }` on a BQ error — the SAME
+`grounded:false` shape as a genuine empty (`reason:'no_task_orders'`). The caller
+(`resolveRecompeteMapLoc`) branched only on `grounded`, so it stamped **`state_approx` on the errored
+lookups** exactly as if the contract had no task orders. ~70K contracts that HAD a real city got the
+honest-fallback flag, and the drain reported **"0 failed"** the whole time.
+
+Measured DB state 2026-07-26: 134,177 clean rows — 18,369 `task_order_city` (17%, real city) vs a DRY
+sample's 88.7% real-city rate → ~70K of the 89,118 `state_approx` are quota casualties. The resumable
+cursor skips stamped rows, so a plain re-run can't fix them.
+
+**The fix (merged this branch, PR `fix/recompete-backfill-fail-loud`):**
+- `resolveRecompeteMapLoc` now **THROWS `TaskOrderLookupError` when `reason==='query_error'`** (a
+  transient BQ error) → the worker's catch counts it `failed` and **leaves the row NULL** for the next
+  run to retry. A genuine empty (`no_task_orders` / `no_incumbent_uei` / `no_piid` /
+  `collapsed_vehicle_piid`) still stamps `state_approx`. `getTaskOrders`' own "never throws, degrade to
+  ceiling" contract is UNCHANGED (the drawer UI relies on it) — the discriminator was already there in
+  `reason`; the caller just wasn't reading it.
+- Report is LOUD: a nonzero quota-failure count prints a `🚨` line telling the operator to stop + wait
+  for quota if it's high.
+- `--reset-approx` (DRY by default, `--go` to write) NULLs `map_loc_source` on every `state_approx` row
+  so the fixed drain re-derives them. `task_order_city` rows are LEFT INTACT. `map_lat/map_lng` are not
+  touched (state_approx kept the existing centroid; only the flag was ever stamped). **DRY count:
+  89,118 to NULL, 18,369 task_order_city intact.**
+- Unit test proves both directions: `query_error → throws (row left NULL)`, genuine-empty →
+  `state_approx`.
+
+**⚠️ Eric approves the reset write; run the drain only after BQ quota is back.**
+
+### The RULE (why there's no gate for it)
+
+> **A bulk backfill MUST distinguish a transient/quota ERROR (throw → retry, never stamp) from a
+> genuine empty result (stamp the fallback). An errored lookup recorded as a real result is data
+> corruption — the same class as the value-range false-sentinel (occurrence #1).**
+
+The #310 gate (`audit-supabase-errors.mjs`) can't catch this: there is no swallowed `{ error }` and no
+`count ?? 0`. The failure is a *semantic* collapse — a `{ grounded:false }` union whose `reason` field
+carries the error-vs-empty discriminator, and the bug is failing to branch on it. A line-scan can't
+know that `reason:'query_error'` is fatal while `reason:'no_task_orders'` is fine. So the prevention is
+this written rule + the fail-loud test that ships with the fix. When you write ANY drain that calls an
+external lookup returning a "not grounded / no data" shape, check whether that shape also encodes
+*errored* — and if so, THROW on the error path, never stamp.
+
+---
+
+### 4. ✅ The SAME outage poisoned the response CACHE — empty `[]` cached for 7 days (fixed 2026-07-26)
+
+The fail-loud fix (#492) stopped the drain from *stamping* `state_approx` on a BQ error — but the
+recovery re-drain STILL returned 0 real cities. Root cause was one layer down: **`withCache` cached the
+degraded empty result.** During the quota outage, `getTaskOrders` → `fetchTaskOrderRows` returned `[]`
+(or a degraded lookup did), and `withCache`'s guard `fresh !== null && fresh !== undefined` let a
+**truthy empty array through** — so `[]` was written to `mcp_external_cache` (`api_type =
+recompete:task-orders`) for the full 7-day TTL. The re-drain then read the cached `[]` and never
+re-queried a now-healthy BQ.
+
+**Proof it was the cache, not the data:** BQ directly returned real task-order cities for the very rows
+the drain reported empty — 24/26 (92%) of a delivery-order sample, and 4/10 of the front-of-queue rows
+(Seattle, Arlington, Bridgeport, Washington). One front row (`19AQMM18F0725`) was even cached CORRECTLY
+with 9 Seattle rows, proving the pipeline (join → geocode `precision=city` → `pickDominantCity`) all
+work; the misses were cached empties.
+
+**Fix (two parts):**
+1. `src/lib/mcp/external-cache.ts` `withCache` — added `isEmptyResult()`; an empty array/object/null is
+   now NEVER cached (it's cheap to recompute and is the exact shape a transient failure produces). This
+   also makes the code match its own comment, which already CLAIMED "only truthy payloads are cached."
+2. `scripts/purge-recompete-taskorder-cache.ts` — one-time purge of the 24,515 poisoned
+   `recompete:task-orders` entries so the re-drain fetches fresh. Reversible (cache regenerates).
+
+**Lesson (add to the pattern):** "treat error as empty" has a SECOND hiding place beyond the drain's
+stamp — the **cache**. A cache that stores empties turns a transient upstream blip into a 7-day-sticky
+wrong answer, and it's invisible because the cache read looks identical to a real hit. Rule: **never
+cache an empty result from a fallible upstream.** `[].length === 0` is truthy — a `!== null` guard does
+NOT exclude it.

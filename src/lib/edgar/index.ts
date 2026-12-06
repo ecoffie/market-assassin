@@ -56,6 +56,10 @@ function normalizeName(s: string): string {
   return s
     .toUpperCase()
     .replace(/[.,]/g, ' ')
+    // Normalize ampersand ↔ "and" so "AT&T" == "AT AND T" and "Owens & Minor" ==
+    // "Owens and Minor" hit the same normalized key (MINDY-003, Eric/QA 2026-07-30).
+    .replace(/&/g, ' AND ')
+    .replace(/\bAND\b/g, ' AND ')
     .replace(/\b(INC|CORPORATION|CORP|LLC|LP|CO|LTD|HOLDINGS|GROUP|THE|COMPANY)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -146,7 +150,64 @@ export async function resolveCompany(query: string): Promise<EdgarCompanyMatch |
       best = { cik: e.cik_str, ticker: e.ticker, title: e.title, matchScore: s };
     }
   }
-  return best && score >= 0.5 ? best : null;
+  if (best && score >= 0.5) return best;
+
+  // 3) Fallback: company_tickers.json is only the ~10K most-common tickers, so it
+  //    MISSES many real 10-K filers (e.g. Owens & Minor, CIK 75252 — files annually
+  //    but absent from the ticker index). Resolve via EDGAR's full company-name
+  //    search, which covers ALL ~800K filers. (MINDY-003, Eric/QA 2026-07-30 — the
+  //    "grounded=false / edgar=null" miss was NOT an ampersand bug; the name simply
+  //    wasn't in the ticker index.)
+  return resolveCompanyViaEdgarSearch(query);
+}
+
+/**
+ * Resolve a company name → CIK via EDGAR's full company-name search (covers every
+ * filer, not just the ticker-index subset). Returns null on no match / any error —
+ * an honest miss, never a fabricated CIK. Only called as a fallback because it's a
+ * live per-query HTTP round-trip (the ticker index is one cached bulk file).
+ */
+async function resolveCompanyViaEdgarSearch(query: string): Promise<EdgarCompanyMatch | null> {
+  const raw = query.trim();
+  if (!raw) return null;
+  // EDGAR's company search matches the LITERAL string, so "&" and the word "and" are
+  // NOT interchangeable there ("Owens and Minor" finds nothing; "Owens & Minor" finds
+  // CIK 75252). Try the raw query, then a "<word> and <word>" → "&" variant, then the
+  // reverse — first single-company hit wins.
+  const candidates = [raw];
+  const ampVariant = raw.replace(/\s+and\s+/gi, ' & ');
+  if (ampVariant !== raw) candidates.push(ampVariant);
+  const andVariant = raw.replace(/\s*&\s*/g, ' and ');
+  if (andVariant !== raw) candidates.push(andVariant);
+
+  for (const cand of candidates) {
+    try {
+      const url =
+        `${HOST_FILES}/cgi-bin/browse-edgar?action=getcompany&company=` +
+        `${encodeURIComponent(cand)}&type=10-K&dateb=&owner=include&count=5&output=atom`;
+      const res = await edgarFetch(url);
+      const xml = await res.text();
+      // EDGAR resolves a company name to a SINGLE filer inside a <company-info> block
+      // carrying <cik> + <conformed-name>. A single-company hit means EDGAR itself did
+      // the name resolution — trust it (it beats our token heuristics, and the official
+      // name may differ from the query: Owens & Minor's CIK 75252 now reports under its
+      // renamed conformed-name "ACCENDRA HEALTH INC/VA/"). A multi-match disambiguation
+      // page has NO <company-info>/<cik> at the company level → try the next candidate.
+      const infoBlock = xml.match(/<company-info>([\s\S]*?)<\/company-info>/i)?.[1];
+      if (!infoBlock) continue;
+      const cikMatch = infoBlock.match(/<cik>\s*(\d+)\s*<\/cik>/i);
+      if (!cikMatch) continue;
+      const cik = parseInt(cikMatch[1], 10);
+      if (!Number.isFinite(cik) || cik <= 0) continue;
+      const nameMatch = infoBlock.match(/<conformed-name>\s*([^<]+?)\s*<\/conformed-name>/i);
+      const title = nameMatch ? nameMatch[1].trim() : cand;
+      return { cik, ticker: '', title, matchScore: 0.8 };
+    } catch (err) {
+      console.error('[mcp:edgar] company-name search fallback failed:', err);
+      // try the next candidate rather than bailing on a transient error
+    }
+  }
+  return null;
 }
 
 /** CIK padded to 10 digits — the form data.sec.gov URLs require. */
@@ -203,28 +264,59 @@ function annualValues(
 ): Array<{ fy: number; fp: string; val: number; end: string | null }> {
   const usgaap = facts.facts?.['us-gaap'];
   if (!usgaap) return [];
-  for (const c of concepts) {
+
+  const isAnnual = (r: XbrlUnit): boolean => {
+    if (r.fp === 'FY') return true;
+    if (!r.start || !r.end) return false;
+    const days = (new Date(r.end).getTime() - new Date(r.start).getTime()) / 86_400_000;
+    return days >= 350 && days <= 380; // a full fiscal year (±a couple weeks)
+  };
+  const yearOf = (r: XbrlUnit): number | null =>
+    r.end ? new Date(r.end).getUTCFullYear() : (typeof r.fy === 'number' ? r.fy : null);
+
+  // FM-U01 (Eric/QA 2026-07-29): label each year by its PERIOD-END, not the XBRL `fy` field
+  // (SEC's `fy` is the filer's own fiscal DESIGNATION, offset from the period-end calendar year).
+  //
+  // MINDY-002 (Eric/QA 2026-07-30): the old loop returned on the FIRST concept that had ANY rows.
+  // Microsoft still carries a legacy `Revenues` bucket that STOPPED at ~2010, so it returned FY2010
+  // ($14.5B) and NEVER fell through to the modern `RevenueFromContractWithCustomerExcludingAssessedTax`
+  // (post-2018 accounting) where its real ~$245B lives. Reordering the concept list is fragile (some
+  // filers still report current revenue under `Revenues`). The robust fix: MERGE annual rows across
+  // ALL concepts into one pool, then dedupe by end-year keeping the NEWEST period-end — so the modern
+  // tag's 2025 row beats the legacy tag's 2010 row regardless of which concept holds it. Concept order
+  // is used only as a tie-breaker WITHIN the same year (earlier-listed concept wins a same-year tie).
+  const pool: Array<{ r: XbrlUnit; priority: number }> = [];
+  concepts.forEach((c, priority) => {
     const units = usgaap[c]?.units;
-    if (!units) continue;
+    if (!units) return;
     // USD for dollar amounts; for shares/other the unit key varies — try USD then any.
     const bucket = units['USD'] ?? units[Object.keys(units)[0]];
-    if (!bucket?.length) continue;
-    const fyRows = bucket
-      .filter((r) => r.fp === 'FY' && typeof r.fy === 'number' && r.val !== undefined)
-      .sort((a, b) => (b.fy ?? 0) - (a.fy ?? 0));
-    // dedupe by fy (keep the first = most recent filing for that fy)
-    const seen = new Set<number>();
-    const out: Array<{ fy: number; fp: string; val: number; end: string | null }> = [];
-    for (const r of fyRows) {
-      if (r.fy === undefined || r.fy === null) continue;
-      if (seen.has(r.fy)) continue;
-      seen.add(r.fy);
-      out.push({ fy: r.fy, fp: r.fp as string, val: r.val, end: r.end ?? null });
-      if (out.length >= limit) break;
+    if (!bucket?.length) return;
+    for (const r of bucket) {
+      if (r.val !== undefined && isAnnual(r) && yearOf(r) !== null) pool.push({ r, priority });
     }
-    if (out.length) return out;
+  });
+  if (!pool.length) return [];
+
+  // newest period-end first; then a final (framed) 10-K over an amendment; then the higher-priority concept.
+  pool.sort((a, b) => {
+    const ya = yearOf(a.r)!, yb = yearOf(b.r)!;
+    if (yb !== ya) return yb - ya;
+    const frameDiff = (b.r.frame ? 1 : 0) - (a.r.frame ? 1 : 0);
+    if (frameDiff !== 0) return frameDiff;
+    return a.priority - b.priority; // earlier concept in the list wins a same-year tie
+  });
+
+  const seen = new Set<number>();
+  const out: Array<{ fy: number; fp: string; val: number; end: string | null }> = [];
+  for (const { r } of pool) {
+    const y = yearOf(r)!;
+    if (seen.has(y)) continue;
+    seen.add(y);
+    out.push({ fy: y, fp: (r.fp as string) || 'FY', val: r.val, end: r.end ?? null });
+    if (out.length >= limit) break;
   }
-  return [];
+  return out;
 }
 
 function latestValue(facts: CompanyFacts, concepts: string[]): { val: number; fy?: number; end?: string | null } | null {
@@ -304,8 +396,28 @@ function accessionToUrl(cik: number, accessionNumber: string): string {
  */
 export async function getIncumbentFinancialsFromEdgar(query: string): Promise<EdgarIntel | null> {
   const match = await resolveCompany(query);
-  if (!match) return null;
+  return match ? financialsForMatch(match) : null;
+}
 
+/** Resolve an EXACT ticker → CIK via the ticker index — the trustworthy override path
+ *  (skips fuzzy name matching, which misses legacy/merged names like Raytheon → RTX). */
+export async function resolveCompanyByTicker(ticker: string): Promise<EdgarCompanyMatch | null> {
+  const t = String(ticker || '').toUpperCase().trim();
+  if (!t) return null;
+  let entries: EdgartickerEntry[];
+  try { entries = await loadTickerIndex(); } catch { return null; }
+  const e = entries.find((x) => (x.ticker || '').toUpperCase() === t);
+  return e ? { cik: e.cik_str, ticker: e.ticker, title: e.title, matchScore: 1 } : null;
+}
+
+/** Full financial read for a known ticker (used by curated UEI/name → ticker overrides). */
+export async function getFinancialsByTicker(ticker: string): Promise<EdgarIntel | null> {
+  const match = await resolveCompanyByTicker(ticker);
+  return match ? financialsForMatch(match) : null;
+}
+
+/** Load the full financial read for an already-resolved company match. */
+async function financialsForMatch(match: EdgarCompanyMatch): Promise<EdgarIntel> {
   const [facts, submissions] = await Promise.all([loadCompanyFacts(match.cik), loadSubmissions(match.cik)]);
 
   // Assemble annual financials by joining revenue / net income / gross profit on fy.

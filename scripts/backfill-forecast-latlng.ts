@@ -1,0 +1,105 @@
+#!/usr/bin/env npx tsx
+/**
+ * Backfill agency_forecasts.map_lat / map_lng / map_loc_source so the Forecasts layer of the
+ * Opportunities map can be VIEWPORT-queried in SQL (bbox before limit), like SAM/DIBBS.
+ * Forecast = the "coming work" horizon (Eric 2026-07-30). PURE geocode lookup, no external API:
+ * reuses the shared resolvePinCoord() (city → ZIP → state-centroid fallback + deterministic
+ * jitter) — the SAME chain SAM opps use, so a forecast pin sits where the geocoder would draw it.
+ *
+ * map_loc_source records precision: 'city' (real city/ZIP) vs 'state' (state-centroid fallback).
+ * NULL lat = no resolvable state → LEFT NULL (honest gap; the row just won't pin). Idempotent +
+ * resumable: only touches rows where map_lat IS NULL (unless --all). Migration
+ * 20260731_forecast_map_latlng.sql adds the columns (hand-run first).
+ *
+ *   npx tsx scripts/backfill-forecast-latlng.ts          # DRY (counts + sample)
+ *   npx tsx scripts/backfill-forecast-latlng.ts --go     # write
+ *   npx tsx scripts/backfill-forecast-latlng.ts --go --all
+ */
+import 'dotenv/config';
+import { config } from 'dotenv';
+config({ path: '.env.local' });
+import { createClient } from '@supabase/supabase-js';
+import { forecastMapCoords } from '../src/lib/forecasts/map-stamp';
+
+const GO = process.argv.includes('--go');
+const ALL = process.argv.includes('--all');
+const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+const TABLE = 'agency_forecasts';
+
+async function hasColumn(): Promise<boolean> {
+  const { error } = await db.from(TABLE).select('map_lat').limit(1);
+  return !error;
+}
+
+interface Row { id: string; external_id: string | null; title: string | null; pop_city: string | null; pop_state: string | null; pop_zip: string | null; pop_country: string | null; }
+
+// Coordinates come from forecastMapCoords (src/lib/forecasts/map-stamp.ts), the ONE definition the
+// write-time path (api/cron/sync-forecasts) shares: Navy shorthand ("ONR HQ" → Arlington VA) via the
+// gazetteer, cleanForecastState, resolvePinCoord, and a jitter seeded by external_id on both paths.
+// Two copies of a placement rule is how a fix half-lands and the map disagrees with itself.
+
+async function main() {
+  if (!(await hasColumn())) {
+    console.log('⚠️  map_lat column not found — run supabase/migrations/20260731_forecast_map_latlng.sql first.');
+    if (GO) process.exit(1);
+    return;
+  }
+
+  const countQ = db.from(TABLE).select('id', { count: 'exact', head: true });
+  const { count: remaining } = ALL ? await countQ : await countQ.is('map_lat', null);
+  console.log(`agency_forecasts rows to process: ${remaining ?? 'unknown'}${ALL ? ' (--all)' : ' (map_lat IS NULL)'}`);
+
+  const SELECT = 'id, external_id, title, pop_city, pop_state, pop_zip, pop_country';
+
+  if (!GO) {
+    const { data } = await db.from(TABLE).select(SELECT).is('map_lat', null).limit(6);
+    console.log('\nSample resolution:');
+    let placed = 0, unmapped = 0;
+    for (const r of (data || []) as Row[]) {
+      const c = forecastMapCoords(r);
+      if (c.map_lat == null || c.map_lng == null) { unmapped++; console.log(`  ${(r.title||'').slice(0,34)} → (no resolvable state)`); continue; }
+      placed++;
+      console.log(`  ${(r.title||'').slice(0,34)} → [${c.map_lat.toFixed(3)}, ${c.map_lng.toFixed(3)}] (${c.map_loc_source})`);
+    }
+    if (unmapped) console.log(`  (${unmapped} of the sample had no resolvable state → stays NULL)`);
+    console.log('\nDRY RUN. Re-run with --go to write.');
+    return;
+  }
+
+  // Page the WHOLE table once by advancing `from` every page (ordered by id). Critical: do NOT
+  // filter on map_lat IS NULL while paging by offset — a row that CAN'T be geocoded (no resolvable
+  // state) never gets map_lat, so it never leaves that filter, and range(0,PAGE) re-fetches the
+  // same unstampable rows forever (the stall that wedged the first run at 214). Ordering by id +
+  // always advancing the offset visits every row exactly once. `--all` (re-derive) and the default
+  // (fill) take the SAME path now; the only difference is default skips rows already stamped.
+  let processed = 0, mapped = 0, skipped = 0, already = 0, from = 0;
+  const PAGE = 1000;
+  for (;;) {
+    const { data, error } = await db.from(TABLE)
+      .select(SELECT + ', map_lat')
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = (data || []) as unknown as (Row & { map_lat: number | null })[];
+    if (rows.length === 0) break;
+    for (const r of rows) {
+      if (!ALL && r.map_lat != null) { already++; continue; } // already stamped — skip on a fill run
+      const c = forecastMapCoords(r);
+      if (c.map_lat == null) { skipped++; continue; }
+      const { error: upErr } = await db.from(TABLE)
+        .update(c)
+        .eq('id', r.id);
+      if (upErr) { console.error(`  ✗ ${r.id}: ${upErr.message}`); continue; }
+      mapped++;
+    }
+    processed += rows.length;
+    console.log(`  ${processed} scanned (${mapped} mapped, ${skipped} no-state${ALL ? '' : `, ${already} already`})`);
+    from += PAGE; // always advance — never re-fetch a page
+    if (rows.length < PAGE) break;
+  }
+  console.log(`\n✅ Done. ${mapped} forecasts given coords, ${skipped} left NULL (no resolvable state)${ALL ? '' : `, ${already} already had coords`}.`);
+}
+
+if (process.argv[1] && import.meta.url === new URL(process.argv[1], 'file://').href) {
+  main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+}

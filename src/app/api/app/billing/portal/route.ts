@@ -18,6 +18,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
+import { getLinkedEmails } from '@/lib/mindy/linked-emails';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,7 +31,7 @@ function getStripe(): Stripe | null {
 }
 
 export async function POST(request: NextRequest) {
-  let body: { email?: string; returnUrl?: string } = {};
+  let body: { email?: string; returnUrl?: string; billedTo?: string } = {};
   try { body = await request.json(); } catch { /* empty body ok */ }
 
   const email = String(body.email || request.nextUrl.searchParams.get('email') || '')
@@ -55,8 +57,27 @@ export async function POST(request: NextRequest) {
   const returnUrl = body.returnUrl || `${origin}/app`;
 
   try {
-    const customers = await stripe.customers.list({ email: userEmail, limit: 1 });
-    const customer = customers.data[0] || null;
+    // Duplicate-safe resolution — see resolve-customer.ts. With `limit: 1` this opened the
+    // billing portal on whichever record Stripe returned first, so a subscriber with two
+    // customer records could land in a portal showing no plan and no way to manage it.
+    //
+    // Also fans out over LINKED emails so the portal opens the customer that actually HOLDS
+    // the subscription. Without this, a user who bought under another address (normal
+    // behaviour per Eric, 2026-07-29) opened a portal scoped to the wrong customer and had no
+    // cancel button — exactly Alisha Martin's case. Signed-in address is tried FIRST.
+    const linked = await getLinkedEmails(userEmail);
+    // "Your subscriptions" lists each plan with the email it is billed to; Manage on that row
+    // opens the portal on THAT customer. Only an address already linked to this user is honoured.
+    const billedTo = String(body.billedTo || '').trim().toLowerCase();
+    const candidates = billedTo && linked.includes(billedTo) ? [billedTo] : linked;
+    let customer: Awaited<ReturnType<typeof resolveStripeCustomerByEmail>>['customer'] = null;
+    for (const candidate of candidates) {
+      const r = await resolveStripeCustomerByEmail(stripe, candidate);
+      if (!r.customer) continue;
+      const live = await stripe.subscriptions.list({ customer: r.customer.id, status: 'active', limit: 1 });
+      if (live.data.length) { customer = r.customer; break; }
+      if (!customer) customer = r.customer;
+    }
     if (!customer) {
       return NextResponse.json(
         { success: false, error: 'No billing account found for this email. If you just subscribed, give it a minute and retry.' },

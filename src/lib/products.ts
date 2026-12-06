@@ -66,11 +66,11 @@ export const PRODUCTS = {
     tiers: {
       'content-engine': {
         price: 197,
-        stripeUrl: 'https://buy.stripe.com/dRmcN64Au6Z4axn84UfnO0m',
+        stripeUrl: '/pricing',
       },
       'full-fix': {
         price: 397,
-        stripeUrl: 'https://buy.stripe.com/aFa9AU4Au1EKaxn5WMfnO0n',
+        stripeUrl: '/pricing',
       },
     },
   },
@@ -78,7 +78,7 @@ export const PRODUCTS = {
     id: 'content-full-fix-upgrade',
     name: 'Content Reaper Full Fix Upgrade',
     price: 200,
-    stripeUrl: 'https://buy.stripe.com/9B6cN62sm2IO7lb4SIfnO0o',
+    stripeUrl: '/pricing',
     upgradeFrom: 'content-engine',
     upgradeTo: 'full-fix',
   },
@@ -86,7 +86,11 @@ export const PRODUCTS = {
     id: 'contractor-database',
     name: 'Federal Contractor Database',
     price: 497,
-    stripeUrl: 'https://buy.stripe.com/4gMaEY3wqcjo6h70CsfnO0g',
+    // RETIRED 2026-09-27 — the $497 payment link was DEACTIVATED in the
+    // Stripe dashboard (Eric-authorized; reversible there). `stripeUrl` removed so no
+    // surface renders a dead checkout. Kept as a record so legacy buyers still resolve
+    // (bundle `includes`, webhook tier mapping, KV grants are untouched).
+    discontinued: true,
   },
   // DISCONTINUED 2026-07-16 (Eric: "no that is gone") — recompete is a Pro feature
   // now; the public pricing page sells Free/Pro/Teams only. Kept as a record so
@@ -109,21 +113,21 @@ export const PRODUCTS = {
     id: 'market-assassin-standard',
     name: 'Market Assassin Standard',
     price: 297,
-    stripeUrl: 'https://buy.stripe.com/3cI3cw9UOdns34V84UfnO0j',
+    stripeUrl: '/pricing',
     reports: 4,
   },
   MARKET_ASSASSIN_PREMIUM: {
     id: 'market-assassin-premium',
     name: 'Market Assassin Premium',
     price: 497,
-    stripeUrl: 'https://buy.stripe.com/5kQdRaeb497cfRHdpefnO0f',
+    stripeUrl: '/pricing',
     reports: 8,
   },
   MARKET_ASSASSIN_PREMIUM_UPGRADE: {
     id: 'market-assassin-premium-upgrade',
     name: 'Market Assassin Premium Upgrade',
     price: 200,
-    stripeUrl: 'https://buy.stripe.com/5kQ8wQ9UObfk34V3OEfnO0p',
+    stripeUrl: '/pricing',
     upgradeFrom: 'market-assassin-standard',
     upgradeTo: 'market-assassin-premium',
   },
@@ -131,14 +135,14 @@ export const PRODUCTS = {
     id: 'opportunity-hunter-pro',
     name: 'Opportunity Hunter Pro',
     price: 49,
-    stripeUrl: 'https://buy.stripe.com/00wcN60ke97c5d384UfnO0i',
+    stripeUrl: '/pricing',
   },
   // Bundles
   GOVCON_STARTER_BUNDLE: {
     id: 'govcon-starter-bundle',
     name: 'GovCon Starter Bundle',
     price: 697,
-    stripeUrl: 'https://buy.stripe.com/6oU9AUeb46Z46h70CsfnO0s',
+    stripeUrl: '/pricing',
     individualTotal: 943,
     includes: ['opportunity-hunter-pro', 'recompete-contracts', 'contractor-database'],
     includesDisplay: [
@@ -151,7 +155,7 @@ export const PRODUCTS = {
     id: 'pro-giant-bundle',
     name: 'Pro Giant Bundle',
     price: 997,
-    stripeUrl: 'https://buy.stripe.com/dRm7sMaYS0AG0WN5WMfnO0q',
+    stripeUrl: '/pricing',
     includes: ['contractor-database', 'recompete-contracts', 'market-assassin-standard', 'ai-content-generator'],
     includesDisplay: [
       { name: 'Federal Contractor Database', price: 497 },
@@ -164,7 +168,11 @@ export const PRODUCTS = {
     id: 'ultimate-govcon-bundle',
     name: 'Ultimate GovCon Bundle',
     price: 1497,
-    stripeUrl: 'https://buy.stripe.com/6oU3cwff897ceND84UfnO0t',
+    // RETIRED 2026-09-27 — the $1,497 payment link was DEACTIVATED in the
+    // Stripe dashboard (Eric-authorized; reversible there). `stripeUrl` removed so no
+    // surface renders a dead checkout. Kept as a record so legacy buyers still resolve
+    // (bundle `includes`, webhook tier mapping, KV grants are untouched).
+    discontinued: true,
     includes: ['ai-content-generator', 'contractor-database', 'recompete-contracts', 'market-assassin-premium'],
     includesDisplay: [
       { name: 'Content Reaper (Full Fix)', price: 397 },

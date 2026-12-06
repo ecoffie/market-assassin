@@ -1,9 +1,24 @@
-import nodemailer from 'nodemailer';
+import { assertNoLegacyDestinations } from '@/lib/email/legacy-destination-guard';
+import { reservedDomainBlock } from '@/lib/email/reserved-domains';
+import { fillUnsubscribePlaceholder, fillUnsubscribePlaceholderText, listUnsubscribeHeaders, UNSUBSCRIBE_URL_PLACEHOLDER } from '@/lib/email/unsubscribe';
+
+// No signing secret: the signed-in-safe preferences page (never the token-only /alerts/preferences).
+const MINDY_UNSUB_FALLBACK = MINDY_PREFERENCES_URL;
 import { Resend } from 'resend';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { createSecureAccessUrl } from '@/lib/access-links';
+import { appendEmailUtm } from '@/lib/engagement';
+import { MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
 
-// Primary: Resend (more reliable)
+// Where a PAYING customer lands from a purchase email: the product (the Map). Not
+// /market-intelligence — that is an upgrade page (plan cards + trial links) whose email box
+// routes to legacy /briefings (src/lib/email/legacy-destination-guard.ts).
+const MINDY_PRODUCT_URL = 'https://getmindy.ai/opportunity-map';
+
+// Resend is the ONLY Mindy product-email provider. There is no fallback: the old
+// Office365 SMTP fallback authenticated as a govcongiants.com mailbox, so a Resend
+// failure silently moved Mindy mail onto another company's domain (last fired
+// 2026-08-03, 27 profile_reminder sends). A Resend failure now throws.
 const resendApiKey = process.env.RESEND_API_KEY?.replace(/\\n$/, '').trim();
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
@@ -19,19 +34,9 @@ function getSupabase() {
   return _supabase;
 }
 
-// Fallback: Office365 SMTP
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.office365.com',
-  port: parseInt(process.env.SMTP_PORT || '587'),
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER || 'alerts@govcongiants.com',
-    pass: process.env.SMTP_PASSWORD,
-  },
-});
-
 /**
- * Generic email sending function - uses Resend as primary, Office365 as fallback
+ * Generic email sending function - Resend only. A provider failure throws; it never
+ * changes the sender domain.
  */
 interface SendEmailParams {
   to: string;
@@ -51,6 +56,95 @@ interface SendEmailParams {
   // suppression list + daily cap — the user expects them in response to an action.
   // Default false = it's a digest/alert/marketing email and IS guarded (#58).
   transactional?: boolean;
+  /**
+   * Called with the guard's reason when the send is BLOCKED before any provider call (the only case
+   * sendEmail returns false). Callers that must tell a confirmed recipient suppression
+   * (`suppressed:<reason>`) apart from a failed suppression LOOKUP (`suppression_check_failed`, a
+   * database error) read it here; `false` alone cannot distinguish them.
+   */
+  onBlocked?: (reason: string) => void;
+  /**
+   * Called once a provider has ACCEPTED the message (the only case sendEmail returns true),
+   * with which provider took it and its message id. Acceptance is not delivery — bounces arrive
+   * later through the Resend webhook. Callers that must report what actually happened read it
+   * here; `true` alone cannot say which provider, or prove which message.
+   */
+  onSent?: (info: { provider: 'resend'; providerMessageId: string | null }) => void;
+  /**
+   * Opt-in for callers that must report exactly what happened (the Mindy Launch confirmation).
+   * Default false keeps today's behaviour for every other stream.
+   *
+   * When true: if Resend's outcome is UNKNOWN — no response (network error, timeout, lost
+   * response) or a 5xx — sendEmail throws EmailOutcomeUnknownError, because Resend may already
+   * have accepted the message. An explicit Resend rejection (4xx, e.g. validation or rate limit)
+   * throws a plain Error: Resend definitely did not take it. Without strictOutcome every Resend
+   * failure throws a plain Error.
+   */
+  strictOutcome?: boolean;
+}
+
+/**
+ * The only domain Mindy product email may be sent FROM: the Resend-verified sending domain.
+ * Verified 2026-10-27 against Resend's domain list (mail.getmindy.ai = verified; nothing else
+ * we own is). Any other sender, and *@govcongiants.com in particular, is refused before the
+ * provider call, so a stray EMAIL_FROM or caller override can never put Mindy mail on another
+ * company's domain.
+ */
+export const MINDY_SENDER_DOMAINS: ReadonlySet<string> = new Set(['mail.getmindy.ai']);
+
+/** Domain of a From header (`Name <a@b.c>` or `a@b.c`), lowercased; null if unparseable. */
+export function senderDomain(fromAddress: string): string | null {
+  const addr = (fromAddress.match(/<([^>]+)>/)?.[1] ?? fromAddress).trim();
+  const at = addr.lastIndexOf('@');
+  if (at < 1 || at === addr.length - 1) return null;
+  return addr.slice(at + 1).toLowerCase();
+}
+
+/** Thrown when a send would use a From domain outside MINDY_SENDER_DOMAINS. Nothing is sent. */
+export class UnapprovedSenderError extends Error {
+  readonly fromAddress: string;
+  constructor(fromAddress: string) {
+    super(`refusing to send: From "${fromAddress}" is not an approved Mindy sender domain (${[...MINDY_SENDER_DOMAINS].join(', ')})`);
+    this.name = 'UnapprovedSenderError';
+    this.fromAddress = fromAddress;
+  }
+}
+
+/**
+ * Thrown when Resend returns an error and the message definitely was not sent (or, without
+ * `strictOutcome`, for every Resend error). Carries Resend's status + error name so callers can
+ * tell a bad recipient (422 "Invalid `to` field") from an outage without parsing a string.
+ */
+export class ResendSendError extends Error {
+  readonly provider = 'resend' as const;
+  readonly statusCode: number | null;
+  readonly resendName: string | null;
+  constructor(statusCode: number | null, resendName: string | null, detail: string) {
+    super(`Resend send failed${statusCode ? ` (${statusCode})` : ''}: ${detail}`);
+    this.name = 'ResendSendError';
+    this.statusCode = statusCode;
+    this.resendName = resendName;
+  }
+}
+
+/** Thrown only under `strictOutcome`: a provider may or may not have accepted the message. */
+export class EmailOutcomeUnknownError extends Error {
+  readonly provider: 'resend';
+  constructor(provider: 'resend', detail: string) {
+    super(`outcome unknown at ${provider}: ${detail}`);
+    this.name = 'EmailOutcomeUnknownError';
+    this.provider = provider;
+  }
+}
+
+/**
+ * Resend SDK (6.x) never throws: a network error, timeout or unreadable response comes back as
+ * `{ error: { statusCode: null } }`, the same shape as a rejection. Only a 4xx is an explicit
+ * "not accepted". No status (no response) or a 5xx cannot rule out acceptance.
+ */
+export function resendErrorIsExplicitRejection(error: { statusCode?: number | null } | null | undefined): boolean {
+  const code = error?.statusCode;
+  return typeof code === 'number' && code >= 400 && code < 500;
 }
 
 // Transactional emailTypes that ALWAYS bypass the cap/suppression — an EXPLICIT
@@ -78,12 +172,53 @@ function isTransactionalType(emailType?: string): boolean {
 const CAP_EXEMPT_TYPES = new Set([
   'mindy_launch_confirmation', 'mindy_launch_reminder', 'mindy_launch_lifetime',
   'mindy_apex_offer', // the post-event referral offer — same registrant sequence
+  // THE PRODUCT ITSELF must not lose to marketing mail. The cap is first-come,
+  // first-served across every stream, so an upgrade drip or a nudge that happened
+  // to send earlier in the same 24h could push the daily alert over 3/day and get
+  // it recorded as `send_guard_blocked` — the paid user silently loses the thing
+  // they signed up for while still receiving the upsell.
+  // Real case (2026-07-31): <customer email>, a paying user with 12
+  // NAICS and 40 keywords, was blocked out of his alert after an upgrade_drip_d1
+  // and several 2FA codes filled his quota. He emailed support saying alerts had
+  // stopped.
+  // Safe to exempt: daily_alert sends AT MOST once per user per day (the cron's
+  // alreadyProcessedToday guard enforces that), so this cannot become a volume
+  // leak — it only guarantees the one send wins its slot. Suppression is still
+  // respected, so unsubscribes and bounces are untouched.
+  'daily_alert',
+  'weekly_alert', // same argument, once per week
+  // Map Alert is the same product class: the user saved a search and asked to be
+  // emailed new matches. Measured 2026-09-09: 10 consecutive daily cron errors,
+  // email_send_rejected=12–30, because daily_alert (cap-exempt, still counted)
+  // fires in the same 11:00 UTC window and fills the 3/day cap first. Bound:
+  // the cron stamps last_seen only after a successful send, so one email per
+  // saved search per day of new matches. A user with N watches opted into N
+  // emails. Suppression still honored.
+  'saved_search_alert',
+]);
+
+/**
+ * PROMOTIONAL streams — marketing, upsell and re-engagement mail. These stop ONE
+ * SLOT EARLY (see emailGuardBlock) so they cannot spend a recipient's last daily
+ * slot ahead of the product email that person is paying for. A promo can wait a
+ * day; a daily alert cannot.
+ *
+ * Enumerated from the real emailType strings observed in email_provider_sends over
+ * the trailing 30 days (2026-08-03) — NOT guessed. Anything not listed keeps the
+ * full cap, so a new stream fails OPEN (sends) rather than being silently throttled
+ * by a list nobody remembered to update.
+ */
+const PROMOTIONAL_TYPES = new Set([
+  'upgrade_drip_d1', 'upgrade_drip_d3', 'upgrade_drip_d7', 'upgrade_drip_d14',
+  'profile_reminder',   // re-engagement nudge
+  'zero_alert_nudge',   // re-engagement nudge
+  'free_resource',      // lead-magnet delivery
 ]);
 
 /**
  * Global send guard (#58) — checks BEFORE any provider call, across ALL ~15 email
  * streams. Returns a reason string to BLOCK, or null to allow. Transactional
- * emails always pass. Eric: krithi@datanetiix.com got 12 emails/day → churned;
+ * emails always pass. Eric: <customer email> got 12 emails/day → churned;
  * no single stream was at fault, there was just no global cap.
  */
 const DAILY_EMAIL_CAP = Number(process.env.EMAIL_DAILY_CAP || 3); // non-transactional / recipient / day
@@ -95,20 +230,61 @@ async function emailGuardBlock(to: string, emailType: string | undefined, transa
   // domain, damaging the sender reputation every real Mindy email depends on.
   // Unconditional: even "transactional" must not be delivered here.
   if (email.endsWith('@clients.getmindy.ai')) return 'synthetic_client_address';
+  // NEVER email a reserved test domain (example.com, .test, .invalid…) from a deployment: undeliverable by definition.
+  // Health checks use unique synthetic addresses there so they never send real mail.
+  const reserved = reservedDomainBlock(email);
+  if (reserved) return reserved;
+  // email_suppressions is MAILBOX suppression (hard bounce, complaint, provider list,
+  // repeated transient bounce — written by the Resend webhook, src/lib/email/suppression.ts).
+  // It blocks every non-transactional stream below. User-initiated transactional mail
+  // (password reset, 2FA, receipts) deliberately bypasses it; Resend's own list is the
+  // backstop there. The PRODUCT preference alerts_enabled is NOT consulted here at all —
+  // it only shapes the alert crons' audiences — so turning alerts off can never block
+  // security mail.
   if (transactional || isTransactionalType(emailType)) return null;
   try {
     const sb = getSupabase();
     // 1) Suppression list (unsubscribe / complaint / bounce / frequency).
-    const { data: supp } = await sb.from('email_suppressions').select('reason').eq('user_email', email).maybeSingle();
+    const { data: supp, error: suppErr } = await sb.from('email_suppressions').select('reason').eq('user_email', email).maybeSingle();
+    // SUPPRESSION FAILS CLOSED. The blanket fail-open below is right for the CAP -- a guard
+    // bug must not block mail someone is waiting for -- but it is wrong here. A failed
+    // lookup and "not suppressed" are indistinguishable, and getting it wrong means mailing
+    // someone who unsubscribed or filed a complaint. That is a legal and deliverability
+    // problem, not an inconvenience, and it is unrecoverable once sent.
+    //
+    // Skipping one email to someone who was probably fine costs almost nothing. Sending one
+    // to someone who asked us to stop costs the sender reputation every Mindy email depends
+    // on. Asymmetric risk, so the tie goes to not sending.
+    if (suppErr) return 'suppression_check_failed';
     if (supp) return `suppressed:${supp.reason}`;
     // 2) Per-recipient daily cap across every stream — EXCEPT cap-exempt event
     //    sequences (Mindy Launch), which the registrant expects on the day.
     if (emailType && CAP_EXEMPT_TYPES.has(emailType)) return null;
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { count } = await sb.from('email_provider_sends')
+    const { count, error: capErr } = await sb.from('email_provider_sends')
       .select('*', { count: 'exact', head: true })
       .eq('user_email', email).gte('sent_at', since);
-    if ((count ?? 0) >= DAILY_EMAIL_CAP) return `daily_cap:${count}/${DAILY_EMAIL_CAP}`;
+    // The CAP keeps its fail-open: a count failure means we cannot prove the recipient is
+    // over quota, and blocking a daily alert on an unproven suspicion is the worse error.
+    // Logged so a silent counting outage cannot masquerade as "nobody hit the cap today".
+    if (capErr) console.error('[SendEmail] daily-cap count failed (allowing send):', capErr.message);
+
+    // PROMOTIONAL MAIL YIELDS TO PRODUCT MAIL.
+    // The cap alone is first-come, first-served, so whichever stream happens to run
+    // first that day wins the slot — and the marketing crons run all day while the
+    // daily alert lands once each morning. Exempting daily_alert (above) stops it
+    // being blocked, but does nothing to stop a drip filling the inbox ahead of it.
+    // So promotional streams stop one slot EARLY, reserving headroom for the
+    // product email the user actually pays for. A promo is never worth spending a
+    // recipient's last slot: it can wait a day, an alert cannot.
+    const effectiveCap = emailType && PROMOTIONAL_TYPES.has(emailType)
+      ? Math.max(1, DAILY_EMAIL_CAP - 1)
+      : DAILY_EMAIL_CAP;
+    if ((count ?? 0) >= effectiveCap) {
+      return emailType && PROMOTIONAL_TYPES.has(emailType)
+        ? `daily_cap_promo_yield:${count}/${effectiveCap}`
+        : `daily_cap:${count}/${DAILY_EMAIL_CAP}`;
+    }
   } catch (e) {
     // Fail OPEN (send) on guard errors — never let a guard bug block real email.
     console.error('[SendEmail] guard check failed (allowing):', e);
@@ -143,7 +319,7 @@ async function recordProviderSend({
   metadata,
   status,
 }: {
-  provider: 'resend' | 'office365';
+  provider: 'resend';
   providerMessageId?: string | null;
   to: string;
   subject: string;
@@ -158,8 +334,8 @@ async function recordProviderSend({
     // idx_eps_provider_msg is PARTIAL (WHERE provider_message_id IS NOT NULL),
     // and PostgREST's onConflict cannot target a partial index — so the old
     // upsert threw 42P10 for every Resend send (which always has a message id)
-    // and the catch below silently dropped the row. Only Office365 rows (null
-    // message id → no onConflict) ever recorded. A plain insert records both;
+    // and the catch below silently dropped the row. Only the (since-removed)
+    // Office365 fallback rows ever recorded. A plain insert records both;
     // the partial unique index still rejects a true duplicate (same
     // provider+message_id), which lands in the catch as a harmless no-op.
     await getSupabase()
@@ -175,7 +351,7 @@ async function recordProviderSend({
         metadata: metadata || {},
         status,
         sent_at: new Date().toISOString(),
-      });
+    });
   } catch (error) {
     console.error('[SendEmail] Failed to record provider send:', error);
   }
@@ -193,14 +369,26 @@ export async function sendEmail({
   tags,
   metadata,
   transactional,
+  onBlocked,
+  onSent,
+  strictOutcome,
 }: SendEmailParams): Promise<boolean> {
   // GLOBAL SEND GUARD (#58) — suppression + per-recipient daily cap, across every
   // stream, BEFORE we touch any provider. Transactional bypasses.
   const block = await emailGuardBlock(to, emailType, !!transactional);
   if (block) {
     console.log(`[SendEmail] 🛑 blocked ${to} (${emailType || 'general'}): ${block}`);
+    try { onBlocked?.(block); } catch { /* a reporting callback must never turn a block into a throw */ }
     return false;
   }
+
+  // EMAIL MIGRATION GUARD — inspect the RENDERED payload, the artifact actually handed to
+  // the provider. A daily briefing's footer sent users to /briefings while the template
+  // source looked fine, because the destination came from a shared constant three files
+  // away. Checking here means every sender inherits the rule, including new ones.
+  // Non-production throws; production logs and still sends (a bad landing beats a dropped
+  // alert). Unwraps /api/track so a legacy path cannot hide inside a redirect.
+  assertNoLegacyDestinations({ html, text, subject, emailType });
 
   // Mindy transactional sender. mail.getmindy.ai is the verified Resend sending domain
   // (proven in the Mindy Launch); EMAIL_FROM overrides in prod. Everything from Mindy.
@@ -210,79 +398,92 @@ export async function sendEmail({
   // Replies to transactional email route to the support Google Group unless the caller
   // set an explicit reply-to (e.g. event follow-ups reply to the user). Marketing/bulk
   // (reply-to hello@getmindy.ai) is sent via GHL, not this path.
-  const replyToAddress = replyTo || process.env.EMAIL_REPLY_TO || 'support@getmindy.ai';
+  const replyToAddress = replyTo || process.env.EMAIL_REPLY_TO || 'admin@getmindy.ai';
 
-  // Try Resend first (primary)
-  if (resend) {
-    try {
-      const resendTags = toResendTags(tags);
-      const { data, error } = await resend.emails.send({
-        from: fromAddress,
-        to: [to],
-        replyTo: replyToAddress,
-        subject,
-        html,
-        text: text || html.replace(/<[^>]*>/g, ''),
-        tags: resendTags.length > 0 ? resendTags : undefined,
-        headers: {
-          'X-GCG-Email-Type': sanitizeResendTagValue(emailType || 'general'),
-          'X-GCG-Event-Source': sanitizeResendTagValue(eventSource || 'general'),
-        },
-      });
-
-      if (error) {
-        console.error(`[SendEmail] Resend error for ${to}:`, error);
-        throw new Error(error.message);
-      }
-
-      await recordProviderSend({
-        provider: 'resend',
-        providerMessageId: data?.id,
-        to,
-        subject,
-        emailType,
-        eventSource,
-        tags,
-        metadata,
-        status: 'sent',
-      });
-
-      console.log(`[SendEmail] ✅ Sent via Resend to ${to}: ${subject}`);
-      return true;
-    } catch (resendError: unknown) {
-      const message = resendError instanceof Error ? resendError.message : String(resendError);
-      console.error(`[SendEmail] Resend failed, trying Office365 fallback:`, message);
-    }
+  // Sender isolation: refuse any From outside the verified Mindy domain BEFORE any provider
+  // call. Definite non-send, so a plain error (never "outcome unknown").
+  const domain = senderDomain(fromAddress);
+  if (!domain || !MINDY_SENDER_DOMAINS.has(domain)) {
+    console.error(`[SendEmail] ❌ unapproved sender "${fromAddress}" for ${to}; not sending`);
+    throw new UnapprovedSenderError(fromAddress);
   }
 
-  // Fallback to Office365 SMTP
+  // Resend is the only provider. No API key = a definite non-send: fail loudly rather
+  // than reaching for another transport (or another company's domain).
+  if (!resend) {
+    console.error(`[SendEmail] ❌ RESEND_API_KEY not configured; not sending to ${to}`);
+    throw new Error('Email provider unavailable: RESEND_API_KEY is not configured (Mindy has no fallback sender)');
+  }
+
+  // ONE-CLICK UNSUBSCRIBE (Eric, 2026-11-27). Every non-transactional send carries RFC 8058 List-Unsubscribe headers
+  // (Gmail/Yahoo bulk-sender requirement) and the footer placeholder becomes this recipient's signed link
+  // (src/lib/email/unsubscribe.ts). Transactional mail (receipts, password, 2FA) carries no unsubscribe.
+  const isTransactional = !!transactional || isTransactionalType(emailType);
+  let unsubHeaders: Record<string, string> = {};
   try {
-    await transporter.sendMail({
+    if (!isTransactional) unsubHeaders = listUnsubscribeHeaders(to, emailType);
+    html = fillUnsubscribePlaceholder(html, to, emailType);
+    if (text) text = fillUnsubscribePlaceholderText(text, to, emailType);
+  } catch (e) {
+    // No signing secret: never ship a raw placeholder or an unsigned link. The footer falls back to the
+    // preferences page (sign-in), and the missing header is logged loudly.
+    console.error('[SendEmail] unsubscribe link could not be signed; footer falls back to preferences:', e instanceof Error ? e.message : e);
+    html = html.split(UNSUBSCRIBE_URL_PLACEHOLDER).join(`${MINDY_UNSUB_FALLBACK}`);
+    if (text) text = text.split(UNSUBSCRIBE_URL_PLACEHOLDER).join(MINDY_UNSUB_FALLBACK);
+  }
+
+  const resendTags = toResendTags(tags);
+  let sendResult: Awaited<ReturnType<typeof resend.emails.send>>;
+  try {
+    sendResult = await resend.emails.send({
       from: fromAddress,
-      to,
+      to: [to],
       replyTo: replyToAddress,
       subject,
       html,
       text: text || html.replace(/<[^>]*>/g, ''),
+      tags: resendTags.length > 0 ? resendTags : undefined,
+      headers: {
+        'X-GCG-Email-Type': sanitizeResendTagValue(emailType || 'general'),
+        'X-GCG-Event-Source': sanitizeResendTagValue(eventSource || 'general'),
+        ...unsubHeaders,
+      },
     });
-
-    await recordProviderSend({
-      provider: 'office365',
-      to,
-      subject,
-      emailType,
-      eventSource,
-      tags,
-      metadata,
-      status: 'sent',
-    });
-
-    console.log(`[SendEmail] ✅ Sent via Office365 to ${to}: ${subject}`);
-    return true;
-  } catch (error) {
-    console.error(`[SendEmail] ❌ Both providers failed for ${to}:`, error);
-    throw error;
+  } catch (thrown) {
+    // SDK 6.x reports failures as `{ error }` rather than throwing, so a throw here is
+    // unexpected and we cannot tell whether Resend took the message.
+    const detail = thrown instanceof Error ? thrown.message : String(thrown);
+    console.error(`[SendEmail] ❌ Resend threw for ${to} (no fallback):`, detail);
+    if (strictOutcome) throw new EmailOutcomeUnknownError('resend', `threw: ${detail}`);
+    throw thrown;
   }
+  const { data, error } = sendResult;
+
+  if (error) {
+    const status = (error as { statusCode?: number | null }).statusCode;
+    console.error(`[SendEmail] ❌ Resend failed for ${to} (no fallback):`, error);
+    if (strictOutcome && !resendErrorIsExplicitRejection(error as { statusCode?: number | null })) {
+      // Resend may have accepted it; the caller must not report failed or retry blindly.
+      throw new EmailOutcomeUnknownError('resend', `${status ?? 'no response'}: ${error.message}`);
+    }
+    throw new ResendSendError(status ?? null, (error as { name?: string }).name ?? null, error.message);
+  }
+
+  await recordProviderSend({
+    provider: 'resend',
+    providerMessageId: data?.id,
+    to,
+    subject,
+    emailType,
+    eventSource,
+    tags,
+    metadata,
+    status: 'sent',
+  });
+
+  console.log(`[SendEmail] ✅ Sent via Resend to ${to}: ${subject}`);
+  try { onSent?.({ provider: 'resend', providerMessageId: data?.id ?? null }); } catch { /* reporting must never turn a send into a throw */ }
+  return true;
 }
 
 interface SendAccessCodeEmailParams {
@@ -331,10 +532,9 @@ export async function sendDatabaseAccessEmail({
     <p>Your payment has been confirmed. You now have <strong>lifetime access</strong> to our Federal Contractor Database featuring:</p>
 
     <ul style="color: #4b5563;">
-      <li><strong>3,500+</strong> federal prime contractors</li>
-      <li><strong>$430B+</strong> in contract data</li>
-      <li><strong>800+</strong> SBLO contacts with emails</li>
-      <li><strong>115+</strong> supplier portal links</li>
+      <li><strong>Federal prime contractors</strong> with their contract history</li>
+      <li><strong>SBLO contacts</strong> with emails where published</li>
+      <li><strong>Supplier portal links</strong> for primes that run them</li>
       <li>Searchable and filterable by NAICS, agency, contract size</li>
     </ul>
 
@@ -381,13 +581,11 @@ export async function sendDatabaseAccessEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: 'Your Federal Contractor Database Access | GovCon Giants',
-      html: htmlContent,
-      text: `Thank You for Your Purchase!
+  return sendEmail({
+    to,
+    subject: 'Your Federal Contractor Database Access | GovCon Giants',
+    html: htmlContent,
+    text: `Thank You for Your Purchase!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
@@ -396,10 +594,9 @@ Your payment has been confirmed. You now have lifetime access to our Federal Con
 Access your database here: ${accessLink}
 
 Features included:
-- 3,500+ federal prime contractors
-- $430B+ in contract data
-- 800+ SBLO contacts with emails
-- 115+ supplier portal links
+- Federal prime contractors with their contract history
+- SBLO contacts with emails where published
+- Supplier portal links for primes that run them
 - Searchable and filterable by NAICS, agency, contract size
 
 Pro Tips:
@@ -412,14 +609,10 @@ Save this email for future access.
 Questions? Reply to this email for support.
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ Database access email sent to ${to}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send database email:', error);
-    return false;
-  }
+    emailType: 'database_access',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 export async function sendAccessCodeEmail({
@@ -503,7 +696,7 @@ export async function sendAccessCodeEmail({
     </div>
 
     <p style="text-align: center; color: #64748b;">
-      Questions? Reply to this email or contact us at hello@getmindy.ai
+      Questions? Reply to this email or contact us at admin@getmindy.ai
     </p>
 
     <div class="footer">
@@ -516,21 +709,15 @@ export async function sendAccessCodeEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: 'Your Federal Market Assassin Report Access | GovCon Giants',
-      html: htmlContent,
-      text: `Your Federal Market Assassin Report Access\n\nThank you for your purchase!\n\nYour one-time access code: ${accessCode}\n\nAccess your report here: ${accessLink}\n\nHow to Get Your Report:\n1. Click the link above\n2. Enter your business information (NAICS code, location, etc.)\n3. Select the government agencies you want to target\n4. Generate and download your personalized report\n5. Click "Print All (PDF)" to save a permanent copy\n\nWATCH THE TUTORIAL\nLearn how to get the most out of your report:\nhttps://vimeo.com/1150857756?fl=tl&fe=ec\n\nIMPORTANT: This link can only be used once. Make sure to download your report before leaving the page.\n\n- GovCon Giants Team`,
-    });
-
-    console.log(`✅ Access code email sent to ${to}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send email:', error);
-    return false;
-  }
+  return sendEmail({
+    to,
+    subject: 'Your Federal Market Assassin Report Access | GovCon Giants',
+    html: htmlContent,
+    text: `Your Federal Market Assassin Report Access\n\nThank you for your purchase!\n\nYour one-time access code: ${accessCode}\n\nAccess your report here: ${accessLink}\n\nHow to Get Your Report:\n1. Click the link above\n2. Enter your business information (NAICS code, location, etc.)\n3. Select the government agencies you want to target\n4. Generate and download your personalized report\n5. Click "Print All (PDF)" to save a permanent copy\n\nWATCH THE TUTORIAL\nLearn how to get the most out of your report:\nhttps://vimeo.com/1150857756?fl=tl&fe=ec\n\nIMPORTANT: This link can only be used once. Make sure to download your report before leaving the page.\n\n- GovCon Giants Team`,
+    emailType: 'access_code',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 // Email for Opportunity Hunter Pro access
@@ -614,13 +801,11 @@ export async function sendOpportunityHunterProEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: 'Your Opportunity Hunter Pro Access is Ready! | GovCon Giants',
-      html: htmlContent,
-      text: `Welcome to Opportunity Hunter Pro!
+  return sendEmail({
+    to,
+    subject: 'Your Opportunity Hunter Pro Access is Ready! | GovCon Giants',
+    html: htmlContent,
+    text: `Welcome to Opportunity Hunter Pro!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
@@ -645,14 +830,10 @@ Save this email for future reference.
 Questions? Reply to this email for support.
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ Opportunity Hunter Pro email sent to ${to}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send Opportunity Hunter Pro email:', error);
-    return false;
-  }
+    emailType: 'opportunity_hunter_pro',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 // Interface for license key email
@@ -747,13 +928,11 @@ export async function sendFreeResourceEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: `Your Free Download: ${resourceName} | GovCon Giants`,
-      html: htmlContent,
-      text: `Your Free Resource is Ready!
+  return sendEmail({
+    to,
+    subject: `Your Free Download: ${resourceName} | GovCon Giants`,
+    html: htmlContent,
+    text: `Your Free Resource is Ready!
 
 Hi${name ? ` ${name}` : ''},
 
@@ -779,14 +958,10 @@ You received this email because you downloaded a free resource from GovCon Giant
 Access your resources anytime using this email: ${to}
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ Free resource email sent to ${to} for ${resourceName}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send free resource email:', error);
-    return false;
-  }
+    emailType: 'free_resource',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 export async function sendLicenseKeyEmail({
@@ -851,7 +1026,7 @@ export async function sendLicenseKeyEmail({
 
     <p style="color: #6b7280; font-size: 12px; text-align: center;">
       <strong>Keep this email safe!</strong> Your license key is your proof of purchase.<br>
-      Questions? Reply to this email or contact support@getmindy.ai
+      Questions? Reply to this email or contact admin@getmindy.ai
     </p>
 
     <p style="text-align: center; color: #9ca3af; font-size: 12px;">
@@ -862,13 +1037,11 @@ export async function sendLicenseKeyEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: `Your ${productName} License Key | GovCon Giants`,
-      html: htmlContent,
-      text: `Thank You for Your Purchase!
+  return sendEmail({
+    to,
+    subject: `Your ${productName} License Key | GovCon Giants`,
+    html: htmlContent,
+    text: `Thank You for Your Purchase!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
@@ -885,17 +1058,13 @@ How to Activate:
 ${accessLink ? `Direct Access Link: ${accessLink}` : ''}
 
 Keep this email safe! Your license key is your proof of purchase.
-Questions? Reply to this email or contact support@getmindy.ai
+Questions? Reply to this email or contact admin@getmindy.ai
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ License key email sent to ${to} for ${productName}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send license key email:', error);
-    return false;
-  }
+    emailType: 'license_key',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 // Email for Content Reaper access
@@ -989,13 +1158,11 @@ export async function sendContentReaperEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: `Your Content Reaper${isFullFix ? ' Full Fix' : ''} Access is Ready! | GovCon Giants`,
-      html: htmlContent,
-      text: `Your Content Reaper${isFullFix ? ' Full Fix' : ''} Access is Ready!
+  return sendEmail({
+    to,
+    subject: `Your Content Reaper${isFullFix ? ' Full Fix' : ''} Access is Ready! | GovCon Giants`,
+    html: htmlContent,
+    text: `Your Content Reaper${isFullFix ? ' Full Fix' : ''} Access is Ready!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
@@ -1020,14 +1187,10 @@ Save this email for future reference.
 Questions? Reply to this email for support.
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ Content Reaper email sent to ${to}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send Content Reaper email:', error);
-    return false;
-  }
+    emailType: 'content_reaper',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 // Email for Recompete Tracker access
@@ -1066,7 +1229,7 @@ export async function sendRecompeteEmail({
     <div style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border: 2px solid #059669; border-radius: 12px; padding: 20px; margin: 25px 0;">
       <h3 style="color: #065f46; margin: 0 0 15px 0;">📋 What You Can Do:</h3>
       <ul style="color: #047857; margin: 0; padding-left: 20px;">
-        <li><strong>6,900+ expiring contracts</strong> ready to recompete</li>
+        <li><strong>Expiring contracts</strong> ready to recompete</li>
         <li><strong>Filter by NAICS, agency, state, value</strong></li>
         <li><strong>See incumbent contractors</strong> and contract history</li>
         <li><strong>Export to CSV</strong> for your BD pipeline</li>
@@ -1118,20 +1281,18 @@ export async function sendRecompeteEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: 'Your Recompete Tracker Access is Ready! | GovCon Giants',
-      html: htmlContent,
-      text: `Your Recompete Tracker Access is Ready!
+  return sendEmail({
+    to,
+    subject: 'Your Recompete Tracker Access is Ready! | GovCon Giants',
+    html: htmlContent,
+    text: `Your Recompete Tracker Access is Ready!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
 Thank you for your purchase! Your Recompete Tracker access is now active.
 
 What You Can Do:
-- 6,900+ expiring contracts ready to recompete
+- Expiring contracts ready to recompete
 - Filter by NAICS, agency, state, value
 - See incumbent contractors and contract history
 - Export to CSV for your BD pipeline
@@ -1150,14 +1311,10 @@ Save this email for future reference.
 Questions? Reply to this email for support.
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ Recompete Tracker email sent to ${to}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send Recompete Tracker email:', error);
-    return false;
-  }
+    emailType: 'recompete',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 // Email for Bundle purchases
@@ -1181,63 +1338,70 @@ export async function sendBundleEmail({
       name: 'GovCon Starter Bundle',
       tools: [
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
       ],
     },
     'govcon-starter-bundle': {
       name: 'GovCon Starter Bundle',
       tools: [
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
       ],
     },
     'pro': {
       name: 'Pro Giant Bundle',
       tools: [
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Standard', link: 'https://getmindy.ai/market-assassin', description: 'Strategic market intelligence reports' },
         { name: 'Content Reaper', link: 'https://getmindy.ai/content-generator', description: 'AI-powered LinkedIn content generator' },
-        { name: 'Mindy AI - 1 Year Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
+        { name: 'Mindy AI - 1 Year Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
       ],
     },
     'pro-giant-bundle': {
       name: 'Pro Giant Bundle',
       tools: [
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Standard', link: 'https://getmindy.ai/market-assassin', description: 'Strategic market intelligence reports' },
         { name: 'Content Reaper', link: 'https://getmindy.ai/content-generator', description: 'AI-powered LinkedIn content generator' },
-        { name: 'Mindy AI - 1 Year Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
+        { name: 'Mindy AI - 1 Year Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
       ],
     },
     'ultimate': {
       name: 'Ultimate GovCon Bundle',
       tools: [
         { name: 'Content Reaper Full Fix', link: 'https://getmindy.ai/content-generator', description: 'Advanced AI content with quote graphics' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Premium', link: 'https://getmindy.ai/market-assassin', description: 'All 8 strategic intelligence reports' },
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Mindy AI - Lifetime Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for life' },
+        { name: 'Mindy AI - Lifetime Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for life' },
       ],
     },
     'ultimate-govcon-bundle': {
       name: 'Ultimate GovCon Bundle',
       tools: [
         { name: 'Content Reaper Full Fix', link: 'https://getmindy.ai/content-generator', description: 'Advanced AI content with quote graphics' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Premium', link: 'https://getmindy.ai/market-assassin', description: 'All 8 strategic intelligence reports' },
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Mindy AI - Lifetime Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for life' },
+        { name: 'Mindy AI - Lifetime Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for life' },
       ],
     },
   };
 
-  const bundleInfo = bundleContents[bundle] || bundleContents['starter'];
+  const selected = bundleContents[bundle] || bundleContents['starter'];
+  // Tag our product link so the bundle email's effect on activation is measurable.
+  const bundleInfo = {
+    ...selected,
+    tools: selected.tools.map((t) => (t.link === MINDY_PRODUCT_URL
+      ? { ...t, link: appendEmailUtm(t.link, { campaign: 'bundle_welcome', content: bundle }) }
+      : t)),
+  };
 
   const toolsHtml = bundleInfo.tools.map(tool => `
     <tr>
@@ -1322,13 +1486,11 @@ export async function sendBundleEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: `Your ${bundleInfo.name} is Ready! | GovCon Giants`,
-      html: htmlContent,
-      text: `Your ${bundleInfo.name} is Ready!
+  return sendEmail({
+    to,
+    subject: `Your ${bundleInfo.name} is Ready! | GovCon Giants`,
+    html: htmlContent,
+    text: `Your ${bundleInfo.name} is Ready!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
@@ -1348,14 +1510,10 @@ Save this email - it's your receipt and access guide.
 Questions? Reply to this email for support.
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ Bundle email sent to ${to} for ${bundleInfo.name}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send bundle email:', error);
-    return false;
-  }
+    emailType: 'bundle',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 export async function sendMarketIntelligenceWelcomeEmail({
@@ -1366,6 +1524,7 @@ export async function sendMarketIntelligenceWelcomeEmail({
   customerName?: string;
 }): Promise<boolean> {
   const setupLink = await createSecureAccessUrl(to, 'preferences');
+  const openMindyUrl = appendEmailUtm(MINDY_PRODUCT_URL, { campaign: 'paid_welcome', content: 'open_mindy' });
 
   return sendEmail({
     to,
@@ -1385,7 +1544,7 @@ export async function sendMarketIntelligenceWelcomeEmail({
         <p>Hi${customerName ? ` ${customerName}` : ''},</p>
         <p>Your GovCon Giants Mindy AI purchase is active. Use your purchase email, <strong>${to}</strong>, to access your dashboard and briefings.</p>
         <p style="margin: 28px 0;">
-          <a href="https://getmindy.ai/market-intelligence" style="background: #1e40af; color: white; padding: 14px 22px; border-radius: 8px; text-decoration: none; font-weight: 700;">Open Mindy AI</a>
+          <a href="${openMindyUrl}" style="background: #1e40af; color: white; padding: 14px 22px; border-radius: 8px; text-decoration: none; font-weight: 700;">Open Mindy AI</a>
         </p>
         <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 18px; margin: 24px 0;">
           <strong>Set up your briefing preferences</strong>
@@ -1402,7 +1561,7 @@ Hi${customerName ? ` ${customerName}` : ''},
 Your GovCon Giants Mindy AI purchase is active.
 
 Access Mindy AI:
-https://getmindy.ai/market-intelligence
+${openMindyUrl}
 
 Set up briefing preferences:
 ${setupLink}
@@ -1493,13 +1652,11 @@ export async function sendFHCWelcomeEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: 'Welcome to Federal Help Center! Your Membership is Active | GovCon Giants',
-      html: htmlContent,
-      text: `Welcome to Federal Help Center!
+  return sendEmail({
+    to,
+    subject: 'Welcome to Federal Help Center! Your Membership is Active | GovCon Giants',
+    html: htmlContent,
+    text: `Welcome to Federal Help Center!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
@@ -1528,14 +1685,90 @@ Questions? Reply to this email or ask in the community.
 We're here to help you win federal contracts!
 
 - GovCon Giants Team`,
-    });
+    emailType: 'fhc_welcome',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
+}
 
-    console.log(`✅ FHC Welcome email sent to ${to}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send FHC Welcome email:', error);
-    return false;
-  }
+// ============ Mindy → Federal Help Center bonus-access email ============
+// Sent to Mindy (Market Intelligence) buyers ON TOP OF their Mindy welcome.
+// Framed for someone who bought MINDY and is now told FHC is INCLUDED — the
+// opposite framing of sendFHCWelcomeEmail (which is for people who bought FHC).
+// Plain-letter (Brunson) style per the marketing-email standard: no gradient
+// header, no pill buttons, no images — lands in Primary, reads like a person.
+
+interface SendMindyFHCBonusEmailParams {
+  to: string;
+  customerName?: string;
+}
+
+export async function sendMindyFHCBonusEmail({
+  to,
+  customerName,
+}: SendMindyFHCBonusEmailParams): Promise<boolean> {
+  const fhcLink = 'https://federalhelpcenter.com';
+  const name = customerName ? ` ${customerName.split(' ')[0]}` : '';
+
+  const htmlContent = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.6; color: #222; background: #ffffff; max-width: 560px; margin: 0 auto; padding: 24px;">
+  <p style="margin:0 0 16px;">Hi${name},</p>
+
+  <p style="margin:0 0 16px;">You just got <strong>Mindy</strong> — smart move. But there's something included that most people miss on day one.</p>
+
+  <p style="margin:0 0 16px;">Your purchase also unlocks the <strong><u>Federal Help Center</u></strong> — our coaching + training community — at no extra cost.</p>
+
+  <p style="margin:0 0 6px;">&rarr; <strong>Live coaching calls</strong> — bring your real deals, get unstuck</p>
+  <p style="margin:0 0 6px;">&rarr; <strong>Training vault</strong> — the courses and playbooks</p>
+  <p style="margin:0 0 20px;">&rarr; <strong>Community</strong> — contractors actually winning work</p>
+
+  <p style="margin:0 0 4px;">&rarr; <a href="${fhcLink}" style="color:#1a0dab; text-decoration: underline; font-weight: bold;">Access the Federal Help Center</a></p>
+  <p style="margin:0 0 20px; color:#888; font-size:13px;">(takes about a minute — you get in right from the website)</p>
+
+  <p style="margin:0 0 16px;">Mindy finds you the contracts. The Federal Help Center helps you <strong><u>win</u></strong> them. Use both.</p>
+
+  <p style="margin:0 0 4px;">— Eric</p>
+
+  <p style="margin:20px 0 0; color:#555; font-size:14px;"><strong>P.S.</strong> Watch for your Mindy login email too (separate message) — that's your tool access. This one's your coaching + community.</p>
+</body>
+</html>`;
+
+  const textContent = `Hi${name},
+
+You just got Mindy - smart move. But there's something included that most people miss on day one.
+
+Your purchase also unlocks the Federal Help Center - our coaching + training community - at no extra cost.
+
+-> Live coaching calls - bring your real deals, get unstuck
+-> Training vault - the courses and playbooks
+-> Community - contractors actually winning work
+
+-> Access the Federal Help Center: ${fhcLink}
+(takes about a minute - you get in right from the website)
+
+Mindy finds you the contracts. The Federal Help Center helps you win them. Use both.
+
+- Eric
+
+P.S. Watch for your Mindy login email too (separate message) - that's your tool access. This one's your coaching + community.`;
+
+  // Send via the Resend-based sendEmail() helper on the VERIFIED Mindy domain
+  // (alerts@mail.getmindy.ai), NOT the legacy office365 transporter with
+  // alerts@govcongiants.com — office365 silently accepts-then-drops mail for
+  // Mindy, and the sender architecture forbids *@govcongiants.com for Mindy.
+  // transactional:true so the purchase access email bypasses the daily send cap.
+  return sendEmail({
+    to,
+    from: `Eric Coffie <${process.env.EMAIL_FROM || 'alerts@mail.getmindy.ai'}>`,
+    subject: 'One more thing — your Federal Help Center access (included)',
+    html: htmlContent,
+    text: textContent,
+    emailType: 'fhc_bonus_welcome',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }
 
 // ============ Alert Pro Welcome Email ============
@@ -1601,7 +1834,7 @@ export async function sendAlertProWelcomeEmail({
 
   <div style="background: #f1f5f9; padding: 18px; border-radius: 0 0 12px 12px; text-align: center;">
     <p style="color: #64748b; font-size: 12px; margin: 0;">
-      Questions? Reply to this email or contact <a href="mailto:hello@getmindy.ai" style="color: #059669;">hello@getmindy.ai</a>
+      Questions? Reply to this email or contact <a href="mailto:admin@getmindy.ai" style="color: #059669;">admin@getmindy.ai</a>
     </p>
     <p style="color: #94a3b8; font-size: 11px; margin: 8px 0 0 0;">
       © ${new Date().getFullYear()} GovCon Giants • getmindy.ai
@@ -1611,13 +1844,11 @@ export async function sendAlertProWelcomeEmail({
 </html>
 `;
 
-  try {
-    await transporter.sendMail({
-      from: `"${process.env.MINDY_FROM_NAME || "Mindy"}" <${process.env.SMTP_USER || 'alerts@govcongiants.com'}>`,
-      to,
-      subject: '🎯 Alert Pro Activated - Daily Opportunities Start Tomorrow!',
-      html: htmlContent,
-      text: `Alert Pro Activated!
+  return sendEmail({
+    to,
+    subject: '🎯 Alert Pro Activated - Daily Opportunities Start Tomorrow!',
+    html: htmlContent,
+    text: `Alert Pro Activated!
 
 Hi${customerName ? ` ${customerName}` : ''},
 
@@ -1638,15 +1869,11 @@ ${maLink}
 Your email: ${to}
 Subscription: $19/month • Cancel anytime
 
-Questions? Reply to this email or contact hello@getmindy.ai
+Questions? Reply to this email or contact admin@getmindy.ai
 
 - GovCon Giants Team`,
-    });
-
-    console.log(`✅ Alert Pro Welcome email sent to ${to}`);
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send Alert Pro Welcome email:', error);
-    return false;
-  }
+    emailType: 'alert_pro_welcome',
+    eventSource: 'stripe-webhook',
+    transactional: true,
+  });
 }

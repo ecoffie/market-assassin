@@ -7,16 +7,17 @@
  * GET /api/admin/trigger-alerts?password=...&mode=execute&email=test@example.com (single user)
  */
 
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchSamOpportunities, scoreOpportunity } from '@/lib/briefings/pipelines/sam-gov';
-import nodemailer from 'nodemailer';
+import { sendEmail } from '@/lib/send-email';
 import { createSecureAccessUrl } from '@/lib/access-links';
 import { persistSentAlert } from '@/lib/alerts/delivery-log';
-import { MINDY_APP_URL, MINDY_FROM_NAME, MINDY_SITE_URL, renderMindyEmailLogo } from '@/lib/mindy/email-branding';
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
+import { MINDY_APP_URL, MINDY_SITE_URL, renderMindyEmailLogo } from '@/lib/mindy/email-branding';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-const SHOP_ADMIN_PASSWORD = 'admin123';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -29,16 +30,6 @@ function getSupabase() {
   }
   return _supabase;
 }
-
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.office365.com',
-  port: parseInt(process.env.SMTP_PORT || '587'),
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER || 'alerts@govcongiants.com',
-    pass: process.env.SMTP_PASSWORD,
-  },
-});
 
 // Alert tier limits
 const ALERT_LIMITS = { free: 5, pro: 15 };
@@ -62,28 +53,9 @@ interface AlertUser {
   is_active: boolean;
 }
 
-let buyerEmailsCache: Set<string> | null = null;
-
-async function fetchBuyerEmails(): Promise<Set<string>> {
-  if (buyerEmailsCache) return buyerEmailsCache;
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': SHOP_ADMIN_PASSWORD },
-    });
-    if (!res.ok) return new Set();
-    const data = await res.json();
-    const proEmails = new Set<string>();
-    for (const p of data.purchases || []) {
-      const productId = (p.productId || '').toLowerCase();
-      if (PRO_TIER_PRODUCTS.some(tier => productId.includes(tier))) {
-        proEmails.add(p.email.toLowerCase());
-      }
-    }
-    buyerEmailsCache = proEmails;
-    return proEmails;
-  } catch {
-    return new Set();
-  }
+/** Legacy tool buyers from our own records (the shop is no longer used), or null when a read failed: unknown, never "no buyers". */
+async function fetchBuyerEmails(): Promise<Set<string> | null> {
+  return loadLegacyProBuyerEmails(getSupabase());
 }
 
 // SAM.gov API requires MM/dd/yyyy format
@@ -142,15 +114,15 @@ export async function GET(request: NextRequest) {
   }
 
   // Load buyer emails for tier determination
-  buyerEmailsCache = null;
   const buyerEmails = await fetchBuyerEmails();
+  const buyerRecords = buyerEmails ? 'available' : 'unavailable';
 
   if (mode === 'preview') {
     const preview = users.map((u: AlertUser) => {
-      const isPro = buyerEmails.has(u.user_email.toLowerCase());
+      const isPro = buyerEmails?.has(u.user_email.toLowerCase()) ?? false;
       return {
         email: u.user_email,
-        tier: isPro ? 'pro' : 'free',
+        tier: buyerEmails ? (isPro ? 'pro' : 'free') : 'unknown',
         limit: isPro ? ALERT_LIMITS.pro : ALERT_LIMITS.free,
         naics_count: u.naics_codes?.length || 0,
         business_type: u.business_type,
@@ -162,6 +134,8 @@ export async function GET(request: NextRequest) {
       total_users: users.length,
       pro_users: preview.filter((p: { tier: string }) => p.tier === 'pro').length,
       free_users: preview.filter((p: { tier: string }) => p.tier === 'free').length,
+      unknown_tier_users: preview.filter((p: { tier: string }) => p.tier === 'unknown').length,
+      buyer_records: buyerRecords,
       users: preview,
       instructions: 'Add ?mode=execute to send alerts',
     });
@@ -181,9 +155,9 @@ export async function GET(request: NextRequest) {
 
   for (const user of users as AlertUser[]) {
     try {
-      const isPro = buyerEmails.has(user.user_email.toLowerCase());
+      const isPro = buyerEmails?.has(user.user_email.toLowerCase()) ?? false;
       const alertLimit = isPro ? ALERT_LIMITS.pro : ALERT_LIMITS.free;
-      const tier = isPro ? 'pro' : 'free';
+      const tier = buyerEmails ? (isPro ? 'pro' : 'free') : 'unverified';
 
       // Get NAICS codes from the user's notification settings.
       // (Removed a per-user smart_user_profiles lookup — that table was dropped,
@@ -261,6 +235,7 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
+    buyer_records: buyerRecords,
     mode: 'execute',
     sent: results.sent.length,
     skipped: results.skipped.length,
@@ -276,7 +251,7 @@ async function sendAlertEmail(
   tier: string,
   totalAvailable: number
 ) {
-  const unsubscribeUrl = `${MINDY_SITE_URL}/alerts/unsubscribe?email=${encodeURIComponent(email)}`;
+  const unsubscribeUrl = signedUnsubscribeUrl(email, 'trigger_alerts');
   const preferencesUrl = await createSecureAccessUrl(email, 'preferences');
   const mindyDashboardUrl = MINDY_APP_URL;
 
@@ -362,10 +337,12 @@ async function sendAlertEmail(
 </html>
 `;
 
-  await transporter.sendMail({
-    from: `"${MINDY_FROM_NAME}" <${process.env.SMTP_USER || 'hello@getmindy.ai'}>`,
+  await sendEmail({
     to: email,
     subject: `Mindy Weekly Alert: ${opportunities.length} New SAM.gov Opportunities - Week of ${formatDate(new Date().toISOString())}`,
     html: htmlContent,
+    emailType: 'admin_alert_trigger',
+    eventSource: 'admin/trigger-alerts',
+    transactional: true,
   });
 }

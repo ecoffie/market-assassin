@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { verifyUserOwnsEmail } from '@/lib/api-auth';
 
 // Lazy-loaded Supabase client to avoid build-time errors
 let _supabase: SupabaseClient | null = null;
@@ -19,7 +20,8 @@ const VALID_TOOLS = [
   'recompete',
   'opportunity_hunter',
   'contractor_db',
-  'content_generator'
+  'content_generator',
+  'opportunity_map' // Opportunity Map search bar (Zillow-style history dropdown)
 ] as const;
 
 // Valid search types
@@ -80,6 +82,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // SEC-4: only a VERIFIED identity may write its own history and alert targeting.
+    // The body email is a claim, never identity; it must match what the request proves
+    // (Mindy session token or Supabase session). The plaintext ma_access_email cookie and a
+    // bare staff-address claim are refused (requireStrongAuth), as is ?email=.
+    const auth = await verifyUserOwnsEmail(request, body.user_email, { requireStrongAuth: true });
+    if (!auth.authenticated || !auth.email) {
+      return NextResponse.json({ success: false, error: 'Sign in required', auth_required: true }, { status: 401 });
+    }
+    const verifiedEmail = auth.email.toLowerCase().trim();
+
     // Validate tool
     if (!VALID_TOOLS.includes(body.tool)) {
       return NextResponse.json(
@@ -112,7 +124,7 @@ export async function POST(request: NextRequest) {
     const { error: insertError } = await supabase
       .from('user_search_history')
       .insert({
-        user_email: body.user_email.toLowerCase().trim(),
+        user_email: verifiedEmail,
         tool: body.tool,
         search_type: body.search_type || 'keyword', // Default to keyword if not specified
         search_value: normalizedValue,
@@ -130,9 +142,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Real-time profile update: if this user has a briefing profile,
-    // immediately add the new search value to it (don't wait for nightly cron)
+    // immediately add the new search value to it (don't wait for nightly cron).
+    // P0-H: the outcome is REPORTED (profile_updated + reason) — with no settings row this used to
+    // return "Search captured" having silently skipped the profile. No row is created here: a
+    // Free-default row turns alerts ON, and a search is not consent to alert email.
+    let profileUpdated = false;
+    let profileReason: string | null = null;
     try {
-      const email = body.user_email.toLowerCase().trim();
+      const email = verifiedEmail;
       const searchType = body.search_type || 'keyword';
 
       // Map search type to profile column. Columns must exist on
@@ -156,12 +173,14 @@ export async function POST(request: NextRequest) {
           .select(`${column}, aggregated_profile`)
           .eq('user_email', email)
           .maybeSingle();
-        if (captureReadErr) console.error('[search-capture] profile read error:', captureReadErr.message);
+        if (captureReadErr) { console.error('[search-capture] profile read error:', captureReadErr.message); profileReason = 'profile_read_failed'; }
+        else if (!profile) profileReason = 'no_settings_row';
 
         if (profile) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const profileData = profile as any;
           const currentValues: string[] = Array.isArray(profileData[column]) ? profileData[column] : [];
+          if (currentValues.includes(normalizedValue)) profileReason = 'already_present';
           if (!currentValues.includes(normalizedValue)) {
             const updatedValues = [...currentValues, normalizedValue];
             // Also update aggregated_profile JSONB to stay in sync
@@ -174,18 +193,24 @@ export async function POST(request: NextRequest) {
               .from('user_notification_settings')
               .update({ [column]: updatedValues, aggregated_profile: updatedJsonb, updated_at: new Date().toISOString() })
               .eq('user_email', email);
-            if (captureUpdateErr) console.error('[search-capture] profile update error:', captureUpdateErr.message);
+            if (captureUpdateErr) { console.error('[search-capture] profile update error:', captureUpdateErr.message); profileReason = 'profile_update_failed'; }
+            else profileUpdated = true;
           }
         }
+      } else {
+        profileReason = 'search_type_not_profiled';
       }
     } catch (profileErr) {
       // Non-fatal — nightly cron will catch up
       console.error('Profile update error (non-fatal):', profileErr);
+      profileReason = 'profile_update_failed';
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Search captured'
+      message: 'Search captured',
+      profile_updated: profileUpdated,
+      ...(profileReason ? { profile_reason: profileReason } : {}),
     });
 
   } catch (error) {
@@ -201,7 +226,7 @@ export async function POST(request: NextRequest) {
 /**
  * GET /api/search-capture?email=user@example.com
  *
- * Returns search history for a user (for debugging/admin).
+ * Returns the VERIFIED caller's own search history (401 for anyone else).
  */
 export async function GET(request: NextRequest) {
   try {
@@ -215,6 +240,12 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // SEC-4: history + the settings row are readable only by the verified owner.
+    const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
+    if (!auth.authenticated || !auth.email) {
+      return NextResponse.json({ error: 'Sign in required', auth_required: true }, { status: 401 });
+    }
+
     const supabase = getSupabase();
     if (!supabase) {
       return NextResponse.json(
@@ -226,7 +257,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase
       .from('user_search_history')
       .select('*')
-      .eq('user_email', email.toLowerCase().trim())
+      .eq('user_email', auth.email)
       .order('created_at', { ascending: false })
       .limit(100);
 
@@ -242,7 +273,7 @@ export async function GET(request: NextRequest) {
     const { data: profile } = await supabase
       .from('user_notification_settings')
       .select('*')
-      .eq('user_email', email.toLowerCase().trim())
+      .eq('user_email', auth.email)
       .maybeSingle();
 
     return NextResponse.json({

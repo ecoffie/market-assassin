@@ -6,18 +6,15 @@ export default function ContentGeneratorProductPage() {
       title="Content Reaper"
       tagline="Create LinkedIn posts that resonate with government buyers"
       description="Stop staring at blank screens wondering what to post. Content Reaper creates LinkedIn posts specifically designed to resonate with government buyers and contracting officers. Our custom fine-tuned model was trained on 146 viral GovCon posts, so it writes in the authentic voice of successful GovCon thought leaders."
-      primaryColor="#7c3aed"
-      gradientFrom="#7c3aed"
-      gradientTo="#a855f7"
       price="$197"
       originalPrice="$588/year"
-      checkoutUrl="https://buy.stripe.com/dRmcN64Au6Z4axn84UfnO0m"
+      checkoutUrl="/pricing"
       pricingTiers={[
         {
           name: 'Content Engine',
           price: '$197',
           originalPrice: '$588/year',
-          checkoutUrl: 'https://buy.stripe.com/dRmcN64Au6Z4axn84UfnO0m',
+          checkoutUrl: '/pricing',
           description: 'Text-only LinkedIn post generation',
           features: [
             'Lifetime access',
@@ -32,7 +29,7 @@ export default function ContentGeneratorProductPage() {
           name: 'Full Fix',
           price: '$397',
           originalPrice: '$1,176/year',
-          checkoutUrl: 'https://buy.stripe.com/aFa9AU4Au1EKaxn5WMfnO0n',
+          checkoutUrl: '/pricing',
           description: 'Text + graphics & carousel generation',
           features: [
             'Everything in Content Engine, plus:',

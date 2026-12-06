@@ -14,13 +14,17 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import { createClient } from '@supabase/supabase-js';
 import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 export async function GET(request: NextRequest) {
+  // Sessions are signed with TWO_FACTOR_SECRET only; fail closed BEFORE any provisioning if it is missing.
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   const sp = request.nextUrl.searchParams;
   if (sp.get('password') !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -39,34 +43,58 @@ export async function GET(request: NextRequest) {
     );
     const normEmail = email.toLowerCase().trim();
 
-    // Does a profile already exist for this email?
-    const { data: existing } = await sb
-      .from('user_profiles')
-      .select('user_id')
-      .eq('email', normEmail)
-      .maybeSingle();
+    // UPSERT, never check-then-insert. A database trigger creates the
+    // user_profiles row automatically (defaulting user_type to 'seller') the
+    // moment an auth user is created, so a read-then-insert ALWAYS loses the
+    // race: the check sees nothing, the insert then dies on
+    // user_profiles_user_id_key. That is what this route did, and it is why
+    // provisioning still failed after the FK fix.
+    //
+    // Sequence that actually works:
+    //   1. find or create the auth user (user_id has a REAL FK to auth.users)
+    //   2. upsert the profile on user_id — wins whether the trigger fired or not
+    let authUserId: string | null = null;
 
-    if (existing) {
-      // Just flip the type.
-      const { error } = await sb
-        .from('user_profiles')
-        .update({ user_type: 'gov_buyer' })
-        .eq('email', normEmail);
-      if (error) {
-        return NextResponse.json({ error: `provision failed: ${error.message}` }, { status: 500 });
+    const { data: page } = await sb.auth.admin.listUsers({ page: 1, perPage: 200 });
+    authUserId = page?.users?.find((u) => (u.email || '').toLowerCase() === normEmail)?.id ?? null;
+
+    if (!authUserId) {
+      const { data: created, error: authErr } = await sb.auth.admin.createUser({
+        email: normEmail,
+        email_confirm: true,
+        user_metadata: { provisioned_by: 'gov-buyer-test-token', test_account: true },
+      });
+      if (authErr || !created?.user?.id) {
+        return NextResponse.json(
+          { error: `provision failed: could not create auth user — ${authErr?.message ?? 'no id returned'}` },
+          { status: 500 },
+        );
       }
-    } else {
-      // Create a minimal row. user_profiles.user_id is NOT NULL (it's the
-      // Supabase Auth UUID); a test email has no auth user, so we supply a
-      // synthetic UUID. TEST-ONLY provisioning — real gov buyers get a row
-      // via the normal signup/auth flow, then an admin sets user_type.
-      const { error } = await sb
-        .from('user_profiles')
-        .insert({ user_id: crypto.randomUUID(), email: normEmail, user_type: 'gov_buyer' });
-      if (error) {
-        return NextResponse.json({ error: `provision failed: ${error.message}` }, { status: 500 });
-      }
+      authUserId = created.user.id;
     }
+
+    // onConflict user_id: the trigger's row and ours are the same row.
+    const { error: upsertErr } = await sb
+      .from('user_profiles')
+      .upsert({ user_id: authUserId, email: normEmail, user_type: 'gov_buyer' }, { onConflict: 'user_id' });
+    if (upsertErr) {
+      return NextResponse.json({ error: `provision failed: ${upsertErr.message}` }, { status: 500 });
+    }
+
+    // Read back — a silent no-op upsert would otherwise report success while
+    // the caller still gets 403 from requireGovBuyer.
+    const { data: check } = await sb
+      .from('user_profiles')
+      .select('user_type')
+      .eq('user_id', authUserId)
+      .maybeSingle();
+    if (check?.user_type !== 'gov_buyer') {
+      return NextResponse.json(
+        { error: `provision failed: user_type is "${check?.user_type ?? 'missing'}" after upsert, expected gov_buyer` },
+        { status: 500 },
+      );
+    }
+
     provisioned = true;
   }
 

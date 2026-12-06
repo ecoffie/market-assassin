@@ -14,7 +14,10 @@
  * 4. Send email with teaming plays, calendar, competitive landscape
  */
 
+import { reportedOffers, offersCompetitionLevel } from '@/lib/opportunities/offers';
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
+import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naics-briefing-expansion';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import {
@@ -29,40 +32,8 @@ const BRAND_COLOR = '#1e3a8a';
 const ACCENT_COLOR = '#7c3aed';
 const SUCCESS_COLOR = '#10b981';
 
-// NAICS prefix expansion for 3-digit codes (comprehensive version)
-const NAICS_EXPANSION: Record<string, string[]> = {
-  '236': ['236220', '236210', '236115', '236116', '236117', '236118'], // Construction of Buildings
-  '237': ['237110', '237120', '237130', '237210', '237310', '237990'], // Heavy & Civil Engineering
-  '238': ['238110', '238120', '238130', '238140', '238150', '238160', '238170', '238190', '238210', '238220', '238290', '238310', '238320', '238330', '238340', '238350', '238390', '238910', '238990'], // Specialty Trade Contractors
-  '541': ['541511', '541512', '541513', '541519', '541611', '541612', '541613', '541614', '541618', '541620', '541690', '541710', '541720', '541810', '541820', '541830', '541840', '541850', '541860', '541870', '541890', '541910', '541921', '541922', '541930', '541940', '541990'], // Professional Services
-  '518': ['518210'], // Data Processing, Hosting
-  '519': ['519130', '519190'], // Other Information Services
-  '561': ['561110', '561210', '561311', '561312', '561320', '561330', '561410', '561421', '561422', '561431', '561439', '561440', '561450', '561491', '561492', '561499', '561510', '561520', '561591', '561599', '561611', '561612', '561613', '561621', '561622', '561710', '561720', '561730', '561740', '561790', '561910', '561920', '561990'], // Administrative and Support Services
-};
-
-function expandNaicsCodes(codes: string[]): string[] {
-  const expanded: string[] = [];
-  for (const code of codes) {
-    if (code.length === 3 && NAICS_EXPANSION[code]) {
-      expanded.push(...NAICS_EXPANSION[code]);
-    } else if (code.length === 6) {
-      expanded.push(code);
-    } else {
-      // Try prefix matching for partial codes
-      for (const [prefix, fullCodes] of Object.entries(NAICS_EXPANSION)) {
-        if (code.startsWith(prefix)) {
-          expanded.push(...fullCodes);
-          break;
-        }
-      }
-      // If still no match and it's a valid-looking code, keep it as-is
-      if (expanded.length === 0 && code.length >= 3) {
-        expanded.push(code);
-      }
-    }
-  }
-  return [...new Set(expanded)].slice(0, 10);
-}
+// NAICS query-time expansion is the SHARED curated table now (naics-briefing-expansion.ts) — same
+// per-code fallback fix as the other briefing routes. Aliased so the call site doesn't churn.
 
 interface ContractForBriefing {
   contractNumber: string;
@@ -75,7 +46,8 @@ interface ContractForBriefing {
   daysUntilExpiration: number;
   setAside: string;
   description: string;
-  numberOfBids?: number;
+  /** null = not reported on the award (never 0). */
+  numberOfBids?: number | null;
   competitionLevel?: string;
 }
 
@@ -121,29 +93,12 @@ export async function GET(request: NextRequest) {
   const testEmail = request.nextUrl.searchParams.get('email');
   const isTest = request.nextUrl.searchParams.get('test') === 'true';
 
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
 
-  if (!isVercelCron && !hasCronSecret && !(testEmail && isTest)) {
-    if (process.env.NODE_ENV === 'production') {
-      return NextResponse.json({
-        message: 'Weekly Deep Dive Cron Job (FREE FOR EVERYONE)',
-        usage: {
-          test: 'GET ?email=xxx&test=true to send test deep dive',
-          manual: 'Triggered by Vercel cron or CRON_SECRET',
-        },
-        schedule: 'Every Sunday at 10 AM UTC',
-        features: [
-          'FREE for all users (no paywall)',
-          'Full competitive landscape analysis',
-          'Teaming play recommendations',
-          'Key dates calendar',
-          'Market signals & news',
-        ],
-      });
-    }
-  }
+  // AUTH: the CRON_SECRET bearer (sent by /api/cron/dispatch) for any run; ?test=true also
+  // accepts verified admin auth. ?email= is only a test FILTER, never authorization, and
+  // x-vercel-cron is client-supplied, so it is not trusted. Rejected before any LLM call or send.
+  const cronAuth = await authorizeCronRequest(request, { isTest });
+  if (!cronAuth.ok) return cronAuth.response;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -323,7 +278,9 @@ async function fetchContractsForNaics(naicsCodes: string[]): Promise<ContractFor
             const endDate = periodPerf.end_date || award['End Date'] || '';
             const daysUntil = endDate ? Math.ceil((new Date(endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 180;
 
-            const numberOfBids = parseInt(contractData.number_of_offers_received || '0', 10) || 0;
+            // Not reported → null + 'unknown' — never "0 bids" / sole source (offers.ts).
+            const numberOfBids = reportedOffers(contractData.number_of_offers_received);
+            const competitionLevel = offersCompetitionLevel(numberOfBids);
 
             allContracts.push({
               contractNumber: detail.piid || award['Award ID'],
@@ -334,10 +291,10 @@ async function fetchContractsForNaics(naicsCodes: string[]): Promise<ContractFor
               naicsCode: naics,
               expirationDate: endDate,
               daysUntilExpiration: daysUntil,
-              setAside: contractData.extent_competed_description || 'Full & Open',
+              setAside: contractData.type_set_aside_description || 'Not reported',
               description: detail.description || '',
               numberOfBids,
-              competitionLevel: numberOfBids <= 2 ? 'low' : numberOfBids <= 5 ? 'medium' : 'high',
+              competitionLevel,
             });
           }
         } catch {
@@ -369,6 +326,7 @@ Generate JSON with:
 
 Focus on contracts with:
 - Low numberOfBids (1-2 bids = vulnerable incumbent)
+- numberOfBids null / competitionLevel "unknown" means the offer count was NOT REPORTED: say "offers not reported", never "0 bids", "sole source" or "1 bidder"
 - competitionLevel "low"
 - Near-term expiration (daysUntilExpiration < 180)
 

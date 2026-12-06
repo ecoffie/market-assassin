@@ -13,6 +13,7 @@ import { samHtmlToText, looksLikeHtml } from '@/lib/sam/description-text';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta } from '@/lib/resilience/last-good';
 import { normalizeStateCode } from '@/lib/utils/us-states';
+import { buildSearchOr, rankSearchResults, queryWords } from '@/lib/mi-dashboard/search';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -143,45 +144,85 @@ function getUrgencyLevel(deadline: string | null): 'critical' | 'urgent' | 'norm
   return 'upcoming';
 }
 
+// buildSearchOr moved to the SHARED lib (@/lib/mi-dashboard/search) so this route, the OPPORTUNITY MAP
+// endpoint, and the saved-search cron all use ONE implementation — including the term-of-art expansion.
+// The earlier fix mistakenly lived only in a DUPLICATE copy here, so the map's Open search never got it
+// (Eric 2026-07-28: "make sure the map has all the changes too"). Now consolidated — imported below.
+
+// Keyword branches are ILIKEs carried in the PostgREST or() URL. 40+ keywords per
+// user is normal; sending them all risks a 414 and adds little over NAICS+PSC.
+const MAX_PROFILE_KEYWORDS = 12;
+
+// PostgREST metacharacters that would break out of an or() branch.
+const sanitizeOrValue = (v: string) => v.replace(/[%,()"\\]/g, '').trim();
+
 /**
- * Build the PostgREST .or() clause for a search term across title/description/dept.
+ * Catch-all PSC codes — the "other/miscellaneous" buckets. They carry no industry
+ * signal, so widening on them drags in unrelated work.
  *
- * WORD-BOUNDARY for code-like terms: "M7" should match the TOKEN "M7" (and "M-7",
- * "M 7"), NOT "M776"/"M700". A bare ILIKE %m7% substring-matches those longer codes
- * → noise. So for short, code-like tokens (digits present, no spaces, <=8 chars) we
- * use a case-insensitive regex with word boundaries (Postgres \m … \M) that also
- * tolerates an optional separator between the letter run and the digit run
- * (M7 ≈ M-7 ≈ M 7). Normal phrases ("contractor shall", "solar") keep plain ILIKE —
- * substring is the right behavior there and regex-escaping free text is risky.
+ * Measured on this profile (12 NAICS / 24 PSC, active+biddable, 2026-08-04):
+ *   R499 "Other Professional Services"  75 opps across 33 distinct NAICS
+ *   R425 "Engineering & Technical"      60 opps across 18
+ *   R408 "Program Management/Support"   26 opps across 16
+ * versus a specific code:
+ *   AC13 "IT & Telecom R&D"             20 opps across  3
+ *
+ * Without this, an IT/cyber firm's feed picked up "Chaplaincy Services",
+ * "MAINTENANCE WORKER FOR USFWS VIEQUES NWR" and a Guatemalan solar install —
+ * all real R499 matches, none of them his market.
+ *
+ * These are not dropped: they still match when the NAICS also fits (they're OR'd
+ * into the same scope via the NAICS branch). They're just not a widening key on
+ * their own.
  */
-function buildSearchOr(search: string): string {
-  const term = search.trim();
-  // Search corpus, richest last: title + SAM description body + the extracted
-  // SOW/PWS scope text (sow_text, a column on sam_opportunities) + department.
-  // sow_text is the deepest layer — the actual requirements doc — so a term like
-  // "M7" buried in a Statement of Work surfaces even when neither title nor the
-  // short SAM description mentions it. Same row, so it's a plain column add.
-  const cols = ['title', 'description', 'sow_text', 'department', 'solicitation_number'];
+const CATCH_ALL_PSC = new Set(['R499', 'R425', 'R408', 'R699', 'R799', 'D399']);
 
-  // Code-like? e.g. M7, M-7, 1005, 53-1234, AN/PVS-7. Has a digit, no whitespace,
-  // short, and not a plain word.
-  const isCodeLike = /\d/.test(term) && !/\s/.test(term) && term.length <= 8;
+/**
+ * Build the ONE combined or() filter for a user's passive profile scope.
+ *
+ * Returns a single PostgREST or() string covering NAICS ∪ PSC ∪ keywords, or null
+ * when the profile has nothing to match on.
+ *
+ * CRITICAL: this must be ONE or() call. PostgREST ANDs successive .or() calls, so
+ * emitting NAICS and PSC as separate .or()s means "matches a NAICS *AND* matches a
+ * PSC" — strictly narrower than NAICS alone, the opposite of the intent. The same
+ * trap already bit the profile-NAICS vs. search interaction (see comment below).
+ */
+function buildProfileScopeOr(
+  naicsCodes: string[],
+  pscCodes: string[],
+  keywords: string[],
+): string | null {
+  const conditions: string[] = [];
 
-  if (isCodeLike) {
-    // Escape regex metachars, then allow an optional [-/ ._]? where the original had
-    // a separator OR at the letter→digit / digit→letter seam, so M7 matches M-7 etc.
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const flexible = escaped
-      .replace(/[-/_. ]+/g, '[-/_. ]?')                 // existing separators → optional
-      .replace(/([A-Za-z])(?=\d)/g, '$1[-/_. ]?')        // letter→digit seam
-      .replace(/(\d)(?=[A-Za-z])/g, '$1[-/_. ]?');       // digit→letter seam
-    // \m … \M = word boundaries. imatch = case-insensitive regex (PostgREST).
-    const pattern = `\\m${flexible}\\M`;
-    return cols.map((c) => `${c}.imatch.${pattern}`).join(',');
+  for (const code of naicsCodes) {
+    const trimmed = sanitizeOrValue(String(code));
+    if (!trimmed) continue;
+    // Short codes are a family prefix (e.g. "541"); full codes match exactly.
+    if (trimmed.length <= 4) conditions.push(`naics_code.like.${trimmed}%`);
+    else conditions.push(`naics_code.eq.${trimmed}`);
   }
 
-  // Normal phrase → substring ILIKE.
-  return cols.map((c) => `${c}.ilike.%${term}%`).join(',');
+  for (const psc of pscCodes) {
+    const trimmed = sanitizeOrValue(String(psc)).toUpperCase();
+    if (!trimmed) continue;
+    // Skip the "other/miscellaneous" buckets — they span every industry, so as a
+    // standalone widening key they add noise, not reach. See CATCH_ALL_PSC.
+    if (CATCH_ALL_PSC.has(trimmed)) continue;
+    // PSC is hierarchical too: "R4" covers R408/R423/R425, "R425" is exact.
+    if (trimmed.length <= 2) conditions.push(`psc_code.like.${trimmed}%`);
+    else conditions.push(`psc_code.eq.${trimmed}`);
+  }
+
+  for (const kw of keywords) {
+    const trimmed = sanitizeOrValue(kw);
+    if (trimmed.length < 3) continue;
+    // Title only — matching description here would drag in every passing mention
+    // and swamp the code-based signal.
+    conditions.push(`title.ilike.%${trimmed}%`);
+  }
+
+  return conditions.length > 0 ? conditions.join(',') : null;
 }
 
 export async function GET(request: NextRequest) {
@@ -219,9 +260,17 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = getSupabase();
 
-    // If email provided, load user's profile for filtering (NAICS + location_states)
+    // If email provided, load user's profile for filtering.
+    // MUST match what /api/cron/daily-alerts matches on — NAICS *and* PSC *and*
+    // keywords. Reading only naics_codes made Today's Intel a strict subset of the
+    // alert email: an opp the alert found via a PSC code or a keyword had no way to
+    // appear here, so users clicked through from an alert and saw nothing.
+    // (<customer email>, 2026-08-04: 12 NAICS / 24 PSC / 40 keywords →
+    // 76 opps since Jul 28 matched PSC-but-not-NAICS, 53 still biddable, all invisible.)
     let userNaicsCodes: string[] = [];
     let userStates: string[] = [];
+    let userPscCodes: string[] = [];
+    let userKeywords: string[] = [];
     if (email) {
       // Coach Mode: when a coach has switched to a client, scope the dashboard to
       // the CLIENT's profile, not the coach's (mirrors /api/app/opportunities,
@@ -232,7 +281,7 @@ export async function GET(request: NextRequest) {
       const profileEmail = asClient ? clientNotificationEmail(activeWsId) : email;
       const { data: profile, error: profileErr } = await supabase
         .from('user_notification_settings')
-        .select('naics_codes, location_states')
+        .select('naics_codes, location_states, psc_codes, keywords')
         .eq('user_email', profileEmail)
         .maybeSingle();
       if (profileErr) console.error('[mi-dashboard] profile query error:', profileErr.message);
@@ -242,6 +291,20 @@ export async function GET(request: NextRequest) {
       }
       if (profile?.location_states?.length > 0 && !state) {
         userStates = profile.location_states;
+      }
+      // PSC + keywords widen the SAME profile scope as NAICS. An explicit ?naics=
+      // filter is a deliberate narrowing, so it suppresses these too — otherwise
+      // "show me 541512" would quietly return PSC/keyword matches as well.
+      if (!naics) {
+        userPscCodes = (profile?.psc_codes || []).filter(Boolean).map(String);
+        // Cap keywords: each becomes an ILIKE branch in one PostgREST or() and the
+        // whole filter rides in the URL. Users carry 40+; the long tail is noise
+        // relative to NAICS/PSC, and an over-long URL 414s the whole dashboard.
+        userKeywords = (profile?.keywords || [])
+          .filter(Boolean)
+          .map((k: unknown) => String(k).trim())
+          .filter((k: string) => k.length >= 3)
+          .slice(0, MAX_PROFILE_KEYWORDS);
       }
     }
 
@@ -276,7 +339,12 @@ export async function GET(request: NextRequest) {
       query = query.eq('notice_type', noticeType);
     }
     if (agency) {
-      query = query.ilike('department', `%${agency}%`);
+      // Match the top-tier department OR the sub-tier (service branch). `department` holds only the
+      // top level ("DEPT OF DEFENSE"), so a search for "Navy"/"Army"/"Air Force" matched 0 rows —
+      // those branches live in `sub_tier` (verified 2026-07-28: sub_tier ILIKE '%navy%' = 3,852 active
+      // opps, department = 0). The Agency filter's "e.g. Navy" placeholder now actually works.
+      const a = agency.replace(/[%,()]/g, ''); // strip PostgREST-or metachars
+      query = query.or(`department.ilike.%${a}%,sub_tier.ilike.%${a}%`);
     }
     if (setAside) {
       query = query.eq('set_aside_code', setAside);
@@ -295,21 +363,11 @@ export async function GET(request: NextRequest) {
     // deliberate filter, not the passive profile.)
     const isActiveSearch = Boolean(search && search.trim());
 
-    // Apply user's profile NAICS codes — ONLY when not actively searching.
-    if (userNaicsCodes.length > 0 && !isActiveSearch) {
-      // OR across the user's codes: prefix match for short codes, exact for full.
-      const conditions: string[] = [];
-      for (const code of userNaicsCodes) {
-        const trimmed = String(code).trim();
-        if (trimmed.length <= 4) {
-          conditions.push(`naics_code.like.${trimmed}%`);
-        } else {
-          conditions.push(`naics_code.eq.${trimmed}`);
-        }
-      }
-      if (conditions.length > 0) {
-        query = query.or(conditions.join(','));
-      }
+    // Apply the user's profile scope (NAICS ∪ PSC ∪ keywords) — ONLY when not
+    // actively searching. One combined or(): see buildProfileScopeOr.
+    const profileScopeOr = buildProfileScopeOr(userNaicsCodes, userPscCodes, userKeywords);
+    if (profileScopeOr && !isActiveSearch) {
+      query = query.or(profileScopeOr);
     }
     // Location matching tests BOTH place-of-performance (pop_state, ~36% filled)
     // AND the buying office (office_address->>state, ~100% filled) — SAM often
@@ -342,20 +400,10 @@ export async function GET(request: NextRequest) {
           .eq('active', true)
           .gt('response_deadline', now);
 
-        // Apply NAICS filter
-        if (userNaicsCodes.length > 0) {
-          const conditions: string[] = [];
-          for (const code of userNaicsCodes) {
-            const trimmed = String(code).trim();
-            if (trimmed.length <= 4) {
-              conditions.push(`naics_code.like.${trimmed}%`);
-            } else {
-              conditions.push(`naics_code.eq.${trimmed}`);
-            }
-          }
-          if (conditions.length > 0) {
-            q = q.or(conditions.join(','));
-          }
+        // Same profile scope as the list query, or the stat tiles disagree with
+        // the rows underneath them.
+        if (profileScopeOr) {
+          q = q.or(profileScopeOr);
         }
 
         // Apply state filter
@@ -389,20 +437,8 @@ export async function GET(request: NextRequest) {
           .gt('response_deadline', now)
           .eq('notice_type', type);
 
-        // Apply NAICS filter
-        if (userNaicsCodes.length > 0) {
-          const conditions: string[] = [];
-          for (const code of userNaicsCodes) {
-            const trimmed = String(code).trim();
-            if (trimmed.length <= 4) {
-              conditions.push(`naics_code.like.${trimmed}%`);
-            } else {
-              conditions.push(`naics_code.eq.${trimmed}`);
-            }
-          }
-          if (conditions.length > 0) {
-            q = q.or(conditions.join(','));
-          }
+        if (profileScopeOr) {
+          q = q.or(profileScopeOr);
         }
 
         // Apply state filter
@@ -423,19 +459,8 @@ export async function GET(request: NextRequest) {
           .lt('response_deadline', sevenDaysFromNow)
           .gt('response_deadline', now);
 
-        if (userNaicsCodes.length > 0) {
-          const conditions: string[] = [];
-          for (const code of userNaicsCodes) {
-            const trimmed = String(code).trim();
-            if (trimmed.length <= 4) {
-              conditions.push(`naics_code.like.${trimmed}%`);
-            } else {
-              conditions.push(`naics_code.eq.${trimmed}`);
-            }
-          }
-          if (conditions.length > 0) {
-            q = q.or(conditions.join(','));
-          }
+        if (profileScopeOr) {
+          q = q.or(profileScopeOr);
         }
 
         if (userStates.length > 0) {
@@ -454,19 +479,8 @@ export async function GET(request: NextRequest) {
           .eq('active', true)
           .gt('response_deadline', now);
 
-        if (userNaicsCodes.length > 0) {
-          const conditions: string[] = [];
-          for (const code of userNaicsCodes) {
-            const trimmed = String(code).trim();
-            if (trimmed.length <= 4) {
-              conditions.push(`naics_code.like.${trimmed}%`);
-            } else {
-              conditions.push(`naics_code.eq.${trimmed}`);
-            }
-          }
-          if (conditions.length > 0) {
-            q = q.or(conditions.join(','));
-          }
+        if (profileScopeOr) {
+          q = q.or(profileScopeOr);
         }
 
         if (userStates.length > 0) {
@@ -515,19 +529,8 @@ export async function GET(request: NextRequest) {
           .gt('response_deadline', now)
           .eq('department', dept);
 
-        if (userNaicsCodes.length > 0) {
-          const conditions: string[] = [];
-          for (const code of userNaicsCodes) {
-            const trimmed = String(code).trim();
-            if (trimmed.length <= 4) {
-              conditions.push(`naics_code.like.${trimmed}%`);
-            } else {
-              conditions.push(`naics_code.eq.${trimmed}`);
-            }
-          }
-          if (conditions.length > 0) {
-            q = q.or(conditions.join(','));
-          }
+        if (profileScopeOr) {
+          q = q.or(profileScopeOr);
         }
 
         if (userStates.length > 0) {
@@ -587,9 +590,30 @@ export async function GET(request: NextRequest) {
     // row, THEN paginate the deduped list and hydrate only that page to full rows.
     const SCAN_CAP = 6000; // guards a runaway no-filter scan; well above any real filtered set
     const lightCols = 'id,notice_id,solicitation_number,title,department,sub_tier,response_deadline,posted_date,has_sow_doc,description';
-    const { data: lightRows, error: lightErr } = await query
-      .select(lightCols)
-      .range(0, SCAN_CAP - 1);
+    // ⚠️ PostgREST hard-caps a single response at 1000 rows, so `.range(0, 5999)` silently
+    // returned only the FIRST 1000 matches — in an ARBITRARY order (no `.order()` was applied).
+    // That quietly broke multi-word relevance ranking: a real query like Andre's "cyber cloud
+    // compliance network server" matches ~2,517 active notices, but rankSearchResults only ever
+    // saw an arbitrary 1000 of them, so the genuine 4-5-term cyber/cloud opps were usually NOT
+    // in the fetched slice and could never rank to page 1 (prod showed valves/septic-tanks on
+    // top). Ranking can only order what it's given — so we must give it the WHOLE matching set.
+    // Fix: page through the filtered set 1000 at a time up to SCAN_CAP, with a DETERMINISTIC
+    // order (posted_date desc, id desc as a stable tiebreak) so pagination doesn't skip/repeat
+    // rows and the freshest matches lead when the set exceeds the cap. (Eric, live 2026-08-02.)
+    const PAGE = 1000;
+    const lightRows: Array<Record<string, unknown>> = [];
+    let lightErr: unknown = null;
+    for (let off = 0; off < SCAN_CAP; off += PAGE) {
+      const { data: chunk, error: chunkErr } = await query
+        .select(lightCols)
+        .order('posted_date', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false })
+        .range(off, off + PAGE - 1);
+      if (chunkErr) { lightErr = chunkErr; break; }
+      if (!chunk || chunk.length === 0) break;
+      lightRows.push(...(chunk as Array<Record<string, unknown>>));
+      if (chunk.length < PAGE) break; // last page
+    }
     if (lightErr) {
       throw lightErr;
     }
@@ -641,13 +665,22 @@ export async function GET(request: NextRequest) {
     }
     // Preserve the server-side deadline ordering: iterate lightRows (already sorted)
     // and emit each key once, in first-seen order, using its canonical row.
-    const orderedCanonical: LightRow[] = [];
+    let orderedCanonical: LightRow[] = [];
     const emitted = new Set<string>();
     for (const r of (lightRows || []) as LightRow[]) {
       const key = dupeKey(r);
       if (emitted.has(key)) continue;
       emitted.add(key);
       orderedCanonical.push(canonicalByKey.get(key)!);
+    }
+
+    // RELEVANCE RANK a multi-word search across the WHOLE deduped set BEFORE paginating —
+    // so the notices matching the most query terms (esp. in the title) rise to page 1, and
+    // the single-weak-term body matches (a valve notice mentioning "server") sink. This is
+    // the industry standard (Google / Postgres FTS / Elasticsearch: OR the terms, then rank).
+    // rankSearchResults is a no-op for a single-word search, keeping the fetch/freshness order.
+    if (search && queryWords(search).length > 1) {
+      orderedCanonical = rankSearchResults(orderedCanonical, search);
     }
 
     const dedupedTotal = orderedCanonical.length;
@@ -660,6 +693,8 @@ export async function GET(request: NextRequest) {
     if (pageIds.length > 0) {
       const { data: fullRows, error: hydrateErr } = await supabase
         .from('sam_opportunities')
+        // truncation-ok: .in(pageIds) hydration of ONE already-paginated page slice — bounded by the
+        // page size, never a scan of the 178,436-row table.
         .select('*')
         .in('id', pageIds);
       if (hydrateErr) {

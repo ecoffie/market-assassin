@@ -10,8 +10,30 @@
  * Each function caches independently — top NAICS for Lockheed
  * doesn't have to recompute when only the awards list changed.
  */
-import { BQ_TABLES } from './client';
-import { queryCached } from './cache';
+import { BQ_TABLES, bqQuery } from './client';
+import { queryCached, bqResultState, type BqResultState } from './cache';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
+import { bqUnavailable } from './cache';
+import { readServedPageState } from '../awards-serving';
+import { getCachedCerts, certBuckets } from '@/lib/sam/recipient-certs';
+import { multiAgency, agencyBqOrSql } from '@/lib/opportunities/agency-match';
+import { buildPlayersQuery, cityScopeSql, geoCacheToken } from '@/lib/players/query';
+import { playersSourceMode } from '@/lib/players/source';
+import { classifyPlayersResult, TOP50_INCOMPLETE_REASON, type PlayersStatus, type PlayersCoverage } from '@/lib/players/truth';
+import {
+  buildCountingBases,
+  dateRangeValidFlag,
+  assessDateRange,
+  deriveActivityFromSeries,
+  activityReferenceFiscalYear,
+  describeCoverageTimestamp,
+  isModificationAction,
+  classifyModNumber,
+  classifyAgencyYearObligations,
+  summarizeHistoricalSetAsides,
+  SET_ASIDE_CONTRIBUTING_UEI_SAMPLE_LIMIT,
+} from '@/lib/contractor/award-history-shape';
+import { loadAwardsWarehouseCoverage } from '@/lib/awards-ingest/read-warehouse-coverage';
 
 // Queries that scan the full `awards` table filtered by recipient_uei
 // can exceed the BQ client's 5 GiB default maximumBytesBilled for
@@ -102,12 +124,20 @@ export interface RollupProfile {
   last_action_date: string;
   distinct_agency_count: number;
   distinct_naics_count: number;
+  /**
+   * Present ONLY on a profile synthesized from ONE recipient row (getRollupOrSingleBySlug's
+   * fallback): that registration's own SAM parent. The page resolver uses it to tell a confirmed
+   * alias (the parent family containing this exact UEI) from a same-name, different entity.
+   */
+  single?: { parent_uei: string | null };
 }
 
 // Shared SQL fragment: the computed-slug expression mirrors recipientSlug()
 // exactly (lowercase, & → " and ", non-alphanum → "-", trim, 120 cap). Used
 // by both the rollup slug lookup and the sibling-redirect resolver.
-const COMPUTED_SLUG_SQL = (col: string) => `
+// Exported so batch warmers derive slugs with the EXACT same SQL the readers use.
+// A warmer that reimplements this drifts, and a drifted slug warms a key nothing reads.
+export const COMPUTED_SLUG_SQL = (col: string) => `
   SUBSTR(
     REGEXP_REPLACE(
       REGEXP_REPLACE(
@@ -159,11 +189,13 @@ export function normalizeCompanyName(slugOrName: string): string {
  */
 // liveBq: authed Mindy callers pass true to allow a cold BQ scan; public SEO
 // callers omit it → cache-only (see bigquery/cache.ts cacheOnly).
-export async function getRollupBySlug(slug: string, liveBq = false): Promise<RollupProfile | null> {
-  const rows = await queryCached<RollupProfile>({
-    cacheOnly: !liveBq,
-    cacheKey: `rollup:by-slug:${slug}:v2-merged`,
-    query: `
+/**
+ * ONE query for a contractor profile by slug, shared by the page reader and the
+ * batch warmer. Parameterised on an ARRAY so the batch form is the same SQL,
+ * not a second implementation of it (see CANONICAL_SLUG_SQL for why that rule
+ * exists — a forked copy silently dropped an arm and left 49 URLs 404).
+ */
+export const ROLLUP_BY_SLUG_SQL = `
       WITH slugged AS (
         SELECT
           *,
@@ -183,13 +215,62 @@ export async function getRollupBySlug(slug: string, liveBq = false): Promise<Rol
         CAST(last_action_date AS STRING) AS last_action_date,
         distinct_agency_count, distinct_naics_count
       FROM slugged
-      WHERE computed_slug = @slug
-      ORDER BY total_obligated DESC
-      LIMIT 1
-    `,
-    params: { slug },
+      WHERE computed_slug IN UNNEST(@slugs)
+      -- One row per slug, highest spend wins.
+      QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY computed_slug ORDER BY total_obligated DESC
+      ) = 1
+    `;
+
+/**
+ * queryCached() keys for the public contractor pages, defined ONCE.
+ *
+ * The SEO resolver (src/lib/seo/contractor-resolve.ts) asks bqResultState() about the exact
+ * key each reader just used, to tell "the source answered: no such contractor" (cached [],
+ * safe to 404) from "the cache is cold" (unknown — never a 404). A copied key string that
+ * drifts would silently turn every cold miss back into a confident 404.
+ */
+export const seoCacheKeys = {
+  rollupBySlug: (slug: string) => `rollup:by-slug:${slug}:v2-merged`,
+  recipientBySlug: (slug: string) => `recipient:by-slug:${slug}:v2`,
+  canonicalOf: (slug: string) => `rollup:canonical-of:${slug}:v3-merged`,
+  recentAwards: (rollupUei: string, limit: number) => `rollup:${rollupUei}:recent-awards:${limit}:v4-m`,
+  yearlyTotals: (rollupUei: string) => `rollup:${rollupUei}:yearly-totals:v3-m`,
+  awardsPage: (rollupUei: string, page: number, pageSize: number) =>
+    `rollup:${rollupUei}:awards-page:${page}:${pageSize}:v2-m`,
+  awardsTotal: (rollupUei: string) => `rollup:${rollupUei}:awards-total:v2-m`,
+} as const;
+
+// liveBq: authed Mindy callers pass true to allow a cold BQ scan; public SEO
+// callers omit it → cache-only (see bigquery/cache.ts cacheOnly).
+export async function getRollupBySlug(slug: string, liveBq = false): Promise<RollupProfile | null> {
+  const rows = await queryCached<RollupProfile>({
+    cacheOnly: !liveBq,
+    cacheKey: seoCacheKeys.rollupBySlug(slug),
+    query: ROLLUP_BY_SLUG_SQL,
+    params: { slugs: [slug] },
   });
   return rows[0] ?? null;
+}
+
+/**
+ * Batch form of getRollupBySlug — ONE scan for N slugs, same SQL.
+ *
+ * For warmers only: it neither reads nor writes the per-slug cache, because the
+ * caller decides what to prime and under which key. `maximumBytesBilled` is
+ * required, not optional — a warmer without a ceiling is the outage this whole
+ * subsystem exists to prevent.
+ */
+export async function getRollupsBySlugBatch(
+  slugs: string[],
+  maximumBytesBilled: string,
+): Promise<RollupProfile[]> {
+  if (slugs.length === 0) return [];
+  return bqQuery<RollupProfile>({
+    query: ROLLUP_BY_SLUG_SQL,
+    params: { slugs },
+    maximumBytesBilled,
+  });
 }
 
 /**
@@ -230,6 +311,7 @@ export async function getRollupOrSingleBySlug(
     last_action_date: recipient.last_action_date,
     distinct_agency_count: Number(recipient.distinct_agency_count || 0),
     distinct_naics_count: Number(recipient.distinct_naics_count || 0),
+    single: { parent_uei: recipient.parent_uei ?? null },
   };
 }
 
@@ -244,16 +326,55 @@ export async function getRollupOrSingleBySlug(
  * this maps any child UEI's name-slug to the parent's canonical slug so old
  * inbound links land on the live parent page instead of a 404.
  */
-export async function resolveCanonicalSlug(slug: string): Promise<string | null> {
-  // Normalized (suffix-stripped) form of the requested slug, for the name-merge
-  // arm — catches pre-merge ROLLUP-name variants (e.g. the slug
-  // "general-dynamics-corporation" whose rollup got merged into
-  // "general-dynamics-corp"; that variant is no longer a rollup name nor an
-  // exact child recipient_name, so only the normalized form finds it).
-  const normSlug = normalizeCompanyName(slug);
-  const rows = await queryCached<{ canonical_slug: string }>({
-    cacheKey: `rollup:canonical-of:${slug}:v3-merged`,
-    query: `
+/**
+ * ONE query, three arms, used by BOTH the single-slug resolver and the batch
+ * warmer. Do not fork it.
+ *
+ * It was forked once, on 2026-09-21, by a warm script that re-implemented the
+ * "direct" and "child_match" arms in batched form and silently dropped
+ * "norm_match". The result: 49 slugs stayed 404 after a warm that reported
+ * success, among them general-dynamics-corporation — the exact example the
+ * norm_match comment below is written about. A second implementation of this
+ * resolution is a second set of bugs.
+ *
+ * @slugs / @normSlugs are PARALLEL arrays (index i of one pairs with index i of
+ * the other), zipped back together in the `requested` CTE so the normalized arm
+ * can report which slug was actually asked for.
+ */
+/**
+ * The three resolution arms, defined ONCE, emitted with either a scalar
+ * predicate (single slug) or an array predicate (batch).
+ *
+ * WHY NOT LITERALLY ONE STRING
+ * ----------------------------
+ * A single array-parameterised query looks cleaner and is 40× too slow. Measured
+ * 2026-09-21: rewriting the scalar `WHERE ${slugExpr} = @slug` as a JOIN against
+ * an UNNEST(@slugs) CTE defeated BigQuery's filter pushdown, so the
+ * recipients × rollups UNNEST(child_ueis) join ran BEFORE filtering. The result
+ * was 9,106 CPU seconds against 27 MB scanned — over the on-demand
+ * CPU-to-bytes ratio, so the query is REFUSED, not merely slow:
+ *
+ *   "This query used 9106 CPU seconds but would charge only 27M Analysis bytes.
+ *    This exceeds the ratio supported by the on-demand pricing model."
+ *
+ * Note what that means for cost estimation: a dry run reports BYTES, and this
+ * query's failure mode is CPU. Bytes alone will not catch it.
+ *
+ * So the arms — direct, child_match, norm_match — live in one builder (forking
+ * them is what silently dropped norm_match and left 49 URLs 404), while the
+ * PREDICATE differs so each shape keeps its pushdown.
+ */
+function canonicalSlugSql(mode: 'single' | 'batch'): string {
+  // single: scalar equality, pushed down into the scan.
+  // batch:  array membership, still a filter (not a join), so it pushes down too.
+  const slugPred = (expr: string) =>
+    mode === 'single' ? `${expr} = @slug` : `${expr} IN UNNEST(@slugs)`;
+  const normPred = (expr: string) =>
+    mode === 'single' ? `${expr} = @normSlug` : `${expr} IN UNNEST(@normSlugs)`;
+  // What to report back as "the slug that was asked for".
+  const requested = (expr: string) => (mode === 'single' ? '@slug' : expr);
+
+  return `
       WITH rollups AS (
         SELECT
           ${COMPUTED_SLUG_SQL('rollup_name')} AS canonical_slug,
@@ -264,42 +385,108 @@ export async function resolveCanonicalSlug(slug: string): Promise<string | null>
       ),
       -- Direct hit: the slug matches a rollup name. Canonical = highest-spend.
       direct AS (
-        SELECT canonical_slug, total_obligated, 0 AS tiebreak
+        SELECT ${requested('canonical_slug')} AS requested_slug,
+               canonical_slug, total_obligated, 0 AS tiebreak
         FROM rollups
-        WHERE canonical_slug = @slug
+        WHERE ${slugPred('canonical_slug')}
       ),
       -- Indirect hit: the slug matches a CHILD UEI's recipient name. Map to
       -- the rollup that contains that child.
       child_match AS (
-        SELECT r.canonical_slug, r.total_obligated, 1 AS tiebreak
+        SELECT ${requested(COMPUTED_SLUG_SQL('c.recipient_name'))} AS requested_slug,
+               r.canonical_slug, r.total_obligated, 1 AS tiebreak
         FROM ${BQ_TABLES.recipients} c
         JOIN rollups r ON c.recipient_uei IN UNNEST(r.child_ueis)
         WHERE c.recipient_name IS NOT NULL
-          AND ${COMPUTED_SLUG_SQL('c.recipient_name')} = @slug
+          AND ${slugPred(COMPUTED_SLUG_SQL('c.recipient_name'))}
       ),
       -- Name-merge hit: the slug's normalized (suffix-stripped) form matches a
-      -- merged rollup's normalized name. Catches legal-suffix variants that the
-      -- merge collapsed (corp vs corporation). Lowest priority so an exact slug
-      -- always wins over a normalized match.
+      -- merged rollup's normalized name. Catches legal-suffix variants the merge
+      -- collapsed (corp vs corporation). Lowest priority so an exact slug wins.
       norm_match AS (
-        SELECT canonical_slug, total_obligated, 2 AS tiebreak
+        SELECT ${mode === 'single' ? '@slug' : 'norm_name'} AS requested_slug,
+               canonical_slug, total_obligated, 2 AS tiebreak
         FROM rollups
-        WHERE norm_name = @normSlug AND norm_name != ''
+        WHERE ${normPred('norm_name')} AND norm_name != ''
       )
-      SELECT canonical_slug
+      SELECT requested_slug, canonical_slug
       FROM (
         SELECT * FROM direct
         UNION ALL SELECT * FROM child_match
         UNION ALL SELECT * FROM norm_match
       )
-      ORDER BY tiebreak ASC, total_obligated DESC
-      LIMIT 1
-    `,
+      QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY requested_slug ORDER BY tiebreak ASC, total_obligated DESC
+      ) = 1
+    `;
+}
+
+/** Single-slug form — what the public page and the MCP tools resolve through. */
+export const CANONICAL_SLUG_SQL = canonicalSlugSql('single');
+/** Batch form — warmers only. */
+export const CANONICAL_SLUG_BATCH_SQL = canonicalSlugSql('batch');
+
+export async function resolveCanonicalSlug(
+  slug: string,
+  liveBq = false,
+): Promise<string | null> {
+  const normSlug = normalizeCompanyName(slug);
+  const rows = await queryCached<{ requested_slug: string; canonical_slug: string }>({
+    cacheKey: seoCacheKeys.canonicalOf(slug),
+    query: CANONICAL_SLUG_SQL,
     params: { slug, normSlug },
+    // Default cache-ONLY, and deliberately so. This query joins the full
+    // recipients table against the rollup table through UNNEST(child_ueis) —
+    // it is not cheap, and it fires on exactly the traffic pattern that
+    // drained the BigQuery daily quota: a crawler walking slugs that match no
+    // rollup name.
+    //
+    // But cache-only had a cost nobody had measured. This resolver is the ONLY
+    // thing standing between a retired slug and notFound(), and its cache key
+    // had no warmer at all — so it always missed, always returned null, and
+    // always fell through to a 404. Measured 2026-09-21:
+    // /contractors/caci-inc-federal 404s while the rollup that absorbed it
+    // serves 200 and sits in the sitemap. Google reported the old URL a soft 404.
+    // 861 previously-indexed URLs were in that state.
+    //
+    // The repair is a WARM PATH, not an open door: `npm run seo:warm-slugs`
+    // passes liveBq=true for a bounded, known list of slugs, populating this
+    // key so the redirect works on the next crawl. The crawler path itself is
+    // unchanged and still cannot trigger a scan.
+    cacheOnly: !liveBq,
   });
   const canonical = rows[0]?.canonical_slug ?? null;
   // null when unknown slug; null when already canonical (no redirect needed).
   return canonical && canonical !== slug ? canonical : null;
+}
+
+/**
+ * Batch form of resolveCanonicalSlug — ONE scan for N slugs, same SQL.
+ *
+ * For warmers only. It deliberately does NOT read or write the per-slug cache;
+ * the caller decides what to prime, because the reader's key encodes the
+ * REQUESTED slug while this returns (requested → canonical) pairs.
+ *
+ * Returns only genuine redirects: a slug that resolves to itself is already
+ * canonical and is omitted, matching what the single-slug reader returns.
+ */
+export async function resolveCanonicalSlugsBatch(
+  slugs: string[],
+  maximumBytesBilled: string,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (slugs.length === 0) return out;
+  const rows = await bqQuery<{ requested_slug: string; canonical_slug: string }>({
+    query: CANONICAL_SLUG_BATCH_SQL,
+    params: { slugs, normSlugs: slugs.map(normalizeCompanyName) },
+    maximumBytesBilled,
+  });
+  for (const r of rows) {
+    if (r.canonical_slug && r.canonical_slug !== r.requested_slug) {
+      out.set(r.requested_slug, r.canonical_slug);
+    }
+  }
+  return out;
 }
 
 /**
@@ -316,7 +503,7 @@ export async function resolveCanonicalSlug(slug: string): Promise<string | null>
 export async function getRecipientBySlug(slug: string, liveBq = false): Promise<RecipientProfile | null> {
   const rows = await queryCached<RecipientProfile>({
     cacheOnly: !liveBq,
-    cacheKey: `recipient:by-slug:${slug}:v2`,
+    cacheKey: seoCacheKeys.recipientBySlug(slug),
     query: `
       WITH slugged AS (
         SELECT
@@ -364,7 +551,82 @@ export async function getRecipientByUei(uei: string, liveBq = false): Promise<Re
     `,
     params: { uei },
   });
-  return rows[0] ?? null;
+  if (rows[0]) return rows[0];
+  // `recipients` is a DERIVED table (build-derived.sql) rebuilt on its own cadence, while
+  // `awards` is refreshed by the WEEKLY ingest — so a firm whose first award landed after the
+  // last rebuild exists in awards with NO profile row, and every caller here saw a null that
+  // means "no such contractor" when the truth is "profile not built yet". Measured 2026-08-12:
+  // recipients MAX(last_action_date)=2026-04-23 vs awards MAX(action_date)=2026-07-31 → 1,962
+  // real firms (ACS RITZ JV $42.8M, FOLEY HOAG LLP $20.6M) 404'd the map's company drawer.
+  // Falling back to the awards table keeps the honest miss (a UEI with no awards is still null)
+  // while refusing to call a firm nonexistent just because a rollup is stale.
+  return liveBq ? getRecipientProfileFromAwards(uei) : null;
+}
+
+/**
+ * Synthesize a RecipientProfile for a UEI present in `awards` but absent from the derived
+ * `recipients` table (see getRecipientByUei). Returns null when the UEI has no awards at all —
+ * an honest miss, never a fabricated shell.
+ *
+ * Only the fields awards can GROUND are populated. `city`/`cage_code`/`address`/`zip`/parent
+ * linkage live exclusively on the profile row, so they stay null rather than being guessed —
+ * the drawer already renders a state-only location honestly. Name and state are taken from the
+ * firm's MOST RECENT award (not ANY_VALUE) so a renamed/relocated firm shows its current identity.
+ *
+ * Cheap despite the 63M-row table: `awards` is clustered on (recipient_uei, recipient_name), so a
+ * single-UEI equality lookup prunes to the firm's own blocks. Capped anyway.
+ */
+async function getRecipientProfileFromAwards(uei: string): Promise<RecipientProfile | null> {
+  const rows = await queryCached<{
+    recipient_uei: string; recipient_name: string | null; state: string | null;
+    total_obligated: number; award_count: number; transaction_count: number;
+    first_action_date: string | null; last_action_date: string | null;
+    distinct_agency_count: number; distinct_naics_count: number;
+  }>({
+    cacheOnly: false, // only reached on the authed liveBq path — see the caller's guard
+    cacheKey: `recipient:by-uei-awards-fallback:${uei}:v1`,
+    query: `
+      SELECT
+        recipient_uei,
+        ARRAY_AGG(recipient_name IGNORE NULLS ORDER BY action_date DESC LIMIT 1)[SAFE_OFFSET(0)] AS recipient_name,
+        ARRAY_AGG(recipient_state IGNORE NULLS ORDER BY action_date DESC LIMIT 1)[SAFE_OFFSET(0)] AS state,
+        SUM(obligation_amount) AS total_obligated,
+        COUNT(DISTINCT award_id) AS award_count,
+        COUNT(*) AS transaction_count,
+        CAST(MIN(action_date) AS STRING) AS first_action_date,
+        CAST(MAX(action_date) AS STRING) AS last_action_date,
+        COUNT(DISTINCT awarding_agency) AS distinct_agency_count,
+        COUNT(DISTINCT naics_code) AS distinct_naics_count
+      FROM ${BQ_TABLES.awards}
+      WHERE recipient_uei = @uei
+      GROUP BY recipient_uei
+      LIMIT 1
+    `,
+    params: { uei },
+    maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
+  });
+  const r = rows[0];
+  // No awards → the UEI genuinely isn't a federal contractor we know. Keep the honest null.
+  if (!r || !r.recipient_name) return null;
+  return {
+    recipient_uei: r.recipient_uei,
+    recipient_name: r.recipient_name,
+    parent_uei: null,
+    parent_name: null,
+    cage_code: null,
+    address: null,
+    city: null,
+    state: r.state,
+    zip: null,
+    country: null,
+    total_obligated: Number(r.total_obligated || 0),
+    award_count: Number(r.award_count || 0),
+    transaction_count: Number(r.transaction_count || 0),
+    first_action_date: r.first_action_date || '',
+    last_action_date: r.last_action_date || '',
+    distinct_agency_count: Number(r.distinct_agency_count || 0),
+    distinct_naics_count: Number(r.distinct_naics_count || 0),
+  };
 }
 
 export interface TopAgencyRow {
@@ -446,6 +708,8 @@ export async function getTopNaicsForRecipient(
 export interface RecentAwardRow {
   award_id: string;
   piid: string | null;
+  /** Modification number from FPDS/USASpending — empty/0 = base action. */
+  mod_number: string | null;
   awarding_agency: string | null;
   awarding_office: string | null;
   naics_code: string | null;
@@ -469,13 +733,17 @@ export async function getRecentAwardsForRecipient(
   // instead of BigQuery's wrapper objects ({value: 'YYYY-MM-DD'}) which
   // break our formatDate(). Also filter to dollar-bearing transactions —
   // $0 modifications dominate the recent timeline but tell users nothing.
+  // Grain = obligation ACTIONS (often mods). Same award_id can appear more
+  // than once; do NOT treat this list as unique awards. mod_number is the
+  // modification signal — never PIID repetition alone.
   return queryCached<RecentAwardRow>({
     cacheOnly: !liveBq,
-    cacheKey: `rollup:${rollupUei}:recent-awards:${limit}:v3-m`,
+    cacheKey: seoCacheKeys.recentAwards(rollupUei, limit),
     query: `
       SELECT
         award_id,
         piid,
+        CAST(mod_number AS STRING) AS mod_number,
         awarding_agency,
         awarding_office,
         naics_code,
@@ -500,7 +768,13 @@ export async function getRecentAwardsForRecipient(
 
 export interface YearlyTotalRow {
   fiscal_year: number;
+  /** Net obligations (positive + negative). Not revenue. */
   total_obligated: number;
+  /** Sum of obligation_amount where amount > 0. */
+  positive_obligations: number;
+  /** Sum of obligation_amount where amount < 0 (negative number). */
+  deobligations: number;
+  /** Distinct award_id with any action in this FY — not additive across years. */
   award_count: number;
 }
 
@@ -511,16 +785,90 @@ export async function getYearlyTotalsForRecipient(
 ): Promise<YearlyTotalRow[]> {
   return queryCached<YearlyTotalRow>({
     cacheOnly: !liveBq,
-    cacheKey: `rollup:${rollupUei}:yearly-totals:v2-m`,
+    cacheKey: seoCacheKeys.yearlyTotals(rollupUei),
     query: `
       SELECT
         fiscal_year,
         SUM(obligation_amount) AS total_obligated,
+        SUM(IF(obligation_amount > 0, obligation_amount, 0)) AS positive_obligations,
+        SUM(IF(obligation_amount < 0, obligation_amount, 0)) AS deobligations,
         COUNT(DISTINCT award_id) AS award_count
       FROM ${BQ_TABLES.awards}
       WHERE recipient_uei IN UNNEST(@ueis)
       GROUP BY fiscal_year
       ORDER BY fiscal_year ASC
+    `,
+    params: { ueis },
+    maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
+  });
+}
+
+export interface SetAsideSupportingActionRow {
+  uei: string | null;
+  award_id: string | null;
+  fiscal_year: number | null;
+  obligation_amount: number | null;
+  action_date: string | null;
+}
+
+export interface SetAsideHistoryRow {
+  set_aside: string;
+  award_count: number;
+  /**
+   * Latest fiscal_year on ANY warehouse action carrying this set-aside code
+   * (includes later deobligations). Not award origin and not certification.
+   */
+  last_action_fy: number | null;
+  /**
+   * Earliest fiscal_year with a positive obligation under this set-aside.
+   * A later positive modification can land years after award creation — this is
+   * NOT award origin. Null when no positive-obligation action exists.
+   */
+  first_observed_positive_action_fy: number | null;
+  total_obligated: number;
+  /** Distinct UEIs that contributed actions under this label (rollup may be many). */
+  contributing_ueis: string[] | null;
+  /** Sample supporting actions (ordered by |obligation|; not a full census). */
+  supporting_actions: SetAsideSupportingActionRow[] | null;
+}
+
+export async function getSetAsideHistoryForRecipient(
+  ueis: string[],
+  rollupUei: string,
+  liveBq = false,
+): Promise<SetAsideHistoryRow[]> {
+  // v4: v3 FY semantics + contributing UEIs + supporting action sample.
+  // Positive-obligation MIN is not award origin. Award origin stays unknown
+  // unless a dedicated origin signal exists. Null first-positive ≠ all deobligations.
+  return queryCached<SetAsideHistoryRow>({
+    cacheOnly: !liveBq,
+    cacheKey: `rollup:${rollupUei}:set-aside-history:v4-m`,
+    query: `
+      SELECT
+        set_aside,
+        COUNT(DISTINCT award_id) AS award_count,
+        MAX(fiscal_year) AS last_action_fy,
+        MIN(IF(obligation_amount > 0, fiscal_year, NULL)) AS first_observed_positive_action_fy,
+        SUM(obligation_amount) AS total_obligated,
+        ARRAY_AGG(DISTINCT recipient_uei IGNORE NULLS LIMIT 20) AS contributing_ueis,
+        ARRAY_AGG(
+          STRUCT(
+            recipient_uei AS uei,
+            award_id,
+            fiscal_year,
+            obligation_amount,
+            CAST(action_date AS STRING) AS action_date
+          )
+          ORDER BY ABS(IFNULL(obligation_amount, 0)) DESC
+          LIMIT 5
+        ) AS supporting_actions
+      FROM ${BQ_TABLES.awards}
+      WHERE recipient_uei IN UNNEST(@ueis)
+        AND set_aside IS NOT NULL
+        AND set_aside != ''
+        AND NOT STARTS_WITH(UPPER(set_aside), 'NO SET ASIDE')
+      GROUP BY set_aside
+      ORDER BY award_count DESC
     `,
     params: { ueis },
     maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
@@ -551,6 +899,22 @@ export interface CapableSmbRow {
   naics_match: boolean;   // won under the target NAICS
   match_score: number;    // composite relevance (higher = better)
   match_reason: string;   // human label for why it ranked
+  /** Obligations booked directly on the firm's IDV vehicles (CONT_IDV_*). Never part of total_obligated. */
+  idv_direct_obligated?: number;
+}
+
+/**
+ * Pure. What find_capable_contractors' total_obligated covers (Agent 4 / Claude Local, 2026-11-28). The list is the
+ * firms UNDER the cutoff, ranked by match — never "the largest firms".
+ */
+export function capableTotalsBasis(q: { naics?: string | null; psc?: string | null; state?: string | null; maxObligated?: number }): { total_obligated_basis: string; cutoff_note: string } {
+  const max = q.maxObligated ?? 25_000_000;
+  const maxLabel = max >= 1_000_000 ? `$${Math.round(max / 1_000_000)}M` : `$${max.toLocaleString('en-US')}`;
+  const scope = [q.psc ? `PSC ${q.psc}` : '', q.naics ? `NAICS ${q.naics}` : ''].filter(Boolean).join(' or ');
+  return {
+    total_obligated_basis: `Net obligations (deobligations included) on contract awards only (IDV-level obligations excluded, reported as idv_direct_obligated), all fiscal years in the award warehouse, ${scope || 'the requested codes'}${q.state ? `, firms with HQ in ${q.state}` : ''}; each transaction counted once.`,
+    cutoff_note: `Only firms whose total is ${maxLabel} or less are listed (a small-business screen), ranked by how closely their past work matches — this is NOT a list of the largest firms in the market.`,
+  };
 }
 
 export async function findCapableSmallBusinesses(opts: {
@@ -562,10 +926,10 @@ export async function findCapableSmallBusinesses(opts: {
   limit?: number;
   offset?: number;
   liveBq?: boolean;
-}): Promise<{ rows: CapableSmbRow[]; total: number }> {
+}): Promise<{ rows: CapableSmbRow[]; total: number | null; unavailable?: boolean }> {
   const psc = (opts.psc || '').trim().toUpperCase();
   const naics = (opts.naics || '').trim();
-  if (!psc && !naics) return { rows: [], total: 0 };
+  if (!psc && !naics) return { rows: [], total: 0 };  // a real, measured zero
   const state = (opts.state || '').trim().toUpperCase();
   const limit = Math.min(opts.limit || 50, 200);
   const offset = Math.max(opts.offset || 0, 0);
@@ -582,31 +946,47 @@ export async function findCapableSmallBusinesses(opts: {
   const setAsideExpr =`LOGICAL_OR(set_aside IS NOT NULL AND set_aside != '' AND UPPER(set_aside) NOT LIKE '%NO SET%')`;
 
   // Per-row flags computed in an inner aggregate, then scored in the outer.
+  // Totals (Claude Local, 2026-11-28, measured against USAspending):
+  //   - NET obligations: the old `obligation_amount > 0` filter summed gross positive (CAO-DAC 21.00M vs 18.01M net).
+  //   - CONT_AWD_* only in total_obligated: IDV-level obligations (CONT_IDV_*) are reported separately; folding them in
+  //     put Summit at $24.7M against $7.9M on USAspending.
+  //   - each txn_id once: the warehouse holds at least one duplicated transaction row (tasks/ note).
+  // Counts, set-asides and match flags still read positive actions only (unchanged meaning).
+  const pos = 'obligation_amount > 0';
+  const awd = "STARTS_WITH(award_id, 'CONT_AWD_')";
+  const idv = "STARTS_WITH(award_id, 'CONT_IDV_')";
+  const setAsidePos = `LOGICAL_OR(${pos} AND set_aside IS NOT NULL AND set_aside != '' AND UPPER(set_aside) NOT LIKE '%NO SET%')`;
+  void setAsideExpr;
   const inner = `
     SELECT
       recipient_uei,
       ANY_VALUE(recipient_name) AS recipient_name,
-      SUM(obligation_amount) AS total_obligated,
-      COUNT(DISTINCT award_id) AS award_count,
-      COUNT(DISTINCT awarding_agency) AS agency_count,
-      STRING_AGG(DISTINCT NULLIF(set_aside, ''), ', ') AS set_asides,
+      SUM(IF(${awd}, obligation_amount, 0)) AS total_obligated,
+      SUM(IF(${idv}, obligation_amount, 0)) AS idv_direct_obligated,
+      COUNT(DISTINCT IF(${pos}, award_id, NULL)) AS award_count,
+      COUNT(DISTINCT IF(${pos}, awarding_agency, NULL)) AS agency_count,
+      STRING_AGG(DISTINCT IF(${pos}, NULLIF(set_aside, ''), NULL), ', ') AS set_asides,
       ANY_VALUE(recipient_state) AS recipient_state,
-      ${setAsideExpr} AS won_set_aside,
-      LOGICAL_OR(${pscExact}) AS psc_match_exact,
-      LOGICAL_OR(${pscFamily}) AS psc_match_family,
-      LOGICAL_OR(${naicsMatch}) AS naics_hit
-    FROM ${BQ_TABLES.awards}
-    WHERE obligation_amount > 0 AND (${pscExact} OR ${pscFamily} OR ${naicsMatch}) ${stateCond}
+      ${setAsidePos} AS won_set_aside,
+      LOGICAL_OR(${pos} AND ${pscExact}) AS psc_match_exact,
+      LOGICAL_OR(${pos} AND ${pscFamily}) AS psc_match_family,
+      LOGICAL_OR(${pos} AND ${naicsMatch}) AS naics_hit
+    FROM (
+      SELECT * FROM ${BQ_TABLES.awards}
+      WHERE (${pscExact} OR ${pscFamily} OR ${naicsMatch}) ${stateCond}
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
+    )
     GROUP BY recipient_uei
-    HAVING SUM(obligation_amount) <= @maxObligated
-      ${opts.setAsideOnly ? `AND ${setAsideExpr}` : ''}
+    HAVING COUNTIF(${pos}) > 0
+      AND SUM(IF(${awd}, obligation_amount, 0)) <= @maxObligated
+      ${opts.setAsideOnly ? `AND ${setAsidePos}` : ''}
   `;
 
   // Composite score: PSC-exact 100, PSC-family 60, NAICS 40, +20 set-aside, +up
   // to 20 for proven winning (award_count, capped). Sorts the union meaningfully.
   const scored = `
     SELECT
-      recipient_uei, recipient_name, total_obligated, award_count, agency_count,
+      recipient_uei, recipient_name, total_obligated, idv_direct_obligated, award_count, agency_count,
       set_asides, recipient_state, won_set_aside,
       psc_match_exact AS psc_exact,
       psc_match_family AS psc_family,
@@ -627,7 +1007,7 @@ export async function findCapableSmallBusinesses(opts: {
   if (naics) params.naics = naics;
   if (state) params.state = state;
 
-  const key = `smb-capable:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:${limit}:${offset}:v2`;
+  const key = `smb-capable:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:${limit}:${offset}:v3`;
   const rows = await queryCached<CapableSmbRow>({
     cacheOnly: !opts.liveBq,
     cacheKey: key,
@@ -638,13 +1018,20 @@ export async function findCapableSmallBusinesses(opts: {
 
   const totalRows = await queryCached<{ n: number }>({
     cacheOnly: !opts.liveBq,
-    cacheKey: `smb-capable-count:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:v2`,
+    cacheKey: `smb-capable-count:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:v3`,
     query: `SELECT COUNT(*) AS n FROM (${inner})`,
     params: { maxObligated, ...(psc ? { psc, pscFam: psc.slice(0, 2) } : {}), ...(naics ? { naics } : {}), ...(state ? { state } : {}) },
     maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
   });
 
-  return { rows, total: Number(totalRows[0]?.n || rows.length) };
+  // ⚠️ NOT `|| rows.length`. That fallback turned an unavailable COUNT into the length of the
+  // current PAGE — so a failed count query would have reported "50 capable suppliers" when the
+  // real answer was unknown. This figure can back a Rule-of-Two determination, so an unknown
+  // total must stay null and let the caller refuse to present it (INT-002).
+  const n = totalRows[0]?.n;
+  // `unavailable`: the empty `rows` mean "BigQuery could not answer" (quota, budget, error), not
+  // "no capable suppliers". Callers must never render that as a zero.
+  return { rows, total: typeof n === 'number' ? n : null, unavailable: bqUnavailable(key, rows.length) };
 }
 
 // ── Procurement history (Army MRR §9) ──────────────────────────────────
@@ -725,16 +1112,31 @@ export interface YearlyByAgencyRow {
  * Skips $0 modifications — they're real records but the user-facing
  * value is "what money moved", not "which admin paperwork was filed".
  */
+/**
+ * Result of a paginated awards read.
+ *
+ *   available:true            — rows/total are a real answer (cache, durable table, or live BQ).
+ *   state 'unavailable'       — cache cold and no bounded live read was allowed: WE DO NOT KNOW.
+ *   state 'failed'            — a data source errored (BQ quota/failure, Supabase error).
+ *
+ * `available` is kept for existing callers; new callers branch on `state`.
+ */
+export type PaginatedAwardsState = 'ok' | 'unavailable' | 'failed';
+
 export async function getPaginatedAwardsForRecipient(
   ueis: string[],
   rollupUei: string,
   page: number,
   pageSize: number = 50,
-): Promise<{ rows: RecentAwardRow[]; total: number }> {
+  liveBq = false,
+): Promise<{ rows: RecentAwardRow[]; total: number; available: boolean; state: PaginatedAwardsState }> {
   const offset = (page - 1) * pageSize;
+  const rowsKey = seoCacheKeys.awardsPage(rollupUei, page, pageSize);
+  const totalKey = seoCacheKeys.awardsTotal(rollupUei);
   const [rows, totalRows] = await Promise.all([
     queryCached<RecentAwardRow>({
-      cacheKey: `rollup:${rollupUei}:awards-page:${page}:${pageSize}:v2-m`,
+      cacheOnly: !liveBq,
+      cacheKey: rowsKey,
       query: `
         SELECT
           award_id,
@@ -761,7 +1163,8 @@ export async function getPaginatedAwardsForRecipient(
       maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
     }),
     queryCached<{ total: number }>({
-      cacheKey: `rollup:${rollupUei}:awards-total:v2-m`,
+      cacheOnly: !liveBq,
+      cacheKey: totalKey,
       query: `
         SELECT COUNT(*) AS total
         FROM ${BQ_TABLES.awards}
@@ -771,8 +1174,53 @@ export async function getPaginatedAwardsForRecipient(
       maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
     }),
   ]);
-  return { rows, total: Number(totalRows[0]?.total ?? 0) };
+  // A cold cache returns [] for BOTH queries, which is indistinguishable from a
+  // contractor that genuinely has no awards — the ambiguity that let 11,772 pages
+  // publish "Showing contracts 1-0 of 0 total" beneath a "$399M / 29 awards" title.
+  // Read the state of each key IMMEDIATELY (the side-channel is per-instance, last-call).
+  const rowsState = bqResultState(rowsKey, rows.length);
+  const totalState = bqResultState(totalKey, totalRows.length);
+  const cacheAvailable =
+    (rowsState === 'hit' || rowsState === 'empty') && (totalState === 'hit' || totalState === 'empty');
+
+  if (cacheAvailable) {
+    return { rows, total: Number(totalRows[0]?.total ?? 0), available: true, state: 'ok' };
+  }
+  const bqFailed = rowsState === 'failed' || totalState === 'failed';
+
+  // ── TIER 2: the durable serving table ────────────────────────────────────────
+  // Redis missed. Before conceding, ask the table that CANNOT lapse. A 90-day TTL
+  // emptying itself must no longer take 11,772 public pages down with it.
+  //
+  // Live BigQuery (TIER 3) is only ever reached when the CALLER passed liveBq=true,
+  // which the public page does only after taking a unit of the fail-closed daily
+  // cold budget (src/lib/seo/seo-unavailable.ts). Never on its own.
+  const served = await readServedPageState(rollupUei, page, pageSize);
+  if (served.status === 'hit') {
+    return {
+      rows: served.page.rows as unknown as RecentAwardRow[],
+      total: served.page.counts.displayedActions,
+      available: true,
+      state: 'ok',
+    };
+  }
+
+  return {
+    rows,
+    total: Number(totalRows[0]?.total ?? 0),
+    available: false,
+    state: bqFailed || served.status === 'error' ? 'failed' : 'unavailable',
+  };
 }
+
+/**
+ * Cache keys for the FULL sub-page datasets (/contractors/[slug]/naics and /agencies).
+ * One definition, used by the readers below, by the pages' state check, and by the
+ * sitemap's row-count probe (src/lib/seo/subpage-row-counts.ts). If these ever diverge,
+ * the sitemap asserts pages the renderer cannot fill — the defect this exists to prevent.
+ */
+export const allNaicsCacheKey = (rollupUei: string) => `rollup:${rollupUei}:all-naics:v2-m`;
+export const allAgenciesCacheKey = (rollupUei: string) => `rollup:${rollupUei}:all-agencies:v4-m`;
 
 /**
  * Full NAICS breakdown for a recipient — used on /contractors/[slug]/naics.
@@ -781,9 +1229,12 @@ export async function getPaginatedAwardsForRecipient(
 export async function getAllNaicsForRecipient(
   ueis: string[],
   rollupUei: string,
+  liveBq = false,
 ): Promise<TopNaicsRow[]> {
   return queryCached<TopNaicsRow>({
-    cacheKey: `rollup:${rollupUei}:all-naics:v2-m`,
+    cacheKey: allNaicsCacheKey(rollupUei),
+    // Pages stay cache-only; only the warm-contractor-pages cron passes liveBq=true.
+    cacheOnly: !liveBq,
     query: `
       SELECT
         naics_code,
@@ -801,15 +1252,32 @@ export async function getAllNaicsForRecipient(
 }
 
 /**
+ * The rows PLUS what they mean. `rows.length === 0` alone is ambiguous: a cold cache
+ * (live BQ disabled) and a genuinely empty dataset both return []. Pages must decide
+ * indexing and copy from `state`, never from a stored aggregate count.
+ * Must be read immediately after the reader resolves (bqResultState contract).
+ */
+export async function getAllNaicsForRecipientWithState(
+  ueis: string[],
+  rollupUei: string,
+): Promise<{ rows: TopNaicsRow[]; state: BqResultState }> {
+  const rows = await getAllNaicsForRecipient(ueis, rollupUei);
+  return { rows, state: bqResultState(allNaicsCacheKey(rollupUei), rows.length) };
+}
+
+/**
  * Full agency breakdown for a recipient — used on /contractors/[slug]/agencies.
  * Returns all agencies, not just top N. Caller can paginate display-side.
  */
 export async function getAllAgenciesForRecipient(
   ueis: string[],
   rollupUei: string,
+  liveBq = false,
 ): Promise<TopAgencyRow[]> {
   return queryCached<TopAgencyRow>({
-    cacheKey: `rollup:${rollupUei}:all-agencies:v4-m`,
+    cacheKey: allAgenciesCacheKey(rollupUei),
+    // Pages stay cache-only; only the warm-contractor-pages cron passes liveBq=true.
+    cacheOnly: !liveBq,
     // Heaviest query on the site (82% of daily BQ scan per
     // INFORMATION_SCHEMA). Two fixes vs. the original:
     //  1) removed the correlated `WITH totals` subquery that scanned
@@ -838,6 +1306,15 @@ export async function getAllAgenciesForRecipient(
     params: { ueis },
     maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
   });
+}
+
+/** See getAllNaicsForRecipientWithState. */
+export async function getAllAgenciesForRecipientWithState(
+  ueis: string[],
+  rollupUei: string,
+): Promise<{ rows: TopAgencyRow[]; state: BqResultState }> {
+  const rows = await getAllAgenciesForRecipient(ueis, rollupUei);
+  return { rows, state: bqResultState(allAgenciesCacheKey(rollupUei), rows.length) };
 }
 
 export async function getYearlyByAgencyForRecipient(
@@ -947,6 +1424,10 @@ export interface SitemapRecipientRow {
   // or a single award earns ~no search traffic, so we neither index it nor
   // advertise it in the sitemap.
   award_count: number;
+  // Needed so the sitemap can gate /contracts PER RECIPIENT against the durable
+  // serving table. Without it the only available gate is a global "table has
+  // data" boolean, which would emit ~2,361 URLs whose pages render noindex.
+  rollup_uei: string;
 }
 
 export async function getTopRecipientsForSitemap(
@@ -955,9 +1436,11 @@ export async function getTopRecipientsForSitemap(
   return queryCached<SitemapRecipientRow>({
     // :v4 — source switched to recipients_rollup_merged (one row per company).
     // :v5 — added award_count for the overview thin-content sitemap gate.
-    cacheKey: `sitemap:top-recipients:${limit}:v5`,
+    // :v6 — added rollup_uei for the per-recipient /contracts sitemap gate.
+    cacheKey: `sitemap:top-recipients:${limit}:v6`,
     query: `
       SELECT
+        rollup_uei,
         rollup_name AS recipient_name,
         total_obligated,
         award_count,
@@ -969,11 +1452,50 @@ export async function getTopRecipientsForSitemap(
       LIMIT @limit
     `,
     params: { limit },
-    // Self-warm on a cold key. queryCached defaults cacheOnly:true (returns []
-    // on a miss to block cost spikes), but the sitemap has no other warmer — so
-    // a fresh cacheKey (e.g. the :v5 bump) would leave the contractor block
-    // permanently empty. This query is a single 0.016 GB scan gated to once/day
-    // by the route's `revalidate = 86400`, so a live cold-load is safe here.
+    // ⚠️ CACHE-ONLY. This used to be `cacheOnly: false` — sitemap generation
+    // could cold-scan BigQuery. The scan is small (~0.016 GB, once/day), but the
+    // SHAPE is the one that is banned: a public, crawler-reachable route wired to
+    // the warehouse. getmindy.ai and the authenticated product share one GCP
+    // project quota, and when that quota goes the product goes with it.
+    //
+    // The contractor block is now fed by the bounded warm job
+    // (`npm run seo:warm-slugs`), which materializes this key deliberately and
+    // under hard limits. If the key is cold the block is EMPTY and the sitemap
+    // simply omits contractors — fail closed. An omitted URL returns on the next
+    // warm; a drained quota is a day-long product outage.
+    cacheOnly: true,
+  });
+}
+
+/**
+ * Re-materialize the sitemap's recipient list in KV (the same key and SQL as
+ * getTopRecipientsForSitemap). CRON-ONLY: called by /api/cron/warm-contractor-pages
+ * when that list is cold, never from a crawler-reachable route.
+ *
+ * Why it exists (2026-11-30): the key has a 90-day TTL and nothing scheduled rebuilt it.
+ * It expired ~90 days after the v4 DATA_VERSION bump, the contractor, contracts and
+ * contractor-tab sitemaps went 503, and the hourly warmer (which reads the same list)
+ * silently warmed nothing. One small scan (~0.016 GB), at most once per expiry.
+ */
+export async function warmTopRecipientsForSitemap(
+  limit = 12000,
+): Promise<SitemapRecipientRow[]> {
+  return queryCached<SitemapRecipientRow>({
+    cacheKey: `sitemap:top-recipients:${limit}:v6`,
+    query: `
+      SELECT
+        rollup_uei,
+        rollup_name AS recipient_name,
+        total_obligated,
+        award_count,
+        distinct_agency_count,
+        distinct_naics_count
+      FROM ${BQ_TABLES.recipientsRollup}
+      WHERE rollup_name IS NOT NULL AND rollup_name != ''
+      ORDER BY total_obligated DESC
+      LIMIT @limit
+    `,
+    params: { limit },
     cacheOnly: false,
   });
 }
@@ -994,9 +1516,10 @@ export async function getSimilarRecipients(
   // "Related Contractors" links point at parent pages, and exclude THIS
   // contractor's whole child set so a prime never lists its own subsidiaries
   // as competitors.
-  const currentYear = new Date().getFullYear();
+  // Federal fiscal year (Oct 1 rolls it), never the calendar year: fiscal_year windows are FY-numbered.
+  const currentYear = currentFederalFiscalYear();
   return queryCached<SimilarRecipientRow>({
-    cacheKey: `rollup:${rollupUei}:similar:${topNaicsCode}:${limit}:v2-m`,
+    cacheKey: `rollup:${rollupUei}:similar:${topNaicsCode}:${limit}:v3-m`,
     query: `
       SELECT
         COALESCE(parent_uei, recipient_uei) AS recipient_uei,
@@ -1021,6 +1544,30 @@ export async function getSimilarRecipients(
   });
 }
 
+/**
+ * Pure. What a search_contractors / Contractors-panel total_obligated actually covers, per query path (Agent 4 D2,
+ * 2026-11-28: teaming totals did not match USAspending — LIM $20.57M vs $19.07M, Summit $24.7M vs $7.9M — and the
+ * tool never said its window or scope). Every path sums obligation_amount from the BigQuery award warehouse.
+ */
+export function totalObligatedBasis(
+  coverage: { source: string },
+  q: { naics?: string | null; state?: string | null; agency?: string | null; minFy?: number | null; maxFy?: number | null } = {},
+): string {
+  const naics = q.naics ? `NAICS ${q.naics}` : null;
+  switch (coverage.source) {
+    case 'awards_scan':
+      return `Net obligations (deobligations included) on contract awards only (IDV-level obligations excluded), each transaction counted once, federal FY${q.minFy ?? '?'}–FY${q.maxFy ?? '?'}, on awards from ${q.agency || 'the requested agency'}${naics ? ` under ${naics}` : ''}${q.state ? ` to firms in ${q.state}` : ''} (BigQuery award warehouse). Not company-wide and not lifetime.`;
+    case 'players_canonical':
+      return `Net obligations, ALL fiscal years in the award warehouse, on this firm's awards under ${naics || 'the requested NAICS'} only (BigQuery Proven Players). Not company-wide; a USAspending page filtered to recent years will show less.`;
+    case 'top50_rollup':
+      return `Net obligations, ALL fiscal years in the award warehouse, on this firm's awards under ${naics || 'the requested NAICS'} only (national top-50 rollup). Not company-wide; a USAspending page filtered to recent years will show less.`;
+    case 'recipients':
+      return 'COMPANY-WIDE net obligations, ALL fiscal years and ALL NAICS in the award warehouse — not limited to this market or to recent years. Do not present it as this market\'s or a recent-year total.';
+    default:
+      return 'Obligations from the BigQuery award warehouse; window not stated by this source.';
+  }
+}
+
 export interface RecipientSearchRow {
   recipient_uei: string;
   recipient_name: string;
@@ -1030,6 +1577,16 @@ export interface RecipientSearchRow {
   award_count: number;
   distinct_agency_count: number;
   distinct_naics_count: number;
+  /** Most recent award action (YYYY-MM-DD) — feeds the map's recency ranking. Optional: not every path has it. */
+  last_action_date?: string | null;
+}
+
+/** searchRecipients result. `status` says whether `total`/`rows` may be read as a complete count. */
+export interface RecipientSearchResult {
+  rows: RecipientSearchRow[];
+  total: number;
+  status: PlayersStatus;
+  coverage: PlayersCoverage;
 }
 
 /**
@@ -1048,6 +1605,13 @@ export async function searchRecipients(opts: {
   search?: string;
   state?: string;
   naics?: string;
+  // "firms with ≥1 award from this agency" — a pipe-joined multi-agency value is
+  // accepted (same convention as the map's Agency filter, multiAgency()); matched
+  // against BOTH awarding_agency (department) AND awarding_sub_agency (Army/Navy/
+  // Air Force/DLA/etc — where a service branch actually lives), both word orders.
+  // Eric 2026-08-03: "biggest VA contractors in Florida" — the agency word was
+  // being dropped/kept only as a keyword; this makes it a real scope filter.
+  agency?: string;
   sortBy?: 'total_obligated' | 'award_count' | 'recipient_name';
   limit?: number;
   offset?: number;
@@ -1057,7 +1621,10 @@ export async function searchRecipients(opts: {
   // returns 0 on a cold cache (the bug: panel + lookup showed no results despite
   // 317K rows in the table).
   liveBq?: boolean;
-}): Promise<{ rows: RecipientSearchRow[]; total: number }> {
+  // Sub-state viewport geography (visible cities), applied BEFORE ranking. Only the canonical
+  // Players source can honor it; see src/lib/players/geography.ts.
+  geo?: { cities?: string[]; includeUngeocodedCities?: boolean; knownCities?: string[] };
+}): Promise<RecipientSearchResult> {
   const liveBq = opts.liveBq ?? false;
   const search = (opts.search || '').trim();
   const state = (opts.state || '').trim().toUpperCase();
@@ -1069,11 +1636,168 @@ export async function searchRecipients(opts: {
     .split(/[, ]+/)
     .map(c => c.replace(/[^0-9]/g, '').trim())
     .filter(Boolean);
+  const agencyNeedles = multiAgency(opts.agency || '');
   const sortBy = opts.sortBy || 'total_obligated';
-  const limit = Math.min(opts.limit ?? 25, 100);
+  // Cap raised 100→500 (2026-07-26, opportunity-map Companies coverage fix): LIMIT
+  // doesn't change bytes scanned (measured: state-filtered scan is ~27 MB at both
+  // limit=100 and limit=500 — it's the same filtered scan either way, LIMIT just
+  // trims the RETURNED rows), so a higher cap costs nothing and lets a
+  // state-scoped caller (the map) pull enough of a state's firms that small/local
+  // companies aren't crowded out by a couple of dominant in-state primes.
+  const limit = Math.min(opts.limit ?? 25, 500);
   const offset = Math.max(opts.offset ?? 0, 0);
 
-  // ── NAICS path: cheap pre-aggregated rollup (top contractors per NAICS) ──
+  // ── Agency path: no agency column on the NAICS rollup, so an agency-scoped
+  // request scans the awards table directly (grouped by recipient, ranked by $ —
+  // the same shape as the NAICS-rollup path, just sourced live instead of from a
+  // pre-aggregate). Takes priority over the plain-NAICS rollup path below because
+  // that rollup CANNOT answer "which of these firms sold to the VA" at all.
+  //
+  // COST DISCIPLINE: `awards` is partitioned by fiscal_year (not clustered on
+  // agency), so this bounds the scan to a recent 3-FY window (mirrors
+  // getSimilarContractorsByNaics's `fiscal_year BETWEEN @minYear AND @maxYear`
+  // above) — a firm's RECENT agency relationships are what "sells to this agency"
+  // means anyway. Combined with the mandatory state and/or naics scope (this path
+  // is only reachable with at least one of those set — see the route caller),
+  // partition pruning + the state/naics predicate keep this well under the
+  // AWARDS_SCAN_MAX_BYTES cap (measured below in the verify script).
+  if (agencyNeedles.length > 0) {
+    // The FEDERAL fiscal year: fiscal_year is FY-numbered, and Oct 1 rolls it. The calendar year dropped every
+    // current-FY action after Oct 1 (LIM lost $779,555.68 of DOT obligations dated 2026-10-21..11-17).
+    const currentYear = currentFederalFiscalYear();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rp: Record<string, any> = {
+      limit, offset,
+      minYear: currentYear - 2,
+      maxYear: currentYear,
+    };
+    // NET obligations (D2 ii, 2026-11-28): deobligation rows are kept in the sum. The old `obligation_amount > 0`
+    // filter summed GROSS positive obligations and overstated every firm with a deobligation against USAspending.
+    // Award / agency counts keep their meaning (awards with a positive action); firms netting to <= 0 drop out.
+    const conds: string[] = [
+      'recipient_uei IS NOT NULL',
+      'fiscal_year BETWEEN @minYear AND @maxYear',
+      agencyBqOrSql('awarding_agency', 'awarding_sub_agency', agencyNeedles),
+    ];
+    if (naicsCodes.length > 0) {
+      const naicsConds = naicsCodes.map((code, i) => {
+        rp[`n${i}`] = code;
+        return code.length >= 6 ? `naics_code = @n${i}` : `STARTS_WITH(naics_code, @n${i})`;
+      });
+      conds.push(`(${naicsConds.join(' OR ')})`);
+    }
+    if (state) { conds.push('recipient_state = @state'); rp.state = state; }
+    if (search) {
+      const isUei = /^[A-Za-z0-9]{12}$/.test(search);
+      if (isUei) { conds.push('(LOWER(recipient_name) LIKE @search OR recipient_uei = @uei)'); rp.uei = search.toUpperCase(); }
+      else conds.push('LOWER(recipient_name) LIKE @search');
+      rp.search = `%${search.toLowerCase()}%`;
+    }
+
+    const orderCol = sortBy === 'recipient_name' ? 'recipient_name' : sortBy === 'award_count' ? 'award_count' : 'total_obligated';
+    const orderDir = sortBy === 'recipient_name' ? 'ASC' : 'DESC';
+    const agencyKey = agencyNeedles.join('|').toLowerCase();
+    // Sub-state geography BEFORE ranking (on the canonical recipients HQ city).
+    const agencyCityCond = cityScopeSql('r.city', opts.geo || {}, rp);
+    const agencyGeo = geoCacheToken(opts.geo);
+
+    const rows = await queryCached<{
+      recipient_uei: string; recipient_name: string; total_obligated: number; idv_direct_obligated?: number; award_count: number;
+      distinct_agency_count: number; city: string | null; state: string | null; total_rows: number;
+    }>({
+      cacheOnly: !liveBq,
+      cacheKey: `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v4${agencyGeo === '-' ? '' : ':g' + agencyGeo}`,
+      query: `
+        WITH matched AS (
+          SELECT
+            recipient_uei,
+            ANY_VALUE(recipient_name) AS recipient_name,
+            -- Contract awards only (IDV-level obligations reported apart, never folded in); each txn_id once.
+            SUM(IF(STARTS_WITH(award_id, 'CONT_AWD_'), obligation_amount, 0)) AS total_obligated,
+            SUM(IF(STARTS_WITH(award_id, 'CONT_IDV_'), obligation_amount, 0)) AS idv_direct_obligated,
+            COUNT(DISTINCT IF(obligation_amount > 0, award_id, NULL)) AS award_count,
+            COUNT(DISTINCT IF(obligation_amount > 0, awarding_agency, NULL)) AS distinct_agency_count
+          FROM (
+            SELECT * FROM ${BQ_TABLES.awards}
+            WHERE ${conds.join(' AND ')}
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
+          )
+          GROUP BY recipient_uei
+          HAVING SUM(IF(STARTS_WITH(award_id, 'CONT_AWD_'), obligation_amount, 0)) > 0
+        )
+        SELECT m.recipient_uei, m.recipient_name, m.total_obligated, m.idv_direct_obligated, m.award_count,
+          m.distinct_agency_count,
+          r.city AS city, r.state AS state,
+          COUNT(*) OVER() AS total_rows
+        FROM matched m
+        LEFT JOIN ${BQ_TABLES.recipients} r USING (recipient_uei)
+        ${[state ? 'r.state = @stateJoin' : '', agencyCityCond || ''].filter(Boolean).length
+          ? 'WHERE ' + [state ? 'r.state = @stateJoin' : '', agencyCityCond || ''].filter(Boolean).join(' AND ') : ''}
+        ORDER BY ${orderCol === 'recipient_name' ? 'm.recipient_name' : orderCol === 'award_count' ? 'm.award_count' : 'm.total_obligated'} ${orderDir}
+        LIMIT @limit OFFSET @offset
+      `,
+      // Two independent state checks, not one: `recipient_state = @state` in the inner scan bounds
+      // the awards-table SCAN (partition/predicate pruning — cheap), but a firm's individual award
+      // rows can carry a stale/inconsistent recipient_state (measured: GA firms leaked into an
+      // FL-scoped result when only the inner filter was applied). The OUTER `r.state = @stateJoin`
+      // re-asserts against the CANONICAL recipients-table state (same authority the NAICS/no-NAICS
+      // paths above use) before a row is ever returned — belt-and-suspenders, not redundant.
+      params: { ...rp, stateJoin: state || null },
+      maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
+    });
+    const total = rows.length ? Number(rows[0].total_rows) : 0;
+    const agencyKeyFull = `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v4${agencyGeo === '-' ? '' : ':g' + agencyGeo}`;
+    return {
+      total,
+      status: classifyPlayersResult({ rowCount: rows.length, bqState: bqResultState(agencyKeyFull, rows.length), source: 'awards_scan' }),
+      coverage: { source: 'awards_scan' },
+      rows: rows.map(r => ({
+        recipient_uei: r.recipient_uei,
+        recipient_name: r.recipient_name,
+        city: r.city ?? null,
+        state: r.state ?? null,
+        total_obligated: Number(r.total_obligated || 0),
+        award_count: Number(r.award_count || 0),
+        distinct_agency_count: Number(r.distinct_agency_count || 0),
+        distinct_naics_count: 0,
+      })),
+    };
+  }
+
+  // ── NAICS path, CANONICAL: full award-derived Players, FILTER (naics/state/cities/name) → RANK ──
+  // players_naics_recipients has no rank cap, so a state- or city-scoped request sees that
+  // geography's own firms. Off until PLAYERS_SOURCE=canonical (see src/lib/players/source.ts).
+  if (naicsCodes.length > 0 && playersSourceMode() === 'canonical') {
+    const { sql, params: qp, cacheKey } = buildPlayersQuery(BQ_TABLES.playersNaicsRecipients, {
+      naicsCodes, state: state || undefined, search: search || undefined,
+      cities: opts.geo?.cities, includeUngeocodedCities: opts.geo?.includeUngeocodedCities,
+      knownCities: opts.geo?.knownCities, sortBy, limit, offset,
+    });
+    const rows = await queryCached<{
+      recipient_uei: string; recipient_name: string; city: string | null; state: string | null;
+      total_obligated: number; award_count: number; distinct_agency_count: number;
+      last_action_date: string | null; source_action_max: string | null; total_rows: number;
+    }>({ cacheOnly: !liveBq, cacheKey, query: sql, params: qp });
+    return {
+      total: rows.length ? Number(rows[0].total_rows) : 0,
+      status: classifyPlayersResult({ rowCount: rows.length, bqState: bqResultState(cacheKey, rows.length), source: 'players_canonical' }),
+      coverage: { source: 'players_canonical', sourceActionMax: rows[0]?.source_action_max ?? null },
+      rows: rows.map(r => ({
+        recipient_uei: r.recipient_uei,
+        recipient_name: r.recipient_name,
+        city: r.city ?? null,
+        state: r.state ?? null,
+        total_obligated: Number(r.total_obligated || 0),
+        award_count: Number(r.award_count || 0),
+        distinct_agency_count: Number(r.distinct_agency_count || 0),
+        distinct_naics_count: 0,
+        last_action_date: r.last_action_date ?? null,
+      })),
+    };
+  }
+
+  // ── NAICS path, LEGACY: the national top-50 rollup. A TRUNCATED population — every answer
+  // from it is coverage_incomplete (a floor), never a confident count or a confident zero. ──
   if (naicsCodes.length > 0) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rp: Record<string, any> = { limit, offset };
@@ -1129,8 +1853,11 @@ export async function searchRecipients(opts: {
       params: rp,
     });
     const total = rolled.length ? Number(rolled[0].total_rows) : 0;
+    const legacyKey = `recipient-search-naics:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v4`;
     return {
       total,
+      status: classifyPlayersResult({ rowCount: rolled.length, bqState: bqResultState(legacyKey, rolled.length), source: 'top50_rollup' }),
+      coverage: { source: 'top50_rollup', incompleteReason: TOP50_INCOMPLETE_REASON },
       rows: rolled.map(r => ({
         recipient_uei: r.recipient_uei,
         recipient_name: r.recipient_name,
@@ -1161,6 +1888,9 @@ export async function searchRecipients(opts: {
     params.search = `%${search.toLowerCase()}%`;
   }
   if (state) { where.push('r.state = @state'); params.state = state; }
+  const plainCityCond = cityScopeSql('r.city', opts.geo || {}, params);
+  if (plainCityCond) where.push(plainCityCond);
+  const plainGeo = geoCacheToken(opts.geo);
 
   const orderCol = sortBy === 'recipient_name' ? 'r.recipient_name'
     : sortBy === 'award_count' ? 'r.award_count'
@@ -1169,7 +1899,7 @@ export async function searchRecipients(opts: {
 
   const rows = await queryCached<RecipientSearchRow & { total_rows: number }>({
     cacheOnly: !liveBq,
-    cacheKey: `recipient-search:${search}:${state}:${sortBy}:${limit}:${offset}:v2`,
+    cacheKey: `recipient-search:${search}:${state}:${sortBy}:${limit}:${offset}:v2${plainGeo === '-' ? '' : ':g' + plainGeo}`,
     query: `
       SELECT
         r.recipient_uei, r.recipient_name, r.city, r.state,
@@ -1185,22 +1915,38 @@ export async function searchRecipients(opts: {
   });
 
   const total = rows.length ? Number(rows[0].total_rows) : 0;
-  return { rows: rows.map(({ total_rows, ...r }) => r), total };
+  const plainKey = `recipient-search:${search}:${state}:${sortBy}:${limit}:${offset}:v2${plainGeo === '-' ? '' : ':g' + plainGeo}`;
+  return {
+    rows: rows.map(({ total_rows, ...r }) => r),
+    total,
+    status: classifyPlayersResult({ rowCount: rows.length, bqState: bqResultState(plainKey, rows.length), source: 'recipients' }),
+    coverage: { source: 'recipients' },
+  };
 }
 
 /**
  * Build the in-app drawer's ContractorSalesHistory shape directly from BQ.
  * Used as the fallback when a contractor isn't in the static contractor DB
  * (i.e. most of the 317K BQ recipients). Resolves by UEI (exact) or slug.
+ *
+ * Shared BQ→ContractorSalesHistory mapper. Callers that authorize cold scans
+ * pass liveBq:true (Map drawer via getContractorHistoryByUei coldPolicy=always;
+ * warm-first MCP/chat pass false then true only when the cold budget allows).
+ * Public SEO never calls this.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-// This is the authenticated Mindy in-app drawer fallback → always LIVE BQ
-// (liveBq=true threaded into every child call). Public SEO never calls this.
-export async function getBqContractorHistory(opts: { uei?: string; slug?: string }): Promise<any | null> {
+export async function getBqContractorHistory(opts: {
+  uei?: string;
+  slug?: string;
+  /** When false, only warm KV — never a cost-bearing BQ scan. Default true for legacy Map callers. */
+  liveBq?: boolean;
+  // Legacy return is the untyped ContractorSalesHistory-shaped object Map already consumes.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+}): Promise<any | null> {
+  const liveBq = opts.liveBq ?? true;
   const profile = opts.uei
-    ? await getRecipientByUei(opts.uei, true)
+    ? await getRecipientByUei(opts.uei, liveBq)
     : opts.slug
-    ? await getRecipientBySlug(opts.slug, true)
+    ? await getRecipientBySlug(opts.slug, liveBq)
     : null;
   if (!profile) return null;
   const uei = profile.recipient_uei;
@@ -1214,41 +1960,151 @@ export async function getBqContractorHistory(opts: { uei?: string; slug?: string
   // collide with the page's full-child-set result. Prefix keeps them separate.
   const cacheKey = `single:${uei}`;
 
-  const [yearly, agencies, naics, recent, yearlyByAgency] = await Promise.all([
-    getYearlyTotalsForRecipient(ueiSet, cacheKey, true),
-    getTopAgenciesForRecipient(ueiSet, cacheKey, 8, true),
-    getTopNaicsForRecipient(ueiSet, cacheKey, 8, true),
-    getRecentAwardsForRecipient(ueiSet, cacheKey, 25, true),
-    getYearlyByAgencyForRecipient(ueiSet, cacheKey, true), // per-year agency split → chart drill-down
-  ]);
+  const TOP_AGENCIES_LIMIT = 8;
+  const [yearly, agencies, naics, recent, yearlyByAgency, setAsideHist, warehouseCoverage] =
+    await Promise.all([
+      getYearlyTotalsForRecipient(ueiSet, cacheKey, liveBq),
+      getTopAgenciesForRecipient(ueiSet, cacheKey, TOP_AGENCIES_LIMIT, liveBq),
+      getTopNaicsForRecipient(ueiSet, cacheKey, 8, liveBq),
+      getRecentAwardsForRecipient(ueiSet, cacheKey, 25, liveBq),
+      getYearlyByAgencyForRecipient(ueiSet, cacheKey, liveBq), // per-year agency split → chart drill-down
+      getSetAsideHistoryForRecipient(ueiSet, cacheKey, liveBq),
+      loadAwardsWarehouseCoverage().catch(() => null),
+    ]);
+
+  const awardCount = Number(profile.award_count || 0);
+  // P0-2 / Tier-2: a warm PROFILE does not prove detail keys are warm. When
+  // award_count > 0 and any detail key is cache-miss / failed (bqUnavailable),
+  // empty arrays mean "not retrieved", not "none exist".
+  const setAsideKey = `rollup:${cacheKey}:set-aside-history:v4-m`;
+  const setAsideUnavailable =
+    awardCount > 0 && bqUnavailable(setAsideKey, setAsideHist.length);
+  const detailIncomplete =
+    awardCount > 0 &&
+    (bqUnavailable(`rollup:${cacheKey}:yearly-totals:v3-m`, yearly.length) ||
+      bqUnavailable(`rollup:${cacheKey}:top-agencies:${TOP_AGENCIES_LIMIT}:v4-m`, agencies.length) ||
+      bqUnavailable(`rollup:${cacheKey}:top-naics:8:v2-m`, naics.length) ||
+      bqUnavailable(`rollup:${cacheKey}:recent-awards:25:v4-m`, recent.length) ||
+      bqUnavailable(`rollup:${cacheKey}:yearly-by-agency:v2-m`, yearlyByAgency.length) ||
+      setAsideUnavailable);
+  const enrichmentStatus: 'complete' | 'budget_limited' = detailIncomplete
+    ? 'budget_limited'
+    : 'complete';
 
   // Group the per-(year,agency) rows so each fiscal year carries its agency
   // breakdown — this is what the chart's click-to-drill-down renders.
-  const byYear = new Map<number, Array<{ agency: string; amount: number; count: number }>>();
+  // Zero-dollar cells keep vehicle_usage=not_established (never boolean false-as-caveat).
+  const byYear = new Map<
+    number,
+    Array<{
+      agency: string;
+      amount: number;
+      /** @deprecated Prefer distinct_award_count — same value, grain=distinct_awards. */
+      count: number;
+      distinct_award_count: number;
+      count_grain: 'distinct_awards';
+      classification: ReturnType<typeof classifyAgencyYearObligations>['classification'];
+      unused_vehicle: null;
+      vehicle_usage: 'not_established';
+      classification_note: string | null;
+    }>
+  >();
   for (const r of yearlyByAgency) {
+    const amount = Number(r.total_amount || 0);
+    const count = Number(r.award_count || 0);
+    const classified = classifyAgencyYearObligations({ amount, count });
     const arr = byYear.get(r.fiscal_year) || [];
-    arr.push({ agency: r.awarding_agency, amount: Number(r.total_amount || 0), count: Number(r.award_count || 0) });
+    arr.push({
+      agency: r.awarding_agency,
+      amount,
+      count: classified.distinct_award_count,
+      distinct_award_count: classified.distinct_award_count,
+      count_grain: classified.count_grain,
+      classification: classified.classification,
+      unused_vehicle: classified.unused_vehicle,
+      vehicle_usage: classified.vehicle_usage,
+      classification_note: classified.note,
+    });
     byYear.set(r.fiscal_year, arr);
   }
 
   const series = yearly
-    .sort((a, b) => a.fiscal_year - b.fiscal_year)
-    .map(y => ({
-      fiscalYear: y.fiscal_year,
-      totalObligations: Number(y.total_obligated || 0),
-      awardCount: Number(y.award_count || 0),
-      agencyBreakdown: byYear.get(y.fiscal_year) || [],
-    }));
+  .sort((a, b) => a.fiscal_year - b.fiscal_year)
+  .map(y => ({
+    fiscalYear: y.fiscal_year,
+    totalObligations: Number(y.total_obligated || 0),
+    // Pass through only when the v3 query field is present — never invent from net.
+    positiveObligations:
+      y.positive_obligations == null ? undefined : Number(y.positive_obligations),
+    deobligations:
+      y.deobligations == null ? undefined : Number(y.deobligations),
+    awardCount: Number(y.award_count || 0),
+    agencyBreakdown: byYear.get(y.fiscal_year) || [],
+  }));
   const latestFiscalYear = yearly.length ? Math.max(...yearly.map(y => y.fiscal_year)) : null;
   const topAgency = agencies[0]?.awarding_agency || null;
-  const awardCount = Number(profile.award_count || 0);
   const totalObligations = Number(profile.total_obligated || 0);
+  const activity = deriveActivityFromSeries(series, {
+    referenceFiscalYear: activityReferenceFiscalYear(warehouseCoverage?.clocks?.sourceActionMax),
+  });
+  const counting = buildCountingBases({
+    uniqueAwards: awardCount,
+    series,
+    recentActions: recent.map((r) => ({ awardId: r.award_id })),
+  });
+  const coverageTs = describeCoverageTimestamp({
+    lastRecipientActionDate: profile.last_action_date || null,
+    warehouseMaxActionDate: warehouseCoverage?.clocks?.sourceActionMax ?? null,
+    ingest: warehouseCoverage
+      ? {
+          last_built: warehouseCoverage.lastBuilt,
+          acquired_at: warehouseCoverage.clocks?.acquiredAt ?? null,
+          merged_at: warehouseCoverage.clocks?.mergedAt ?? null,
+          recipients_rebuilt_at: warehouseCoverage.clocks?.recipientsRebuiltAt ?? null,
+          freshness: warehouseCoverage.freshness,
+        }
+      : null,
+  });
+  const historicalSetAsides = summarizeHistoricalSetAsides(
+    setAsideUnavailable
+      ? []
+      : setAsideHist.map((r) => ({
+          setAside: r.set_aside,
+          lastActionFy: r.last_action_fy == null ? null : Number(r.last_action_fy),
+          firstObservedPositiveActionFy:
+            r.first_observed_positive_action_fy == null
+              ? null
+              : Number(r.first_observed_positive_action_fy),
+          // Preserve null — never substitute the queried UEI.
+          contributingUeis: r.contributing_ueis,
+          supportingActions: (r.supporting_actions ?? []).map((a) => ({
+            uei: a?.uei ?? null,
+            award_id: a?.award_id ?? null,
+            fiscal_year: a?.fiscal_year == null ? null : Number(a.fiscal_year),
+            obligation_amount:
+              a?.obligation_amount == null ? null : Number(a.obligation_amount),
+            action_date: a?.action_date ?? null,
+          })),
+        })),
+    {
+      coverage: setAsideUnavailable ? 'unavailable' : 'complete',
+      scope: { kind: 'history_single_uei', uei_count: 1 },
+      contributingUeiSampleLimit: SET_ASIDE_CONTRIBUTING_UEI_SAMPLE_LIMIT,
+      scopeNote:
+        'Aggregated across warehouse award actions for this UEI (not a capped recent-action sample). Award origin is not established by this query.',
+    },
+  );
+  const agenciesServed = Number(profile.distinct_agency_count || agencies.length);
+  const topAgenciesCapped = agenciesServed > agencies.length;
 
   return {
     success: true,
-    source: 'usaspending_cache',
-    coverage: 'cached',
+    source: 'bigquery_normalized',
+    coverage: enrichmentStatus === 'budget_limited' ? 'limited' : 'cached',
+    // lastUpdated remains for compatibility — it is the recipient's last action,
+    // NOT warehouse ingest freshness (see coverage_timestamp).
     lastUpdated: profile.last_action_date || null,
+    coverage_timestamp: coverageTs,
     contractor: {
       company: profile.recipient_name,
       slug: recipientSlug(profile.recipient_name),
@@ -1258,36 +2114,208 @@ export async function getBqContractorHistory(opts: { uei?: string; slug?: string
       contractCount: awardCount,
       hasContact: false, hasEmail: false, hasPhone: false,
     },
-    match: { method: 'recipient_name', confidence: 'high', name: profile.recipient_name },
+    match: {
+      method: 'recipient_uei',
+      confidence: 'high',
+      name: profile.recipient_name,
+      // Shared vocabulary across MCP tools (profile resolution / SAM lookup_status / history).
+      match_status: 'unique',
+    },
     summary: {
       totalObligations, awardCount, latestFiscalYear, topAgency,
       averageAwardSize: awardCount > 0 ? totalObligations / awardCount : 0,
+      last_positive_obligation_fy: activity.last_positive_obligation_fy,
+      activity_status: activity.activity_status,
+      activity_note: activity.activity_note,
+      activity_observation_period: activity.observation_period,
+      // Federal obligations ≠ company revenue.
+      obligations_are_not_revenue: true,
     },
+    counting_bases: counting,
     series,
-    // count: 0 here is a sentinel — the BQ top-agencies query intentionally
-    // doesn't return per-agency award_count (cost). We surface `share`
-    // (pct_of_total, 0-1) instead; renderers fall back to count only when
-    // share is undefined (i.e. the static-contractor path).
+    // Per-agency award_count is intentionally not queried here (scan cost).
+    // count=null means unavailable — never fabricate 0. share can be ≤0 for
+    // deobligation-only agencies (still a real relationship).
     topAgencies: agencies.map(a => ({
       agency: a.awarding_agency,
       amount: Number(a.total_amount || 0),
-      count: 0,
+      count: null as number | null,
+      count_unavailable: true,
       share: Number(a.pct_of_total || 0),
     })),
+    top_agencies_returned: agencies.length,
+    top_agencies_limit: TOP_AGENCIES_LIMIT,
+    agencies_served: agenciesServed,
+    top_agencies_capped: topAgenciesCapped,
+    top_agencies_note: topAgenciesCapped
+      ? `Showing top ${agencies.length} of ${agenciesServed} agencies by net obligations (includes $0 and negative nets). Cap is explicit — omitted agencies are not "no relationship".`
+      : 'Agency list includes $0 and negative net totals when present; negative net is deobligation evidence, not proof the agency was filtered out.',
     topNaics: naics.map(n => ({ naics: n.naics_code, description: n.naics_description || null, amount: Number(n.total_amount || 0), count: Number(n.award_count || 0) })),
-    recentAwards: recent.map(r => ({
-      id: r.award_id,
-      title: (r.description || r.piid || r.award_id || '').slice(0, 160),
-      agency: r.awarding_agency || '—',
-      subAgency: r.awarding_office || null,
-      naics: r.naics_code || null,
-      naicsDescription: r.naics_description || null,
-      amount: Number(r.obligation_amount || 0),
-      startDate: r.pop_start_date || null,
-      endDate: r.pop_end_date || null,
-      state: r.pop_state || null,
-      url: r.piid ? `https://www.usaspending.gov/award/${r.award_id}` : null,
-    })),
+    recentAwards: recent.map(r => {
+      const startDate = r.pop_start_date || null;
+      const endDate = r.pop_end_date || null;
+      const range = assessDateRange(startDate, endDate);
+      const modNumber = r.mod_number ?? null;
+      return {
+        id: r.award_id,
+        piid: r.piid || null,
+        modNumber,
+        modClassification: classifyModNumber(modNumber),
+        isModification: isModificationAction(modNumber),
+        title: (r.description || r.piid || r.award_id || '').slice(0, 160),
+        agency: r.awarding_agency || '—',
+        subAgency: r.awarding_office || null,
+        naics: r.naics_code || null,
+        naicsDescription: r.naics_description || null,
+        amount: Number(r.obligation_amount || 0),
+        actionDate: r.action_date || null,
+        startDate,
+        endDate,
+        dateRangeAssessment: range.assessment,
+        dateRangeValid: dateRangeValidFlag(startDate, endDate),
+        dateRangeIssue: range.issue,
+        state: r.pop_state || null,
+        setAside: r.set_aside || null,
+        url: r.piid ? `https://www.usaspending.gov/award/${r.award_id}` : null,
+        grain: 'obligation_action' as const,
+      };
+    }),
+    recent_awards_note:
+      'recentAwards are dollar-bearing obligation actions (often modifications of the same award_id). ' +
+      'Use counting_bases.recent_unique_awards for distinct awards in this sample.',
+    historical_set_asides: historicalSetAsides,
     gated: { fullHistory: false, contacts: false, workflowActions: false, exports: false },
+    enrichment_status: enrichmentStatus,
+    ...(enrichmentStatus === 'budget_limited'
+      ? {
+          partial: true,
+          message:
+            `Award/agency/NAICS detail was not retrieved (detail cache cold or live lookup ` +
+            `unavailable). Empty series/topAgencies/topNaics/recentAwards mean "not fetched", ` +
+            `NOT "none exist" — profile shows ${awardCount} awards / $${totalObligations}.`,
+        }
+      : { partial: false }),
   };
+}
+
+// ── Per-firm set-aside eligibility (derived from real awards) ─────────────
+// `recipients_rollup_merged` carries NO set-aside column, and the pre-agg
+// `top_contractors_by_dimension` rollup for dimension='set_aside' is capped to
+// the top ~50 firms PER set-aside NATIONWIDE (884 distinct UEIs total, verified
+// 2026-07-26) — small/local firms like a Cranston, RI construction sub never
+// appear there. So a firm's set-aside is derived from the `awards` table, but
+// SCOPED to the specific UEIs being displayed (never a state-wide/nationwide
+// scan) — an `IN UNNEST(@ueis)` lookup over a bounded pin list (~MB, cached),
+// not the 63M-row table unfiltered. Ground truth only: a firm with no
+// set-aside award returns no bucket (never fabricated "Open"/"None").
+export const SET_ASIDE_BUCKET_COLOR: Record<string, string> = {
+  SDVOSB: '#10b981', // green
+  SB: '#3b82f6',      // blue
+  '8A': '#a855f7',    // purple
+  WOSB: '#ef4444',    // red
+  HZ: '#f59e0b',      // amber
+};
+export const SET_ASIDE_BUCKET_LABEL: Record<string, string> = {
+  SDVOSB: 'SDVOSB',
+  SB: 'Small Biz',
+  '8A': '8(a)',
+  WOSB: 'WOSB',
+  HZ: 'HUBZone',
+};
+
+/**
+ * Classify a raw USASpending `set_aside` free-text string into one of the map's
+ * 5 legend buckets (SDVOSB / Small Biz / 8(a) / WOSB / HUBZone). Returns null
+ * for "NO SET ASIDE USED." and anything else that doesn't match a known
+ * bucket (Buy Indian, HBCU/MI, etc.) — those are real distinctions we don't
+ * have a pin color for yet, so we omit rather than mis-bucket them.
+ */
+export function classifySetAside(raw: string | null | undefined): string | null {
+  const s = (raw || '').toUpperCase().trim();
+  if (!s || s.startsWith('NO SET ASIDE')) return null;
+  if (s.includes('SDVOSB') || s.includes('SERVICE DISABLED VETERAN OWNED') || s.includes('SERVICE-DISABLED VETERAN')) return 'SDVOSB';
+  if (s.startsWith('8(A)') || s.startsWith('8A ') || s === '8A') return '8A';
+  if (s.includes('WOMEN OWNED') || s.includes('WOSB') || s.includes('EDWOSB') || s.includes('ECONOMICALLY DISADVANTAGED WOMEN')) return 'WOSB';
+  if (s.includes('HUBZONE')) return 'HZ';
+  if (s.includes('SMALL BUSINESS SET ASIDE') || s === 'RESERVED FOR SMALL BUSINESS' || s === 'TOTAL SMALL BUSINESS') return 'SB';
+  return null;
+}
+
+export interface RecipientSetAsides {
+  recipient_uei: string;
+  buckets: string[]; // e.g. ['8A', 'SB'] — every distinct bucket this firm has won under, ranked by award count
+}
+
+/**
+ * Look up which set-aside bucket(s) a specific, bounded list of recipients has
+ * actually WON awards under. Cost is proportional to the UEI list size, not the
+ * table (measured: 2 UEIs = 27 MB, 100 UEIs = ~480-735 MB with a 5-year floor —
+ * cache absorbs repeats). Callers MUST bound `ueis` to what's actually being
+ * displayed (a map page of pins), never a whole state/nationwide list.
+ */
+export async function getSetAsidesForRecipients(
+  ueis: string[],
+  liveBq = false,
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!ueis.length) return out;
+
+  // AUTHORITATIVE FIRST (Eric 2026-07-28): a firm's real SBA certifications come from SAM.gov, cached
+  // in recipient_certifications. If SAM resolved a UEI, use its certs verbatim — a registered firm
+  // with no small-biz cert (SAIC) shows NO chip, un-foolable. Only UEIs SAM HASN'T resolved fall
+  // through to the award-share heuristic below (a reasonable stopgap until the cert backfill reaches
+  // them). getCachedCerts never calls SAM and never throws — a missing table just yields all-miss.
+  const certMap = await getCachedCerts(ueis);
+  const unresolved: string[] = [];
+  for (const uei of ueis) {
+    const c = certMap.get(uei);
+    if (c && c.found) out.set(uei, certBuckets(c)); // SAM truth (may be []) — no award-share needed
+    else unresolved.push(uei);                       // no SAM record yet → heuristic fallback
+  }
+  if (!unresolved.length) return out;
+  ueis = unresolved; // the award-share pass below now covers ONLY the unresolved UEIs
+
+  const currentYear = currentFederalFiscalYear(); // fiscal_year is FY-numbered (Oct 1 rolls it)
+  const key = `setaside-lookup:${[...ueis].sort().join(',')}:v1`;
+  // Count set_aside INCLUDING "NO SET ASIDE" (do NOT filter it out) — a firm's set-aside chip must be
+  // measured against its WHOLE award mix, not just its set-aside awards. Otherwise a mega-prime like
+  // SAIC (97.5% full-and-open, ~3,099 awards) that also happens to hold 64 SDVOSB subcontract-type
+  // awards gets tagged "SDVOSB · SMALL BIZ" off 2% of its work (Eric 2026-07-28: "SAIC is a billion-
+  // dollar firm, it doesn't track"). We only surface a chip when the firm MEANINGFULLY competes in it.
+  const rows = await queryCached<{ recipient_uei: string; set_aside: string; n: number }>({
+    cacheOnly: !liveBq,
+    cacheKey: `${key.replace(':v1', ':v2')}`,
+    query: `
+      SELECT recipient_uei, IFNULL(set_aside, '') AS set_aside, COUNT(*) AS n
+      FROM ${BQ_TABLES.awards}
+      WHERE recipient_uei IN UNNEST(@ueis)
+        AND fiscal_year >= @minYear
+      GROUP BY recipient_uei, set_aside
+    `,
+    params: { ueis, minYear: currentYear - 5 },
+    maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
+  });
+
+  // Per firm: total awards + per-bucket counts (bucket=null means open/full-and-open).
+  const perFirm = new Map<string, { total: number; buckets: Map<string, number> }>();
+  for (const r of rows) {
+    const rec = perFirm.get(r.recipient_uei) || { total: 0, buckets: new Map<string, number>() };
+    const n = Number(r.n || 0);
+    rec.total += n;
+    const bucket = classifySetAside(r.set_aside); // null for "NO SET ASIDE" / open competition
+    if (bucket) rec.buckets.set(bucket, (rec.buckets.get(bucket) || 0) + n);
+    perFirm.set(r.recipient_uei, rec);
+  }
+  // A chip only earns its place when the firm wins a MEANINGFUL share of its work through that
+  // set-aside — otherwise the badge misrepresents the firm (SAIC's 2% SDVOSB ≠ "an SDVOSB firm").
+  const MIN_SHARE = 0.2; // ≥20% of the firm's awards in this bucket to display the chip
+  for (const [uei, { total, buckets }] of perFirm) {
+    if (!total) continue;
+    const ranked = Array.from(buckets.entries())
+      .filter(([, n]) => n / total >= MIN_SHARE)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k]) => k);
+    out.set(uei, ranked); // empty array ⇒ no set-aside chip (an open-competition prime shows none)
+  }
+  return out;
 }

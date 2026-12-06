@@ -1,15 +1,35 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { isPlaceholderNaicsSet } from '@/lib/profile/naics-provenance';
+import { safeNext } from '@/lib/mindy/safe-next';
+import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { useRouter } from 'next/navigation';
 import SampleOpportunitiesPicker from '@/components/briefings/SampleOpportunitiesPicker';
 import MarketDataMap from '@/components/app/market/MarketDataMap';
 import OnboardingScan, { type RevealData } from '@/components/app/onboarding/OnboardingScan';
+import InvitePartnerStep from '@/components/app/onboarding/InvitePartnerStep';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { getSupabase } from '@/lib/supabase/client';
 import { useAppTracker } from '@/components/app/track';
 import { getMIApiHeaders, authedFetch } from '@/components/app/authHeaders';
+
+// Every request on this page sets up the SIGNED-IN account. Coach Mode's
+// x-active-workspace must never redirect a read or write to a client (Codex
+// review of #3010): it split one completion across two accounts.
+const accountFetch = (url: string, email: string, init: RequestInit = {}) =>
+  authedFetch(url, email, init, { accountScoped: true });
+const accountHeaders = (email?: string | null, init?: HeadersInit) => {
+  const h = getMIApiHeaders(email, init);
+  h.delete('x-active-workspace');
+  return h;
+};
 import { sanitizeKeywords } from '@/lib/market/keyword-sanitize';
+import { NaicsAutocompleteInput } from '@/components/codes/NaicsAutocompleteInput';
+import { NaicsCodeRoles } from '@/components/app/NaicsCodeRoles';
+import { suggestedCodesToReview } from '@/lib/alerts/coming-back-to-market';
+import type { NaicsPriorityRole } from '@/lib/alerts/naics-priorities';
+import { explicitBusinessTypeField } from '@/lib/alerts/save-profile-patch';
 
 const INDUSTRY_PRESETS = [
   { label: 'Construction', codes: ['236', '237', '238'], description: 'Building, heavy civil, specialty trades' },
@@ -319,6 +339,8 @@ function inferProfileSuggestions(description: string): ProfileSuggestions | null
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
+  // Set when onboarding saves: show the invite-a-partner step, then go here.
+  const [finishTo, setFinishTo] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   // Tracker: fires onboarding_step on each goToStep + a final
   // onboarding_step with completed=true on successful save. Critical
@@ -344,6 +366,7 @@ export default function OnboardingPage() {
   const [autoLoading, setAutoLoading] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [autoProfile, setAutoProfile] = useState<any | null>(null);   // the confirm-screen extraction
+  const [naicsPriorities, setNaicsPriorities] = useState<Record<string, NaicsPriorityRole>>({});
   // Slurpee choreography: 'scanning' shows the source-by-source scan + count-up
   // reveal; 'done' = user clicked through → the editable confirm screen.
   const [scanPhase, setScanPhase] = useState<'idle' | 'scanning' | 'done'>('idle');
@@ -419,13 +442,25 @@ export default function OnboardingPage() {
       try {
         const res = await fetch(
           `/api/alerts/preferences?email=${encodeURIComponent(userEmail)}`,
-          { headers: getMIApiHeaders(userEmail, token ? { Authorization: `Bearer ${token}` } : undefined) }
+          { headers: accountHeaders(userEmail, token ? { Authorization: `Bearer ${token}` } : undefined) }
         );
         if (res.ok) {
           const data = await res.json();
           const codes: string[] = data?.data?.naicsCodes || [];
-          if (codes.length > 0) {
-            router.push(`/app?email=${encodeURIComponent(userEmail)}`);
+          // The 5-code placeholder is not a profile. Email signups were given it before this
+          // page loaded, so `codes.length > 0` waved them past setup they never did.
+          if (codes.length > 0 && !isPlaceholderNaicsSet(codes)) {
+            // Honor ?next= so a returning user lands back where they started sign-in.
+            // ⚠️ This used to declare a LOCAL `const safeNext` that SHADOWED the imported
+            // guard — and its inline check was weaker: it accepted "/app…" (re-entering the
+            // legacy product, the exact thing item 4 exists to stop) and missed backslash
+            // tricks. tsc stayed green because the local shadowed cleanly in this scope.
+            // Both onboarding exits now share ONE rule so they cannot drift apart again.
+            const early = safeNext(
+              new URLSearchParams(window.location.search).get('next'),
+              MAPS_HOME_PATH,
+            );
+            router.push(early);
             return;
           }
         }
@@ -442,6 +477,13 @@ export default function OnboardingPage() {
 
     checkAuth();
   }, [router]);
+
+  // Onboarding saves are ACCOUNT-level: they set up the signed-in user's own
+  // profile. getMIApiHeaders also forwards Coach Mode's x-active-workspace, and
+  // the profile route honors it — so a coach with a client still active would
+  // write this wizard onto the CLIENT's settings row. Strip it here (Codex
+  // review of #3010, 2026-12-05).
+  const accountSaveHeaders = (init: HeadersInit) => accountHeaders(email, init);
 
   // Mint + store the MI auth token before leaving onboarding. OAuth users arrive
   // here with a Supabase session but NO MI token; without this they land in the
@@ -508,7 +550,7 @@ export default function OnboardingPage() {
     if (text.length < 4) { setError('Tell us what you do + where (e.g. "janitorial in Florida").'); return; }
     setAutoLoading(true); setError(''); setOverview(null); setScanPhase('scanning');
     try {
-      const res = await authedFetch('/api/app/profile-from-text', email, {
+      const res = await accountFetch('/api/app/profile-from-text', email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ email, text }),
@@ -527,14 +569,17 @@ export default function OnboardingPage() {
   // Best-effort market-overview load — powers the reveal counters AND the confirm
   // screen's MarketDataMap (handed down as initialData → one fetch, not two).
   // Never blocks the reveal: on failure it shows market $ + codes + source count.
+  // Pass ONLY corroborated company NAICS as ?naics= — never coverageCandidates
+  // (that was coverage-identity laundering into forecast/recompete scope).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async function loadOverview(profile: any) {
     try {
       const qs = new URLSearchParams();
       if (profile?.industryPhrase) qs.set('keyword', profile.industryPhrase);
-      if ((profile?.naics || []).length) qs.set('naics', (profile.naics || []).join(','));
+      const companyNaics = (profile?.naics || []).filter((c: string) => /^\d{2,6}$/.test(c));
+      if (companyNaics.length) qs.set('naics', companyNaics.join(','));
       if (email) qs.set('email', email);
-      const r = await fetch(`/api/market-overview?${qs.toString()}`);
+      const r = await fetch(`/api/market-overview?${qs.toString()}`, { headers: getMIApiHeaders() });
       const j = await r.json();
       if (j?.success) setOverview(j);
     } catch { /* reveal degrades gracefully */ }
@@ -550,13 +595,13 @@ export default function OnboardingPage() {
     const tileCount = (k: string) => tiles.find((t) => t.key === k)?.count || 0;
     const market = overview?.market?.totalMarket || autoProfile.totalMarket || 0;
     // Two DIFFERENT numbers, labeled honestly:
-    //  • marketCodeCount = how many NAICS the money spreads across (the real,
-    //    paginated market breadth) → "NAICS codes in your market".
-    //  • appliedCodeCount = the tight ~90%-coverage set Mindy actually watches.
-    // The old label "NAICS codes mapped" on the big number was wrong — we don't map
-    // 122 codes onto the profile, we watch the 6 that hold the money.
-    const marketCodeCount = autoProfile.naicsCount || (autoProfile.naics || []).length || 0;
-    const appliedCodeCount = (autoProfile.naics || []).length || 0;
+    //  • marketCodeCount = how many NAICS the money spreads across (measured coverage).
+    //  • appliedCodeCount = company NAICS identity (SAM / user-confirmed) — may be 0
+    //    until the user picks codes from coverage candidates.
+    const measured = (autoProfile.coverageCandidates || []) as string[];
+    const companyNaics = (autoProfile.naics || []) as string[];
+    const marketCodeCount = autoProfile.naicsCount || measured.length || 0;
+    const appliedCodeCount = companyNaics.length;
     const contractors = overview?.scope?.contractors || 0;
     const agencies = overview?.scope?.agencies || 0;
     const stats: RevealData['stats'] = [];
@@ -584,7 +629,7 @@ export default function OnboardingPage() {
     setAutoLoading(true); setError(''); setOverview(null); setScanPhase('scanning');
     try {
       // Preview pull (identity + past performance + AI-drafted capabilities).
-      const res = await authedFetch(`/api/app/vault/prefill?uei=${encodeURIComponent(uei)}&email=${encodeURIComponent(email)}`, email, {
+      const res = await accountFetch(`/api/app/vault/prefill?uei=${encodeURIComponent(uei)}&email=${encodeURIComponent(email)}`, email, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       const d = await res.json();
@@ -611,7 +656,8 @@ export default function OnboardingPage() {
       )).slice(0, 6).map((name) => ({ name }));
       setAutoProfile({
         industryPhrase: (oneLiner || identity.legal_name || 'Your business').slice(0, 80),
-        naics,
+        naics,                       // SAM-established company identity
+        coverageCandidates: [],      // no coverage laundering on UEI path
         naicsCount: naics.length,
         // Semantic keywords from the company's own words (one-liner + pitch +
         // AI-drafted capabilities + NAICS titles) so the UEI path isn't keyword-empty
@@ -664,7 +710,7 @@ export default function OnboardingPage() {
       let ueiKeywords: string[] = [];
       if (autoProfile.uei && autoProfile.prefillIdentity) {
         try {
-          const vRes = await authedFetch('/api/app/vault/prefill', email, {
+          const vRes = await accountFetch('/api/app/vault/prefill', email, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
             body: JSON.stringify({
@@ -686,11 +732,12 @@ export default function OnboardingPage() {
       }
       const res = await fetch('/api/mindy/profile', {
         method: 'POST',
-        headers: getMIApiHeaders(email, { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }),
+        headers: accountSaveHeaders({ 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }),
         body: JSON.stringify({
           email,
           businessDescription: autoText.trim() || null,
           naicsCodes: autoProfile.naics || [],
+          naicsPriorities,
           // precise: save the tight ~8-code coverage set EXACTLY as shown on the
           // confirm screen — no prefix expansion (that bloated profiles to 31 codes).
           // What the user sees IS what's saved. Breadth is an explicit opt-in, not
@@ -703,11 +750,16 @@ export default function OnboardingPage() {
           // keywords the Vault prefill derived from the company's identity (the
           // describe-business path already carries them on autoProfile.keywords).
           keywords: (ueiKeywords.length ? ueiKeywords : autoProfile.keywords) || [],
-          businessType: autoProfile.setAsides?.[0] || 'Small Business',
+          // Only a set-aside shown on the confirm screen — never a 'Small Business'
+          // default, which overwrote a stored certification on re-onboarding.
+          ...explicitBusinessTypeField(autoProfile.setAsides?.[0]),
           setAsides: autoProfile.setAsides || [],
           targetAgencies: (autoProfile.agencies || []).map((a: { name: string }) => a.name),
           locationStates: autoProfile.states || [],
           alertFrequency: 'weekdays',
+          // Onboarding completion is the one save that INTENDS to turn alerts on —
+          // say so explicitly; the profile route no longer enables them implicitly.
+          alertsEnabled: true,
           onboardingComplete: true,
         }),
       });
@@ -718,7 +770,16 @@ export default function OnboardingPage() {
       // (auto-fills company identity + NAICS) and confirm keywords. Without this
       // hand-off users stop at NAICS-only and have incomplete profiles.
       await ensureMIToken();
-      router.push(`/app?email=${encodeURIComponent(email)}&panel=vault&onboarded=1`);
+      // ITEM 4 — EXPLICIT SAFE `next` WINS; otherwise the Maps front door.
+      // This completion path used to hardcode /app, which OVERRODE the destination the user
+      // actually came from: someone who signed up on /opportunity-map/pursuits was dropped into
+      // the legacy app at the end of a Maps journey. The early-return above (the
+      // already-has-NAICS branch) already honoured `next`; this exit did not, so the corridor
+      // leaked at its very last step. Vault remains the fallback INTENT — a new user with no
+      // origin still lands somewhere that completes their profile — but it is now a Maps
+      // destination, not /app.
+      const rawNext = new URLSearchParams(window.location.search).get('next');
+      setFinishTo(safeNext(rawNext, `${MAPS_HOME_PATH}?onboarded=1`));
     } catch {
       setError('Failed to save your profile. Please try again.');
     } finally { setSaving(false); }
@@ -749,6 +810,11 @@ export default function OnboardingPage() {
   // staffing case: drop generic 561320, keep healthcare 621111).
   function removeAutoNaics(code: string) {
     setAutoProfile((p: { naics?: string[] } | null) => p ? { ...p, naics: (p.naics || []).filter((c: string) => c !== code) } : p);
+    setNaicsPriorities((prev) => {
+      const next = { ...prev };
+      delete next[code];
+      return next;
+    });
   }
 
   // SAME-SECTOR setup suggestions (Eric, "catch everything for me" — Jun 2026):
@@ -760,12 +826,17 @@ export default function OnboardingPage() {
   const [codeSuggestions, setCodeSuggestions] = useState<CodeSuggestion[]>([]);
   useEffect(() => {
     const phrase = autoProfile?.industryPhrase;
-    const have: string[] = autoProfile?.naics || [];
+    // Seed "have" from measured candidates + any company-confirmed codes so
+    // suggestions fill gaps in the measured market — without treating candidates
+    // as already-persisted company identity.
+    const measured: string[] = autoProfile?.coverageCandidates || [];
+    const company: string[] = autoProfile?.naics || [];
+    const have = [...new Set([...measured, ...company])];
     if (!phrase || have.length === 0) { setCodeSuggestions([]); return; }
     let cancelled = false;
     (async () => {
       try {
-        const res = await authedFetch(
+        const res = await accountFetch(
           `/api/app/keyword-coverage?keyword=${encodeURIComponent(phrase)}&have=${encodeURIComponent(have.join(','))}`,
           email,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -777,26 +848,25 @@ export default function OnboardingPage() {
       } catch { /* suggestions are optional — never block the confirm screen */ }
     })();
     return () => { cancelled = true; };
-    // Re-run when the derived codes change (user removes one → re-evaluate gaps).
-  }, [autoProfile?.industryPhrase, (autoProfile?.naics || []).join(','), email, accessToken]);
+  }, [autoProfile?.industryPhrase, (autoProfile?.coverageCandidates || []).join(','), (autoProfile?.naics || []).join(','), email, accessToken]);
 
   function addSuggestedNaics(code: string) {
     setAutoProfile((p: { naics?: string[] } | null) => p ? { ...p, naics: [...new Set([...(p.naics || []), code])] } : p);
     setCodeSuggestions((s) => s.filter((x) => x.code !== code));
   }
 
-  // "Buyers also say …" — the REAL words federal buyers use in award text for the
-  // user's NAICS (naics_vocabulary, mined from real awards). One-tap capability
-  // words grounded in data instead of the user guessing which terms catch opps.
-  // Optional: never blocks the confirm screen.
+  // "Buyers also say …" — grounded vocab. Prefer company NAICS; fall back to
+  // measured candidates for display suggestions only (not identity).
   const [vocabSuggestions, setVocabSuggestions] = useState<string[]>([]);
   useEffect(() => {
-    const codes: string[] = autoProfile?.naics || [];
+    const codes: string[] = (autoProfile?.naics?.length
+      ? autoProfile.naics
+      : autoProfile?.coverageCandidates) || [];
     if (codes.length === 0) { setVocabSuggestions([]); return; }
     let cancelled = false;
     (async () => {
       try {
-        const res = await authedFetch(
+        const res = await accountFetch(
           `/api/app/naics-vocabulary?codes=${encodeURIComponent(codes.join(','))}`,
           email,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -808,7 +878,7 @@ export default function OnboardingPage() {
       } catch { /* suggestions are optional — never block the confirm screen */ }
     })();
     return () => { cancelled = true; };
-  }, [(autoProfile?.naics || []).join(','), email, accessToken]);
+  }, [(autoProfile?.naics || []).join(','), (autoProfile?.coverageCandidates || []).join(','), email, accessToken]);
 
   // Add a suggested buyer-term straight into the user's keywords (sanitized, same
   // as a typed one) and drop it from the suggestion row.
@@ -853,7 +923,7 @@ export default function OnboardingPage() {
     if (!phrase) { setEditingIndustry(false); return; }
     setAutoLoading(true);
     try {
-      const res = await authedFetch('/api/app/profile-from-text', email, {
+      const res = await accountFetch('/api/app/profile-from-text', email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ email, text: phrase }),
@@ -970,21 +1040,32 @@ export default function OnboardingPage() {
 
     setSaving(true);
     try {
+      // /api/mindy/profile authenticates via requireMIAuthSession, which reads
+      // x-mi-auth-token first and falls back to Authorization: Bearer. Sending ONLY
+      // the Supabase JWT as Bearer made the route parse it as an MI token — the
+      // JWT's dots split into payload/signature, the HMAC fails, and the manual
+      // "Complete Setup" died with "Invalid two-factor session" (Eric, 2026-12-05).
+      // Mint a current MI token, then send it the same way the auto/UEI save does.
+      await ensureMIToken();
       const res = await fetch('/api/mindy/profile', {
         method: 'POST',
-        headers: {
+        headers: accountSaveHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
-        },
+        }),
         body: JSON.stringify({
           email,
           businessDescription: businessDescription.trim() || null,
           naicsCodes: allNaicsCodes,
-          businessType: selectedSetAsides[0] || null,
+          naicsPriorities,
+          // No selection = leave stored business_type alone (null would CLEAR it).
+          ...explicitBusinessTypeField(selectedSetAsides[0]),
           setAsides: selectedSetAsides,
           targetAgencies: allAgencies,
           locationStates: selectedStates,
           alertFrequency: frequency,
+          // Explicit: onboarding completion enables alerts unless the user chose Paused.
+          alertsEnabled: frequency !== 'paused',
           onboardingComplete: true,
         }),
       });
@@ -1010,10 +1091,16 @@ export default function OnboardingPage() {
         alert_frequency: frequency,
         has_business_description: !!businessDescription.trim(),
       });
-      // Hand off to the Vault to complete the profile (UEI → identity + NAICS,
-      // confirm keywords). See the auto-mode finish for the full rationale.
-      await ensureMIToken();
-      router.push(`/app?email=${encodeURIComponent(email)}&panel=vault&onboarded=1`);
+      // Hand off to complete the profile (UEI → identity + NAICS, confirm keywords).
+      // ITEM 4: this is the MANUAL-mode finish — a THIRD completion exit alongside the
+      // auto-mode one. It carried the same hardcoded /app, so fixing only the other two
+      // would have left one path still ending in the legacy product. Explicit safe `next`
+      // wins; otherwise the Maps front door. (The MI token was already minted just
+      // before the save above — no second mindy-session round trip.)
+      setFinishTo(safeNext(
+        new URLSearchParams(window.location.search).get('next'),
+        `${MAPS_HOME_PATH}?onboarded=1`,
+      ));
     } catch {
       setError('Something went wrong saving your profile. Please try again.');
     } finally {
@@ -1157,50 +1244,41 @@ export default function OnboardingPage() {
                   ? <>Pulled from SAM.gov{autoProfile.legalName ? ` — ${autoProfile.legalName}` : ''}{autoProfile.pastPerfCount ? ` · ${autoProfile.pastPerfCount} past awards found` : ''}. Look right? Fix anything below.</>
                   : <>Here&rsquo;s what Mindy found — look right? Anything off, just fix it.</>}
               </div>
-              {/* Coverage hero — the wow moment. The HEADLINE number is the coverage
-                  SET Mindy actually applies to your profile (the chips below — 6 for
-                  demolition). The lesson cites the FULL market ($ + total codes that
-                  bought it) so the user sees what the single-code crowd misses. All
-                  numbers fact-check on USASpending by searching the core keyword
-                  (Eric QC, demolition: "Demolition Services" exact-phrase was
-                  under-reporting $1.4B as $8M — fixed in keyword-coverage). */}
-              {(autoProfile.naics?.length || 0) > 1 && (
+              {/* Coverage hero — measured market distribution, NOT company identity.
+                  Company NAICS chips below start empty on the text path until the
+                  user taps candidates (or arrives via SAM UEI). */}
+              {((autoProfile.coverageCandidates?.length || 0) > 1) && (
                 <div className="mb-4 rounded-xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/40 to-slate-900 p-4">
-                  {/* ONE story, two numbers: the HERO is the tight applied set (the
-                      chips below — e.g. 6). The supporting proof is the FULL market —
-                      $ + how many codes the money actually spreads across (now a REAL
-                      paginated count, not the old cap-shaped "100"). Framing makes the
-                      small number the thing we watch and the big number why it matters,
-                      instead of two competing "how many codes?" claims. */}
                   <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-black text-emerald-400">{autoProfile.naics.length}</span>
+                    <span className="text-3xl font-black text-emerald-400">{autoProfile.coverageCandidates.length}</span>
                     <span className="text-sm font-semibold text-white">
                       {autoProfile.totalMarket ? (
-                        <>codes cover ~90% of your{' '}
+                        <>measured codes cover ~90% of a{' '}
                           <span className="text-emerald-300">
                             {autoProfile.totalMarket >= 1e9
                               ? `$${(autoProfile.totalMarket / 1e9).toFixed(1)}B`
                               : `$${Math.round(autoProfile.totalMarket / 1e6)}M`}
-                          </span>{' '}market</>
-                      ) : <>NAICS codes cover ~90% of your market</>}
+                          </span>{' '}federal phrase market</>
+                      ) : <>measured NAICS codes cover ~90% of this phrase market</>}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-muted">
-                    Most contractors track just the one obvious code.
-                    {autoProfile.naicsCount && autoProfile.naicsCount > autoProfile.naics.length ? (
-                      <> Federal buyers actually spread this work across{' '}
+                    These are coverage candidates from award descriptions — not your company NAICS yet.
+                    {autoProfile.naicsCount && autoProfile.naicsCount > autoProfile.coverageCandidates.length ? (
+                      <> Federal buyers spread this work across{' '}
                         <span className="text-emerald-300 font-semibold">{autoProfile.naicsCount}</span> codes
                         {autoProfile.topPsc ? <> (top buy: PSC <span className="text-emerald-300 font-semibold">{autoProfile.topPsc.code}</span>)</> : null}
-                        {' '}— Mindy watches the {autoProfile.naics.length} that hold the money, so your alerts catch what the single-code crowd misses.</>
+                        . Tap codes below to add them to your profile.</>
                     ) : (
-                      <> Mindy tracks all {autoProfile.naics.length} so your alerts catch what the single-code crowd misses.</>
+                      <> Tap codes below to confirm which belong on your company profile.</>
                     )}
                   </p>
                 </div>
               )}
               {/* Market Data Map (#4) — the conversion teaser: what's IN your
                   market right now (forecasts, recompetes, grants, competitors).
-                  Counts + $ are free; the detail behind each is Pro. */}
+                  Counts + $ are free; the detail behind each is Pro.
+                  Pass company NAICS only when corroborated — keyword otherwise. */}
               {(autoProfile.industryPhrase || (autoProfile.naics?.length || 0) > 0) && (
                 <div className="mb-4">
                   <MarketDataMap
@@ -1231,16 +1309,48 @@ export default function OnboardingPage() {
                     </>
                   )}
                 </div>
-                {/* Codes — removable chips (the nurse case: drop generic 561320). */}
-                <div>
-                  <span className="text-faint">Codes (click ✕ to remove): </span>
-                  {(autoProfile.naics || []).slice(0, 8).map((c: string) => (
-                    <span key={c} className="inline-flex items-center gap-1 rounded bg-surface px-2 py-0.5 text-xs text-slate-200 mr-1 mb-1">
-                      {c}<button onClick={() => removeAutoNaics(c)} className="text-faint hover:text-red-400">✕</button>
-                    </span>
-                  ))}
-                  {autoProfile.topPsc && <span className="inline-block rounded bg-purple-500/20 px-2 py-0.5 text-xs text-purple-300 mr-1">PSC {autoProfile.topPsc.code}</span>}
-                </div>
+                <NaicsCodeRoles
+                  codes={autoProfile.naics || []}
+                  priorities={naicsPriorities}
+                  suggestions={suggestedCodesToReview({
+                    storedNaics: autoProfile.naics || [],
+                    keywords: autoProfile.keywords || [],
+                    businessDescription: [autoText, autoProfile.industryPhrase, businessDescription]
+                      .filter(Boolean)
+                      .join(' '),
+                  })}
+                  onChange={setNaicsPriorities}
+                  onRemove={removeAutoNaics}
+                  onAddSuggested={addSuggestedNaics}
+                />
+                {/* Measured coverage candidates — tap to promote into company NAICS. */}
+                {(autoProfile.coverageCandidates?.length || 0) > 0 && (
+                  <div className="rounded-lg border border-slate-600/40 bg-slate-900/40 p-2.5">
+                    <div className="text-xs font-medium text-slate-300 mb-1.5">
+                      Measured market codes — tap to add to your company profile:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(autoProfile.coverageCandidates as string[]).map((code: string) => {
+                        const already = (autoProfile.naics || []).includes(code);
+                        return (
+                          <button
+                            key={code}
+                            disabled={already}
+                            onClick={() => addSuggestedNaics(code)}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
+                              already
+                                ? 'border-slate-600 text-faint cursor-default'
+                                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                            }`}
+                          >
+                            {already ? '✓' : '+'} {code}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {autoProfile.topPsc && <span className="inline-block rounded bg-purple-500/20 px-2 py-0.5 text-xs text-purple-300 mr-1">PSC {autoProfile.topPsc.code}</span>}
                 {/* Same-sector suggestions — high-value codes in the user's own
                     line of work they don't have yet. One tap to add. Never suggests
                     adjacent industries (the API gates to the user's sector). */}
@@ -1344,6 +1454,10 @@ export default function OnboardingPage() {
         </div>
       </main>
     );
+  }
+
+  if (finishTo) {
+    return <InvitePartnerStep onDone={() => router.push(finishTo)} track={(m) => track('onboarding_step', 'onboarding', { step: 'invite_partner', ...m })} />;
   }
 
   return (
@@ -1530,9 +1644,9 @@ export default function OnboardingPage() {
               <label className="mb-2 block text-sm font-medium text-ink-soft">
                 Additional NAICS codes
               </label>
-              <input
+              <NaicsAutocompleteInput
                 value={customNaics}
-                onChange={event => setCustomNaics(event.target.value)}
+                onChange={setCustomNaics}
                 placeholder="541512, 236220, 541"
                 className="w-full rounded-xl border border-hairline bg-surface px-4 py-3 font-mono text-sm text-white placeholder-faint outline-none focus:border-purple-500"
               />

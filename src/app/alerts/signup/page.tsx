@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import SampleOpportunitiesPicker from '@/components/briefings/SampleOpportunitiesPicker';
+import { NaicsAutocompleteInput } from '@/components/codes/NaicsAutocompleteInput';
 import { capturePartnerRefFromSearchParams, getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { getPartnerReferralByCode } from '@/lib/mindy/partner-referrals';
 
@@ -410,15 +411,6 @@ function AlertSignupContent() {
                     <p className="text-slate-500">Market analysis, teaming opportunities, and recompete intelligence</p>
                   </div>
                 </li>
-                <li className="flex items-start gap-3">
-                  <svg className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                  <div>
-                    <strong className="text-white">Pursuit Briefs</strong>
-                    <p className="text-slate-500">Your top 3 opportunity targets with specific pursuit guidance</p>
-                  </div>
-                </li>
               </ul>
               <Link
                 href="/briefings"
@@ -433,7 +425,7 @@ function AlertSignupContent() {
 
             <p className="text-slate-500 text-sm">
               Your first briefing will arrive tomorrow morning. Questions?{' '}
-              <a href="mailto:hello@getmindy.ai" className="text-emerald-400 hover:text-emerald-300">
+              <a href="mailto:admin@getmindy.ai" className="text-emerald-400 hover:text-emerald-300">
                 Reply to any email
               </a>
             </p>
@@ -685,8 +677,8 @@ function AlertSignupContent() {
           <div className="mt-12 text-center">
             <p className="text-slate-500 text-sm">
               Questions?{' '}
-              <a href="mailto:hello@getmindy.ai" className="text-purple-400 hover:text-purple-300">
-                hello@getmindy.ai
+              <a href="mailto:admin@getmindy.ai" className="text-purple-400 hover:text-purple-300">
+                admin@getmindy.ai
               </a>
             </p>
           </div>
@@ -834,10 +826,9 @@ function AlertSignupContent() {
                 <label className="block text-sm font-medium text-gray-300 mb-2">
                   Additional NAICS codes (optional)
                 </label>
-                <input
-                  type="text"
+                <NaicsAutocompleteInput
                   value={customNaics}
-                  onChange={e => setCustomNaics(e.target.value)}
+                  onChange={setCustomNaics}
                   placeholder="541512, 236220"
                   className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:border-purple-500 focus:outline-none font-mono text-sm"
                 />
@@ -1058,9 +1049,6 @@ function AlertSignupContent() {
                     </li>
                     <li className="flex items-center gap-2">
                       <span className="text-purple-400">✓</span> Weekly Deep Dive — strategic analysis and teaming
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="text-purple-400">✓</span> Pursuit Briefs — capture guidance for targets
                     </li>
                   </ul>
                 </div>

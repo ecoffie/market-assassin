@@ -7,6 +7,8 @@
  * Lifted from the core of src/app/api/sbir/route.ts.
  */
 import { createClient } from '@supabase/supabase-js';
+import { planSbirAgency } from '@/lib/sbir/agency-availability';
+import { isManufacturedDarpaRow } from '@/lib/scrapers/manufactured-darpa';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -29,7 +31,7 @@ export interface SbirSearchInput {
   /** NIH institute (NCI, NIAID, …) or broad agency (NSF, DOD, …). */
   agency?: string;
   phase?: '1' | '2' | 'all';
-  source?: 'nih' | 'multisite' | 'all';
+  source?: 'nih' | 'multisite' | 'dod' | 'all';
   limit?: number;
 }
 
@@ -50,8 +52,11 @@ export interface SbirOpportunity {
 
 export interface SbirSearchResult {
   opportunities: SbirOpportunity[];
-  total: number;
+  /** Null when the source was not queried. A counted zero is only a real empty result. */
+  total: number | null;
   degraded: boolean;
+  result_state?: 'matched' | 'empty' | 'unavailable';
+  unavailable_reason?: string;
 }
 
 async function fetchNih(keyword: string, agency: string, phase: string, limit: number): Promise<{ rows: SbirOpportunity[]; degraded: boolean }> {
@@ -105,8 +110,9 @@ async function fetchMultisite(keyword: string, agency: string, limit: number): P
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     let q = supabase
       .from('aggregated_opportunities')
-      .select('id,title,agency,set_aside_type,estimated_value,posted_date,close_date,description,source,source_url')
-      .eq('opportunity_type', 'sbir_sttr')
+      .select('id,external_id,title,agency,naics_code,set_aside_type,estimated_value,posted_date,close_date,description,source,source_url')
+      // SBIR/STTR rows, plus DARPA research announcements the collector stores as darpa_baa.
+      .or('opportunity_type.eq.sbir_sttr,source.eq.darpa_baa')
       .order('posted_date', { ascending: false })
       .limit(Math.min(limit, 50));
     if (keyword) q = q.or(`title.ilike.%${keyword}%,description.ilike.%${keyword}%`);
@@ -117,21 +123,64 @@ async function fetchMultisite(keyword: string, agency: string, limit: number): P
       return { rows: [], degraded: true };
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows: SbirOpportunity[] = (data || []).map((r: any) => ({
-      id: String(r.id ?? ''),
-      title: r.title ?? '',
-      agency: r.agency ?? 'Unknown',
-      phase: r.set_aside_type ?? undefined,
-      amount: typeof r.estimated_value === 'number' ? r.estimated_value : undefined,
-      startDate: r.posted_date ?? undefined,
-      endDate: r.close_date ?? undefined,
-      description: (r.description || '').slice(0, 500) || undefined,
-      source: r.source || 'Multisite',
-      url: r.source_url ?? undefined,
-    }));
+    const rows: SbirOpportunity[] = (data || []).flatMap((r: any) => {
+      if (isManufacturedDarpaRow(r)) return [];
+      return [{
+        id: String(r.id ?? ''),
+        title: r.title ?? '',
+        agency: r.agency ?? 'Unknown',
+        phase: r.set_aside_type ?? undefined,
+        amount: typeof r.estimated_value === 'number' ? r.estimated_value : undefined,
+        startDate: r.posted_date ?? undefined,
+        endDate: r.close_date ?? undefined,
+        description: (r.description || '').slice(0, 500) || undefined,
+        source: r.source || 'Multisite',
+        url: r.source_url ?? undefined,
+      }];
+    });
     return { rows, degraded: false };
   } catch (err) {
     console.error('[sbir:multisite] failed:', err);
+    return { rows: [], degraded: true };
+  }
+}
+
+/**
+ * DoD SBIR/STTR OPEN TOPICS from the dod_sbir_topics cache (Eric #6, 2026-07-28). Reads the TABLE the
+ * sync cron fills — NEVER the rate-limited sbir.gov API directly. This is the defense gap NIH RePORTER
+ * (biomedical awards) can't cover: real topic numbers + close dates for Army/Navy/AF/SOCOM/DTRA etc.
+ */
+async function fetchDodSbir(keyword: string, limit: number): Promise<{ rows: SbirOpportunity[]; degraded: boolean }> {
+  try {
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    let q = supabase
+      .from('dod_sbir_topics')
+      .select('topic_number,title,solicitation_title,agency,branch,program,phase,open_date,close_date,status,description,url')
+      .order('close_date', { ascending: false })
+      .limit(Math.min(limit, 50));
+    if (keyword) q = q.or(`title.ilike.%${keyword}%,description.ilike.%${keyword}%,topic_number.ilike.%${keyword}%`);
+    const { data, error } = await q;
+    if (error) {
+      // Table missing (migration not run yet) or a transient error → degrade, never throw. The NIH
+      // path still serves; the union just lacks DoD until the migration + first sync land.
+      console.error('[sbir:dod] cache read failed:', error.message);
+      return { rows: [], degraded: true };
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows: SbirOpportunity[] = (data || []).map((r: any) => ({
+      id: `dod-sbir:${r.topic_number}`,
+      title: `${r.topic_number} — ${r.title}`,
+      agency: [r.agency, r.branch].filter(Boolean).join(' / ') || 'DOD',
+      phase: r.program || r.phase || undefined, // program (SBIR/STTR) is the more useful label here
+      startDate: r.open_date || undefined,
+      endDate: r.close_date || undefined,
+      description: (r.description || '').slice(0, 500) || undefined,
+      source: 'DoD SBIR',
+      url: r.url || undefined,
+    }));
+    return { rows, degraded: false };
+  } catch (err) {
+    console.error('[sbir:dod] failed:', err);
     return { rows: [], degraded: true };
   }
 }
@@ -143,9 +192,24 @@ export async function searchSbir(input: SbirSearchInput): Promise<SbirSearchResu
   const source = input.source || 'nih';
   const limit = Math.min(Math.max(Number(input.limit) || 25, 1), 50);
 
+  const plan = planSbirAgency({ agency, source });
+  if (plan.kind === 'unavailable') {
+    return {
+      opportunities: [],
+      total: null,
+      degraded: true,
+      result_state: 'unavailable',
+      unavailable_reason: plan.reason,
+    };
+  }
+
   const tasks: Array<Promise<{ rows: SbirOpportunity[]; degraded: boolean }>> = [];
   if (source === 'nih' || source === 'all') tasks.push(fetchNih(keyword, agency, phase, limit));
   if (source === 'multisite' || source === 'all') tasks.push(fetchMultisite(keyword, agency, limit));
+  // DoD SBIR topics (from the cache). Include when explicitly asked, when source=all, OR when the caller
+  // filters agency to DOD/defense — that's exactly the query NIH-only used to answer with nothing.
+  const wantsDod = source === 'dod' || source === 'all' || /\bdo[dw]\b|defense|army|navy|air ?force|socom|dtra|marine/i.test(agency);
+  if (wantsDod) tasks.push(fetchDodSbir(keyword, limit));
 
   const results = await Promise.all(tasks);
   const merged = results.flatMap((r) => r.rows);
@@ -162,5 +226,13 @@ export async function searchSbir(input: SbirSearchInput): Promise<SbirSearchResu
     if (opportunities.length >= limit) break;
   }
 
-  return { opportunities, total: opportunities.length, degraded };
+  return {
+    opportunities,
+    total: degraded && opportunities.length === 0 ? null : opportunities.length,
+    degraded,
+    result_state: opportunities.length === 0 ? (degraded ? 'unavailable' : 'empty') : 'matched',
+    ...(degraded && opportunities.length === 0
+      ? { unavailable_reason: 'The queried SBIR source did not answer. The row count is unavailable, not zero.' }
+      : {}),
+  };
 }

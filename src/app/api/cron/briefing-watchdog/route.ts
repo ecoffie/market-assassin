@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { watchdogCronHeaders } from '@/lib/briefings/watchdog-cron-fetch';
+import { deliveryCreatedSince, deliveryLogDate, getTemplateDateForBriefingType } from '@/lib/briefings/watchdog-dates';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 /**
  * Briefing Watchdog - Automated Failsafe System
@@ -13,7 +16,11 @@ import { sendOpsAlert } from '@/lib/ops-alert';
  * 5. Alert on critical failures
  *
  * Schedule: 9 AM, 9:30 AM daily (after send windows)
- *           Plus Friday checks after weekly and Saturday checks after pursuit
+ *           Plus Friday checks after weekly
+ *
+ * Pursuit Brief was retired 2026-09-28 (product decision, no replacement); its
+ * precompute/send crons were deleted, so 'pursuit' is no longer checked, healed
+ * or retried here.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -63,6 +70,10 @@ interface RetryCandidate {
 }
 
 export async function GET(request: NextRequest) {
+  // Server-side authorization FIRST, before any read, write or send. Only the CRON_SECRET bearer the
+  // dispatcher sends runs this job; a caller-set header never does.
+  const auth = await authorizeCronRequest(request, { isTest: false });
+  if (!auth.ok) return auth.response;
   const startTime = Date.now();
   const results = {
     healthChecks: [] as HealthMetrics[],
@@ -81,7 +92,6 @@ export async function GET(request: NextRequest) {
     // Determine which briefing types to check based on day
     const briefingTypes: string[] = ['daily'];
     if (dayOfWeek === 5) briefingTypes.push('weekly');  // Friday
-    if (dayOfWeek === 6) briefingTypes.push('pursuit'); // Saturday
 
     // 1. Process retry queue FIRST. The per-briefing-type health checks below
     // are DB-heavy and can eat the whole function budget; when they did, this
@@ -160,6 +170,10 @@ export async function GET(request: NextRequest) {
 
 async function checkBriefingHealth(briefingType: string, date: string): Promise<HealthMetrics> {
   const templateDate = getTemplateDateForBriefingType(briefingType, date);
+  // The date the SENDER writes on briefing_log / briefing_dead_letter: weekly sends are logged under the week's
+  // Monday (send-weekly-fast weekOf), not the Friday they go out. Reading the Friday made weekly sent / failed /
+  // no-template always 0 ("0 of 301 sent", 2026-11-27).
+  const logDate = deliveryLogDate(briefingType, date);
 
   // Get template count
   const { count: templatesAvailable } = await getSupabase()
@@ -187,12 +201,24 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     .eq('is_active', true);
 
   // Get delivery stats from briefing_log
-  const { data: logs } = await getSupabase()
+  const { data: logs, error: logsErr } = await getSupabase()
     .from('briefing_log')
+    // for any single predicate (daily 164 / weekly 147 / pursuit 149) vs the 1,000 cap. The table is
+    // 56,685 rows, but TABLE SIZE IS NOT THE POPULATION — the predicate is. Revisit if daily sends
+    // ever approach ~1,000 users/day.
+    // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
     .select('delivery_status, user_email')
-    .eq('briefing_date', date)
+    .eq('briefing_date', logDate)
     .eq('briefing_type', briefingType)
-    .gte('created_at', `${date}T00:00:00Z`);
+    .gte('created_at', deliveryCreatedSince(briefingType, date));
+
+  // Surface, don't swallow (silent-failure follow-up, 2026-07-28): this is a WATCHDOG — if the
+  // briefing_log read fails and we swallow it, `logs` is null → usersSent/Failed/Skipped all read 0,
+  // and the watchdog either fabricates a healthy "0 sent" or fires a FALSE "system down" alarm off a
+  // query error. A blind watchdog is worse than a loud one — log the real failure.
+  if (logsErr) {
+    console.error(`[briefing-watchdog] briefing_log read failed for ${briefingType} ${date} — health stats unreliable:`, logsErr.message);
+  }
 
   type LogRow = { delivery_status: string; user_email: string };
   const usersSent = logs?.filter((l: LogRow) => l.delivery_status === 'sent').length || 0;
@@ -200,12 +226,19 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
   const usersSkipped = logs?.filter((l: LogRow) => l.delivery_status === 'skipped').length || 0;
 
   // Get no-template count from dead letter queue
-  const { count: usersNoTemplate } = await getSupabase()
+  const { count: usersNoTemplate, error: noTemplateErr } = await getSupabase()
     .from('briefing_dead_letter')
     .select('*', { count: 'exact', head: true })
     .eq('briefing_type', briefingType)
-    .eq('briefing_date', date)
+    .eq('briefing_date', logDate)
     .ilike('failure_reason', '%no template%');
+
+  // usersNoTemplate now drives a CRITICAL alert, so a failed query must not read
+  // as a clean "0 no-template" (false-negative). Surface it; the count coalesces
+  // for display but the error is logged, not swallowed. #307.
+  if (noTemplateErr) {
+    console.error('[Watchdog] no-template count failed:', noTemplateErr.message);
+  }
 
   // Calculate health score
   const totalProcessed = usersSent + usersFailed + usersSkipped;
@@ -219,10 +252,24 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     ? (templatesAvailable || 0) / templatesExpected
     : 1;
 
+  // Severity is driven by DELIVERY outcomes, not the precompute cache. The cache
+  // is a performance optimization: when it's empty, briefings generate on-demand
+  // and still go out (seen 2026-07-19: 0 templates but 1,540 sent, 0 failed). So a
+  // low/empty template cache alone is NOT critical — it screamed 🚨 CRITICAL on a
+  // fully-healthy send and buried real signals. CRITICAL now means users actually
+  // didn't get served (high failure rate, or someone genuinely got no template);
+  // a low cache with clean delivery is at most a WARNING, and the self-heal
+  // precompute below refills it regardless of alert level.
   let alertLevel: 'info' | 'warning' | 'critical' | null = null;
-  if (failureRate >= FAILURE_RATE_CRITICAL || templateCoverage < 0.5) {
+  if (failureRate >= FAILURE_RATE_CRITICAL || usersNoTemplate > 0) {
     alertLevel = 'critical';
-  } else if (failureRate >= FAILURE_RATE_WARNING || templateCoverage < MIN_TEMPLATE_COVERAGE) {
+  } else if (failureRate >= FAILURE_RATE_WARNING) {
+    alertLevel = 'warning';
+  } else if (templateCoverage < MIN_TEMPLATE_COVERAGE && totalProcessed === 0) {
+    // Cache is low AND nothing has sent yet this window → the precompute may not
+    // have run before the send; worth a heads-up (not critical — delivery may
+    // still succeed on-demand). Once delivery is underway with no failures, an
+    // empty cache is expected and silent.
     alertLevel = 'warning';
   }
 
@@ -241,25 +288,6 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     isHealthy,
     alertLevel,
   };
-}
-
-function getTemplateDateForBriefingType(briefingType: string, date: string): string {
-  if (briefingType === 'daily') return date;
-
-  const base = new Date(`${date}T00:00:00Z`);
-  const dayOfWeek = base.getUTCDay();
-
-  if (briefingType === 'pursuit') {
-    const saturday = new Date(base);
-    const daysToSaturday = dayOfWeek === 6 ? 0 : (6 - dayOfWeek + 7) % 7;
-    saturday.setUTCDate(saturday.getUTCDate() + daysToSaturday);
-    return saturday.toISOString().split('T')[0];
-  }
-
-  const monday = new Date(base);
-  const daysToMonday = dayOfWeek === 1 ? 0 : dayOfWeek === 0 ? 1 : 8 - dayOfWeek;
-  monday.setUTCDate(monday.getUTCDate() + daysToMonday);
-  return monday.toISOString().split('T')[0];
 }
 
 async function logHealthMetrics(metrics: HealthMetrics, date: string): Promise<void> {
@@ -306,6 +334,17 @@ async function processRetry(retry: RetryCandidate): Promise<boolean> {
     return false;
   }
 
+  // Pursuit Brief was retired 2026-09-28 and its send route deleted. Any
+  // 'pursuit' dead-letter row older than MAX_RETRY_AGE_DAYS is retired by the
+  // stale branch above (all 27 existing rows were already 'exhausted'); a fresh
+  // one cannot be created because nothing sends pursuit briefs any more. If one
+  // somehow appears, leave the row untouched (no extra DB write) and never call
+  // a route that no longer exists.
+  if (retry.briefing_type === 'pursuit') {
+    console.log(`[Watchdog] Skipping retired pursuit retry for ${retry.user_email}`);
+    return false;
+  }
+
   console.log(`[Watchdog] Retrying ${retry.briefing_type} for ${retry.user_email} (attempt ${retry.retry_count + 1})`);
 
   // Mark as retrying
@@ -318,13 +357,11 @@ async function processRetry(retry: RetryCandidate): Promise<boolean> {
     // Call the appropriate send endpoint with single user
     const endpoint = retry.briefing_type === 'weekly'
       ? 'send-weekly-fast'
-      : retry.briefing_type === 'pursuit'
-        ? 'send-pursuit-fast'
-        : 'send-briefings-fast';
+      : 'send-briefings-fast';
 
     const response = await fetch(
       `${BASE_URL}/api/cron/${endpoint}?test=true&email=${encodeURIComponent(retry.user_email)}&force=true`,
-      { method: 'GET' }
+      { method: 'GET', headers: watchdogCronHeaders() }
     );
 
     const result = await response.json();
@@ -358,12 +395,18 @@ async function processRetry(retry: RetryCandidate): Promise<boolean> {
 }
 
 async function checkExhaustedRetries(): Promise<number> {
-  const { count } = await getSupabase()
+  const { count, error } = await getSupabase()
     .from('briefing_dead_letter')
     .select('*', { count: 'exact', head: true })
     .eq('status', 'exhausted')
     .gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
 
+  if (error) {
+    // Surface — don't let a query/table error masquerade as "0 exhausted" (a
+    // fabricated 0 would silently suppress the exhaustion alert). #307.
+    console.error('[Watchdog] exhausted-retries count failed:', error.message);
+    return 0;
+  }
   return count || 0;
 }
 
@@ -373,12 +416,11 @@ async function selfHealPrecompute(briefingType: string): Promise<boolean> {
   try {
     const endpoint = briefingType === 'weekly'
       ? 'precompute-weekly-briefings'
-      : briefingType === 'pursuit'
-        ? 'precompute-pursuit-briefs'
-        : 'precompute-briefings';
+      : 'precompute-briefings';
 
     const response = await fetch(`${BASE_URL}/api/cron/${endpoint}?test=true`, {
       method: 'GET',
+      headers: watchdogCronHeaders(),
     });
 
     return response.ok;

@@ -1,0 +1,16 @@
+{
+  "note": "INT-005: mutation RETURNING payloads counted as affected-row totals. Keys are CONTENT-ADDRESSED (see keyFormat). The gate blocks NEW ones. Shrink this list; never grow it.",
+  "updated": "2026-12-04",
+  "violations": [
+    "src/app/api/admin/briefing-dead-letter/route.ts#mutation-receipt:754e389dd2",
+    "src/app/api/admin/outreach/import/route.ts#mutation-receipt:ed12255f48",
+    "src/app/api/admin/rag-library/route.ts#mutation-receipt:c84fed24e8",
+    "src/app/api/admin/reembed-uei-capabilities/route.ts#mutation-receipt:0ac7c0b594",
+    "src/app/api/app/discover-events/route.ts#mutation-receipt:aab082821f",
+    "src/app/api/app/discover-events/route.ts#mutation-receipt:e6db8bf62d",
+    "src/app/api/webhooks/ghl-inbound-sms/route.ts#mutation-receipt:fdfdd7384b",
+    "src/lib/app/workspace.ts#mutation-receipt:ce153fa22d",
+    "src/lib/briefings/web-intel/cache.ts#mutation-receipt:754e389dd2"
+  ],
+  "keyFormat": "file#rule(tag):sha1-10[@n] — content-addressed; run --list to map a key to its current line"
+}

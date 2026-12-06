@@ -6,18 +6,15 @@ export default function MarketAssassinProductPage() {
       title="Federal Market Assassin"
       tagline="Enter 5 inputs. Select agencies. Get 8 strategic reports instantly."
       description="Stop spending weeks on market research. Federal Market Assassin generates comprehensive market reports from just 5 core inputs—your certification status, ZIP code, PSC code, NAICS codes, and target agencies. Select your target agencies and instantly receive 8 strategic reports: Market Analytics, Government Buyers, Subcontracting Opportunities, IDV Contracts, Similar Awards, Tribal Contracting, and OSBP Contacts. Everything you need to dominate your market."
-      primaryColor="#dc2626"
-      gradientFrom="#dc2626"
-      gradientTo="#991b1b"
       price="$297"
       originalPrice="$997 value"
-      checkoutUrl="https://buy.stripe.com/3cI3cw9UOdns34V84UfnO0j"
+      checkoutUrl="/pricing"
       pricingTiers={[
         {
           name: 'Standard',
           price: '$297',
           originalPrice: '$997 value',
-          checkoutUrl: 'https://buy.stripe.com/3cI3cw9UOdns34V84UfnO0j',
+          checkoutUrl: '/pricing',
           description: 'Core 4 reports for essential market intelligence',
           features: [
             'Lifetime access',
@@ -33,7 +30,7 @@ export default function MarketAssassinProductPage() {
           name: 'Premium',
           price: '$497',
           originalPrice: '$1,997 value',
-          checkoutUrl: 'https://buy.stripe.com/5kQdRaeb497cfRHdpefnO0f',
+          checkoutUrl: '/pricing',
           description: 'Full 8 reports + unlimited generations & enhanced depth',
           features: [
             'Everything in Standard, plus:',

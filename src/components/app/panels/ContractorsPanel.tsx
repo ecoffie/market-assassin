@@ -8,6 +8,11 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import ContractorProfileView from '../contractors/ContractorProfileView';
 import { authedFetch } from '../authHeaders';
 import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { mapLinkForCompany } from '@/lib/maps/map-links';
+import MindyLoader from '@/components/app/MindyLoader';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { contractorsAskAdapter, type ContractorsAskParams } from '@/lib/app/tab-ask-adapters/contractors';
 
 const US_STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 
@@ -38,6 +43,19 @@ interface Contractor {
   city?: string;  // BQ rows carry HQ city/state — shown to disambiguate
   state?: string;
   agencies_count?: number;  // distinct federal agencies this firm has sold to
+  // What this firm is actually GOOD AT, derived from its award history
+  // (contractor_capability_profiles). Absent when we hold no profile for the UEI —
+  // the card then renders exactly as before rather than showing a placeholder.
+  capability?: {
+    label: string | null;
+    summary: string | null;
+    tier: 'specialist' | 'focused' | 'diversified' | null;
+    sharePct: number | null;
+    topAgency: string | null;
+    topAgencyPct: number | null;
+    /** Won work under a set-aside. BEHAVIOR, not a held certification. */
+    wonSetAside: boolean;
+  } | null;
 }
 
 interface ContractorStats {
@@ -143,7 +161,10 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
     sort: 'contract_value' | 'company' | 'contract_count',
     pageNum: number,
     stateArg?: string
-  ) => {
+  ): Promise<TabAskCount> => {
+    // Resolves to the rows the list now shows, or null when the count is unknown (load failed or
+    // BigQuery unavailable) — never reported as 0. The filter form and Ask Mindy both go through it.
+    let count: TabAskCount = null;
     setSearching(true);
     setError(null);
 
@@ -169,6 +190,13 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
         setContractors(data.contractors);
         setTotalCount(data.totalCount || 0);
         setFilteredCount(data.filteredCount || 0);
+        if (typeof data.filteredCount === 'number') {
+          // coverage_incomplete (the legacy national top-50 rollup) is a FLOOR, so it always reads "N+".
+          count = {
+            shown: data.contractors.length,
+            more: data.filteredCount > data.contractors.length || data.status === 'coverage_incomplete',
+          };
+        }
       } else if (data.error) {
         setError(data.error);
         setContractors([]);
@@ -181,6 +209,7 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
       setSearching(false);
       setLoading(false);
     }
+    return count;
   }, [stateFilter]);
 
   // Load stats on mount
@@ -269,6 +298,47 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
     searchContractors('', profileNaics, profileAgencies, contactFilter, sortBy, 0);
   };
 
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's filters (company name · NAICS · state) and reloads THIS tab's list
+  // through /api/contractors/search-bq; Clear puts back exactly what was on screen before the first
+  // question (filters + rows + page), without another request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    search: string; naics: string; state: string; agency: string; page: number; usingProfile: boolean;
+    rows: Contractor[]; totalCount: number; filteredCount: number;
+  }>(null);
+
+  const handleTabAsk = async (p: ContractorsAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) {
+      setAskSnapshot({
+        search: searchQuery, naics: naicsFilter, state: stateFilter, agency: profileAgencyFilter, page,
+        usingProfile: usingProfileDefaults, rows: contractors, totalCount, filteredCount,
+      });
+    }
+    setUsingProfileDefaults(false);
+    setProfileAgencyFilter('');
+    setSearchQuery(p.search);
+    setNaicsFilter(p.naics);
+    setStateFilter(p.state);
+    setPage(0);
+    return searchContractors(p.search, p.naics, '', contactFilter, sortBy, 0, p.state);
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setSearchQuery(askSnapshot.search);
+    setNaicsFilter(askSnapshot.naics);
+    setStateFilter(askSnapshot.state);
+    setProfileAgencyFilter(askSnapshot.agency);
+    setPage(askSnapshot.page);
+    setUsingProfileDefaults(askSnapshot.usingProfile);
+    setContractors(askSnapshot.rows);
+    setTotalCount(askSnapshot.totalCount);
+    setFilteredCount(askSnapshot.filteredCount);
+    setError(null);
+    setAskSnapshot(null);
+  };
+
   const totalPages = Math.ceil(filteredCount / limit);
 
   // Profile sub-view — full-page contractor profile inside the panel
@@ -287,23 +357,7 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
   }
 
   if (loading) {
-    return (
-      <div className="p-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-surface rounded w-48" />
-          <div className="grid grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="h-20 bg-surface rounded-xl" />
-            ))}
-          </div>
-          <div className="space-y-3">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="h-28 bg-surface rounded-xl" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return <MindyLoader title="Finding the players" steps={["Companies winning in your market", "Award history", "Contacts"]} />;
   }
 
   return (
@@ -349,11 +403,15 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
         )}
       </div>
 
+      {tabAskOn && (
+        <TabAskBox adapter={contractorsAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
+
       {/* Search & Filters */}
       <div className="bg-ground border border-surface rounded-xl p-5">
         {/* items-end so every field bottom-aligns regardless of label height —
             fixes the misaligned row Eric flagged. 12-col grid for clean spans. */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div data-tip="contractors-filters" className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           {/* Search — widest */}
           <div className="md:col-span-4">
             <label className="block text-xs font-medium text-muted mb-1.5">Company name</label>
@@ -406,7 +464,7 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
         </div>
 
         {/* Sort Options */}
-        <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-surface">
+        <div data-tip="contractors-sort" className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-surface">
           <span className="text-xs text-faint mr-1">Sort by:</span>
           {[
             { key: 'contract_value', label: 'Contract Value' },
@@ -505,6 +563,7 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
                       to the proper full profile. */}
                   <button
                     type="button"
+                    data-tip="contractors-result"
                     onClick={(event) => {
                       event.stopPropagation();
                       openProfile(contractor);
@@ -551,6 +610,19 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
                         <Phone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} /> {contractor.phone}
                       </a>
                     )}
+                    {(() => {
+                      // ?company=<UEI> — a record link: the UEI only, never the search scope.
+                      const mapHref = contractor.uei && contractor.uei !== 'N/A' ? mapLinkForCompany(contractor.uei) : null;
+                      return mapHref ? (
+                        <a
+                          href={mapHref}
+                          onClick={(event) => event.stopPropagation()}
+                          className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
+                        >
+                          <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={2} /> Open on the map
+                        </a>
+                      ) : null;
+                    })()}
                   </div>
 
                   {/* Detail badges — at-a-glance signals from the numbers we
@@ -582,6 +654,58 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
                       </div>
                     );
                   })()}
+                  {/* WHAT THEY'RE GOOD AT — derived from award history, not self-reported.
+                      Sits ABOVE the raw NAICS string because it answers the question that
+                      string was forcing the user to infer for themselves. Renders nothing
+                      when we hold no profile (never a placeholder). */}
+                  {contractor.capability?.label && (
+                    <div className="mt-3 rounded-md border border-line bg-surface/60 px-2.5 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {contractor.capability.tier && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                              contractor.capability.tier === 'specialist'
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : contractor.capability.tier === 'focused'
+                                  ? 'bg-blue-500/15 text-blue-300'
+                                  : 'bg-surface text-ink-soft'
+                            }`}
+                            title={
+                              contractor.capability.tier === 'specialist'
+                                ? 'Concentrates 80%+ of contract dollars in one product/service code'
+                                : contractor.capability.tier === 'focused'
+                                  ? 'Concentrates 50–80% of contract dollars in one product/service code'
+                                  : 'Spreads contract dollars across many product/service codes'
+                            }
+                          >
+                            {contractor.capability.tier}
+                          </span>
+                        )}
+                        <span className="text-xs font-medium text-ink">{contractor.capability.label}</span>
+                        {contractor.capability.sharePct != null && (
+                          <span className="text-[11px] text-faint" title="Share of obligated dollars in this firm's top product/service code">
+                            {contractor.capability.sharePct}% of contract $
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-ink-soft">
+                        {contractor.capability.topAgency && (
+                          <span title="Primary federal buyer by obligated dollars">
+                            Mostly {contractor.capability.topAgency}
+                            {contractor.capability.topAgencyPct != null && ` (${contractor.capability.topAgencyPct}%)`}
+                          </span>
+                        )}
+                        {contractor.capability.wonSetAside && (
+                          // Deliberate wording: this is award BEHAVIOR, not a certification the
+                          // firm holds. Inferring certs from awards is what mislabeled SAIC as
+                          // SDVOSB/8(a) — SAM (recipient_certifications) is the source of truth.
+                          <span className="rounded bg-surface px-1.5 py-0.5" title="Has won work under a set-aside — this is award history, not a verified certification">
+                            Has won set-aside work
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {/* NAICS & Agencies */}
                   <div className="flex flex-wrap gap-3 mt-2 text-xs text-faint">
                     {contractor.naics && contractor.naics !== 'N/A' && (
@@ -643,7 +767,7 @@ export default function ContractorsPanel({ email, tier }: ContractorsPanelProps)
                   disabled={searching}
                   className={`w-8 h-8 text-sm rounded-lg transition-colors ${
                     page === pageNum
-                      ? 'bg-emerald-500 text-white'
+                      ? 'bg-purple-600 text-white'
                       : 'bg-surface text-muted hover:bg-input'
                   }`}
                 >

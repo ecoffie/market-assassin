@@ -13,10 +13,12 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { ensureWorkspaceMember, recordAppActivity, resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
-import { fetchPursuitDocsAuto } from '@/lib/grants/fetch-grant-docs';
-import { isValidSamNoticeId } from '@/lib/sam/utils';
-import { isCleanValueEstimate } from '@/lib/pipeline/value-estimate';
 import { lookupSamOpportunityForPipeline } from '@/lib/pipeline/sam-opportunity-lookup';
+import { indexFamiliesByNoticeId, type FamilyNoticeRow } from '@/lib/sam/solicitation-family';
+import { createCanonicalPursuit, type PursuitDraft } from '@/lib/pipeline/create-pursuit';
+import { normalizePursuitDates } from '@/lib/pipeline/pursuit-dates';
+import { removeOwnedPursuit } from '@/lib/pipeline/remove-pursuit';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -57,8 +59,11 @@ export interface PipelineOpportunity {
   win_probability?: number;
   priority?: 'low' | 'medium' | 'high' | 'critical';
   notes?: string;
+  discovered_at?: string; // #122 decision-time: frozen at save (earliest view of this notice, else now())
   next_action?: string;
   next_action_date?: string;
+  work_category?: string;
+  needs_me_today?: boolean;
   teaming_partners?: string[];
   is_prime?: boolean;
   outcome_date?: string;
@@ -161,6 +166,8 @@ export async function GET(request: NextRequest) {
           // Pass 1 — match on sam_opportunities.notice_id (the UUID case).
           const { data: byNoticeId, error: byNoticeIdErr } = await sb
             .from('sam_opportunities')
+            // truncation-ok: .in() bounded by ONE user's pursuit notice list, never a scan of the
+            // 178,436-row sam_opportunities table.
             .select('notice_id, notice_type')
             .in('notice_id', noticeIds);
           if (byNoticeIdErr) console.error('[pipeline] sam notice_id enrich error:', byNoticeIdErr.message);
@@ -175,6 +182,8 @@ export async function GET(request: NextRequest) {
           if (stillMissing.length > 0) {
             const { data: bySolNum, error: bySolNumErr } = await sb
               .from('sam_opportunities')
+              // truncation-ok: .in() bounded by ONE user's pursuit notice list, never a scan of the
+              // 178,436-row sam_opportunities table.
               .select('solicitation_number, notice_type')
               .in('solicitation_number', stillMissing);
             if (bySolNumErr) console.error('[pipeline] sam sol_num enrich error:', bySolNumErr.message);
@@ -203,6 +212,45 @@ export async function GET(request: NextRequest) {
           ...o,
           notice_type: typeById.get(o.notice_id as string) || fallbackTypes.get(o.id as string) || null,
         }));
+
+        // Family current truth — does not rewrite worked-from notice_id.
+        if (noticeIds.length > 0) {
+          const { data: seedRows, error: seedErr } = await sb
+            .from('sam_opportunities')
+            // truncation-ok: noticeIds is this GET page of the caller's pipeline, not the fleet.
+            .select('notice_id,solicitation_number,title,department,sub_tier,office,naics_code,psc_code,set_aside_description,notice_type,posted_date,response_deadline,archive_date,active,description,ui_link,attachments,points_of_contact')
+            .in('notice_id', noticeIds);
+          if (seedErr) {
+            console.warn('[pipeline] family seed read failed:', seedErr.message);
+          } else {
+            const solNums = [...new Set((seedRows || []).map((r: { solicitation_number?: string | null }) => r.solicitation_number).filter(Boolean))] as string[];
+            let siblingRows = (seedRows || []) as FamilyNoticeRow[];
+            if (solNums.length) {
+              const { data: sibs, error: sibErr } = await sb
+                .from('sam_opportunities')
+                .select('notice_id,solicitation_number,title,department,sub_tier,office,naics_code,psc_code,set_aside_description,notice_type,posted_date,response_deadline,archive_date,active,description,ui_link,attachments,points_of_contact')
+                .in('solicitation_number', solNums.slice(0, 200))
+                .limit(1000);
+              if (sibErr) console.warn('[pipeline] family sibling read failed:', sibErr.message);
+              else siblingRows = (sibs || seedRows || []) as FamilyNoticeRow[];
+            }
+            const byNotice = indexFamiliesByNoticeId(siblingRows);
+            opportunities = opportunities.map((o: Record<string, unknown>) => {
+              const fam = o.notice_id ? byNotice.get(o.notice_id as string) : undefined;
+              if (!fam) return o;
+              return {
+                ...o,
+                family_identity_key: fam.identity_key,
+                family_current_notice_id: fam.current_notice_id,
+                family_current_status: fam.current_status,
+                family_current_deadline: fam.current_deadline,
+                family_current_amendment: fam.current_amendment,
+                family_newer_sibling: fam.current_notice_id !== o.notice_id,
+                worked_from_notice_id: o.notice_id,
+              };
+            });
+          }
+        }
       } catch (e) {
         console.warn('[Pipeline GET] notice_type enrichment failed:', e);
       }
@@ -241,196 +289,84 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // AUTH STAYS HERE. The shared writer takes an already-verified identity and
+    // never authenticates — so reusing it elsewhere cannot weaken this route.
     const authSession = requireMIAuthSession(request, body.user_email);
     if (!authSession.ok) return authSession.response;
 
     // Normalize email
     body.user_email = body.user_email.toLowerCase();
-    // COACH MODE: use the ACTIVE workspace, not the caller's own. A coach tracking
-    // in a client workspace must write to the CLIENT's workspace_id — else the row
-    // lands in the coach's own pipeline and My Pursuits (which reads the client
-    // workspace via the same resolver) shows 0. resolveActiveWorkspace returns the
-    // client's workspaceId when the coach is authorized for that x-active-workspace,
-    // and falls back to the caller's own workspace otherwise. (Mirrors GET.)
+    if (body.stage && body.stage !== 'tracking' && body.stage !== 'archived') {
+      shadowEntitlement({ route: 'pipeline POST', capability: 'pipeline.manage', email: body.user_email, identityVerified: true, currentAllow: true });
+    }
+    // COACH MODE: use the ACTIVE workspace, not the caller's own. A coach
+    // tracking in a client workspace must write to the CLIENT's workspace_id —
+    // else the row lands in the coach's own pipeline and My Pursuits (which
+    // reads the client workspace via the same resolver) shows 0. (Mirrors GET.)
     const { workspaceId, asClient } = await resolveActiveWorkspace(body.user_email, request);
 
-    // Set defaults
-    body.stage = body.stage || 'tracking';
-    body.priority = body.priority || 'medium';
-    body.source = body.source || 'manual';
-    body.is_prime = body.is_prime ?? true;
+    // user_pipeline has no notice_type column; clients may still send the SAM
+    // type for display. Capture it for the write-time next_action stamp, then
+    // let the writer drop it.
+    const clientNoticeType =
+      ((body as unknown as Record<string, unknown>).notice_type as string | null | undefined) ?? null;
 
-    body.workspace_id = workspaceId;
-    // Attribute the row to the CLIENT profile in coach mode (so client-scoped
-    // surfaces — owner-attributed alerts, pursuit-change digests — key off the
-    // client, not the coach). In self mode, owner is the caller.
-    body.owner_email = body.owner_email || (asClient ? clientNotificationEmail(workspaceId) : body.user_email);
-    body.created_by = body.user_email;
-    body.updated_by = body.user_email;
+    const result = await createCanonicalPursuit(
+      {
+        db: getSupabase(),
+        callerEmail: body.user_email,
+        workspaceId,
+        asClient,
+        clientOwnerEmail: clientNotificationEmail(workspaceId),
+      },
+      body as unknown as PursuitDraft,
+      { clientNoticeType },
+    );
 
-    // Reject malformed notice_id values. React render keys like
-    // 'deadline-140R6026Q0068' have been leaking into this field via
-    // email action URLs, which then breaks SAM API lookups (fetchPursuitDocs,
-    // attachment resolution). Null-out garbage instead of storing it so
-    // downstream code can fall back to title-based search gracefully.
-    if (body.notice_id && !isValidSamNoticeId(body.notice_id)) {
-      console.warn(`[Pipeline POST] rejecting malformed notice_id "${body.notice_id}" for "${body.title}"`);
-      body.notice_id = undefined;
+    if (result.kind === 'invalid') {
+      // #1705: a date field that is not a date is the CALLER's error — 400
+      // naming the field, never a Postgres 500 and never a fabricated date.
+      return NextResponse.json(
+        { error: result.error, field: result.field },
+        { status: 400 }
+      );
     }
-
-    // user_pipeline has no notice_type column; clients may still send the
-    // SAM type for display. Drop it before insert, then recover canonical SAM
-    // data from notice_id/solicitation/title so future reads and doc fetches
-    // have the strongest possible key.
-    delete (body as unknown as Record<string, unknown>).notice_type;
-
-    const samMatch = await lookupSamOpportunityForPipeline(getSupabase(), {
-      noticeId: body.notice_id,
-      title: body.title,
-      agency: body.agency,
-    });
-    // Persist the canonical SAM UUID, not a solicitation number. The attachment
-    // fetcher keys off notice_id and SAM's file API only matches the 32-char
-    // UUID — saving "70203926CGASHED" instead of the UUID was silently breaking
-    // every attachment fetch. Prefer the resolved UUID whenever the stored value
-    // isn't already one. (Old logic only filled when the field was empty, so a
-    // user-supplied solicitation number was kept and the UUID discarded.)
-    const isUuid = (v?: string | null) => !!v && /^[a-f0-9]{32}$/i.test(v.trim());
-    if (samMatch?.noticeId && isUuid(samMatch.noticeId) && !isUuid(body.notice_id)) {
-      body.notice_id = samMatch.noticeId;
+    if (result.kind === 'duplicate') {
+      return NextResponse.json(
+        { error: 'Opportunity already in pipeline', opportunity: result.existing },
+        { status: 409 }
+      );
     }
-    if (samMatch?.responseDeadline && !body.response_deadline) {
-      const d = new Date(samMatch.responseDeadline);
-      if (!Number.isNaN(d.getTime())) {
-        body.response_deadline = d.toISOString();
-      }
-    }
-
-    // Reject value_estimate strings that are display labels ("Due in
-    // 6 days", "Open market research window...") instead of dollar
-    // amounts. Audit 2026-05-26 found DashboardPanel writing item.amount
-    // (a display label) into value_estimate. Null-out garbage so the
-    // Pipeline Value column stays scannable.
-    if (body.value_estimate && !isCleanValueEstimate(body.value_estimate)) {
-      console.warn(`[Pipeline POST] rejecting non-dollar value_estimate "${body.value_estimate}" for "${body.title}"`);
-      body.value_estimate = undefined;
-    }
-
-    // Backfill response_deadline from the SAM cache when the caller
-    // didn't supply one but we have a valid notice_id. Several save
-    // paths (Today's Intel, Source Feed, Alerts) can hand us an
-    // opportunity object whose response_deadline was empty/expired in
-    // their feed, so the pursuit lands with "No deadline" even though
-    // SAM has the date. One lookup here fixes every save path at once.
-    if ((!body.response_deadline) && body.notice_id && isValidSamNoticeId(body.notice_id)) {
-      try {
-        const { data: samRow } = await getSupabase()
-          .from('sam_opportunities')
-          .select('response_deadline')
-          .eq('notice_id', body.notice_id)
-          .maybeSingle();
-        if (samRow?.response_deadline) {
-          const d = new Date(samRow.response_deadline);
-          if (!Number.isNaN(d.getTime())) {
-            body.response_deadline = d.toISOString();
-          }
-        }
-      } catch (e) {
-        // Non-fatal — a missing deadline just means the drawer shows
-        // "No deadline", same as before this backfill existed.
-        console.warn('[Pipeline POST] deadline backfill lookup failed:', e);
-      }
-    }
-
-    const { data, error } = await getSupabase()
-      .from('user_pipeline')
-      .insert(body)
-      .select()
-      .single();
-
-    if (error) {
-      // Check for duplicate
-      if (error.code === '23505') {
-        return NextResponse.json(
-          { error: 'Opportunity already in pipeline' },
-          { status: 409 }
-        );
-      }
-      // Surface the actual Postgres error so the client toast / log
-      // tells us what column mismatched, what RLS rejected, etc.
-      // Previously this threw into the generic catch-all 500 below.
-      console.error('Pipeline POST Postgres error:', {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      });
+    if (result.kind === 'error') {
+      // Surface the actual Postgres error so the client toast / log tells us
+      // what column mismatched, what RLS rejected, etc.
       return NextResponse.json(
         {
-          error: error.message || 'Failed to add to pipeline',
-          details: error.details || null,
-          hint: error.hint || null,
-          code: error.code || null,
+          error: result.error.message,
+          details: result.error.details,
+          hint: result.error.hint,
+          code: result.error.code,
         },
         { status: 500 }
       );
     }
 
-    await recordAppActivity({
-      workspaceId,
-      userEmail: body.user_email,
-      actorEmail: body.user_email,
-      entityType: 'pipeline',
-      entityId: data.id,
-      action: 'created',
-      summary: `Added ${data.title} to pipeline`,
-      metadata: { stage: data.stage, priority: data.priority },
-    });
-
-    // Background-task SAM doc fetch. Uses Next.js after() so the
-    // lambda stays alive past the response (the OLD fire-and-forget
-    // approach was getting killed mid-pdf-parse by Vercel teardown,
-    // which surfaced as 'DOMMatrix is not defined' — see commit
-    // history 2026-05-26). The fetcher updates user_pipeline.docs_status
-    // as it runs so the UI can poll.
-    if (data.notice_id && data.id) {
-      after(async () => {
-        try {
-          await fetchPursuitDocsAuto({
-            pipelineId: data.id,
-            userEmail: body.user_email,
-            noticeId: data.notice_id,
-            source: data.source,
-            title: data.title,
-            agency: data.agency,
-          });
-        } catch (err) {
-          console.warn('[Pipeline POST] background doc fetch threw:', err);
-          // fetchPursuitDocs sets docs_status='fetching' before the slow work;
-          // if it throws before its own terminal write, the row is wedged at
-          // 'fetching' (infinite spinner). Terminalize it to 'failed' here so
-          // the drawer shows Retry instead of spinning forever.
-          try {
-            await getSupabase()
-              .from('user_pipeline')
-              .update({ docs_status: 'failed', docs_fetched_at: new Date().toISOString() })
-              .eq('id', data.id)
-              .in('docs_status', ['fetching', 'pending']);
-          } catch { /* best-effort */ }
-        }
-      });
-    }
+    // Background-task SAM doc fetch. Uses Next.js after() so the lambda stays
+    // alive past the response (the OLD fire-and-forget approach was getting
+    // killed mid-pdf-parse by Vercel teardown, which surfaced as 'DOMMatrix is
+    // not defined'). Bounded by this route's maxDuration = 300 above.
+    if (result.postWrite) after(result.postWrite);
 
     return NextResponse.json({
       success: true,
-      opportunity: data,
+      opportunity: result.pursuit,
+      family: result.family,
       message: 'Added to pipeline'
     });
   } catch (error) {
-    // Non-Postgres exception (e.g. ensureWorkspaceMember threw, JSON
-    // parse failed, recordAppActivity blew up). Echo the message
-    // verbatim so the client toast shows it instead of a generic
-    // "Failed to add" that hides the cause.
+    // Non-Postgres exception (e.g. ensureWorkspaceMember threw, JSON parse
+    // failed, recordAppActivity blew up). Echo the message verbatim so the
+    // client toast shows it instead of a generic "Failed to add".
     const message = error instanceof Error ? error.message : String(error);
     console.error('Pipeline POST error:', error);
     return NextResponse.json(
@@ -455,6 +391,17 @@ export async function PATCH(request: NextRequest) {
 
     const authSession = requireMIAuthSession(request, user_email);
     if (!authSession.ok) return authSession.response;
+
+    // #1705: same date contract as POST — '' → NULL, a non-date → 400. An
+    // absent key stays absent so an edit that doesn't mention a date keeps it.
+    const dates = normalizePursuitDates(updates);
+    if (!dates.ok) {
+      return NextResponse.json(
+        { error: dates.error, field: dates.field },
+        { status: 400 }
+      );
+    }
+
     const { workspaceId } = await resolveActiveWorkspace(user_email, request);
     updates.updated_by = user_email.toLowerCase();
     updates.workspace_id = updates.workspace_id || workspaceId;
@@ -487,6 +434,9 @@ export async function PATCH(request: NextRequest) {
     // Track stage change for history
     const oldStage = existing.stage;
     const newStage = updates.stage;
+    if (newStage && newStage !== oldStage && newStage !== 'tracking' && newStage !== 'archived') {
+      shadowEntitlement({ route: 'pipeline PATCH', capability: 'pipeline.manage', email: user_email, identityVerified: true, currentAllow: true });
+    }
 
     const runUpdate = (payload: Record<string, unknown>) =>
       getSupabase()
@@ -576,28 +526,15 @@ export async function DELETE(request: NextRequest) {
     // ownership check below would 404 the client's row).
     const { workspaceId } = await resolveActiveWorkspace(user_email, request);
 
-    const { data: existing, error: existingErr } = await getSupabase()
-      .from('user_pipeline')
-      .select('id,title,stage')
-      .eq('id', id)
-      .or(`workspace_id.eq.${workspaceId},user_email.eq.${user_email.toLowerCase()}`)
-      .maybeSingle();
-    if (existingErr) console.error('[pipeline] ownership query error:', existingErr.message);
-
-    if (!existing) {
+    const removed = await removeOwnedPursuit(getSupabase(), { workspaceId, email: user_email }, { id });
+    if (removed.kind === 'error') throw new Error(removed.message);
+    if (removed.kind === 'not_found') {
       return NextResponse.json(
         { error: 'Opportunity not found or access denied' },
         { status: 404 }
       );
     }
-
-    const { error } = await getSupabase()
-      .from('user_pipeline')
-      .delete()
-      .eq('id', id)
-      .or(`workspace_id.eq.${workspaceId},user_email.eq.${user_email.toLowerCase()}`);
-
-    if (error) throw error;
+    const existing = removed.row;
 
     await recordAppActivity({
       workspaceId,

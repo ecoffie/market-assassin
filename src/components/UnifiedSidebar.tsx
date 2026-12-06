@@ -8,7 +8,7 @@ export type MIPanel =
   | 'start'          // Getting Started — guided journeys for new users
   | 'dashboard'      // Daily briefings & intel
   | 'research'       // Market Research (Federal Market Assassin)
-  | 'forecasts'      // 7,700+ upcoming procurements
+  | 'forecasts'      // 33,000+ upcoming procurements
   | 'recompetes'     // Expiring contracts
   | 'contractors'    // prime contractor database
   | 'pipeline'       // Track pursuits (Pro tier)
@@ -85,7 +85,7 @@ const navigation: NavSection[] = [
         name: 'Forecasts',
         panel: 'forecasts',
         icon: '🔮',
-        description: '7,700+ upcoming procurements',
+        description: '33,000+ upcoming procurements',
         tier: 'pro',
       },
       {
@@ -379,8 +379,8 @@ export default function UnifiedSidebar({
             <div className="px-3 py-2 bg-gradient-to-r from-emerald-900/30 to-emerald-800/20 rounded-lg">
               <p className="text-xs text-emerald-400 font-medium">GovCon Giants</p>
               <p className="text-xs text-gray-500 mt-0.5">
-                <a href="mailto:hello@getmindy.ai" className="hover:text-gray-300">
-                  hello@getmindy.ai
+                <a href="mailto:admin@getmindy.ai" className="hover:text-gray-300">
+                  admin@getmindy.ai
                 </a>
               </p>
             </div>

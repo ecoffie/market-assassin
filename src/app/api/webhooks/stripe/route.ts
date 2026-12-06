@@ -2,10 +2,12 @@ import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
-import { grantBriefingsAccess } from '@/lib/briefings/access';
+import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/access';
 import { sendBundleEmail, sendMarketIntelligenceWelcomeEmail } from '@/lib/send-email';
 import { updateAccessFlags } from '@/lib/supabase/user-profiles';
 import { getStripe } from '@/lib/stripe';
+import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
+import { briefingGrantForPurchase } from '@/lib/briefings/product-entitlement';
 // `Stripe` imported for TYPES; the client is created lazily via getStripe() so
 // this route never instantiates Stripe at build time (missing build-env key).
 
@@ -20,24 +22,25 @@ export async function POST(request: Request) {
 
   let event: Stripe.Event;
 
-  // Verify webhook signature
-  if (webhookSecret && sig) {
-    try {
-      event = getStripe().webhooks.constructEvent(body, sig, webhookSecret);
-    } catch (err) {
-      console.error('Webhook signature verification failed:', err);
-      return NextResponse.json(
-        { error: 'Webhook signature verification failed' },
-        { status: 400 }
-      );
-    }
-  } else {
-    // For development/testing without signature verification
-    try {
-      event = JSON.parse(body) as Stripe.Event;
-    } catch (err) {
-      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
-    }
+  // Signature verification is MANDATORY. This route used to fall back to JSON.parse(body) whenever the
+  // stripe-signature header was absent (a "development" path), so any caller could post an unsigned event and
+  // reach handlers that write the Stripe mirror and customer_classifications and grant or revoke access.
+  // Fail closed: no secret configured, no signature, or a bad signature → nothing is processed.
+  if (!webhookSecret) {
+    console.error('[webhooks/stripe] STRIPE_WEBHOOK_SECRET is not set: refusing the event');
+    return NextResponse.json({ error: 'Webhook not configured' }, { status: 500 });
+  }
+  if (!sig) {
+    return NextResponse.json({ error: 'Missing stripe-signature' }, { status: 400 });
+  }
+  try {
+    event = getStripe().webhooks.constructEvent(body, sig, webhookSecret);
+  } catch (err) {
+    console.error('Webhook signature verification failed:', err);
+    return NextResponse.json(
+      { error: 'Webhook signature verification failed' },
+      { status: 400 }
+    );
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
@@ -347,6 +350,21 @@ async function applyPurchaseAutomation(
     amount: charge.amount,
   });
 
+  // ENROLL FIRST — BEFORE the tier/bundle gate below.
+  // A real, unrefunded charge means a paying customer, whether or not the product maps
+  // to a known tier. This return used to skip enrollment entirely for unmapped products,
+  // so those buyers never got a settings row and were invisible to every send path —
+  // 6 of the 20 stranded payers found 2026-08-19 had no stripe_session_id at all,
+  // i.e. they arrived on THIS path rather than checkout.session.completed.
+  const preEnroll = await ensureNotificationSettings(
+    supabase,
+    email,
+    typeof charge.customer === 'string' ? charge.customer : charge.customer?.id || null,
+  );
+  if (preEnroll.outcome === 'failed') {
+    console.error(`[stripe/webhooks] AUTO-ENROLL FAILED for ${email}: ${preEnroll.error}`);
+  }
+
   if (!tier && !bundle) return;
 
   const updates = await updateAccessFlags(email, tier, bundle);
@@ -354,17 +372,19 @@ async function applyPurchaseAutomation(
     await grantBriefingsAccess(email);
   }
 
-  await supabase
-    .from('user_notification_settings')
-    .upsert({
-      user_email: email,
-      alerts_enabled: true,
-      briefings_enabled: true,
-      alert_frequency: 'daily',
-      is_active: true,
-      subscription_status: 'beta',
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_email' });
+  // Handled by ensureNotificationSettings() above (which surfaces its error rather than
+  // discarding it, as this upsert did). Re-run so paid_status / stripe_customer_id
+  // reflect the tier/bundle resolved since; idempotent.
+  const enroll = await ensureNotificationSettings(
+    supabase,
+    email,
+    typeof charge.customer === 'string' ? charge.customer : charge.customer?.id || null,
+  );
+  if (enroll.outcome === 'failed') {
+    console.error(`[stripe/webhooks] settings refresh FAILED for ${email}: ${enroll.error}`);
+  } else if (enroll.needsTargeting) {
+    console.log(`[stripe/webhooks] ${email} is reachable but has NO targeting — needs onboarding`);
+  }
 
   if (bundle && session) {
     const customerName = session.customer_details?.name || charge.billing_details?.name || undefined;
@@ -474,7 +494,29 @@ async function handleSubscription(supabase: any, subscription: Stripe.Subscripti
   }
 }
 
-// Handle subscription deletion
+/**
+ * Handle subscription deletion — mark the row AND revoke the entitlement.
+ *
+ * THIS USED TO ONLY MARK THE ROW. A cancelled subscriber kept full Mindy access
+ * forever: nothing touched KV `briefings:<email>` (the PRIMARY gate — hasBriefingsAccess
+ * checks it FIRST and returns true on a hit, never reaching Supabase), nor
+ * user_profiles.access_briefings, nor user_notification_settings. Audit 2026-08-03:
+ * 10 of 12 accounts carrying paid_status=true had Stripe subscriptions cancelled months
+ * earlier, some back to March. /api/admin/revoke-access does not cover this either —
+ * it only accepts five legacy products and 'briefings' is not one of them.
+ *
+ * Stripe fires this at PERIOD END for a cancel-at-period-end (the normal path), so
+ * revoking here is correct: the customer has already had the time they paid for.
+ *
+ * ORDER MATTERS: KV first. It is the gate that actually decides access, so if the
+ * Supabase writes fail we have still cut off entry rather than leaving a live key
+ * behind a "revoked" profile.
+ *
+ * FAILS SOFT, deliberately. Each step is independent and logged; one failure never
+ * aborts the rest and never throws past the stripe_subscriptions update. A webhook
+ * that 500s gets retried by Stripe, and a partial revoke re-run is harmless
+ * (idempotent) — but losing the row update because KV was down would be worse.
+ */
 async function handleSubscriptionDeleted(supabase: any, subscription: Stripe.Subscription) {
   const { error } = await supabase
     .from('stripe_subscriptions')
@@ -488,6 +530,71 @@ async function handleSubscriptionDeleted(supabase: any, subscription: Stripe.Sub
     console.error('Error updating deleted subscription:', error);
     throw error;
   }
+
+  // Resolve the customer's email — the subscription object carries only an ID.
+  let email: string | null = null;
+  try {
+    const customerId = typeof subscription.customer === 'string'
+      ? subscription.customer
+      : subscription.customer?.id;
+    if (customerId) {
+      const customer = await getStripe().customers.retrieve(customerId);
+      if (!('deleted' in customer && customer.deleted)) {
+        email = (customer.email || '').toLowerCase().trim() || null;
+      }
+    }
+  } catch (e) {
+    console.error('[stripe:subscription.deleted] could not resolve customer email:', e);
+  }
+
+  if (!email) {
+    console.error(`[stripe:subscription.deleted] NO EMAIL for sub ${subscription.id} — entitlement NOT revoked, revoke by hand`);
+    return;
+  }
+
+  // 1) KV — the gate that actually decides access. Do this first.
+  try {
+    await revokeBriefingsAccess(email);
+    console.log(`[stripe:subscription.deleted] revoked KV briefings access for ${email}`);
+  } catch (e) {
+    console.error(`[stripe:subscription.deleted] KV revoke FAILED for ${email}:`, e);
+  }
+
+  // 2) Supabase profile flag — the fallback hasBriefingsAccess falls through to.
+  try {
+    await supabase
+      .from('user_profiles')
+      .update({ access_briefings: false, updated_at: new Date().toISOString() })
+      .eq('email', email);
+  } catch (e) {
+    console.error(`[stripe:subscription.deleted] user_profiles revoke failed for ${email}:`, e);
+  }
+
+  // 3) Notification settings — stops briefing/alert SENDING, separate from access.
+  //    paid_status is cleared too: it was stale on 10 of 12 audited accounts and any
+  //    segmentation or revenue metric keyed on it was overcounting paying customers.
+  try {
+    await supabase
+      .from('user_notification_settings')
+      .update({ briefings_enabled: false, paid_status: false, updated_at: new Date().toISOString() })
+      .eq('user_email', email);
+  } catch (e) {
+    console.error(`[stripe:subscription.deleted] notification settings revoke failed for ${email}:`, e);
+  }
+
+  // 4) customer_classifications — the table the BRIEFING CRON builds its audience
+  //    from (fetchBriefingEntitlements). Miss this and the user keeps receiving
+  //    briefings even after every other flag is off.
+  try {
+    await supabase
+      .from('customer_classifications')
+      .update({ briefings_access: 'none', has_active_subscription: false, updated_at: new Date().toISOString() })
+      .eq('email', email);
+  } catch (e) {
+    console.error(`[stripe:subscription.deleted] classification revoke failed for ${email}:`, e);
+  }
+
+  console.log(`[stripe:subscription.deleted] entitlement revoked for ${email} (sub ${subscription.id})`);
 }
 
 // Extract customer ID from any event
@@ -519,6 +626,7 @@ async function refreshCustomerClassification(supabase: any, customerId: string) 
   // Get all charges for this customer
   const { data: charges } = await supabase
     .from('stripe_charges')
+    // truncation-ok: scoped to ONE Stripe customer's succeeded live charges, far under the 1,000-row cap.
     .select('*')
     .eq('customer_id', customerId)
     .eq('livemode', true)
@@ -528,12 +636,33 @@ async function refreshCustomerClassification(supabase: any, customerId: string) 
   // Get subscriptions
   const { data: subscriptions } = await supabase
     .from('stripe_subscriptions')
+    // truncation-ok: scoped to ONE Stripe customer/subscription — stripe_subscriptions is 409 rows.
     .select('*')
     .eq('customer_id', customerId)
     .eq('livemode', true);
 
   // Calculate classification
   const classification = classifyCustomer(charges || [], subscriptions || []);
+
+  // PRODUCT-BASED briefing entitlement (2026-08-15). classifyCustomer above
+  // recognises only the 2025 bundle PRICE BANDS; every Mindy-line product we
+  // sell today falls through it to 'none', which silently stranded 66% of
+  // paying customers. Decide briefings from the PRODUCT, not the price, and
+  // let it upgrade (never downgrade) what the bands produced.
+  const activeSubs = (subscriptions || []).filter(
+    (s: any) => s.status === 'active' || s.status === 'trialing',
+  );
+  for (const charge of charges || []) {
+    const grant = briefingGrantForPurchase(charge.description, Number(charge.amount) - Number(charge.amount_refunded || 0));
+    if (!grant.earns) continue;
+    // A recurring plan only entitles while it is live; lifetime never lapses.
+    if (grant.requiresActiveSub && activeSubs.length === 0) continue;
+    if (classification.briefingsAccess === 'lifetime') break; // already the best
+    classification.briefingsAccess = grant.access;
+    // Product-based access is not time-boxed; clear any stale band expiry.
+    classification.briefingsExpiry = null;
+    if (grant.access === 'lifetime') break;
+  }
 
   // Calculate spend stats
   const totalSpend = (charges || []).reduce((sum: number, c: any) => sum + c.amount - c.amount_refunded, 0);
@@ -565,7 +694,7 @@ async function refreshCustomerClassification(supabase: any, customerId: string) 
     subscription_type: classification.subscriptionType,
     products_purchased: products,
     classified_at: new Date().toISOString(),
-    classification_version: 2,
+    classification_version: 3,
   });
 }
 

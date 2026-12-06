@@ -18,13 +18,15 @@
  * never 500s.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyMIAccess } from '@/lib/api-auth';
+import { verifyMIAccess, verifyClaimedIdentity, identityFailureResponse } from '@/lib/api-auth';
 import {
   recipientSlug,
   getRollupBySlug,
   getRecentAwardsForRecipient,
   getTopAgenciesForRecipient,
 } from '@/lib/bigquery/recipients';
+import { observeProGateIdentity } from '@/lib/auth-observability';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,11 +34,17 @@ export const maxDuration = 30;
 
 export async function GET(request: NextRequest) {
   const email = (request.nextUrl.searchParams.get('email') || '').trim();
+  // R0 observability (behaviour-neutral): records whether this claimed email carried a verified identity.
+  observeProGateIdentity(request, email);
   const name = (request.nextUrl.searchParams.get('name') || '').trim();
   if (!email) return NextResponse.json({ error: 'email required' }, { status: 400 });
   if (!name) return NextResponse.json({ error: 'name required' }, { status: 400 });
+  // R1: the tier comes from the VERIFIED identity; the email is only a claim that must match it.
+  const identity = await verifyClaimedIdentity(request, email);
+  if (identity.status !== 'verified') return identityFailureResponse(identity);
 
-  const access = await verifyMIAccess(email);
+  const access = await verifyMIAccess(identity.email);
+  shadowEntitlement({ route: 'app/competitor-awards GET', capability: 'competitor.analyze', email: identity.email, identityVerified: true, currentAllow: !(access.tier === 'free' && !access.isStaff) });
   if (access.tier === 'free' && !access.isStaff) {
     return NextResponse.json(
       { upgrade_required: true, message: 'Competitor award history is included with Mindy Pro' },

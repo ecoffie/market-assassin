@@ -20,6 +20,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { classifySamSyncRuns } from '@/lib/sam/sync-run-health';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -39,6 +41,11 @@ interface CacheHealth {
   lastSuccessfulSync: string | null;
   lastSyncStatus: string | null;
   consecutiveFailures: number;
+  /** last full sync's total_fetched / total_available; null when unknown. */
+  completenessRatio: number | null;
+  /** A recent run named a rejected SAM key (401/403) — critical until the env value is replaced. */
+  credentialFailure: boolean;
+  credentialErrorSample: string | null;
   healthScore: number;
   healthStatus: 'healthy' | 'warning' | 'critical';
 }
@@ -69,30 +76,39 @@ async function getCacheHealth(): Promise<CacheHealth> {
     ? (Date.now() - new Date(newestSyncedAt).getTime()) / (1000 * 60 * 60)
     : 999;
 
-  // Get last successful sync
-  const { data: lastSuccess } = await supabase
+  // Get last successful sync. Surface a real query error (silent-failure follow-up, 2026-07-28):
+  // this is the sync WATCHDOG — a swallowed error here makes "no successful sync found" indistinguishable
+  // from "the health query itself failed", so the watchdog could false-alarm or (worse) go quiet. A
+  // PGRST116 "no rows" is the legitimate no-success case; anything else is a real failure to log.
+  const { data: lastSuccess, error: lastSuccessErr } = await supabase
     .from('sam_sync_runs')
     .select('completed_at, status')
     .in('status', ['completed', 'completed_with_errors'])
     .order('completed_at', { ascending: false })
     .limit(1)
     .single();
+  if (lastSuccessErr && lastSuccessErr.code !== 'PGRST116') {
+    console.error('[sam-sync-watchdog] last-success query failed — health may be unreliable:', lastSuccessErr.message);
+  }
 
   // Count consecutive failures
-  const { data: recentRuns } = await supabase
+  // Selects sync_type/total_* too — the completeness check below needs them, and a
+  // status-only select is what let a 'partial' run look healthy for six days.
+  const { data: recentRuns, error: recentRunsErr } = await supabase
     .from('sam_sync_runs')
-    .select('status')
+    .select('status, sync_type, total_fetched, total_available, error_message')
     .order('started_at', { ascending: false })
     .limit(10);
-
-  let consecutiveFailures = 0;
-  for (const run of recentRuns || []) {
-    if (run.status === 'failed') {
-      consecutiveFailures++;
-    } else {
-      break;
-    }
+  // Surface it: if this query fails, data is null, recentRuns is empty, and BOTH
+  // consecutiveFailures and completenessRatio silently read as "nothing wrong" —
+  // the watchdog would go quiet in exactly the situation it exists to catch.
+  if (recentRunsErr) {
+    console.error('[sam-sync-watchdog] recent-runs query failed — completeness and failure counts unreliable:', recentRunsErr.message);
   }
+
+  // Count what the runs REPORTED, not just status='failed' (2026-11-25: two 401 runs with 0 fetched read as healthy).
+  const runHealth = classifySamSyncRuns(recentRuns || []);
+  const consecutiveFailures = runHealth.consecutiveUnproductive;
 
   // Calculate health score (0-100)
   let healthScore = 100;
@@ -109,10 +125,38 @@ async function getCacheHealth(): Promise<CacheHealth> {
   // Deduct for consecutive failures
   healthScore -= consecutiveFailures * 10;
 
+  // ── COMPLETENESS: did the sync fetch what SAM said was AVAILABLE? ────────────
+  // The watchdog measured only cache AGE — "did we sync recently" — and never
+  // "did we sync EVERYTHING". So from 2026-07-29 to 08-03 every nightly full sync
+  // ended status='partial' with total_fetched=1000 against total_available≈23,000,
+  // and this check reported SUCCESS every single day. The cache looked fresh
+  // because 1,000 rows had just been written; 22,000 were silently missing.
+  //
+  // Downstream that starved every alert and briefing — a paying user reported
+  // near-empty results and his profile was fine (12 NAICS, 40 keywords).
+  //
+  // 'partial' is NOT counted as a failure by consecutiveFailures above (it only
+  // counts status==='failed'), which is exactly how this hid. Score it directly.
+  const lastFull = (recentRuns || []).find(r => r.sync_type === 'full');
+  let completenessRatio: number | null = null;
+  if (lastFull && (lastFull.total_available || 0) > 0) {
+    completenessRatio = (lastFull.total_fetched || 0) / lastFull.total_available;
+    if (completenessRatio < 0.5) {
+      // Under half the corpus is a hard failure, not a warning.
+      healthScore -= 40;
+    } else if (completenessRatio < 0.9) {
+      healthScore -= 15;
+    }
+  }
+
   // Deduct for low active count
   if ((activeCount || 0) < 10000) {
     healthScore -= 20;
   }
+
+  // A rejected SAM key is critical on its own: every later run fails the same way until the env is fixed.
+  if (runHealth.credentialFailure) healthScore = 0;
+  if (recentRunsErr) healthScore = Math.min(healthScore, 49); // unreadable run history is never healthy
 
   // Clamp to 0-100
   healthScore = Math.max(0, Math.min(100, healthScore));
@@ -135,6 +179,9 @@ async function getCacheHealth(): Promise<CacheHealth> {
     lastSuccessfulSync: lastSuccess?.completed_at,
     lastSyncStatus: lastSuccess?.status,
     consecutiveFailures,
+    completenessRatio,
+    credentialFailure: runHealth.credentialFailure,
+    credentialErrorSample: runHealth.credentialErrorSample,
     healthScore,
     healthStatus,
   };
@@ -197,6 +244,18 @@ async function sendAlertEmail(health: CacheHealth, action: string): Promise<void
           <td style="padding: 8px; border: 1px solid #ddd;"><strong>Consecutive Failures</strong></td>
           <td style="padding: 8px; border: 1px solid #ddd;">${health.consecutiveFailures}</td>
         </tr>
+        ${health.credentialFailure ? `<tr>
+          <td style="padding: 8px; border: 1px solid #ddd;"><strong>SAM key rejected</strong></td>
+          <td style="padding: 8px; border: 1px solid #ddd;">A recent run failed with a credential error (401/403). Replace the rejected SAM_API_KEY* value(s) in Vercel production. ${String(health.credentialErrorSample || '').replace(/[<>&]/g, '')}</td>
+        </tr>` : ''}
+        <tr>
+          <td style="padding: 8px; border: 1px solid #ddd;"><strong>Last full sync completeness</strong></td>
+          <td style="padding: 8px; border: 1px solid #ddd;">${
+            health.completenessRatio === null
+              ? 'unknown'
+              : `${Math.round(health.completenessRatio * 100)}% of what SAM reported available`
+          }</td>
+        </tr>
         <tr>
           <td style="padding: 8px; border: 1px solid #ddd;"><strong>Action Taken</strong></td>
           <td style="padding: 8px; border: 1px solid #ddd;">${action}</td>
@@ -251,7 +310,7 @@ export async function GET(request: NextRequest) {
 
   // Allow cron or password auth
   const authHeader = request.headers.get('authorization');
-  const isCron = authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const isCron = hasValidCronSecret(request);
   const isAdmin = password === ADMIN_PASSWORD;
 
   if (!isCron && !isAdmin) {
