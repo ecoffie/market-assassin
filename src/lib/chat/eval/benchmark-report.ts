@@ -1,5 +1,5 @@
 /**
- * Benchmark report writer (tasks/claude-mcp-baseline-benchmark-design.md §5, build step 5). Produces
+ * Benchmark report writer (tasks/claude-mcp-baseline-benchmark-design.md (planned) §5, build step 5). Produces
  * tasks/ask-mindy-vs-claude-mcp-<YYYY-MM-DD>.md, committed with the PR whose release it gates:
  *   1. header (commit, preview, baseline set version, flags, judge model)
  *   2. HARD gate table   3. SOFT table   4. learnings (candidates for a human to accept or drop)

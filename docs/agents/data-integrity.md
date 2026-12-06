@@ -116,9 +116,10 @@ for current numbering). **Two rules, two different bugs:**
 | **B** count-null | `count ?? 0` / `count \|\| 0` with no `error` bound **from the query** | see Bug Prevention Rule #11 |
 
 **Baseline ratchet:** existing debt is recorded in `tests/fixtures/supabase-errors-baseline.json`
-(**103** = 74 rule-A + 26 rule-B + 3 `.mjs`), so it blocks nothing today — anything **NEW** fails
-the push. `--list` prints every finding; `--update-baseline` accepts the current set.
-**Drive it toward zero; never re-baseline reflexively** (see the wart below).
+(run `--list` for the current count; never trust a count in prose), so it blocks nothing
+today — anything **NEW** fails the push. `--list` prints every finding **and its key**;
+`--update-baseline` accepts the current set; `--prune-baseline` TIGHTENS it.
+**Drive it toward zero; never re-baseline reflexively.**
 
 **⚠️ It was blind on FOUR independent axes, each individually reasonable.** Fixing one proved
 nothing about the others — every widening found the next one still hiding:
@@ -146,8 +147,37 @@ nothing about the others — every widening found the next one still hiding:
 → revert → expect exit 0. A first attempt at this looked like the ratchet was broken; the probe
 was a single-column select, which rule A ignores by design.
 
-**Known wart:** the baseline keys on `path:line`, so an edit that shifts lines in a known file
-surfaces a **false NEW finding**. Re-baseline deliberately, never reflexively.
+**Findings are CONTENT-ADDRESSED, not line-keyed (fixed 2026-09-21, PR #1614).** The baseline
+used to key on `path:line`, so shifting lines in a known file surfaced a **false NEW finding**.
+That was not cosmetic: `--update-baseline` accepts EVERY current finding, so a false NEW trains the
+exact reflex that lets a genuinely new bug in the same push be adopted as "known."
+
+Identity lives in **`scripts/lib/finding-identity.mjs`**, shared by the baseline-ratchet gates
+(this one, `audit-rank-then-filter`, `audit-api-truncation`, `audit-mutation-receipts`,
+`audit-unranged-selects`, `audit-client-auth`, `audit-persist-expansion`):
+
+    <file>#<rule>(<tag>):<sha1-10>[@<n>]
+
+sha1 over the rule's own **normalized trigger statement** (comments stripped, whitespace
+collapsed). Not the surrounding block (an unrelated `.eq()` nearby must not rename the finding)
+and not incidental detail like a select's column count. `@n` is an occurrence ordinal for
+byte-identical findings in one file; they stay separate entries so fixing one leaves exactly one
+entry to tighten.
+
+- **`--migrate-baseline`** converts a legacy baseline and **refuses** unless acceptance is
+  preserved exactly (a finding the old baseline didn't accept, or a stale entry, stops it;
+  `--prune-stale` drops stale ones deliberately).
+- **`--prune-baseline`** acts on the state content addressing makes visible: a baseline entry
+  matching no finding means the finding is GONE and the accepted set can shrink. Reported every
+  run, never auto-applied, refused while any NEW finding is unresolved.
+- Contract pinned by `src/lib/gate-finding-identity.unit.test.ts`.
+
+**⚠️ Rule B's suppression window is the FUNCTION, not a line budget.** `LOOKBACK = 30` let a
+legitimate error check in one function silence an unsafe count in the NEXT function
+(`src/lib/admin/member-grants.ts` `getTierCounts` was hidden by `getGrantLog` above it). The
+window is now `max(enclosingScopeStart, i - LOOKBACK)`: the intersection, never the union, so a
+gate fix only ever reveals. `if (deleteError) {` is regex-identical to a method signature, hence
+`CONTROL_KEYWORDS`. The provenance window (`.from(` detection) keeps the full `LOOKBACK`.
 
 **Standout debt in the baseline (not fixed):** `admin/data-health` does `count || 0` with no
 error bound — the endpoint whose job is reporting data health would report a fabricated 0.
@@ -193,9 +223,11 @@ Two guards learned by testing: **strip comments first** (a fix that quotes `sort
 while explaining it must not flag), and **skip the helper's own `function` definition** (the
 lib file names the helper but isn't calling it — that was a false positive on `awards-search.ts`).
 
-**Baseline ratchet:** `tests/fixtures/rank-then-filter-baseline.json`, keyed on `path:line` +
-a short snippet (the snippet reduces the `path:line`-drift false-NEW that bites the sibling
-gates). `--list` prints every finding; `--update-baseline` accepts the current set. Exit 0 =
+**Baseline ratchet:** `tests/fixtures/rank-then-filter-baseline.json`. It used to key on
+`path:line` plus an 80-char snippet; the snippet did NOT stop line drift (five blank lines above
+the baselined finding still reported 1 NEW, exit 1). Keys are now content-addressed via
+`scripts/lib/finding-identity.mjs` (see the silent-failure gate section above). `--list` prints
+every finding **and its key**; `--update-baseline` accepts the current set. Exit 0 =
 no NEW findings; exit 1 = a new site blocks the push. **Baselined at 1:**
 `src/lib/gov-contacts/sblo-lookup.ts:192` — a company-NAME lookup (`search: companyName`) that
 ranks by $ only to pick the biggest substring match for a single named prime, then re-selects
@@ -230,3 +262,43 @@ Three rules from one night's evaluation. Each one caught a real defect that pass
      carried 12 NUL characters. Postgres refused the whole write ("unsupported Unicode escape sequence"), so nothing
      landed even though the dry run matched. Passages are now stripped of C0 controls (except tab and newlines)
      before `search_text` is built.
+
+## Data-integrity gates in CI (2026-11-29)
+
+CI `verify` runs every data-integrity gate in one step: `node scripts/data-integrity-gates.mjs` (`npm run gates:data`).
+Before this they ran only in the local pre-push hook, so a push that bypassed the hook was never checked.
+
+| Gate | Catches | Script |
+|---|---|---|
+| unknown-zero | a count/total/amount read from a DB or API coalesced to 0 with `?? 0` / `\|\| 0` (Rule #11, wider than rule B: any count-like name, not only a destructured `count`) | `scripts/audit-unknown-zero.mjs` |
+| ops-alert-delivery | an ops alert whose delivery result is discarded (`sendOpsAlert` returns `{ ok: false }`, it never throws); same allowlist ratchet as unknown-zero, 33 grandfathered at launch | `scripts/audit-ops-alert-delivery.mjs` |
+| supabase-errors | swallowed-error reads (rule A) and `count ?? 0` with no error bound (rule B) | `scripts/audit-supabase-errors.mjs` |
+| rank-then-filter | ranked by dollars and limited, then filtered to the user's scope | `scripts/audit-rank-then-filter.mjs` |
+| api-truncation | an unpaginated population read in an API route (PostgREST 1,000-row cap) | `scripts/audit-api-truncation.mjs` |
+| unranged-selects | an unranged select that can silently truncate | `scripts/audit-unranged-selects.mjs` |
+
+**unknown-zero allowlist:** `tests/fixtures/unknown-zero-allowlist.json`. It held 477 grandfathered sites when the gate
+shipped and 561 after the detector widened (`Number(x.total) || 0`, template literals, multi-line). Each entry names
+its file, the exact line text (whitespace-normalised, so moving a line does not break it) and a reason. It is a
+**ratchet**: the recorded `count` only goes down; a fixed site leaves a stale entry that fails the gate until
+`--prune` removes it; growth needs `--allow-growth`, for a reviewed detector change only. CI also compares the `count`
+with origin/main's copy and fails on any increase unless the PR carries the `allowlist-growth-reviewed` label, added by
+**the release controller** (Agent 4) after a HIGH review (gate allowlists are HIGH risk); an unreadable base fails
+closed. The comparison is by ENTRY, not only by count: an entry the base does not have (a new site, or a grandfathered
+line whose text another change edited) needs the label even when the count is unchanged. Builders never add the label
+themselves. Adding or removing it re-runs `verify` (the workflow listens for `labeled` / `unlabeled`). A new line where 0 really is
+the truth carries an inline reason of 10+ characters: `// zero-ok: <why>`. Never re-baseline to get a push through.
+Known gaps (destructuring and parameter defaults, ternaries, reduce seeds, non-count names) are listed in the script
+header.
+
+## Every bug fixed adds a check (2026-11-29)
+
+A fix is not done until something would catch the bug if it came back. Every bug-fix PR adds a regression check:
+
+- a **test** that fails on `main` and passes with the fix (the default); or
+- a **gate**: a static check, or a new rule in one of the gates above, when the bug is a code PATTERN that can recur
+  elsewhere.
+
+Prove it: run the check against `main` (or revert the fix locally) and see it fail. Name the check in the PR under
+"Tests". The PR template has a checkbox for this. Why: the same bug classes kept returning (silent zeros, rank-then-
+filter, 1,000-row truncation) until each got a gate; the gates are what stopped them, not the one-off fixes.

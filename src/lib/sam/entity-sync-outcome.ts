@@ -26,3 +26,40 @@ export function entitySyncOutcome(input: {
   }
   return { success: false, cronOutcome: 'partial', disclosure };
 }
+
+/**
+ * One row per UEI for a single upsert.
+ *
+ * SAM's entity search can list the same UEI twice on one page. Postgres then rejects the
+ * whole `ON CONFLICT (uei) DO UPDATE` batch ("cannot affect row a second time"), so the page
+ * never lands. Measured in production 2026-11-30 01:04 UTC: all eight slices failed that way
+ * and sam_entities.synced_at stayed at 2026-11-27. The later row wins, as it would have in a
+ * second upsert.
+ */
+export function dedupeEntityRowsByUei<T extends { uei?: string | null }>(rows: T[]): T[] {
+  const byUei = new Map<string, T>();
+  for (const row of rows) {
+    if (row.uei) byUei.set(row.uei, row);
+  }
+  return [...byUei.values()];
+}
+
+/**
+ * Checkpoint fields after a slice run. A slice whose write failed keeps its error and is
+ * not reported clean: `last_error` was being reset to null after a failed upsert, so the
+ * checkpoint looked healthy while nothing was written.
+ */
+export function entitySliceCheckpoint(input: {
+  done: boolean;
+  nextPage: number;
+  sliceError: string | null;
+}): { last_page: number; status: 'complete' | 'in_progress' | 'error'; last_error: string | null } {
+  if (input.sliceError) {
+    return { last_page: input.nextPage, status: 'error', last_error: input.sliceError };
+  }
+  return {
+    last_page: input.done ? 0 : input.nextPage,
+    status: input.done ? 'complete' : 'in_progress',
+    last_error: null,
+  };
+}

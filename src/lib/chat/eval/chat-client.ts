@@ -14,6 +14,39 @@ export interface ChatTurn {
   error: string | null;
   sessionId: string | null;
   usage: Array<Record<string, unknown>>;
+  /**
+   * Client-side timing (#2970), measured from just before the chat request: ms to the first answer `token` event
+   * (null = no token arrived) and to the end of the stream. Absent when the request did not complete.
+   */
+  timing?: { ttft_ms: number | null; total_ms: number };
+}
+
+/** Read an SSE body to the end, noting when the first `"type":"token"` frame arrives. Exported for tests. */
+export async function readStreamTimed(res: Response, startedAt: number, now: () => number = Date.now): Promise<{ raw: string; ttft_ms: number | null; total_ms: number }> {
+  if (!res.body) { const raw = await res.text(); return { raw, ttft_ms: /"type"\s*:\s*"token"/.test(raw) ? now() - startedAt : null, total_ms: now() - startedAt }; }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let raw = '';
+  let ttft: number | null = null;
+  let scanFrom = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    raw += dec.decode(value, { stream: true });
+    if (ttft === null) {
+      // Only complete lines: a frame split across chunks is checked once its newline arrives.
+      const end = raw.lastIndexOf('\n');
+      if (end >= scanFrom) {
+        for (const line of raw.slice(scanFrom, end).split('\n')) {
+          if (!line.startsWith('data:')) continue;
+          try { if (JSON.parse(line.slice(5).trim())?.type === 'token') { ttft = now() - startedAt; break; } } catch { /* partial / keep-alive */ }
+        }
+        scanFrom = end + 1;
+      }
+    }
+  }
+  raw += dec.decode();
+  return { raw, ttft_ms: ttft, total_ms: now() - startedAt };
 }
 
 export function evidenceFromTraces(traces: Array<{ tools?: Array<Record<string, unknown>> }>): ToolEvidence[] {
@@ -46,32 +79,72 @@ export function parseChatStream(raw: string): Omit<ChatTurn, 'error'> & { stream
   return { answer, evidence: evidenceFromTraces(traces), actions, engine, sessionId, usage, streamError };
 }
 
+const isRedirect = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400);
+
+/**
+ * The regression token as stored in an env var, cleaned of what pasting and `echo "...\n" | vercel env add` add: outer
+ * whitespace (a real newline), a LITERAL backslash-n / backslash-r (two characters, which .trim() keeps) and wrapping
+ * quotes. Production carried "<token>\n" as 202 characters on 2026-11-30, so every chat call was a 401.
+ * `valid` = what is left is token-shaped (base64url segments joined by dots); anything else is a config error, never sent.
+ */
+export function normalizeRegressionToken(raw: string | undefined | null): { token: string; changed: boolean; valid: boolean } {
+  const original = String(raw ?? '');
+  let t = original;
+  for (let i = 0; i < 8; i++) {
+    const next = t.trim().replace(/^(?:\\[nrt])+|(?:\\[nrt])+$/g, '').replace(/^["']+|["']+$/g, '');
+    if (next === t) break;
+    t = next;
+  }
+  return { token: t, changed: t !== original, valid: t.length > 0 && /^[A-Za-z0-9_\-=+/]+(?:\.[A-Za-z0-9_\-=+/]+)*$/.test(t) };
+}
+
+/** A turn refused for authentication: askChat reports "HTTP 401" / "HTTP 403" for the chat or an upload. */
+export function isAuthFailure(error: string | null | undefined): boolean {
+  // Anywhere in the error, so an upload refusal ("upload a.txt: HTTP 401") counts too (Reviewer A on #2803).
+  return /\bHTTP 40[13]\b/.test(String(error ?? ''));
+}
+
 export async function askChat(opts: {
   host: string; email: string; token: string; message: string; sessionId: string;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map';
   attachments?: Array<{ name: string; text: string }>;
   fetchImpl?: typeof fetch;
+  /** The whole turn's budget (uploads + chat request), from the call. */
   timeoutMs?: number;
+  /** Each attachment upload (it had no timeout, so a stalled upload hung the fire until the function was killed). */
+  uploadTimeoutMs?: number;
+  /** Extra request headers, e.g. a Vercel preview protection bypass (`x-vercel-protection-bypass`). */
+  extraHeaders?: Record<string, string>;
 }): Promise<ChatTurn> {
   const f = opts.fetchImpl ?? fetch;
-  const headers = { 'x-mi-auth-token': opts.token };
+  let origin: string;
+  try { origin = new URL(opts.host).origin; } catch { return { answer: '', evidence: [], actions: [], engine: 'standard', error: 'invalid host', sessionId: opts.sessionId, usage: [] }; }
+  const headers = { ...(opts.extraHeaders ?? {}), 'x-mi-auth-token': opts.token };
   const fail = (error: string): ChatTurn => ({ answer: '', evidence: [], actions: [], engine: 'standard', error, sessionId: opts.sessionId, usage: [] });
+  // ONE deadline for the whole turn (uploads + chat): timeoutMs bounds the turn, not just the chat request, so a slow
+  // upload cannot push the turn past the caller's hard limit (Reviewer A on #2802).
+  const deadlineAt = Date.now() + (opts.timeoutMs ?? 240_000);
+  const leftMs = () => Math.max(1, deadlineAt - Date.now());
   try {
     for (const a of opts.attachments ?? []) {
       const form = new FormData();
       form.append('file', new Blob([a.text], { type: 'text/plain' }), a.name);
-      const up = await f(`${opts.host}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${opts.sessionId}`, { method: 'POST', headers, body: form });
-      if (!up.ok) return fail(`upload ${a.name}: HTTP ${up.status}`);
+      const up = await f(`${origin}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${encodeURIComponent(opts.sessionId)}`, { method: 'POST', headers, body: form, redirect: 'manual', signal: AbortSignal.timeout(Math.min(opts.uploadTimeoutMs ?? 60_000, leftMs())) });
+      if (!up.ok) return fail(`upload ${a.name}: HTTP ${up.status}${isRedirect(up) ? ' (redirect refused)' : ''}`);
     }
-    const res = await f(`${opts.host}/api/app/chat`, {
+    const startedAt = Date.now();
+    const res = await f(`${origin}/api/app/chat`, {
       method: 'POST',
+      // Never follow a redirect: fetch would resend the token, the bypass header and the body to the new origin.
+      redirect: 'manual',
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: opts.email, message: opts.message, history: opts.history ?? [], sessionId: opts.sessionId, ...(opts.surface ? { surface: opts.surface } : {}) }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 240_000),
+      signal: AbortSignal.timeout(leftMs()),
     });
-    if (!res.ok) return fail(`HTTP ${res.status}`);
-    const t = parseChatStream(await res.text());
-    return { answer: t.answer, evidence: t.evidence, actions: t.actions, engine: t.engine, sessionId: t.sessionId ?? opts.sessionId, usage: t.usage, error: t.streamError };
+    if (!res.ok) return fail(`HTTP ${res.status}${isRedirect(res) ? ' (redirect refused)' : ''}`);
+    const timed = await readStreamTimed(res, startedAt);
+    const t = parseChatStream(timed.raw);
+    return { answer: t.answer, evidence: t.evidence, actions: t.actions, engine: t.engine, sessionId: t.sessionId ?? opts.sessionId, usage: t.usage, error: t.streamError, timing: { ttft_ms: timed.ttft_ms, total_ms: timed.total_ms } };
   } catch (e) {
     return fail(`request: ${e instanceof Error ? e.message : String(e)}`);
   }

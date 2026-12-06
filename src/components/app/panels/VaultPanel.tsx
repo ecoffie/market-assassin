@@ -13,6 +13,8 @@ import CertificationPicker, { splitCertifications } from '@/components/app/Certi
 import { fileMetaLine } from '@/lib/vault/file-display';
 import { confirmDialog, noticeDialog } from '@/components/app/ConfirmDialog';
 import { CapstatRebuild } from '@/components/app/capstat/CapstatRebuild';
+import { ClientPackageBuilder } from '@/components/app/client-package/ClientPackageBuilder';
+import { activeWorkspaceFor, getActiveWorkspaceName } from '../activeWorkspace';
 
 interface Props {
   email: string | null;
@@ -1305,6 +1307,9 @@ function DocumentsSection({ email, items, onChanged, defaultUei }: { email: stri
   const grouped = caps.uploads || caps.generate;
   // Capability Statement Rebuild v1: only where create_document is enabled for this account (the route's own gate).
   const [rebuild, setRebuild] = useState<{ documentId: string | null; name: string | null } | null>(null);
+  // Client Package v1: only while a coach is acting for a client (files land in that client's My Documents).
+  const actingForClient = !!activeWorkspaceFor(email);
+  const [packageOpen, setPackageOpen] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const downloadDoc = async (id: string) => {
@@ -1418,6 +1423,17 @@ function DocumentsSection({ email, items, onChanged, defaultUei }: { email: stri
             <button type="button" onClick={() => setRebuild({ documentId: null, name: null })} className="text-xs px-3 py-1.5 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30" data-testid="capstat-open">
               Rebuild a capability statement
             </button>
+          )}
+          {actingForClient && (
+            <div className="mt-2" data-testid="client-package-entry">
+              {packageOpen ? (
+                <ClientPackageBuilder email={email} clientName={getActiveWorkspaceName() || 'this client'} defaultUei={defaultUei} onSaved={onChanged} onClose={() => setPackageOpen(false)} />
+              ) : (
+                <button type="button" onClick={() => setPackageOpen(true)} className="text-xs px-3 py-1.5 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30" data-testid="client-package-open">
+                  Build client package
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
