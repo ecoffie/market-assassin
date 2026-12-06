@@ -50,7 +50,7 @@ const RECORD = {
   response_deadline: '2026-12-14T18:00:00+00:00', pop_city: null, pop_state: null, ui_link: null, active: true,
   agency_hierarchy: 'DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA AVIATION.DLA AVIATION AT PHILADELPHIA, PA',
   office_address: { city: 'PHILADELPHIA', state: 'PA' },
-  points_of_contact: [{ type: 'primary', fullName: 'Telephone: 2157373861', email: 'KELI.BARISH@DLA.MIL' }],
+  points_of_contact: [{ type: 'primary', fullName: 'Telephone: 2157373861', email: 'jane.doe@agency.gov' }],
 };
 
 beforeEach(() => {
@@ -81,7 +81,7 @@ describe('Manual Drive solicitation facts', () => {
     expect(p).toContain('SOLICITATION FACTS (recomputed by Mindy from SAM.gov notice SPRPA127RUA05');
     expect(p).toContain('Buying office: DLA AVIATION AT PHILADELPHIA, PA (PHILADELPHIA, PA)');
     expect(p).toContain('Office DoDAAC: SPRPA1');
-    expect(p).toContain('Notice point of contact: KELI.BARISH@DLA.MIL, 2157373861');
+    expect(p).toContain('Notice point of contact: jane.doe@agency.gov, 2157373861');
     expect(p).toContain('Finding: candidate_not_confirmed');
     expect(p).toContain('NOT identified as the incumbent');
     expect(p).toContain('State the incumbent ONLY as the finding says');

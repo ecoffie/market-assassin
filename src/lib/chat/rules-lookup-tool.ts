@@ -137,20 +137,45 @@ const GENERIC_CONSORTIUM_WORDS = new Set(['consortium', 'consortia', 'prototype'
   'at', 'from', 'be', 'has', 'have', 'get', 'good', 'best', 'top', 'government', 'federal', 'contract', 'contracts', 'contracting',
   'opportunity', 'opportunities', 'sell', 'selling']);
 
+/** Small curated whole-word synonyms for OTA consortium domains (#3074: avoids prefix over-matching like "nav"→"navigation"). */
+const CONSORTIUM_SYNONYMS: Record<string, readonly string[]> = {
+  naval: ['navy', 'maritime'],
+  navy: ['naval', 'maritime'],
+  maritime: ['naval', 'navy'],
+  medical: ['biomedical', 'health'],
+  biomedical: ['medical', 'health'],
+  cyber: ['cybersecurity'],
+  cybersecurity: ['cyber'],
+  unmanned: ['autonomous', 'drone', 'uas'],
+  autonomous: ['unmanned', 'drone'],
+  drone: ['unmanned', 'autonomous', 'uas'],
+  space: ['aerospace'],
+  aerospace: ['space'],
+  missile: ['munitions', 'armament'],
+  munitions: ['missile', 'armament'],
+  microelectronics: ['semiconductor'],
+  semiconductor: ['microelectronics'],
+};
+
 /**
  * A consortium row is returned only when a DISTINCTIVE query word (not "consortium", "prototype", "OTA"…) appears in it,
  * so "medical prototype consortium" never returns ERDC on the generic words alone (Codex on #2683). Status/filler words
- * ("open", "current", "any") are generic too, matching is whole-word, and at least half the distinctive words must
- * appear. Rule rows are not filtered. A query made only of generic words keeps the ranker's order.
+ * ("open", "current", "any") are generic too, matching is whole-word (with a small synonym list for domain adjectives
+ * like "naval"↔"navy", #3074), and at least half the distinctive words must appear. Rule rows are not filtered.
+ * A query made only of generic words keeps the ranker's order.
  */
 export function consortiumMatches(query: string, r: Pick<RegisterRow, 'search_text' | 'claim' | 'keywords'>): boolean {
   const words = query.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   const distinctive = words.filter((w) => w.length > 1 && !GENERIC_CONSORTIUM_WORDS.has(w));
   if (!distinctive.length) return true;
   const hay = ` ${[r.search_text, r.claim, ...(r.keywords ?? [])].join(' ').toLowerCase()} `;
-  // Whole words only (a plural "s"/"es" allowed), so "med" never matches "medical" text and "cyber" never matches inside an
-  // unrelated token. At least half the distinctive words must appear: one stray word is not topical relevance.
-  const hits = distinctive.filter((w) => new RegExp(`[^a-z0-9]${w}(?:e?s)?[^a-z0-9]`).test(hay)).length;
+  // Whole words only (a plural "s"/"es" allowed) + small curated synonym list, so "naval" matches Navy/maritime
+  // without prefix-matching "navigation", and "med" never matches "medical". At least half the distinctive words
+  // must appear: one stray word is not topical relevance.
+  const hits = distinctive.filter((w) => {
+    const terms = [w, ...(CONSORTIUM_SYNONYMS[w] ?? [])];
+    return terms.some((t) => new RegExp(`[^a-z0-9]${t}(?:e?s)?[^a-z0-9]`).test(hay));
+  }).length;
   return hits >= Math.ceil(distinctive.length / 2);
 }
 
