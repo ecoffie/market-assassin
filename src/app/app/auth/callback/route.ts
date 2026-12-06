@@ -15,11 +15,16 @@ import { logToolError, ToolNames, ErrorTypes } from '@/lib/tool-errors';
  * /app/auth/native-return, which deep-links `ai.getmindy.app://auth?to=<dest>&code=<code>`. The code
  * is useless without the code_verifier held in the app's own WebView (src/lib/native/oauth-pkce.ts).
  */
-function finish(request: NextRequest, native: boolean, dest: URL): NextResponse {
+function finish(
+  request: NextRequest,
+  native: boolean,
+  dest: URL,
+  opts?: { liftPkceCode?: boolean },
+): NextResponse {
   if (!native) return NextResponse.redirect(dest);
-  const code = dest.searchParams.get('code');
   dest.searchParams.delete('native');
-  dest.searchParams.delete('code');
+  const code = opts?.liftPkceCode ? dest.searchParams.get('code') : null;
+  if (opts?.liftPkceCode) dest.searchParams.delete('code');
   const bounce = new URL('/app/auth/native-return', request.url);
   bounce.searchParams.set('to', `${dest.pathname}${dest.search}`);
   if (code) bounce.searchParams.set('code', code);
@@ -93,5 +98,5 @@ export async function GET(request: NextRequest) {
     }
   });
 
-  return finish(request, native, redirectUrl);
+  return finish(request, native, redirectUrl, { liftPkceCode: true });
 }

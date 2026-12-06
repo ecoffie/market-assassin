@@ -193,7 +193,11 @@ export async function signInWithGoogle(redirectTo?: string): Promise<{ success: 
     const native = isNativeApp();
     const baseRedirect = redirectTo || `${window.location.origin}/app/auth/callback`;
     // In the app, the PKCE client (src/lib/native/oauth-pkce.ts) so only a one-time code is handed back.
-    const oauthClient = native ? (getNativeOAuthClient() ?? supabase) : supabase;
+    // Fail closed if the native PKCE client is unavailable — never fall back to the implicit-flow main client.
+    const oauthClient = native ? getNativeOAuthClient() : supabase;
+    if (!oauthClient) {
+      return { success: false, error: 'Supabase not configured' };
+    }
     const { data, error } = await oauthClient.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -237,7 +241,11 @@ export async function signInWithMicrosoft(redirectTo?: string): Promise<{ succes
     const native = isNativeApp();
     const baseRedirect = redirectTo || `${window.location.origin}/app/auth/callback`;
     // In the app, the PKCE client (src/lib/native/oauth-pkce.ts) so only a one-time code is handed back.
-    const oauthClient = native ? (getNativeOAuthClient() ?? supabase) : supabase;
+    // Fail closed if the native PKCE client is unavailable — never fall back to the implicit-flow main client.
+    const oauthClient = native ? getNativeOAuthClient() : supabase;
+    if (!oauthClient) {
+      return { success: false, error: 'Supabase not configured' };
+    }
     const { data, error } = await oauthClient.auth.signInWithOAuth({
       provider: 'azure',
       options: {
@@ -286,7 +294,11 @@ export async function signInWithApple(redirectTo?: string): Promise<{ success: b
     const native = isNativeApp();
     const baseRedirect = redirectTo || `${window.location.origin}/app/auth/callback`;
     // In the app, the PKCE client (src/lib/native/oauth-pkce.ts) so only a one-time code is handed back.
-    const oauthClient = native ? (getNativeOAuthClient() ?? supabase) : supabase;
+    // Fail closed if the native PKCE client is unavailable — never fall back to the implicit-flow main client.
+    const oauthClient = native ? getNativeOAuthClient() : supabase;
+    if (!oauthClient) {
+      return { success: false, error: 'Supabase not configured' };
+    }
     const { data, error } = await oauthClient.auth.signInWithOAuth({
       provider: 'apple',
       options: {

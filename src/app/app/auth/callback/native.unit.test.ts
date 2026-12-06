@@ -44,5 +44,18 @@ describe('/app/auth/callback native bounce', () => {
     const loc = new URL(res.headers.get('location')!);
     expect(loc.pathname).toBe('/app/auth/native-return');
     expect(loc.searchParams.get('to')!.startsWith('/app/sign-in-help')).toBe(true);
+    expect(loc.searchParams.get('code')).toBeNull();
+  });
+
+  it('native OAuth errors keep provider reference codes (e.g. AADSTS65001) inside to, never lifted as a PKCE code', async () => {
+    const res = await GET(new NextRequest(
+      'https://getmindy.ai/app/auth/callback?native=1&error=access_denied&error_description=AADSTS65001%3A+The+user+or+administrator+has+not+consented',
+    ));
+    const loc = new URL(res.headers.get('location')!);
+    expect(loc.pathname).toBe('/app/auth/native-return');
+    expect(loc.searchParams.get('code')).toBeNull();
+    const to = loc.searchParams.get('to')!;
+    expect(to.startsWith('/app/sign-in-help')).toBe(true);
+    expect(to).toContain('code=AADSTS65001');
   });
 });
