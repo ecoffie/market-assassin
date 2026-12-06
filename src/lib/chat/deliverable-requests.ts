@@ -51,11 +51,16 @@ const ANY_DURATION = /\b(\d{1,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|ti
 // checklist, not a 90-day plan, so it gets no dates (Codex pre-check on #2114).
 const DAY_OBJECT = new RegExp(`(?:${PRODUCE_SRC}|\\bexport)(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by|and)\\b)(?!\\d{1,3}[\\s-]?day\\b)[\\w'’-]+){0,3}?\\s+\\d{1,3}[\\s-]?day\\s+(?:action\\s+)?(?:plan|road\\s*map|timeline)\\b`, 'i');
 
+// Any plan with a duration, spelled out or not ("thirty-day plan", "90 day roadmap", "a two-week plan").
+const DATED_PLAN = /\b(?:\d{1,3}|[a-z]+(?:-[a-z]+)?)[\s-]?(?:day|week|month)s?\s+(?:action\s+)?(?:plan|road\s*map|timeline)\b/i;
+// A negated request ("Do not write a 90-day plan. Just explain what it is.") produces nothing: drop the clause.
+const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b[^.?!]*/gi;
+
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
 /** null when the message does not ask Mindy to PRODUCE a deliverable. */
 export function detectDeliverableRequest(text: string): DeliverableRequest | null {
-  let t = String(text || '');
+  let t = String(text || '').replace(NEGATED_CLAUSE, ' ');
   // A question ABOUT a deliverable ("What is a 90-day plan?") is answered, not produced. Only that SENTENCE is
   // dropped: "What is a capability statement? Draft one for me as a PDF" still asks for one, and "one"/"it" in
   // the rest stands for the noun the question named (Codex pre-check on #2114).
@@ -91,12 +96,6 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   return { wantsFile: !!fmText, format, dayPlan };
 }
 
-function addDays(isoDate: string, days: number): string {
-  const d = new Date(`${isoDate}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 /** The answer-step instruction for a deliverable request (null when none was asked for). */
 export function deliverableNote(text: string, todayIso: string): string | null {
   const req = detectDeliverableRequest(text);
@@ -108,14 +107,11 @@ export function deliverableNote(text: string, todayIso: string): string | null {
     lines.push('- Write the complete deliverable now. Do NOT describe what you could write or ask whether they want it.');
   }
   lines.push('- Ground it in THIS conversation: name the specific opportunities, agencies, deadlines and contacts already found (by title and solicitation number) instead of generic advice. If nothing has been found yet, run the search first, then build the deliverable on what it returned.');
-  if (req.dayPlan) {
-    const n = req.dayPlan;
-    // Strictly increasing phase ends; a 1-day plan is one phase (never "days 2–1").
-    const marks = (n >= 90 ? [30, 60, n] : n >= 60 ? [30, n] : n >= 2 ? [Math.floor(n / 2), n] : [n]).filter((m, i, a) => m >= 1 && (i === 0 || m > a[i - 1]));
-    // Day 1 is today; day k is today + (k - 1). Phases are inclusive day ranges.
-    const day = (k: number) => addDays(todayIso, k - 1);
-    const phases = marks.map((end, i) => { const start = i === 0 ? 1 : marks[i - 1] + 1; return `${day(start)} to ${day(end)} (days ${start}–${end})`; });
-    lines.push(`- It is a ${n}-day plan starting ${todayIso}. Use these dated phases: ${phases.join('; ')}. Each phase lists concrete, dated actions; tie each action to a named opportunity or contact from this conversation where one applies, and put any response deadline from those results on its real date.`);
+  if (req.dayPlan || DATED_PLAN.test(text)) {
+    // No precomputed phase dates: guessing the duration and start from free text was wrong in a new phrasing every
+    // review round (spelled-out numbers, "starting January 1", a second duration). The model gets today's date and
+    // the customer's own words, and puts every phase on real calendar dates (Codex pre-checks on #2114).
+    lines.push(`- It is a dated plan. Start on the start date the customer gave; if they gave none, start today (${todayIso}). Use the duration they asked for. Put every phase and action on real calendar dates, and put any response deadline from this conversation's results on its real date.`);
   }
   return lines.join('\n');
 }

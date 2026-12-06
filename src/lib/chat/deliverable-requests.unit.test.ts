@@ -39,13 +39,8 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   it('dated phases only when ONE duration is named; several durations get no dates, never a wrong one (Codex P0s)', () => {
     expect(detectDeliverableRequest('Write me a 7-day plan')).toMatchObject({ dayPlan: 7 });
     expect(detectDeliverableRequest('Draft a checklist for reviewing our 90-day plan')).toMatchObject({ dayPlan: null });
-    for (const n of [1, 2, 3, 7, 45, 60, 90, 120]) {
-      const note = deliverableNote(`Write me a ${n}-day plan`, '2030-11-17')!;
-      const ranges = [...note.matchAll(/\(days (\d+)–(\d+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-      expect(ranges.length, String(n)).toBeGreaterThan(0);
-      ranges.forEach(([a, b], i) => { expect(a).toBeLessThanOrEqual(b); if (i) expect(a).toBe(ranges[i - 1][1] + 1); });
-      expect(ranges[0][0]).toBe(1); expect(ranges[ranges.length - 1][1]).toBe(n);
-    }
+    // The negated clause is dropped, so the request left is the 30-day plan.
+    expect(detectDeliverableRequest('Do not write a 90-day plan. Write a 30-day plan instead.')).toMatchObject({ dayPlan: 30 });
     for (const t of [
       'Replace the 90-day plan with a 30-day plan',
       'Replace the 90-day plan with a 30-day one',
@@ -53,12 +48,10 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
       'Instead of the 90-day plan, write a 30-day plan',
       'Write a 30-day plan and compare it with our old 90-day plan',
       'Write a 30-day plan and tell me whether to replace the old plan with a 90-day plan',
-      'Do not write a 90-day plan. Write a 30-day plan instead.',
       'Replace the 90-day plan with a 30-day version',
       'Write a 90-day plan with a 14 day turnaround on every task',
     ]) {
       expect(detectDeliverableRequest(t), t).toMatchObject({ dayPlan: null });
-      expect(deliverableNote(t, '2030-11-17'), t).not.toMatch(/It is a \d+-day plan/);
     }
   });
   it('a duration on a plan that is NOT the object never makes a plan (Codex): the due date for the agency\'s 90-day plan', () => {
@@ -93,11 +86,20 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
     expect(n).toMatch(/Do NOT stop after saying you can't/);
     expect(n).toMatch(/by title and solicitation number/);
   });
-  it('a 90-day plan gets real inclusive dated phases from today', () => {
+  it('a dated plan starts on the customer’s start date, else today; no precomputed phase dates (Codex P0s)', () => {
     const n = deliverableNote('Give me a 90-day plan as a PDF', '2030-11-17')!;
-    expect(n).toContain('2030-11-17 to 2030-12-16 (days 1–30)');
-    expect(n).toContain('2030-12-17 to 2031-01-15 (days 31–60)');
-    expect(n).toContain('2031-01-16 to 2031-02-14 (days 61–90)');
+    expect(n).toContain('It is a dated plan');
+    expect(n).toContain('start today (2030-11-17)');
+    expect(n).not.toMatch(/\(days \d+–\d+\)/);
+    for (const t of ['Replace the 90-day plan with a thirty-day plan', 'Write a 90-day plan starting January 1, 2031', 'Write a two-week plan']) {
+      const note = deliverableNote(t, '2030-11-17')!;
+      expect(note, t).toContain('Start on the start date the customer gave');
+      expect(note, t).not.toMatch(/\(days \d+–\d+\)|It is a \d+-day plan/);
+    }
+  });
+  it('a negated request produces nothing (Codex): "Do not write a 90-day plan. Just explain what it is."', () => {
+    expect(detectDeliverableRequest('Do not write a 90-day plan. Just explain what it is.')).toBeNull();
+    expect(detectDeliverableRequest("Don't make a PDF, just tell me the deadline")).toBeNull();
   });
   it('no request → no note', () => {
     expect(deliverableNote('Which agencies buy HVAC in Texas?', '2030-11-17')).toBeNull();

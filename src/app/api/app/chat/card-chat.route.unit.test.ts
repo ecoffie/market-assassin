@@ -759,7 +759,7 @@ describe('deliverables are delivered, never only offered (Agent 4 S3)', () => {
     await post({ message: 'Give me a 90-day plan as a PDF', history: [{ role: 'user', content: 'Structured cabling in New England' }, { role: 'assistant', content: 'Open now: W912PL26Q0042 …' }] });
     const answer = sys(state.answerMessages[0]);
     expect(answer).toContain('DELIVERABLE REQUESTED');
-    expect(answer).toMatch(/\(days 1–30\)/);
+    expect(answer).toContain('It is a dated plan');
     expect(answer).toContain('NEVER offer a deliverable without delivering it');
     expect(sys(state.plannerMessages[0])).toContain('DELIVERABLE REQUESTED');
   });
