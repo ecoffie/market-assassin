@@ -66,8 +66,64 @@ function appliesFor(name: string, meta: Record<string, unknown>, args: Record<st
   if (name === 'get_recipient_annual_obligations' && meta.source === 'warehouse') {
     return typeof meta.lag_note === 'string' && meta.lag_note ? true : false;
   }
+  // The LIVE path runs assessPublicationLag itself (#3081): a lag_note means the delay applies. With none, either the
+  // window ends before the delay (no agency, or a Defense agency) or a civilian agency filter was applied. A civilian
+  // filter is proof only when it returned rows: USAspending matched that toptier name, so the series is that agency's
+  // alone. A civilian-looking name that returned nothing may simply be unrecognised, so it stays unknown.
+  if (name === 'get_recipient_annual_obligations' && meta.source === 'usaspending_live') {
+    if (typeof meta.lag_note === 'string' && meta.lag_note) return true;
+    if (meta.degraded === true) return 'unknown';
+    const named = typeof args.agency === 'string' ? args.agency.trim() : '';
+    if (!named || isDodAgency(named)) return false;
+    return meta.grounded === true ? false : 'unknown';
+  }
   if (DEFENSE_SCOPE_TOOLS.has(name)) return defenseScope(args, result);
   return 'unknown';
+}
+
+const COMPLETE_SHARE = 0.995;
+
+/**
+ * Do the rows in this result show only PART of the scope (#3081)? Then civilian rows are not proof the scope is
+ * civilian: Defense dollars may sit in what was not shown. Signals: the tool marks the result partial or truncated; a
+ * top-N list whose shares do not cover the whole; a per-year agency breakdown that sums to less than the year's total;
+ * a recent-awards list clipped below the award count; an explicit `*_capped` flag. A share-bearing top list that covers
+ * the whole (and is not flagged capped) proves its object complete, whatever else in that object was clipped.
+ */
+export function scopeMayBeTruncated(result: unknown): boolean {
+  const meta = (result && typeof result === 'object' ? (result as { _meta?: Record<string, unknown> })._meta : undefined) ?? {};
+  if (meta.partial === true || meta.truncated === true || meta.result_state === 'partial' || (typeof meta.incomplete_reason === 'string' && meta.incomplete_reason)) return true;
+  const walk = (v: unknown): boolean => {
+    if (Array.isArray(v)) return v.some(walk);
+    if (!v || typeof v !== 'object') return false;
+    const o = v as Record<string, unknown>;
+    // An explicit cap flag (top_agencies_capped) means rows were left out. Shares are net obligations, so a capped list
+    // can still sum to 100% while an omitted agency nets to $0: the flag wins over the shares (Codex pre-check, #3081).
+    if (Object.entries(o).some(([k, x]) => /capped$/i.test(k) && x === true)) return true;
+    let coveredByShares = false;
+    for (const [k, x] of Object.entries(o)) {
+      if (!/^top/i.test(k) || !Array.isArray(x)) continue;
+      const shares = x.map((i) => (i && typeof i === 'object' ? (i as { share?: unknown }).share : undefined)).filter((n): n is number => typeof n === 'number');
+      if (!shares.length) continue;
+      if (shares.reduce((a, b) => a + b, 0) < COMPLETE_SHARE) return true;
+      coveredByShares = true;
+    }
+    if (!coveredByShares) {
+      const total = typeof o.totalObligations === 'number' ? o.totalObligations : null;
+      if (total && total > 0 && Array.isArray(o.agencyBreakdown)) {
+        const sum = o.agencyBreakdown.reduce((a: number, i) => a + (i && typeof i === 'object' && typeof (i as { amount?: unknown }).amount === 'number' ? (i as { amount: number }).amount : 0), 0);
+        if (sum < total * COMPLETE_SHARE) return true;
+      }
+      const count = o.summary && typeof o.summary === 'object' ? (o.summary as { awardCount?: unknown }).awardCount : undefined;
+      if (typeof count === 'number' && Array.isArray(o.recentAwards) && o.recentAwards.length < count) return true;
+    }
+    for (const [k, x] of Object.entries(o)) {
+      if (ECHO_KEYS.has(k)) continue;
+      if (walk(x)) return true;
+    }
+    return false;
+  };
+  return walk(result);
 }
 
 /**
@@ -126,7 +182,8 @@ export function defenseScope(args: Record<string, unknown>, result: unknown): La
   const seen = agenciesIn(result);
   if (codes.includes('097') || seen.some((a) => isDodAgency(a)) || (named && isDodAgency(named))) return 'unknown';
   if (codes.length) return false; // resolved, and no code is DoD
-  if (seen.length) return false; // every named agency in the rows is non-Defense
+  // Every named agency in the rows is non-Defense, but the rows must cover the whole scope (#3081).
+  if (seen.length) return scopeMayBeTruncated(result) ? 'unknown' : false;
   return 'unknown'; // only the raw argument, or nothing resolved: not proof
 }
 

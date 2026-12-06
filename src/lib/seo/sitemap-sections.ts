@@ -36,6 +36,7 @@ import { listPublicAgencies } from '@/lib/seo/public-agency-pages';
 import { getFacetSlugsForSitemap } from '@/lib/seo/facets';
 import { COMPETITORS } from '@/data/competitors';
 import { LISTICLES } from '@/data/top-listicles';
+import { FEATURE_PAGES } from '@/lib/public-site/features';
 import { publishedPublications } from '@/lib/analytics/research-publications';
 import { getOpportunitySitemapEntries, getClosedOpportunitySitemapEntries } from '@/lib/seo/opportunities';
 import { getOfficeSitemapEntries } from '@/lib/seo/offices';
@@ -122,6 +123,16 @@ export function staticEntries(): SitemapEntry[] {
     // Data trust (public since 2026-11-28; /app/trust redirects here). Prospects and security reviewers search for it.
     { url: `${SITE_URL}/trust`,                 changeFrequency: 'monthly', priority: 0.6 },
     { url: `${SITE_URL}/trust/enterprise`,      changeFrequency: 'monthly', priority: 0.5 },
+    // MCP connector pages + the public map (2026-12-06): each serves 200, is self-canonical and
+    // not noindexed, but none was listed here. /mcp/account and /mcp/continue are account-flow
+    // pages and stay out.
+    { url: `${SITE_URL}/mcp`,                   changeFrequency: 'weekly',  priority: 0.8 },
+    { url: `${SITE_URL}/mcp/setup`,             changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${SITE_URL}/mcp/gallery`,           changeFrequency: 'weekly',  priority: 0.6 },
+    { url: `${SITE_URL}/mcp/pricing`,           changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${SITE_URL}/opportunity-map`,       changeFrequency: 'daily',   priority: 0.8 },
+    // "How it works" pages: derived from FEATURE_PAGES (the same list generateStaticParams uses).
+    ...FEATURE_PAGES.map((f) => ({ url: `${SITE_URL}/features/${f.slug}`, changeFrequency: 'monthly' as const, priority: 0.7 })),
     // /bd-assist removed 2026-09-21 — it 307-redirects to /briefings (an app route).
     // Glossary index — definition-intent SEO surface. Per-term pages
     // are emitted below as their own block so Google sees the full
