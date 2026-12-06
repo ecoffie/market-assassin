@@ -27,9 +27,18 @@ export function getPlannerSupabase(): SupabaseClient | null {
   return plannerInstance;
 }
 
+const localSignOutListeners = new Set<() => void>();
+
+/** Subscribe to forced local Planner sign-outs (e.g. when Supabase signOut() fails during an outage; #3082). */
+export function onPlannerLocalSignOut(listener: () => void): () => void {
+  localSignOutListeners.add(listener);
+  return () => { localSignOutListeners.delete(listener); };
+}
+
 /**
  * Sign out ONLY Action Planner's Supabase session and clear ONLY Planner's storage key.
  * Never touches Mindy's Supabase session or mi_beta_* credentials when Planner uses its own project (#3082).
+ * Always clears Planner's local storage and notifies mounted AuthProvider listeners even if signOut() fails.
  */
 export async function signOutPlanner(): Promise<{ success: boolean; error?: string }> {
   const supabase = getPlannerSupabase();
@@ -37,6 +46,7 @@ export async function signOutPlanner(): Promise<{ success: boolean; error?: stri
 
   if (!supabase) {
     clearStoredSupabaseSession(undefined, plannerKey);
+    for (const cb of localSignOutListeners) { try { cb(); } catch { /* ignore */ } }
     return { success: false, error: 'Planner Supabase not configured' };
   }
 
@@ -50,6 +60,7 @@ export async function signOutPlanner(): Promise<{ success: boolean; error?: stri
     return { success: false, error: 'An unexpected error occurred' };
   } finally {
     clearStoredSupabaseSession(undefined, plannerKey);
+    for (const cb of localSignOutListeners) { try { cb(); } catch { /* ignore */ } }
   }
 }
 

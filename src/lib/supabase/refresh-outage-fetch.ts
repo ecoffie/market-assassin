@@ -102,19 +102,22 @@ export function withRefreshOutageGuard(
 ): typeof fetch {
   const maxWaitMs = opts?.maxWaitMs ?? MAX_REFRESH_RETRY_AFTER_WAIT_MS;
   let retryAfterUntil = 0;
+  let retryAfterSetAt = 0;
 
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const isRefresh = isRefreshTokenRequest(urlOf(input));
+    const signal = init?.signal ?? (typeof input === 'object' && input !== null && 'signal' in input ? (input as Request).signal : undefined);
     if (isRefresh && retryAfterUntil > 0) {
       const remaining = retryAfterUntil - Date.now();
       if (remaining > maxWaitMs) {
         throw new SupabaseRefreshUnavailableError(429, remaining);
       }
       if (remaining > 0) {
-        await sleepAbortable(remaining, init?.signal);
+        await sleepAbortable(remaining, signal);
       }
     }
 
+    const startedAt = Date.now();
     const res = await (base ?? fetch)(input, init);
     if (isRefresh && isRefreshOutageStatus(res.status)) {
       let retryAfterMs: number | undefined;
@@ -122,12 +125,19 @@ export function withRefreshOutageGuard(
         const parsed = parseRetryAfterMs(res.headers.get('retry-after'));
         if (parsed !== null && parsed > 0) {
           retryAfterMs = parsed;
-          retryAfterUntil = Math.max(retryAfterUntil, Date.now() + parsed);
+          const now = Date.now();
+          const until = now + parsed;
+          if (until > retryAfterUntil) {
+            retryAfterUntil = until;
+            retryAfterSetAt = now;
+          }
         }
       }
       throw new SupabaseRefreshUnavailableError(res.status, retryAfterMs);
     }
-    if (isRefresh) {
+    // Only clear a Retry-After deadline if this request started at or after the 429 that set it,
+    // so an older in-flight refresh completing with 200 cannot erase a newer cooldown (#3082).
+    if (isRefresh && startedAt >= retryAfterSetAt) {
       retryAfterUntil = 0;
     }
     return res;

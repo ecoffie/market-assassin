@@ -153,6 +153,7 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
       const key = `${LOCK_PREFIX}${name}`;
       const token = `${ownerBase}:${++seq}`;
       let acquired = false;
+      let contended = false;
 
       while (true) {
         const now = Date.now();
@@ -160,11 +161,20 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
           const current = parseLockRecord(store.getItem(key));
           if (!current || current.expiresAt <= now || current.owner === token) {
             store.setItem(key, JSON.stringify({ owner: token, expiresAt: now + leaseMs }));
+            if (contended) {
+              // Brief settle window after contention so two tabs waking on the same released/expired lock
+              // detect an overwrite before entering fn(). Uncontended single-tab calls stay synchronous.
+              const settleMs = Math.min(15, Math.max(1, Math.floor(pollMs / 2)));
+              await sleep(settleMs);
+            }
             const verify = parseLockRecord(store.getItem(key));
             if (verify?.owner === token) {
               acquired = true;
               break;
             }
+            contended = true;
+          } else {
+            contended = true;
           }
         } catch {
           // Storage blocked (e.g. private browsing quota/security error): run under in-process lock.

@@ -95,14 +95,20 @@ describe('#3082 part 2 — item 2: Planner sign-out and Mindy sign-out are isola
     localStorage.setItem(MINDY_KEY, JSON.stringify({ user: { email: 'mindy@example.test' } }));
     localStorage.setItem('mi_beta_auth_token', 'mindy-tok');
     localStorage.setItem(PLANNER_KEY, JSON.stringify({ user: { email: 'planner@example.test' } }));
-    const { getPlannerSupabase, signOutPlanner } = await import('./planner-client');
+    const { getPlannerSupabase, signOutPlanner, onPlannerLocalSignOut } = await import('./planner-client');
     const planner = getPlannerSupabase()!;
     vi.spyOn(planner.auth, 'signOut').mockRejectedValueOnce(new Error('network down'));
+    const notified = vi.fn();
+    const unsub = onPlannerLocalSignOut(notified);
     const res = await signOutPlanner();
+    unsub();
     expect(res.success).toBe(false);
+    expect(notified).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(PLANNER_KEY)).toBeNull();
     expect(localStorage.getItem(MINDY_KEY)).not.toBeNull();
     expect(localStorage.getItem('mi_beta_auth_token')).toBe('mindy-tok');
+    const authCtxSrc = readFileSync(join(process.cwd(), 'src/lib/supabase/AuthContext.tsx'), 'utf8');
+    expect(authCtxSrc).toContain('onPlannerLocalSignOut');
   });
 });
 
@@ -182,6 +188,38 @@ describe('#3082 part 2 — item 3: refresh-outage guard honours 429 Retry-After'
     ac.abort(new Error('cancelled'));
     await expect(p).rejects.toThrow('cancelled');
     expect(base).toHaveBeenCalledTimes(1);
+
+    // Also respects Request.signal when init.signal is omitted.
+    const ac2 = new AbortController();
+    const req = { url: refreshUrl, signal: ac2.signal } as unknown as Request;
+    const p2 = guarded(req);
+    ac2.abort(new Error('req-cancelled'));
+    await expect(p2).rejects.toThrow('req-cancelled');
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+
+  it('an older in-flight 200 does not erase a newer 429 Retry-After cooldown', async () => {
+    vi.useFakeTimers();
+    let resolveOld!: (r: Response) => void;
+    let call = 0;
+    const base = vi.fn(async () => {
+      call++;
+      if (call === 1) return new Promise<Response>((r) => { resolveOld = r; });
+      if (call === 2) return new Response('{}', { status: 429, headers: { 'retry-after': '120' } });
+      return new Response('{}', { status: 200 });
+    });
+    const guarded = outageMod.withRefreshOutageGuard(base);
+    const refreshUrl = `${MINDY_URL}/auth/v1/token?grant_type=refresh_token`;
+
+    const oldReq = guarded(refreshUrl, { method: 'POST' });
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
+    // Older request finishes with 200 AFTER the newer 429 arrived.
+    resolveOld(new Response('{}', { status: 200 }));
+    expect((await oldReq).status).toBe(200);
+    // Cooldown from the newer 429 must still hold (no 3rd network call).
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
+    expect(base).toHaveBeenCalledTimes(2);
   });
 });
 
