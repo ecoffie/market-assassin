@@ -173,6 +173,8 @@ export function unbillableToolReason(outcomes: ReadonlyArray<ToolBillingOutcome>
  * exist in the registry and pass the chat tool policy are ever offered; this list can only narrow.
  */
 export const CARD_CHAT_TOOLS: ReadonlySet<string> = new Set([
+  // read-only, non-billable: the OTA-consortium answer rule REQUIRES it (answer-trust-rules), so card chat must offer it
+  'lookup_govcon_rules',
   'lookup_solicitation',
   'get_solicitation_documents',
   'get_solicitation_incumbent',

@@ -242,9 +242,23 @@ describe('production-route acceptance allowlist (MAP_CARD_CHAT_ALLOWLIST, global
     expect(res.status).toBe(403);
     expect(claimCardTurn).not.toHaveBeenCalled();
   });
-  it('unset list = today: no bypass for anyone', async () => {
-    const { res } = await post(card);
-    expect(res.status).toBe(403);
+  it.each([undefined, 'false'])('global flag %s and unset allowlist preserve free and Pro behavior', async (flag) => {
+    vi.stubEnv('MAP_CARD_CHAT_ENABLED', flag);
+    vi.stubEnv('MAP_CARD_CHAT_ALLOWLIST', undefined);
+
+    const free = await post(card);
+    expect(free.res.status).toBe(403);
+    expect(await free.res.json()).toMatchObject({ error: 'pro_required' });
+    expect(fetch).not.toHaveBeenCalled();
+
+    state.pro = true;
+    const pro = await post(card);
+    expect(pro.res.status).toBe(200);
+    expect(pro.events.some((event) => event.type === 'token')).toBe(true);
+    expect(state.allowedToolNames).toBeNull();
+    expect(claimCardTurn).not.toHaveBeenCalled();
+    expect(completeCardTurn).not.toHaveBeenCalled();
+    expect(console.info).not.toHaveBeenCalledWith('[card-chat:allowlist]', expect.anything());
   });
 });
 
