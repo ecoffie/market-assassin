@@ -66,6 +66,16 @@ const TWO_FACTOR_SESSION_MS = 12 * 60 * 60 * 1000;
 const TWO_FACTOR_TOKEN_KEY = 'mi_beta_2fa_token';
 const MI_AUTH_TOKEN_KEY = 'mi_beta_auth_token';
 
+/** Everything resolveSession's decision depends on, as one comparable string. */
+function storedCredentialSnapshot(): string {
+  if (typeof window === 'undefined') return '';
+  return [
+    localStorage.getItem('mi_beta_email'),
+    localStorage.getItem(MI_AUTH_TOKEN_KEY),
+    localStorage.getItem(TWO_FACTOR_TOKEN_KEY),
+  ].map((v) => v ?? '').join('\u0000');
+}
+
 function clearStoredAppAuth() {
   if (typeof window === 'undefined') return;
   localStorage.removeItem('mi_beta_email');
@@ -579,10 +589,10 @@ function AppDashboard() {
     const supabase = getSupabase();
     if (!supabase) return null;
     try {
-      // KNOWN SDK LIMIT (Codex round 3, logged — tracked separately): when supabase-js refreshes
-      // an expired access token and Supabase answers a JSON 500/429, the SDK itself removes the
-      // stored session BEFORE getSession() returns, so this (and the bootstrap) see 'no session'
-      // rather than an outage. Fixing it needs a custom storage/refresh policy, not this file.
+      // SDK refresh outages: supabase-js used to delete the stored session on a JSON 500/429 refresh
+      // answer. getSupabase() now wraps its fetch (src/lib/supabase/refresh-outage-fetch.ts) so those
+      // read as a retryable error: the session is kept and getSession() reports the error instead.
+      // (Q6, Reviewer B on #3020.)
       const { data: { session } } = await supabase.auth.getSession();
       const sessionEmail = session?.user?.email?.toLowerCase().trim();
       return session?.access_token && sessionEmail ? sessionEmail : null;
@@ -609,8 +619,8 @@ function AppDashboard() {
 
     let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
     try {
-      // See the KNOWN SDK LIMIT note in peekSupabaseSessionEmail: a JSON 500/429 on the SDK's own
-      // token refresh deletes the session before we get here, which reads as 'no-session'.
+      // A 5xx/429 on the SDK's own token refresh now arrives here as a retryable error (see
+      // peekSupabaseSessionEmail), never as a deleted session.
       const { data, error } = await supabase.auth.getSession();
       session = data.session;
       // An expired access token is refreshed inside getSession; if Supabase is down that
@@ -1421,8 +1431,17 @@ function AppDashboard() {
     // live session, or when there is no live session at all (pure password users).
     const resolveSession = async (): Promise<void> => {
       const { storedEmail, hasCachedSession } = readCachedSession();
+      // Q6 (Reviewer B on #3020): the peek below awaits supabase-js (which can run a token refresh).
+      // Another tab may sign in or out meanwhile and write the SHARED localStorage. Everything this
+      // function decides — above all the "stale cache" clear — is only valid for the credential it
+      // read, so snapshot it and re-resolve if it changed instead of wiping the other tab's sign-in.
+      const credentialBefore = storedCredentialSnapshot();
       const liveEmail = await peekSupabaseSessionEmail();
       if (cancelled) return;
+      if (storedCredentialSnapshot() !== credentialBefore) {
+        restartResolution();
+        return;
+      }
 
       // A live OAuth session that DISAGREES with the cached email → the cache is
       // stale. Drop it and re-establish identity from the live session.

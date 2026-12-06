@@ -53,14 +53,20 @@ vi.mock('@/components/app/track', () => ({ sendAppEngagement: () => {} }));
 vi.mock('@/lib/supabase/auth', () => ({ signInWithGoogle: async () => {}, signInWithMicrosoft: async () => {} }));
 
 // A live Supabase (OAuth) session for `live.email`, or none.
-const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false, signedInSync: false }));
+const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false, signedInSync: false, onGetSession: null as null | (() => void) }));
 vi.mock('@/lib/supabase/client', () => ({
   getSupabase: () => ({
     auth: {
-      getSession: async () => ({
-        data: { session: live.email ? { access_token: 'sb-access', user: { email: live.email } } : null },
-        error: null,
-      }),
+      getSession: async () => {
+        // One-shot hook: something another tab does WHILE this tab awaits supabase-js.
+        const hook = live.onGetSession;
+        live.onGetSession = null;
+        if (hook) { await Promise.resolve(); hook(); }
+        return {
+          data: { session: live.email ? { access_token: 'sb-access', user: { email: live.email } } : null },
+          error: null,
+        };
+      },
       // A magic-link landing: Supabase reports SIGNED_IN shortly after the listener attaches.
       onAuthStateChange: (cb: (event: string, session: unknown) => void) => {
         if (live.fireSignedIn && live.email) {
@@ -124,6 +130,7 @@ beforeEach(() => {
   live.email = null;
   live.fireSignedIn = false;
   live.signedInSync = false;
+  live.onGetSession = null;
   fetchUrls = [];
   routes = {
     '/api/access/check': () => json(200, { success: true, tier: 'pro', needsOnboarding: false }),
@@ -756,5 +763,47 @@ describe('round 7 (Codex) — a cross-tab token change is re-resolved, never orp
     expect($('loader')).toBeNull();
     expect($('panel')).not.toBeNull(); // signed in as the account the other tab stored
     expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+  });
+});
+
+describe('Q6 — another tab signing in during the initial session lookup is never wiped (Reviewer B on #3020)', () => {
+  const OTHER = 'other@example.test';
+  it('cached A, live B, and another tab stores B while the lookup awaits → B\'s fresh credential survives', async () => {
+    storeSession(true); // this tab's cache: A (EMAIL)
+    live.email = OTHER; // the live Supabase session is B
+    live.onGetSession = () => {
+      // Another tab finished signing in as B and wrote the shared storage.
+      localStorage.setItem('mi_beta_email', OTHER);
+      localStorage.setItem('mi_beta_auth_token', miToken(OTHER));
+      localStorage.setItem('mi_beta_authenticated_at', new Date().toISOString());
+    };
+    await mount();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(miToken(OTHER));
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+    // Re-resolved against the new storage: B's cache matches the live session → no clear, no re-mint.
+    expect(calls('/api/auth/mindy-session')).toBe(0);
+  });
+
+  it('another tab SIGNS OUT during the lookup → nothing is re-minted over it from the stale read', async () => {
+    storeSession(true);
+    live.email = OTHER;
+    live.onGetSession = () => {
+      localStorage.removeItem('mi_beta_email');
+      localStorage.removeItem('mi_beta_auth_token');
+      localStorage.removeItem('mi_beta_authenticated_at');
+    };
+    await mount();
+    // The stale "A cached, B live" read must not drive a clear+bootstrap; the re-resolution sees
+    // no cache and bootstraps from the live session exactly once, as a fresh load would.
+    expect(calls('/api/auth/mindy-session')).toBeLessThanOrEqual(1);
+  });
+
+  it('no other tab → the stale-cache rule is unchanged: cached A, live B → A is dropped and B is minted', async () => {
+    storeSession(true);
+    live.email = OTHER;
+    routes['/api/auth/mindy-session'] = () => json(200, { success: true, email: OTHER, sessionToken: miToken(OTHER), authenticatedAt: new Date().toISOString() });
+    await mount();
+    expect(calls('/api/auth/mindy-session')).toBe(1);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(miToken(OTHER));
   });
 });
