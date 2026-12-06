@@ -42,3 +42,35 @@ describe('agency-procurement-sources.json', () => {
     expect(new Set(urls).size).toBe(urls.length);
   });
 });
+
+describe('DOE lab entries (every one, not a sample)', () => {
+  type Lab = Src & { type?: string; platform?: string; listsOpps?: unknown };
+  const doeEntry = Object.entries(data.agencies).find(([k]) => /ENERGY/i.test(k))?.[1] as { secondarySources?: Lab[]; tips?: string } | undefined;
+  const labs = (doeEntry?.secondarySources ?? []).filter((s) => s.type === 'lab_subcontracts');
+  const tips = doeEntry?.tips ?? '';
+
+  it('every lab entry says whether it lists opportunities and how it is accessed', () => {
+    expect(labs.length).toBeGreaterThanOrEqual(12);
+    const bad = labs.filter((l) => typeof l.listsOpps !== 'boolean' || !l.access || !l.platform).map((l) => l.name);
+    expect(bad).toEqual([]);
+  });
+  it('the tip\'s "N of M have a public bid board" matches the entries', () => {
+    const m = /(\d+) of (\d+) have a public bid board/.exec(tips);
+    expect(m).not.toBeNull();
+    expect(Number(m![2])).toBe(labs.length);
+    expect(Number(m![1])).toBe(labs.filter((l) => l.listsOpps === true).length);
+  });
+  it('every lab the tip names under a platform actually runs that platform', () => {
+    const named: Array<[string, string]> = [];
+    for (const m of tips.matchAll(/(SAP Ariba|Oracle iSupplier|Oracle Fusion|PeopleSoft) \(([^)]+)\)/g)) {
+      for (const lab of m[2].split(',').map((x) => x.trim())) named.push([m[1], lab]);
+    }
+    expect(named.length).toBeGreaterThan(0);
+    for (const [platform, lab] of named) {
+      const entry = labs.find((l) => (l.name ?? '').includes(`(${lab})`) || (l.name ?? '').startsWith(lab));
+      expect(entry, `${lab} listed in the tip`).toBeTruthy();
+      expect(entry!.platform ?? '', `${lab} platform`).toContain(platform);
+    }
+  });
+});
+
