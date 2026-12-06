@@ -22,7 +22,7 @@ interface StreakStore {
 const store: StreakStore = {
   read: (key) => kv.get<Streak>(key),
   async compareAndSet(key, expected, next) {
-    const changed = await kv.eval<number>(`
+    const changed = await kv.eval<[number, string], number>(`
       local raw = redis.call('GET', KEYS[1])
       local version = raw and cjson.decode(raw).version or 0
       if version ~= tonumber(ARGV[1]) then return 0 end
