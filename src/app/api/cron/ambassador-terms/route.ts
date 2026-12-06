@@ -52,6 +52,21 @@ function proFromAnotherSource(paid: PaidStatus): boolean {
   return KEEPS_PRO.has(paid.kind) || paid.sources.some((s) => !NON_PRO_SOURCES.has(s));
 }
 
+/**
+ * After this run revoked Pro, give the ambassador grant back ONLY if the row now holds a NEWER approval (the
+ * re-approval granted Pro before our revoke removed it). A removal, or another run that ended this term, gets
+ * nothing back. Returns an error line, or null.
+ */
+async function restoreIfReapproved(email: string, selectedDecidedAt: string): Promise<string | null> {
+  let current;
+  try { current = await getAmbassador(email); } catch (err) {
+    return `${email}: Pro revoked and the row is unreadable; restore not attempted: ${(err as Error).message}`;
+  }
+  if (!current || current.status !== 'approved' || current.decided_at === selectedDecidedAt) return null;
+  const restore = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
+  return restore.success ? null : `${email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}`;
+}
+
 export async function GET(request: NextRequest) {
   if (!hasValidCronSecret(request)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -108,24 +123,22 @@ export async function GET(request: NextRequest) {
         // (Codex pre-check on #2084). Still live, or unreadable → leave the row approved for the next run.
         let stillLive: boolean;
         try { stillLive = await hasLiveProGrant(row.email); } catch { stillLive = true; }
-        if (stillLive) { errors.push(`${row.email}: Pro still live after revoke, term not ended (retrying next run)`); continue; }
+        if (stillLive) {
+          errors.push(`${row.email}: Pro still live after revoke, term not ended (retrying next run)`);
+          // A renewal saved during the revoke would be skipped by every later run (its term is current), so
+          // restore its grant now rather than wait for a CAS this path never reaches (Codex on #2084).
+          const restoreErr = await restoreIfReapproved(row.email, selectedDecidedAt);
+          if (restoreErr) errors.push(restoreErr);
+          continue;
+        }
       }
       try {
         const done = await endTermIfUnchanged(row.email, selectedDecidedAt, ACTOR, keepsPro ? `Twelve-month term ended; Pro kept (${keepReasons.join('; ')})` : 'Twelve-month term ended');
         if (!done) {
           superseded.push(row.email);
-          // Restore ONLY for a newer approval. A removal, or another run that already ended this term, also
-          // misses the CAS, and neither may get Pro back.
-          let now;
-          try { now = await getAmbassador(row.email); } catch (err) {
-            if (revoked) errors.push(`${row.email}: compare-and-set lost and the row is unreadable; Pro restore not attempted: ${(err as Error).message}`);
-            continue;
-          }
-          const reapproved = !!now && now.status === 'approved' && now.decided_at !== selectedDecidedAt;
-          if (revoked && reapproved) {
-            // The re-approval granted Pro before our revoke removed it. Give the ambassador grant back.
-            const restore = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
-            if (!restore.success) errors.push(`${row.email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}`);
+          if (revoked) {
+            const restoreErr = await restoreIfReapproved(row.email, selectedDecidedAt);
+            if (restoreErr) errors.push(restoreErr);
           }
           continue;
         }

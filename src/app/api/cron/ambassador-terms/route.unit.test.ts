@@ -227,6 +227,20 @@ describe('ambassador-terms cron', () => {
     expect(calls).toEqual([expect.objectContaining({ action: 'revoke' })]);
   });
 
+  // Codex on #2084: a renewal saved during the revoke, then a failed/still-live read-back, used to skip the restore.
+  it('a renewal during the revoke is restored even when the read-back fails', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(paidStatus.hasLiveProGrant).mockRejectedValueOnce(new Error('db down'));
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(rows[0] as never)
+      .mockResolvedValueOnce({ ...rows[0], decided_at: new Date().toISOString() } as never);
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
+    const calls = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0]);
+    expect(calls.map((c) => c.action)).toEqual(['revoke', 'grant']);
+  });
+
   it('a failed restore after a lost compare-and-set returns 500', async () => {
     rows.push(row('a@x.com', 366));
     vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null);
