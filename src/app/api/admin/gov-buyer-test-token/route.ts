@@ -14,12 +14,17 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import { createClient } from '@supabase/supabase-js';
 import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 export async function GET(request: NextRequest) {
+  // Sessions are signed with TWO_FACTOR_SECRET only; fail closed BEFORE any provisioning if it is missing.
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   const sp = request.nextUrl.searchParams;
   if (sp.get('password') !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

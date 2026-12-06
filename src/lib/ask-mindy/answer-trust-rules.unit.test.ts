@@ -6,6 +6,7 @@ import { ANSWER_TRUST_RULES, DATE_KIND_RULES, LAG_WINDOW_RULES, UNSEEN_CHANNELS_
 import { COMPETITION_ANSWER_RULES } from './competition-playbook';
 import { RESEARCH_INSTRUCTIONS } from './research-mode';
 import { NO_DATA_DATES, DEFENSE_LAG_LINE } from './outreach-rules';
+import { CURRENT_END_LABEL } from '@/lib/recompete/current-end-label';
 
 describe('a. date kinds', () => {
   it('a contract end is not a recompete date; a forecast is the agency plan, not a solicitation', () => {
@@ -13,6 +14,16 @@ describe('a. date kinds', () => {
     expect(DATE_KIND_RULES).toMatch(/Contract end date .* It is NOT a recompete or release date/);
     expect(DATE_KIND_RULES).toMatch(/Forecast date: the agency's planned quarter or date .* \(a plan, not a solicitation; plans move\)/);
     expect(DATE_KIND_RULES).toMatch(/Never write that something "comes out on", "is released on" or "opens on" a contract end date or a forecast date/);
+  });
+});
+
+describe('a2. the period-of-performance end uses the tools\' label, not "contract ends"', () => {
+  it('DATE_KIND_RULES carries CURRENT_END_LABEL (one source, cannot drift) and never says "the current contract ends"', () => {
+    expect(DATE_KIND_RULES).toContain(`"${CURRENT_END_LABEL} <date>"`);
+    expect(DATE_KIND_RULES).not.toContain('the current contract ends');
+    // The not-a-re-bid-date meaning and the options caveat stay.
+    expect(DATE_KIND_RULES).toMatch(/It is NOT a recompete or release date/);
+    expect(DATE_KIND_RULES).toMatch(/not necessarily the end of the contract: options can run later/);
   });
 });
 

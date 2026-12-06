@@ -190,6 +190,7 @@ export const CHATGPT_PARAM_COPY: Readonly<Partial<Record<ChatgptToolName, Readon
       'Optional state, as a name or 2-letter code ("Florida" or "FL"). Each horizon applies it slightly differently; the result says how.',
     agency: 'Optional government customer the user wants to sell to ("Navy", "VA", "Department of Defense").',
     limit_per_horizon: 'Maximum items returned for each horizon (default 5, max 25). Each horizon is limited separately.',
+    offset_per_horizon: 'Paging: the first item to return in each horizon, starting at 0. For the next page, pass the next_offset value from the previous result with the same query.',
     advanced: 'Optional specialist codes (for example NAICS or PSC). Prefer a plain-English query.',
     uei:
       'Optional 12-character SAM.gov UEI of the user\'s company, only if the user already gave it (do not ask for it before showing results). When provided, the company\'s registered NAICS and PSC codes widen the search (shown as a company-registration match, never as a direct match), and each item is marked eligible, not eligible (with the reason) or unknown, based on the company\'s size standard for that notice\'s NAICS code.',
@@ -203,7 +204,8 @@ export const CHATGPT_PARAM_COPY: Readonly<Partial<Record<ChatgptToolName, Readon
       'After the user confirms a suggested match ("yes, that\'s the one"), pass that notice ID to get the confirmed, current record.',
   },
   get_expiring_contracts: {
-    limit: 'Maximum results (default 50, max 200).',
+    limit: 'Records per page (default 25, max 200). Keep the default and page with offset.',
+    offset: 'First record to return, starting at 0. For the next page, pass the next_offset value from the previous result with the same filters.',
   },
   search_grants: {
     agency: 'Top-level agency code, for example "DOD" or "HHS". Matches agencies whose code starts with it.',
@@ -334,6 +336,8 @@ export const CHATGPT_META_ALLOW: ReadonlySet<string> = new Set([
   'mode', 'source', 'lookup_status', 'match_status', 'reconciliation',
   // get_agency_intel
   'has_spending', 'spending_scope', 'sourced_pain_points', 'legacy_pain_points',
+  // claims withheld for having no GAO / IG citation: a grounding/provenance count, not commerce or diagnostics
+  'withheld_unsourced_pain_points',
   'legislation_status', 'legislative_measures',
   // get_solicitation_documents (paging + completeness disclosures; `source` is dropped
   // for this tool by projectDocuments — it names Mindy's cache path, not a public source)

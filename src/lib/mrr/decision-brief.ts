@@ -29,6 +29,11 @@ export interface DecisionBriefInput {
   determination: GroundedField<RuleOfTwoDetermination> | ReviewFinding;
   recommendation: GroundedField<string> | ReviewFinding;
   buyerAwardCount: number | null;
+  /** Set when the award lookup returned a full page of this many rows, so the count is not a total (MRR audit M5). */
+  buyerAwardRetrievalCap?: number | null;
+  /** Awards matching the filters before the row limit, when the source reported it (MRR-02). */
+  buyerAwardMatchingTotal?: number | null;
+  buyerAwardMatchingTotalEstimated?: boolean;
   buyerHistoryEmpty: boolean;
   buyerHistoryUnknown: boolean;
   installationContextPresent: boolean;
@@ -125,6 +130,12 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
           ? `${input.buyerOfficeQueried ? 'The scoped contracting office has' : 'The retrieved buyer history has'} ${input.buyerAwardCount} award${input.buyerAwardCount === 1 ? '' : 's'}. ${relevanceSummary(input.buyerRelevance, { officeQueried: Boolean(input.buyerOfficeQueried) })}`
             : `${input.buyerOfficeQueried === false ? 'The retrieved buyer history has' : 'The scoped contracting office has'} ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'}${input.buyerOfficeQueried === false ? '' : ' in the retrieved buyer history'}.`;
 
+  const capNote = input.buyerAwardCount && input.buyerAwardRetrievalCap
+    ? ` These come from the first ${input.buyerAwardRetrievalCap} awards the lookup returned` +
+      (typeof input.buyerAwardMatchingTotal === 'number'
+        ? `, of ${input.buyerAwardMatchingTotal.toLocaleString('en-US')} matching, so the count is not a total.`
+        : ', so the count is not a total.')
+    : '';
   const capacityClause = input.naicsMissing
     ? 'Supplier search was not run because no NAICS code was provided.'
     : input.supplierSummary
@@ -133,7 +144,7 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
         ? `Supplier evidence is ${input.supplierScopeLabel}.`
         : 'Broader market-capacity evidence was not separately labeled.';
 
-  const found = [awardClause, capacityClause].join(' ');
+  const found = [awardClause + capNote, capacityClause].join(' ');
 
   if (input.naicsMissing) {
     return present({

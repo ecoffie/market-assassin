@@ -38,7 +38,7 @@ Return ONLY valid JSON in this exact shape, no prose, no markdown fences:
   "agencyAttention": "string — person to address the letter to, if named",
   "agencyAddress": { "street": "", "city": "", "state": "", "zip": "" },
   "submissionDeadline": "string — response due date/time exactly as written (e.g. 'June 5, 2026 2:00 PM CDT')",
-  "submissionMethod": "string — how/where to submit, e.g. 'Email: jeremy.hendrick@us.af.mil & stephen.shanks.1@us.af.mil'",
+  "submissionMethod": "string — how/where to submit, e.g. 'Email: contracting.officer@agency.example & contract.specialist@agency.example'",
   "pageLimit": "string — e.g. '5-page limit' if stated",
   "requestedContent": ["bullet list of WHAT the response must contain — relevant experience, business size status, bonding, security, etc."],
   "requiredAttachments": ["e.g. 'Capability statement', 'References'"],

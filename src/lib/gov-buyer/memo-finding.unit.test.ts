@@ -35,6 +35,13 @@ describe('findingLead: MET / NOT MET / UNDETERMINED from ruleOfTwoDetermination 
   it('an unresolved size exception is named as the reason', () => {
     expect(findingLead({ ...base, sampleCoverage: 1, smallStatusException: 2 })).toMatch(/size status for this NAICS is an SBA exception or not stated/);
   });
+  it('emerging firms are described as the memo table labels them, not as having no proven performance anywhere', () => {
+    // After the NAICS-work rule a firm with awards in OTHER codes is demoted to emerging, so "without proven
+    // performance" would be false for it. The Finding must match the table: limited or no award history in THIS NAICS.
+    const t = findingLead({ ...base, capableDepth: 4, marketDepth: 6, ruleOfTwoDetermination: 'met' });
+    expect(t).toMatch(/plus 2 emerging firms with limited or no award history in this NAICS that do not count toward the Rule of Two/);
+    expect(t).not.toMatch(/without proven performance/);
+  });
   it('met and not_met read as before, with the count the determination is based on (capable depth)', () => {
     const met = findingLead({ ...base, capableDepth: 4, marketDepth: 6, ruleOfTwoDetermination: 'met' });
     expect(met).toMatch(/^Market research identified 4 small businesses with demonstrated capability .*plus 2 emerging firms .*Rule of Two is MET/);

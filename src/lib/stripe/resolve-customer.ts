@@ -28,7 +28,7 @@ import type Stripe from 'stripe';
  *
  * KNOWN LIMIT — Stripe's `customers.list({ email })` is an EXACT match. Records whose email
  * differs only by case or surrounding whitespace are invisible to it, so this helper cannot
- * unify those. Found while verifying: enroll@itmasterkey.com returns 1 record via the email
+ * unify those. Found while verifying: <customer email> returns 1 record via the email
  * filter but has siblings visible in a full customer scan. Catching those needs a normalized
  * sweep (lower+trim across all customers), which belongs in the identity work
  * (docs/PRD-identity-model.md), not in a per-request lookup.

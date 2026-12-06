@@ -51,6 +51,7 @@ import {
   scheduleMarketSearch,
   updateMarketSchedule,
 } from './tools/schedule-market-search';
+import { getCompanyProfile, savePastPerformance } from './tools/company-profile';
 import { contractorAwardHistory } from './tools/contractor-award-history';
 import { assessMarketDepth } from './tools/market-depth';
 import { solicitationDocuments } from './tools/solicitation-documents';
@@ -73,6 +74,7 @@ import { matchRecompeteSowTool } from './tools/recompete-sow';
 import { extractStatementOfWork } from './tools/statement-of-work';
 import { getFederalEventSeries } from './tools/event-series';
 import { getSbaGoalingShare } from './tools/sba-goaling';
+import { naicsSpendingByYear } from './tools/naics-spending-by-year';
 import { draftProposal, draftProposalSection } from './tools/draft-proposal';
 import { exportProposal } from './tools/export-proposal';
 import {
@@ -596,6 +598,7 @@ server.registerTool(
         })
         .optional(),
       limit_per_horizon: z.number().int().min(1).max(25).optional(),
+      offset_per_horizon: z.number().int().min(0).optional(),
       advanced: z
         .object({
           naics: z.string().optional(),
@@ -734,7 +737,7 @@ server.registerTool(
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
       'Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract"). Filter by ' +
-      'NAICS / agency / state / expiration window (months) / value / recompete-likelihood; soonest-expiring first. ' +
+      'NAICS / agency / state / expiration window (months) / value / recompete-likelihood; soonest-expiring first, starting 3 months out unless months_min is given or months_window is 3 or less (months_min=0 includes contracts ending sooner; their count is in _meta.near_term). ' +
       'Task/delivery orders are rolled up into vehicles[] under their parent IDV with its ordering end (null = unknown), ' +
       'not listed as recompetes; parentless orders are listed individually (unresolved_orders). capture_start_date is a ' +
       'suggested capture start (PoP end − 12 months), not a recompete date; estimated_recompete_date is null. grounded=false — widen months_window. ' +
@@ -744,7 +747,7 @@ server.registerTool(
       agency: z.string().optional().describe('Agency name, case-insensitive partial.'),
       state: z.string().optional().describe('Place-of-performance state: 2-letter code or name; several comma-separated (OR).'),
       months_window: z.number().int().min(1).max(60).optional().describe('Expiration window in months (default 18).'),
-      months_min: z.number().int().min(0).max(60).optional().describe('Skip contracts ending sooner than this many months. Capture window: months_min=6, months_window=18.'),
+      months_min: z.number().int().min(0).max(60).optional().describe('Skip contracts ending sooner than this many months. Capture window: months_min=6, months_window=18. Omit to start 3 months out (unless months_window is 3 or less); months_min=0 includes the soonest.'),
       min_value: z.number().optional().describe('Minimum obligated dollars.'),
       max_value: z.number().optional().describe('Maximum obligated dollars.'),
       likelihood: z.enum(['high', 'medium', 'low']).optional().describe('Recompete-likelihood filter.'),
@@ -752,13 +755,14 @@ server.registerTool(
         'Set-aside codes the bidder may compete for — "8(a)", "SDVOSB", "VOSB", "WOSB", "EDWOSB", "HUBZone", "SB-Total", "Indian-SB", "Full & Open". '
         + 'Narrows results to contracts competed under one of these, PLUS any whose set-aside is unknown (unknown is never treated as ineligible). '
         + 'Use it whenever the user says what they are certified as — a small business should not be shown $90M Full & Open work held by a top-10 prime.'),
-      limit: z.number().int().min(1).max(200).optional().describe('Max results (default 25).'),
+      limit: z.number().int().min(1).max(200).optional().describe('Records per page (default 25). Keep the default and page with offset.'),
+      offset: z.number().int().min(0).optional().describe('0-based first record (paging). Pass _meta.page.next_offset from the previous call.'),
       max_offers: z.number().int().min(1).max(10).optional().describe('"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers. Offers not reported are left out and counted, never treated as low.'),
       competition: z.enum(['not_competed']).optional().describe('"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.'),
     },
   },
-  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition }) => {
-    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition });
+  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, offset, max_offers, competition }) => {
+    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, offset, max_offers, competition });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -894,8 +898,9 @@ server.registerTool(
       'ONE-SHOT full market report. Give a keyword (best), NAICS, or agency and get the entire market in one call: ' +
       'total market $ + all buying NAICS + top PSC, top buying agencies, competitive landscape, recompetes, forecasts, ' +
       'and (with an agency) an agency deep-dive + set-aside gap. Returns structured sections PLUS a client-ready ' +
-      'Mindy-branded deliverable: deliverable.url (hosted, shareable — send it to a client) + deliverable.html ' +
-      '(inline). Prefer a keyword over one NAICS. grounded=false only when nothing is found.',
+      'Mindy-branded deliverable: deliverable.url (hosted, shareable — send it to a client; read ' +
+      'deliverable.expires_at for when the link stops working, null = no expiry recorded) + deliverable.html (inline). Prefer a ' +
+      'keyword over one NAICS. grounded=false only when nothing is found.',
     inputSchema: {
       keyword: z.string().optional().describe('What the market is about (e.g. "drones"). Best axis — captures the whole market.'),
       naics: z.string().optional().describe('NAICS code, for a code-anchored report instead of a keyword.'),
@@ -970,6 +975,54 @@ server.registerTool(
   async (args) => {
     const userEmail = process.env.MCP_STDIO_USER_EMAIL || 'stdio@localhost';
     const result = await scheduleMarketSearch({ userEmail, ...args, filters: args.filters as Record<string, unknown> });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
+  },
+);
+
+server.registerTool(
+  'get_company_profile',
+  {
+    title: 'Get Company Profile (your Vault)',
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    description:
+      "What Mindy knows about the caller's own company (name, UEI, NAICS, certifications, saved past performance) and what is missing. Every draft is grounded in it.",
+    inputSchema: {},
+  },
+  async () => {
+    const userEmail = process.env.MCP_STDIO_USER_EMAIL || 'stdio@localhost';
+    const result = await getCompanyProfile({ userEmail });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
+  },
+);
+
+server.registerTool(
+  'save_past_performance',
+  {
+    title: 'Save Past Performance (to your Vault)',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description:
+      "Save ONE real project (federal, state/local, commercial or subcontract) to the caller's company record so drafts cite it. Never invent or save an example project; confirm_real=true is required.",
+    inputSchema: {
+      title: z.string(),
+      customer: z.string(),
+      scope: z.string(),
+      role: z.enum(['prime', 'sub', 'jv_partner', 'key_personnel']).optional(),
+      outcomes: z.string().optional(),
+      period_start: z.string().optional(),
+      period_end: z.string().optional(),
+      value: z.number().optional(),
+      contract_number: z.string().optional(),
+      reference_name: z.string().optional(),
+      reference_title: z.string().optional(),
+      reference_email: z.string().optional(),
+      reference_phone: z.string().optional(),
+      naics_codes: z.array(z.string()).optional(),
+      confirm_real: z.boolean(),
+    },
+  },
+  async (args) => {
+    const userEmail = process.env.MCP_STDIO_USER_EMAIL || 'stdio@localhost';
+    const result = await savePastPerformance({ ...args, userEmail });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1639,6 +1692,29 @@ server.registerTool(
   },
   async ({ agency, fiscal_year }) => {
     const result = await getSbaGoalingShare({ agency, fiscal_year });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
+  },
+);
+
+server.registerTool(
+  'get_naics_spending_by_year',
+  {
+    title: 'Industry (NAICS) Spending & Small-Business Wins by Fiscal Year',
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    description:
+      "An industry's (NAICS) federal contract spending PER FISCAL YEAR, with the dollars and % small businesses won " +
+      'and the dollars and % through small-business set-asides. Use to size or rank industries over time; call once ' +
+      'per NAICS to compare, or pass several codes to combine. 6-digit = exact. Live USASpending, contracts only. ' +
+      'Small-business share is NOT the official SBA Scorecard number. Null = source failed, never $0.',
+    inputSchema: {
+      naics: z.string().describe('One or more NAICS codes, comma-separated (2-6 digits, max 10).'),
+      from_fy: z.number().optional().describe('First fiscal year, inclusive. Defaults to to_fy - 4. Max 10-year span.'),
+      to_fy: z.number().optional().describe('Last fiscal year, inclusive. Defaults to the latest complete FY.'),
+      state: z.string().optional().describe('Optional place-of-performance state.'),
+    },
+  },
+  async ({ naics, from_fy, to_fy, state }) => {
+    const result = await naicsSpendingByYear({ naics, from_fy, to_fy, state });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );

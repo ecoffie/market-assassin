@@ -365,6 +365,7 @@ const BODY = `
         <select name="hasRequirement"><option>No</option><option>Yes</option></select>
       </label>
       <label>Anything we should know <span class="opt">(optional)</span><textarea name="notes"></textarea></label>
+      <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
       <button class="btn primary" type="submit">Introduce a buying organization &rarr;</button>
       <div class="note">We will reach out to you first &mdash; never cold-contact the organization you name without your say-so.</div>
       <div id="apexOk" class="ok" hidden></div>
