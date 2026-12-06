@@ -10,6 +10,10 @@ import { canAccessPursuit } from '@/lib/proposal/pursuit-access';
 import { withAccessCheck } from '@/lib/app/workspace-access-response';
 import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
+/** Contact links are read in pages of the PostgREST row cap; past LINK_MAX_PAGES the list is marked partial. */
+const LINK_PAGE = 1000;
+const LINK_MAX_PAGES = 20;
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
 function getSupabase() {
@@ -515,12 +519,31 @@ async function getHandler(request: NextRequest) {
 
     // Contacts and links: only rows whose author (for a link, the linked pursuit's author) may share this workspace.
     const contacts = await rowsVisibleToCaller(await getSavedContacts(workspaceId, normalizedEmail, type, search) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId, { asClient });
-    const { data: links, error: linksErr } = await getSupabase()
-      .from('mi_beta_contact_opportunity_links')
-      // truncation-ok: one workspace's contact links (unchanged query; only the pursuit author was added for the access filter).
-      .select('id,contact_id,pipeline_id,relationship_role,user_pipeline(id,title,agency,stage,user_email,workspace_id)')
-      .eq('workspace_id', workspaceId);
-    if (linksErr) console.error('[relationships] links query error:', linksErr.message);
+    // Every link is read, page by page, by keyset (id > last id), so a deleted or inserted link can never shift a row out
+    // of the read, and a page is never assumed to be the last just because it is short (the row cap may be lower than
+    // LINK_PAGE): only an EMPTY page ends the read. A failed read, or more pages than the budget, returns a partial
+    // marker, never a shorter list presented as complete (#3105).
+    const partialReasons: string[] = [];
+    const links: Array<Record<string, unknown>> = [];
+    let lastId: string | null = null;
+    for (let page = 0; ; page += 1) {
+      if (page >= LINK_MAX_PAGES) { partialReasons.push('links_capped'); break; }
+      let q = getSupabase()
+        .from('mi_beta_contact_opportunity_links')
+        .select('id,contact_id,pipeline_id,relationship_role,user_pipeline(id,title,agency,stage,user_email,workspace_id)')
+        .eq('workspace_id', workspaceId);
+      if (lastId !== null) q = q.gt('id', lastId);
+      // truncation-ok: keyset-paged until an empty page; a capped or failed read is marked partial.
+      const { data: chunk, error: linksErr } = await q.order('id', { ascending: true }).limit(LINK_PAGE);
+      if (linksErr) {
+        console.error('[relationships] links query error:', linksErr.message);
+        partialReasons.push('links_unreadable');
+        break;
+      }
+      if (!chunk || chunk.length === 0) break;
+      links.push(...(chunk as Array<Record<string, unknown>>));
+      lastId = String((chunk[chunk.length - 1] as { id: unknown }).id);
+    }
     // A link shows its pursuit only if the caller may access that pursuit NOW (its current owner and workspace), whatever
     // workspace the link itself was saved in.
     type LinkRow = { pipeline_id?: string; contact_id?: string; user_pipeline?: { user_email?: string | null; workspace_id?: string | null } | null };
@@ -548,10 +571,9 @@ async function getHandler(request: NextRequest) {
     const visibleLinks: LinkRow[] = [];
     // canAccessPursuit maps an unknown membership to "no" (fail closed). Record that it was UNKNOWN, so the response
     // says the link list is partial instead of presenting a confident (possibly zero) count.
-    let linksPartial = false;
     const ownerIsMemberOrMark = async (owner: string, ws: string) => {
       const v = await memberUsabilityOf(owner, ws);
-      if (v === 'unknown') { linksPartial = true; return false; }
+      if (v === 'unknown') { if (!partialReasons.includes('pursuit_access_unknown')) partialReasons.push('pursuit_access_unknown'); return false; }
       return v === 'usable';
     };
     for (const l of (links || []) as LinkRow[]) {
@@ -566,7 +588,8 @@ async function getHandler(request: NextRequest) {
       success: true,
       contacts,
       links: visibleLinks,
-      ...(linksPartial ? { partial: true, partialReason: 'pursuit_access_unknown' } : {}),
+      // partialReason = the first cause (kept for existing readers); partialReasons lists every cause.
+      ...(partialReasons.length ? { partial: true, partialReason: partialReasons[0], partialReasons } : {}),
     });
   } catch (error) {
     if (error instanceof WorkspaceAccessUnknownError) throw error;
