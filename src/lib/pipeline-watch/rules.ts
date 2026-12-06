@@ -35,7 +35,7 @@ export interface WatchPr {
   comments: WatchComment[];
 }
 
-export type Rule = 'ready-unreviewed' | 'no-lane-label' | 'required-change-open' | 'codex-unresolved';
+export type Rule = 'ready-unreviewed' | 'no-lane-label' | 'required-change-open' | 'codex-unresolved' | 'approved-not-advanced';
 
 export interface Finding {
   rule: Rule;
@@ -49,9 +49,10 @@ export interface Finding {
 }
 
 export const THRESHOLDS = {
-  unreviewedHours: 4,
+  unreviewedHours: 1,
   noLaneHours: 1,
-  requiredChangeHours: 24,
+  requiredChangeHours: 1,
+  approvedHours: 2,
   codexUnresolvedHours: 4,
   nudgeEveryHours: 6,
   maxNudgesPerKey: 3,
@@ -64,9 +65,9 @@ export const CODEX_BOT = 'chatgpt-codex-connector[bot]';
 export const SUMMARY_TITLE = 'Pipeline watch';
 
 const LANES: Record<string, string> = {
-  'lane:data': 'Grok datacore',
+  'lane:data': 'Reviewer B',
   'lane:mrr-ask': 'Grok MRR',
-  'lane:app-design': 'the Grok Max assigns',
+  'lane:app-design': 'Reviewer A',
 };
 
 export function laneOf(labels: string[]): string | null {
@@ -107,11 +108,25 @@ export function latestReviewAtHead(pr: WatchPr): WatchComment | null {
   return rs.length ? rs[rs.length - 1] : null;
 }
 
-const CHANGES_VERDICT = /(?:^|\n)\s*(?:#{1,3}\s*[^\n]*|[*_]*verdict[*_]*\s*:?\s*[*_]*\s*[^\n]*?)\b(?:needs changes|needs work|changes requested|blocked)\b/i;
+// A request for changes is an explicit verdict: a Verdict line, a heading that contains "verdict", or Max's "## Max:" heading.
+// A heading that merely mentions the word elsewhere ("Merge blocked until the base lands", "## Blocked: none") is not one.
+const CHANGES_VERDICT = /(?:^|\n)\s*(?:#{1,3}\s*(?:max:|[^\n]*verdict)[^\n]*?|[*_]*verdict[*_]*\s*:?\s*[*_]*\s*[^\n]*?)(?<!\bnot\s)(?<!\bno\s)\b(?:needs changes|needs work|changes requested|blocked)\b/i;
 
 /** True only for an explicit verdict (a heading or a Verdict line saying needs changes / blocked), never for "no required changes". */
 export function asksForChanges(c: WatchComment): boolean {
   return CHANGES_VERDICT.test(c.body);
+}
+
+/** Every review posted at the CURRENT head, oldest first. Several reviewers can disagree; the continuity rules look at all of them. */
+export function reviewsAtHead(pr: WatchPr): WatchComment[] {
+  return pr.comments.filter((c) => isReviewAtHead(c, pr.headSha)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+const APPROVING_VERDICT = /(?:^|\n)\s*[*_]*verdict[*_]*\s*:?\s*[*_]*\s*(?:approved?|pass|no blocking)\b/i;
+
+/** An explicit approving verdict that does not also carry a required change ("PASS WITH REQUIRED CHANGE" is not an approval). */
+export function approves(c: WatchComment): boolean {
+  return APPROVING_VERDICT.test(c.body) && !asksForChanges(c) && !/verdict[^\n]*required change/i.test(c.body);
 }
 
 export interface CodexState {
@@ -167,11 +182,27 @@ export function evaluate(pr: WatchPr, now: Date): Finding[] {
     }
   }
 
-  if (review && asksForChanges(review)) {
-    const age = hours(review.createdAt, now);
-    const answered = pr.comments.some((c) => isHandoff(c) && c.createdAt > review.createdAt);
+  // Table row "NEEDS CHANGES -> wake the responsible builder": any review at this head that asked for changes, with no
+  // builder handoff after it, is a dead end. The nudge goes to Max, who owns waking the builder (comments cannot).
+  const asking = reviewsAtHead(pr).filter(asksForChanges);
+  const firstAsk = asking[0];
+  if (firstAsk) {
+    const age = hours(firstAsk.createdAt, now);
+    const answered = pr.comments.some((c) => isHandoff(c) && c.createdAt > firstAsk.createdAt);
     if (age >= THRESHOLDS.requiredChangeHours && !answered) {
-      out.push({ ...base, rule: 'required-change-open', ageHours: age, who: 'the builder', detail: `a review at head ${head} asked for changes ${Math.floor(age)}h ago with no new handoff since. Builder: address each item and re-hand over.` });
+      out.push({ ...base, rule: 'required-change-open', ageHours: age, who: 'Max (wake the builder)', detail: `a review at head ${head} asked for changes ${Math.floor(age)}h ago with no new handoff since. Wake the responsible builder with the numbered findings (send_message to its session; a PR comment does not reach it).` });
+    }
+  }
+
+  // Table row "PASS -> advance toward release": an approval at this head, no request for changes at it, and nothing
+  // posted since, is a dead end. LOW/MEDIUM go to the train; HIGH needs its second review and the owner's OK on the exact SHA.
+  const approvals = reviewsAtHead(pr).filter(approves);
+  const lastApproval = approvals[approvals.length - 1];
+  if (lastApproval && asking.length === 0) {
+    const age = hours(lastApproval.createdAt, now);
+    const moved = pr.comments.some((c) => c.createdAt > lastApproval.createdAt && !c.body.includes('<!-- pipeline-watch:') && !(c.author ?? '').endsWith('[bot]'));
+    if (age >= THRESHOLDS.approvedHours && !moved) {
+      out.push({ ...base, rule: 'approved-not-advanced', ageHours: age, who: 'Max', detail: `approved at head ${head} ${Math.floor(age)}h ago and nothing has happened since. LOW/MEDIUM: put it on the train. HIGH: confirm a second independent review, then surface it for the owner's OK on this exact SHA.` });
     }
   }
 
@@ -214,12 +245,22 @@ export function recentlyNudged(pr: WatchPr, f: Finding, now: Date): boolean {
   return pr.comments.some((c) => c.body.includes(m) && hours(c.createdAt, now) < THRESHOLDS.nudgeEveryHours);
 }
 
-/** One comment per PR per run, always addressed to the release controller, who owns routing. No model, no at-signs. */
+/** One comment per PR per run, addressed to the lane reviewer when a review is owed, otherwise to the release controller. No model, no at-signs. */
+/** A PR title is untrusted text. Remove every at-sign so a title can never carry the Codex trigger (or any mention) into a nudge or the summary. */
+export function safeTitle(t: string): string {
+  return t.replace(/@/g, '').replace(/\s+/g, ' ').trim();
+}
+
 export function formatNudge(findings: Finding[]): string {
   const f0 = findings[0];
   const lines = findings.map((f) => `- **${f.rule}**: ${f.detail}`);
+  // A reviewer who owes a review is addressed in the exact form Grok sessions accept: "Assignment for <reviewer> —".
+  const owed = findings.find((f) => f.rule === 'ready-unreviewed' && /^(Grok (datacore|MRR)|Reviewer [AB])$/.test(f.who));
+  const opener = owed
+    ? `Assignment for ${owed.who} — independent review of #${f0.pr} (${safeTitle(f0.title)}) at its current head ${owed.head}. It has waited ${Math.floor(owed.ageHours)}h with no review at this head. Post "## Independent review (${owed.who})" naming the full head SHA, or say on the PR why you cannot:`
+    : `Max — pipeline watch on #${f0.pr} (${safeTitle(f0.title)}):`;
   return [
-    `Max — pipeline watch on #${f0.pr} (${f0.title}):`,
+    opener,
     '',
     ...lines,
     '',
@@ -235,7 +276,7 @@ export function formatSummary(findings: Finding[], now: Date, queueStuck: number
   }
   const rows = findings
     .sort((a, b) => b.ageHours - a.ageHours)
-    .map((f) => `| #${f.pr} | ${f.rule} | ${f.who} | ${Math.floor(f.ageHours)}h | ${f.title.replace(/\|/g, '/').slice(0, 70)} |`);
+    .map((f) => `| #${f.pr} | ${f.rule} | ${f.who} | ${Math.floor(f.ageHours)}h | ${safeTitle(f.title).replace(/\|/g, '/').slice(0, 70)} |`);
   const table = rows.length ? ['| PR | Rule | Waiting on | Age | Title |', '|---|---|---|---|---|', ...rows].join('\n') : '';
   const q = queueStuck.length ? `\n\nCodex Local pull-queue jobs stuck in running: ${queueStuck.map((n) => `#${n}`).join(', ')}.` : '';
   return `${stamp}. Limits: unreviewed ${THRESHOLDS.unreviewedHours}h, no lane ${THRESHOLDS.noLaneHours}h, open change ${THRESHOLDS.requiredChangeHours}h.\n\n${table}${q}`;

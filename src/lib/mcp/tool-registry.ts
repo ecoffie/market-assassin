@@ -692,7 +692,11 @@ const FIND_OPPORTUNITIES_TOOL_DEF = {
         },
         limit_per_horizon: {
           type: 'number',
-          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge.',
+          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge. Keep it small and page with offset_per_horizon.',
+        },
+        offset_per_horizon: {
+          type: 'number',
+          description: 'Paging: first item to return in each horizon (0-based). Pass horizons.<h>.page.next_offset from the previous call with the same query.',
         },
         advanced: {
           type: 'object',
@@ -881,7 +885,8 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
         min_value: { type: 'number', description: 'Minimum obligated dollars.' },
         max_value: { type: 'number', description: 'Maximum obligated dollars.' },
         likelihood: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Recompete-likelihood filter.' },
-        limit: { type: 'number', description: 'Max results (default 50, max 200). Local table — a larger set has no per-call cost.' },
+        limit: { type: 'number', description: 'Records per page (default 25, max 200). Keep the default and page with offset: about 1,500 characters per record, so large pages flood the context.' },
+        offset: { type: 'number', description: '0-based index of the first record (paging). Pass _meta.page.next_offset from the previous call to get the next page; same filters.' },
         eligible_set_asides: { type: 'array', items: { type: 'string' }, description: 'Set-aside codes the bidder may compete for ("8(a)", "SDVOSB", "VOSB", "WOSB", "EDWOSB", "HUBZone", "SB-Total", "Full & Open"). Keeps those PLUS contracts whose set-aside is unknown (unknown is never ineligible). Pass it when the user names what they are or a set-aside.' },
         max_offers: { type: 'number', description: '"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers (1-10). Offers not reported are left out and counted, never treated as low.' },
         competition: { type: 'string', enum: ['not_competed'], description: '"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.' },
@@ -1062,7 +1067,8 @@ const MARKET_REPORT_TOOL_DEF = {
       'top PSC (what was bought), the top buying agencies, the competitive landscape (leading contractors), recompetes ' +
       'on the horizon, upcoming forecasts, and — when an agency is given — an agency deep-dive + set-aside gap. ' +
       'Returns structured sections PLUS a client-ready Mindy-branded deliverable: deliverable.url is a hosted, ' +
-      'SHAREABLE report page (send that link straight to a client; it has a Save-as-PDF button), and deliverable.html ' +
+      'SHAREABLE report page (send that link straight to a client; it has a Download PDF link). Read ' +
+      'deliverable.expires_at for when the hosted link stops working (null = no expiry recorded); deliverable.html ' +
       'is the same report inline. Prefer a keyword over a single NAICS (one code typically misses most of a market). ' +
       'grounded=false only when nothing at all is found — do not invent figures, and never invent a report URL.',
     parameters: {
@@ -2576,6 +2582,7 @@ async function dispatchMcpTool(
           }
         : undefined,
       limit_per_horizon: typeof args.limit_per_horizon === 'number' ? args.limit_per_horizon : undefined,
+      offset_per_horizon: typeof args.offset_per_horizon === 'number' ? args.offset_per_horizon : undefined,
       advanced: advanced
         ? {
             naics: typeof advanced.naics === 'string' ? advanced.naics : undefined,
@@ -2658,6 +2665,7 @@ async function dispatchMcpTool(
       max_value: typeof args.max_value === 'number' ? args.max_value : undefined,
       likelihood: args.likelihood === 'high' || args.likelihood === 'medium' || args.likelihood === 'low' ? args.likelihood : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
+      offset: typeof args.offset === 'number' ? args.offset : undefined,
       eligible_set_asides: Array.isArray(args.eligible_set_asides) ? args.eligible_set_asides.map((x) => String(x)) : typeof args.eligible_set_asides === 'string' ? args.eligible_set_asides.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
       max_offers: typeof args.max_offers === 'number' ? args.max_offers : undefined,
       competition: args.competition === 'not_competed' ? 'not_competed' : undefined,
@@ -3137,6 +3145,10 @@ async function dispatchMcpTool(
     // balance alone told a funded team "0 credits". Same source as the app's Credits console.
     const account = await creditAccountFor(ctx.userEmail);
     if (!account.pool) {
+      // Unknown is never 0 (#1975): a failed balance read is an error, not "0 credits".
+      if (account.personalBalance === null) {
+        throw new Error('Your credit balance is temporarily unavailable. Please try again in a moment.');
+      }
       // Unchanged shape for everyone not on a Team pool.
       return { result: { balance: account.personalBalance }, credits };
     }

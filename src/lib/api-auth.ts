@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { emailActionSigningSecret, emailActionVerificationSecrets, emailLinkToken, verifyEmailLinkSignature } from '@/lib/email-action-secret';
 import { createClient } from '@supabase/supabase-js';
 import { observeVerifyResult } from '@/lib/auth-observability';
+import { classifySupabaseAuthFailure, type AuthFailureReason } from '@/lib/auth/supabase-auth-failure';
 import {
   getMarketAssassinAccessResilient,
   hasBriefingsAccessResilient,
@@ -41,7 +42,19 @@ export interface AuthResult {
   // auth.users.created_at — when the account was created. Session path only. Lets the
   // share-attribution claim tell a brand-new account from an existing one signing in.
   createdAt?: string | null;
+  /**
+   * Why an unauthenticated result happened (verifyUserSession only). 'rejected' = the
+   * credential was refused (missing/invalid/expired token, no such user). 'unavailable'
+   * = we could not VERIFY it (Supabase auth down, timeout, 5xx, network, not configured).
+   * Unavailable is never access — the caller still fails closed — but a route that mints
+   * or clears a session must answer 503, not 401, so the client keeps the user signed in.
+   */
+  reason?: AuthFailureReason;
 }
+
+// The pure classifier lives in a dependency-free module so the /app client can share it.
+export { classifySupabaseAuthFailure } from '@/lib/auth/supabase-auth-failure';
+export type { AuthFailureReason } from '@/lib/auth/supabase-auth-failure';
 
 export type MIAccessTier = 'free' | 'pro' | 'team' | 'enterprise' | 'none';
 export type { MIStaffRole } from '@/lib/access/staff-role';
@@ -70,17 +83,21 @@ export interface MIAuthResult {
  * Extract user email from cookie or request body.
  * Checks `ma_access_email` cookie first, then `userEmail` in body.
  */
+export const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function getEmailFromRequest(
   request: NextRequest,
   body?: Record<string, unknown>
 ): string | null {
-  // Check cookie first
+  // Only an email-shaped value is an identity. The retired shared-password route set this cookie
+  // to the literal `authorized-user`, which used to be accepted here as an "email": one shared,
+  // anonymous identity (and one shared rate-limit bucket) for everyone holding the password.
   const cookieEmail = request.cookies.get('ma_access_email')?.value;
-  if (cookieEmail) return cookieEmail.toLowerCase();
+  if (cookieEmail && EMAIL_SHAPE.test(cookieEmail.trim())) return cookieEmail.trim().toLowerCase();
 
   // Fall back to request body
-  const bodyEmail = body?.userEmail as string | undefined;
-  if (bodyEmail) return bodyEmail.toLowerCase();
+  const bodyEmail = body?.userEmail;
+  if (typeof bodyEmail === 'string' && EMAIL_SHAPE.test(bodyEmail.trim())) return bodyEmail.trim().toLowerCase();
 
   return null;
 }
@@ -303,21 +320,27 @@ export async function verifyUserSession(request: NextRequest): Promise<AuthResul
   const authHeader = request.headers.get('authorization');
 
   if (!authHeader?.startsWith('Bearer ')) {
-    return { authenticated: false, email: null, error: 'Missing or invalid authorization header' };
+    return { authenticated: false, email: null, error: 'Missing or invalid authorization header', reason: 'rejected' };
   }
 
   const token = authHeader.substring(7); // Remove 'Bearer '
   const supabase = getSupabaseAuth();
 
   if (!supabase) {
-    return { authenticated: false, email: null, error: 'Auth service unavailable' };
+    return { authenticated: false, email: null, error: 'Auth service unavailable', reason: 'unavailable' };
   }
 
   try {
     const { data: { user }, error } = await supabase.auth.getUser(token);
 
-    if (error || !user?.email) {
-      return { authenticated: false, email: null, error: 'Invalid or expired session' };
+    if (error) {
+      const reason = classifySupabaseAuthFailure(error);
+      return reason === 'unavailable'
+        ? { authenticated: false, email: null, error: 'Auth service unavailable', reason }
+        : { authenticated: false, email: null, error: 'Invalid or expired session', reason };
+    }
+    if (!user?.email) {
+      return { authenticated: false, email: null, error: 'Invalid or expired session', reason: 'rejected' };
     }
 
     // Surface provider + AAL so the paid-MFA gate can distinguish an OAuth login
@@ -331,9 +354,30 @@ export async function verifyUserSession(request: NextRequest): Promise<AuthResul
     const createdAt = (user as { created_at?: string }).created_at ?? null;
 
     return { authenticated: true, email: user.email.toLowerCase(), method: 'session', provider, aal, createdAt };
-  } catch {
-    return { authenticated: false, email: null, error: 'Auth verification failed' };
+  } catch (thrown) {
+    // A throw here is the client failing to get an answer (network, runtime) — never a refusal.
+    return {
+      authenticated: false,
+      email: null,
+      error: 'Auth verification failed',
+      reason: classifySupabaseAuthFailure(thrown),
+    };
   }
+}
+
+/**
+ * The response a session-MINTING route gives when verifyUserSession did not authenticate.
+ * 503 + retryable when the auth server could not be reached (the client must keep the user
+ * signed in and retry), 401 only when the credential was actually refused.
+ */
+export function sessionVerifyFailureResponse(auth: AuthResult, rejectedError = 'Supabase session required'): NextResponse {
+  if (auth.reason === 'unavailable') {
+    return NextResponse.json(
+      { success: false, error: 'auth_unavailable', retryable: true },
+      { status: 503, headers: { 'Retry-After': '5', 'cache-control': 'no-store' } },
+    );
+  }
+  return NextResponse.json({ success: false, error: auth.error || rejectedError }, { status: 401 });
 }
 
 /**

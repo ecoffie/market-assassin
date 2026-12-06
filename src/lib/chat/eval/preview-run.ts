@@ -91,6 +91,8 @@ export function memoryStore(): RegressionStore & { rows: RegressionResult[] } {
     async saveResult(r) { rows.push(r); },
     async completeRun(id, at) { const r = runs.find((x) => x.run_id === id); if (r) r.completed_at = at; },
     async lastCompletedRun() { return null; },
+    async latestRun() { return runs.at(-1) ?? null; },
+    async abandonRun(id, at) { const r = runs.find((x) => x.run_id === id); if (r) r.completed_at = at; },
   };
 }
 

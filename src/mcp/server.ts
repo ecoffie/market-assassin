@@ -598,6 +598,7 @@ server.registerTool(
         })
         .optional(),
       limit_per_horizon: z.number().int().min(1).max(25).optional(),
+      offset_per_horizon: z.number().int().min(0).optional(),
       advanced: z
         .object({
           naics: z.string().optional(),
@@ -754,13 +755,14 @@ server.registerTool(
         'Set-aside codes the bidder may compete for — "8(a)", "SDVOSB", "VOSB", "WOSB", "EDWOSB", "HUBZone", "SB-Total", "Indian-SB", "Full & Open". '
         + 'Narrows results to contracts competed under one of these, PLUS any whose set-aside is unknown (unknown is never treated as ineligible). '
         + 'Use it whenever the user says what they are certified as — a small business should not be shown $90M Full & Open work held by a top-10 prime.'),
-      limit: z.number().int().min(1).max(200).optional().describe('Max results (default 25).'),
+      limit: z.number().int().min(1).max(200).optional().describe('Records per page (default 25). Keep the default and page with offset.'),
+      offset: z.number().int().min(0).optional().describe('0-based first record (paging). Pass _meta.page.next_offset from the previous call.'),
       max_offers: z.number().int().min(1).max(10).optional().describe('"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers. Offers not reported are left out and counted, never treated as low.'),
       competition: z.enum(['not_competed']).optional().describe('"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.'),
     },
   },
-  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition }) => {
-    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition });
+  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, offset, max_offers, competition }) => {
+    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, offset, max_offers, competition });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -896,8 +898,9 @@ server.registerTool(
       'ONE-SHOT full market report. Give a keyword (best), NAICS, or agency and get the entire market in one call: ' +
       'total market $ + all buying NAICS + top PSC, top buying agencies, competitive landscape, recompetes, forecasts, ' +
       'and (with an agency) an agency deep-dive + set-aside gap. Returns structured sections PLUS a client-ready ' +
-      'Mindy-branded deliverable: deliverable.url (hosted, shareable — send it to a client) + deliverable.html ' +
-      '(inline). Prefer a keyword over one NAICS. grounded=false only when nothing is found.',
+      'Mindy-branded deliverable: deliverable.url (hosted, shareable — send it to a client; read ' +
+      'deliverable.expires_at for when the link stops working, null = no expiry recorded) + deliverable.html (inline). Prefer a ' +
+      'keyword over one NAICS. grounded=false only when nothing is found.',
     inputSchema: {
       keyword: z.string().optional().describe('What the market is about (e.g. "drones"). Best axis — captures the whole market.'),
       naics: z.string().optional().describe('NAICS code, for a code-anchored report instead of a keyword.'),

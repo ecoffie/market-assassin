@@ -6,9 +6,10 @@ A deterministic check (no model) for the gaps between agents. It runs on the own
 
 | Rule | Fires when | Waiting on |
 |---|---|---|
-| `ready-unreviewed` | a ready PR with a `lane:*` label has no "Independent review" at its current head for 4 hours | the lane reviewer (Max assigns for `lane:app-design`) |
+| `ready-unreviewed` | a ready PR with a `lane:*` label has no "Independent review" at its current head for 1 hour; the nudge is addressed "Assignment for Grok <name> —" | the lane's primary reviewer (`lane:data` Reviewer B, `lane:mrr-ask` Grok MRR, `lane:app-design` Reviewer A) |
 | `no-lane-label` | a ready PR in the pipeline has no `lane:*` label for 1 hour | Max |
-| `required-change-open` | a review asked for changes 24 hours ago and no new "Max —" handoff has answered it | the builder |
+| `required-change-open` | any review at the current head asked for changes 1 hour ago and no new "Max —" handoff has answered it | Max wakes the builder (a PR comment does not reach a Claude builder; use send_message) |
+| `approved-not-advanced` | an approving review at the current head, no request for changes at it, nothing posted for 2 hours | Max: LOW/MEDIUM to the train; HIGH needs a second review and the owner's OK on the exact SHA |
 | `codex-unresolved` | Codex Cloud completed a review of the CURRENT head, its machine-readable status says it has unresolved findings, and 4 hours have passed with no newer "Max —" handoff that mentions Codex | the builder |
 
 **Known limitation:** with no "Max —" handoff comment, the waiting clock falls back to the PR's last update, so any push, comment or label resets it (the watcher's own nudge never counts as a handoff). A handoff comment gives a precise clock.
@@ -52,3 +53,5 @@ then `launchctl load` it:
 ```
 
 Stop it with `launchctl unload`. Add the `no-watch` label to a PR to exclude it. Needs the Mac on and `gh` signed in.
+
+**Notes (Grok MRR review of #2938):** PR titles are untrusted, so every at-sign is removed from a title before it goes into a nudge or the summary. Bot comments (Vercel, Codex) never count as a PR moving after an approval. A re-handoff at the same head with no push wakes no reviewer; the watcher does not flag that yet.

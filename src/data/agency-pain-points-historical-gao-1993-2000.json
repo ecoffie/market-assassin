@@ -2,35 +2,35 @@
  "_about": {
   "what": "HISTORICAL ARCHIVE — NOT SERVED. The pain points in src/data/agency-pain-points.json tagged \"(Source: GAO)\", each traced to the GovInfo GAOREPORTS document it was copied from.",
   "why": "Data Core audit 2026-11-17: every one is a GAO document published 1993-2000, copied via agency_intelligence (gao_high_risk, mislabeled fiscal_year 2026). Agency attribution is INHERITED from agency_intelligence, whose extractor matched agency names as substrings — so a served agency agreeing with its source row is not evidence the attribution is right (e.g. an NLRB strategic-plan testimony filed under Veterans Affairs in both places). source_row_agencies lists every agency the same document was filed under.",
-  "status": "The served JSON still contains these strings unchanged. Retirement requires a separate approval.",
+  "status": "2026-12-04: 15 mis-attributed copies were retired from the served JSON (13 duplicates removed, 2 moved to their subject agency; approved by Eric via Release Bay) and this archive was rebuilt to match (278 to 265) by scripts/painpoints/rebuild-legacy-gao-archive.ts. The remaining strings are still served unchanged; retiring them requires a separate approval.",
   "generated_by": "npx tsx scripts/painpoints/verify-legacy-gao-set.ts --write-archive",
   "generated_at": "2026-11-17",
   "current_gao_high_risk_edition": "GAO-25-107743 (February 2025) — https://www.gao.gov/high-risk-list"
  },
  "summary": {
   "served_file": "src/data/agency-pain-points.json",
-  "tagged_count": 278,
+  "tagged_count": 265,
   "unique_texts": 176,
-  "agencies": 27,
-  "set_hash": "e96fec3381cd621ec75f33cfc5a230efef80c895aaeb0d7ce3dc7e161cffb5f5",
+  "agencies": 25,
+  "set_hash": "45b3ccd354f025ae6c6d0e4db939424e6766eeba1bf33ca1607470588565c953",
   "govinfo_rows_read": 445,
-  "matched": 278,
-  "exact_title": 278,
+  "matched": 265,
+  "exact_title": 265,
   "title_prefix": 0,
   "ambiguous_multi_document": 0,
   "agency_not_in_source_rows": 0,
-  "source_filed_under_multiple_agencies": 226,
+  "source_filed_under_multiple_agencies": 213,
   "earliest_publication": "1993-10-06",
   "latest_publication": "2000-09-27",
   "by_year": {
-   "1993": 4,
+   "1993": 2,
    "1994": 2,
    "1995": 2,
    "1996": 15,
    "1997": 78,
-   "1998": 81,
-   "1999": 62,
-   "2000": 34
+   "1998": 73,
+   "1999": 60,
+   "2000": 33
   }
  },
  "items": [
@@ -405,24 +405,6 @@
   },
   {
    "agency": "Department of Veterans Affairs",
-   "text": "Hazardous Waste: Observations on EPA's Cleanup Program and (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-RCED-99-168",
-    "gao_product_number": "T-RCED-99-168",
-    "title": "Hazardous Waste: Observations on EPA's Cleanup Program and",
-    "publication_date": "1999-04-29",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-RCED-99-168"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Veterans Affairs",
-    "Environmental Protection Agency"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Veterans Affairs",
    "text": "Federal Research: Information on the Advanced Technology Program's 1997 Award Selection (Source: GAO)",
    "match_method": "exact_title",
    "source": {
@@ -436,44 +418,6 @@
    "source_row_agencies": [
     "Department of Veterans Affairs",
     "General Government"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Veterans Affairs",
-   "text": "Air Traffic Control: Observations on FAA's Air Traffic Control Modernization Program (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-RCED-AIMD-99-137",
-    "gao_product_number": "T-RCED-AIMD-99-137",
-    "title": "Air Traffic Control: Observations on FAA's Air Traffic Control Modernization Program",
-    "publication_date": "1999-03-25",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-RCED-AIMD-99-137"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Transportation",
-    "Department of Veterans Affairs"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Veterans Affairs",
-   "text": "Department of the Interior: Observations on Performance Plan and Other Management Issues (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-RCED-AIMD-98-173",
-    "gao_product_number": "T-RCED-AIMD-98-173",
-    "title": "Department of the Interior: Observations on Performance Plan and Other Management Issues",
-    "publication_date": "1998-04-22",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-RCED-AIMD-98-173"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Veterans Affairs",
-    "Department of the",
-    "Department of the Interior",
-    "Environmental Protection Agency"
    ],
    "agency_matches_source_row": true
   },
@@ -860,26 +804,6 @@
   },
   {
    "agency": "Department of Homeland Security",
-   "text": "Department of Health and Human Services: Strategic Planning and Accountability Challenges (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-HEHS-98-96",
-    "gao_product_number": "T-HEHS-98-96",
-    "title": "Department of Health and Human Services: Strategic Planning and Accountability Challenges",
-    "publication_date": "1998-02-26",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HEHS-98-96"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Health",
-    "Department of Health and Human Services",
-    "Department of Homeland Security",
-    "Environmental Protection Agency"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Homeland Security",
    "text": "Aviation Security: Technology's Role in Addressing Vulnerabilities (Source: GAO)",
    "match_method": "exact_title",
    "source": {
@@ -1139,25 +1063,6 @@
   },
   {
    "agency": "Department of Homeland Security",
-   "text": "Social Security Administration: SSA Needs to Act Now to Assure World-Class Service (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-HRD-94-46",
-    "gao_product_number": "T-HRD-94-46",
-    "title": "Social Security Administration: SSA Needs to Act Now to Assure World-Class Service",
-    "publication_date": "1993-10-28",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HRD-94-46"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Homeland Security",
-    "Securities and Exchange Commission",
-    "Social Security Administration"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Homeland Security",
    "text": "Defense Acquisition: Best Commercial Practices Can Improve Program Outcomes (Source: GAO)",
    "match_method": "exact_title",
    "source": {
@@ -1189,24 +1094,6 @@
    "source_row_agencies": [
     "Department of Defense",
     "Department of Homeland Security"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Homeland Security",
-   "text": "SSA Customer Service: Broad Service Delivery Plan Needed (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-HEHS-AIMD-00-75",
-    "gao_product_number": "T-HEHS-AIMD-00-75",
-    "title": "SSA Customer Service: Broad Service Delivery Plan Needed",
-    "publication_date": "2000-02-10",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HEHS-AIMD-00-75"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Homeland Security",
-    "Social Security Administration"
    ],
    "agency_matches_source_row": true
   },
@@ -2167,6 +2054,26 @@
    "agency_matches_source_row": true
   },
   {
+   "agency": "Department of Health and Human Services",
+   "text": "Department of Health and Human Services: Management Challenges and Opportunities (Source: GAO)",
+   "match_method": "exact_title",
+   "source": {
+    "source_document": "GAOREPORTS-T-HEHS-97-98",
+    "gao_product_number": "T-HEHS-97-98",
+    "title": "Department of Health and Human Services: Management Challenges and Opportunities",
+    "publication_date": "1997-03-18",
+    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HEHS-97-98"
+   },
+   "alternate_sources": [],
+   "source_row_agencies": [
+    "Department of Health",
+    "Department of Health and Human Services",
+    "Department of Homeland Security",
+    "Environmental Protection Agency"
+   ],
+   "agency_matches_source_row": true
+  },
+  {
    "agency": "Department of Commerce",
    "text": "Federal Aviation Administration: Challenges in Modernizing (Source: GAO)",
    "match_method": "exact_title",
@@ -2326,25 +2233,6 @@
    "alternate_sources": [],
    "source_row_agencies": [
     "Department of Commerce"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Commerce",
-   "text": "Social Security Administration: Information Technology Challenges Facing the Commissioner (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-AIMD-98-109",
-    "gao_product_number": "T-AIMD-98-109",
-    "title": "Social Security Administration: Information Technology Challenges Facing the Commissioner",
-    "publication_date": "1998-03-12",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-AIMD-98-109"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Commerce",
-    "Securities and Exchange Commission",
-    "Social Security Administration"
    ],
    "agency_matches_source_row": true
   },
@@ -3315,26 +3203,6 @@
   },
   {
    "agency": "Environmental Protection Agency",
-   "text": "Department of the Interior: Observations on Performance Plan and Other Management Issues (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-RCED-AIMD-98-173",
-    "gao_product_number": "T-RCED-AIMD-98-173",
-    "title": "Department of the Interior: Observations on Performance Plan and Other Management Issues",
-    "publication_date": "1998-04-22",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-RCED-AIMD-98-173"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Veterans Affairs",
-    "Department of the",
-    "Department of the Interior",
-    "Environmental Protection Agency"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Environmental Protection Agency",
    "text": "DOT's Budget: Safety, Management, and Other Issues Facing the Department in Fiscal Year 1998 and Beyond (Source: GAO)",
    "match_method": "exact_title",
    "source": {
@@ -3492,26 +3360,6 @@
    "alternate_sources": [],
    "source_row_agencies": [
     "Department of Energy",
-    "Environmental Protection Agency"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Environmental Protection Agency",
-   "text": "Department of Health and Human Services: Strategic Planning and Accountability Challenges (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-HEHS-98-96",
-    "gao_product_number": "T-HEHS-98-96",
-    "title": "Department of Health and Human Services: Strategic Planning and Accountability Challenges",
-    "publication_date": "1998-02-26",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HEHS-98-96"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Health",
-    "Department of Health and Human Services",
-    "Department of Homeland Security",
     "Environmental Protection Agency"
    ],
    "agency_matches_source_row": true
@@ -3752,25 +3600,6 @@
     "Department of Transportation",
     "Environmental Protection Agency",
     "Securities and Exchange Commission"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Environmental Protection Agency",
-   "text": "Department of the Interior: Year 2000 Computing Crisis Presents Risk of Disruption to Key Operations (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-AIMD-98-149",
-    "gao_product_number": "T-AIMD-98-149",
-    "title": "Department of the Interior: Year 2000 Computing Crisis Presents Risk of Disruption to Key Operations",
-    "publication_date": "1998-04-22",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-AIMD-98-149"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of the",
-    "Department of the Interior",
-    "Environmental Protection Agency"
    ],
    "agency_matches_source_row": true
   },
@@ -4448,6 +4277,25 @@
    "agency_matches_source_row": true
   },
   {
+   "agency": "Social Security Administration",
+   "text": "Social Security Administration: Information Technology Challenges Facing the Commissioner (Source: GAO)",
+   "match_method": "exact_title",
+   "source": {
+    "source_document": "GAOREPORTS-T-AIMD-98-109",
+    "gao_product_number": "T-AIMD-98-109",
+    "title": "Social Security Administration: Information Technology Challenges Facing the Commissioner",
+    "publication_date": "1998-03-12",
+    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-AIMD-98-109"
+   },
+   "alternate_sources": [],
+   "source_row_agencies": [
+    "Department of Commerce",
+    "Securities and Exchange Commission",
+    "Social Security Administration"
+   ],
+   "agency_matches_source_row": true
+  },
+  {
    "agency": "Nuclear Regulatory Commission",
    "text": "Nuclear Regulatory Commission: Strategy Needed to Develop a Risk-Informed Safety Approach (Source: GAO)",
    "match_method": "exact_title",
@@ -4775,25 +4623,6 @@
   },
   {
    "agency": "Securities and Exchange Commission",
-   "text": "Social Security Administration: SSA Needs to Act Now to Assure World-Class Service (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-HRD-94-46",
-    "gao_product_number": "T-HRD-94-46",
-    "title": "Social Security Administration: SSA Needs to Act Now to Assure World-Class Service",
-    "publication_date": "1993-10-28",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HRD-94-46"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Homeland Security",
-    "Securities and Exchange Commission",
-    "Social Security Administration"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Securities and Exchange Commission",
    "text": "Elementary and Secondary Education: Flexibility (Source: GAO)",
    "match_method": "exact_title",
    "source": {
@@ -4942,45 +4771,6 @@
    "agency_matches_source_row": true
   },
   {
-   "agency": "Department of the",
-   "text": "Department of the Interior: Observations on Performance Plan and Other Management Issues (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-RCED-AIMD-98-173",
-    "gao_product_number": "T-RCED-AIMD-98-173",
-    "title": "Department of the Interior: Observations on Performance Plan and Other Management Issues",
-    "publication_date": "1998-04-22",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-RCED-AIMD-98-173"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Veterans Affairs",
-    "Department of the",
-    "Department of the Interior",
-    "Environmental Protection Agency"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of the",
-   "text": "Department of the Interior: Year 2000 Computing Crisis Presents Risk of Disruption to Key Operations (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-AIMD-98-149",
-    "gao_product_number": "T-AIMD-98-149",
-    "title": "Department of the Interior: Year 2000 Computing Crisis Presents Risk of Disruption to Key Operations",
-    "publication_date": "1998-04-22",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-AIMD-98-149"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of the",
-    "Department of the Interior",
-    "Environmental Protection Agency"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
    "agency": "Amtrak",
    "text": "Intercity Passenger Rail: The Financial Viability of Amtrak Continues to Be Threatened (Source: GAO)",
    "match_method": "exact_title",
@@ -4994,46 +4784,6 @@
    "alternate_sources": [],
    "source_row_agencies": [
     "Amtrak"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Health",
-   "text": "Department of Health and Human Services: Management Challenges and Opportunities (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-HEHS-97-98",
-    "gao_product_number": "T-HEHS-97-98",
-    "title": "Department of Health and Human Services: Management Challenges and Opportunities",
-    "publication_date": "1997-03-18",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HEHS-97-98"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Health",
-    "Department of Health and Human Services",
-    "Department of Homeland Security",
-    "Environmental Protection Agency"
-   ],
-   "agency_matches_source_row": true
-  },
-  {
-   "agency": "Department of Health",
-   "text": "Department of Health and Human Services: Strategic Planning and Accountability Challenges (Source: GAO)",
-   "match_method": "exact_title",
-   "source": {
-    "source_document": "GAOREPORTS-T-HEHS-98-96",
-    "gao_product_number": "T-HEHS-98-96",
-    "title": "Department of Health and Human Services: Strategic Planning and Accountability Challenges",
-    "publication_date": "1998-02-26",
-    "source_url": "https://www.govinfo.gov/app/details/GAOREPORTS-T-HEHS-98-96"
-   },
-   "alternate_sources": [],
-   "source_row_agencies": [
-    "Department of Health",
-    "Department of Health and Human Services",
-    "Department of Homeland Security",
-    "Environmental Protection Agency"
    ],
    "agency_matches_source_row": true
   },

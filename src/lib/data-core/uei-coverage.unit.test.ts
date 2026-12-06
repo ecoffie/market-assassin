@@ -51,7 +51,16 @@ describe('snapshot-metrics wiring', () => {
     expect(route).toMatch(/if \(url\.searchParams\.get\('date'\)\) ueiCoverageError = 'skipped: point-in-time metric/);
     expect(route).toMatch(/\} catch \(e\) \{\s*ueiCoverageError = /);
     expect(route).toMatch(/fetchAllStrict<\{ user_email: string \| null \}>\('user_pipeline'/);
-    expect(route).toMatch(/if \(error\) throw new Error\(`\$\{label\}: \$\{error\.message\}`\);/);
+    // Paging behaviour itself is tested in src/lib/supabase/fetch-all-strict.unit.test.ts.
+    expect(route).toMatch(/import \{ fetchAllStrict \} from '@\/lib\/supabase\/fetch-all-strict';/);
     expect(route).toMatch(/uei_coverage_error: ueiCoverageError/);
+  });
+});
+
+describe('UEI_COVERAGE_BASIS', () => {
+  it('states that a dated snapshot is measured at run time, the start of the following day', async () => {
+    const { UEI_COVERAGE_BASIS } = await import('./uei-coverage');
+    expect(UEI_COVERAGE_BASIS).toMatch(/dated the previous day/);
+    expect(UEI_COVERAGE_BASIS).toMatch(/measured when the job runs/);
   });
 });
