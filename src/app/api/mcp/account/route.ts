@@ -48,6 +48,15 @@ export async function GET(request: NextRequest) {
       .limit(ROW_CAP),
   ]);
 
+  // A balance read error is surfaced as 503, never rendered as a 0-credit balance (#1975).
+  // A pooled member's spendable balance is the pool's; an unreadable pool is already null below.
+  if (account.personalBalance === null && account.payer !== 'pool') {
+    return NextResponse.json(
+      { success: false, error: 'Your credit balance is temporarily unavailable. Please refresh in a moment.' },
+      { status: 503 },
+    );
+  }
+
   const allRows = (callsRes.data ?? []) as CallRow[];
   // Drop the guard's shadow audit rows — they're not user-facing calls.
   const rows = allRows.filter((r) => !String(r.status).startsWith('shadow_'));

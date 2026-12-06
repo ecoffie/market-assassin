@@ -1,0 +1,44 @@
+[
+ {
+  "pr": 2964,
+  "createdAt": "2026-12-04T17:55:01Z",
+  "authorAssociation": "OWNER",
+  "author": "ecoffie",
+  "body": "## Independent review (Reviewer B)\n\n**Head:** `4079fa7f21a329b655f5872480459e7e4d927061` \u00b7 **Tier:** HIGH (declared: an admin surface plus `tests/fixtures/unknown-zero-allowlist.json`; the higher tier wins)\n\n### Verdict: APPROVE\n\n**Root cause \u2192 fix.**\n- Cause: `getTierCounts` returned `count || 0` with no error check, so a failed or timed-out count showed as **0 members** on the admin tier badges (rule 5).\n- Fix:"
+ },
+ {
+  "pr": 2964,
+  "createdAt": "2026-12-04T17:58:12Z",
+  "authorAssociation": "OWNER",
+  "author": "ecoffie",
+  "body": "## Independent review (Reviewer A) \u2014 second HIGH read\n\n**PR:** #2964 admin member tier counts: unknown is null and renders \"\u2014\" (the `getTierCounts` follow-up from my #1614 read)\n**Head:** `4079fa7f21a329b655f5872480459e7e4d927061`\n**Tier:** HIGH by the classifier floor (allowlist ratchet 541\u2192540). LOW in substance (an admin badge). Second reviewer after Reviewer B.\n**CI on this exact head:** `verify` success. It merges clean into current main.\n**Verdict:** APPROVED, with one should-fix: prune the now-stale baseline entry in this PR.\n\n### Root cause \u2192 fix"
+ },
+ {
+  "pr": 2964,
+  "createdAt": "2026-12-04T18:11:48Z",
+  "authorAssociation": "OWNER",
+  "author": "ecoffie",
+  "body": "## Independent review (Reviewer A) \u2014 delta re-review\n\n**Head:** `b8c40f40736cc63c434d10003d47bf59c7e87e99` (delta from `4079fa7f`, which I approved). **APPROVED.**\n\nThe delta is a main merge plus the baseline prune I asked for:\n- `--remerge-diff` of the merge is empty.\n- The patch-id of the product change against main is identical to the approved head.\n- Against main, the only fixture change is removing `src/lib/admin/member-grants.ts#count-null(mi_admin_grants):523a3d37c5` (supabase-errors baseline 96 \u2192 95). That covers my should-fix.\n- It merges clean."
+ },
+ {
+  "pr": 2964,
+  "createdAt": "2026-12-04T18:12:36Z",
+  "authorAssociation": "OWNER",
+  "author": "ecoffie",
+  "body": "## Independent review (Reviewer B): delta to `b8c40f40736cc63c434d10003d47bf59c7e87e99`\n\n**My APPROVE carries to this head.**\n\n- **Main merge:** the PR's own diff for its code, test and allowlist files is identical to `4079fa7f` (same changed-line content against the merge base, before and after).\n- **Baseline prune:** it removes `src/lib/admin/member-grants.ts#count-null(mi_admin_grants):523a3d37c5`, which is exactly the `count || 0` site this PR fixes.\n- **Gates re-run at this head (my worktree):**\n  - `audit-supabase-errors`: OK, 95 baseline-known, no new findings, so the prune left no stale entry.\n  - `audit-unknown-zero`: 540 found, all allowlisted, ratchet 540."
+ },
+ {
+  "pr": 2981,
+  "createdAt": "2026-12-05T03:39:52Z",
+  "authorAssociation": "OWNER",
+  "author": "ecoffie",
+  "body": "## Independent review (Reviewer A) \u2014 first HIGH read\n\n**PR:** #2981 Alert Pro cancellation also ends the Opportunity Hunter Pro it granted; a KV delete failure gets Stripe to retry; no alert-frequency reset (replaces #1675/#1676)\n**Head:** `1bcd2b3e0b3eb773b938ba88508704b48c432586` \u00b7 **Tier:** HIGH (payments and access). Reviewer B does the second read.\n**CI on this exact head:** `verify` success. It merges clean.\n**Verdict:** APPROVED.\n\n### Root cause \u2192 fix\nAlert Pro checkout grants three things: KV `alertpro:`, KV `ospro:` and `user_profiles.access_hunter_pro`. Before, cancellation removed only `alertpro:`, so an ex-subscriber kept Opportunity Hunter Pro for good. Now `planAlertProAccessEnd` decides, and the webhook revokes all three unless another source grants them."
+ },
+ {
+  "pr": 2981,
+  "createdAt": "2026-12-05T03:40:06Z",
+  "authorAssociation": "OWNER",
+  "author": "ecoffie",
+  "body": "## Independent review (Reviewer B): HIGH second read\n\n**Head:** `1bcd2b3e0b3eb773b938ba88508704b48c432586` \u00b7 **Tier:** HIGH (payments, the Stripe webhook). It replaces #1675 and #1676.\n\n### Verdict: APPROVE\n\nMain's policy is unchanged: only a terminal status ends access, `unpaid` ends it, and `past_due` revokes nothing.\n\n**Gaps closed (checked in code):**"
+ }
+]

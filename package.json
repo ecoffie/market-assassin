@@ -67,8 +67,11 @@
     "verify:ma-skills": "node scripts/verify-ma-skills.mjs",
     "ingest:awards": "npx tsx scripts/ingest-usaspending-awards.ts",
     "ingest:awards:apply": "npx tsx scripts/ingest-usaspending-awards.ts --apply",
+    "usage:dist": "node scripts/usage-distributions.mjs",
+    "tier:replay": "npx tsx scripts/tier-replay.mts",
     "ingest:dhs-forecast:dry": "npx tsx scripts/ingest-dhs-forecast-allrecords.ts",
     "db": "node scripts/db.mjs",
+    "q": "npx tsx scripts/q.ts",
     "audit:purchases": "tsx scripts/audit-purchase-resolution.mts",
     "verify:cutover": "tsx scripts/verify-webhook-cutover.mts",
     "db:check": "node scripts/db.mjs --check",
@@ -92,7 +95,8 @@
     "verify:maps-account": "node scripts/verify-maps-account.mjs",
     "verify:gateway-exports": "npx tsx scripts/verify-gateway-exports.ts",
     "ingest:gateway-csv:dry": "npx tsx scripts/ingest-gateway-csv.ts",
-    "retention:cohorts": "npx tsx scripts/retention-cohorts.ts"
+    "retention:cohorts": "npx tsx scripts/retention-cohorts.ts",
+    "eval": "npx tsx --tsconfig tsconfig.json scripts/eval/run.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",

@@ -1,0 +1,89 @@
+{
+  "suite": "ask-mindy-routing",
+  "config": null,
+  "sha": "dc015c2a6e4bb8f92c2334d379e92806d2151338",
+  "recorded_at": "2026-12-05T03:52:06.992Z",
+  "runs_per_case": 1,
+  "cases": {
+    "find-i-sell-to-buyer": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "find-open-opportunities": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "find-wheres-the-money": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "find-refinement-inherits": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "find-open-only-keeps-sam": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "known-id-solicitation-number": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "known-id-notice-uuid": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "historical-we-submitted": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "historical-our-proposal": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "expiring-keeps-expiring-tool": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "market-report-packaged": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "fmp-profile": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "legislation-other": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "greeting-other": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-broad-where-do-i-start": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-who-buys": {
+      "pass": false,
+      "blocker": false,
+      "held_out": true
+    }
+  }
+}

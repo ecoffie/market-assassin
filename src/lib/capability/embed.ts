@@ -18,6 +18,7 @@
  * space, where it is far harder to notice than a wrong label on a card.
  */
 import { createHash } from 'crypto';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 const EMBED_MODEL = 'text-embedding-3-small';
 const MAX_INPUT_CHARS = 8000;
@@ -109,7 +110,9 @@ export async function embedBatch(texts: string[]): Promise<number[][]> {
       const err = await res.text().catch(() => '');
       throw new Error(`OpenAI embeddings ${res.status}: ${err.slice(0, 300)}`);
     }
-    const json = (await res.json()) as { data?: Array<{ embedding: number[]; index: number }> };
+    const json = (await res.json()) as { data?: Array<{ embedding: number[]; index: number }>; usage?: { prompt_tokens?: number } };
+    // Cost attribution (#2970): embeddings logged nothing. One row per request (a batch of up to 100 inputs).
+    void recordLlmUsage({ tool: 'embeddings', job: 'capability_embed_batch', provider: 'openai', model: EMBED_MODEL, usage: json.usage });
     const data = json.data || [];
     // The API may return out of order — sort by index so vectors line up with inputs.
     return data.sort((a, b) => a.index - b.index).map((d) => d.embedding);
