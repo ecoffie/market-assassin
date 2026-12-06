@@ -12,6 +12,7 @@
  * 75 vs 612; "janitorial services" 144 vs 36. Record: tasks/saved-search-alert-parity-2026-11-14.md
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { applyMapFilters as legacyApply, parseMapFilters as legacyParse, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
 import { applyMapsOpenFilters, mapsOpenRequest } from '@/lib/opportunities/maps-open-discovery';
 import { openEngineChanged, resolveOpenEngine, savedFilterGetter, savedSearchOpenEvaluation } from './open-evaluator';
 
@@ -25,9 +26,20 @@ function recorder() {
 }
 
 /** What the Map receives: URL params are strings; multi-select arrays are comma lists, agencies `|`-joined. */
+/**
+ * What the live Map sends: the browser folds the Filters-panel keys into the request params
+ * (`_merge(FILT.setAside, FILT.setAsideMulti)`, `_merge(FILT.noticeType, FILT.noticeMulti)` in
+ * opportunity-map/route.ts) before the server ever sees them. Parity is against THAT request.
+ */
 function mapGetter(filters: Record<string, unknown>, extra: Record<string, string> = {}) {
+  const join = (...vs: unknown[]) => {
+    const parts = vs.flatMap((v) => (v == null ? [] : Array.isArray(v) ? v.map(String) : String(v).split(','))).map((x) => x.trim()).filter(Boolean);
+    return parts.length ? [...new Set(parts)].join(',') : null;
+  };
   return (k: string) => {
     if (k in extra) return extra[k];
+    if (k === 'setAside') return join(filters.setAside, filters.setAsideMulti);
+    if (k === 'noticeType') return join(filters.noticeType, filters.noticeMulti);
     const v = filters[k];
     if (v == null) return null;
     if (Array.isArray(v)) return v.join(k === 'agency' ? '|' : ',');
@@ -45,7 +57,7 @@ const FIXTURES: Array<[string, Record<string, unknown>]> = [
   ['multi-agency pipe string', { agency: 'DEFENSE|VETERANS AFFAIRS', naics: '541611' }],
   ['geography in the sentence', { q: 'security guard services in Texas' }],
   ['explicit state + text', { q: 'construction', state: 'GA' }],
-  ['set-aside surface filter', { q: 'IT help desk', setAside: '8a' }],
+  ['set-aside surface filter', { q: 'IT help desk', setAside: '8A' }],
   ['NAICS + keyword', { q: 'cleaning service', naics: '561720' }],
   ['MCP-created row', { q: 'cybersecurity', naics: ['541512', '541519'], state: 'FL', horizons: { open: true, forecast: true, recompete: false }, strategy: [] }],
   ['full & open + strategy', { q: 'fiber optic installation', fullOpen: true, strategy: ['repeat_buyer', 'sb_friendly'] }],
@@ -175,4 +187,59 @@ describe('engine resolution + change detection', () => {
     expect(openEngineChanged('legacy', 'canonical')).toBe(true);
     expect(openEngineChanged('garbage', 'legacy')).toBe(false);
   });
+});
+
+describe('Filters-panel set-aside / notice type reach BOTH engines (#2339 × #2043)', () => {
+  // savedSearchOpenEvaluation's date predicates read Date.now(); freeze it so runs compare.
+  beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2015-06-01T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
+  for (const engine of ['legacy', 'canonical'] as const) {
+    it(`${engine}: setAsideMulti and noticeMulti filter exactly like setAside and noticeType`, () => {
+      const run = (filters: Record<string, unknown>) => {
+        const ev = savedSearchOpenEvaluation(filters, undefined, engine);
+        if (!ev.ok) throw new Error('refused');
+        const r = recorder(); ev.apply(r.q); return JSON.stringify(r.calls);
+      };
+      const base = { naics: '561720' };
+      expect(run({ ...base, setAsideMulti: 'SBA' })).toBe(run({ ...base, setAside: 'SBA' }));
+      expect(run({ ...base, setAsideMulti: 'SBA' })).not.toBe(run(base));
+      expect(run({ ...base, noticeMulti: 'o' })).toBe(run({ ...base, noticeType: 'o' }));
+      expect(run({ ...base, noticeMulti: 'o' })).not.toBe(run(base));
+    });
+  }
+});
+
+describe('KNOWN divergence: a stored LOWERCASE set-aside token (Map follow-up, not hidden)', () => {
+  // The Map server applies a lowercase token ('8a', 'sdvosb') as a literal SAM code, which matches nothing.
+  // Alerts resolve it to the official codes (#2338) so a plain-English search is filtered, never silenced.
+  // Parity here would mean emptying the alert; the Map should adopt the same resolution instead.
+  beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2015-06-01T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
+  it("alerts read '8a' as 8A/8AN/8(A); the Map server reads it literally", () => {
+    const filters = { q: 'IT help desk', setAside: '8a' };
+    const ev = savedSearchOpenEvaluation(filters, undefined, 'canonical');
+    if (!ev.ok) throw new Error('refused');
+    const alert = recorder(); ev.apply(alert.q);
+    const map = recorder(); applyMapsOpenFilters(map.q, mapsOpenRequest(mapGetter(filters, { postedDays: '30' })));
+    expect(JSON.stringify(alert.calls)).toContain('set_aside_code.in.(8A,8AN,8(A))');
+    expect(JSON.stringify(map.calls)).toContain('set_aside_code.in.(8a)');
+  });
+});
+
+describe('flag OFF (legacy engine) is byte-identical to main\u2019s cron after #2339', () => {
+  beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2015-06-01T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
+  for (const [name, filters] of FIXTURES) {
+    it(`legacy: ${name}`, () => {
+      const ev = savedSearchOpenEvaluation(filters, undefined, 'legacy');
+      if (!ev.ok) throw new Error('refused');
+      const got = recorder(); ev.apply(got.q);
+      // main's saved-search-alerts after #2339: parseMapFilters(withMergedNoticeType(withMergedSetAside(raw))) + 30d window
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const f = legacyParse(withMergedNoticeType(withMergedSetAside((k) => (filters as Record<string, any>)[k] ?? null)));
+      f.postedDays = f.postedDays || 30;
+      const want = recorder(); legacyApply(want.q, f);
+      expect(got.calls).toEqual(want.calls);
+    });
+  }
 });

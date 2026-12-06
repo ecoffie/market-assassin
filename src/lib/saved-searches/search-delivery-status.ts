@@ -22,7 +22,7 @@
  *   - Unreadable evidence is `unknown`, never "fine" and never "failed".
  */
 import { getAppSupabase } from '@/lib/app/workspace';
-import { applyMapFilters, parseMapFilters } from '@/lib/opportunities/map-filters';
+import { applyMapFilters, parseMapFilters, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
 import { applyMapsOpenFilters, mapsOpenRequest } from '@/lib/opportunities/maps-open-discovery';
 import { resolveOpenEngine, savedFilterGetter } from './open-evaluator';
 import { hierarchyFilterLimitations, type FilterLimitation, type MapHorizon } from '@/lib/opportunities/hierarchy-sub-agency';
@@ -288,15 +288,15 @@ export async function probeFilterReach(filters: Record<string, unknown>): Promis
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let openApply: (q: any) => any, everApply: (q: any) => any;
     if (canonical) {
-      const req = mapsOpenRequest(savedFilterGetter(filters));
+      const req = mapsOpenRequest(withMergedNoticeType(withMergedSetAside(savedFilterGetter(filters))));
       // A refused plan is not "no matches" — the cron will not run it either.
       if (req.plan.status !== 'ok') return { reach: 'unknown', detail: `search needs refinement: ${req.plan.refinement ?? req.plan.status}` };
       const ever = { ...req, filters: { ...req.filters, status: 'all' as const } };
       openApply = (q) => applyMapsOpenFilters(q, req);
       everApply = (q) => applyMapsOpenFilters(q, ever);
     } else {
-      const open = parseMapFilters(filterGetter(filters));
-      const all = parseMapFilters(filterGetter(filters));
+      const open = parseMapFilters(withMergedNoticeType(withMergedSetAside(filterGetter(filters))));
+      const all = parseMapFilters(withMergedNoticeType(withMergedSetAside(filterGetter(filters))));
       all.status = 'all';
       openApply = (q) => applyMapFilters(q, open);
       everApply = (q) => applyMapFilters(q, all);

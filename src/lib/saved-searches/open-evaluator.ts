@@ -19,7 +19,7 @@
  *      `blocked`, never run. The plan would turn it into `notice_id IS NULL` — a zero that would be
  *      stamped as a healthy, quiet search (silent-failure class: no execution ≠ success).
  */
-import { applyMapFilters, parseMapFilters } from '@/lib/opportunities/map-filters';
+import { applyMapFilters, parseMapFilters, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
 import { applyMapsOpenFilters, mapsOpenRequest } from '@/lib/opportunities/maps-open-discovery';
 
 export type SavedSearchOpenEngine = 'legacy' | 'canonical';
@@ -89,15 +89,17 @@ export function savedSearchOpenEvaluation(
   const window = opts.postedDays ?? SAVED_SEARCH_OPEN_POSTED_DAYS;
 
   if (engine === 'legacy') {
-    // Byte-identical to the pre-change cron (raw stored values), so an env rollback restores it exactly.
+    // Byte-identical to main's legacy cron: raw stored values WITH the Filters-panel merges (#2339), so the flag-OFF
+    // path is unchanged and an env rollback restores it exactly.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const raw = (k: string) => (savedFilters as Record<string, any>)[k] ?? null;
-    const f = parseMapFilters(raw, profile);
+    const f = parseMapFilters(withMergedNoticeType(withMergedSetAside(raw)), profile);
     f.postedDays = f.postedDays || window;
     return { ok: true, engine, via: 'legacy', apply: (q) => applyMapFilters(q, f) };
   }
 
-  const req = mapsOpenRequest(savedFilterGetter(savedFilters), profile);
+  // Canonical: the same Filters-panel merges as the legacy path (#2339), so a flip never drops setAsideMulti/noticeMulti.
+  const req = mapsOpenRequest(withMergedNoticeType(withMergedSetAside(savedFilterGetter(savedFilters))), profile);
   if (req.plan.status !== 'ok') {
     return { ok: false, engine, status: req.plan.status, refinement: req.plan.refinement };
   }

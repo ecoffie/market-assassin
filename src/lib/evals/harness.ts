@@ -7,11 +7,42 @@
  * `--strict`, which model-config comparisons use: #2970's "no regression on any scenario").
  */
 import type { Baseline, CaseOutcome, CaseResult, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
+import { buildRunFingerprint, canonicalJson, type RunFingerprint } from './fingerprint';
+
+/**
+ * Q13: the run fingerprint for one suite × config, built BEFORE any case runs from the frozen case list. Every case's
+ * input is hashed (`case:<id>`, its canonical JSON); the suite adds system prompts, tools, models and staging config.
+ */
+export function suiteRunFingerprint<C extends EvalCase>(
+  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number },
+): RunFingerprint {
+  const cases = suite.cases().filter((c) => !c.retired && (!opts.only || opts.only.has(c.id)));
+  const extra = suite.fingerprintInputs?.(ctx) ?? {};
+  const prompts: Record<string, string> = { ...(extra.prompts ?? {}) };
+  for (const c of cases) prompts[`case:${c.id}`] = canonicalCase(c);
+  return buildRunFingerprint({
+    git: opts.git, suite: suite.name, config: ctx.config,
+    staging: extra.staging ?? null, models: extra.models === undefined ? null : extra.models,
+    prompts, tools: extra.tools === undefined ? null : extra.tools, cases: cases.map((c) => c.id),
+    // Runs per case changes a k-of-n verdict; the suite adds its own (host, judge, …).
+    settings: {
+      runs_per_case: Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1)),
+      // A budget can stop a run early; a stopped run must not share an id with a completed one.
+      ...(suite.kind === 'model' && opts.budgetUsd !== undefined ? { budget_usd: opts.budgetUsd } : {}),
+      ...(extra.settings ?? {}),
+    },
+  });
+}
+
+/** Canonical JSON of the case (every field, keys sorted at every depth; a repeated object is kept, never dropped). */
+function canonicalCase(c: EvalCase): string {
+  return canonicalJson(c);
+}
 
 export async function runSuite<C extends EvalCase>(
   suite: Suite<C>,
   ctx: SuiteContext,
-  opts: { runs?: number; only?: ReadonlySet<string> | null; sha?: string | null; now?: () => Date } = {},
+  opts: { runs?: number; only?: ReadonlySet<string> | null; sha?: string | null; now?: () => Date; fingerprint?: RunFingerprint | null } = {},
 ): Promise<SuiteRun> {
   const runs = Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1));
   const results: CaseResult[] = [];
@@ -31,7 +62,7 @@ export async function runSuite<C extends EvalCase>(
     if (outs.length) results.push(aggregate(c, outs, runs));
     if (stopped) break;
   }
-  return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped };
+  return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped, fingerprint: opts.fingerprint ?? null };
 }
 
 /**
@@ -171,13 +202,14 @@ export function compareExitCode(c: Comparison, strict: boolean): 0 | 1 {
 
 const fmt = (v: number | null, unit = '') => (v === null ? '–' : `${v}${unit}`);
 
-export function summaryMarkdown(s: RunSummary): string {
+export function summaryMarkdown(s: RunSummary, fp?: RunFingerprint | null): string {
   const axes = Object.entries(s.axes).map(([k, v]) => `${k} ${v.passed}/${v.total}`).join(' · ');
   return [
     `**${s.suite}**${s.config ? ` · config \`${s.config}\`` : ''}: ${s.passed}/${s.cases} pass${s.pass_rate !== null ? ` (${s.pass_rate}%)` : ''}, ${s.failed} fail, ${s.ungraded} ungraded`,
     `blockers ${s.blockers.passed}/${s.blockers.cases} · held-out ${s.held_out.passed}/${s.held_out.cases}`,
     `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
     ...(axes ? [`axes: ${axes}`] : []),
+    ...(fp ? [`fingerprint ${fp.id.slice(0, 12)} · sha ${fp.git_sha?.slice(0, 8) ?? 'unknown'}${fp.git_dirty === true ? ' (dirty)' : fp.git_dirty === null ? ' (dirty state unknown)' : ''} · models ${fp.models === null ? 'not recorded' : fp.models.join(', ') || 'none'} · tools ${fp.tools?.slice(0, 8) ?? '–'} · staging ${fp.staging_config.name ?? '–'}`] : []),
   ].join('\n');
 }
 
