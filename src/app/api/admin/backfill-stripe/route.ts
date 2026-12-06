@@ -415,6 +415,7 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
         if (isFull) {
           fullCustomerRows.set(customerId, customerMirrorRow(sub.customer));
           bareCustomerRows.delete(customerId);
+          invoiceEmailsForBare.delete(customerId);
         } else if (!fullCustomerRows.has(customerId)) {
           if (!bareCustomerRows.has(customerId)) {
             bareCustomerRows.set(customerId, customerMirrorRow(sub.customer));
@@ -479,10 +480,6 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
     const { error } = await supabase.from('stripe_customers').upsert(batch, { onConflict: 'id', ignoreDuplicates: true });
     if (error) errors.push(`Customers (bare fk) batch: ${error.message}`);
   }
-  for (const [custId, recovered] of invoiceEmailsForBare) {
-    const filled = await fillBlankCustomerEmail(supabase, custId, recovered.email, 'latest_invoice');
-    if (filled.error) errors.push(`Customer email recovery (${custId}): ${filled.error}`);
-  }
   for (const batch of chunk(subRows, 500)) {
     const { error } = await supabase.from('stripe_subscriptions').upsert(batch, { onConflict: 'id' });
     if (error) {
@@ -491,6 +488,12 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
     } else {
       stats.subscriptions.inserted += batch.length;
     }
+  }
+  // Recover deleted-customer invoice emails AFTER subscription rows have landed so recovery
+  // round-trips can never starve the subscription refresh under a tight time budget (#2526).
+  for (const [custId, recovered] of invoiceEmailsForBare) {
+    const filled = await fillBlankCustomerEmail(supabase, custId, recovered.email, 'latest_invoice');
+    if (filled.error) errors.push(`Customer email recovery (${custId}): ${filled.error}`);
   }
 }
 
