@@ -40,4 +40,11 @@ describe('customer framing is stripped before concept classification (search-pla
     expect(residual('set aside compliance consulting')).toBe('set aside compliance consulting'); // no set-aside extracted
     expect(residual('janitorial services for the VA where do I start')).not.toBe('');
   });
+  it('"want to work IN VA" is a place (Virginia), never the VA agency (Codex on #3060)', () => {
+    const i = extractStructuredIntent('I sell janitorial services and want to work in VA');
+    expect(i.states).toEqual(['VA']);
+    expect(i.agencies).toEqual([]);
+    expect(i.residual).toBe('janitorial services');
+  });
 });
+

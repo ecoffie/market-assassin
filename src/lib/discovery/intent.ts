@@ -139,7 +139,8 @@ const LEADING_FRAMES = [
   'to sell', 'to work with',
 ].sort((a, b) => b.length - a.length);
 /** "… and want to sell to / work with Y": the clause words go, the buyer after them is still extracted. */
-const INTENT_CLAUSE = / and (?:i |we )?(?:want|would like|am looking|are looking|hope|plan|need) to (?:sell|work|do business|contract|partner)(?: with| to| for| at| in)?(?= )/g;
+// Never consumes "in": "want to work in VA" is a LOCATION ("in XX" below), not the VA agency (Codex on #3060).
+const INTENT_CLAUSE = / and (?:i |we )?(?:want|would like|am looking|are looking|hope|plan|need) to (?:sell|work|do business|contract|partner)(?: with| to| for| at)?(?= )/g;
 /** Timing filler with no capability or horizon meaning of its own ("contracts coming up for recompete"). */
 const TIMING_FILLER = ['coming up'];
 /** The words of a set-aside the set-aside phrase already captured. */
