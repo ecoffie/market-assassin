@@ -7,7 +7,9 @@ vi.mock('@vercel/kv', () => ({
   kv: {
     get: vi.fn(async (k: string) => mem.get(k) ?? null),
     set: vi.fn(async (k: string, v: unknown) => { mem.set(k, JSON.parse(JSON.stringify(v))); return 'OK'; }),
+    del: vi.fn(async (k: string) => (mem.delete(k) ? 1 : 0)),
     sadd: vi.fn(async (k: string, v: string) => { if (!sets.has(k)) sets.set(k, new Set()); sets.get(k)!.add(v); return 1; }),
+    srem: vi.fn(async (k: string, v: string) => (sets.get(k)?.delete(v) ? 1 : 0)),
     smembers: vi.fn(async (k: string) => [...(sets.get(k) ?? [])]),
     mget: vi.fn(async (...ks: string[]) => ks.map((k) => mem.get(k) ?? null)),
     // Like Redis: INCRBY/DECRBY refuse a stored value that is not an integer.
@@ -223,6 +225,17 @@ describe('twelve-month term', () => {
       const done = await store.endTermIfUnchanged('ann@example.com', first.decided_at!, 'ambassador-term-job', null);
       expect(done).toBeNull();
       expect(await store.getAmbassador('ann@example.com')).toMatchObject({ status: 'approved', decided_at: '2099-01-01T00:00:00.000Z' });
+    });
+  });
+
+  describe('pending term-revoke WAL markers (Reviewer B on #2084)', () => {
+    it('records, lists, and clears a pending revoke marker', async () => {
+      await store.recordPendingTermRevoke('Ann@Example.com', '2025-11-15T00:00:00.000Z');
+      const list = await store.listPendingTermRevokes();
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z' });
+      await store.clearPendingTermRevoke('ANN@example.com');
+      expect(await store.listPendingTermRevokes()).toEqual([]);
     });
   });
 });

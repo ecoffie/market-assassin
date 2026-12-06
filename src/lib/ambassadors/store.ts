@@ -63,6 +63,62 @@ export interface AmbassadorRow {
 const norm = (e: string) => e.trim().toLowerCase();
 const KEY = (email: string) => `ambassador:app:${norm(email)}`;
 const INDEX = 'ambassador:index';
+const PENDING_REVOKE_KEY = (email: string) => `ambassador:pending-revoke:${norm(email)}`;
+const PENDING_REVOKES_INDEX = 'ambassador:pending-revokes';
+
+/**
+ * Write-ahead marker persisted BEFORE the term job revokes Pro (Reviewer B on #2084).
+ * If the final compare-and-set throws while KV is unavailable and an admin concurrently renewed the ambassador,
+ * the renewed row's `decided_at` is no longer due on the next tick — this marker ensures the next tick still
+ * reconciles the renewed term and restores Pro instead of skipping it.
+ */
+export interface PendingTermRevoke {
+  email: string;
+  selected_decided_at: string;
+  started_at: string;
+}
+
+export async function recordPendingTermRevoke(email: string, selectedDecidedAt: string): Promise<void> {
+  const e = norm(email);
+  const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, started_at: new Date().toISOString() };
+  try {
+    await kv.set(PENDING_REVOKE_KEY(e), rec);
+    await kv.sadd(PENDING_REVOKES_INDEX, e);
+  } catch (err) {
+    throw new Error(`ambassadors pending-revoke write failed: ${(err as Error).message}`);
+  }
+}
+
+export async function listPendingTermRevokes(): Promise<PendingTermRevoke[]> {
+  let emails: string[];
+  try {
+    emails = ((await kv.smembers(PENDING_REVOKES_INDEX)) as string[]) ?? [];
+  } catch (err) {
+    throw new Error(`ambassadors pending-revokes list failed: ${(err as Error).message}`);
+  }
+  const rows: PendingTermRevoke[] = [];
+  for (let i = 0; i < emails.length; i += 100) {
+    const chunk = emails.slice(i, i + 100);
+    let got: Array<PendingTermRevoke | null>;
+    try {
+      got = chunk.length ? await kv.mget<PendingTermRevoke[]>(...chunk.map(PENDING_REVOKE_KEY)) : [];
+    } catch (err) {
+      throw new Error(`ambassadors pending-revokes read failed: ${(err as Error).message}`);
+    }
+    for (const r of got) if (r && r.email && r.selected_decided_at) rows.push(r);
+  }
+  return rows;
+}
+
+export async function clearPendingTermRevoke(email: string): Promise<void> {
+  const e = norm(email);
+  try {
+    await kv.del(PENDING_REVOKE_KEY(e));
+    await kv.srem(PENDING_REVOKES_INDEX, e);
+  } catch (err) {
+    throw new Error(`ambassadors pending-revoke clear failed: ${(err as Error).message}`);
+  }
+}
 
 export async function getAmbassador(email: string): Promise<AmbassadorRow | null> {
   try {

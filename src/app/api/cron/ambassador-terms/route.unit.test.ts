@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const rows: Array<Record<string, unknown>> = [];
+const pendingRevokes = new Map<string, { email: string; selected_decided_at: string; started_at: string }>();
 vi.mock('@/lib/ambassadors/store', async () => {
   const real = await vi.importActual<typeof import('@/lib/ambassadors/store')>('@/lib/ambassadors/store');
   return {
@@ -16,6 +17,13 @@ vi.mock('@/lib/ambassadors/store', async () => {
     endTermIfUnchanged: vi.fn(async () => ({})),
     setDecision: vi.fn(async () => ({})),
     markTermNoticeSent: vi.fn(async () => undefined),
+    recordPendingTermRevoke: vi.fn(async (email: string, selected_decided_at: string) => {
+      pendingRevokes.set(email, { email, selected_decided_at, started_at: new Date().toISOString() });
+    }),
+    listPendingTermRevokes: vi.fn(async () => [...pendingRevokes.values()]),
+    clearPendingTermRevoke: vi.fn(async (email: string) => {
+      pendingRevokes.delete(email);
+    }),
   };
 });
 vi.mock('@/lib/ambassadors/emails', () => ({ sendTermEndingEmail: vi.fn(async () => true) }));
@@ -41,6 +49,7 @@ const call = (q = '') => GET(new NextRequest(`https://x.test/api/cron/ambassador
 
 beforeEach(() => {
   rows.length = 0;
+  pendingRevokes.clear();
   vi.clearAllMocks();
   vi.stubEnv('CRON_SECRET', 'test-cron-token');
   vi.stubEnv('ADMIN_PASSWORD', 'test-admin-token');
@@ -252,6 +261,81 @@ describe('ambassador-terms cron', () => {
       .mockResolvedValueOnce({ success: false, error: 'kv down' } as never);
     const res = await call();
     expect(res.status).toBe(500);
+    // WAL marker stays so the next tick retries the restore.
+    expect(pendingRevokes.has('a@x.com')).toBe(true);
+  });
+
+  // Reviewer B on #2084 (required item 2): renewal with a throwing CAS, including KV staying unavailable until next tick.
+  it('a renewal with a throwing CAS reconciles immediately when KV is readable', async () => {
+    rows.push(row('a@x.com', 366));
+    const renewedAt = new Date().toISOString();
+    vi.mocked(store.endTermIfUnchanged).mockRejectedValueOnce(new Error('ambassadors write failed: eval timeout'));
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(rows[0] as never) // pre-revoke re-read: still old term
+      .mockResolvedValueOnce({ ...rows[0], decided_at: renewedAt } as never); // post-throw reconcile: renewed!
+    const res = await call();
+    expect(res.status).toBe(500);
+    const calls = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0]);
+    expect(calls.map((c) => c.action)).toEqual(['revoke', 'grant']);
+    expect(calls[1]).toMatchObject({ targetEmail: 'a@x.com', tier: 'pro', action: 'grant', note: 'Mindy Ambassador' });
+    const body = await res.json();
+    expect(body.data.restored).toEqual(['a@x.com']);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+  });
+
+  it('a renewal with a throwing CAS while KV stays down recovers on the next tick even though the renewed term is not due', async () => {
+    const oldRow = row('a@x.com', 366);
+    const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
+    rows.push(oldRow);
+
+    // Tick 1: WAL written before revoke, revoke lands, CAS throws AND immediate read-back throws (KV stays down).
+    vi.mocked(store.endTermIfUnchanged).mockRejectedValueOnce(new Error('ambassadors write failed: kv down'));
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(oldRow as never)
+      .mockRejectedValueOnce(new Error('ambassadors read failed: kv down'));
+    const tick1 = await call();
+    expect(tick1.status).toBe(500);
+    expect(pendingRevokes.has('a@x.com')).toBe(true);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['revoke']);
+
+    // Tick 2: KV is back up. The ambassador's row is now the renewed term (day 0 → due === 'none').
+    // Normal expiry loop skips it, so the WAL recovery pass must restore Pro and clear the marker.
+    rows[0] = renewedRow;
+    const tick2 = await call();
+    expect(tick2.status).toBe(200);
+    const body2 = await tick2.json();
+    expect(body2.data.restored).toEqual(['a@x.com']);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+    const allActions = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action);
+    expect(allActions).toEqual(['revoke', 'grant']);
+  });
+
+  it('a throwing CAS whose write actually landed (status ended) clears the WAL on next tick without restoring Pro', async () => {
+    const oldRow = row('a@x.com', 366);
+    rows.push(oldRow);
+    vi.mocked(store.endTermIfUnchanged).mockRejectedValueOnce(new Error('network reset after write'));
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(oldRow as never)
+      .mockRejectedValueOnce(new Error('kv still unreachable'));
+    expect((await call()).status).toBe(500);
+    expect(pendingRevokes.has('a@x.com')).toBe(true);
+
+    // Next tick: row is already ended (not in approved list). Recovery clears WAL without re-granting.
+    rows.length = 0;
+    vi.mocked(store.getAmbassador).mockResolvedValueOnce({ ...oldRow, status: 'ended' } as never);
+    const tick2 = await call();
+    expect(tick2.status).toBe(200);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['revoke']);
+  });
+
+  it('if writing the pre-revoke WAL marker fails, nothing is revoked and the run returns 500', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(store.recordPendingTermRevoke).mockRejectedValueOnce(new Error('ambassadors pending-revoke write failed: kv down'));
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
   });
 
   it('preview changes nothing', async () => {

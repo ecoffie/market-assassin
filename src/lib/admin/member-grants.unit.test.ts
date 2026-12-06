@@ -15,20 +15,60 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const ALLOWED_TIERS = new Set(['free', 'content-engine', 'full-fix']);
 
 type Row = Record<string, unknown>;
-const db: { profiles: Row[]; grants: Row[]; updates: Row[] } = { profiles: [], grants: [], updates: [] };
+const db: {
+  profiles: Row[];
+  grants: Row[];
+  updates: Row[];
+  grantPageCap: number | null;
+  grantCountOverride: number | null | 'omit';
+  grantFailOnOffset: number | null;
+  grantNullDataOnOffset: number | null;
+} = {
+  profiles: [],
+  grants: [],
+  updates: [],
+  grantPageCap: null,
+  grantCountOverride: null,
+  grantFailOnOffset: null,
+  grantNullDataOnOffset: null,
+};
 
 function fakeClient() {
   const table = (name: string) => {
-    const state: { filters: Array<[string, unknown]>; payload?: Row; op?: 'update' } = { filters: [] };
-    const matchRows = () =>
-      name === 'user_profiles'
-        ? db.profiles.filter((r) => state.filters.every(([k, v]) => r[k] === v))
-        : [];
+    const state: {
+      filters: Array<[string, unknown]>;
+      orders: Array<{ col: string; ascending: boolean }>;
+      range?: [number, number];
+      payload?: Row;
+      op?: 'update';
+    } = { filters: [], orders: [] };
+    const matchRows = () => {
+      const source = name === 'user_profiles' ? db.profiles : name === 'mi_admin_grants' ? db.grants : [];
+      const filtered = source.filter((r) => state.filters.every(([k, v]) => r[k] === v));
+      if (state.orders.length) {
+        filtered.sort((a, b) => {
+          for (const o of state.orders) {
+            const cmp = String(a[o.col] ?? '').localeCompare(String(b[o.col] ?? ''));
+            if (cmp !== 0) return o.ascending ? cmp : -cmp;
+          }
+          return 0;
+        });
+      }
+      return filtered;
+    };
     const builder: Record<string, unknown> = {
       select: () => builder,
       eq: (k: string, v: unknown) => {
         state.filters.push([k, v]);
         if (state.op === 'update') return Promise.resolve(runUpdate());
+        return builder;
+      },
+      order: (col: string, opts?: { ascending?: boolean }) => {
+        state.orders.push({ col, ascending: opts?.ascending !== false });
+        return builder;
+      },
+      range: (from: number, to: number) => {
+        state.range = [from, to];
         return builder;
       },
       not: () => builder,
@@ -42,6 +82,23 @@ function fakeClient() {
       insert: async (payload: Row) => {
         if (name === 'mi_admin_grants') db.grants.push(payload);
         return { error: null };
+      },
+      then: (resolve: (v: unknown) => unknown) => {
+        if (name !== 'mi_admin_grants') return resolve({ data: matchRows(), count: matchRows().length, error: null });
+        const from = state.range ? state.range[0] : 0;
+        const requestedTo = state.range ? state.range[1] : Number.MAX_SAFE_INTEGER;
+        if (db.grantFailOnOffset !== null && from >= db.grantFailOnOffset) {
+          return resolve({ data: null, count: null, error: { message: 'timeout on page' } });
+        }
+        if (db.grantNullDataOnOffset !== null && from >= db.grantNullDataOnOffset) {
+          return resolve({ data: null, count: db.grants.length, error: null });
+        }
+        const matched = matchRows();
+        const cap = db.grantPageCap ?? (requestedTo - from + 1);
+        const take = Math.min(requestedTo - from + 1, cap);
+        const slice = matched.slice(from, from + take);
+        const count = db.grantCountOverride === 'omit' ? null : db.grantCountOverride !== null ? db.grantCountOverride : matched.length;
+        return resolve({ data: slice, count, error: null });
       },
     };
     function runUpdate() {
@@ -83,6 +140,10 @@ beforeEach(() => {
   db.profiles = [{ email: EMAIL, user_id: 'u1', tier: 'free', access_briefings: true, access_team: false }];
   db.grants = [];
   db.updates = [];
+  db.grantPageCap = null;
+  db.grantCountOverride = null;
+  db.grantFailOnOffset = null;
+  db.grantNullDataOnOffset = null;
 });
 
 describe('applyMemberGrant — Team', () => {
@@ -188,5 +249,81 @@ describe('liveNonAmbassadorGrantsFromLog (term job revokes only its own grant, R
       g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE),
     ]);
     expect(live.map((e) => e.note)).toEqual(['Staff comp']);
+  });
+});
+
+// Reviewer B on #2084 (required item 1): full grant history pagination + fail-closed on incomplete/unreadable history.
+describe('liveNonAmbassadorGrants (paginated DB history, Reviewer B on #2084)', () => {
+  const row = (id: string, action: 'grant' | 'revoke', created_at: string, note: string | null = null, tier: 'pro' | 'team' = 'pro') => ({
+    id,
+    target_email: EMAIL,
+    action,
+    tier,
+    created_at,
+    note,
+    grant_source: 'comp',
+    actor_email: 'staff@example.com',
+  });
+
+  it('pages past a PostgREST cap and finds a live staff grant beyond the first page', async () => {
+    const { liveNonAmbassadorGrants, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    // Server caps every response to 2 rows; the live staff grant sits on page 3 (row 5).
+    db.grantPageCap = 2;
+    db.grants = [
+      row('g-1', 'grant', '2025-01-01T00:00:00Z', 'Old comp'),
+      row('g-2', 'revoke', '2025-02-01T00:00:00Z', null),
+      row('g-3', 'grant', '2025-03-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-4', 'grant', '2025-04-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-5', 'grant', '2025-05-01T00:00:00Z', 'Newer staff grant'),
+    ];
+    const live = await liveNonAmbassadorGrants(EMAIL);
+    expect(live.map((r) => r.note)).toEqual(['Newer staff grant']);
+  });
+
+  it('tie-breaks equal created_at deterministically by row id', async () => {
+    const { liveNonAmbassadorGrants } = await import('./member-grants');
+    db.grantPageCap = 1;
+    db.grants = [
+      row('0002', 'grant', '2025-05-01T00:00:00Z', 'Staff grant after same-ms revoke'),
+      row('0001', 'revoke', '2025-05-01T00:00:00Z', null),
+    ];
+    const live = await liveNonAmbassadorGrants(EMAIL);
+    expect(live.map((r) => r.note)).toEqual(['Staff grant after same-ms revoke']);
+  });
+
+  it('treats page-cap overflow as unknown (throws), never as "no grant"', async () => {
+    const { liveNonAmbassadorGrants, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    db.grantPageCap = 2;
+    db.grants = [
+      row('g-1', 'grant', '2025-01-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-2', 'grant', '2025-02-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-3', 'grant', '2025-03-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-4', 'grant', '2025-04-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-5', 'grant', '2025-05-01T00:00:00Z', 'Staff grant past cap'),
+    ];
+    await expect(liveNonAmbassadorGrants(EMAIL, { maxPages: 2 })).rejects.toThrow(/incomplete/i);
+  });
+
+  it('treats missing exact count, truncated count, or later-page error as unknown (throws)', async () => {
+    const { liveNonAmbassadorGrants, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    db.grants = [
+      row('g-1', 'grant', '2025-01-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-2', 'grant', '2025-02-01T00:00:00Z', AMBASSADOR_GRANT_NOTE),
+      row('g-3', 'grant', '2025-03-01T00:00:00Z', 'Staff grant'),
+    ];
+    db.grantCountOverride = 'omit';
+    await expect(liveNonAmbassadorGrants(EMAIL)).rejects.toThrow(/unknown count/i);
+
+    db.grantCountOverride = 10; // DB says 10 rows exist, but only 3 were returned
+    await expect(liveNonAmbassadorGrants(EMAIL)).rejects.toThrow(/incomplete/i);
+
+    db.grantCountOverride = null;
+    db.grantPageCap = 2;
+    db.grantFailOnOffset = 2;
+    await expect(liveNonAmbassadorGrants(EMAIL)).rejects.toThrow(/grant log read failed/i);
+
+    db.grantFailOnOffset = null;
+    db.grantNullDataOnOffset = 2;
+    await expect(liveNonAmbassadorGrants(EMAIL)).rejects.toThrow(/unreadable data/i);
   });
 });

@@ -27,7 +27,16 @@
  * supabase/migrations/20261116_ambassador_terms_cron.sql.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { endTermIfUnchanged, getAmbassador, listAmbassadors, markTermNoticeSent, termStatus } from '@/lib/ambassadors/store';
+import {
+  clearPendingTermRevoke,
+  endTermIfUnchanged,
+  getAmbassador,
+  listAmbassadors,
+  listPendingTermRevokes,
+  markTermNoticeSent,
+  recordPendingTermRevoke,
+  termStatus,
+} from '@/lib/ambassadors/store';
 import { sendTermEndingEmail } from '@/lib/ambassadors/emails';
 import { AMBASSADOR_GRANT_NOTE, applyMemberGrant, liveNonAmbassadorGrants } from '@/lib/admin/member-grants';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
@@ -52,19 +61,38 @@ function proFromAnotherSource(paid: PaidStatus): boolean {
   return KEEPS_PRO.has(paid.kind) || paid.sources.some((s) => !NON_PRO_SOURCES.has(s));
 }
 
+type ReconcileOutcome =
+  | { status: 'restored'; error: null }
+  | { status: 'not_approved'; error: null }
+  | { status: 'same_term'; error: null }
+  | { status: 'error'; error: string };
+
 /**
- * After this run revoked Pro, give the ambassador grant back ONLY if the row now holds a NEWER approval (the
- * re-approval granted Pro before our revoke removed it). A removal, or another run that ended this term, gets
- * nothing back. Returns an error line, or null.
+ * After this run revoked Pro (or on a subsequent tick reconciling a write-ahead pending revoke), give the ambassador
+ * grant back ONLY if the row now holds a NEWER approval (`status === 'approved'` and `decided_at !== selectedDecidedAt`).
+ * A removal, or another run that ended this term (`not_approved`), gets nothing back. If KV is still unavailable or
+ * the restore grant fails (`error`), the pending-revoke WAL marker stays in place so the next tick retries recovery.
  */
-async function restoreIfReapproved(email: string, selectedDecidedAt: string): Promise<string | null> {
+async function restoreIfReapproved(email: string, selectedDecidedAt: string): Promise<ReconcileOutcome> {
   let current;
   try { current = await getAmbassador(email); } catch (err) {
-    return `${email}: Pro revoked and the row is unreadable; restore not attempted: ${(err as Error).message}`;
+    return { status: 'error', error: `${email}: Pro revoked and the row is unreadable; restore deferred to next tick: ${(err as Error).message}` };
   }
-  if (!current || current.status !== 'approved' || current.decided_at === selectedDecidedAt) return null;
+  if (!current || current.status !== 'approved') return { status: 'not_approved', error: null };
+  if (current.decided_at === selectedDecidedAt) return { status: 'same_term', error: null };
   const restore = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
-  return restore.success ? null : `${email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}`;
+  if (!restore.success) {
+    return { status: 'error', error: `${email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}` };
+  }
+  return { status: 'restored', error: null };
+}
+
+async function clearPendingOrRecordError(email: string, errors: string[]): Promise<void> {
+  try {
+    await clearPendingTermRevoke(email);
+  } catch (err) {
+    errors.push(`${email}: pending-revoke clear failed (will retry next tick): ${(err as Error).message}`);
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -85,7 +113,33 @@ export async function GET(request: NextRequest) {
   const ended: string[] = [];
   const keptPro: string[] = [];
   const superseded: string[] = [];
+  const restored: string[] = [];
   const errors: string[] = [];
+
+  // Reconcile any interrupted term-revoke WAL markers BEFORE the day-365 loop (Reviewer B on #2084):
+  // if a prior tick's final CAS threw during a KV outage while an admin concurrently renewed the ambassador,
+  // the renewed row is no longer due below, so recovery must run here regardless of `termStatus`.
+  if (!preview) {
+    let pendingRevokes;
+    try {
+      pendingRevokes = await listPendingTermRevokes();
+    } catch (err) {
+      return NextResponse.json({ success: false, message: (err as Error).message }, { status: 500 });
+    }
+    for (const pending of pendingRevokes) {
+      const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at);
+      if (outcome.status === 'restored') {
+        restored.push(pending.email);
+        await clearPendingOrRecordError(pending.email, errors);
+      } else if (outcome.status === 'not_approved') {
+        await clearPendingOrRecordError(pending.email, errors);
+      } else if (outcome.status === 'error') {
+        errors.push(outcome.error);
+      }
+      // status === 'same_term': the expired term is still approved with the old decided_at; the loop below finishes it.
+    }
+  }
+
   for (const row of approved) {
     const t = termStatus(row.decided_at, now);
     if (!t || t.due === 'none') continue;
@@ -114,9 +168,33 @@ export async function GET(request: NextRequest) {
       ];
       const keepsPro = keepReasons.length > 0;
       let revoked = false;
+      let pendingRecorded = false;
       if (!keepsPro) {
+        // Persist a write-ahead recovery marker BEFORE revoking Pro. If KV fails on the final CAS after revoke,
+        // this durable marker ensures the next tick reconciles a concurrent renewal even though the renewed row
+        // is no longer at day 365.
+        try {
+          await recordPendingTermRevoke(row.email, selectedDecidedAt);
+          pendingRecorded = true;
+        } catch (err) {
+          errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
+          continue;
+        }
         const grant = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador twelve-month term ended' });
-        if (!grant.success) { errors.push(`${row.email}: revoke failed: ${grant.error || grant.message}`); continue; }
+        if (!grant.success) {
+          errors.push(`${row.email}: revoke failed: ${grant.error || grant.message}`);
+          // A partial revoke may have removed one gate while a renewal landed; reconcile now, or leave WAL for retry.
+          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+          if (outcome.status === 'restored') {
+            restored.push(row.email);
+            await clearPendingOrRecordError(row.email, errors);
+          } else if (outcome.status === 'not_approved') {
+            await clearPendingOrRecordError(row.email, errors);
+          } else if (outcome.status === 'error') {
+            errors.push(outcome.error);
+          }
+          continue;
+        }
         revoked = true;
         // Read back BOTH gates (KV + profile flag). applyMemberGrant reports success when only the KV delete
         // landed, and a surviving profile flag still grants Pro; ending the term then would strand it forever
@@ -127,8 +205,15 @@ export async function GET(request: NextRequest) {
           errors.push(`${row.email}: Pro still live after revoke, term not ended (retrying next run)`);
           // A renewal saved during the revoke would be skipped by every later run (its term is current), so
           // restore its grant now rather than wait for a CAS this path never reaches (Codex on #2084).
-          const restoreErr = await restoreIfReapproved(row.email, selectedDecidedAt);
-          if (restoreErr) errors.push(restoreErr);
+          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+          if (outcome.status === 'restored') {
+            restored.push(row.email);
+            await clearPendingOrRecordError(row.email, errors);
+          } else if (outcome.status === 'not_approved') {
+            await clearPendingOrRecordError(row.email, errors);
+          } else if (outcome.status === 'error') {
+            errors.push(outcome.error);
+          }
           continue;
         }
       }
@@ -137,15 +222,37 @@ export async function GET(request: NextRequest) {
         if (!done) {
           superseded.push(row.email);
           if (revoked) {
-            const restoreErr = await restoreIfReapproved(row.email, selectedDecidedAt);
-            if (restoreErr) errors.push(restoreErr);
+            const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+            if (outcome.status === 'restored') {
+              restored.push(row.email);
+              await clearPendingOrRecordError(row.email, errors);
+            } else if (outcome.status === 'not_approved') {
+              await clearPendingOrRecordError(row.email, errors);
+            } else if (outcome.status === 'error') {
+              errors.push(outcome.error);
+            }
           }
           continue;
         }
+        if (pendingRecorded) await clearPendingOrRecordError(row.email, errors);
         ended.push(row.email);
         if (keepsPro) keptPro.push(row.email);
       } catch (err) {
         errors.push(`${row.email}: ${(err as Error).message}`);
+        // Indeterminate CAS (Reviewer B on #2084): attempt immediate renewal reconciliation; if KV stays down or
+        // restore fails, the WAL marker recorded before revoke remains so the next tick retries recovery.
+        if (revoked) {
+          const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
+          if (outcome.status === 'restored') {
+            restored.push(row.email);
+            superseded.push(row.email);
+            await clearPendingOrRecordError(row.email, errors);
+          } else if (outcome.status === 'not_approved') {
+            await clearPendingOrRecordError(row.email, errors);
+          } else if (outcome.status === 'error') {
+            errors.push(outcome.error);
+          }
+        }
       }
       continue;
     }
@@ -165,8 +272,8 @@ export async function GET(request: NextRequest) {
 
   const body = {
     success: errors.length === 0,
-    message: `${preview ? 'Preview: ' : ''}${approved.length} approved · ${noticed.length} term notices · ${ended.length} terms ended${errors.length ? ` · ${errors.length} errors` : ''}`,
-    data: { preview, approved: approved.length, noticed, ended, keptPro, superseded },
+    message: `${preview ? 'Preview: ' : ''}${approved.length} approved · ${noticed.length} term notices · ${ended.length} terms ended${restored.length ? ` · ${restored.length} restored` : ''}${errors.length ? ` · ${errors.length} errors` : ''}`,
+    data: { preview, approved: approved.length, noticed, ended, keptPro, superseded, restored },
     errors: errors.length ? errors : undefined,
   };
   return NextResponse.json(body, { status: errors.length ? 500 : 200 });
