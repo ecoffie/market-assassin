@@ -83,8 +83,14 @@ export function htmlToText(html: string): string {
   ).replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 }
 
-export function collectorDecisionId(url: string): string {
-  return createHash('sha256').update(`${COLLECTOR_SOURCE}\u0000${url}`).digest('hex').slice(0, 32);
+/** The dedupe key: GAO's B-number (with its .N suffix), upper-cased. Never the URL, whose format can change. */
+export function normalizedBNumber(bNumber: string): string {
+  return bNumber.trim().toUpperCase();
+}
+
+/** Keyed on the normalized B-number, so a changed URL format can never insert the same decision twice. */
+export function collectorDecisionId(bNumber: string): string {
+  return createHash('sha256').update(`${COLLECTOR_SOURCE}\u0000b:${normalizedBNumber(bNumber)}`).digest('hex').slice(0, 32);
 }
 
 /**
@@ -97,7 +103,7 @@ export function buildCollectedRecord(item: FeedItem, html: string, fetchedOn: st
   const decision = text ? extractDecisionText(text) : null;
   const { bNumbers, malformed } = parseBNumbers(item.bNumber);
   return {
-    id: collectorDecisionId(item.url),
+    id: collectorDecisionId(item.bNumber),
     case_name: item.title,
     b_number_field: item.bNumber,
     b_numbers: bNumbers,

@@ -53,11 +53,18 @@ export async function GET(request: NextRequest) {
   }
 
   const store: CollectorStore = {
-    async existingSourceUrls(urls) {
-      if (!urls.length) return new Set();
-      const { data, error } = await sb.from(DECISIONS_TABLE).select('source_url').in('source_url', urls).range(0, urls.length - 1);
-      if (error) throw new Error(`existing-url lookup failed: ${error.message}`);
-      return new Set((data ?? []).map((r: { source_url: string }) => r.source_url));
+    async existingBNumbers(bNumbers) {
+      if (!bNumbers.length) return new Set();
+      // Any stored row (seed or collector) listing one of these B-numbers. truncation-ok: bounded by the feed's items.
+      const { data, error } = await sb.from(DECISIONS_TABLE).select('b_numbers').overlaps('b_numbers', bNumbers).range(0, 999);
+      if (error) throw new Error(`existing B-number lookup failed: ${error.message}`);
+      const want = new Set(bNumbers);
+      const found = new Set<string>();
+      for (const r of (data ?? []) as Array<{ b_numbers: string[] | null }>) for (const b of r.b_numbers ?? []) {
+        const k = b.trim().toUpperCase();
+        if (want.has(k)) found.add(k);
+      }
+      return found;
     },
     async upsertDecision(record: DecisionRecord) {
       const { error } = await sb.from(DECISIONS_TABLE).upsert({ ...record, loaded_at: now.toISOString() }, { onConflict: 'id' });

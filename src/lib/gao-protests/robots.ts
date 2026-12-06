@@ -75,8 +75,12 @@ export function parseRobots(text: string, userAgent: string): RobotsPolicy {
     best = groups.find((g) => g.agents.includes('*')) ?? null;
     matchedAgent = best ? '*' : null;
   }
-  const rules = best?.rules ?? [];
-  const delay = best?.crawlDelay ?? null;
+  // RFC 9309 §2.2.1: every group naming the matched agent is COMBINED (a file may split one agent's rules across
+  // several groups). The strictest (largest) Crawl-delay among them wins.
+  const mine = matchedAgent ? groups.filter((g) => g.agents.includes(matchedAgent!)) : [];
+  const rules = mine.flatMap((g) => g.rules);
+  const delays = mine.map((g) => g.crawlDelay).filter((d): d is number => typeof d === 'number');
+  const delay = delays.length ? Math.max(...delays) : null;
   return {
     matchedAgent,
     crawlDelaySeconds: Math.max(MIN_CRAWL_DELAY_S, delay ?? 0),

@@ -15,7 +15,7 @@
  */
 import type { DecisionRecord } from './dataset';
 import { parseRobots, MIN_CRAWL_DELAY_S } from './robots';
-import { buildCollectedRecord, parseProtestFeed, PROTEST_FEED_URL, GAO_ORIGIN, type FeedItem } from './feed';
+import { buildCollectedRecord, parseProtestFeed, PROTEST_FEED_URL, GAO_ORIGIN, type FeedItem, normalizedBNumber } from './feed';
 
 export const COLLECTOR_USER_AGENT = 'Mindy-Institute (hello@getmindy.ai)';
 export const ROBOTS_URL = `${GAO_ORIGIN}/robots.txt`;
@@ -46,8 +46,9 @@ export const EMPTY_STATE: CollectorState = {
 };
 
 export interface CollectorStore {
-  /** Of `urls`, the ones already stored in gao_protest_decisions (from the dataset seed or an earlier run). */
-  existingSourceUrls(urls: string[]): Promise<Set<string>>;
+  /** Of `bNumbers` (normalized), the ones already stored in gao_protest_decisions (dataset seed or an earlier run).
+   *  Dedupe is on the B-number, never the URL (a URL format change must not double-insert). */
+  existingBNumbers(bNumbers: string[]): Promise<Set<string>>;
   upsertDecision(record: DecisionRecord): Promise<void>;
 }
 
@@ -99,6 +100,10 @@ export async function runCollectorStep(
   const state: CollectorState = { ...prev, queue: [...prev.queue], dropped: prev.dropped.slice(-99), last_poll: nowIso };
   const plan = planStep(state, nowMs);
   const headers = { 'User-Agent': COLLECTOR_USER_AGENT };
+  // Never follow a redirect: a followed hop is a second request that skips the crawl delay and the robots check
+  // for its target. A 3xx (or an opaque redirect) is a failure: robots fails closed, a page is retried later.
+  const init: RequestInit = { headers, redirect: 'manual' };
+  const redirected = (res: Response) => res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400);
 
   if (plan.action === 'wait' || plan.action === 'idle') return { action: plan.action, outcome: 'skipped', detail: plan.detail, state };
   if (plan.action === 'blocked') { state.last_error = plan.detail; return { action: 'blocked', outcome: 'error', detail: plan.detail, state }; }
@@ -107,10 +112,14 @@ export async function runCollectorStep(
 
   if (plan.action === 'robots') {
     try {
-      const res = await deps.fetch(ROBOTS_URL, { headers });
-      state.robots_status = res.status;
+      const res = await deps.fetch(ROBOTS_URL, init);
+      state.robots_status = redirected(res) ? null : res.status;
       state.robots_fetched_at = nowIso;
-      state.robots_text = res.ok ? await res.text() : null;
+      state.robots_text = res.ok && !redirected(res) ? await res.text() : null;
+      if (redirected(res)) {
+        state.last_error = `robots.txt redirected (HTTP ${res.status}); not followed, failing closed`;
+        return { action: 'robots', outcome: 'error', detail: state.last_error, state };
+      }
       if (res.ok || res.status === 404) { state.last_error = null; return { action: 'robots', outcome: 'success', detail: `robots.txt HTTP ${res.status}`, state }; }
       state.last_error = `robots.txt HTTP ${res.status}: failing closed`;
       return { action: 'robots', outcome: 'error', detail: state.last_error, state };
@@ -124,7 +133,8 @@ export async function runCollectorStep(
   if (plan.action === 'feed') {
     state.last_feed_at = nowIso;
     try {
-      const res = await deps.fetch(PROTEST_FEED_URL, { headers });
+      const res = await deps.fetch(PROTEST_FEED_URL, init);
+      if (redirected(res)) { state.last_error = `feed redirected (HTTP ${res.status}); not followed`; return { action: 'feed', outcome: 'error', detail: state.last_error, state }; }
       if (!res.ok) { state.last_error = `feed HTTP ${res.status}`; return { action: 'feed', outcome: 'error', detail: state.last_error, state }; }
       const { items, skipped } = parseProtestFeed(await res.text());
       if (items.length === 0) {
@@ -132,9 +142,15 @@ export async function runCollectorStep(
         state.last_error = `feed parsed 0 decision items (${skipped} skipped)`;
         return { action: 'feed', outcome: 'error', detail: state.last_error, state };
       }
-      const stored = await deps.store.existingSourceUrls(items.map((i) => i.url));
-      const queued = new Set(state.queue.map((q) => q.url));
-      const fresh = items.filter((i) => !stored.has(i.url) && !queued.has(i.url));
+      const stored = await deps.store.existingBNumbers([...new Set(items.map((i) => normalizedBNumber(i.bNumber)))]);
+      const queued = new Set(state.queue.map((q) => normalizedBNumber(q.bNumber)));
+      const seen = new Set<string>();
+      const fresh = items.filter((i) => {
+        const k = normalizedBNumber(i.bNumber);
+        if (stored.has(k) || queued.has(k) || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
       const room = Math.max(0, MAX_QUEUE - state.queue.length);
       state.queue.push(...fresh.slice(0, room).map((i) => ({ ...i, attempts: 0 })));
       state.last_successful_check = nowIso;
@@ -168,7 +184,8 @@ export async function runCollectorStep(
     return { action: 'page', outcome: 'error', detail: state.last_error, state };
   };
   try {
-    const res = await deps.fetch(item.url, { headers });
+    const res = await deps.fetch(item.url, init);
+    if (redirected(res)) return fail(`redirected (HTTP ${res.status}); not followed`);
     if (!res.ok) return fail(`HTTP ${res.status}`);
     const record = buildCollectedRecord(item, await res.text(), nowIso.slice(0, 10));
     if (!record) return fail('feed item had no readable published date');

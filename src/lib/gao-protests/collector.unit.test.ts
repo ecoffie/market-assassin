@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseRobots, MIN_CRAWL_DELAY_S } from './robots';
-import { buildCollectedRecord, htmlToText, parseProtestFeed, pubDateToIso, PROTEST_FEED_URL } from './feed';
+import { buildCollectedRecord, collectorDecisionId, htmlToText, parseProtestFeed, pubDateToIso, PROTEST_FEED_URL } from './feed';
 import {
   EMPTY_STATE, ROBOTS_URL, MAX_PAGE_ATTEMPTS, planStep, runCollectorStep,
   type CollectorState, type CollectorStore,
@@ -104,7 +104,7 @@ function fakeFetch(routes: Record<string, { status: number; body?: string } | Er
 function fakeStore(existing: string[] = []) {
   const stored: DecisionRecord[] = [];
   const store: CollectorStore = {
-    async existingSourceUrls(urls) { return new Set(urls.filter((u) => existing.includes(u) || stored.some((s) => s.source_url === u))); },
+    async existingBNumbers(bs) { return new Set(bs.filter((b) => existing.includes(b) || stored.some((s) => s.b_numbers.includes(b)))); },
     async upsertDecision(r) { stored.push(r); },
   };
   return { store, stored };
@@ -121,7 +121,7 @@ const routes = {
 describe('runCollectorStep', () => {
   it('reads robots, then the feed, then one page per run, never two requests inside the crawl delay', async () => {
     const f = fakeFetch(routes);
-    const { store, stored } = fakeStore(['https://www.gao.gov/products/b-423500']); // already seeded
+    const { store, stored } = fakeStore(['B-423500']); // already seeded
     let s: CollectorState = EMPTY_STATE;
     const step = async (sec: number) => (s = (await runCollectorStep(s, { fetch: f.fn, store, now: at(sec) })).state);
 
@@ -187,7 +187,7 @@ describe('runCollectorStep', () => {
 
   it('retries a failing page behind the queue, then drops it after the last attempt', async () => {
     const f = fakeFetch({ ...routes, 'https://www.gao.gov/products/b-423456.2': { status: 500 } });
-    const { store, stored } = fakeStore(['https://www.gao.gov/products/b-423500']);
+    const { store, stored } = fakeStore(['B-423500']);
     let s: CollectorState = EMPTY_STATE;
     let t = 0;
     for (let i = 0; i < 2 + MAX_PAGE_ATTEMPTS; i++, t += 420) s = (await runCollectorStep(s, { fetch: f.fn, store, now: at(t) })).state;
@@ -203,3 +203,52 @@ describe('runCollectorStep', () => {
     expect(planStep(r.state, at(24 * 3600).getTime()).action).toBe('robots');
   });
 });
+
+describe('review round (Codex + Reviewer B)', () => {
+  it('dedupes on the normalized B-number, not the URL: a seeded decision is never re-queued, and ids ignore the URL', async () => {
+    // The seed stored B-423456.2 under some other URL shape; the feed's URL differs, the B-number does not.
+    const f = fakeFetch(routes);
+    const { store } = fakeStore(['B-423456.2', 'B-423500']);
+    let s: CollectorState = EMPTY_STATE;
+    s = (await runCollectorStep(s, { fetch: f.fn, store, now: at(0) })).state;
+    const r = await runCollectorStep(s, { fetch: f.fn, store, now: at(420) });
+    expect(r.detail).toBe('feed: 2 items, 0 new, 1 skipped');
+    expect(r.state.queue).toEqual([]);
+    expect(collectorDecisionId('B-423456.2')).toBe(collectorDecisionId('b-423456.2 '));
+    expect(collectorDecisionId('B-423456.2')).not.toBe(collectorDecisionId('B-423456.3'));
+  });
+  it('never follows a redirect: every request is redirect:manual, a redirected page is retried (not stored), robots fails closed', async () => {
+    const inits: Array<RequestInit | undefined> = [];
+    const page = 'https://www.gao.gov/products/b-423456.2';
+    const mk = (robotsStatus: number) => (async (url: string, init?: RequestInit) => {
+      inits.push(init);
+      if (url === ROBOTS_URL) return robotsStatus === 200 ? new Response(GAO_ROBOTS, { status: 200 }) : new Response('', { status: robotsStatus, headers: { location: 'https://elsewhere.example/robots.txt' } });
+      if (url === PROTEST_FEED_URL) return new Response(FEED, { status: 200 });
+      if (url === page) return new Response('', { status: 301, headers: { location: 'https://elsewhere.example/x' } });
+      return new Response('not found', { status: 404 });
+    }) as unknown as typeof fetch;
+    const { store, stored } = fakeStore(['B-423500']);
+    let s: CollectorState = EMPTY_STATE;
+    for (const t of [0, 420, 840]) s = (await runCollectorStep(s, { fetch: mk(200), store, now: at(t) })).state;
+    expect(stored).toHaveLength(0);
+    expect(s.queue.map((q) => q.bNumber)).toEqual(['B-423456.2']); // back in the queue for a later retry
+    expect(s.last_error).toMatch(/redirected \(HTTP 301\); not followed/);
+    expect(inits.every((i) => i?.redirect === 'manual')).toBe(true);
+    const r = await runCollectorStep(EMPTY_STATE, { fetch: mk(302), store, now: at(0) });
+    expect(r).toMatchObject({ action: 'robots', outcome: 'error' });
+    expect(r.state.robots_text).toBeNull();
+    expect(r.state.robots_status).toBeNull(); // never mistaken for a 404 "no rules"
+  });
+});
+
+describe('parseRobots: groups for the same agent are combined (RFC 9309)', () => {
+  it('merges every group naming the matched agent, and the largest crawl delay wins', () => {
+    const txt = ['User-agent: *', 'Disallow: /a', 'Crawl-delay: 420', '', 'User-agent: other', 'Disallow: /', '', 'User-agent: *', 'Disallow: /b', 'Crawl-delay: 600'].join('\n');
+    const p = parseRobots(txt, 'Mindy-Institute (hello@getmindy.ai)');
+    expect(p.isAllowed('/a/x')).toBe(false);
+    expect(p.isAllowed('/b/x')).toBe(false); // from the SECOND * group (ignored before)
+    expect(p.isAllowed('/c')).toBe(true);
+    expect(p.crawlDelaySeconds).toBe(600);
+  });
+});
+
