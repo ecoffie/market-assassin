@@ -572,7 +572,7 @@ export async function POST(request: NextRequest) {
   if (cardGate.via === 'allowlist' && cardCtx) {
     // Audit trail for every production-route acceptance turn (synthetic @example.com accounts only).
     console.info('[card-chat:allowlist]', JSON.stringify({
-      email: auth.email, notice_id: cardCtx.noticeId, turn_id: typeof body.turn_id === 'string' ? body.turn_id : null,
+      email: auth.email, notice_id: cardCtx.noticeId, turn_id: parseTurnId(body.turn_id),
       replay_only: body.replay_only === true, at: new Date().toISOString(),
     }));
   }
