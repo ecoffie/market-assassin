@@ -249,3 +249,38 @@ export async function loadSolicitationFactsBlock(
     finding: facts.incumbent.finding,
   };
 }
+
+/**
+ * The selected notice in the shape find_opportunities returns an open item, so the intelligence gate checks and
+ * ranks it with the other candidates on a card turn (openNoticesAsRecords reads these fields). Only fields the
+ * record holds; nothing is filled in.
+ */
+/**
+ * The selected card as an OPEN candidate for the intelligence gate, or null when it is not open now: only an ACTIVE
+ * notice whose response deadline (and archive date) has not passed (Reviewer B on #2437). An archived or inactive card
+ * stays context only.
+ */
+export function cardOpenItemForGate(rec: OpportunityRecord, now: Date = new Date()): Record<string, unknown> | null {
+  if (rec.active !== true) return null;
+  const passed = (d: string | null | undefined) => !!d && Number.isFinite(Date.parse(d)) && Date.parse(d) < now.getTime();
+  if (passed(rec.response_deadline) || passed((rec as { archive_date?: string | null }).archive_date)) return null;
+  return cardRecordAsFindItem(rec);
+}
+
+export function cardRecordAsFindItem(rec: OpportunityRecord): Record<string, unknown> {
+  return {
+    notice_id: rec.notice_id,
+    title: rec.title,
+    solicitation_number: rec.solicitation_number,
+    sub_agency: rec.sub_tier ?? rec.department,
+    buyer: rec.department,
+    response_deadline: rec.response_deadline,
+    notice_type: rec.notice_type,
+    set_aside: rec.set_aside_description,
+    naics_code: rec.naics_code,
+    psc_code: rec.psc_code,
+    location_label: [rec.pop_city, rec.pop_state].filter(Boolean).join(', ') || null,
+    pop_state: rec.pop_state ?? null,
+    sam_url: rec.ui_link,
+  };
+}

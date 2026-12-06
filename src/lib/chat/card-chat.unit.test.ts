@@ -231,3 +231,20 @@ describe('buildOpportunityContextBlock origin (plain chat, mentioned-notice.ts)'
     expect(block).toContain('KELI.BARISH@DLA.MIL');
   });
 });
+
+describe('cardOpenItemForGate (Reviewer B on #2437): open only if ACTIVE and the deadline has not passed', () => {
+  const NOW = new Date('2015-11-20T12:00:00Z');
+  const rec = (o: Record<string, unknown> = {}) => ({ notice_id: 'n1', title: 't', solicitation_number: 'S1', department: 'Navy', sub_tier: null, office: null, notice_type: 'Solicitation', set_aside_description: null, naics_code: '561720', psc_code: 'S201', posted_date: '2015-11-01', response_deadline: '2015-12-04', archive_date: null, pop_city: null, pop_state: 'CA', description: null, sow_text: null, ui_link: null, active: true, ...o }) as never;
+  it('an active notice before its deadline is open (with its state)', async () => {
+    const { cardOpenItemForGate } = await import('./selected-notice');
+    expect(cardOpenItemForGate(rec(), NOW)).toMatchObject({ notice_id: 'n1', pop_state: 'CA' });
+  });
+  it('inactive, archived, or past its deadline is NOT open (context only)', async () => {
+    const { cardOpenItemForGate } = await import('./selected-notice');
+    expect(cardOpenItemForGate(rec({ active: false }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ active: null }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ archive_date: '2015-11-10' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: '2015-11-19' }), NOW)).toBeNull();
+  });
+});
+
