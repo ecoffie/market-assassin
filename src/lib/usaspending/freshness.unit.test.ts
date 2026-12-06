@@ -14,7 +14,8 @@ describe('assessPublicationLag', () => {
     expect(a.lag_days).toBe(DOD_PUBLICATION_LAG_DAYS);
     expect(a.dod_complete_through).toBe('2026-08-15');
     expect(a.note).toContain('2026-08-15');
-    expect(a.note).toContain('not yet published');
+    expect(a.note).toContain('may not be published yet');
+    expect(a.note).toContain('never assert that an award exists');
     expect(a.note).toContain('last loaded 2026-11-13');
   });
 

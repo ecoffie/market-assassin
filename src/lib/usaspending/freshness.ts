@@ -101,7 +101,7 @@ export function assessPublicationLag(opts: {
   const note =
     `${loaded}contract actions by ${who} are published with a ~${DOD_PUBLICATION_LAG_DAYS}-day delay, so the data is ` +
     `only reliably current through about ${cutoff}. The requested window (through ${windowEnd}) is newer than that: ` +
-    'awards made in it may not be published yet. Treat an empty or thin result as "not yet published", NOT as "no award was made". ' +
+    'awards made in it may not be published yet. Treat an empty or thin result as "may not be published yet", NOT as "no award was made" (and never assert that an award exists). ' +
     'Check SAM.gov award notices or the agency announcement for recent awards.';
   return { ...base, applies: true, note };
 }

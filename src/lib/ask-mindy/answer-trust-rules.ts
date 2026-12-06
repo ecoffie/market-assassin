@@ -45,7 +45,7 @@ export const AMOUNT_RULES = [
 ].join('\n');
 
 export const LAG_WINDOW_RULES = [
-  'THIN RESULTS INSIDE THE REPORTING LAG: when recent awards or a time series look thin or empty for the latest months, and the tool returned _meta.lag with applies true, or _meta.lag_note (or the buyer is Defense), say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity". When _meta.lag.applies is "unknown", the rule cannot tell an unpublished award from no award: say recent awards "may not be published yet", never that they are. Use _meta.lag.text (source and rule, no date) in plain words.',
+  'THIN RESULTS INSIDE THE REPORTING LAG: when recent awards or a time series look thin or empty for the latest months, and the tool returned _meta.lag (applies true or "unknown"), or the buyer is Defense, say recent awards "may not be published yet", never "no award was made", "they stopped buying" or "no activity". A window inside the delay is not proof an award exists: never assert awards "are not yet published". Use _meta.lag.text (source and rule, no date) in plain words. A _meta.lag_note on its own (for example a warehouse freshness note) is not the Defense delay: never explain thin results with the Defense delay unless _meta.lag is present or the buyer is Defense.',
   '- No delay to cite: when _meta.lag.applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay or the Defense line; report what the data shows. Still never say "no award was made" unless a record says so.',
   `- For Defense, use exactly: "${DEFENSE_LAG_LINE}".`,
   '- No data-freshness dates ("as of", "data through"): say it in words ("recent awards may not appear yet").',

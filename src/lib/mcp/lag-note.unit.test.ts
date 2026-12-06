@@ -61,11 +61,10 @@ describe('applies:false never invites a delay reason (Agent 4 review, 2026-11-29
   });
   it('the answer rules trigger only on applies true/unknown and say plainly what false means', async () => {
     const { LAG_WINDOW_RULES } = await import('@/lib/ask-mindy/answer-trust-rules');
-    expect(LAG_WINDOW_RULES).toMatch(/returned _meta\.lag with applies true, or _meta\.lag_note/);
-    expect(LAG_WINDOW_RULES).toMatch(/When _meta\.lag\.applies is "unknown".*"may not be published yet", never that they are/);
+    expect(LAG_WINDOW_RULES).toMatch(/returned _meta\.lag \(applies true or "unknown"\), or the buyer is Defense, say recent awards "may not be published yet"/);
     expect(LAG_WINDOW_RULES).toMatch(/when _meta\.lag\.applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay or the Defense line; report what the data shows\. Still never say "no award was made" unless a record says so\./);
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
-    expect(route).toMatch(/If a result has _meta\.lag with applies true or 'unknown' \(or _meta\.lag_note\)/);
+    expect(route).toMatch(/If a result has _meta\.lag with applies true or 'unknown' and the recent months look thin or empty \(a _meta\.lag_note alone, such as a warehouse freshness note, is not the Defense delay\)/);
     expect(route).toMatch(/When applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay: report what the data shows\./);
   });
 });
@@ -126,4 +125,35 @@ describe('echoed arguments are never scope evidence (Reviewer A on #2727)', () =
   it('resolved civilian evidence outside the echo still gives false', () => {
     expect(defenseScope({ agency: 'Department of Education' }, annual('Department of Education', { top_agencies: [{ agency: 'Department of Education', toptier_code: '091' }] }))).toBe(false);
   });
+
 });
+
+// Codex on #2648 (four P1s)
+describe('lag note never shows the wrong caveat', () => {
+  it('(1) a window inside the delay is not proof: no rule, tool note or research example asserts "not yet published"', async () => {
+    const { LAG_WINDOW_RULES } = await import('@/lib/ask-mindy/answer-trust-rules');
+    const { RESEARCH_MODE_INSTRUCTIONS } = await import('@/lib/ask-mindy/research-mode').catch(() => ({ RESEARCH_MODE_INSTRUCTIONS: '' }));
+    for (const rel of ['src/lib/ask-mindy/research-mode.ts', 'src/lib/usaspending/freshness.ts', 'src/lib/mcp/tool-registry.ts', 'src/mcp/server.ts']) {
+      expect(readFileSync(join(process.cwd(), rel), 'utf8'), rel).not.toMatch(/(?:is|are|as|say|report) "?not yet published/);
+    }
+    expect(LAG_WINDOW_RULES).toMatch(/never assert awards "are not yet published"/);
+    void RESEARCH_MODE_INSTRUCTIONS;
+  });
+  it('(2) a generic warehouse freshness lag_note (defense_lag null) never triggers the Defense explanation', async () => {
+    const { LAG_WINDOW_RULES } = await import('@/lib/ask-mindy/answer-trust-rules');
+    expect(LAG_WINDOW_RULES).toMatch(/A _meta\.lag_note on its own \(for example a warehouse freshness note\) is not the Defense delay/);
+    expect(LAG_WINDOW_RULES).not.toMatch(/, or _meta\.lag_note \(or the buyer is Defense\)/);
+    const vehicle = { _meta: { lag_note: 'BigQuery warehouse freshness note', defense_lag: null } };
+    annotateLag('get_vehicle_spend_mix', vehicle, {});
+    expect(vehicle._meta).not.toHaveProperty('lag');
+  });
+  it('(3) a warehouse annual series whose own check found no Defense dollars gets no DoD lag (never "unknown")', () => {
+    const va = { years: [], _meta: { grounded: true, source: 'warehouse' } };
+    expect(lagNoteFor('get_recipient_annual_obligations', va, {})?.applies).toBe(false);
+    annotateLag('get_recipient_annual_obligations', va, {});
+    expect(va._meta).not.toHaveProperty('lag');
+    const dod = { years: [], _meta: { grounded: true, source: 'warehouse', lag_note: 'Defense delay applies' } };
+    expect(lagNoteFor('get_recipient_annual_obligations', dod, {})?.applies).toBe(true);
+  });
+});
+

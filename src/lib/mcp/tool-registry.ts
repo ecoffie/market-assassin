@@ -1034,8 +1034,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       '"business management support"); piid_prefix finds an office\'s awards by contract-number prefix (e.g. ' +
       '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
-      'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "not ' +
-      'yet published; recent awards may not appear yet" (in words, no data date), never "no award was made".',
+      'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
+      'awards may not be published yet" (in words, no data date), never "no award was made".',
     parameters: {
       type: 'object',
       properties: {

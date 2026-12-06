@@ -60,6 +60,12 @@ function appliesFor(name: string, meta: Record<string, unknown>, args: Record<st
     if (meta.defense_lag && typeof meta.defense_lag === 'object') return true;
     return 'defense_lag' in meta ? false : 'unknown';
   }
+  // get_recipient_annual_obligations' WAREHOUSE path runs the Defense-evidence check itself (warehouseDefenseLag on
+  // the family's own DoD obligations): a lag_note means the delay applies; none means it was ruled out (no Defense
+  // dollars, or an older window). Never 'unknown' after that check (Codex on #2648: a VA-only series).
+  if (name === 'get_recipient_annual_obligations' && meta.source === 'warehouse') {
+    return typeof meta.lag_note === 'string' && meta.lag_note ? true : false;
+  }
   if (DEFENSE_SCOPE_TOOLS.has(name)) return defenseScope(args, result);
   return 'unknown';
 }
