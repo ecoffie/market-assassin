@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 // 2026-12-03: "Try it live" was removed. The front door offers only the free trial and "Book a demo".
 const CAL = 'https://calendly.com/admin-getmindy/30min';
 describe('Front-door calls to action', () => {
-  it('the homepage hero has "Book a demo" next to "Find my contracts", and no "Try it live"', () => {
+  it('the homepage hero has "Book a demo" next to "Start my 14-day free trial", and no "Try it live"', () => {
     const home = readFileSync('src/app/home/page.tsx', 'utf8');
-    expect(home).toContain(`data-trial=\\"home_hero\\">Find my contracts</a><a class=\\"btn btn-ghost btn-big\\" href=\\"${CAL}\\" target=\\"_blank\\" rel=\\"noopener\\" data-demo=\\"home_hero\\">Book a demo</a>`);
+    expect(home).toContain(`data-trial=\\"home_hero\\">Start my 14-day free trial</a><a class=\\"btn btn-ghost btn-big\\" href=\\"${CAL}\\" target=\\"_blank\\" rel=\\"noopener\\" data-demo=\\"home_hero\\">Book a demo</a>`);
     expect(home).not.toMatch(/>Try it live</);
     expect(home).not.toContain('href=\\"/live-demo\\"');
   });

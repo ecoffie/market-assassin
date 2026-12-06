@@ -9,15 +9,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 process.env.ADMIN_PASSWORD = 'pw';
 
+const getBalance = vi.fn(async () => 0);
 const grantCredits = vi.fn();
 const debitCredits = vi.fn();
 vi.mock('@/lib/mcp/credits', () => ({
-  getBalance: vi.fn(async () => 0),
+  getBalance: (...a: unknown[]) => getBalance(...(a as [])),
   grantCredits: (...a: unknown[]) => grantCredits(...a),
   debitCredits: (...a: unknown[]) => debitCredits(...a),
 }));
 
-const { POST } = await import('../route');
+const { GET, POST } = await import('../route');
 
 const post = (body: unknown) =>
   POST(new NextRequest('https://getmindy.ai/api/admin/mcp-credits?password=pw', {
@@ -62,5 +63,21 @@ describe('POST /api/admin/mcp-credits', () => {
     expect((await post({ email: 'a@x.com', amount: 2.5 })).status).toBe(400);
     expect(grantCredits).not.toHaveBeenCalled();
     expect(debitCredits).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/admin/mcp-credits (#1975)', () => {
+  it('a balance read error is 503, never balance 0', async () => {
+    getBalance.mockRejectedValueOnce(new Error('getBalance failed: db down'));
+    const res = await GET(new NextRequest('https://getmindy.ai/api/admin/mcp-credits?password=pw&email=a@x.com'));
+    expect(res.status).toBe(503);
+    expect(await res.json()).not.toHaveProperty('balance');
+  });
+
+  it('a readable balance is returned unchanged', async () => {
+    getBalance.mockResolvedValueOnce(42);
+    const res = await GET(new NextRequest('https://getmindy.ai/api/admin/mcp-credits?password=pw&email=a@x.com'));
+    expect(res.status).toBe(200);
+    expect((await res.json()).balance).toBe(42);
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { watchBadgeLabel } from '@/lib/saved-searches/badge-label';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -144,7 +145,7 @@ export default function UnifiedSidebar({
   const router = useRouter();
   // Watchlist badge — unseen new matches across saved searches (the same call the map rail makes).
   // No number on any failure: an unknown count is never shown as a count.
-  const [watchBadge, setWatchBadge] = useState<number | null>(null);
+  const [watchBadge, setWatchBadge] = useState<string | null>(null);
   useEffect(() => {
     if (!userEmail) return;
     let cancelled = false;
@@ -152,8 +153,8 @@ export default function UnifiedSidebar({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (cancelled) return;
-        const n = d && d.success && typeof d.count === 'number' ? d.count : null;
-        setWatchBadge(n && n > 0 ? n : null);
+        // "7" when every search is known, "3+" when some are unknown (a labelled floor), nothing otherwise.
+        setWatchBadge(watchBadgeLabel(d));
       })
       .catch(() => { /* no badge */ });
     return () => { cancelled = true; };
@@ -200,11 +201,11 @@ export default function UnifiedSidebar({
     }
   };
 
-  const renderShellItem = (item: ShellItem, count: number | null = null) => {
+  const renderShellItem = (item: ShellItem, count: number | string | null = null) => {
     const Icon = item.icon;
     const isActive = item.id === 'documents' ? activePanel === 'vault' : activePanel === item.id;
     const isHovered = hoveredItem === item.id;
-    const countLabel = count ? (count > 99 ? '99+' : String(count)) : null;
+    const countLabel = typeof count === 'string' ? count : count ? (count > 99 ? '99+' : String(count)) : null;
     return (
       <button
         key={item.id}

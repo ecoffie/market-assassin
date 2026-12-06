@@ -26,6 +26,7 @@ import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
 import { MAP_DIALOG_SCRIPT } from '../map-dialog';
 import { PURSUIT_COLLAB_CSS, PURSUIT_COLLAB_JS } from '../pursuit-collab';
+import { WATCH_BADGE_LABEL_JS } from '@/lib/saved-searches/badge-label';
 
 export const dynamic = 'force-dynamic';
 
@@ -1198,8 +1199,8 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   // Watchlist badge on the rail (same fetch the map/favorites pages use).
   fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:hdrs()})
     .then(function(r){return r.json();}).then(function(d){
-      var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-      if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+      var lbl=(${WATCH_BADGE_LABEL_JS})(d); var b=document.getElementById('savedBadge');
+      if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
     }).catch(function(){});
 
   // ── Row-kebab dropdown: open/close + grounded actions (Open on map / Set next step /

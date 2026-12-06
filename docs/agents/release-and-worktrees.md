@@ -2,6 +2,8 @@
 
 > Moved verbatim from the root `CLAUDE.md` on 2026-11-17 (instruction cleanup). Nothing was removed; wording changed only where marked **[Release control 2026-11-17]**. Root `CLAUDE.md` rule 15 overrides anything here.
 
+> **Pre-push gate scope (2026-12-05):** the gate runs CHANGED-SCOPE unit tests, a never-cached secret/PII scan of added lines, every audit and incremental tsc; `GATE_FULL=1 git push` runs the full suite. See `docs/agents/prepush-gate.md`.
+
 ## ⚠️ Sharing `.env.local` into a worktree — use the helper, never raw `ln -sfn`
 
 ```bash

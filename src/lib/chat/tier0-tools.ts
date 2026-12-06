@@ -68,7 +68,7 @@ export const TIER0_TOOL_DEFS = [
     function: {
       name: 'get_my_pipeline',
       description:
-        "Return the signed-in user's OWN tracked pursuits (their pipeline). Call this whenever they ask about their pipeline, their pursuits, their deadlines, what they're bidding/tracking, or 'which of mine is due first'. Returns their real rows only.",
+        "Return the signed-in user's OWN tracked pursuits (their pipeline). Call this whenever they ask about their pipeline, their pursuits, their deadlines, what they're bidding/tracking, or 'which of mine is due first'. Returns their real rows only. Each item carries pursuit_id and notice_id; pass notice_id to the solicitation tools (lookup_solicitation, get_solicitation_documents, get_solicitation_incumbent) when the user asks about one of their pursuits. notice_id is null when the pursuit has no SAM notice.",
       parameters: {
         type: 'object',
         properties: {
@@ -233,6 +233,14 @@ export function makeTier0Tools(
       count: rows.length,
       ...totals,
       items: rows.map((r) => ({
+        // pursuit_id (user_pipeline.id) is the handle Proposal AI opens a pursuit by;
+        // notice_id is the SAM id the solicitation tools take (lookup_solicitation,
+        // get_solicitation_documents, get_solicitation_incumbent). Both are already on
+        // the row; exposing them lets the model chain from "my pursuit" to its notice
+        // instead of asking the user to retype the number. notice_id is null for a
+        // pursuit saved without a SAM notice; never guess one.
+        pursuit_id: r.id ?? null,
+        notice_id: r.notice_id ?? null,
         title: r.title ?? null,
         agency: r.agency ?? null,
         stage: r.stage ?? null,
