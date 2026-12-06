@@ -1890,12 +1890,14 @@
         // Q4: /api/generate charges the CONTENT quota (one per generation request, per verified account), so the
         // page reads that same counter and never increments one itself (it used to bump the REPORTS counter, so
         // each generation was counted twice, in two different buckets).
+        // A server answer with used/remaining null means the counter could not be read: shown as "—", never 0.
         function applyContentUsage(u) {
-            if (!u || typeof u.limit !== 'number' || typeof u.remaining !== 'number') return false;
+            if (!u || typeof u.limit !== 'number') return false;
+            const known = typeof u.remaining === 'number';
             cachedUsage = {
-                remaining: u.remaining,
+                remaining: known ? u.remaining : null,
                 limit: u.limit,
-                postsUsed: typeof u.used === 'number' ? u.used : u.limit - u.remaining,
+                postsUsed: known ? Math.min(u.limit, typeof u.used === 'number' ? u.used : u.limit - u.remaining) : null,
                 tier: cachedUsage.tier,
                 isUnlimited: false
             };
@@ -1937,6 +1939,8 @@
                 const result = await response.json().catch(() => ({}));
                 if (response.ok && result.success && applyContentUsage(result)) {
                     updateUsageDisplay();
+                    // canGenerate null = the counter could not be read: let /api/generate decide (it enforces the quota).
+                    if (result.canGenerate === null) return { canGenerate: true, message: null };
                     return {
                         canGenerate: result.canGenerate === true,
                         message: result.canGenerate === true ? null : `You've used today's ${result.limit} generations. Your limit resets within 24 hours.`
@@ -1986,8 +1990,13 @@
             const { remaining, limit, postsUsed, isUnlimited } = cachedUsage;
 
             // Usage not known yet (or the server didn't answer): show nothing rather than a guessed count.
-            if (!isUnlimited && (typeof limit !== 'number' || typeof remaining !== 'number')) {
+            if (!isUnlimited && typeof limit !== 'number') {
                 container.innerHTML = '';
+                return;
+            }
+            // The server answered but could not read the counter: "—", never 0.
+            if (!isUnlimited && typeof remaining !== 'number') {
+                container.innerHTML = `<div class="flex items-center gap-2 text-gray-500"><span class="text-sm font-medium">Generations today: —/${limit}</span></div>`;
                 return;
             }
 
@@ -2958,8 +2967,8 @@
                 // Save to generation history for future anti-repetition
                 saveGenerationHistory(generatedPosts, agencies);
 
-                // Record usage for tier limits (server-side)
-                await recordPostGeneration(generatedPosts.length);
+                // /api/generate returns the account's usage after it counted this generation; else re-read it.
+                if (!(result.usage && applyContentUsage(result.usage) && (updateUsageDisplay(), true))) await recordPostGeneration(generatedPosts.length);
 
                 // Display posts with action buttons
                 displayQuickGeneratedPosts(generatedPosts);
@@ -6847,6 +6856,9 @@
                 await new Promise(resolve => setTimeout(resolve, 500));
 
                 displayPosts(result.posts, result.metadata);
+
+                // Refresh the usage counter from the server's answer (this flow never refreshed it; Codex on #3054).
+                if (!(result.usage && applyContentUsage(result.usage) && (updateUsageDisplay(), true))) await fetchUsageFromServer();
 
                 // Persist the selected agencies to Supabase so they show on return
                 try {

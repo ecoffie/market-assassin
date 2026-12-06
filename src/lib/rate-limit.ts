@@ -98,15 +98,48 @@ export function checkUnauthenticatedIPRateLimit(ip: string): Promise<RateLimitRe
   return checkRateLimit(`ip:unauth:${ip}`, 5, 3600);
 }
 
-/** Get current usage count without incrementing (for usage endpoint) */
-export async function getUsageCount(key: string): Promise<number> {
+/** Get current usage count without incrementing (for usage endpoint). null = the read failed (unknown, never 0). */
+export async function getUsageCount(key: string): Promise<number | null> {
   const kvKey = `rl:${key}`;
   try {
     const count = await kv.get<number>(kvKey);
     return count ?? 0;
   } catch (error) {
     console.warn(`[RateLimit] Could not read usage count for ${kvKey}`, error);
-    return 0;
+    return null;
+  }
+}
+
+const CONTENT_LIMIT = 10;
+const CONTENT_WINDOW_SECONDS = 86400;
+const contentKey = (email: string) => `content:${email.toLowerCase()}`;
+
+/**
+ * Content quota, checked WITHOUT spending it (Codex on #3054): the counter moves only when a generation succeeds
+ * (recordContentGeneration), so a failed, invalid or over-limit request never counts and the count never exceeds the
+ * cap. On a KV failure it falls back to the same per-instance limiter checkRateLimit uses.
+ */
+export async function peekContentQuota(email: string): Promise<RateLimitResult> {
+  const kvKey = `rl:${contentKey(email)}`;
+  try {
+    const count = (await kv.get<number>(kvKey)) ?? 0;
+    const ttl = await kv.ttl(kvKey);
+    const resetAt = Math.floor(Date.now() / 1000) + (ttl > 0 ? ttl : CONTENT_WINDOW_SECONDS);
+    return { allowed: count < CONTENT_LIMIT, remaining: Math.max(0, CONTENT_LIMIT - count), limit: CONTENT_LIMIT, resetAt };
+  } catch (error) {
+    console.warn(`[RateLimit] KV unavailable for ${kvKey}; using per-instance fallback limiter`, error);
+    return checkLocalRateLimit(kvKey, CONTENT_LIMIT, CONTENT_WINDOW_SECONDS);
+  }
+}
+
+/** Counts ONE successful content generation against the account's daily quota. Never throws. */
+export async function recordContentGeneration(email: string): Promise<void> {
+  const kvKey = `rl:${contentKey(email)}`;
+  try {
+    const n = await kv.incr(kvKey);
+    if (n === 1) await kv.expire(kvKey, CONTENT_WINDOW_SECONDS);
+  } catch (error) {
+    console.warn(`[RateLimit] Could not record content generation for ${kvKey}`, error);
   }
 }
 
@@ -133,27 +166,23 @@ export async function getReportUsage(email: string): Promise<{ used: number; lim
   };
 }
 
-/** Get content generation usage for a user */
-export async function getContentUsage(email: string): Promise<{ used: number; limit: number; remaining: number; resetAt: number }> {
-  const key = `rl:content:${email.toLowerCase()}`;
-  const limit = 10;
-  let count = 0;
-  let resetAt = Math.floor(Date.now() / 1000) + 86400;
-
+/**
+ * Get content generation usage for a user. A failed read is UNKNOWN (used/remaining null, shown as "—"), never 0
+ * (Codex on #3054). `used` is clamped to the cap, so the display never reads "11/10".
+ */
+export async function getContentUsage(email: string): Promise<{ used: number | null; limit: number; remaining: number | null; resetAt: number }> {
+  const key = `rl:${contentKey(email)}`;
+  const limit = CONTENT_LIMIT;
+  let resetAt = Math.floor(Date.now() / 1000) + CONTENT_WINDOW_SECONDS;
   try {
-    count = await kv.get<number>(key) ?? 0;
+    const count = (await kv.get<number>(key)) ?? 0;
     const ttl = await kv.ttl(key);
     resetAt = ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : resetAt;
+    return { used: Math.min(count, limit), limit, remaining: Math.max(0, limit - count), resetAt };
   } catch (error) {
     console.warn(`[RateLimit] Could not read content usage for ${key}`, error);
+    return { used: null, limit, remaining: null, resetAt };
   }
-
-  return {
-    used: count,
-    limit,
-    remaining: Math.max(0, limit - count),
-    resetAt,
-  };
 }
 
 /** 30 requests per minute per IP (admin endpoints are password-protected) */

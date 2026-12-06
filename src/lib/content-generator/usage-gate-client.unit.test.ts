@@ -194,3 +194,29 @@ describe('Q4: the page reads the CONTENT quota /api/generate charges, and never 
     expect(n).toBe(2);
   });
 });
+
+// Codex on #3054: unknown is never 0, the count never exceeds the cap, and BOTH generation flows refresh the counter.
+describe('#3054 counter: unknown, capped, refreshed', () => {
+  it('a server answer with used/remaining null is unknown (rendered "—"), never 0', async () => {
+    const page = load(respond(200, { success: true, reports: {}, content: { used: null, limit: 10, remaining: null } }));
+    await page.fetchUsageFromServer();
+    expect(page.usage()).toMatchObject({ postsUsed: null, remaining: null, limit: 10 });
+    expect(PAGE).toContain('Generations today: —/${limit}');
+  });
+  it('a count above the cap is shown at the cap', async () => {
+    const page = load(respond(200, { success: true, reports: {}, content: { used: 11, limit: 10, remaining: 0 } }));
+    await page.fetchUsageFromServer();
+    expect(page.usage().postsUsed).toBe(10);
+  });
+  it('an unreadable counter (canGenerate null) lets /api/generate decide; it enforces the quota', async () => {
+    const r = await load(respond(200, { success: true, canGenerate: null, used: null, limit: 10, remaining: null })).canGeneratePosts(5);
+    expect(r.canGenerate).toBe(true);
+  });
+  it('both /api/generate flows apply the usage the server returns after a success', () => {
+    const re = /fetch\('\/api\/generate', \{/g;
+    let m: RegExpExecArray | null; let n = 0;
+    while ((m = re.exec(PAGE))) { expect(PAGE.slice(m.index, m.index + 6000)).toContain('applyContentUsage(result.usage)'); n++; }
+    expect(n).toBe(2);
+  });
+});
+

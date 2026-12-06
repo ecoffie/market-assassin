@@ -7,10 +7,14 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const contentCalls: string[] = [];
+const contentCalls: string[] = []; // quota PEEKS (no spend)
+const recorded: string[] = []; // quota SPENDS (only after a successful generation)
 const ipCalls: string[] = [];
+const quota = vi.hoisted(() => ({ allowed: true }));
 vi.mock('@/lib/rate-limit', () => ({
-  checkContentRateLimit: vi.fn(async (e: string) => { contentCalls.push(e); return { allowed: true, limit: 50, remaining: 49, resetAt: 0 }; }),
+  peekContentQuota: vi.fn(async (e: string) => { contentCalls.push(e); return { allowed: quota.allowed, limit: 10, remaining: quota.allowed ? 7 : 0, resetAt: 0 }; }),
+  recordContentGeneration: vi.fn(async (e: string) => { recorded.push(e); }),
+  getContentUsage: vi.fn(async () => ({ used: 4, limit: 10, remaining: 6, resetAt: 0 })),
   checkIPRateLimit: vi.fn(async (ip: string) => { ipCalls.push(ip); return { allowed: true, limit: 10, remaining: 9, resetAt: 0 }; }),
   getClientIP: () => '203.0.113.7',
   rateLimitResponse: () => new Response('limited', { status: 429 }),
@@ -40,7 +44,7 @@ beforeAll(async () => {
   tokenFor = (await import('@/lib/two-factor-session')).createMIAuthSessionToken;
   POST = (await import('./route')).POST;
 });
-beforeEach(() => { contentCalls.length = 0; ipCalls.length = 0; grantChecks.length = 0; granted.clear(); granted.add('me@example.com'); });
+beforeEach(() => { contentCalls.length = 0; recorded.length = 0; quota.allowed = true; ipCalls.length = 0; grantChecks.length = 0; granted.clear(); granted.add('me@example.com'); });
 
 const VICTIM = 'victim@example.com';
 const ME = 'me@example.com';
@@ -77,15 +81,16 @@ describe('/api/generate: identity comes only from a verified session', () => {
 
   it('a verified session passes auth and spends ITS OWN content quota', async () => {
     const res = await gen({}, tokenFor(ME));
-    expect(res.status).toBe(400); // past auth + rate limit, stopped by the empty-agency check
-    expect(contentCalls).toEqual([ME]);
+    expect(res.status).toBe(400); // past auth, stopped by the empty-agency check BEFORE any quota step
+    expect(contentCalls).toEqual([]);
+    expect(recorded).toEqual([]);
     expect(ipCalls).toEqual([]);
   });
 
   it('a verified session with its own email claimed is accepted', async () => {
     const res = await gen({ userEmail: ME.toUpperCase() }, tokenFor(ME));
     expect(res.status).toBe(400);
-    expect(contentCalls).toEqual([ME]);
+    expect(recorded).toEqual([]);
   });
 });
 
@@ -109,11 +114,11 @@ describe('/api/generate: Q4 requires the Content Reaper grant on the verified ac
     expect(grantChecks).toEqual([FREE]);
   });
 
-  it('an account with the grant passes and spends its own content quota', async () => {
+  it('an account with the grant passes the gate (an invalid request then spends no quota)', async () => {
     const res = await gen({}, tokenFor(ME));
     expect(res.status).toBe(400);
     expect(grantChecks).toEqual([ME]);
-    expect(contentCalls).toEqual([ME]);
+    expect(recorded).toEqual([]);
   });
 
   it('an unauthenticated request never reaches the grant lookup', async () => {
@@ -122,3 +127,33 @@ describe('/api/generate: Q4 requires the Content Reaper grant on the verified ac
     expect(grantChecks).toEqual([]);
   });
 });
+
+// Codex + Reviewer B on #3054: only successful generations count, and the old ungated twin route is gone.
+describe('/api/generate: the content quota counts only successful generations', () => {
+  const AG = ['Department of Veterans Affairs'];
+  it('a successful generation peeks, then records ONE use for the verified account and returns the usage', async () => {
+    const res = await gen({ targetAgencies: AG, numPosts: 1 }, tokenFor(ME));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(contentCalls).toEqual([ME]);
+    expect(recorded).toEqual([ME]);
+    expect(body.usage).toEqual({ used: 4, limit: 10, remaining: 6 });
+  });
+  it('an over-limit request is 429 and is NOT counted (never "11/10")', async () => {
+    quota.allowed = false;
+    const res = await gen({ targetAgencies: AG, numPosts: 1 }, tokenFor(ME));
+    expect(res.status).toBe(429);
+    expect(recorded).toEqual([]);
+  });
+});
+
+describe('the ungated /api/content-generator/generate twin is deleted', () => {
+  it('no route file serves it (a signed-out POST now 404s), so no other account\'s quota can be spent through it', async () => {
+    const { existsSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    expect(existsSync(join(process.cwd(), 'src/app/api/content-generator/generate/route.ts'))).toBe(false);
+    expect(existsSync(join(process.cwd(), 'src/app/api/content-generator/generate'))).toBe(false);
+  });
+});
+

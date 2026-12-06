@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPainPointsForAgency, categorizePainPoints } from '@/lib/utils/pain-points';
-import { checkContentRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { getContentUsage, peekContentQuota, rateLimitResponse, recordContentGeneration } from '@/lib/rate-limit';
 import { identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
 import { trackGeneration } from '@/lib/abuse-detection';
 import { hasContentGeneratorAccess } from '@/lib/access-codes';
@@ -238,11 +238,6 @@ export async function POST(request: NextRequest) {
     // Cap numPosts at 30 max
     const numPosts = Math.min(Math.max(1, Number(rawNumPosts) || 3), 30);
 
-    // Rate limiting: the verified account's own content quota.
-    const rl = await checkContentRateLimit(userEmail);
-    if (!rl.allowed) return rateLimitResponse(rl);
-    trackGeneration(userEmail);
-
     console.log(`[Content Reaper] Request for ${numPosts} posts, agencies:`, targetAgencies, `| ${previousAngles.length} previous angles`);
 
     // At least one LLM provider must be funded (Groq is primary; Grok is just the
@@ -260,6 +255,13 @@ export async function POST(request: NextRequest) {
         error: 'Please select at least one target agency'
       }, { status: 400, headers: corsHeaders });
     }
+
+    // The verified account's own content quota, checked AFTER validation and WITHOUT spending it: only a successful
+    // generation counts (recordContentGeneration below), so failed, invalid and over-limit attempts never do
+    // (Codex on #3054).
+    const rl = await peekContentQuota(userEmail);
+    if (!rl.allowed) return rateLimitResponse(rl);
+    trackGeneration(userEmail);
 
     // Build company profile data
     const enhancedCompanyData = {
@@ -518,9 +520,14 @@ Output ONLY the post text, followed by hashtags on separate lines.`;
       }
     }
 
+    // Count this successful generation (posts were produced), then return the account's usage so the page can show
+    // it (Codex on #3054). An empty batch is not a success and is not counted.
+    if (posts.length > 0) await recordContentGeneration(userEmail);
+    const usage = await getContentUsage(userEmail);
     return NextResponse.json({
       success: true,
       posts: posts,
+      usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining },
       metadata: {
         targetAgencies: targetAgencies,
         geoOptimized: geoBoost,
