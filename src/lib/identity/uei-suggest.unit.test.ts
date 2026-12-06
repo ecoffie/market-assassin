@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CandidateEvidence, UeiResolution } from './uei-name-resolve';
 import { addRejected, cleanTypedName, offeredUeis, signalsToInput, suggestionFrom } from './uei-suggest';
 
+const PERSONAL_MAIL_FIXTURE = 'uei-fixture-do-not-contact@gmail.com'; // secret-scan: allow — synthetic provider fixture.
+
 const cand = (uei: string, o: Partial<CandidateEvidence> = {}): CandidateEvidence => ({
   uei, legal_name: `Co ${uei}`, dba_name: null, city: 'Tampa', state: 'FL', exact_name: null, found_by: ['name'],
   corroboration: [], registration_active: true, registration_status: 'Active', mirror_as_of: null, ...o,
@@ -15,7 +17,7 @@ describe('signalsToInput: only what the owner already gave us', () => {
       .toEqual({ names: [{ value: 'Acme LLC', source: 'vault_legal_name' }, { value: 'Acme', source: 'vault_dba' }], domains: ['acme.com'], state: 'FL' });
   });
   it('ignores personal mail and .gov/.mil; null when nothing to match on', () => {
-    expect(signalsToInput(null, 'uei-fixture-do-not-contact@gmail.com')).toBeNull();
+    expect(signalsToInput(null, PERSONAL_MAIL_FIXTURE)).toBeNull();
     expect(signalsToInput({}, 'jo@army.mil')).toBeNull();
     expect(signalsToInput(null, 'jo@acme.com')).toEqual({ names: [], domains: ['acme.com'], state: null });
   });
@@ -23,10 +25,10 @@ describe('signalsToInput: only what the owner already gave us', () => {
 
 describe('typed name (chat "we are X") is a user_typed source', () => {
   it('is added first as user_typed; empty, too short or too long is ignored', () => {
-    expect(signalsToInput(null, 'uei-fixture-do-not-contact@gmail.com', '  Acme   Federal ')).toEqual({ names: [{ value: 'Acme Federal', source: 'user_typed' }], domains: [], state: null });
+    expect(signalsToInput(null, PERSONAL_MAIL_FIXTURE, '  Acme   Federal ')).toEqual({ names: [{ value: 'Acme Federal', source: 'user_typed' }], domains: [], state: null });
     expect(cleanTypedName('ab')).toBe('');
     expect(cleanTypedName('x'.repeat(121))).toBe('');
-    expect(signalsToInput(null, 'uei-fixture-do-not-contact@gmail.com', '')).toBeNull();
+    expect(signalsToInput(null, PERSONAL_MAIL_FIXTURE, '')).toBeNull();
   });
 });
 

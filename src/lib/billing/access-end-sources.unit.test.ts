@@ -7,7 +7,7 @@ const own = { user_email: 'me@example.com', bundle: null, tier: 'hunter_pro', st
 const client = (rows: Record<string, unknown>[]) => ({ from: () => purchasesQuery(rows) });
 
 describe('fetchActivePurchases: exact ownership, never a pattern', () => {
-  it.each(['*@example.com', '%@example.com', '_ictim@example.com', 'victim@gmail.co_', '*'])(
+  it.each(['*@example.com', '%@example.com', '_ictim@example.com', 'victim@example.com%', '*'])(
     'an email containing wildcard characters (%s) gets NO other user\'s purchases',
     async (email) => {
       const { data, error } = await fetchActivePurchases(client([victim, own]), email, 'tier, bundle');
