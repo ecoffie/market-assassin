@@ -1468,12 +1468,15 @@ export async function POST(request: NextRequest) {
               const rmCited = citationsFromSources(sources);
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
-              send({ type: 'done' });
-              closeStream();
-              await persistExchange({
+              const persistRm = () => persistExchange({
                 email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
                 latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
               }).catch((err) => console.error('[chat] persist failed:', err));
+              // Same ordering rule: a turn that read private documents is stored before the stream closes.
+              if (privateDocsReadFlag.read) await persistRm();
+              send({ type: 'done' });
+              closeStream();
+              if (!privateDocsReadFlag.read) await persistRm();
             };
             // Research mode is governed ONLY by the plan-based daily caps (ASK_MINDY_RESEARCH_CAPS, checked before this
             // turn started); the monthly dollar limit does not apply (Eric, 2026-11-25). The model is never swapped.
@@ -3287,16 +3290,8 @@ export async function POST(request: NextRequest) {
           }
         }
         turnTrace.notices.push(...(creditsCharged ? [`credits_charged:${creditsCharged}`] : []));
-        send({ type: 'done' });
-        closeStream();
-
-        // Cost attribution — this route calls the LLM provider directly (bypasses
-        // callLLM), so log usage explicitly. Fire-and-forget; never throws.
-        recordAnswerUsage();
-
-        // Fire-and-forget persistence (no await — don't block response close)
         const latencyMs = Date.now() - startedAt;
-        persistExchange({
+        const persistTurn = () => persistExchange({
           email: auth.email!,
           sessionId,
           userMessage: message,
@@ -3307,6 +3302,17 @@ export async function POST(request: NextRequest) {
           // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
           trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
         }).catch(err => console.error('[chat] persist failed:', err));
+        // A turn that read private documents is persisted BEFORE the stream closes, so the private_docs_read flag is
+        // stored before the client can send a follow-up (which must not search the web). Other turns stay fire-and-forget.
+        if (privateDocsReadFlag.read) await persistTurn();
+        send({ type: 'done' });
+        closeStream();
+
+        // Cost attribution — this route calls the LLM provider directly (bypasses
+        // callLLM), so log usage explicitly. Fire-and-forget; never throws.
+        recordAnswerUsage();
+
+        if (!privateDocsReadFlag.read) void persistTurn(); // fire-and-forget (no await — don't block response close)
       } catch (err) {
         console.error('[chat] stream error:', err);
         // B2: never forward the exception text (it can carry provider bodies) to the customer.

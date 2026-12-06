@@ -227,3 +227,19 @@ describe('web search is OFF for the rest of a conversation that read private doc
   });
 });
 
+describe('the private-docs flag is stored before the client can send a follow-up', () => {
+  it('a turn that read private documents persists BEFORE "done" and the stream close (both paths)', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    const main = route.indexOf('if (privateDocsReadFlag.read) await persistTurn();');
+    expect(main).toBeGreaterThan(-1);
+    const doneAfterMain = route.indexOf("send({ type: 'done' });", main);
+    const closeAfterMain = route.indexOf('closeStream();', main);
+    expect(doneAfterMain).toBeGreaterThan(main);
+    expect(route.slice(main, doneAfterMain)).not.toContain('closeStream();');
+    expect(closeAfterMain).toBeGreaterThan(doneAfterMain);
+    const rm = route.indexOf('if (privateDocsReadFlag.read) await persistRm();');
+    expect(rm).toBeGreaterThan(-1);
+    expect(route.slice(rm, route.indexOf("send({ type: 'done' });", rm))).not.toContain('closeStream();');
+  });
+});
+

@@ -111,6 +111,21 @@ describe('access', () => {
     expect(r.load).not.toHaveBeenCalled();
   });
 
+  it('a short acronym is a required word: "VA roofing" never auto-reads an Army roofing pursuit', async () => {
+    const r = reader(new Set([PID]));
+    const army = [{ id: PID, title: 'Fort Bragg Roofing Repairs', agency: 'Army' }, { id: OTHER, title: 'Navy Fuel Delivery', agency: 'Navy' }];
+    const out = await tools(r, true, army).execute('search_my_pursuit_documents', { pursuit: 'VA roofing', question: 'page limit' });
+    expect(out).toMatchObject({ ok: false, error: 'pursuit_ambiguous' });
+    expect(r.load).not.toHaveBeenCalled();
+  });
+  it('the acronym resolves to the matching pursuit, and never matches inside a word ("va" in "Navy")', async () => {
+    const r = reader(new Set([PID]));
+    const rows = [{ id: PID, title: 'Roofing Repairs', agency: 'VA' }, { id: OTHER, title: 'Navy Roofing', agency: 'Navy' }];
+    await tools(r, true, rows).execute('search_my_pursuit_documents', { pursuit: 'VA roofing', question: 'page limit' });
+    expect(r.authorize).toHaveBeenCalledWith(PID);
+    expect(r.authorize).not.toHaveBeenCalledWith(OTHER);
+  });
+
   it('an ambiguous title asks which one and reads nothing', async () => {
     const r = reader(new Set([PID, OTHER]));
     const rows = [{ id: PID, title: 'Custodial Services East', agency: 'Army' }, { id: OTHER, title: 'Custodial Services West', agency: 'Army' }];

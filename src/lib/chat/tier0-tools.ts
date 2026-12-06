@@ -323,13 +323,19 @@ export function makeTier0Tools(
     const SCAN_CAP = 200;
     const { data, error } = await base.order('response_deadline', { ascending: true, nullsFirst: false }).limit(SCAN_CAP);
     if (error) return { kind: 'error' };
-    const words = ref.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+    // Words of 3+ characters, plus short ALL-CAPS acronyms ("VA", "AF"): dropping those let "VA roofing" match an
+    // Army roofing pursuit on "roofing" alone. Acronyms match on word boundaries (never "va" inside "navy").
+    const rawTokens = ref.split(/[^A-Za-z0-9]+/).filter(Boolean);
+    const acronyms = rawTokens.filter((t) => t.length === 2 && /^[A-Z]{2}$/.test(t)).map((t) => t.toLowerCase());
+    const words = [...rawTokens.map((t) => t.toLowerCase()).filter((w) => w.length >= 3), ...acronyms];
     if (words.length === 0) return { kind: 'none' };
+    const acronymSet = new Set(acronyms);
+    const hasWord = (hay: string, w: string) => acronymSet.has(w) ? new RegExp(`\\b${w}\\b`).test(hay) : hay.includes(w);
     const rows = (data || []) as Array<{ id?: string; title?: string | null; agency?: string | null; notice_id?: string | null }>;
     const scored = rows
       .map((r) => {
         const hay = `${r.title || ''} ${r.agency || ''} ${r.notice_id || ''}`.toLowerCase();
-        return { r, hits: words.filter((w) => hay.includes(w)).length };
+        return { r, hits: words.filter((w) => hasWord(hay, w)).length };
       })
       .filter((x) => x.hits > 0 && x.r.id)
       .sort((a, b) => b.hits - a.hits);
