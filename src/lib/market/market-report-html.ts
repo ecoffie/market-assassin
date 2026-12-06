@@ -190,6 +190,8 @@ interface ReportLike {
  */
 function countValue(shown: number, total: number | null | undefined): { value: string; sub?: string } {
   if (total != null && total > shown) return { value: num(total), sub: `${num(shown)} shown below` };
+  // An explicit null total with nothing shown is UNKNOWN (the source could not state a count), never 0 (#3045).
+  if (total === null && shown === 0) return { value: 'Unknown' };
   return { value: num(shown) };
 }
 

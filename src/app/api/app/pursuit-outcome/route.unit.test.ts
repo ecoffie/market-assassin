@@ -73,7 +73,9 @@ describe('GET /api/app/pursuit-outcome', () => {
     h.authed = true; h.pursuit = null;
     expect((await GET(req(`email=pro@example.com&pursuit_id=${P}`))).status).toBe(404);
     expect(h.resolve).not.toHaveBeenCalled();
-    expect(h.loadArgs[0]).toEqual([{}, P, 'pro@example.com', 'ws-1']);
+    // + the Coach Mode context (asClient) so a coach's client pursuit loads as on main
+    expect(h.loadArgs[0].slice(0, 4)).toEqual([{}, P, 'pro@example.com', 'ws-1']);
+    expect(h.loadArgs[0][5]).toEqual({ asClient: undefined }); // the mocked resolveActiveWorkspace is not a client context
   });
 
   it('a fresh stored outcome is returned without recomputing', async () => {

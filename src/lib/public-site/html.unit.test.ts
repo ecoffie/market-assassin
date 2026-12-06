@@ -16,17 +16,19 @@ describe('raw-HTML public shell', () => {
     const d = doc(mpRawHeaderHtml());
     const header = d.querySelector('[data-mp-chrome] header.mp-head')!;
     expect(header).toBeTruthy();
-    const expected = ['/', ...MP_HOW_IT_WORKS.map((l) => l.href), ...MP_HEADER_PRODUCT_LINKS.flatMap((l) => [l.href, ...(l.sub ?? []).map((i) => i.href)]), ...MP_HEADER_ACCOUNT_LINKS.map((l) => l.href), '/pricing'];
+    const expected = ['/', ...MP_HOW_IT_WORKS.map((l) => l.href), ...MP_HEADER_PRODUCT_LINKS.flatMap((l) => [l.href, ...(l.sub ?? []).map((i) => i.href)]), ...MP_HEADER_ACCOUNT_LINKS.map((l) => l.href), '/pricing#plans'];
     expect(hrefs(header).slice(0, expected.length)).toEqual(expected);
     expect(header.querySelector('.mp-logo img')?.getAttribute('src')).toBe('/brand/mindy-logo-icon.png');
   });
 
-  it('has a Pricing link and the trial button, both to /pricing (2026-11-19)', () => {
+  it('has a Pricing link to /pricing and the trial button to the /pricing plan cards (2026-12-06)', () => {
     const d = doc(mpRawHeaderHtml());
     const labels = [...d.querySelectorAll('a')].map((a) => a.textContent?.trim());
     expect(labels).not.toContain('Plans & Pricing');
     const toPricing = [...d.querySelectorAll('header.mp-head a[href="/pricing"]')].map((a) => a.textContent?.trim());
-    expect(toPricing).toEqual(['Pricing', 'Start 14-day free trial']);
+    expect(toPricing).toEqual(['Pricing']);
+    const toPlans = [...d.querySelectorAll('header.mp-head a[href="/pricing#plans"]')].map((a) => a.textContent?.trim());
+    expect(toPlans).toEqual(['Start 14-day free trial']);
   });
 
   it('has a "How it works" menu in place of Learn, one card per way Mindy works', () => {
