@@ -121,6 +121,29 @@ describe('fields the record does not report are not_checked, never checked-clean
   });
 });
 
+// Codex review on #3071 (7bfeb0e): three more gaps.
+describe('Codex review: end-user PSC, place inputs, NAICS without PSC', () => {
+  it('suggests the end-user PSC (7E20), and treats laptops coded as mainframe or servers as a conflict', () => {
+    const hpc = checkAwardRecord({ ...base, pscCode: '7B20', naicsCode: '541519', description: 'OHCS DELL LAPTOPS AND HEADSETS' });
+    expect(hpc.issues[0]).toMatchObject({ rule: 'term_excluded_by_psc', likely: '7E20 (end-user hardware)' });
+    expect(rules({ pscCode: '7B21', naicsCode: '541519', description: 'DELL LAPTOPS FOR FIELD STAFF' })).toContain('term_outside_psc_family');
+    expect(rules({ pscCode: '7B22', naicsCode: '541519', description: 'DELL LAPTOPS FOR FIELD STAFF' })).toContain('term_outside_psc_family');
+    expect(rules({ pscCode: '7E20', naicsCode: '541519', description: 'DELL LAPTOPS FOR FIELD STAFF' })).toEqual([]);
+    expect(rules({ pscCode: '7B22', naicsCode: '541519', description: 'DELL SERVERS AND LAPTOPS' })).toEqual([]);
+  });
+  it('does not mark place of performance checked when there is nothing to compare it with', () => {
+    const c = checkAwardRecord({ description: null, naicsCode: null, pscCode: null, recipientName: null, popCity: 'DENVER' });
+    expect(c.checked).not.toContain('place_of_performance');
+    expect(c.not_checked).toContain('place_of_performance');
+    const noVendor = checkAwardRecord({ ...base, recipientCity: null, recipientState: null, description: 'GUARD SERVICES' });
+    expect(noVendor.not_checked).toContain('place_of_performance');
+  });
+  it('runs the utility NAICS checks when the PSC is missing', () => {
+    expect(rules({ pscCode: null, naicsCode: '221122', description: 'NATURAL GAS SERVICES' })).toContain('utility_naics_mismatch');
+    expect(checkAwardRecord({ ...base, pscCode: null, naicsCode: '221122', description: 'NATURAL GAS SERVICES' }).checked).toContain('naics');
+  });
+});
+
 // Codex pre-check on #3071 (Builder 1): false conflicts the host is told never to repeat as fact.
 describe('no false conflicts on subject-matter words or remote work', () => {
   it('a software record ABOUT dairy inspections is not flagged as a dairy PSC', () => {

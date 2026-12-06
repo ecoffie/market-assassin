@@ -87,9 +87,10 @@ const MAINTENANCE = / (MAINTENANCE|PREVENTIVE|PREVENTATIVE|SERVICE PLAN|SERVICE 
 const PRODUCT_WORDS = / (PURCHASE|BUY|PROCURE|ACQUIRE|ACQUISITION OF|REPLACEMENT|NEW|PARTS|KITS?|REAGENTS?|CONSUMABLES?|SUPPLIES|RENTAL|LEASE|SERVERS|HW|HARDWARE AND|AND HARDWARE|EQUIPMENT AND) /;
 
 /** Strong terms in a description and the PSC families that fit them. A term outside its families is a conflict. */
-const TERM_PSC: Array<{ term: RegExp; fits: RegExp; likely: string; label: string }> = [
+const TERM_PSC: Array<{ term: RegExp; fits: RegExp; likely: string; label: string; unless?: RegExp }> = [
   { term: / AMBULANCE /, fits: /^(V2|Q|6910|2310|2320)/, likely: 'V225 (ambulance service)', label: 'ambulance' },
-  { term: / (LAPTOPS?|DESKTOPS?|NOTEBOOK COMPUTERS?|HEADSETS?) /, fits: /^(7B21|7B22|70|7E|7J|7K|58|59|DG|DE|DF|J070|J058)/, likely: '7B21 (end-user computing)', label: 'end-user computers' },
+  { term: / (LAPTOPS?|DESKTOPS?|NOTEBOOK COMPUTERS?|HEADSETS?) /, fits: /^(70|7E|7J|7K|58|59|DG|DE|DF|J070|J058)/, likely: '7E20 (end-user hardware)', label: 'end-user computers', unless: / (SERVERS?|MAINFRAMES?|HIGH PERFORMANCE) / },
+  // 7B21 = mainframe, 7B22 = servers (src/data/psc-codes.json): laptops there are a conflict unless servers are bought too.
   { term: / (MILK|DAIRY|CHEESE|YOGURT|BUTTER) /, fits: /^(8910|8940|8970)/, likely: '8910 (dairy foods and eggs)', label: 'dairy' },
   { term: / (NATURAL GAS|PROPANE) /, fits: /^(S1|9130|9135|9140|6830|Y|Z|C|J|N|4520|4410|4430)/, likely: 'S111 (gas utilities)', label: 'gas' },
   { term: / (SEWER|WASTEWATER|SEPTIC) /, fits: /^(Y|Z|S1|S2|F|C|J|N|4610|4320|56)/, likely: 'Y1NE/Z2NE (sewage and waste facilities)', label: 'sewer' },
@@ -98,7 +99,7 @@ const TERM_PSC: Array<{ term: RegExp; fits: RegExp; likely: string; label: strin
 /** Narrow PSCs whose own meaning a term rules out (e.g. tree THINNING for tree PLANTING). */
 const TERM_EXCLUDES: Array<{ term: RegExp; psc: RegExp; likely: string; label: string }> = [
   { term: / TREE PLANTING /, psc: /^F014/, likely: 'F005 (tree planting)', label: 'tree planting coded as tree thinning' },
-  { term: / (LAPTOPS?|DESKTOPS?|HEADSETS?) /, psc: /^7B20/, likely: '7B21 (end-user computing)', label: 'end-user computers coded as high-performance computing' },
+  { term: / (LAPTOPS?|DESKTOPS?|HEADSETS?) /, psc: /^7B20/, likely: '7E20 (end-user hardware)', label: 'end-user computers coded as high-performance computing' },
 ];
 
 const IT_WORDS = / (SOFTWARE|SAAS|APPLICATION|APPLICATIONS|APP|DATABASE|DATA SYSTEM|RECORDS SYSTEM|ELECTRONIC|SYSTEM|SYSTEMS|PLATFORM|LICENSE|LICENSES|SUBSCRIPTION|PORTAL|WEB|IT|CLOUD|HOSTING|HELP DESK) /;
@@ -125,6 +126,15 @@ function codeChecks(i: RecordCheckInput): RecordCheck[] {
       evidence: `PSC ${psc} is ${hit[1]}, which does not go with NAICS sector ${sector}; one of the two codes is wrong.`, confidence: 'medium',
     });
   }
+  // Utility NAICS that contradicts the utility named. Needs no PSC (Codex on #3071).
+  if (/^2211/.test(naics) && / (NATURAL GAS|GAS SERVICE|GAS UTILIT) /.test(d) && !/ ELECTRIC/.test(d)) out.push({
+    field: 'naics', status: 'conflict', rule: 'utility_naics_mismatch', recorded: naicsLabel, likely: '221210 (natural gas distribution)',
+    evidence: 'The description is natural gas service, but NAICS 2211xx is electric power.', confidence: 'high',
+  });
+  if (/^2212/.test(naics) && / ELECTRIC/.test(d) && !/ GAS /.test(d)) out.push({
+    field: 'naics', status: 'conflict', rule: 'utility_naics_mismatch', recorded: naicsLabel, likely: '221122 (electric power distribution)',
+    evidence: 'The description is electric service, but NAICS 2212xx is natural gas.', confidence: 'high',
+  });
   if (!psc || !d.trim()) return out;
 
   // Maintenance of equipment coded as a product (digit PSC), management support (R) or a clinical service (Q).
@@ -147,7 +157,7 @@ function codeChecks(i: RecordCheckInput): RecordCheck[] {
   // the description is not a term conflict (Codex pre-check on #3071).
   const itWork = /^(7A|7B|7E|7J|7K|D|70)/.test(psc) && has(d, IT_WORDS);
   for (const t of TERM_PSC) {
-    if (!itWork && has(d, t.term) && !t.fits.test(psc) && !out.some((o) => o.field === 'psc')) out.push({
+    if (!itWork && has(d, t.term) && !(t.unless && has(d, t.unless)) && !t.fits.test(psc) && !out.some((o) => o.field === 'psc')) out.push({
       field: 'psc', status: 'conflict', rule: 'term_outside_psc_family', recorded: pscLabel, likely: t.likely,
       evidence: `The description names ${t.label}, which PSC ${psc} does not cover.`, confidence: 'medium',
     });
@@ -156,15 +166,6 @@ function codeChecks(i: RecordCheckInput): RecordCheck[] {
   if (/^(Y1A|Z1A|Z2A)/.test(psc) && has(d, INFRA_WORDS) && !has(d, BUILDING_WORDS)) out.push({
     field: 'psc', status: 'conflict', rule: 'infrastructure_coded_as_building', recorded: pscLabel, likely: 'a Y1/Z1/Z2 code for the structure named',
     evidence: `The description names infrastructure work, but PSC ${psc} is construction or maintenance of office buildings.`, confidence: 'medium',
-  });
-  // Utility NAICS that contradicts the utility named.
-  if (/^2211/.test(naics) && / (NATURAL GAS|GAS SERVICE|GAS UTILIT) /.test(d) && !/ ELECTRIC/.test(d)) out.push({
-    field: 'naics', status: 'conflict', rule: 'utility_naics_mismatch', recorded: naicsLabel, likely: '221210 (natural gas distribution)',
-    evidence: 'The description is natural gas service, but NAICS 2211xx is electric power.', confidence: 'high',
-  });
-  if (/^2212/.test(naics) && / ELECTRIC/.test(d) && !/ GAS /.test(d)) out.push({
-    field: 'naics', status: 'conflict', rule: 'utility_naics_mismatch', recorded: naicsLabel, likely: '221122 (electric power distribution)',
-    evidence: 'The description is electric service, but NAICS 2212xx is natural gas.', confidence: 'high',
   });
   // R&D codes (PSC A* and NAICS 5417) on staffing or support work with no research words at all.
   if (/^A/.test(psc) && /^5417/.test(naics) && has(d, STAFFING_WORDS) && !has(d, RESEARCH_WORDS)) out.push({
@@ -243,7 +244,7 @@ export function checkAwardRecord(i: RecordCheckInput): RecordChecks {
   const checkable: Record<(typeof CHECKED_FIELDS)[number], boolean> = {
     naics: present(i.naicsCode) && (present(i.pscCode) || present(i.description)),
     psc: present(i.pscCode) && present(i.description),
-    place_of_performance: present(i.popCity),
+    place_of_performance: present(i.popCity) && (present(i.recipientCity) || present(i.recipientState)) && (present(i.description) || present(i.awardingOffice)),
     recipient: present(i.recipientName),
     number_of_offers: i.offersReceived != null,
   };
