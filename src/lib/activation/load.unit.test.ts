@@ -205,7 +205,7 @@ describe('activation loader', () => {
     expect(isExcludedAccount('demo@getmindy.ai')).toBe(true);
     expect(isExcludedAccount('someone@govcongiants.com')).toBe(true);
     // advocate (from the private registry, stubbed here: no real address in this public repo)
-    vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', JSON.stringify({ advocates: [{ email: 'advocate@example.org' }], compTestimonial: [], internalCanaries: [] }));
+    vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', JSON.stringify({ advocates: [{ email: 'advocate@example.org' }], compTestimonial: [], internalCanaries: ['canary@example.org'] }));
     expect(isExcludedAccount('advocate@example.org')).toBe(true);
     vi.unstubAllEnvs();
     expect(isExcludedAccount('x@example.com')).toBe(true);

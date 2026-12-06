@@ -29,11 +29,27 @@ const guardFacts = (email: string) => ({
 
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
+describe('registry checksum (#3093 item 1)', () => {
+  it('matching counts are accepted', () => {
+    prod(JSON.stringify({ ...JSON.parse(VALID), counts: { advocates: 1, compTestimonial: 1, internalCanaries: 1 } }));
+    expect(readPrivateAccountRegistries()).toMatchObject({ ok: true });
+  });
+  it('an empty compTestimonial list stays valid (it may legitimately be empty)', () => {
+    prod(JSON.stringify({ ...JSON.parse(VALID), compTestimonial: [] }));
+    expect(readPrivateAccountRegistries()).toMatchObject({ ok: true });
+  });
+});
+
 describe.each([
   ['missing', undefined, 'missing'],
   ['malformed JSON', '{not json', 'malformed'],
   ['wrong shape', JSON.stringify({ advocates: [] }), 'malformed'],
-  ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: [], internalCanaries: [] }), 'malformed'],
+  ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: [], internalCanaries: ['canary@example.org'] }), 'malformed'],
+  // #3093 item 1: a half-set value must read as unavailable, never as "no advocates" / "no canary".
+  ['empty advocates', JSON.stringify({ advocates: [], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'] }), 'malformed'],
+  ['empty internalCanaries', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: [], internalCanaries: [] }), 'malformed'],
+  ['counts mismatch (truncated paste)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 5, compTestimonial: 1, internalCanaries: 1 } }), 'malformed'],
+  ['counts not an object', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: [], internalCanaries: ['canary@example.org'], counts: 3 }), 'malformed'],
 ])('registry %s (production)', (_label, raw, reason) => {
   it('the safe read never throws and reports the reason; operator scripts still throw', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

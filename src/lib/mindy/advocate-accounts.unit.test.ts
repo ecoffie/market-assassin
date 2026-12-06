@@ -6,7 +6,7 @@ describe('private advocate registry', () => {
     vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', JSON.stringify({
       advocates: [{ email: '  DEMO-OPERATOR@example.com  ', name: 'Demo Operator' }],
       compTestimonial: [],
-      internalCanaries: [],
+      internalCanaries: ['canary@example.org'],
     }));
   });
   afterEach(() => vi.unstubAllEnvs());

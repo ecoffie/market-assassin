@@ -18,7 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendZeroAlertNudge } from '@/lib/mindy/account-setup';
-import { isCampaignExcludedEmail } from '@/lib/mindy/campaign-exclusions';
+import { isCampaignExcludedEmail, privateRegistriesAvailable } from '@/lib/mindy/campaign-exclusions';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
@@ -134,6 +134,17 @@ export async function GET(request: NextRequest) {
   }
 
   // Build the target queue: zero-alert AND prefilled NAICS AND not recently touched.
+  // #3093 item 2: during a registry outage every address reads "campaign-excluded", so the queue would be empty and
+  // the preview would claim 0 eligible. That is unknown, not zero: say so, and send nothing.
+  if (!privateRegistriesAvailable()) {
+    return NextResponse.json(
+      execute
+        ? { success: false, mode: 'execute', sent: 0, error: 'private account registry unavailable: nothing sent (campaign exclusions unknown)' }
+        : { success: true, mode: 'preview', eligibleZeroAlertPrefilled: null, eligibleUnknownReason: 'private_account_registry_unavailable', skippedRecentlyTouched: recentlyTouched.size, wouldSendThisRun: 0, limit, sample: [] },
+      { status: execute ? 503 : 200 },
+    );
+  }
+
   const queue: string[] = [];
   for (const u of settings) {
     const email = (u.user_email || '').toLowerCase();

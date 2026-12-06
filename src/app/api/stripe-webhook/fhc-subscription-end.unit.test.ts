@@ -210,6 +210,26 @@ describe('FHC subscription end (Stripe webhook)', () => {
     expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'] });
   });
 
+  // #3093 item 3: the Pro Member (FHC) cancel answers 503 during a registry outage BEFORE the independent FHC tool
+  // revocation runs. Prove those flags stay untouched on the 503 and that Stripe's replay of the SAME event revokes them.
+  it('Pro Member cancel during a registry outage: 503 touches no FHC flag; the replay revokes Hunter Pro + Market Assassin + Alert Pro', async () => {
+    h.advocate = null; // outage
+    const first = await post(event('evt_mem_outage', 'customer.subscription.deleted', 'canceled'));
+    expect(first.status).toBe(503);
+    expect(await first.json()).toMatchObject({ received: false, action: 'membership_pro_retry', reason: 'advocate_registry_unavailable' });
+    expect(h.profileUpdates).toEqual([]);
+    expect(h.kvDeleted).toEqual([]);
+    expect(h.audits).toEqual([]);
+
+    h.advocate = false; // registry restored; Stripe redelivers the SAME event
+    const replay = await post(event('evt_mem_outage', 'customer.subscription.deleted', 'canceled'));
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
+    expect(h.kvDeleted).toEqual(expect.arrayContaining(['ma:member@example.com', 'ospro:member@example.com', 'alertpro:member@example.com']));
+    expect(h.audits).toHaveLength(1);
+  });
+
   it('more than 100 Stripe customers for one person = check failed: access kept, ops alert', async () => {
     h.customers = Array.from({ length: 101 }, (_, i) => ({ id: `cus_x${i}`, email: 'Member@Example.com' }));
     const r = await post(event('evt_many', 'customer.subscription.deleted', 'canceled'));
