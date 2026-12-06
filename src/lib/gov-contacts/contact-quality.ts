@@ -104,7 +104,7 @@ export function placeholderNameFilter<T extends { not: (c: string, op: string, v
 /**
  * Remove an embedded email address WITHOUT eating a surname fused to the domain.
  *
- * SAM writes both shapes. "Tamara Feist-Hatfield@va.gov" is a NAME with the domain stuck to
+ * SAM writes both shapes. "Jane Doe-Smith@agency.example" is a NAME with the domain stuck to
  * it — the local part IS the surname. "<government contact email>" is a real address whose
  * local part is a dotted machine token. Deleting the whole match indiscriminately turned the
  * first into "Tamara", destroying a real person's surname (caught by running this over the
