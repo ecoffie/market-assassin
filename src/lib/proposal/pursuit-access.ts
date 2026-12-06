@@ -10,7 +10,7 @@
  * first, because the service-role key bypasses RLS.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { resolveActiveWorkspace } from '@/lib/app/workspace';
+import { isUsableMemberOf, resolveActiveWorkspace } from '@/lib/app/workspace';
 
 type HeaderSource = { headers: { get(name: string): string | null } };
 
@@ -25,14 +25,20 @@ export async function canAccessPursuit(
   email: string,
   request: HeaderSource,
   resolveWorkspace: typeof resolveActiveWorkspace = resolveActiveWorkspace,
+  ownerIsMember: (ownerEmail: string, workspaceId: string) => Promise<boolean> = (o, w) => isUsableMemberOf(o, w),
 ): Promise<boolean> {
   const caller = email.trim().toLowerCase();
   if (!caller) return false;
   if (row.user_email && row.user_email.trim().toLowerCase() === caller) return true;
   if (row.workspace_id) {
     try {
-      const { workspaceId } = await resolveWorkspace(caller, request);
-      if (workspaceId && row.workspace_id === workspaceId) return true;
+      const { workspaceId, asClient } = await resolveWorkspace(caller, request) as { workspaceId: string; asClient?: boolean };
+      if (workspaceId && row.workspace_id === workspaceId) {
+        // A coach's authorized client context reads the client's workspace (unchanged). Otherwise the pursuit's OWN
+        // author must also be a real member of that workspace, never someone the old email-domain auto-join put there.
+        if (asClient) return true;
+        if (row.user_email && (await ownerIsMember(row.user_email.trim().toLowerCase(), workspaceId))) return true;
+      }
     } catch {
       /* deny */
     }
