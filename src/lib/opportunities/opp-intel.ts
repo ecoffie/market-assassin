@@ -17,7 +17,25 @@ import { getComparableAwardRange } from '@/lib/opportunities/value-range';
 
 export type OppIntel = {
   predecessor: { incumbent: string | null; incumbentState: string | null; value: string | null; expires: string | null; vehicle: string | null; confidence: string | null } | null;
-  agency: { painPoints: string[]; priorities: string[] } | null;
+  /**
+   * Agency strategic context. `citations` carries the provenance the shared reader
+   * already supplies and this blob previously DISCARDED — so a claim shown in the
+   * drawer can be traced to its source document, URL and date instead of standing
+   * as an unattributed sentence. Absent citations mean LEGACY_MANUAL (the claim
+   * string carries its own inline label); they are never invented.
+   */
+  agency: {
+    painPoints: string[];
+    priorities: string[];
+    citations?: Array<{
+      claim: string;
+      provenance: string;
+      source_type?: string | null;
+      document_number?: string | null;
+      source_url?: string | null;
+      published_at?: string | null;
+    }>;
+  } | null;
   pricing: { rates: Array<{ labor_category: string; hourly_rate: number | null; size: string | null }>; summary: string | null } | null;
   // Grounded $ value range — the card "price" hook, branded M-Estimate(TM). Predecessor value
   // preferred; else comparable awards (median + 25th–75th pct from USASpending). null when neither
@@ -31,6 +49,25 @@ export type OppIntel = {
     timeline?: { year: number; median: number; n: number }[];
   } | null;
 };
+
+/**
+ * The predecessor dollar value opp-intel shows ("value") and anchors the M-Estimate on.
+ *
+ * PINNED to what it has always been: the award's OBLIGATION. This read `pred.ceiling ?? …`, but
+ * `fetchAwardDetail` used to read award-API keys that do not exist (`base_and_all_options_value`),
+ * so `ceiling` was always `total_obligation` — i.e. this value was the obligation for every award
+ * (and 0 for every IDV). Fixing the ceiling mapping (2026-09-23) made `ceiling` the real
+ * base-and-all-options value, which would silently move the M-Estimate anchor from "obligated"
+ * to "potential" on every contract with unexercised options. Whether the estimate SHOULD anchor
+ * on the potential value is a product decision, not a side effect of a field-name fix — so the
+ * anchor is kept on the obligation explicitly until that decision is made.
+ */
+export function predecessorAnchorValue(pred: { obligated?: unknown } | null | undefined): number | null {
+  // A not-reported obligation (null / absent / '') is no anchor: Number(null) is 0, which would read as finite.
+  if (!pred || pred.obligated === null || pred.obligated === undefined || pred.obligated === '') return null;
+  const v = Number(pred.obligated);
+  return Number.isFinite(v) ? v : null;
+}
 
 export async function buildOppIntel(naics: string | null, agency: string | null, title: string | null, perToolMs = 14000, subAgency: string | null = null, psc: string | null = null, opts: { estimate?: boolean } = {}): Promise<OppIntel> {
   const guard = <T>(p: Promise<T>, ms = perToolMs): Promise<T | null> => Promise.race([
@@ -71,7 +108,7 @@ export async function buildOppIntel(naics: string | null, agency: string | null,
     predecessor: (pred && pred.recipientName) ? {
       incumbent: pred.recipientName || null,
       incumbentState: pred.recipientState || null,
-      value: fmt(pred.ceiling ?? pred.currentValue ?? pred.obligated),
+      value: fmt(predecessorAnchorValue(pred)),
       expires: (pred.popPotentialEnd || pred.popEnd) ? String(pred.popPotentialEnd || pred.popEnd).slice(0, 10) : null,
       vehicle: pred.parentIdvPiid || null,
       confidence: pred.matchConfidence || null,
@@ -79,6 +116,11 @@ export async function buildOppIntel(naics: string | null, agency: string | null,
     agency: ai ? {
       painPoints: (ai.painPoints || []).slice(0, 4).map(asText).filter(Boolean) as string[],
       priorities: (ai.priorities || []).slice(0, 3).map(asText).filter(Boolean) as string[],
+      // Carry provenance through instead of dropping it (Phase 8). Only what the
+      // reader actually supplied — never a manufactured citation.
+      ...(Array.isArray(ai.painPointCitations) && ai.painPointCitations.length > 0
+        ? { citations: ai.painPointCitations.slice(0, 4) }
+        : {}),
     } : null,
     pricing: topVendors.length ? {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -106,7 +148,7 @@ export async function buildOppIntel(naics: string | null, agency: string | null,
         comps?: { incumbent: string; value: number; awardDate: string | null; subAgency: string | null }[];
         timeline?: { year: number; median: number; n: number }[];
       } | null;
-      const predVal = pred ? (pred.ceiling ?? pred.currentValue ?? pred.obligated) : null;
+      const predVal = pred ? predecessorAnchorValue(pred) : null;
       const conf = pred ? pred.matchConfidence : null;
       const cmpMed = cr && cr.median > 0 ? cr.median : null;
       // PSC-FAMILY MATCH bypass (Eric 2026-08-03): a LARGE predecessor is TRUSTWORTHY — even past the

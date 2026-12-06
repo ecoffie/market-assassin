@@ -16,14 +16,18 @@
  * tok()/email()/hdrs() client auth). The rail's Reports item is active (bar-chart icon). NO EMOJI —
  * every icon is an inline lucide-style SVG (Eric's standing rule).
  */
-import { NextResponse } from 'next/server';
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { WATCH_BADGE_LABEL_JS } from '@/lib/saved-searches/badge-label';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reports — Mindy</title>
 <style>
@@ -178,17 +182,18 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .errline h3,.blank h3{font-size:18px;color:var(--ink);margin-bottom:6px}
   .signin a,.blank a{color:var(--blue);font-weight:700;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
-</style><style>${LOGIN_MODAL_CSS}</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map?mode=buyers">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
     <a href="/opportunity-map/reports">Markets</a>
   </nav>
   <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -198,6 +203,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><span class="cnt" id="wlCnt"></span><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -232,7 +238,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   var btnShare=document.getElementById('btnShare'), btnExport=document.getElementById('btnExport'), btnWatch=document.getElementById('btnWatch');
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
-  if(!t||!em){ panel.innerHTML='<div class="signin">Please <a href="#" onclick="return window.__mapsSignIn()">sign in</a> to see your Market Intelligence.</div>'; mktList.innerHTML=''; return; }
+  if(!t||!em){ panel.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your Market Intelligence', body: 'Your saved markets and their reports appear here.' }))}; mktList.innerHTML=''; return; }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   function fmtMoney(n){
@@ -574,9 +580,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       btnShare.disabled=false; btnShare.innerHTML=orig;
       if(url){ lastReportUrl=url;
         try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url); btnShare.textContent='Link copied \\u2713'; setTimeout(function(){btnShare.innerHTML=orig;},1800); return; } }catch(e){}
-        window.prompt('Shareable report link:',url);
+        if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Shareable report link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){});
+        else window.prompt('Shareable report link:',url);
       } else if(upgrade){ window.location.href=upgrade; }
-      else { alert(err||'Could not create a shareable link.'); }
+      else { window.__mdNotice('Couldn\\u2019t create a shareable link', err||'Try again in a moment.'); }
     };
     mintReport(r,done);
   };
@@ -589,7 +596,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       btnExport.disabled=false; btnExport.innerHTML=orig;
       if(url){ lastReportUrl=url; window.open(url,'_blank','noopener'); } // hosted report page has a Save-as-PDF button
       else if(upgrade){ window.location.href=upgrade; }
-      else { alert(err||'Could not open the report.'); }
+      else { window.__mdNotice('Couldn\\u2019t open the report', err||'Try again in a moment.'); }
     });
   };
 
@@ -597,7 +604,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   // Also fetch the watchlist badge count for the rail (parity with the map/saved chrome).
   fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:hdrs()})
     .then(function(r){return r.json();}).then(function(d){
-      if(d&&d.success&&d.count>0){ var c=document.getElementById('wlCnt'); if(c){ c.textContent=(d.count>99?'99+':d.count); c.classList.add('show'); } }
+      var lbl=(${WATCH_BADGE_LABEL_JS})(d); if(lbl){ var c=document.getElementById('wlCnt'); if(c){ c.textContent=lbl; c.classList.add('show'); } }
     }).catch(function(){});
 
   fetch('/api/app/saved-searches?email='+encodeURIComponent(em),{headers:hdrs()})
@@ -612,8 +619,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your Market Intelligence';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/reports');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

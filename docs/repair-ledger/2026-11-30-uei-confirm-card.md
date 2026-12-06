@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Identity / "Is this your company?" (prompt card) | PR 2 of the UEI-for-everyone task, stacked on #2849. The existing inline UEI prompt (after the first market map, on a pursuit outcome) now shows a suggested company, or a short "is it one of these?" list, with one-tap "Yes, that's us" / "Not us" / "Enter a different UEI". Any failure to suggest, or confirm columns not yet applied, keeps the manual flow. Nothing saves without a tap. | `uei-prompt-not-us` → `src/components/app/identity/UeiPrompt.tsx` | `uei-prompt.unit.test.tsx` | ACTIVE |

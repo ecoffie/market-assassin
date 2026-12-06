@@ -21,11 +21,15 @@
  * 60 seconds — no setup."
  */
 
+import { KEYWORD_MAX_COUNT, mergeDerivedKeywords } from '@/lib/keywords/sanitize';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { getEntityByUEI } from '@/lib/sam/entity-api';
+import { resolveLegalNamePatch, normalizeLegalName, type LegalNameWriter } from '@/lib/vault/legal-name';
+import { resolveUei, ueiMessage } from '@/lib/sam/resolve-uei';
+import { registrationPurposeReadiness } from '@/lib/sam/registration-purpose';
 import { retrieveRagContext, formatChunksForPrompt } from '@/lib/rag/retrieve';
 import { getNaics } from '@/lib/codes/lookup';
 import { deriveSemanticKeywords } from '@/lib/market/semantic-keywords';
@@ -276,18 +280,34 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
   }
 
-  // Run SAM + USASpending in parallel
-  const [entity, awards] = await Promise.all([
-    getEntityByUEI(uei).catch((err) => {
-      console.error('[vault/prefill] SAM lookup failed:', err);
-      return null;
-    }),
+  // ⚠️ P0 (2026-08-25): this used to `.catch(() => null)` the SAM call and then tell the user
+  // "No SAM.gov registration found — check the UEI or register at sam.gov first." So when OUR
+  // key was throttled, an already-registered company was instructed to go re-register. That is
+  // an evidence failure rendered as a world fact, on the ONBOARDING path — the first thing a
+  // new user does. Existence now comes from the local mirror; live SAM only enriches.
+  const [resolved, awards] = await Promise.all([
+    resolveUei(uei),
     fetchUSASpendingAwardsByUei(uei, 25),
   ]);
 
-  if (!entity) {
+  // 503, not 404: we failed to look. Never tell a registered firm to re-register.
+  if (resolved.resolution === 'unavailable') {
     return NextResponse.json({
-      success: false,
+      success: false, resolution: 'unavailable', degraded: true,
+      error: ueiMessage(resolved), detail: resolved.detail,
+    }, { status: 503 });
+  }
+  if (resolved.resolution === 'malformed') {
+    return NextResponse.json({
+      success: false, resolution: 'malformed', error: ueiMessage(resolved),
+    }, { status: 400 });
+  }
+  const entity = resolved.entity;
+  if (!entity) {
+    // A REAL not_found — both sources answered and neither has it. Only here is
+    // "register at sam.gov first" honest advice.
+    return NextResponse.json({
+      success: false, resolution: 'not_found',
       error: `No SAM.gov registration found for UEI ${uei}. Check the UEI or register at sam.gov first.`,
     }, { status: 404 });
   }
@@ -341,6 +361,9 @@ export async function GET(request: NextRequest) {
     summary: {
       sam_registration_status: entity.registrationStatus,
       sam_active: entity.isActive,
+      // Purpose of registration (Z1 = assistance only → not registered for contract awards).
+      // contract_awards 'unknown' when SAM did not send it (e.g. a mirror record) — never a warning.
+      sam_registration_purpose: registrationPurposeReadiness(entity.purposeOfRegistrationCode, entity.purposeOfRegistration),
       contracts_found: awards.length,
       total_value: awards.reduce((acc, a) => acc + (a.contract_value || 0), 0),
       capabilities_drafted: ai_coach?.capabilities.length || 0,
@@ -391,6 +414,28 @@ export async function POST(request: NextRequest) {
     ];
     for (const k of WRITABLE_IDENTITY) {
       if (k in identity) cleanIdentity[k] = identity[k];
+    }
+    // P0-I: the posted legal_name is CLIENT-SUPPLIED (the confirm form was only pre-filled
+    // from SAM, and the user may have edited it). It is stamped `sam` only when it equals
+    // SAM's legalBusinessName for this UEI (cache-first — the GET just fetched it). Differs →
+    // the user changed it (user_entered). Lookup failed / no entity → provenance UNKNOWN,
+    // never assumed to be SAM.
+    if ('legal_name' in cleanIdentity) {
+      const requested = cleanIdentity.legal_name;
+      delete cleanIdentity.legal_name;
+      let writer: LegalNameWriter = 'unverified';
+      try {
+        const entity = await getEntityByUEI(uei);
+        if (entity?.legalBusinessName) {
+          writer = normalizeLegalName(entity.legalBusinessName).toLowerCase() === normalizeLegalName(requested).toLowerCase()
+            ? 'sam' : 'vault_edit';
+        }
+      } catch (e) {
+        console.error('[vault/prefill] SAM entity check failed; legal name provenance stays unknown:', e);
+      }
+      const ln = await resolveLegalNamePatch(supabase, userEmail, requested, writer);
+      if ('error' in ln) errors.push(`identity legal_name: ${ln.error}`);
+      else Object.assign(cleanIdentity, ln.patch);
     }
     const { error: idErr } = await supabase
       .from('user_identity_profile')
@@ -548,9 +593,16 @@ export async function POST(request: NextRequest) {
         .eq('user_email', userEmail)
         .maybeSingle();
       const existing = Array.isArray(cur?.keywords)
-        ? cur!.keywords.map((k: unknown) => String(k).toLowerCase().trim()).filter(Boolean)
+        ? cur!.keywords.map((k: unknown) => String(k).trim()).filter(Boolean) // kept as saved — never re-cased
         : [];
-      const merged = Array.from(new Set([...existing, ...derived])).slice(0, 40);
+      // The documented exception to "reject, never truncate": derived terms are not
+      // user input, so they fill only the room left under the shared limit
+      // (mergeDerivedKeywords). Existing keywords are never trimmed; what did not
+      // fit is reported in `errors`, not dropped silently.
+      const { merged, skipped } = mergeDerivedKeywords(existing, derived);
+      if (skipped.length > 0) {
+        errors.push(`keywords (non-fatal): ${skipped.length} derived keyword(s) not added — profile is at the ${KEYWORD_MAX_COUNT}-keyword limit`);
+      }
       if (merged.length > existing.length) {
         await supabase
           .from('user_notification_settings')

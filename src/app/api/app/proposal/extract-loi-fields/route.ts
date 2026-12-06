@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
+import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 import { logToolError, ToolNames, AIProviders, classifyError } from '@/lib/tool-errors';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import type { LoiFields } from '@/lib/proposal/loi-fields';
-import { LOI_FIELDS_KEYS } from '@/lib/proposal/loi-fields';
+import { LOI_FIELDS_KEYS, dropPlaceholderRecipients } from '@/lib/proposal/loi-fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,7 +38,7 @@ Return ONLY valid JSON in this exact shape, no prose, no markdown fences:
   "agencyAttention": "string — person to address the letter to, if named",
   "agencyAddress": { "street": "", "city": "", "state": "", "zip": "" },
   "submissionDeadline": "string — response due date/time exactly as written (e.g. 'June 5, 2026 2:00 PM CDT')",
-  "submissionMethod": "string — how/where to submit, e.g. 'Email: jeremy.hendrick@us.af.mil & stephen.shanks.1@us.af.mil'",
+  "submissionMethod": "string — how/where to submit, e.g. 'Email: contracting.officer@agency.example & contract.specialist@agency.example'",
   "pageLimit": "string — e.g. '5-page limit' if stated",
   "requestedContent": ["bullet list of WHAT the response must contain — relevant experience, business size status, bonding, security, etc."],
   "requiredAttachments": ["e.g. 'Capability statement', 'References'"],
@@ -104,7 +105,8 @@ function sanitizeFields(raw: unknown): LoiFields {
   for (const k of Object.keys(out) as (keyof LoiFields)[]) {
     if (!LOI_FIELDS_KEYS.includes(k)) delete (out as Record<string, unknown>)[k as string];
   }
-  return out;
+  // The prompt's example recipients (.example) echoed back are NOT a submission destination.
+  return dropPlaceholderRecipients(out as Record<string, unknown>) as LoiFields;
 }
 
 export async function POST(request: NextRequest) {
@@ -115,6 +117,8 @@ export async function POST(request: NextRequest) {
 
   const authSession = requireMIAuthSession(request, email);
   if (!authSession.ok) return authSession.response;
+  // The proposal workspace is a Pro feature (owner decision 2026-11-13).
+  if (!(await isProEmail(authSession.session.email))) return proRequiredResponse();
 
   let body: RequestBody;
   try {

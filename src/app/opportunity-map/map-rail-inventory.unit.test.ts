@@ -106,12 +106,41 @@ describe('map rail — Vault and Reports stay OUT (all 9 copies)', () => {
     });
   }
 
-  it('Reports IS in the top nav, labelled "Markets" (the route keeps its /reports path)', () => {
-    // The positive half: this is a REQUIREMENT, not merely tolerated. Renaming the route would
-    // break Share links and saved bookmarks, so only the LABEL changed — pin both facts.
+  it('Markets (the /reports route) is still reachable from the map, labelled "Markets"', () => {
+    // The map's link row was removed 2026-11-12 ("make sure you can still access everything").
+    // Markets lived in the account menu (desktop) and the phone drawer — never the rail. The account
+    // menu became five fixed items on 2026-12-03 (owner), so on the map the phone drawer and the
+    // sibling pages' top nav are its way in. Renaming the route would break Share links and saved
+    // bookmarks, so only the LABEL is "Markets".
     const src = read('route.ts');
-    expect(src).toContain('<a href="/opportunity-map/reports">Markets</a>');
+    expect(read('account-menu.ts')).not.toContain('/opportunity-map/reports');
+    expect(src).toMatch(/<a href="\/opportunity-map\/reports"><svg[^']*<\/svg>Markets<\/a>/);
     expect(src).not.toContain('<a href="/opportunity-map/reports">Reports</a>');
+  });
+
+  it('every destination of the removed map row still has a way in', () => {
+    const src = read('route.ts');
+    // Opportunities + Players: the dataset dropdown in the filter bar (Players stays gated).
+    expect(src).toContain('<option value="open" selected>Opportunities</option>');
+    expect(src).toContain('<option value="companies">Players</option>');
+    expect(src).toContain("if((v==='companies'||v==='buyers')&&typeof window.__playersGate==='function')");
+    // Pursuits: the rail (the account menu's Pipeline row was removed 2026-12-03, five-item menu).
+    expect(railBlock(src)).toContain('href="/opportunity-map/pursuits"');
+  });
+
+  it('sibling top-nav Players links to the canonical companies mode, not buyers', () => {
+    // In-map Players nav already called __playersGate('companies'). Sibling pages (Markets,
+    // Today, Vault, …) emitted ?mode=buyers, and the dataset pill has no buyers option, so
+    // the dropdown went blank. Gold master = the in-map nav.
+    const siblings = RAIL_PAGES.filter((p) => p !== 'route.ts');
+    for (const page of siblings) {
+      const src = read(page);
+      expect(src, `${page} still emits ?mode=buyers`).not.toContain('href="/opportunity-map?mode=buyers"');
+      expect(src, `${page} Players nav must land on companies`).toContain('href="/opportunity-map?mode=companies"');
+    }
+    const today = readFileSync(join(process.cwd(), 'src/app/today/route.ts'), 'utf8');
+    expect(today).not.toContain('href="/opportunity-map?mode=buyers"');
+    expect(today).toContain('href="/opportunity-map?mode=companies"');
   });
 
   it('/today matches — it renders the same rail and must not drift', () => {

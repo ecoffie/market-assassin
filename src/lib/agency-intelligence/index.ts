@@ -14,6 +14,11 @@ import { fetchITInvestments, fetchCIOPriorities } from './fetchers/it-dashboard'
 import { fetchAgencySpendingPatterns, fetchNAICSSpending, fetchSubtierAgencies } from './fetchers/usaspending';
 import { batchVerify, quickVerify } from './verifier';
 import agencyPainPointsJson from '@/data/agency-pain-points.json';
+import { resolveAgency } from '@/lib/strategic-intel/agency-resolver';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
+import { isUnsupportedBudgetClaim } from '@/lib/strategic-intel/unsupported-budget-claim';
+import { isCurrentLegacyGao, legacyGaoDateLabel } from './legacy-gao-currency';
+import { labelHistoricalGaoPainPoint } from '@/lib/strategic-intel/legacy-gao-painpoints';
 
 // Type for static pain points JSON
 interface AgencyPainPointsData {
@@ -45,7 +50,8 @@ export async function syncAllSources(
   bySource: Record<string, number>;
   errors: string[];
 }> {
-  const { verify = false, dryRun = false, fiscalYear = new Date().getFullYear() } = options;
+  // Labels the sync (passed to the toptier label fetcher). Query windows choose their own year in each fetcher.
+  const { verify = false, dryRun = false, fiscalYear = currentFederalFiscalYear() } = options;
 
   console.log(`[AgencyIntel] Starting full sync for FY${fiscalYear}...`);
 
@@ -88,6 +94,8 @@ export async function syncAllSources(
   // no longer resolves in DNS and it had contributed 0 records since Apr 2026.
   // See fetchers/it-dashboard.ts for the re-sourcing note.
   await runSource('USASpending', () => fetchAgencySpendingPatterns({ fiscalYear, dryRun }));
+  // GovInfo GAOREPORTS is QUARANTINED — living GAO authority is institute_gao (RSS).
+  // Default fetchGAOReports returns []. Do not re-enable without allowLegacyGovInfo.
   await runSource('GovInfo', () => fetchGAOReports({ fiscalYear, dryRun }));
 
   console.log(`[AgencyIntel] Fetched ${allIntelligence.length} total items`, bySource);
@@ -187,7 +195,8 @@ async function storeIntelligence(items: AgencyIntelligence[]): Promise<number> {
  */
 export async function getAgencyIntelligence(
   agencyName: string,
-  types?: string[]
+  types?: string[],
+  opts: { includeUnsupportedAttribution?: boolean; includeHistoricalGao?: boolean } = {},
 ): Promise<AgencyIntelligence[]> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -198,10 +207,45 @@ export async function getAgencyIntelligence(
 
   const supabase = createClient(supabaseUrl, supabaseKey);
 
+  // ⚠️ AGENCY IDENTITY IS NEVER A SUBSTRING. (Potato 0B, 2026-09-13)
+  //
+  // This used to be `.or(agency_name.ilike.%${agencyName}%,parent_agency.ilike.%...%)`.
+  // Measured live against the 557-row table, that returned CONFIDENTLY WRONG data:
+  //   "VA"  -> 5 rows, ZERO of them Veterans Affairs: "Ad*va*isory Council on Historic
+  //            Preser*va*tion", "Na*va*jo", "Pri*va*cy and Civil Liberties Oversight
+  //            Board", "Overseas Pri*va*te Investment Corporation".
+  //   "EPA" -> 243 rows across 18 agencies, ZERO of them EPA — every hit was
+  //            "D*epa*rtment of ...", topped by Homeland Security (41 rows).
+  // Because getUnifiedAgencyIntelligence() APPENDS these rows into painPoints/
+  // priorities, the bug injected other agencies' GAO findings straight into the
+  // buyer-intel corpus that Potato 0 had just cleaned.
+  //
+  // The fix resolves the caller's input to a CANONICAL agency first, then matches
+  // that canonical name EXACTLY. Callers legitimately pass several shapes —
+  // "VA", "Veterans Affairs", "Department of Veterans Affairs", and the
+  // normalizeAgencyKey() form "VETERANS AFFAIRS" that opp-intel.ts sends — so the
+  // resolver (not an ILIKE) is what absorbs that variation.
+  //
+  // An UNRESOLVED agency returns [] rather than falling back to a broad match:
+  // an honest empty beats another agency's intelligence. (`parent_agency` is
+  // dropped from the filter because it is 100% NULL in this table — measured.)
+  const resolution = resolveAgency({ agencyName });
+  if (!resolution.resolved || !resolution.canonicalAgency) return [];
+
+  // ⚠️ AGENCY-SPECIFIC READ → the QUARANTINED view, never the base table.
+  //
+  // Option C (approved 2026-09-20): GAO rows classified `artifact_agency` (148)
+  // or `unsupported_by_title` (64) are unreachable through an agency lookup,
+  // because that is the only context in which a wrong agency is a false claim.
+  // The 212 rows still EXIST in `agency_intelligence`; admin, data-health and
+  // historical-research surfaces read the base table and still see all 445.
+  //
+  // `opts.includeUnsupportedAttribution` is the deliberate escape hatch for a
+  // non-agency-specific caller that legitimately needs the full corpus.
   let query = supabase
-    .from('agency_intelligence')
+    .from(opts.includeUnsupportedAttribution ? 'agency_intelligence' : 'agency_intelligence_agency_safe')
     .select('*')
-    .or(`agency_name.ilike.%${agencyName}%,parent_agency.ilike.%${agencyName}%`)
+    .eq('agency_name', resolution.canonicalAgency)
     .order('updated_at', { ascending: false });
 
   if (types && types.length > 0) {
@@ -215,7 +259,12 @@ export async function getAgencyIntelligence(
     return [];
   }
 
-  return data || [];
+  // ⚠️ A 1998 GAO testimony is not current buyer intelligence. Legacy GovInfo GAO
+  // rows are judged by their GOVERNMENT publication_date — never `fiscal_year`, which
+  // the fetcher stamped with the fetch year (all 445 read 2026). See legacy-gao-currency.ts.
+  // `includeHistoricalGao` is the explicit opt-in for historical research.
+  const rows = (data || []) as AgencyIntelligence[];
+  return opts.includeHistoricalGao ? rows : rows.filter((r) => isCurrentLegacyGao(r));
 }
 
 /**
@@ -235,14 +284,24 @@ export async function getIntelligenceForBriefing(
 
   const supabase = createClient(supabaseUrl, supabaseKey);
 
-  // Build agency filter
-  const agencyPatterns = agencies.map(a => `%${a}%`);
+  // Same substring-identity defect as getAgencyIntelligence (see the note there):
+  // `%${a}%` made "VA" match Preservation/Navajo/Privacy. Resolve each requested
+  // agency to its canonical name and match exactly; silently DROP the ones that do
+  // not resolve rather than letting them broaden the query.
+  const canonical = [...new Set(
+    agencies.map((a) => resolveAgency({ agencyName: a }).canonicalAgency).filter((n): n is string => !!n),
+  )];
+  if (canonical.length === 0) return [];
 
+  // Agency-specific by construction (it takes a list of agencies), so it reads
+  // the quarantined view for the same reason as getAgencyIntelligence.
   const { data, error } = await supabase
-    .from('agency_intelligence')
+    .from('agency_intelligence_agency_safe')
     .select('*')
-    .or(agencyPatterns.map(p => `agency_name.ilike.${p}`).join(','))
-    .gte('fiscal_year', new Date().getFullYear() - 1)
+    .in('agency_name', canonical)
+    // Tolerant: rows labelled by the old calendar-year default (e.g. FY2025/2026) must not drop out when labels
+    // move to the federal FY. currentFederalFiscalYear() − 2 = 2025 in November 2026.
+    .gte('fiscal_year', currentFederalFiscalYear() - 2)
     .order('verified', { ascending: false })
     .order('updated_at', { ascending: false })
     .limit(limit);
@@ -252,7 +311,9 @@ export async function getIntelligenceForBriefing(
     return [];
   }
 
-  return data || [];
+  // The `fiscal_year` gate above cannot catch legacy GovInfo GAO: every such row is
+  // stamped with the FETCH year. Judge those by publication_date instead.
+  return ((data || []) as AgencyIntelligence[]).filter((r) => isCurrentLegacyGao(r));
 }
 
 /**
@@ -275,20 +336,42 @@ export async function recordSyncRun(run: SyncRun): Promise<void> {
  */
 export interface UnifiedAgencyIntel {
   agencyName: string;
+  /** Display strings — sourced first, legacy labeled. Prefer painPointCitations. */
   painPoints: string[];
   priorities: string[];
-  gaoReports: string[];       // From database (gao_high_risk type)
+  gaoReports: string[];       // From database (gao_high_risk type) — LEGACY GovInfo path, CURRENT rows only
+  /**
+   * Legacy GovInfo GAO rows held for this agency but NOT served, because their government
+   * publication date is older than LEGACY_GAO_MAX_AGE_YEARS (or unknown). Reported so an
+   * empty `gaoReports` is never read as "GAO has found nothing about this agency".
+   */
+  historicalGaoWithheld?: number;
   spendingPatterns: string[]; // From database (contract_pattern type)
-  sources: ('static' | 'database')[];
+  sources: ('static' | 'database' | 'institute_gao')[];
+  /** Structured citations from the shared sourced reader. */
+  painPointCitations?: Array<{
+    claim: string;
+    provenance: 'SOURCE_FACT' | 'MINDY_INTERPRETATION' | 'LEGACY_MANUAL';
+    source_url: string | null;
+    document_number: string | null;
+    published_at: string | null;
+    institute_source_id: string | null;
+  }>;
+  hasSourcedIntelligence?: boolean;
+  /** The cited-findings (GAO / IG) read FAILED: an empty citation list means unknown, never "none on file". */
+  sourcedReadFailed?: boolean;
 }
 
 /**
  * Get unified intelligence for a specific agency
- * Combines static JSON with database records
+ * Living sourced GAO first via shared reader; legacy JSON / agency_intelligence second.
  */
 export async function getUnifiedAgencyIntelligence(
   agencyName: string
 ): Promise<UnifiedAgencyIntel | null> {
+  const { getAgencySourcedIntelligence, formatPainPointForDisplay, toCitation } =
+    await import('@/lib/strategic-intel/sourced-pain-points');
+
   const result: UnifiedAgencyIntel = {
     agencyName,
     painPoints: [],
@@ -298,16 +381,41 @@ export async function getUnifiedAgencyIntelligence(
     sources: [],
   };
 
-  // 1. Check static JSON (exact match first, then partial)
-  const staticAgency = findStaticAgency(agencyName);
-  if (staticAgency) {
-    result.painPoints.push(...staticAgency.painPoints);
-    result.priorities.push(...staticAgency.priorities);
-    result.sources.push('static');
+  // 1. Shared sourced-first reader (institute_sources + agency_pain_points_db + legacy JSON)
+  try {
+    const bundle = await getAgencySourcedIntelligence(agencyName);
+    if (bundle.meta.sourcedReadFailed) result.sourcedReadFailed = true;
+    if (bundle.painPoints.length > 0 || bundle.priorities.length > 0) {
+      result.painPoints = bundle.painPoints.map(formatPainPointForDisplay);
+      result.priorities = bundle.priorities.map(formatPainPointForDisplay);
+      result.painPointCitations = bundle.painPoints.map(toCitation);
+      result.hasSourcedIntelligence = bundle.meta.sourcedCount > 0;
+      if (bundle.meta.sourcedCount > 0) result.sources.push('institute_gao');
+      if (bundle.meta.legacyCount > 0) result.sources.push('static');
+    }
+  } catch (err) {
+    console.error('[getUnifiedAgencyIntelligence] sourced reader failed:', err);
+    result.sourcedReadFailed = true;
   }
 
-  // 2. Check database
-  const dbRecords = await getAgencyIntelligence(agencyName);
+  // 2. Fallback: static JSON alone if reader returned nothing
+  if (result.painPoints.length === 0) {
+    const staticAgency = findStaticAgency(agencyName);
+    if (staticAgency) {
+      // Exact agency only. A bare "(Source: GAO)" string is labeled with its
+      // government date here so this fallback cannot present 1993–2000 testimony
+      // as a current finding. The served JSON is not edited.
+      result.painPoints.push(...labelStaticCorpus(staticAgency.painPoints));
+      result.priorities.push(...labelStaticCorpus(staticAgency.priorities));
+      result.sources.push('static');
+    }
+  }
+
+  // 3. Legacy agency_intelligence table (GovInfo GAOREPORTS etc.) — labeled, not authoritative
+  const allDbRecords = await getAgencyIntelligence(agencyName, undefined, { includeHistoricalGao: true });
+  const dbRecords = allDbRecords.filter((r) => isCurrentLegacyGao(r));
+  const withheld = allDbRecords.length - dbRecords.length;
+  if (withheld > 0) result.historicalGaoWithheld = withheld;
   if (dbRecords.length > 0) {
     result.sources.push('database');
 
@@ -315,34 +423,44 @@ export async function getUnifiedAgencyIntelligence(
       if (record.intelligence_type === 'gao_high_risk') {
         const gaoEntry = `${record.title}`;
         if (!result.gaoReports.includes(gaoEntry)) {
-          result.gaoReports.push(gaoEntry);
-          // Also add to pain points if not already there
-          const shortText = record.title.slice(0, 50);
-          if (!result.painPoints.some(p => p.includes(shortText))) {
-            result.painPoints.push(`${record.title} (Source: GAO)`);
-          }
+          // Rows reaching here already passed the attribution quarantine, but
+          // `no_title_evidence` (211 of 445) means the title could not adjudicate
+          // the agency EITHER WAY. It must never read as corroborated — labelling
+          // it identically to a corroborated row would assert what we do not know.
+          const evidence = (record as { attribution_evidence?: string | null }).attribution_evidence;
+          const attributionNote =
+            evidence === 'no_title_evidence'
+              ? ' [agency attribution UNRESOLVED — not corroborated by the report title]'
+              : '';
+          // The government date is always shown: an undated GAO title reads as current.
+          result.gaoReports.push(
+            `${gaoEntry} (GAO, ${legacyGaoDateLabel(record)}) [LEGACY_GOVINFO — not living Institute]${attributionNote}`,
+          );
         }
       } else if (record.intelligence_type === 'contract_pattern') {
-        const spendingEntry = record.description || record.title;
-        if (!result.spendingPatterns.includes(spendingEntry)) {
+        // A spending OBSERVATION is not a stated agency PRIORITY. Promoting it to
+        // `priorities` is what carried the fabricated government-wide
+        // "Congressional justification outlay" figure into opp-intel and onto 549
+        // customer-visible opportunities. Spending stays in `spendingPatterns`;
+        // it never becomes a priority claim again.
+        const spendingEntry = record.description;
+        if (spendingEntry && !isUnsupportedBudgetClaim(spendingEntry)
+            && !result.spendingPatterns.includes(spendingEntry)) {
           result.spendingPatterns.push(spendingEntry);
-          // Also add to priorities if not already there
-          const shortText = spendingEntry.slice(0, 50);
-          if (!result.priorities.some(p => p.includes(shortText))) {
-            result.priorities.push(spendingEntry);
-          }
         }
       } else if (record.intelligence_type === 'budget_priority') {
         const priority = record.description || record.title;
-        if (!result.priorities.some(p => p.includes(priority.slice(0, 50)))) {
-          result.priorities.push(priority);
+        if (!isUnsupportedBudgetClaim(priority)
+            && !result.priorities.some(p => p.includes(priority.slice(0, 50)))) {
+          result.priorities.push(`${priority} [LEGACY_MANUAL — provenance unavailable]`);
         }
       }
     }
   }
 
-  // Return null if no data found
-  if (result.sources.length === 0) {
+  // A failed cited-findings read is returned (with sourcedReadFailed), never collapsed to null: null reads as
+  // "nothing on file", which a failed read does not establish.
+  if (result.sources.length === 0 && !result.sourcedReadFailed) {
     return null;
   }
 
@@ -457,30 +575,48 @@ export function searchAgencies(query: string, limit: number = 20): string[] {
 /**
  * Helper: Find agency in static JSON (handles variations in naming)
  */
-function findStaticAgency(agencyName: string): { painPoints: string[]; priorities: string[] } | null {
-  // Exact match first
-  if (staticPainPoints.agencies[agencyName]) {
-    return staticPainPoints.agencies[agencyName];
+function labelStaticCorpus(items: string[] | undefined): string[] {
+  return (items ?? [])
+    .filter((p) => !isUnsupportedBudgetClaim(p))
+    .map((p) => {
+      const claim = labelHistoricalGaoPainPoint(p);
+      if (!claim) return '';
+      if (/historical GAO finding/i.test(claim) || /provenance unavailable/i.test(claim)) return claim;
+      return `${claim} [LEGACY_MANUAL — provenance unavailable]`;
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Static JSON lookup for the reader-failure fallback.
+ * Exact key, case-insensitive key, or the resolver's canonical name.
+ * Substring match is refused: "EPA" is inside "Department", and that path
+ * attached another agency's historical GAO strings to the wrong buyer.
+ */
+/** Labeled static claims for one agency. Empty when the name does not resolve exactly. */
+export function staticFallbackClaims(agencyName: string): string[] {
+  const agency = findStaticAgency(agencyName);
+  return agency ? labelStaticCorpus(agency.painPoints) : [];
+}
+
+export function findStaticAgency(agencyName: string): { painPoints: string[]; priorities: string[] } | null {
+  const raw = agencyName.trim();
+  if (!raw) return null;
+  if (staticPainPoints.agencies[raw]) return staticPainPoints.agencies[raw];
+
+  const nameLower = raw.toLowerCase();
+  for (const [key, value] of Object.entries(staticPainPoints.agencies)) {
+    if (key.toLowerCase() === nameLower) return value;
   }
 
-  // Try lowercase comparison
-  const nameLower = agencyName.toLowerCase();
-  for (const [key, value] of Object.entries(staticPainPoints.agencies)) {
-    if (key.toLowerCase() === nameLower) {
-      return value;
+  const canonical = resolveAgency({ agencyName: raw }).canonicalAgency;
+  if (canonical && staticPainPoints.agencies[canonical]) return staticPainPoints.agencies[canonical];
+  if (canonical) {
+    const canonicalLower = canonical.toLowerCase();
+    for (const [key, value] of Object.entries(staticPainPoints.agencies)) {
+      if (key.toLowerCase() === canonicalLower) return value;
     }
   }
-
-  // Try partial match (e.g., "VA" matches "Department of Veterans Affairs")
-  for (const [key, value] of Object.entries(staticPainPoints.agencies)) {
-    if (
-      key.toLowerCase().includes(nameLower) ||
-      nameLower.includes(key.toLowerCase())
-    ) {
-      return value;
-    }
-  }
-
   return null;
 }
 

@@ -16,16 +16,21 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getMapOpportunities, getDibbsMapPins, getDibbsViewportPins, SET_GROUPS, setGroupKey, SET_LABEL, naicsCategory } from '@/lib/opportunities/map-data';
+import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
+import { getMapOpportunities, getDibbsMapPins, getDibbsViewportPins, SET_GROUPS, mapSetAside, SET_LABEL, naicsCategory } from '@/lib/opportunities/map-data';
 import { getSbirMapPins } from '@/lib/sbir/sbir-map-pins';
+import { sbirExcludingFilters } from '@/lib/sbir/sbir-open-filters';
 import { sapBuyerTier } from '@/lib/opportunities/sap-friendly-agencies';
 import { computeGenome } from '@/lib/opportunities/genome';
-import { applyMapFilters, multiVal, parseMapFilters, type MapFilters } from '@/lib/opportunities/map-filters';
-import { dedupeByListing, countDistinctListings } from '@/lib/opportunities/canonical-listing';
+import { multiVal } from '@/lib/opportunities/map-filters';
+import { mapsOpenRequest, applyMapsOpenFilters, mapsOpenDiscoveryMeta } from '@/lib/opportunities/maps-open-discovery';
+import { dedupeByListing } from '@/lib/opportunities/canonical-listing';
+import { countOpenMarket } from '@/lib/opportunities/open-market-count';
 import { decorateWithEarlySignal, filterByEarlySignal, dodaacFromSolicitation } from '@/lib/opportunities/early-signal-pins';
 import { isRepeatBuyer } from '@/lib/opportunities/repeat-buyer';
 import { loadDodaacEarlySignal } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
+import { wantsMarketCounts } from '@/lib/opportunities/map-counts-mode';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +47,7 @@ function sb() {
  *  omitting it keeps the exact SAM-only payload existing callers depend on. Shared by
  *  BOTH response modes so legacy and viewport can never disagree about what was asked for. */
 function wantDlaSources(raw: string | null): boolean {
+  if (!DIBBS_MAP_ENABLED) return false; // parked: never query or return DIBBS pins
   const s = (raw || 'sam').toLowerCase();
   return s.includes('dla') || s.includes('dibbs') || s === 'all';
 }
@@ -61,11 +67,10 @@ function wantSbirSources(raw: string | null): boolean {
   return s.includes('sbir') || s === 'all';
 }
 
-// Filter type + logic live in a SHARED lib so this API and the saved-search alert cron
-// filter identically (a saved search re-runs exactly what the user saw).
-type Filters = MapFilters;
-const multi = multiVal;
-const applyFilters = applyMapFilters;
+// Query MEANING (text, agency, query-named codes/set-asides/states, exclusions) comes from the
+// canonical discovery plan; every other filter is Maps surface policy applied by the shared
+// applyMapFilters with the plan-owned keys blanked. One adapter, used by all three Open paths.
+// (Phase C, 2026-09-22 — src/lib/opportunities/maps-open-discovery.ts.)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toPin(r: Record<string, any>) {
@@ -84,8 +89,16 @@ function toPin(r: Record<string, any>) {
     id: String(r.notice_id ?? ''),
     title: String(r.title ?? 'Untitled opportunity'),
     agency: String(r.department ?? ''),
-    set: setGroupKey(r.set_aside_code as string),
-    setLabel: (r.set_aside_description as string) || SET_LABEL[setGroupKey(r.set_aside_code as string)],
+    // mapSetAside: filter bucket + an explicit-open flag. Only setOpen may render "Open /
+    // unrestricted"; a NULL set-aside is "Not stated" (repair board P1-A).
+    ...(() => {
+      const sa = mapSetAside((r.set_aside_code as string) || (r.set_aside_description as string));
+      return {
+        set: sa.key,
+        ...(sa.open ? { setOpen: true } : {}),
+        setLabel: (r.set_aside_description as string) || (sa.key === 'NONE' && !sa.open ? 'Not stated' : SET_LABEL[sa.key]),
+      };
+    })(),
     naics: String(r.naics_code ?? ''),
     cat: naicsCategory(r.naics_code as string),
     loc: locLabel,
@@ -143,7 +156,7 @@ async function loadProfile(email: string): Promise<{ naics: string[]; states: st
 
 export async function GET(request: NextRequest) {
   const p = new URL(request.url).searchParams;
-  const setGroups = SET_GROUPS.map((g) => ({ key: g.key, label: g.label, color: g.color }));
+  const setGroups = SET_GROUPS.map((g) => ({ key: g.pin ?? g.key, label: g.label, color: g.color })); // pin display buckets (pin.set)
 
   // LEGACY list mode — no bbox (existing callers / simple pin dumps).
   const bbox = p.get('bbox');
@@ -189,10 +202,10 @@ export async function GET(request: NextRequest) {
     if (email) { const prof = await loadProfile(email); profileNaics = prof.naics; profileStates = prof.states; }
   }
 
-  // Use the SHARED parser (map-filters.ts) so this API and the saved-search cron never
-  // drift — the whole point of the shared lib. (This block used to duplicate it, which is
-  // exactly how the 4 new filters went missing here.)
-  const f: Filters = parseMapFilters((k) => p.get(k), { profileNaics, profileStates });
+  // ONE canonical plan for this request; the headline count, unmapped count and viewport pins
+  // below all apply it through applyMapsOpenFilters, so they can never interpret the query apart.
+  const openReq = mapsOpenRequest((k) => p.get(k), { profileNaics, profileStates });
+  const applyFilters = (q: any) => applyMapsOpenFilters(q, openReq); // eslint-disable-line @typescript-eslint/no-explicit-any
 
   try {
     const db = sb();
@@ -200,86 +213,49 @@ export async function GET(request: NextRequest) {
     // only (?sources=dla → "DLA only"). When SAM isn't wanted, skip its queries entirely so the
     // map shows purely the requested pipeline (Eric 2026-07-30, the top-bar Source filter).
     const includeSam = wantSamSources(p.get('sources'));
-    // totalForFilters — the headline count, NO bbox (reconciles with the dashboard). It must count
-    // UNIQUE LISTINGS, not raw rows (Eric 2026-08-04: the pins are deduped by solicitation, so a raw
-    // row count would read "4,712 results" over fewer unique pins — a second trust gap). A PostgREST
-    // count(exact) can't count(distinct), so we fetch ONLY the two canonical-key columns for the
-    // filtered set (cheap — 2 short columns, no bbox) and count distinct with the SAME
-    // canonical-listing key the pins use (countDistinctListings). Paged to clear the 1000-row cap.
-    // ⚡ PAGED IN PARALLEL, not sequentially. This count is VIEWPORT-INDEPENDENT (no bbox by
-    // design — it reconciles with the dashboard), so it walks the whole filtered corpus: ~155k
-    // mappable rows = ~156 pages. Awaiting them one after another made this the single slowest
-    // thing on the map — measured 2026-08-17 on prod, ~3.4s of fixed cost on EVERY pan/zoom,
-    // identical whether the viewport held 968 pins or 3 (a tiny-bbox request cost 3.65s while
-    // grants-map on the same bbox cost 0.51s). fetchView() fans out to 4 horizon endpoints per
-    // pan, so this route gated the whole interaction.
+    // MARKET TRUTH vs VIEWPORT (map-counts-mode.ts): `counts=0` = the client already holds this exact
+    // intent's market-wide counts, so skip every bbox-independent count (the paged distinct-listing
+    // walk, the unmapped head count, the DLA total). The viewport pins + totalInView still run.
+    const withCounts = wantsMarketCounts(p);
+    // totalForFilters — the headline count, NO bbox (reconciles with the dashboard), in UNIQUE
+    // LISTINGS, not raw rows (Eric 2026-08-04: the pins are deduped by solicitation, so a raw row count
+    // would read "4,712 results" over fewer unique pins). PostgREST can't count(distinct), so the walk
+    // fetches only the canonical-key columns (+ map_lat), paged in PARALLEL after the first page sizes
+    // it (sequential paging cost ~3.4s on every pan, measured 2026-08-17). Deliberately PostgREST +
+    // applyFilters, NOT a SQL RPC — re-expressing the predicates in SQL would fork "what matches".
+    // ONE walk of the complete filtered set (with and without coordinates), tallied by canonical
+    // listing: mapped = listings with a drawable row, unmapped = listings with none, same unit, so
+    // they add up to the market total. Replaced a distinct(mapped) + RAW-row(unmapped) sum that mixed
+    // units (an amended locationless listing counted once per amendment) and disagreed with the
+    // Today's Lens CTA, which prints this same count (open-market-count.ts, 2026-10-25).
     //
-    // The first page carries `count: 'exact'` for the filtered set, so ONE round-trip tells us how
-    // many pages exist; the rest are fetched concurrently. Same rows, same order, same key.
-    //
-    // ⚠️ Deliberately still PostgREST + the shared applyFilters + countDistinctListings, NOT a
-    // hand-written SQL RPC. applyMapFilters is the ONE filter builder shared with the viewport
-    // query and saved-search alerts; re-expressing those predicates in SQL would fork the
-    // definition of "what matches" and drift (the exact class the filters oracle guards).
-    async function countUniqueListingsForFilters(): Promise<number> {
-      const PAGE = 1000;
-      const pageQuery = (from: number, withCount: boolean) => {
-        let q = db.from('sam_opportunities')
-          .select('solicitation_number, notice_id', withCount ? { count: 'exact' } : undefined)
-          .not('map_lat', 'is', null)
-          .order('notice_id', { ascending: true })
-          .range(from, from + PAGE - 1);
-        q = applyFilters(q, f);
-        return q;
-      };
-
-      const { data: first, count, error: firstErr } = await pageQuery(0, true);
-      if (firstErr) throw firstErr;
-      const keyRows: Array<{ solicitation_number: string | null; notice_id: string | null }> =
-        [...((first ?? []) as Array<{ solicitation_number: string | null; notice_id: string | null }>)];
-
-      // count is the RAW filtered row count (pre-dedupe) — it sizes the pagination only; the
-      // returned number is still countDistinctListings over the real keys. A null count means
-      // UNKNOWN, never zero (Bug Prevention Rule #11) — fall back to sequential paging rather
-      // than silently reporting whatever the first page happened to hold.
-      if (count == null) {
-        for (let from = PAGE; ; from += PAGE) {
-          const { data: page, error: pErr } = await pageQuery(from, false);
-          if (pErr) throw pErr;
-          if (!page || !page.length) break;
-          keyRows.push(...(page as typeof keyRows));
-          if (page.length < PAGE) break;
-        }
-        return countDistinctListings(keyRows);
-      }
-
-      if (keyRows.length >= count) return countDistinctListings(keyRows);
-
-      const offsets: number[] = [];
-      for (let from = PAGE; from < count; from += PAGE) offsets.push(from);
-      const pages = await Promise.all(offsets.map(async (from) => {
-        const { data: page, error: pErr } = await pageQuery(from, false);
-        if (pErr) throw pErr;
-        return (page ?? []) as typeof keyRows;
-      }));
-      for (const page of pages) keyRows.push(...page);
-      return countDistinctListings(keyRows);
-    }
+    // THE MAP-TRUTH CONTRACT (map-truth-disclosure.ts) still holds: `totalForFilters` is what the map
+    // can draw, `unmappedForFilters` is how many more genuinely match, never folded together silently.
     const samQueries = includeSam
       ? (() => {
-          const totalP = countUniqueListingsForFilters();
+          // A failed walk is UNKNOWN, never zero and never a partial number (Rule #11): both counts go
+          // null and the pins still ship, so the client keeps the map and shows the total as unknown
+          // (horizon state 'unknown') instead of losing the whole round to a 500.
+          const marketP: Promise<Awaited<ReturnType<typeof countOpenMarket>> | 'failed' | null> = withCounts
+            ? countOpenMarket(db, applyFilters).catch((e: unknown) => {
+                console.error('[opportunity-map] open-market count failed:', (e as { message?: string })?.message ?? e);
+                return 'failed' as const;
+              })
+            : Promise.resolve(null);
+          const totalP = marketP.then((c) => (c === 'failed' ? null : c ? c.mapped : 0));
+          const unmappedP = marketP.then((c) => (c === 'failed' || !c ? null : c.unmapped));
           let viewQ = db.from('sam_opportunities').select(PIN_COLS, { count: 'exact' })
             .not('map_lat', 'is', null)
             .gte('map_lat', south).lte('map_lat', north)
             .gte('map_lng', west).lte('map_lng', east)
             .order('response_deadline', { ascending: true })
             .limit(MAX_PINS);
-          viewQ = applyFilters(viewQ, f);
-          return Promise.all([totalP, viewQ]);
+          viewQ = applyFilters(viewQ);
+          return Promise.all([totalP, viewQ, unmappedP]);
         })()
-      : Promise.resolve([0, { data: [], count: 0, error: null }] as const);
+      : Promise.resolve([0, { data: [], count: 0, error: null }, 0] as const);
 
-    const [totalForFilters, { data, count: totalInView, error }] = await samQueries;
+    const [totalForFilters, { data, count: totalInView, error }, unmappedForFilters] = await samQueries;
     if (error) throw error;
 
     // "Fits your NAICS" fit chip (Eric 2026-08-03, approved card artifact): flag each pin whose NAICS
@@ -323,7 +299,7 @@ export async function GET(request: NextRequest) {
       // Opportunity DNA (genome) — grounded strands computed from the pin's own real fields. ONE
       // shared lib (genome.ts) so the client renders, never computes, and the Phase-2 backfill
       // writes the same strands. src stays 'SAM' here (RECOMPETE/FORECAST pins are built elsewhere).
-      const dna = computeGenome({ src: pin.src, noticeType: pin.noticeType, title: pin.title, set: pin.set, close: pin.close, sbf, repeatBuyer, postsEarly }, nowMs);
+      const dna = computeGenome({ src: pin.src, noticeType: pin.noticeType, title: pin.title, set: pin.set, setOpen: (pin as { setOpen?: boolean }).setOpen === true, close: pin.close, sbf, repeatBuyer, postsEarly }, nowMs);
       return { ...pin, fits: fitsPin(pin.naics), sbf, dna };
     });
 
@@ -366,8 +342,19 @@ export async function GET(request: NextRequest) {
     // SBIR/STTR topics under Open Opps (Eric 2026-07-28), opt-in via ?sources=...,sbir. Pinned at the
     // sponsoring branch HQ (APPROXIMATE — no place of performance), same fail-soft contract as DIBBS: a
     // SBIR read must never take down the SAM pins. bbox-filtered in JS (topics are a small set).
+    // A topic carries no set-aside, NAICS or PSC, so it can never satisfy those filters: with one
+    // active, the layer is skipped — otherwise every in-view topic was counted and pinned as a
+    // "match" for e.g. SDVOSB + NAICS (customer 2026-11-23; sbir-open-filters.ts).
     let sbirPins: ReturnType<typeof toPin>[] = [];
-    if (wantSbirSources(p.get('sources'))) {
+    // SBIR/STTR topics carry NO set-aside (set 'None'). They were appended regardless of the set-aside
+    // filter, so any set-aside selection (e.g. VOSB/SDVOSB) showed SBIR pins as if they matched it
+    // (Claude Local, 2026-11-22: 25 SBIR pins under the veteran filters). With a set-aside filter active
+    // they are left out — and the response says so — instead of being presented as matches.
+    // One gate (sbir-open-filters.ts): set-aside, Full & Open, NAICS, PSC, notice type, profile. The sbirNote
+    // reports the set-aside / Full & Open case from the same list, so the note and the pins never disagree.
+    const sbirExcluding = sbirExcludingFilters((k) => p.get(k), { profileNaics });
+    const sbirExcludedBySetAside = sbirExcluding.includes('setAside') || sbirExcluding.includes('fullOpen');
+    if (wantSbirSources(p.get('sources')) && sbirExcludingFilters((k) => p.get(k), { profileNaics }).length === 0) {
       try {
         const all = await getSbirMapPins(400);
         sbirPins = all
@@ -400,13 +387,16 @@ export async function GET(request: NextRequest) {
         v === 'high' || v === 'medium' || v === 'low' || v === 'none');
     if (earlyParam.length) merged = filterByEarlySignal(merged, earlyParam);
     // Headline count. When SAM is INCLUDED it's the SAM filter-set count of UNIQUE LISTINGS
-    // (totalForFilters, computed via countDistinctListings — reconciles with the deduped pins/rail).
+    // (totalForFilters, from countOpenMarket's canonical-listing tally — reconciles with the deduped pins/rail).
     // When SAM is EXCLUDED (e.g. "DLA only"), it's the DLA total — NOT 0, which the old
     // `totalForFilters ?? 0` produced and the client then showed as the 1,000 pin cap (Eric 2026-07-31).
     const samTotal = includeSam ? totalForFilters : 0;
-    const headlineTotal = includeSam
-      ? samTotal + (dlaTotal || dlaPins.length) + sbirPins.length
-      : (dlaTotal || dlaPins.length) + sbirPins.length;
+    // samTotal null = the SAM count walk failed → the headline is UNKNOWN (null), never a partial sum.
+    const headlineTotal = samTotal == null
+      ? null
+      : includeSam
+        ? samTotal + (dlaTotal || dlaPins.length) + sbirPins.length
+        : (dlaTotal || dlaPins.length) + sbirPins.length;
     // Capped when the RAW viewport exceeded the pin cap (we truncated BEFORE dedupe, so more unique
     // listings exist in view than we returned) or a DLA/SBIR layer hit its cap. Compared to the RAW
     // in-view count (totalInView) since that's the pre-dedupe fetch size the cap actually bit.
@@ -424,7 +414,15 @@ export async function GET(request: NextRequest) {
       : { SAM: pins.length, DLA: dlaPins.length, SBIR: sbirPins.length };
     return NextResponse.json({
       success: true, mode: 'viewport', setGroups,
-      totalForFilters: earlyFiltered ? merged.length : headlineTotal,
+      ...(sbirExcludedBySetAside && wantSbirSources(p.get('sources')) ? { sbirNote: 'SBIR/STTR topics carry no set-aside, so they are not shown while a set-aside filter is active.' } : {}),
+      // Canonical discovery status for the Open query. needs_positive_scope / needs_refinement mean
+      // "not a searchable market yet" — the SAM counts are then 0 by construction, not market truth.
+      discovery: mapsOpenDiscoveryMeta(openReq.plan),
+      // counts=0 (map-counts-mode.ts): the market-wide fields below are OMITTED, never 0/null — the
+      // client already holds them for this exact intent. `early` totals are derived from the returned
+      // pins, not from a count query, so they always ship.
+      ...(withCounts || earlyFiltered ? {} : { countsSkipped: true }),
+      totalForFilters: withCounts || earlyFiltered ? (earlyFiltered ? merged.length : headlineTotal) : undefined,
       // In-view total = the UNIQUE listings we actually return (pins is already deduped) + DLA + SBIR,
       // NOT the raw pre-dedupe viewport count — so "N in view" matches the rendered rail/pins.
       totalInView: earlyFiltered
@@ -432,6 +430,18 @@ export async function GET(request: NextRequest) {
         : pins.length + dlaPins.length + sbirPins.length,
       capped: earlyFiltered ? false : capped,
       countsBySource: bySource,
+      // THE MAP-TRUTH CONTRACT — market truth != mappable count. `totalForFilters` counts only
+      // rows the map can DRAW; `unmappedForFilters` is how many more genuinely match. The client
+      // MUST render both whenever unmapped > 0 (buildMapCountDisclosure owns the wording).
+      // Permanent, not incident cleanup: 477 open rows are legitimately locationless forever
+      // (APO/FPO + foreign place-of-performance the "Seoul, DC" guard refuses to pin to the US
+      // buying office), so this never reaches zero even at ~95.7% coverage.
+      // null = UNKNOWN (the count query failed), never 0 — see Bug Prevention Rule #11.
+      unmappedForFilters: !withCounts && !earlyFiltered ? undefined : (earlyFiltered ? 0 : unmappedForFilters),
+      marketTotalForFilters: !withCounts && !earlyFiltered ? undefined : (
+        earlyFiltered || unmappedForFilters == null || headlineTotal == null
+          ? null
+          : (earlyFiltered ? merged.length : headlineTotal) + unmappedForFilters),
       pins: merged,
     });
   } catch (e) {

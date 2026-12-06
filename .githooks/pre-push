@@ -10,21 +10,162 @@
 # with `git push --no-verify` (use sparingly — it exists for genuine hotfixes).
 
 set -uo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+
+# 0a) [runs first, needs nothing] REPLAY-EVAL MODE never applies to a real push (Reviewer B on #3011). GATE_BASE_REF + GATE_REPLAY_EVAL=1 let the
+#     gate's own replay eval scope against a synthetic base. Set alone, the scope script forces the full suite and the
+#     secret scan refuses; with GATE_REPLAY_EVAL=1 the push is refused unless it targets the eval's dummy remote.
+if [ -n "${GATE_BASE_REF:-}" ] || [ "${GATE_REPLAY_EVAL:-}" = "1" ]; then
+  echo -e "  \033[0;33m\033[1m⚠ GATE_BASE_REF='${GATE_BASE_REF:-}' GATE_REPLAY_EVAL='${GATE_REPLAY_EVAL:-}' — replay-eval mode\033[0m"
+  case "${2:-}" in
+    *example.invalid*) ;;
+    *) if [ "${GATE_REPLAY_EVAL:-}" = "1" ]; then
+         echo -e "  \033[0;31m✗ replay-eval mode is for the gate's own eval only; unset GATE_REPLAY_EVAL and GATE_BASE_REF to push — blocked\033[0m"
+         exit 1
+       fi ;;
+  esac
+fi
+
+
+# ⚠️ TWO THINGS MUST HOLD, and resolve-checkout.sh enforces both, failing closed:
+#   1. the gate validates the checkout BEING PUSHED (not the hook's location),
+#   2. the hook CODE came from that same checkout.
+# This used to be `ROOT="$(cd "$(dirname "$0")/.." && pwd)"`. That is correct
+# under the SUPPORTED relative `core.hooksPath=.githooks` — git runs each
+# worktree's own hook — but this repo was found with an ABSOLUTE hooksPath into
+# the primary checkout, where the primary's hook runs with cwd in the pushed
+# worktree. The gate then examined the primary tree and reported on your branch.
+# See .githooks/resolve-checkout.sh for the measurement.
+# ⚠️ The hook SOURCE must be canonical before its ownership means anything.
+#   • a symlinked hook FILE (worktree/.githooks/pre-push -> primary/...) leaves
+#     the directory local, so a directory-level check would pass while git
+#     executes the primary's code. The supported checkout has a real tracked
+#     hook file, so a symlink here is always wrong.
+#   • a symlinked hook DIRECTORY is caught by resolving physically, never via a
+#     lexical `..`.
+if [ -L "$0" ]; then
+  echo "✗ pre-push gate: refusing a SYMLINKED hook file — $0" >&2
+  echo "  The hook that runs must be the real file tracked in the checkout" >&2
+  echo "  being pushed. Restore it with:   npm run hooks:install" >&2
+  exit 1
+fi
+HOOK_DIR="$(cd -P "$(dirname "$0")" && pwd -P)"
+
+# 0) HARD BLOCK: core.hooksPath must be the supported RELATIVE `.githooks`.
+# Runs BEFORE the resolver on purpose: from a linked worktree the resolver
+# would refuse an absolute hooksPath anyway, but from the PRIMARY checkout an
+# absolute value passes it silently — so this is the only step that reports the
+# drift there, and it gives the clearest message in both places. DETECTION
+# ONLY: it never rewrites git config (Eric, 2026-09-23). It honours the
+# documented one-shot `git -c core.hooksPath="$PWD/.githooks" push` escape.
+# Checked against the cwd git gave us (the checkout being pushed).
+HOOKS_PATH_CHECK="$HOOK_DIR/../scripts/check-hooks-path.mjs"
+if [ ! -f "$HOOKS_PATH_CHECK" ]; then
+  echo "✗ pre-push gate: missing $HOOKS_PATH_CHECK — blocking." >&2
+  exit 1
+fi
+if ! node "$HOOKS_PATH_CHECK" --repo "$PWD"; then
+  echo "✗ pre-push gate: blocked — core.hooksPath drift (see above). Nothing was changed." >&2
+  exit 1
+fi
+
+if ! ROOT="$("$HOOK_DIR/resolve-checkout.sh" "$HOOK_DIR")"; then
+  echo "✗ pre-push gate: blocked (see above) — refusing to report on a tree I cannot vouch for." >&2
+  exit 1
+fi
+cd "$ROOT" || { echo "✗ pre-push gate: cannot enter $ROOT — blocking." >&2; exit 1; }
+
+# ── Per-run diagnostics directory ─────────────────────────────────────────────
+# Every log used to be a FIXED name ($PREPUSH_LOG_DIR/unit.log …). With several
+# worktrees/agents pushing at once, one run overwrote another's logs mid-read, so a
+# failure could be reported with someone else's output. Each run now owns a unique
+# directory keyed by checkout identity (basename + hash of the physical path) and
+# run identity (timestamp + PID). Logs are kept after the run for diagnosis.
+_gate_root_id="$(printf '%s' "$ROOT" | shasum 2>/dev/null | cut -c1-8)"
+_gate_base="$(printf '%s' "$(basename "$ROOT")" | tr -c 'A-Za-z0-9._-' '_')"
+_gate_tmp="${TMPDIR:-/tmp}"
+PREPUSH_LOG_DIR="${_gate_tmp%/}/mindy-prepush/${_gate_base}-${_gate_root_id:-noid}-$(date +%Y%m%dT%H%M%S)-$$"
+if ! mkdir -p "$PREPUSH_LOG_DIR"; then
+  echo "✗ pre-push gate: cannot create log dir $PREPUSH_LOG_DIR — blocking." >&2
+  exit 1
+fi
+export PREPUSH_LOG_DIR
 
 BOLD='\033[1m'; RED='\033[0;31m'; GREEN='\033[0;32m'; YEL='\033[0;33m'; NC='\033[0m'
 fail=0
 
+# Say WHICH tree and WHICH commit was examined, so a green gate is auditable.
+GATE_HEAD="$(git rev-parse --short HEAD 2>/dev/null || echo '<unknown>')"
+GATE_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '<detached>')"
 echo -e "${BOLD}── pre-push gate ──${NC}"
+echo -e "  ${BOLD}checkout${NC} $ROOT"
+echo -e "  ${BOLD}HEAD${NC}     $GATE_HEAD ($GATE_BRANCH)"
+echo -e "  ${BOLD}logs${NC}     $PREPUSH_LOG_DIR"
+
+# 0b) HARD BLOCK: this checkout must have its OWN dependency install.
+#     A linked worktree under .claude/worktrees/ sits INSIDE the primary checkout, so with
+#     no local node_modules Node silently resolves every package — vitest, tsc, tsx — from
+#     the PRIMARY's install. The gate then runs the pushed code against another tree's
+#     dependencies, and the tests that correctly assert a local install (the tsx-binary and
+#     shared-registry tests) fail for a reason unrelated to the branch (measured 2026-09-28).
+#     A symlinked node_modules is refused too: `npm ci` through that link deletes the
+#     primary's install (incident 2026-09-25). DETECTION ONLY — this never installs,
+#     links or deletes anything; the fix it prints is safe because the path it names is
+#     this checkout's own (absent) node_modules.
+if [ -L node_modules ]; then
+  echo -e "  ${RED}✗ node_modules is a SYMLINK (shared install) — refusing to run the gate on borrowed dependencies.${NC}"
+  echo -e "      Fix: remove ONLY the link (\`rm $ROOT/node_modules\` — never rm -rf through it), then run \`npm ci\` in $ROOT"
+  exit 1
+fi
+if [ ! -x node_modules/.bin/vitest ] || [ ! -x node_modules/.bin/tsc ]; then
+  echo -e "  ${RED}✗ this checkout has no dependency install of its own ($ROOT/node_modules).${NC}"
+  echo -e "      Fix: run \`npm ci\` in $ROOT, then push again."
+  exit 1
+fi
+
+# 0c) Machine-wide concurrency limit (2026-11-17). Queue behind other gate runs instead of
+#     overloading the machine (load 65 → pglite timeouts, "Channel closed" worker crashes).
+#     Waiting is fine; skipping is not: no slot within the timeout BLOCKS the push.
+# shellcheck source=gate-slot.sh
+. "$HOOK_DIR/gate-slot.sh"
+GATE_SLOT_LABEL="$ROOT ($GATE_BRANCH)"
+if ! gate_slot_acquire; then
+  echo -e "  ${RED}✗ no gate slot available — push blocked (fail closed).${NC}"
+  exit 1
+fi
+trap gate_slot_release EXIT
+echo -e "  ${BOLD}slot${NC}     ${GATE_SLOT_HELD##*/} of ${MINDY_GATE_SLOTS:-2} (machine-wide gate limit)"
+
+# 0d) HARD BLOCK, NEVER CACHED: secret/PII scan of the lines this branch ADDS (lighter gate, 2026-12-05).
+#     This repository is public. Credential shapes, secret-bearing files and customer emails block the push.
+#     A reviewed false positive carries `secret-scan: allow` on its line. Policy: docs/agents/prepush-gate.md.
+echo -e "  ${BOLD}0d${NC} secret/PII scan of added lines (never cached)…"
+if node scripts/audit-pushed-secrets.mjs --self-test > $PREPUSH_LOG_DIR/secrets.log 2>&1 \
+  && node scripts/audit-pushed-secrets.mjs >> $PREPUSH_LOG_DIR/secrets.log 2>&1; then
+  echo -e "      ${GREEN}✓ no credential, secret file or customer email added${NC}"
+else
+  echo -e "      ${RED}✗ secret/PII scan FAILED — push blocked${NC}"
+  grep -vE "self-test: ok" $PREPUSH_LOG_DIR/secrets.log | head -25 | sed 's/^/        /'
+  fail=1
+fi
 
 # 1) HARD BLOCK: TypeScript must compile. (Would have blocked today's Error deploy.)
-echo -e "  ${BOLD}1/12${NC} typecheck (tsc --noEmit)…"
-if npx tsc --noEmit > /tmp/mindy-prepush-tsc.log 2>&1; then
+echo -e "  ${BOLD}1/13${NC} typecheck (tsc --noEmit)…"
+if npx tsc --noEmit > $PREPUSH_LOG_DIR/tsc.log 2>&1; then
   echo -e "      ${GREEN}✓ typecheck clean${NC}"
 else
   echo -e "      ${RED}✗ typecheck FAILED — push blocked${NC}"
-  grep "error TS" /tmp/mindy-prepush-tsc.log | head -15 | sed 's/^/        /'
+  grep "error TS" $PREPUSH_LOG_DIR/tsc.log | head -15 | sed 's/^/        /'
+  fail=1
+fi
+
+# 1a) HARD BLOCK: the gate must validate the checkout being pushed. If this
+# regresses, every other step in this file reports on the wrong tree.
+echo -e "  ${BOLD}1a/13${NC} pre-push checkout selection…"
+if bash tests/pre-push-worktree-selection.test.sh > $PREPUSH_LOG_DIR/selection.log 2>&1; then
+  echo -e "      ${GREEN}✓ gate validates the pushed checkout (worktree-safe)${NC}"
+else
+  echo -e "      ${RED}✗ checkout-selection regression — push blocked${NC}"
+  grep -aE "✗|FAIL" $PREPUSH_LOG_DIR/selection.log | head -8 | sed 's/^/        /'
   fail=1
 fi
 
@@ -32,17 +173,17 @@ fi
 # opaque strings, so a JS syntax error INSIDE the client script (unbalanced paren, etc.) compiles
 # clean, passes the gate, and ships DEAD — the inline <script> throws on load and every function
 # after the break (openOppDrawer, the drawers) never binds. #495 shipped exactly this (an extra ')').
-echo -e "  ${BOLD}1b/12${NC} client <script> syntax (opportunity-map)…"
-if node scripts/check-drawer-js.mjs > /tmp/mindy-prepush-drawerjs.log 2>&1; then
+echo -e "  ${BOLD}1b/13${NC} client <script> syntax (opportunity-map)…"
+if node scripts/check-drawer-js.mjs > $PREPUSH_LOG_DIR/drawerjs.log 2>&1; then
   echo -e "      ${GREEN}✓ client scripts parse clean${NC}"
 else
   echo -e "      ${RED}✗ a served client script has a JS syntax error — push blocked${NC}"
-  cat /tmp/mindy-prepush-drawerjs.log | head -8 | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/drawerjs.log | head -8 | sed 's/^/        /'
   fail=1
 fi
 
-echo -e "  ${BOLD}1c/12${NC} template-html.ts in sync with template.html…"
-if node scripts/gen-template-html.mjs --check > /tmp/mindy-prepush-tmpl.log 2>&1; then
+echo -e "  ${BOLD}1c/13${NC} template-html.ts in sync with template.html…"
+if node scripts/gen-template-html.mjs --check > $PREPUSH_LOG_DIR/tmpl.log 2>&1; then
   echo -e "      ${GREEN}✓ served template matches source${NC}"
 else
   echo -e "      ${RED}✗ template.html was edited but template-html.ts (the file the map SERVES) wasn't regenerated — push blocked${NC}"
@@ -50,13 +191,24 @@ else
   fail=1
 fi
 
+# 1d) HARD BLOCK: the core.hooksPath drift detector (step 0) must keep
+# detecting. Hermetic: disposable repos under a validated temp dir only.
+echo -e "  ${BOLD}1d/13${NC} core.hooksPath drift detector…"
+if bash tests/check-hooks-path.test.sh > $PREPUSH_LOG_DIR/hookspath.log 2>&1; then
+  echo -e "      ${GREEN}✓ hooksPath detector regression passes${NC}"
+else
+  echo -e "      ${RED}✗ hooksPath detector regression — push blocked${NC}"
+  grep -aE "✗|FAIL" $PREPUSH_LOG_DIR/hookspath.log | head -8 | sed 's/^/        /'
+  fail=1
+fi
+
 # 2) HARD BLOCK: no NEW unauthenticated fetch to a 2FA-gated /api/app route.
-echo -e "  ${BOLD}2/12${NC} client auth-header audit…"
-if node scripts/audit-client-auth.mjs > /tmp/mindy-prepush-auth.log 2>&1; then
+echo -e "  ${BOLD}2/13${NC} client auth-header audit…"
+if node scripts/audit-client-auth.mjs > $PREPUSH_LOG_DIR/auth.log 2>&1; then
   echo -e "      ${GREEN}✓ no new unauthenticated gated fetches${NC}"
 else
   echo -e "      ${RED}✗ new unauthenticated gated fetch — push blocked${NC}"
-  cat /tmp/mindy-prepush-auth.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/auth.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -64,12 +216,12 @@ fi
 #    .select() whose { error } is ignored → a bad column silently nulls the whole
 #    query → generic/empty result for the user). This is the loadBidderProfile /
 #    user_briefing_profile dead-table class. Baseline-gated: only NEW ones block.
-echo -e "  ${BOLD}3/12${NC} supabase swallowed-error audit…"
-if node scripts/audit-supabase-errors.mjs > /tmp/mindy-prepush-sberr.log 2>&1; then
+echo -e "  ${BOLD}3/13${NC} supabase swallowed-error audit…"
+if node scripts/audit-supabase-errors.mjs > $PREPUSH_LOG_DIR/sberr.log 2>&1; then
   echo -e "      ${GREEN}✓ no new swallowed-error reads${NC}"
 else
   echo -e "      ${RED}✗ new swallowed-error read — push blocked${NC}"
-  cat /tmp/mindy-prepush-sberr.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/sberr.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -82,12 +234,12 @@ fi
 #     duplicate rows into a live entitlement table. Only a human noticing two
 #     numbers disagree caught the last one. That is not a control; this is.
 #     Baseline-gated: the 46 pre-existing ones are recorded, only NEW ones block.
-echo -e "  ${BOLD}3b/12${NC} un-ranged selects in writing scripts…"
-if node scripts/audit-unranged-selects.mjs > /tmp/mindy-prepush-unranged.log 2>&1; then
+echo -e "  ${BOLD}3b/13${NC} un-ranged selects in writing scripts…"
+if node scripts/audit-unranged-selects.mjs > $PREPUSH_LOG_DIR/unranged.log 2>&1; then
   echo -e "      ${GREEN}✓ no new un-ranged list selects${NC}"
 else
   echo -e "      ${RED}✗ new un-ranged select in a writing script — push blocked${NC}"
-  cat /tmp/mindy-prepush-unranged.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/unranged.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -99,12 +251,30 @@ fi
 #     8,802 rows. Each produced a confident, plausible, WRONG number a human would act on.
 #     Targets the dangerous SHAPE only (unbounded list read -> population metric), so it
 #     flags 131 of 935 selects rather than becoming noise someone disables.
-echo -e "  ${BOLD}3c/12${NC} API 1,000-row truncation…"
-if node scripts/audit-api-truncation.mjs > /tmp/mindy-prepush-apitrunc.log 2>&1; then
+echo -e "  ${BOLD}3c/13${NC} API 1,000-row truncation…"
+if node scripts/audit-api-truncation.mjs > $PREPUSH_LOG_DIR/apitrunc.log 2>&1; then
   echo -e "      ${GREEN}✓ no new unpaginated population reads${NC}"
 else
   echo -e "      ${RED}✗ new unpaginated population read in an API route — push blocked${NC}"
-  cat /tmp/mindy-prepush-apitrunc.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/apitrunc.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 3e) HARD BLOCK: an oversized PostgREST .limit(n).
+#     Distinct from 3b/3c/3d, which target UNBOUNDED or unpaginated reads. This one is
+#     BOUNDED — someone wrote a number — which is exactly why it reads as deliberate and
+#     slipped past all three. PostgREST caps every response at 1,000 rows regardless, so
+#     .limit(50000) silently returns 1,000 and no error.
+#     Caught 2026-08-25 when validateGeneration() inspected 1,000 of 23,492 pages, reported
+#     "only 876 recipients", and refused a valid build -- the bug appearing inside the code
+#     written to guard against the bug. A repo scan then found 52 more, including
+#     observatory.ts requesting 200,000 rows from an 84,033-row table.
+echo -e "  ${BOLD}3e/13${NC} oversized PostgREST .limit(n)…"
+if node scripts/audit-oversized-limits.mjs > $PREPUSH_LOG_DIR/limits.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new oversized limits${NC}"
+else
+  echo -e "      ${RED}✗ new .limit(n) above the 1,000-row cap — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/limits.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -113,12 +283,12 @@ fi
 #     1,000 of them, so counting the payload UNDER-REPORTS and nothing errors. Real incident:
 #     the recompete prune counted a payload against a 137,186-row candidate set. Proven by
 #     re-injecting that exact code from dde08aab and watching this gate block it.
-echo -e "  ${BOLD}3d/12${NC} INT-005 mutation receipts…"
-if node scripts/audit-mutation-receipts.mjs > /tmp/mindy-prepush-int005.log 2>&1; then
+echo -e "  ${BOLD}3d/13${NC} INT-005 mutation receipts…"
+if node scripts/audit-mutation-receipts.mjs > $PREPUSH_LOG_DIR/int005.log 2>&1; then
   echo -e "      ${GREEN}✓ no new mutation-receipt counts${NC}"
 else
   echo -e "      ${RED}✗ INT-005: a mutation RETURNING payload is being counted — push blocked${NC}"
-  cat /tmp/mindy-prepush-int005.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/int005.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -126,12 +296,12 @@ fi
 #     Unlike ordinary truncation this is NOT self-correcting: the rows past the cap never
 #     reach the batch cursor, so re-running never helps. Real incident: weekly-alerts left
 #     ~1,028 eligible users unqueued on EVERY cycle. Proven by re-injecting the pre-fix read.
-echo -e "  ${BOLD}3e/12${NC} INT-011 audience reachability…"
-if node scripts/audit-audience-reachability.mjs > /tmp/mindy-prepush-int011.log 2>&1; then
+echo -e "  ${BOLD}3e/13${NC} INT-011 audience reachability…"
+if node scripts/audit-audience-reachability.mjs > $PREPUSH_LOG_DIR/int011.log 2>&1; then
   echo -e "      ${GREEN}✓ no unreachable-audience reads${NC}"
 else
   echo -e "      ${RED}✗ INT-011: audience truncated before batching — push blocked${NC}"
-  cat /tmp/mindy-prepush-int011.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/int011.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -142,23 +312,71 @@ fi
 #     analytics field. Nothing breaks when it leaks — which is why a human gate is the wrong
 #     tool. Proven by injection: a raw `sections: drafts` AND the deceptive
 #     `compliance_count: compliance.map(c => c.requirement).join(' ')` both block.
-echo -e "  ${BOLD}3f/12${NC} proposal telemetry content leak…"
-if node scripts/audit-proposal-telemetry.mjs > /tmp/mindy-prepush-proptel.log 2>&1; then
+echo -e "  ${BOLD}3f/13${NC} proposal telemetry content leak…"
+if node scripts/audit-proposal-telemetry.mjs > $PREPUSH_LOG_DIR/proptel.log 2>&1; then
   echo -e "      ${GREEN}✓ no proposal content in telemetry${NC}"
 else
   echo -e "      ${RED}✗ proposal CONTENT is being written to analytics — push blocked${NC}"
-  cat /tmp/mindy-prepush-proptel.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/proptel.log | sed 's/^/        /'
   fail=1
 fi
 
-# 4) HARD BLOCK: unit tests (Vitest). Fast (<1s) + deterministic, so safe to gate.
-#    Locks the $674B NAICS-inflation fix, win-probability scoring, authedFetch retry.
-echo -e "  ${BOLD}4/12${NC} unit tests (vitest run)…"
-if npm run --silent test:unit > /tmp/mindy-prepush-unit.log 2>&1; then
-  echo -e "      ${GREEN}✓ unit tests pass${NC}"
+# 4) HARD BLOCK: unit tests (Vitest), CHANGED SCOPE by default (lighter gate, Eric 2026-12-05).
+#    scripts/prepush-scope.mjs picks the tests this push can affect: `vitest related` on the changed sources (import
+#    graph) + source-text tests naming a changed file + sibling tests + changed tests. Config, package, test-setup or
+#    gate changes, a missing origin/main, or GATE_FULL=1 run the FULL suite. CI `verify` (a required check on main)
+#    always runs the full suite. A PASS is cached by content hash (scripts/gate-cache.mjs); GATE_FULL is never cached.
+#    Policy and measurements: docs/agents/prepush-gate.md.
+GATE_SCOPE_FILE=$PREPUSH_LOG_DIR/unit-scope.txt
+if ! node scripts/prepush-scope.mjs --out "$GATE_SCOPE_FILE" > $PREPUSH_LOG_DIR/unit-scope.log 2>&1; then
+  echo "mode=full" > $PREPUSH_LOG_DIR/unit-scope.log; echo "reason=scope selection failed" >> $PREPUSH_LOG_DIR/unit-scope.log; : > "$GATE_SCOPE_FILE"
+fi
+GATE_UNIT_MODE="$(sed -n 's/^mode=//p' $PREPUSH_LOG_DIR/unit-scope.log | head -1)"
+GATE_UNIT_REASON="$(sed -n 's/^reason=//p' $PREPUSH_LOG_DIR/unit-scope.log | head -1)"
+[ "$GATE_UNIT_MODE" = "scoped" ] || GATE_UNIT_MODE=full
+echo -e "  ${BOLD}4/13${NC} unit tests (${GATE_UNIT_MODE}: ${GATE_UNIT_REASON})…"
+[ "$GATE_UNIT_MODE" = "scoped" ] && sed -n 's/^selected=/      /p' $PREPUSH_LOG_DIR/unit-scope.log
+GATE_UNIT_KEY="$(node scripts/gate-cache.mjs key "unit-$GATE_UNIT_MODE" "$GATE_SCOPE_FILE" 2>/dev/null)"
+gate_unit_ok=0
+if [ -n "$GATE_UNIT_KEY" ] && node scripts/gate-cache.mjs has "$GATE_UNIT_KEY"; then
+  echo -e "      ${GREEN}✓ unit tests pass (cached PASS for this exact tree, Node version and scope)${NC}"
+  gate_unit_ok=2
+elif [ "$GATE_UNIT_MODE" = "scoped" ] && [ ! -s "$GATE_SCOPE_FILE" ]; then
+  echo -e "      ${GREEN}✓ nothing in this push can change a unit test (no source or test file changed)${NC}"
+  gate_unit_ok=2
+elif [ "$GATE_UNIT_MODE" = "scoped" ]; then
+  # shellcheck disable=SC2046
+  npx vitest related --run --passWithNoTests $(cat "$GATE_SCOPE_FILE") > $PREPUSH_LOG_DIR/unit.log 2>&1 && gate_unit_ok=1
 else
+  npm run --silent test:unit > $PREPUSH_LOG_DIR/unit.log 2>&1 && gate_unit_ok=1
+fi
+if [ "$gate_unit_ok" -eq 1 ]; then
+  echo -e "      ${GREEN}✓ unit tests pass${NC} $(grep -aE "^ +Test Files " $PREPUSH_LOG_DIR/unit.log | sed 's/^ *//')"
+  [ -n "$GATE_UNIT_KEY" ] && node scripts/gate-cache.mjs put "$GATE_UNIT_KEY" "unit-$GATE_UNIT_MODE" 2>/dev/null
+elif [ "$gate_unit_ok" -eq 0 ]; then
   echo -e "      ${RED}✗ unit tests FAILED — push blocked${NC}"
-  grep -E "✗|FAIL|Error|expected|AssertionError" /tmp/mindy-prepush-unit.log | head -15 | sed 's/^/        /'
+  # Name what failed: failing test lines, then unhandled (non-test) errors — a green
+  # test count with an unhandled error still fails the run and must say so.
+  grep -aE "^ *(FAIL|×) " $PREPUSH_LOG_DIR/unit.log | head -25 | sed 's/^/        /'
+  grep -aE -A1 "Unhandled (Error|Rejection)" $PREPUSH_LOG_DIR/unit.log | grep -avE "^(--|⎯+)$" | head -6 | sed 's/^/        /'
+  grep -aE "^ +(Test Files|Tests|Errors) " $PREPUSH_LOG_DIR/unit.log | sed 's/^/        /'
+  echo -e "      full log: $PREPUSH_LOG_DIR/unit.log   (full suite: GATE_FULL=1 git push)"
+  fail=1
+fi
+
+# 4b) HARD BLOCK: Maps account chrome (HMAC decode + never "?" + Players pill).
+#     2026-09-14: HMAC sessions were decoded as JWTs so / and /opportunity-map painted
+#     "?"; Markets → Players linked ?mode=buyers and blanked #fltDataset. A later
+#     main deploy can overwrite the HTML even when unit tests on a branch still pass.
+#     Source is offline and deterministic. Live HTML is CI (`--live` = currently
+#     serving host). After production Ready: `--live --expect-sha <release>`.
+#     Missing HMAC secrets = NOT TESTED; configured 401 = FAIL.
+echo -e "  ${BOLD}4b/13${NC} maps account chrome (source)…"
+if node scripts/verify-maps-account.mjs > $PREPUSH_LOG_DIR/maps-account.log 2>&1; then
+  echo -e "      ${GREEN}✓ HMAC decoder, never \"?\", Players=companies${NC}"
+else
+  echo -e "      ${RED}✗ maps account chrome FAILED — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/maps-account.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -167,12 +385,12 @@ fi
 #    2026-07-18: 17 purchase/access senders were dropping; all rerouted to Resend
 #    via sendEmail(). Zero-tolerance — the only sanctioned nodemailer use is the
 #    fallback inside send-email.ts. See memory: mindy-email-sender-architecture.
-echo -e "  ${BOLD}5/12${NC} email-sender (no office365 direct sends)…"
-if node scripts/audit-email-sender.mjs > /tmp/mindy-prepush-email.log 2>&1; then
+echo -e "  ${BOLD}5/13${NC} email-sender (no office365 direct sends)…"
+if node scripts/audit-email-sender.mjs > $PREPUSH_LOG_DIR/email.log 2>&1; then
   echo -e "      ${GREEN}✓ all email goes through sendEmail()/Resend${NC}"
 else
   echo -e "      ${RED}✗ direct office365 send found — push blocked${NC}"
-  cat /tmp/mindy-prepush-email.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/email.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -180,12 +398,12 @@ fi
 #    CLAUDE.md's "one fix = every surface" rule was read and violated anyway
 #    (2026-07-17: registry 49, artifact 46, changelog 41, whitepaper 40). A wrong
 #    tool count ships to customers, so it is a gate now rather than a paragraph.
-echo -e "  ${BOLD}6/12${NC} MCP tool-catalog drift…"
-if node scripts/audit-tool-catalog-drift.mjs > /tmp/mindy-prepush-catalog.log 2>&1; then
+echo -e "  ${BOLD}6/13${NC} MCP tool-catalog drift…"
+if node scripts/audit-tool-catalog-drift.mjs > $PREPUSH_LOG_DIR/catalog.log 2>&1; then
   echo -e "      ${GREEN}✓ all catalog surfaces agree${NC}"
 else
   echo -e "      ${RED}✗ tool-catalog DRIFT — push blocked${NC}"
-  sed 's/^/        /' /tmp/mindy-prepush-catalog.log
+  sed 's/^/        /' $PREPUSH_LOG_DIR/catalog.log
   fail=1
 fi
 
@@ -198,12 +416,114 @@ fi
 #    that hit the map THREE times (companies map / value-range / initial zoom); #457 fixed
 #    it by threading `state` INTO the call (filter BEFORE the limit). Baseline-gated: only
 #    NEW ones block. See memory: rank_then_filter_starves_local.
-echo -e "  ${BOLD}7/12${NC} rank-then-filter audit…"
-if node scripts/audit-rank-then-filter.mjs > /tmp/mindy-prepush-rankfilter.log 2>&1; then
+# 6b) HARD BLOCK: no NEW customer-facing module may read the raw strategic corpus
+#     without routing it through the strategic-intel boundary. 2,500 priorities,
+#     0 with a source URL — imported raw they print as fact. That is how
+#     "$6.2B allocated for hypersonic weapons" reached a generated proposal under
+#     the heading "Stated strategic priorities".
+echo -e "  ${BOLD}6b/13${NC} strategic-claim provenance bypass…"
+if node scripts/audit-strategic-claim-bypass.mjs > $PREPUSH_LOG_DIR/claimbypass.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new raw strategic-corpus reads${NC}"
+else
+  echo -e "      ${RED}✗ new strategic-claim provenance bypass — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/claimbypass.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 6c) WARN ONLY — deliberately, and this is the interesting part.
+#     This check reads LIVE cron_jobs rows, not the code being pushed. A
+#     pre-push hook governs a diff; it cannot fix a row that already exists in
+#     production. Making it blocking means the very PR that repairs the data is
+#     the one it refuses to let through — which is exactly what happened when it
+#     was first written as a hard block.
+#     So: it reports here, and exits non-zero when run directly (or after a
+#     merge) where the finding IS actionable.
+echo -e "  ${BOLD}6c/13${NC} cron route credentials (warn only — reads live rows)…"
+if node scripts/audit-cron-route-credentials.mjs > $PREPUSH_LOG_DIR/croncreds.log 2>&1; then
+  echo -e "      ${GREEN}✓ no credentials embedded in cron routes${NC}"
+else
+  echo -e "      ${YEL}⚠ credential stored in a live cron_jobs.route:${NC}"
+  cat $PREPUSH_LOG_DIR/croncreds.log | sed 's/^/        /'
+  echo -e "${YEL}        (not blocking — fix the ROW via migration, then re-run this check)${NC}"
+fi
+
+echo -e "  ${BOLD}7/13${NC} rank-then-filter audit…"
+if node scripts/audit-rank-then-filter.mjs > $PREPUSH_LOG_DIR/rankfilter.log 2>&1; then
   echo -e "      ${GREEN}✓ no new rank-globally-then-filter sites${NC}"
 else
   echo -e "      ${RED}✗ new rank-then-filter site — push blocked${NC}"
-  cat /tmp/mindy-prepush-rankfilter.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/rankfilter.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7a) HARD BLOCK: no NEW exact tier comparison. A capability gate written as
+#     `tier === 'pro'` silently drops every higher plan (Team got 402 on Mindy Analyst and
+#     market reports, 2026-09-30). Gates use src/lib/access/tier-rank.ts; display-only
+#     lines carry `// tier-display-ok:`. Baseline-gated; self-test: --self-test.
+echo -e "  ${BOLD}7a/13${NC} exact tier-gate audit…"
+if node scripts/audit-exact-tier-gates.mjs > /tmp/mindy-prepush-tiergates.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new exact tier gates${NC}"
+else
+  echo -e "      ${RED}✗ new exact tier gate — a higher plan may lose this feature — push blocked${NC}"
+  cat /tmp/mindy-prepush-tiergates.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7b) HARD BLOCK: no NEW destructive writer of `usaspending.awards`. CREATE [OR REPLACE] TABLE /
+#     DROP / TRUNCATE / WRITE_TRUNCATE / bq load --replace / bq cp -f / RENAME / DROP COLUMN on the
+#     63M-row awards table rebuilds it from some other column list and data cut — every column the
+#     replacement does not carry is ERASED (the 7 IDV identity columns, 2026-09-23) and every weekly
+#     MERGE since the cut is rolled back, with no error. Only build-derived.sql (while it carries its
+#     awards-schema guard) and a fully-commented 99-rollback.sql are allowlisted.
+#     Baseline-gated: only NEW ones block. Self-test: --self-test.
+echo -e "  ${BOLD}7b/13${NC} awards destructive-writer audit…"
+if node scripts/audit-awards-schema-writers.mjs > $PREPUSH_LOG_DIR/awardswriters.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new destructive writer of usaspending.awards${NC}"
+else
+  echo -e "      ${RED}✗ new destructive writer of usaspending.awards — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/awardswriters.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7c) HARD BLOCK: unknown is never zero. A count/total/amount read from a DB or API coalesced
+#     to 0 (`?? 0` / `|| 0`) reports a failed read as a real zero (CLAUDE.md rule 5).
+#     Allowlist-gated (tests/fixtures/unknown-zero-allowlist.json); `// zero-ok: <why>` inline.
+#     CI runs it with the other data-integrity gates: scripts/data-integrity-gates.mjs.
+echo -e "  ${BOLD}7c/13${NC} unknown-is-never-zero audit…"
+if node scripts/audit-unknown-zero.mjs > $PREPUSH_LOG_DIR/unknownzero.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new unknown-as-zero sites${NC}"
+else
+  echo -e "      ${RED}✗ new unknown-as-zero site — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/unknownzero.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7d) HARD BLOCK: no NEW ops alert whose delivery result is discarded. sendOpsAlert RETURNS
+#     { ok: false } on a failed post (it never throws), so a bare `await sendOpsAlert(...)` cannot
+#     tell the alert reached nobody (check-alert-throughput, 2026-11-29). Allowlist-ratcheted.
+echo -e "  ${BOLD}7d/13${NC} ops-alert delivery audit…"
+if node scripts/audit-ops-alert-delivery.mjs > $PREPUSH_LOG_DIR/alertdelivery.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new discarded alert-delivery results${NC}"
+else
+  echo -e "      ${RED}✗ new ops alert with a discarded delivery result — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/alertdelivery.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7e) HARD BLOCK: four repeated agent mistakes. Each script's --self-test fails on the real
+#     past case (pre-#2903 clock, #2844 chain-tip and OR-join, a cited doc/skill path that is
+#     not in the tree, MRR-09 base IDVs with an invented endDate). The gate itself fails only
+#     when this branch adds a new one. An unreadable origin/main fails closed.
+echo -e "  ${BOLD}7e/13${NC} repeated-mistake guards…"
+if { node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs \
+  && node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs \
+  && node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs \
+  && node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs; } \
+  > $PREPUSH_LOG_DIR/correct.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, missing doc paths, or invented IDV fields${NC}"
+else
+  echo -e "      ${RED}✗ repeated-mistake guard failed — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/correct.log | sed 's/^/        /'
   fail=1
 fi
 
@@ -213,20 +533,33 @@ fi
 #    of the 541 family onto 1,144 profiles and ran ~4 months (2026-07) — every unit test
 #    passed, because the expander was correct and just called in the wrong PLACE.
 #    Baseline-gated: only NEW ones block. Self-test: --self-test.
-echo -e "  ${BOLD}8/12${NC} persist-vs-query expansion audit…"
-if node scripts/audit-persist-expansion.mjs > /tmp/mindy-prepush-persist.log 2>&1; then
+echo -e "  ${BOLD}8/13${NC} persist-vs-query expansion audit…"
+if node scripts/audit-persist-expansion.mjs > $PREPUSH_LOG_DIR/persist.log 2>&1; then
   echo -e "      ${GREEN}✓ no new persisted query-time expansions${NC}"
 else
   echo -e "      ${RED}✗ new persisted query-time expansion — push blocked${NC}"
-  cat /tmp/mindy-prepush-persist.log | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/persist.log | sed 's/^/        /'
   fail=1
 fi
 
-echo -e "  ${BOLD}9/12${NC} schema-sync (warn only)…"
-if npm run --silent test:schema > /tmp/mindy-prepush-schema.log 2>&1; then
+# 8b) HARD BLOCK: Market Assassin Phase 2 skill layer. Offline, no credentials.
+#     Frontmatter must parse, skills stay on-demand, and every registry path must exist.
+#     A broken skill pointer is the same class as catalog drift — confident instructions
+#     aimed at missing truth. Does not drive the Map or call live APIs.
+echo -e "  ${BOLD}8b/13${NC} ma-skills layer (verify:ma-skills)…"
+if npm run --silent verify:ma-skills > $PREPUSH_LOG_DIR/ma-skills.log 2>&1; then
+  echo -e "      ${GREEN}✓ skill layer intact (paths + on-demand frontmatter)${NC}"
+else
+  echo -e "      ${RED}✗ ma-skills layer FAILED — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/ma-skills.log | sed 's/^/        /'
+  fail=1
+fi
+
+echo -e "  ${BOLD}9/13${NC} schema-sync (warn only)…"
+if npm run --silent test:schema > $PREPUSH_LOG_DIR/schema.log 2>&1; then
   echo -e "      ${GREEN}✓ schema in sync${NC}"
 else
-  echo -e "      ${YEL}⚠ schema-sync reported drift (not blocking — review /tmp/mindy-prepush-schema.log)${NC}"
+  echo -e "      ${YEL}⚠ schema-sync reported drift (not blocking — review $PREPUSH_LOG_DIR/schema.log)${NC}"
 fi
 
 # 5) WARN ONLY: design-token drift (new arbitrary [#hex] / raw slate-gray colors).
@@ -234,28 +567,42 @@ fi
 #    so the count can only trend DOWN as later phases migrate. Warn-only — never
 #    blocks a hotfix; a false positive shouldn't gate a genuine fix while the large
 #    baseline still exists. Accept an intentional change with --update-baseline.
-echo -e "  ${BOLD}10/12${NC} design-token drift (warn only)…"
-if node scripts/audit-design-tokens.mjs > /tmp/mindy-prepush-tokens.log 2>&1; then
+echo -e "  ${BOLD}10/13${NC} design-token drift (warn only)…"
+if node scripts/audit-design-tokens.mjs > $PREPUSH_LOG_DIR/tokens.log 2>&1; then
   echo -e "      ${GREEN}✓ no new color drift${NC}"
 else
   echo -e "      ${YEL}⚠ new raw color(s) added — prefer semantic tokens (bg-surface/border-hairline/text-muted/bg-navy/text-accent):${NC}"
-  grep -E ": \+" /tmp/mindy-prepush-tokens.log | head -8 | sed 's/^/        /'
-  echo -e "      ${YEL}  (not blocking — see /tmp/mindy-prepush-tokens.log; accept with: node scripts/audit-design-tokens.mjs --update-baseline)${NC}"
+  grep -E ": \+" $PREPUSH_LOG_DIR/tokens.log | head -8 | sed 's/^/        /'
+  echo -e "      ${YEL}  (not blocking — see $PREPUSH_LOG_DIR/tokens.log; accept with: node scripts/audit-design-tokens.mjs --update-baseline)${NC}"
+fi
+
+# 10b) HARD BLOCK: files opted into the public design system (src/lib/public-site/opt-in.json)
+#      may use only its tokens: no purple family, gradients, dark backgrounds, auto dark mode,
+#      weights above 700, other font families or off-palette hex. No baseline; opted-in = clean.
+echo -e "  ${BOLD}10b/13${NC} public design system…"
+if node scripts/audit-public-design.mjs > /tmp/mindy-prepush-public-design.log 2>&1; then
+  echo -e "      ${GREEN}✓ $(tail -1 /tmp/mindy-prepush-public-design.log)${NC}"
+else
+  echo -e "      ${RED}✗ public design system violation — push blocked${NC}"
+  sed 's/^/        /' /tmp/mindy-prepush-public-design.log | head -20
+  fail=1
 fi
 
 # 11) Repair-ledger coverage. HARD half: every recorded fix's proof anchor must still resolve (a
 #     vanished anchor = a revert). WARN half: a substantive src/ feat|fix push that adds no ledger
-#     row is flagged (never blocks — refactors/reverts/merges legitimately add none).
-echo -e "  ${BOLD}11/12${NC} repair-ledger coverage…"
-if node scripts/audit-ledger-coverage.mjs > /tmp/mindy-prepush-ledger.log 2>&1; then
+#     entry (docs/repair-ledger/<date>-<slug>.md) is flagged (never blocks — refactors/reverts/merges
+#     legitimately add none). Rows appended to the frozen archive print an ℹ note.
+echo -e "  ${BOLD}11/13${NC} repair-ledger coverage…"
+if node scripts/audit-ledger-coverage.mjs > $PREPUSH_LOG_DIR/ledger.log 2>&1; then
   echo -e "      ${GREEN}✓ ledger anchors intact${NC}"
-  grep -E "^⚠" /tmp/mindy-prepush-ledger.log > /dev/null 2>&1 && { \
-    echo -e "      ${YEL}⚠ this push may be missing a REPAIR-LEDGER.md row:${NC}"; \
-    grep -E "^    •" /tmp/mindy-prepush-ledger.log | head -6 | sed 's/^/      /'; \
-    echo -e "      ${YEL}  (not blocking — add a row w/ a proof anchor, or ignore for a refactor/revert)${NC}"; }
+  grep -E "^⚠" $PREPUSH_LOG_DIR/ledger.log > /dev/null 2>&1 && { \
+    echo -e "      ${YEL}⚠ this push may be missing a ledger entry (docs/repair-ledger/<date>-<slug>.md):${NC}"; \
+    grep -E "^    •" $PREPUSH_LOG_DIR/ledger.log | head -6 | sed 's/^/      /'; \
+    echo -e "      ${YEL}  (not blocking — add an entry file w/ a proof anchor, or ignore for a refactor/revert)${NC}"; }
+  grep -E "^ℹ" $PREPUSH_LOG_DIR/ledger.log | sed 's/^ℹ /      ℹ /' || true
 else
   echo -e "      ${RED}✗ a recorded fix's proof anchor VANISHED (possible revert) — push blocked${NC}"
-  cat /tmp/mindy-prepush-ledger.log | tail -12 | sed 's/^/        /'
+  cat $PREPUSH_LOG_DIR/ledger.log | tail -12 | sed 's/^/        /'
   fail=1
 fi
 
@@ -270,19 +617,55 @@ fi
 #     checks WARN, never block" contract. Auto-SKIPS cleanly when there's no .env.local. A real red
 #     here = a data regression to investigate (run `npm run verify:oracles` for the detail), not a
 #     push blocker.
-echo -e "  ${BOLD}12/12${NC} data-correctness oracles (warn only)…"
+echo -e "  ${BOLD}12/13${NC} data-correctness oracles (warn only)…"
 if [ ! -f .env.local ]; then
   echo -e "      ${YEL}— skipped: no .env.local (run \`vercel env pull .env.local\` to enable; live DB required)${NC}"
-elif npm run --silent verify:oracles > /tmp/mindy-prepush-oracles.log 2>&1; then
+elif npm run --silent verify:oracles > $PREPUSH_LOG_DIR/oracles.log 2>&1; then
   echo -e "      ${GREEN}✓ all oracle checks passed (numbers reconcile with source)${NC}"
 else
-  echo -e "      ${YEL}⚠ an oracle check FAILED — a data regression may be shipping (NOT blocking):${NC}"
-  grep -E "FAIL|threw" /tmp/mindy-prepush-oracles.log | head -8 | sed 's/^/        /'
+  echo -e "      ${YEL}⚠ an oracle check FAILED or was UNMEASURED — a data regression may be shipping (NOT blocking):${NC}"
+  grep -E "FAIL|threw|UNMEASURED" $PREPUSH_LOG_DIR/oracles.log | head -8 | sed 's/^/        /'
   echo -e "      ${YEL}  (review with: npm run verify:oracles — a transient DB/network blip can also cause this)${NC}"
+fi
+
+# 12b) WARN ONLY: live-data tests (*.live.test.ts → vitest.live.config.ts).
+#      They reach real services (Supabase, SAM), so they are NOT part of the deterministic
+#      unit run in step 4 — a quota blip or a data change must not block an unrelated
+#      branch. They still RUN on every push; a failure is reported loudly, like step 12.
+echo -e "  ${BOLD}12b/13${NC} live-data tests (warn only)…"
+if [ ! -e .env.local ] && [ ! -L .env.local ]; then
+  echo -e "      ${YEL}— skipped: no .env.local on this machine (live tests need real credentials)${NC}"
+elif npm run --silent test:live > $PREPUSH_LOG_DIR/live.log 2>&1; then
+  echo -e "      ${GREEN}✓ live-data tests pass${NC}"
+else
+  echo -e "      ${YEL}⚠ live-data tests FAILED (NOT blocking — network/data dependent):${NC}"
+  grep -aE "^ *(FAIL|×) " $PREPUSH_LOG_DIR/live.log | head -8 | sed 's/^/        /'
+  echo -e "      ${YEL}  full log: $PREPUSH_LOG_DIR/live.log${NC}"
+fi
+
+# 13) WARN ONLY: .env.local usability (verify:env). Catches the STRUCTURAL breakage that
+#     dotenv hides — on 2026-09-05 .env.local became a SELF-REFERENCING SYMLINK, and because
+#     `dotenv.config()` does NOT throw on an unreadable path, ~15 local runners silently loaded
+#     ZERO variables and failed later with errors pointing nowhere near the cause.
+#     ⚠️ Step 12's `[ ! -f .env.local ]` test FOLLOWS the symlink, so that exact breakage makes
+#     it report "skipped cleanly" — the check designed to notice missing creds is blind to it.
+#     This step uses -L/-e and catches it. WARN-ONLY: .env.local is developer-local and
+#     gitignored, so a hard block would wedge any machine that has not set it up — same
+#     contract as steps 9-12.
+echo -e "  ${BOLD}13/13${NC} .env.local usability (warn only)…"
+if [ ! -e .env.local ] && [ ! -L .env.local ]; then
+  echo -e "      ${YEL}— skipped: no .env.local on this machine${NC}"
+elif npm run --silent verify:env > $PREPUSH_LOG_DIR/env.log 2>&1; then
+  echo -e "      ${GREEN}✓ .env.local is readable, populated, and correctly linked${NC}"
+else
+  echo -e "      ${YEL}⚠ .env.local is NOT usable — local runners would load zero variables (NOT blocking):${NC}"
+  grep -E "^  \u2022" $PREPUSH_LOG_DIR/env.log | head -4 | sed 's/^/        /'
+  echo -e "      ${YEL}  (detail: npm run verify:env)${NC}"
 fi
 
 if [ "$fail" -ne 0 ]; then
   echo -e "${RED}${BOLD}✗ push blocked by pre-push gate.${NC} Fix the above, or \`git push --no-verify\` for a genuine emergency."
+  echo -e "  logs: $PREPUSH_LOG_DIR"
   exit 1
 fi
 echo -e "${GREEN}${BOLD}✓ pre-push gate passed.${NC}"

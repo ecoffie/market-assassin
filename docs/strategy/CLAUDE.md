@@ -4,7 +4,7 @@
 
 | Say This | Project | Location |
 |----------|---------|----------|
-| "**$82B page**", "govcon funnels", "marketing site" | GovCon Funnels | `/Users/ericcoffie/govcon-funnels` |
+| "**$82B page**", "govcon funnels", "marketing site" | GovCon Funnels | `/Users/ericcoffie/Projects/govcon-funnels` |
 | "**tools**", "market assassin", "dev" | Market Assassin | `./market-assassin` (this folder) |
 | "**live shop**", "production", "shop.govcongiants" | GovCon Shop | `/Users/ericcoffie/govcon-shop` |
 
@@ -13,7 +13,7 @@
 ## Project Details
 
 ### 1. GovCon Funnels (Marketing Site)
-**Location:** `/Users/ericcoffie/govcon-funnels`
+**Location:** `/Users/ericcoffie/Projects/govcon-funnels`
 **Live URL:** govcongiants.org
 **Identifier:** "$82 BILLION UNSPENT" hero page
 
@@ -26,7 +26,7 @@
 - `/resources` - Free resources
 
 ```bash
-cd /Users/ericcoffie/govcon-funnels && npm run dev
+cd /Users/ericcoffie/Projects/govcon-funnels && npm run dev
 ```
 
 ---
@@ -34,11 +34,11 @@ cd /Users/ericcoffie/govcon-funnels && npm run dev
 ### 2. Market Assassin (Dev/Staging Tools)
 **Location:** `./market-assassin` (subfolder)
 **Purpose:** Development environment for GovCon tools
-**Has its own CLAUDE.md:** Yes - see `./market-assassin/CLAUDE.md`
+**Has its own CLAUDE.md:** Yes - see `./market-assassin/CLAUDE.md` (planned)
 
 **Current ops notes (April 25, 2026):**
 - Weekly alerts use a cache-backed Sunday/Monday batch window in `market-assassin/vercel.json`.
-- Weekly alerts, weekly deep dives, pursuit briefs, and briefing sends should use the shared `sendEmail()` helper: Resend primary, Office 365 fallback only.
+- Weekly alerts, weekly deep dives, pursuit briefs, and briefing sends should use the shared `sendEmail()` helper: Resend only, from mail.getmindy.ai, no fallback (2026-10-27).
 - Weekly alert health is tracked in the Market Assassin Operations dashboard separately from daily alerts.
 
 **Tools:**
@@ -83,7 +83,7 @@ cd /Users/ericcoffie/govcon-shop && npm run dev
 
 ## Tool Development Roadmap
 
-**See:** [`market-assassin/TOOL-BUILD.md`](./market-assassin/TOOL-BUILD.md)
+**See:** [`market-assassin/TOOL-BUILD.md`](./market-assassin/TOOL-BUILD.md) (planned)
 
 Comprehensive feature list and development priorities for all GovCon tools:
 - Federal Market Assassin enhancements

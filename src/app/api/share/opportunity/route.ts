@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { classifyShareLookup } from '@/lib/share/opportunity-share-lookup';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,13 +79,16 @@ export async function POST(request: NextRequest) {
     // Get user's company name from profile if not provided
     let sharerCompany = companyName;
     if (!sharerCompany) {
-      const { data: profile } = await supabase
-        .from('user_notification_settings')
-        .select('company_name')
-        .ilike('user_email', email)
+      // P0-I: company identity lives in the Vault (user_identity_profile.legal_name).
+      // user_notification_settings.company_name never existed, so this always came back null.
+      const { data: profile, error: profileErr } = await supabase
+        .from('user_identity_profile')
+        .select('legal_name')
+        .eq('user_email', String(email).toLowerCase().trim())
         .maybeSingle();
+      if (profileErr) console.error('[share/opportunity] identity read failed:', profileErr.message);
 
-      sharerCompany = profile?.company_name || null;
+      sharerCompany = profile?.legal_name || null;
     }
 
     // Create the share record
@@ -167,7 +171,16 @@ export async function GET(request: NextRequest) {
       .eq('share_id', shareId)
       .maybeSingle();
 
-    if (fetchError || !share) {
+    // A query error is unknown, not a dead link — never report it as notFound.
+    if (classifyShareLookup({ data: share, error: fetchError }) === 'unknown') {
+      console.error('[ShareOpportunity] Lookup error:', fetchError);
+      return NextResponse.json(
+        { error: 'Failed to load share link' },
+        { status: 500 }
+      );
+    }
+
+    if (!share) {
       return NextResponse.json(
         { error: 'Share link not found', notFound: true },
         { status: 404 }

@@ -1693,6 +1693,33 @@
             window.gcgAuthInitComplete = true;
         });
 
+        // ========== AI HELPER AUTH ==========
+        // The AI helper routes (quote graphics, carousels) verify a signed-in Mindy session on the
+        // server. Page access stays email-gated (KV); only these AI calls need sign-in.
+        function contentAiHeaders() {
+            const headers = { 'Content-Type': 'application/json' };
+            try {
+                const token = localStorage.getItem('mi_beta_auth_token');
+                if (token) headers['x-mi-auth-token'] = token;
+            } catch (e) { /* storage blocked: the server will answer 401 */ }
+            return headers;
+        }
+        function contentAiSignInUrl() {
+            return '/app?next=' + encodeURIComponent(location.pathname + location.search);
+        }
+        let contentAiNoticeShown = false;
+        // True when the AI call was refused for auth/access, so the caller uses its local fallback.
+        function noteContentAiRefusal(res) {
+            if (res.status !== 401 && res.status !== 403) return false;
+            if (!contentAiNoticeShown) {
+                contentAiNoticeShown = true;
+                showWarningToast(res.status === 401
+                    ? 'Sign in to Mindy to turn on AI quote graphics. Using the first line of each post for now.'
+                    : 'AI graphics need Content Reaper access on your Mindy account. Using the first line of each post for now.');
+            }
+            return true;
+        }
+
         // ========== PAYWALL / ACCESS VERIFICATION ==========
         let hasContentGeneratorAccess = false;
 
@@ -1857,70 +1884,79 @@
         }
 
         // ========== USAGE TRACKING & LIMITS (Supabase-based) ==========
-        let cachedUsage = { remaining: 100, limit: 100, postsUsed: 0, tier: 'content-engine', isUnlimited: false };
+        // Unknown until the server answers: never a made-up 100/100.
+        let cachedUsage = { remaining: null, limit: null, postsUsed: null, tier: 'content-engine', isUnlimited: false };
 
-        // Check if user can generate posts (calls server API)
-        async function canGeneratePosts(numPosts) {
-            try {
-                const bodyData = { numPosts };
-                const response = await fetch('/api/usage/check', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
-                    body: JSON.stringify(bodyData)
-                });
-                const result = await response.json();
-                if (result.success) {
-                    // Full Fix users are unlimited
-                    if (result.isUnlimited) {
-                        cachedUsage = {
-                            remaining: null,
-                            limit: null,
-                            postsUsed: 0,
-                            tier: result.tier,
-                            isUnlimited: true
-                        };
-                    } else {
-                        cachedUsage = {
-                            remaining: result.remaining,
-                            limit: result.limit,
-                            postsUsed: result.limit - result.remaining,
-                            tier: result.tier,
-                            isUnlimited: false
-                        };
-                    }
-                    return { canGenerate: result.canGenerate, message: result.message };
-                }
-                return { canGenerate: true, message: null }; // Fallback to allow if API fails
-            } catch (error) {
-                console.error('Error checking usage:', error);
-                return { canGenerate: true, message: null }; // Fallback to allow if API fails
+        // Q4: /api/generate charges the CONTENT quota (one per generation request, per verified account), so the
+        // page reads that same counter and never increments one itself (it used to bump the REPORTS counter, so
+        // each generation was counted twice, in two different buckets).
+        // A server answer with used/remaining null means the counter could not be read: shown as "—", never 0.
+        function applyContentUsage(u) {
+            if (!u || typeof u.limit !== 'number') return false;
+            const known = typeof u.remaining === 'number';
+            cachedUsage = {
+                remaining: known ? u.remaining : null,
+                limit: u.limit,
+                postsUsed: known ? Math.min(u.limit, typeof u.used === 'number' ? u.used : u.limit - u.remaining) : null,
+                tier: cachedUsage.tier,
+                isUnlimited: false
+            };
+            return true;
+        }
+
+        // /api/usage/* take identity from a verified session only. This page never holds a Supabase session
+        // (it signs out on load and the KV purchase email gates the page), so send the signed-in Mindy session
+        // token, the same credential the AI helper routes use, alongside any Supabase header.
+        function usageHeaders() {
+            return { ...contentAiHeaders(), ...SupabaseAuth.getAuthHeaders() };
+        }
+
+        // A 401 from a generation/usage call means "not signed in to Mindy": offer sign-in (they come right back).
+        function promptMindySignIn() {
+            if (confirm('Sign in to Mindy to generate posts. Sign in now? You will come right back here.')) {
+                location.href = contentAiSignInUrl();
             }
         }
 
-        // Record post generation (calls server API)
-        async function recordPostGeneration(numPosts) {
+        // Check if user can generate posts (calls server API)
+        async function canGeneratePosts(numPosts) {
+            const headers = usageHeaders();
+            // Not signed in to Mindy (no session credential at all): block and offer sign-in, without a request.
+            if (!headers['x-mi-auth-token'] && !headers['Authorization']) {
+                return { canGenerate: false, signInRequired: true, message: 'Sign in to Mindy to generate posts.' };
+            }
             try {
-                const bodyData = { count: numPosts };
-                const response = await fetch('/api/usage/increment', {
+                const bodyData = { numPosts, type: 'content' };
+                const response = await fetch('/api/usage/check', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
+                    headers,
                     body: JSON.stringify(bodyData)
                 });
-                const result = await response.json();
-                if (result.success) {
-                    cachedUsage.postsUsed = result.newCount;
-                    cachedUsage.remaining = cachedUsage.limit - result.newCount;
+                // Fail CLOSED: unknown usage never lets generation through.
+                if (response.status === 401) {
+                    return { canGenerate: false, signInRequired: true, message: 'Sign in to Mindy to generate posts.' };
                 }
-                updateUsageDisplay();
+                const result = await response.json().catch(() => ({}));
+                if (response.ok && result.success && applyContentUsage(result)) {
+                    updateUsageDisplay();
+                    // canGenerate null = the counter could not be read: let /api/generate decide (it enforces the quota).
+                    if (result.canGenerate === null) return { canGenerate: true, message: null };
+                    return {
+                        canGenerate: result.canGenerate === true,
+                        message: result.canGenerate === true ? null : `You've used today's ${result.limit} generations. Your limit resets within 24 hours.`
+                    };
+                }
+                return { canGenerate: false, message: "We couldn't check your usage right now. Please try again in a moment." };
             } catch (error) {
-                console.error('Error recording usage:', error);
+                console.error('Error checking usage:', error);
+                return { canGenerate: false, message: "We couldn't check your usage right now. Please try again in a moment." };
             }
+        }
+
+        // After a generation, refresh the display from the server. /api/generate already charged the content
+        // quota, so nothing is incremented here.
+        async function recordPostGeneration(numPosts) {
+            await fetchUsageFromServer();
         }
 
         // Initialize usage tracking (fetch from server)
@@ -1934,49 +1970,15 @@
                 const url = '/api/usage';
                 const response = await fetch(url, {
                     method: 'GET',
-                    headers: SupabaseAuth.getAuthHeaders()
+                    headers: usageHeaders()
                 });
                 const result = await response.json();
-                if (result.success) {
-                    cachedUsage = {
-                        remaining: result.usage.remaining,
-                        limit: result.usage.limit,
-                        postsUsed: result.usage.postsUsed,
-                        tier: result.usage.tier,
-                        isUnlimited: result.usage.isUnlimited || false
-                    };
+                // GET /api/usage returns { reports, content }; this page spends `content`.
+                if (result.success && applyContentUsage(result.content)) {
                     updateUsageDisplay();
                 }
             } catch (error) {
                 console.error('Error fetching usage:', error);
-            }
-        }
-
-        // Reset usage counter (calls server API)
-        async function resetUsageCounter() {
-            if (!confirm('Reset your daily usage counter to 0?')) return;
-
-            try {
-                const response = await fetch('/api/usage/reset', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
-                    body: JSON.stringify({})
-                });
-                const result = await response.json();
-                if (result.success) {
-                    cachedUsage.postsUsed = 0;
-                    cachedUsage.remaining = cachedUsage.limit;
-                    updateUsageDisplay();
-                    showSuccessToast('Usage counter reset!');
-                } else {
-                    showErrorToast('Failed to reset: ' + result.error);
-                }
-            } catch (error) {
-                console.error('Error resetting usage:', error);
-                showErrorToast('Failed to reset usage');
             }
         }
 
@@ -1986,6 +1988,17 @@
             if (!container) return;
 
             const { remaining, limit, postsUsed, isUnlimited } = cachedUsage;
+
+            // Usage not known yet (or the server didn't answer): show nothing rather than a guessed count.
+            if (!isUnlimited && typeof limit !== 'number') {
+                container.innerHTML = '';
+                return;
+            }
+            // The server answered but could not read the counter: "—", never 0.
+            if (!isUnlimited && typeof remaining !== 'number') {
+                container.innerHTML = `<div class="flex items-center gap-2 text-gray-500"><span class="text-sm font-medium">Generations today: —/${limit}</span></div>`;
+                return;
+            }
 
             // Full Fix users = unlimited
             if (isUnlimited) {
@@ -1998,15 +2011,14 @@
                 return;
             }
 
-            const isLow = remaining <= 20;
+            const isLow = remaining <= Math.ceil(limit * 0.2);
             const isEmpty = remaining === 0;
             const percentUsed = limit > 0 ? Math.round((postsUsed / limit) * 100) : 0;
 
             container.innerHTML = `
                 <div class="flex items-center gap-2 ${isEmpty ? 'text-red-600' : isLow ? 'text-orange-600' : 'text-green-600'}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                    <span class="text-sm font-medium">Posts today: ${postsUsed}/${limit}</span>
-                    ${postsUsed > 0 ? `<button onclick="resetUsageCounter()" class="ml-2 text-xs text-gray-500 hover:text-govcon-blue underline">Reset</button>` : ''}
+                    <span class="text-sm font-medium">Generations today: ${postsUsed}/${limit}</span>
                     ${percentUsed >= 80 && !isEmpty ? `<span class="ml-2 text-xs text-orange-500">Upgrade to Full Fix for unlimited!</span>` : ''}
                 </div>
             `;
@@ -2763,6 +2775,12 @@
 
             // Check usage limits via Supabase API
             const usageCheck = await canGeneratePosts(numPosts);
+            if (!usageCheck.canGenerate && usageCheck.signInRequired) {
+                if (confirm('Sign in to Mindy to generate posts. Sign in now? You will come right back here.')) {
+                    location.href = contentAiSignInUrl();
+                }
+                return;
+            }
             if (!usageCheck.canGenerate) {
                 alert(usageCheck.message || `You've reached your daily limit. Try again tomorrow or upgrade to Full Fix!`);
                 updateUsageDisplay();
@@ -2888,10 +2906,7 @@
                 // Generate posts
                 const response = await fetch('/api/generate', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
+                    headers: usageHeaders(),
                     body: JSON.stringify({
                         companyProfile: {
                             companyName: profile.company_name,
@@ -2906,10 +2921,21 @@
                         contentStyle: contentStyle,
                         geoBoost: geoBoost,
                         useFineTuned: fineTuned,
-                        userEmail: SupabaseAuth.user?.email || localStorage.getItem('gcg_access_email') || '',
                         previousAngles: previousAngles
                     })
                 });
+
+                if (response.status === 401) {
+                    promptMindySignIn();
+                    throw new Error('Sign in to Mindy to generate posts.');
+                }
+                if (response.status === 403) {
+                    const denied = await response.json().catch(() => ({}));
+                    throw new Error(denied.error || 'Content Reaper access is required. Sign in to Mindy with the email you bought Content Reaper with.');
+                }
+                if (response.status === 429) {
+                    throw new Error("You've used today's generations. Your limit resets within 24 hours.");
+                }
 
                 // Check for HTTP errors before parsing
                 if (!response.ok) {
@@ -2941,8 +2967,8 @@
                 // Save to generation history for future anti-repetition
                 saveGenerationHistory(generatedPosts, agencies);
 
-                // Record usage for tier limits (server-side)
-                await recordPostGeneration(generatedPosts.length);
+                // /api/generate returns the account's usage after it counted this generation; else re-read it.
+                if (!(result.usage && applyContentUsage(result.usage) && (updateUsageDisplay(), true))) await recordPostGeneration(generatedPosts.length);
 
                 // Display posts with action buttons
                 displayQuickGeneratedPosts(generatedPosts);
@@ -3251,12 +3277,14 @@
                     try {
                         const res = await fetch('/api/generate-graphic', {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers: contentAiHeaders(),
                             body: JSON.stringify({ postContent: post.content })
                         });
                         if (res.ok) {
                             const data = await res.json();
                             quote = data.quote || data.text || '';
+                        } else {
+                            noteContentAiRefusal(res);
                         }
                     } catch (e) {
                         // Fallback silently
@@ -3850,9 +3878,10 @@
                 try {
                     const response = await fetch('/api/generate-graphic', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: contentAiHeaders(),
                         body: JSON.stringify({ postContent: cleanContent, type: apiType })
                     });
+                    noteContentAiRefusal(response);
                     const result = await response.json();
                     if (result.success) {
                         graphicData = result.data;
@@ -4555,7 +4584,7 @@
                 // Call API to convert post to carousel slides
                 const response = await fetch('/api/convert-post-to-carousel', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: contentAiHeaders(),
                     body: JSON.stringify({
                         postContent: carouselSourcePost.content,
                         postTitle: carouselSourcePost.title,
@@ -4564,6 +4593,14 @@
                         companyName
                     })
                 });
+
+                if (response.status === 401) {
+                    closeCarouselProgressModal();
+                    if (confirm('AI carousels need you to be signed in to Mindy. Sign in now? You will come right back here.')) {
+                        location.href = contentAiSignInUrl();
+                    }
+                    return;
+                }
 
                 const result = await response.json();
 
@@ -6763,7 +6800,7 @@
 
                 const response = await fetch('/api/generate', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: usageHeaders(),
                     body: JSON.stringify({
                         targetAgencies: selectedAgencies,
                         numPosts: numPosts,
@@ -6774,6 +6811,18 @@
                         previousAngles: previousAngles
                     })
                 });
+
+                if (response.status === 401) {
+                    promptMindySignIn();
+                    throw new Error('Sign in to Mindy to generate posts.');
+                }
+                if (response.status === 403) {
+                    const denied = await response.json().catch(() => ({}));
+                    throw new Error(denied.error || 'Content Reaper access is required. Sign in to Mindy with the email you bought Content Reaper with.');
+                }
+                if (response.status === 429) {
+                    throw new Error("You've used today's generations. Your limit resets within 24 hours.");
+                }
 
                 // Check for HTTP errors before parsing
                 if (!response.ok) {
@@ -6807,6 +6856,9 @@
                 await new Promise(resolve => setTimeout(resolve, 500));
 
                 displayPosts(result.posts, result.metadata);
+
+                // Refresh the usage counter from the server's answer (this flow never refreshed it; Codex on #3054).
+                if (!(result.usage && applyContentUsage(result.usage) && (updateUsageDisplay(), true))) await fetchUsageFromServer();
 
                 // Persist the selected agencies to Supabase so they show on return
                 try {
