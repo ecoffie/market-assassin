@@ -49,6 +49,7 @@ describe.each([
   ['empty advocates', JSON.stringify({ advocates: [], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'] }), 'malformed'],
   ['empty internalCanaries', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: [], internalCanaries: [] }), 'malformed'],
   ['counts mismatch (truncated paste)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 5, compTestimonial: 1, internalCanaries: 1 } }), 'malformed'],
+  ['duplicate canary (case/whitespace variant)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: [], internalCanaries: ['canary@example.org', ' CANARY@example.org'], counts: { advocates: 1, compTestimonial: 0, internalCanaries: 2 } }), 'malformed'],
   ['counts not an object', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: [], internalCanaries: ['canary@example.org'], counts: 3 }), 'malformed'],
 ])('registry %s (production)', (_label, raw, reason) => {
   it('the safe read never throws and reports the reason; operator scripts still throw', () => {

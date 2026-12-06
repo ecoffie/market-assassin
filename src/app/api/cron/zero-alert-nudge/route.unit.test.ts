@@ -62,4 +62,14 @@ describe('zero-alert nudge with the private registry', () => {
     expect((await res.json()).sent).toBe(0);
     expect(vi.mocked(setup.sendZeroAlertNudge)).not.toHaveBeenCalled();
   });
+
+  it('registry unavailable: answers before any database work (a DB outage cannot hide it)', async () => {
+    h.available = false;
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    const sb = await import('@supabase/supabase-js');
+    const spy = vi.spyOn(sb, 'createClient');
+    const res = await call('?mode=execute');
+    expect(res.status).toBe(503);
+    expect(spy).not.toHaveBeenCalled();
+  });
 });

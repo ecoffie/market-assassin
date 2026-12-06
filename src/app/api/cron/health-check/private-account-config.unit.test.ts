@@ -30,4 +30,13 @@ describe('Private Account Config check', () => {
     expect(r.passed).toBe(false);
     expect(r.message).toContain('MINDY_PRIVATE_ACCOUNT_REGISTRIES is missing');
   });
+
+  it('flags a malformed INTERNAL_TEST_EMAILS entry without echoing it', () => {
+    vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', VALID);
+    vi.stubEnv('INTERNAL_TEST_EMAILS', 'tester@example.org,tester.example.org');
+    const r = privateAccountConfigCheck();
+    expect(r.passed).toBe(false);
+    expect(r.message).toContain('1 malformed entry');
+    expect(JSON.stringify(r)).not.toContain('tester.example.org');
+  });
 });

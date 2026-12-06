@@ -51,7 +51,7 @@ function parseRegistries(raw: string): AccountRegistries {
       }
     }
   }
-  return {
+  const parsed = {
     advocates: advocates.map((account: unknown) => {
       if (!account || typeof account !== 'object' || !('email' in account)) {
         throw new Error('Invalid advocate in MINDY_PRIVATE_ACCOUNT_REGISTRIES');
@@ -62,8 +62,18 @@ function parseRegistries(raw: string): AccountRegistries {
       }
       return { email: normalizeEmail(account.email), name };
     }),
-    compTestimonial: new Set(compTestimonial.map(normalizeEmail)),
-    internalCanaries: new Set(internalCanaries.map(normalizeEmail)),
+    compTestimonial: compTestimonial.map(normalizeEmail),
+    internalCanaries: internalCanaries.map(normalizeEmail),
+  };
+  // A case/whitespace variant of an address in the same list is a typo that silently drops a protected account
+  // (it would still satisfy the counts checksum). Reject it.
+  for (const [key, emails] of [['advocates', parsed.advocates.map((a) => a.email)], ['compTestimonial', parsed.compTestimonial], ['internalCanaries', parsed.internalCanaries]] as const) {
+    if (new Set(emails).size !== emails.length) throw new Error(`MINDY_PRIVATE_ACCOUNT_REGISTRIES ${key} has a duplicate address`);
+  }
+  return {
+    advocates: parsed.advocates,
+    compTestimonial: new Set(parsed.compTestimonial),
+    internalCanaries: new Set(parsed.internalCanaries),
   };
 }
 
