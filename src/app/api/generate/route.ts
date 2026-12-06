@@ -193,7 +193,17 @@ export async function POST(request: NextRequest) {
   // A content-quota slot reserved for this request and not yet settled (refunded on failure).
   let reservation: { email: string; r: ContentReservation } | null = null;
   try {
-    const body = await request.json();
+    // Auth BEFORE the body is trusted (Release Bay, 2026-12-06): an empty or malformed body used to throw in
+    // request.json() and answer 500 "Unexpected end of JSON input" to a caller with no session. The body is read
+    // as text and parsed without throwing; the claimed email (compared only) comes from it when it parses. No
+    // session → 401 whatever the body; a verified caller with a body that is not a JSON object → 400.
+    const rawBody = await request.text().catch(() => '');
+    let parsed: unknown = undefined;
+    try { parsed = rawBody ? JSON.parse(rawBody) : undefined; } catch { parsed = undefined; }
+    const bodyIsObject = !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+    // Same shape request.json() returned (any): fields are validated/sanitized below, as before.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const body = (bodyIsObject ? parsed : {}) as Record<string, any>;
     const {
       targetAgencies = [],
       numPosts: rawNumPosts = 3,
@@ -218,6 +228,9 @@ export async function POST(request: NextRequest) {
       return res;
     }
     const userEmail = identity.email;
+    if (!bodyIsObject) {
+      return NextResponse.json({ success: false, error: 'Request body must be a JSON object' }, { status: 400, headers: corsHeaders });
+    }
 
     // Q4 (Reviewer A follow-up on #3018): generation needs the Content Reaper grant on the VERIFIED account, the
     // same KV `contentgen:{email}` grant the AI graphics routes check (src/lib/content-reaper/ai-route-auth.ts).

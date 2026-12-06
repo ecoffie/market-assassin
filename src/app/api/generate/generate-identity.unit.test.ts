@@ -165,3 +165,29 @@ describe('the ungated /api/content-generator/generate twin is deleted', () => {
   });
 });
 
+
+// Release Bay, 2026-12-06: the body was parsed before auth, so a no-session POST with an empty body answered
+// 500 "Unexpected end of JSON input". Auth comes first; a bad body is a 400 for a verified caller.
+describe('/api/generate: auth before the body', () => {
+  const raw = (body: string | undefined, token?: string) => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (token) headers['x-mi-auth-token'] = token;
+    return POST(new NextRequest('http://localhost/api/generate', { method: 'POST', headers, body }));
+  };
+
+  it.each([['empty', ''], ['missing', undefined], ['malformed', '{"targetAgencies": ['], ['array', '[]']])(
+    'no session + %s body is 401, never 500', async (_label, body) => {
+      const res = await raw(body);
+      expect(res.status).toBe(401);
+      expect(contentCalls).toEqual([]);
+    });
+
+  it.each([['empty', ''], ['malformed', '{"targetAgencies": ['], ['array', '[1]'], ['string', '"hi"']])(
+    'a verified session + %s body is 400, with no quota spent', async (_label, body) => {
+      const res = await raw(body, tokenFor(ME));
+      expect(res.status).toBe(400);
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      expect((await res.json()).error).toMatch(/JSON object/);
+      expect(contentCalls).toEqual([]);
+    });
+});
