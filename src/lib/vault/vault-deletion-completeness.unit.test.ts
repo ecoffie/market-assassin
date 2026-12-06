@@ -15,7 +15,7 @@ import { BACKUP_BUCKET } from './vault-file-backup';
 
 type Buckets = Map<string, Map<string, string>>;
 
-function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: boolean; failRemoveBucket?: string; dropOne?: boolean; failListUnder?: string; failUpload?: boolean } = {}) {
+function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: boolean; failRemoveBucket?: string; dropOne?: boolean; dropOneBucket?: string; failListUnder?: string; failUpload?: boolean } = {}) {
   const buckets: Buckets = new Map();
   for (const [b, keys] of Object.entries(seed)) buckets.set(b, new Map(keys.map((k) => [k, 'x'])));
   const calls = { removed: [] as string[][] };
@@ -49,7 +49,7 @@ function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: b
         if (opts.failRemove || opts.failRemoveBucket === b) return { data: null, error: { message: 'remove boom' } };
         const out: { name: string }[] = [];
         paths.forEach((p, i) => {
-          if (opts.dropOne && i === 0) return; // silently not removed
+          if ((opts.dropOne || opts.dropOneBucket === b) && i === 0) return; // silently not removed
           if (bucket(b).delete(p)) out.push({ name: p });
         });
         return { data: out, error: null };
@@ -141,21 +141,49 @@ describe('account / Vault deletion with VAULT_COMPLETE_DELETION on', () => {
     expect(res2.storage.backupPurge?.error).toMatch(/could not cancel pending backup purge/);
   });
 
-  it('a failed backup-purge marker upload stops BEFORE removing live files so retries preserve purge intent', async () => {
+  it('a failed backup-purge marker upload stops BEFORE removing live files or DB tables so retries preserve purge intent', async () => {
     const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles }, { failUpload: true });
-    const first = await deleteAllVaultData(client(f.storage), OWNER);
+    let dbDeleteCalls = 0;
+    const trackedClient = {
+      from: () => ({ delete: () => ({ eq: async () => { dbDeleteCalls += 1; return { count: 1, error: null }; } }) }),
+      storage: f.storage,
+    } as unknown as SupabaseClient;
+    const first = await deleteAllVaultData(trackedClient, OWNER);
     expect(first.storage.files).toBe(0);
     expect(first.storage.error).toMatch(/backup copies could not be scheduled/);
     expect(first.storage.backupPurge).toMatchObject({ markedFiles: 0 });
+    expect(first.totalRowsDeleted).toBe(0);
+    expect(dbDeleteCalls).toBe(0);
     expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual([...ownerFiles].sort());
     expect(f.calls.removed).toHaveLength(0);
   });
 
-  it('a file Storage did not remove makes the receipt an error', async () => {
-    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles }, { dropOne: true });
+  it('a file Storage did not remove makes the receipt an error and narrows the backup purge marker to only removed files', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles }, { dropOneBucket: VAULT_STORAGE_BUCKET });
     const res = await deleteAllVaultData(client(f.storage), OWNER);
     expect(res.storage.files).toBe(2);
     expect(res.storage.error).toMatch(/1 of 3 file\(s\) were not removed/);
+    expect(res.storage.backupPurge).toEqual({ markedFiles: 2 });
+    const markers = f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`));
+    expect(markers).toHaveLength(1);
+    const req = JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(markers[0])!);
+    expect(req.paths).toHaveLength(2);
+    // The surviving live file must NOT be queued for backup purge.
+    const survivingLive = f.keys(VAULT_STORAGE_BUCKET)[0];
+    expect(req.paths).not.toContain(survivingLive);
+  });
+
+  it('discovers and schedules backup-only legacy files even when live Storage is already empty', async () => {
+    const legacyBackupOnly = `${OWNER}/legacy-deleted.pdf`;
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: [], [BACKUP_BUCKET]: [legacyBackupOnly, ...otherFiles] });
+    const res = await deleteAllVaultData(client(f.storage), OWNER);
+    expect(res.storage.error).toBeUndefined();
+    expect(res.storage.files).toBe(0);
+    expect(res.storage.backupPurge).toEqual({ markedFiles: 1 });
+    const markers = f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`));
+    expect(markers).toHaveLength(1);
+    const req = JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(markers[0])!);
+    expect(req.paths).toEqual([legacyBackupOnly]);
   });
 
   it('a sub-folder that cannot be listed fails the deletion before anything is removed', async () => {
@@ -341,6 +369,21 @@ describe('single-document Delete (distinct from Archive)', () => {
     expect(r).toMatchObject({ ok: true, receipt: { documents: 2, files: 1, filesAlreadyAbsent: 1 } });
   });
 
+  it('a file silently omitted by remove() that is still present in live Storage fails closed before deleting DB rows', async () => {
+    const { rows } = docFixture();
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: rows.map((x) => x.storage_path!) }, { dropOneBucket: VAULT_STORAGE_BUCKET });
+    const { db, deletes } = fakeDb(rows);
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toMatchObject({ ok: false, status: 500, code: 'storage_failed' });
+    expect(deletes).toHaveLength(0);
+    expect(rows).toHaveLength(3);
+    // Marker narrowed to only the file actually removed (never the surviving live file).
+    const markers = f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`));
+    expect(markers).toHaveLength(1);
+    const req = JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(markers[0])!);
+    expect(req.paths).toEqual([rows[1].storage_path!]);
+  });
+
   it('a stored path outside the owner folder stops everything', async () => {
     const rows: DocRow[] = [{ id: DOC, user_email: OWNER, storage_path: 'other@x.com/9-secret.pdf', parent_id: null }];
     const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ['other@x.com/9-secret.pdf'] });
@@ -368,6 +411,24 @@ describe('backup purge after the recovery window', () => {
     const due = await purgeDueBackupCopies(f.storage, after(BACKUP_RECOVERY_DAYS + 1));
     expect(due).toMatchObject({ requestsProcessed: 1, copiesRemoved: 3, alreadyAbsent: 0, errors: [] });
     expect(f.keys(BACKUP_BUCKET)).toEqual([...otherFiles].sort());
+  });
+
+  it('never purges the backup copy of a file that is still present in live Storage', async () => {
+    const stillLive = ownerFiles[0];
+    const f = fakeStorage({
+      [VAULT_STORAGE_BUCKET]: [stillLive],
+      [BACKUP_BUCKET]: [...ownerFiles, ...otherFiles],
+    });
+    const mark = await markBackupCopiesForPurge(f.storage, OWNER, ownerFiles, T0);
+    expect(mark.ok).toBe(true);
+
+    const due = await purgeDueBackupCopies(f.storage, after(BACKUP_RECOVERY_DAYS + 1));
+    expect(due.requestsProcessed).toBe(0);
+    expect(due.copiesRemoved).toBe(2);
+    expect(due.errors[0]).toMatch(/still present in live storage/);
+    // The still-live file's backup copy and the purge marker both remain intact.
+    expect(f.keys(BACKUP_BUCKET)).toContain(stillLive);
+    expect(f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`))).toHaveLength(1);
   });
 
   it('refuses to record or act on a path outside the owner folder', async () => {

@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 528,
+  "count": 527,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
@@ -1215,11 +1215,6 @@
     {
       "file": "src/lib/utils/fpds-api.ts",
       "pattern": "uniqueVendorCount: (office as FPDSContractingOffice & { uniqueVendorCount?: number }).uniqueVendorCount || 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/vault/vault-data.ts",
-      "pattern": "return { table, rows: count || 0 };",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {

@@ -11,9 +11,8 @@
  * error). Any Storage call failure stops before rows are deleted.
  */
 import { VAULT_STORAGE_BUCKET } from './vault-data';
-import { isOwnedPath, removeOwnedFiles, type VaultStorageLike } from './vault-delete';
-import { markBackupCopiesForPurge } from './vault-backup-purge';
-import { BACKUP_BUCKET } from './vault-file-backup';
+import { isOwnedPath, listAllOwnedFiles, removeOwnedFiles, type VaultStorageLike } from './vault-delete';
+import { markBackupCopiesForPurge, reconcileBackupPurgeMarker } from './vault-backup-purge';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type VaultDocsDb = { from(table: string): any };
@@ -77,10 +76,11 @@ export async function hardDeleteVaultDocument(
   // Write-ahead backup purge marker BEFORE removing live files or DB rows (Codex on #2260):
   // if marker upload fails, nothing live is deleted so retry stays complete; if DB delete fails
   // after live files are removed, backup purge intent is already durable and never lost on retry.
+  const now = (deps.now ?? (() => new Date()))();
   let markerPath: string | null = null;
   let backupPurge: DocumentDeleteReceipt['backupPurge'] = { markedFiles: 0 };
   if (paths.length) {
-    const mark = await markBackupCopiesForPurge(deps.storage, ownerEmail, paths, (deps.now ?? (() => new Date()))());
+    const mark = await markBackupCopiesForPurge(deps.storage, ownerEmail, paths, now);
     if (!mark.ok) {
       return {
         ok: false,
@@ -96,12 +96,7 @@ export async function hardDeleteVaultDocument(
 
   const files = await removeOwnedFiles(deps.storage, VAULT_STORAGE_BUCKET, ownerEmail, paths);
   if (files.callError) {
-    if (files.removed === 0 && markerPath) {
-      const cleanup = await deps.storage.from(BACKUP_BUCKET).remove([markerPath]).catch((err: unknown) => ({ error: { message: err instanceof Error ? err.message : 'unknown' } }));
-      backupPurge = cleanup.error
-        ? { markedFiles: paths.length, error: `could not cancel pending backup purge: ${cleanup.error.message || 'unknown'}` }
-        : { markedFiles: 0 };
-    }
+    backupPurge = await reconcileBackupPurgeMarker(deps.storage, ownerEmail, markerPath, paths.length, files.removedPaths, now);
     return {
       ok: false,
       status: 500,
@@ -109,6 +104,26 @@ export async function hardDeleteVaultDocument(
       message: 'The file could not be deleted. Nothing else was changed. Try again.',
       partial: { files: files.removed, backupPurge },
     };
+  }
+
+  // If Storage returned fewer removed paths than requested without an explicit error, verify that the
+  // omitted paths are truly absent (retry after prior removal) rather than silently left behind.
+  if (files.removed < files.requested) {
+    const after = await listAllOwnedFiles(deps.storage, VAULT_STORAGE_BUCKET, ownerEmail);
+    const remaining = after.ok ? paths.filter((p) => after.paths.includes(p)) : [];
+    if (!after.ok || remaining.length > 0) {
+      const confirmedGone = after.ok ? paths.filter((p) => !after.paths.includes(p)) : files.removedPaths;
+      backupPurge = await reconcileBackupPurgeMarker(deps.storage, ownerEmail, markerPath, paths.length, confirmedGone, now);
+      return {
+        ok: false,
+        status: 500,
+        code: 'storage_failed',
+        message: !after.ok
+          ? 'Could not confirm the file was deleted. Nothing else was changed. Try again.'
+          : `${remaining.length} file(s) could not be deleted. Nothing else was changed. Try again.`,
+        partial: { files: files.removed, backupPurge },
+      };
+    }
   }
 
   const { count, error: delErr } = await deps.db.from(TABLE)

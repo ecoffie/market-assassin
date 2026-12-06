@@ -8,7 +8,7 @@ import {
   type StorageEntry,
   type VaultStorageLike,
 } from './vault-delete';
-import { markBackupCopiesForPurge } from './vault-backup-purge';
+import { markBackupCopiesForPurge, reconcileBackupPurgeMarker } from './vault-backup-purge';
 import { BACKUP_BUCKET } from './vault-file-backup';
 
 /**
@@ -129,20 +129,23 @@ export async function deleteAllVaultData(
   supabase: SupabaseClient,
   email: string,
 ): Promise<VaultDeleteResult> {
-  const tables = await Promise.all(
-    VAULT_TABLES.map(async (table): Promise<VaultDeleteResult['tables'][number]> => {
-      try {
-        const { error, count } = await supabase
-          .from(table)
-          .delete({ count: 'exact' })
-          .eq('user_email', email);
-        if (error) return { table, rows: 0, error: error.message };
-        return { table, rows: count || 0 };
-      } catch (err) {
-        return { table, rows: 0, error: err instanceof Error ? err.message : 'unknown' };
-      }
-    }),
-  );
+  // With VAULT_COMPLETE_DELETION on, remove Storage first (after write-ahead backup purge marker)
+  // so a Storage preflight or removal failure never leaves DB records destroyed while files survive.
+  if (vaultCompleteDeletionEnabled()) {
+    const storage = await deleteVaultStorage(supabase, email);
+    if (storage.error) {
+      return {
+        tables: VAULT_TABLES.map((table) => ({ table, rows: 0 })),
+        storage,
+        totalRowsDeleted: 0,
+      };
+    }
+    const tables = await deleteVaultTables(supabase, email);
+    const totalRowsDeleted = tables.reduce((sum, t) => sum + t.rows, 0);
+    return { tables, storage, totalRowsDeleted };
+  }
+
+  const tables = await deleteVaultTables(supabase, email);
 
   // Remove the user's Storage files (resumes, uploaded docs, generated files).
   const storage = await deleteVaultStorage(supabase, email);
@@ -150,10 +153,34 @@ export async function deleteAllVaultData(
   return { tables, storage, totalRowsDeleted };
 }
 
+async function deleteVaultTables(
+  supabase: SupabaseClient,
+  email: string,
+): Promise<VaultDeleteResult['tables']> {
+  return Promise.all(
+    VAULT_TABLES.map(async (table): Promise<VaultDeleteResult['tables'][number]> => {
+      try {
+        const { error, count } = await supabase
+          .from(table)
+          .delete({ count: 'exact' })
+          .eq('user_email', email);
+        if (error) return { table, rows: 0, error: error.message };
+        if (typeof count !== 'number') {
+          return { table, rows: 0, error: 'exact delete count unavailable' };
+        }
+        return { table, rows: count };
+      } catch (err) {
+        return { table, rows: 0, error: err instanceof Error ? err.message : 'unknown' };
+      }
+    }),
+  );
+}
+
 /**
  * Storage half of a Vault deletion.
  *   - VAULT_COMPLETE_DELETION on: every file under `${email}/` (recursive, paged), verified empty
- *     afterwards, and the backup copies marked for purge after the recovery window.
+ *     afterwards, and the backup copies (including any backup-only legacy copies) marked for purge
+ *     after the recovery window.
  *   - off (legacy): the top level only, as before, but the receipt counts only confirmed removals and
  *     reports anything it left behind (sub-folders, >1000 entries) as an error, never as success.
  */
@@ -163,12 +190,20 @@ export async function deleteVaultStorage(supabase: SupabaseClient, email: string
     if (vaultCompleteDeletionEnabled()) {
       const listed = await listAllOwnedFiles(storage, VAULT_STORAGE_BUCKET, email);
       if (!listed.ok) return { files: 0, requested: listed.paths.length, error: listed.error };
+      const backupListed = await listAllOwnedFiles(storage, BACKUP_BUCKET, email);
+      if (!backupListed.ok) {
+        return { files: 0, requested: listed.paths.length, error: `could not list backup copies: ${backupListed.error}` };
+      }
+      const liveSet = new Set(listed.paths);
+      const backupOnlyPaths = backupListed.paths.filter((p) => !liveSet.has(p));
+      const allPurgePaths = Array.from(new Set([...listed.paths, ...backupOnlyPaths]));
+
       // Write-ahead backup purge marker BEFORE removing live files (Codex on #2260):
       // if marker upload fails, live files stay intact so a retry still sees every path and retries cleanly.
       let markerPath: string | null = null;
       let backupPurge: VaultDeleteResult['storage']['backupPurge'];
-      if (listed.paths.length) {
-        const mark = await markBackupCopiesForPurge(storage, email, listed.paths);
+      if (allPurgePaths.length) {
+        const mark = await markBackupCopiesForPurge(storage, email, allPurgePaths);
         if (!mark.ok) {
           return {
             files: 0,
@@ -178,17 +213,15 @@ export async function deleteVaultStorage(supabase: SupabaseClient, email: string
           };
         }
         markerPath = mark.markerPath;
-        backupPurge = { markedFiles: listed.paths.length };
+        backupPurge = { markedFiles: allPurgePaths.length };
       }
       const receipt = listed.paths.length
         ? await removeOwnedFiles(storage, VAULT_STORAGE_BUCKET, email, listed.paths)
         : { requested: 0, removed: 0, removedPaths: [] as string[] };
       if (receipt.error) {
-        if (receipt.removed === 0 && markerPath) {
-          const cleanup = await storage.from(BACKUP_BUCKET).remove([markerPath]).catch((err: unknown) => ({ error: { message: err instanceof Error ? err.message : 'unknown' } }));
-          backupPurge = cleanup.error
-            ? { markedFiles: listed.paths.length, error: `could not cancel pending backup purge: ${cleanup.error.message || 'unknown'}` }
-            : { markedFiles: 0 };
+        if (markerPath) {
+          const keepPaths = Array.from(new Set([...backupOnlyPaths, ...receipt.removedPaths]));
+          backupPurge = await reconcileBackupPurgeMarker(storage, email, markerPath, allPurgePaths.length, keepPaths);
         }
         return {
           files: receipt.removed,

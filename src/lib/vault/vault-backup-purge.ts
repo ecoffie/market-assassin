@@ -10,7 +10,8 @@
  * wiring it to a job is a separate, approved step.
  */
 import { BACKUP_BUCKET } from './vault-file-backup';
-import { isOwnedPath, isFolderEntry, LIST_PAGE, REMOVE_CHUNK, type VaultStorageLike } from './vault-delete';
+import { VAULT_STORAGE_BUCKET } from './vault-data';
+import { isOwnedPath, isFolderEntry, listAllOwnedFiles, LIST_PAGE, REMOVE_CHUNK, type VaultStorageLike } from './vault-delete';
 
 export const BACKUP_RECOVERY_DAYS = 30;
 export const PURGE_PREFIX = '_purge-requests';
@@ -44,6 +45,54 @@ export async function markBackupCopiesForPurge(
   return { ok: true, markerPath };
 }
 
+/**
+ * Reconcile a write-ahead backup purge marker after a failed or partial live deletion.
+ * - If nothing should remain queued (`keepPaths.length === 0`), remove the marker.
+ * - If only a subset was actually removed (`keepPaths.length < originalCount`), write a narrowed
+ *   marker FIRST and then remove the broad marker, so surviving live files are never queued for purge.
+ * Always reports truthfully if marker narrowing or cleanup fails.
+ */
+export async function reconcileBackupPurgeMarker(
+  storage: VaultStorageLike,
+  ownerEmail: string,
+  markerPath: string | null,
+  originalCount: number,
+  keepPaths: string[],
+  now: Date = new Date(),
+): Promise<{ markedFiles: number; error?: string }> {
+  if (!markerPath) return { markedFiles: 0 };
+  const uniqueKeep = Array.from(new Set(keepPaths));
+  if (uniqueKeep.length >= originalCount) {
+    return { markedFiles: originalCount };
+  }
+  const bucket = storage.from(BACKUP_BUCKET);
+  const removeMarker = async (path: string): Promise<string | null> => {
+    try {
+      const { data, error } = await bucket.remove([path]);
+      if (error) return error.message || 'unknown';
+      const confirmed = (data || []).some((d) => d?.name === path);
+      return confirmed ? null : 'marker was not confirmed removed';
+    } catch (err) {
+      return err instanceof Error ? err.message : 'unknown';
+    }
+  };
+  if (uniqueKeep.length === 0) {
+    const err = await removeMarker(markerPath);
+    return err
+      ? { markedFiles: originalCount, error: `could not cancel pending backup purge: ${err}` }
+      : { markedFiles: 0 };
+  }
+  const narrowed = await markBackupCopiesForPurge(storage, ownerEmail, uniqueKeep, now);
+  if (!narrowed.ok) {
+    return { markedFiles: originalCount, error: `could not narrow pending backup purge: ${narrowed.error}` };
+  }
+  const err = await removeMarker(markerPath);
+  if (err) {
+    return { markedFiles: originalCount, error: `could not remove superseded backup purge marker: ${err}` };
+  }
+  return { markedFiles: uniqueKeep.length };
+}
+
 export interface PurgeRunResult {
   requestsProcessed: number;
   copiesRemoved: number;
@@ -52,7 +101,12 @@ export interface PurgeRunResult {
   errors: string[];
 }
 
-/** Remove backup copies whose purge-after date has passed, then their requests. Never touches the live bucket. */
+/**
+ * Remove backup copies whose purge-after date has passed, then their requests.
+ * Never deletes from the live bucket; performs a read-only check on the live bucket first and
+ * refuses to purge the backup of any file that is still present live (guards against partial or
+ * interrupted deletions after a write-ahead marker).
+ */
 export async function purgeDueBackupCopies(storage: VaultStorageLike, now: Date = new Date()): Promise<PurgeRunResult> {
   const out: PurgeRunResult = { requestsProcessed: 0, copiesRemoved: 0, alreadyAbsent: 0, errors: [] };
   const bucket = storage.from(BACKUP_BUCKET);
@@ -73,14 +127,22 @@ export async function purgeDueBackupCopies(storage: VaultStorageLike, now: Date 
         if (new Date(req.purgeAfter).getTime() > now.getTime()) continue;
         const paths = req.paths.filter((p) => isOwnedPath(p, req.owner));
         if (paths.length !== req.paths.length) throw new Error('purge request names a path outside its vault');
+        const live = await listAllOwnedFiles(storage, VAULT_STORAGE_BUCKET, req.owner);
+        if (!live.ok) throw new Error(`could not verify live storage before purging backups: ${live.error}`);
+        const liveSet = new Set(live.paths);
+        const stillLive = paths.filter((p) => liveSet.has(p));
+        const safeToPurge = paths.filter((p) => !liveSet.has(p));
         let removed = 0;
-        for (let i = 0; i < paths.length; i += REMOVE_CHUNK) {
-          const { data, error: rErr } = await bucket.remove(paths.slice(i, i + REMOVE_CHUNK));
+        for (let i = 0; i < safeToPurge.length; i += REMOVE_CHUNK) {
+          const { data, error: rErr } = await bucket.remove(safeToPurge.slice(i, i + REMOVE_CHUNK));
           if (rErr) throw new Error(rErr.message || 'remove failed');
           removed += (data || []).length;
         }
         out.copiesRemoved += removed;
-        out.alreadyAbsent += paths.length - removed;
+        out.alreadyAbsent += safeToPurge.length - removed;
+        if (stillLive.length > 0) {
+          throw new Error(`${stillLive.length} file(s) still present in live storage; kept their backup copies and purge request`);
+        }
         const { error: delErr } = await bucket.remove([markerPath]);
         if (delErr) throw new Error(`copies removed but the request could not be cleared: ${delErr.message || 'unknown'}`);
         out.requestsProcessed += 1;
