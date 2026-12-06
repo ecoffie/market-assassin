@@ -1,6 +1,6 @@
 /**
  * "Free · sign in" was a static <span> on a force-static page — the one label that names an action
- * did nothing when clicked, for signed-in and signed-out readers alike (Joseph Boyd, 2026-10-25).
+ * did nothing when clicked, for signed-in and signed-out readers alike (a customer report, 2026-10-25).
  */
 import { describe, expect, it } from 'vitest';
 import { JSDOM } from 'jsdom';

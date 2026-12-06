@@ -126,7 +126,7 @@ export function supplierFunnel(input: SupplierFunnelInput): SupplierFunnel {
     steps.push({
       key: 'registered',
       count: registered,
-      label: `small businesses registered in SAM for NAICS ${naics}${where} — every count below is a subset of these`,
+      label: `firms registered in SAM as small under the ordinary size standard for NAICS ${naics}${where} — every count below is a subset of these`,
       share: null,
     });
   }
@@ -192,10 +192,10 @@ export function supplierFunnel(input: SupplierFunnelInput): SupplierFunnel {
   const sentences: string[] = [];
   if (registered != null && holderCount != null) {
     sentences.push(
-      `${fmt(registered)} small businesses are registered in SAM for NAICS ${naics}${where}; ${fmt(holderCount)} of them (${pct(holderCount, registered || 1)}) ${holderPhrase(naics)}.`,
+      `${fmt(registered)} ${plural(registered, 'firm is', 'firms are')} registered in SAM as small under the ordinary size standard for NAICS ${naics}${where} (firms whose SAM size status is an SBA exception are not in this count); ${fmt(holderCount)} of them (${pct(holderCount, registered || 1)}) ${holderPhrase(naics)}.`,
     );
   } else if (registered != null) {
-    sentences.push(`${fmt(registered)} small businesses are registered in SAM for NAICS ${naics}${where}.`);
+    sentences.push(`${fmt(registered)} ${plural(registered, 'firm is', 'firms are')} registered in SAM as small under the ordinary size standard for NAICS ${naics}${where} (firms whose SAM size status is an SBA exception are not in this count).`);
   }
   if (scored != null) {
     let s =

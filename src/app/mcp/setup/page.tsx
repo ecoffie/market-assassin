@@ -15,10 +15,13 @@
  */
 import Link from 'next/link';
 import FirstQuestions from './FirstQuestions';
+import CopyAddressButton from './CopyAddressButton';
 import {
   ANY_ASSISTANT_LINE,
+  BEFORE_YOU_START,
   OTHER_ASSISTANTS,
   CLAUDE_COMPUTER_NOTE,
+  CLAUDE_FIRST_ASK,
   AI_CHOOSER,
   AI_SECTIONS_CLASS,
   AI_CHOOSER_CSS,
@@ -42,7 +45,8 @@ export const metadata: Metadata = {
 
 const MCP_URL = 'https://mcp.getmindy.ai/mcp';
 
-interface Step { n: number; title: string; body: string; img?: string }
+/** `address`: show the connector address with a Copy button inside the step (where it is pasted). */
+interface Step { n: number; title: string; body: string; img?: string; address?: boolean }
 
 /**
  * Bold the UI targets inside step copy. A setup guide is scanned, not read — the reader
@@ -62,9 +66,11 @@ function emphasize(body: string) {
 
 const CLAUDE: Step[] = [
   { n: 1, title: 'Open Settings', body: 'Click your name in the bottom-left corner, then *Settings* (or press *⌘ + ,*).', img: 'step-01.jpg' },
-  { n: 2, title: 'Go to Connectors', body: 'In the Settings window, look down the left sidebar. Under *Customize*, click *Connectors*.', img: 'step-02.jpg' },
-  { n: 3, title: 'Click "Add", then "Browse connectors"', body: 'The *Add* button is at the top right of the Connectors page.', img: 'step-03.jpg' },
-  { n: 4, title: 'Find Mindy and click "Connect to Claude"', body: 'Search *mindy*, open the Mindy result, and click the orange *Connect to Claude* button.', img: 'step-04.jpg' },
+  // Steps 2-4 follow the path seen on a live setup call (Nov 2026). Claude's menus vary by
+  // version, so step 2 keeps a fallback. The step-02..04 screenshots predate this path.
+  { n: 2, title: 'Open Plugins, then Connectors', body: 'In Settings, open *Plugins*, then click the *Connectors* tab. If you don\'t see Connectors, open *Plugins → Connectors*, or search Settings for "connector".', img: 'step-02.jpg' },
+  { n: 3, title: 'Click "Browse plugins"', body: 'On the Connectors tab, click *Browse plugins*.', img: 'step-03.jpg' },
+  { n: 4, title: 'Find Mindy and click "Add"', body: 'Search *Mindy*, then click *Add* on the Mindy result.', img: 'step-04.jpg' },
   { n: 5, title: 'Sign in to Mindy', body: 'A Mindy window opens. Sign in with Google, Microsoft, or email. New to Mindy? Start a 14-day free trial of Pro or Team first at [getmindy.ai/pricing](/pricing) (no charge for 14 days).', img: 'step-05.jpg' },
   { n: 6, title: 'Allow the connection', body: 'Mindy asks to connect to your account. Click *Allow*.', img: 'step-06.jpg' },
   { n: 7, title: 'Connected', body: 'Back in Claude you will see Mindy marked *Connected* with a green check.', img: 'step-07.jpg' },
@@ -73,7 +79,7 @@ const CLAUDE: Step[] = [
 
 const CHATGPT: Step[] = [
   { n: 1, title: 'First, turn on Developer mode', body: 'You must do this before you can add Mindy. *Settings → Security and login → Developer mode*, and switch it on. You will see an "elevated risk" warning — that is ChatGPT’s standard notice for any custom tool. Mindy is safe; continue.', img: 'step-09.jpg' },
-  { n: 2, title: 'Go back to Plugins and add Mindy', body: 'With Developer mode on, the custom-plugin option now works. Open *Plugins*, click the *+* at the top right. Name it *Mindy*, set *Connection → Server URL* to the address below, set *Authentication* to *OAuth*, agree to continue, and click *Create*.', img: 'step-10.jpg' },
+  { n: 2, title: 'Open Plugins and add Mindy', body: 'With Developer mode on, the custom-plugin option now works. Open *Plugins*, then click the *+* at the top right. Name it *Mindy*, paste this address into *Connection → Server URL*, set *Authentication* to *OAuth*, agree to continue, and click *Create*.', img: 'step-10.jpg', address: true },
   { n: 3, title: 'Click "Sign in with Mindy"', body: 'This is the step that connects the plugin to your account.', img: 'step-11.jpg' },
   { n: 4, title: 'Sign in to Mindy', body: 'A Mindy window opens. Sign in to your account. New to Mindy? Start a 14-day free trial of Pro or Team first at [getmindy.ai/pricing](/pricing) (no charge for 14 days). When you finish, it connects back to ChatGPT automatically.', img: 'step-12.jpg' },
   { n: 5, title: 'Allow permissions', body: 'Choose what Mindy is allowed to do. Pick *Allow low-risk actions* (the default) — Mindy can pull federal data without nagging you, and still asks before anything sensitive.', img: 'step-13.jpg' },
@@ -90,6 +96,12 @@ function StepList({ steps }: { steps: Step[] }) {
             <div className="min-w-0">
               <h3 className="text-[15px] font-semibold text-(--mp-ink)">{s.title}</h3>
               <p className="mt-1 text-[14px] leading-relaxed text-(--mp-muted)">{emphasize(s.body)}</p>
+              {s.address && (
+                <div data-testid="step-address" className="mt-2 flex flex-col items-start gap-2 rounded-none border border-(--mp-line) bg-(--mp-surface) px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <code className="block max-w-full truncate font-(family-name:--mp-font-mono) text-[14px] text-(--mp-navy)">{MCP_URL}</code>
+                  <CopyAddressButton text={MCP_URL} />
+                </div>
+              )}
             </div>
           </div>
           {s.img && (
@@ -125,10 +137,19 @@ export default function McpSetupPage() {
           </p>
         </div>
 
+        <div data-testid="setup-before-you-start" className="mt-6 rounded-none border border-(--mp-line) bg-(--mp-surface) px-4 py-3">
+          <p className="text-[14px] leading-relaxed text-(--mp-body)">
+            <span className="font-semibold text-(--mp-ink)">{BEFORE_YOU_START.heading}:</span> {emphasize(BEFORE_YOU_START.body)}
+          </p>
+        </div>
+
         {/* The address, once, up top */}
-        <div className="mt-6 rounded-none border border-(--mp-line) bg-(--mp-surface) px-4 py-3">
-          <p className="text-[11px] uppercase tracking-wide text-(--mp-muted)">The address you&rsquo;ll paste</p>
-          <code className="mt-1 block truncate font-(family-name:--mp-font-mono) text-[14px] text-(--mp-navy)">{MCP_URL}</code>
+        <div data-testid="setup-address-box" className="mt-6 flex flex-col items-start gap-2 rounded-none border border-(--mp-line) bg-(--mp-surface) px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="min-w-0 max-w-full">
+            <p className="text-[11px] uppercase tracking-wide text-(--mp-muted)">The address you&rsquo;ll paste</p>
+            <code className="mt-1 block truncate font-(family-name:--mp-font-mono) text-[14px] text-(--mp-navy)">{MCP_URL}</code>
+          </div>
+          <CopyAddressButton text={MCP_URL} />
         </div>
 
         {/* Which AI do you use? Each option jumps to its section and AI_CHOOSER_CSS hides the
@@ -165,7 +186,7 @@ export default function McpSetupPage() {
           <div className="mt-6 rounded-none border border-(--mp-ok-line) bg-(--mp-ok-bg) px-4 py-3">
             <p className="text-[14px] text-(--mp-body)">
               <span className="font-semibold text-(--mp-ok)">That&rsquo;s it for Claude.</span> Ask:{' '}
-              <span className="text-(--mp-ink)">&ldquo;Use Mindy to find contracts expiring in my NAICS in the next 6 months.&rdquo;</span>
+              <span className="text-(--mp-ink)">&ldquo;{CLAUDE_FIRST_ASK}&rdquo;</span>
             </p>
           </div>
           <p className="mt-3 text-[13px] text-(--mp-muted)">
@@ -216,7 +237,9 @@ export default function McpSetupPage() {
         <div className="mt-14 flex flex-wrap items-center gap-3 border-t border-(--mp-line) pt-6 text-[13px] text-(--mp-muted)">
           <Link href="/mcp" className="text-(--mp-navy) underline underline-offset-2 hover:text-(--mp-navy-hover)">Back to Connect</Link>
           <span>·</span>
-          <Link href="/mcp/pricing" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
+          {/* The trial steps above send a new person to getmindy.ai/pricing (Pro or Team trial).
+              This link goes there too, not to /mcp/pricing (credit-only plans). */}
+          <Link href="/pricing?src=mcp_setup" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
           <span>·</span>
           <span>Questions? admin@getmindy.ai</span>
         </div>

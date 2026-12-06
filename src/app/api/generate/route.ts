@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPainPointsForAgency, categorizePainPoints } from '@/lib/utils/pain-points';
-import { checkContentRateLimit, checkIPRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
+import { checkContentRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
 import { trackGeneration } from '@/lib/abuse-detection';
 import { humanizePost } from '@/lib/utils/humanize-post';
 import { callLLM } from '@/lib/llm/call-llm';
@@ -9,7 +10,7 @@ import { callLLM } from '@/lib/llm/call-llm';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-mi-auth-token',
 };
 
 // Grok is only the LAST fallback in the LLM chain now (see callGrokAPI → callLLM).
@@ -196,9 +197,24 @@ export async function POST(request: NextRequest) {
       geoBoost = true,
       templates = [],
       companyProfile = {},
-      userEmail = '',
+      userEmail: claimedEmail = '',
       previousAngles: rawPreviousAngles = []
     } = body;
+
+    // R1 (Reviewer A, 2026-12-05): who is generating comes ONLY from a verified session (signed Mindy session,
+    // verified Supabase Bearer, or signed link). The body `userEmail` used to pick whose quota to spend and whose
+    // library to write, and a request with no email fell back to an IP limit with no session at all, so the
+    // content generator's "require sign-in" was enforced only in the browser. A claimed email is compared only.
+    const identity = await verifyClaimedIdentity(
+      request,
+      typeof claimedEmail === 'string' && claimedEmail.trim() ? claimedEmail : null,
+    );
+    if (identity.status !== 'verified') {
+      const res = identityFailureResponse(identity);
+      for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
+      return res;
+    }
+    const userEmail = identity.email;
 
     // Sanitize previousAngles: cap at 50 entries, strings only
     const previousAngles: string[] = (Array.isArray(rawPreviousAngles) ? rawPreviousAngles : [])
@@ -208,16 +224,10 @@ export async function POST(request: NextRequest) {
     // Cap numPosts at 30 max
     const numPosts = Math.min(Math.max(1, Number(rawNumPosts) || 3), 30);
 
-    // Rate limiting: email-based if available, IP fallback
-    if (userEmail) {
-      const rl = await checkContentRateLimit(userEmail);
-      if (!rl.allowed) return rateLimitResponse(rl);
-      trackGeneration(userEmail);
-    } else {
-      const ip = getClientIP(request);
-      const rl = await checkIPRateLimit(ip);
-      if (!rl.allowed) return rateLimitResponse(rl);
-    }
+    // Rate limiting: the verified account's own content quota.
+    const rl = await checkContentRateLimit(userEmail);
+    if (!rl.allowed) return rateLimitResponse(rl);
+    trackGeneration(userEmail);
 
     console.log(`[Content Reaper] Request for ${numPosts} posts, agencies:`, targetAgencies, `| ${previousAngles.length} previous angles`);
 

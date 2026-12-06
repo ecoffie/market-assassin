@@ -47,19 +47,18 @@ describe('the supplier count itself cannot be fabricated', () => {
 });
 
 describe('FAR 19 rule-of-two: no evidence means NO recommendation', () => {
-  it('refuses to recommend when the small-business count is unmeasured', () => {
-    expect(MRR).toContain('Undetermined — supplier evidence unavailable');
+  it('refuses to recommend when the small-business count is unmeasured, and never reports it as zero', () => {
+    expect(MRR).toContain("const recommendedSetAside = 'Not determined here — use the full Market Research Report'");
     // and says so explicitly rather than implying a shortage
-    expect(MRR).toMatch(/deliberately NOT reported as "0 small businesses found"/);
+    expect(MRR).toMatch(/this is not "0 small businesses"/);
   });
 
-  it('never coerces a null count into the set-aside threshold comparison', () => {
-    // `smallEnough >= 2` on a null would be false — silently recommending FULL AND OPEN.
-    // The null branch must be handled BEFORE the threshold test.
-    const nullBranch = MRR.indexOf('smallEnough === null');
-    const thresholdTest = MRR.indexOf('smallEnough >= 2');
-    expect(nullBranch).toBeGreaterThan(-1);
-    expect(nullBranch).toBeLessThan(thresholdTest);
+  it('no threshold on the dollar screen at all: neither a set-aside nor full-and-open can come from it (Ralph, 2026-11-29)', () => {
+    // Stronger than "the null branch runs before the threshold": there is no threshold. A $25M dollar screen is not a
+    // SAM size or capability determination, so it can never produce a Rule-of-Two recommendation in either direction.
+    expect(MRR).not.toMatch(/smallEnough >= 2/);
+    expect(MRR).not.toMatch(/'Small business set-aside'|'Full and open competition'/);
+    expect(MRR).toMatch(/cannot support or rule out a set-aside/);
   });
 
   it('competition level is "unknown" rather than "limited" when unmeasured', () => {

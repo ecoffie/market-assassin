@@ -104,3 +104,4 @@ scripts/rollback_*.sql
 
 # Screenshot regression diff output (tests/visual)
 tests/visual/__output__/
+acceptance-out/

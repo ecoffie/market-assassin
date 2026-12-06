@@ -6,8 +6,12 @@
  */
 export const SETUP_MCP_URL = 'https://mcp.getmindy.ai/mcp';
 
+/** Plain-words gloss for "MCP" on its first use on the page (beginners never heard the term). */
+export const MCP_PLAIN_GLOSS =
+  'MCP (Model Context Protocol) is the open standard AI assistants use to connect to outside tools like Mindy.';
+
 export const ANY_ASSISTANT_LINE =
-  'Mindy works with any AI assistant that can add a remote MCP connector by its URL. This guide shows Claude and ChatGPT step by step; Copilot, Cursor and others follow the same pattern.';
+  `Mindy works with any AI assistant that can add a remote MCP connector by its URL. ${MCP_PLAIN_GLOSS} This guide shows Claude and ChatGPT step by step; Copilot, Cursor and others follow the same pattern.`;
 
 export const OTHER_ASSISTANTS = {
   heading: 'Other assistants (Copilot, Cursor and others)',
@@ -19,6 +23,16 @@ export const OTHER_ASSISTANTS = {
   ],
   adminNote:
     'Using Copilot or another assistant through a company Microsoft 365 account? Your IT admin may control which connectors you can add. If you cannot find the option, ask your IT admin to add Mindy with the address above.',
+} as const;
+
+/**
+ * Shown above every step. A newcomer otherwise learns they need a Mindy account only at the
+ * sign-in step (Claude 5, ChatGPT 4), after opening their AI's settings. The trial sentence is
+ * the one those steps already use, word for word; no new claims.
+ */
+export const BEFORE_YOU_START = {
+  heading: 'Before you start',
+  body: 'You need a Mindy account to connect. New to Mindy? Start a 14-day free trial of Pro or Team first at [getmindy.ai/pricing](/pricing) (no charge for 14 days).',
 } as const;
 
 export const CLAUDE_COMPUTER_NOTE =
@@ -74,3 +88,14 @@ export const AI_SECTIONS_CLASS = 'setup-ai-sections';
  */
 export const AI_CHOOSER_CSS =
   `.${AI_SECTIONS_CLASS}:has(> section[data-ai]:target) > section[data-ai]:not(:target){display:none}`;
+
+/**
+ * The first question a beginner is told to ask once Claude is connected. Plain words only:
+ * a person who does not know their NAICS code must not be stuck here (the homepage promises
+ * "Mindy picks the codes for you").
+ */
+export const CLAUDE_FIRST_ASK =
+  'Use Mindy to find federal contracts for [what you sell] that are ending in the next 6 months.';
+
+/** Under the first-question cards when no saved market is known. */
+export const FIRST_QUESTIONS_NO_MARKET_NOTE = 'Tell Mindy what you sell and these get specific to your market.';

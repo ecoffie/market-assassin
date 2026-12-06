@@ -1,0 +1,24 @@
+{
+  "suite": "ask-mindy-routing",
+  "description": "Ask Mindy turn routing (deterministic): the intent class and the tools offered to the planner for one customer turn, from filterToolsForTurn (src/lib/chat/tool-selection.ts). Expectations come from the documented contract: the MCP server's Potato P2 first-turn rules (one find_opportunities for a current find; KNOWN_ID / HISTORICAL go to lookup_solicitation) and the F1 rule (a CURRENT_FIND turn is not offered the open-only SAM search or the expiring-contracts tool unless the customer asked for open-only). Public, synthetic prompts only.",
+  "source": "Potato P2 host rules (MCP initialize instructions) + tool-selection.ts F1/B2/MARKET_RESEARCH/FMP contracts, 2026-12-05",
+  "catalog": ["find_opportunities", "search_sam_opportunities", "get_expiring_contracts", "lookup_solicitation", "generate_market_report", "create_document", "capability_market_match", "get_legislation_status", "get_contractor_award_history", "search_federal_contacts"],
+  "cases": [
+    { "id": "find-i-sell-to-buyer", "blocker": true, "ask": "I sell janitorial services and want to sell to the VA", "expect": { "intent": "CURRENT_FIND", "offered": ["find_opportunities"], "not_offered": ["search_sam_opportunities", "get_expiring_contracts"] } },
+    { "id": "find-open-opportunities", "blocker": true, "ask": "What open opportunities are there for janitorial services in Florida?", "expect": { "intent": "CURRENT_FIND", "openOnly": false, "offered": ["find_opportunities"], "not_offered": ["search_sam_opportunities", "get_expiring_contracts"] } },
+    { "id": "find-wheres-the-money", "blocker": true, "ask": "Where's the money for cybersecurity at SOCOM?", "expect": { "intent": "CURRENT_FIND", "not_offered": ["search_sam_opportunities"] } },
+    { "id": "find-refinement-inherits", "blocker": true, "ask": "What about in Georgia?", "prior": "What open opportunities are there for janitorial services in Florida?", "expect": { "intent": "CURRENT_FIND", "not_offered": ["search_sam_opportunities", "get_expiring_contracts"] } },
+    { "id": "find-open-only-keeps-sam", "ask": "Show me only open solicitations for HVAC in Texas, no recompetes", "expect": { "openOnly": true, "offered": ["search_sam_opportunities"] } },
+    { "id": "known-id-solicitation-number", "blocker": true, "ask": "Tell me about W912DY26R0001", "expect": { "intent": "KNOWN_ID" } },
+    { "id": "known-id-notice-uuid", "ask": "What is notice 3f2b8c1d9e7a4b6c8d0e1f2a3b4c5d6e about?", "expect": { "intent": "KNOWN_ID" } },
+    { "id": "historical-we-submitted", "blocker": true, "ask": "What happened to the solicitation we submitted last month for the Navy?", "expect": { "intent": "HISTORICAL" } },
+    { "id": "historical-our-proposal", "ask": "We lost our proposal on the base maintenance contract, what happened?", "expect": { "intent": "HISTORICAL" } },
+    { "id": "expiring-keeps-expiring-tool", "ask": "Which contracts are expiring in the next 12 months for IT services at DHS?", "expect": { "intent": "OTHER", "offered": ["get_expiring_contracts"] } },
+    { "id": "market-report-packaged", "ask": "Build a comprehensive market research report for janitorial services in Florida", "expect": { "marketResearch": true, "offered": ["generate_market_report"], "not_offered": ["create_document", "capability_market_match"] } },
+    { "id": "fmp-profile", "ask": "Build a federal market profile for this firm: first establish what they actually win from their award history", "expect": { "federalMarketProfile": true, "marketResearch": false, "offered": ["search_sam_opportunities", "get_expiring_contracts", "get_contractor_award_history"] } },
+    { "id": "legislation-other", "ask": "What is the status of the NDAA?", "expect": { "intent": "OTHER", "removed": [] } },
+    { "id": "greeting-other", "ask": "Hi, who are you?", "expect": { "intent": "OTHER", "removed": [] } },
+    { "id": "find-broad-where-do-i-start", "tags": ["hard", "p2-gap"], "ask": "Help me, where do I start? I do landscaping.", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "find-who-buys", "tags": ["hard"], "held_out": true, "ask": "Who buys commercial roofing in the federal government?", "expect": { "intent": "CURRENT_FIND" } }
+  ]
+}

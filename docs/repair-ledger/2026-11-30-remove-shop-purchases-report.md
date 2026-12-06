@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Security / shop purchases report removed | Four places (weekly-alerts, trigger-alerts, user-breakdown, admin dashboard) fetched the shop.govcongiants.com purchases report with an admin password hardcoded in this public repo. The shop is no longer used (Eric), so the call is removed: legacy tool buyers now come from our own records (purchases_canonical, which both webhooks write, plus user_profiles tool flags). A failed read is unknown, never "no buyers" or 0. A repo test bans literal x-admin-password headers. | `loadLegacyProBuyerEmails` → `src/app/api/cron/weekly-alerts/route.ts` | `src/lib/billing/legacy-tool-buyers.unit.test.ts` | ACTIVE |
