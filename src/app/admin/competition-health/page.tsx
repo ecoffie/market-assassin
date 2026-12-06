@@ -193,7 +193,7 @@ export default function CompetitionHealthDashboard() {
 
           {/* SUPPLIER HEALTH + DIVERSITY */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
-            <Card title="Small-business participation" sub="% of active solicitations carrying a set-aside. An early signal of openness to small business. Agencies are graded on small-business prime dollars, not on this share.">
+            <Card title="Small-business participation" sub="% of active solicitations carrying a set-aside. An early signal of openness to small business. Agencies are graded chiefly on small-business contract dollars, not on this share.">
               {sb && sb.status !== 'measured' ? (
                 <StatusNote status={sb.status} reason={sb.reason} />
               ) : (
