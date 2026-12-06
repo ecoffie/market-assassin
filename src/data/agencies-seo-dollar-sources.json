@@ -68,7 +68,8 @@
       "sourceName": "DoD Comptroller FY2025 Pacific Deterrence Initiative Overview",
       "sourceUrl": "https://comptroller.defense.gov/Portals/45/Documents/defbudget/FY2025/FY2025_Pacific_Deterrence_Initiative.pdf#page=4",
       "notes": "Original cited $9.1B (FY2024 request level); corrected to FY2025 DoD PDI request of $9.9B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-defense",
@@ -90,7 +91,7 @@
         "$30B"
       ],
       "verdict": "corrected",
-      "emittedText": "$29.4B requested for the U.S. Space Force in the Department of the Air Force’s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
+      "emittedText": "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
       "verifiedAmounts": [
         "$29.4B"
       ],
@@ -98,7 +99,8 @@
       "sourceName": "Department of the Air Force FY2025 budget proposal",
       "sourceUrl": "https://www.vandenberg.spaceforce.mil/News/Article-Display/Article/3703322/daf-releases-2025-budget-proposal/",
       "notes": "Original rounded to $30B across FY2025-2026; corrected to FY2025 Space Force budget request of $29.4B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-defense",
@@ -117,7 +119,8 @@
       "sourceName": "U.S. Department of Defense \u2014 Replicator Initiative",
       "sourceUrl": "https://www.defense.gov/Spotlights/Replicator/",
       "notes": "Original stated $1.8B; DoD planned approximately $1B total across FY2024 ($500M) and FY2025 ($500M request).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "plan"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -135,7 +138,8 @@
       "sourceName": "VA FY2026 Congressional Budget Submission (Volume 5 \u2014 EHRM)",
       "sourceUrl": "https://www.va.gov/budget/products.asp",
       "notes": "Original stated $5.1B without fiscal year or source; corrected to $3.495B ($3.5B) VA FY2026 EHRM request.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -153,7 +157,8 @@
       "sourceName": "VA FY2025 Congressional Budget Submission",
       "sourceUrl": "https://www.va.gov/budget/products.asp",
       "notes": "Original stated $22B (less than half actual FY2025 Medical Community Care obligations of $45.8B).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "estimated_obligations"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -171,7 +176,8 @@
       "sourceName": "VA FY2025 Budget in Brief",
       "sourceUrl": "https://www.va.gov/budget/products.asp",
       "notes": "Verified $583M requested for Suicide Prevention/Outreach Programs in VA FY2025 Budget in Brief; clarified wording from allocated/contracts to requested.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -225,7 +231,8 @@
       "sourceName": "DHS FY2025 Budget-in-Brief",
       "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
       "notes": "Original stated $3.1B across FY2025-2026; DHS FY2025 Budget-in-Brief requests ~$3.0B for CISA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-homeland-security",
@@ -243,7 +250,8 @@
       "sourceName": "DHS FY2025 Budget-in-Brief",
       "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
       "notes": "Original stated $20B+ through FY2027; corrected to $22.7B FY2025 DRF request in DHS Budget-in-Brief.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-homeland-security",
@@ -297,7 +305,8 @@
       "sourceName": "HHS FY2025 Budget in Brief",
       "sourceUrl": "https://www.hhs.gov/about/budget/index.html",
       "notes": "Original overstated SAMHSA funding at $10.7B; HHS FY2025 Budget in Brief requests $8.1B for SAMHSA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-health-and-human-services",
@@ -315,7 +324,8 @@
       "sourceName": "NIH Office of Budget \u2014 Appropriations Overview",
       "sourceUrl": "https://officeofbudget.od.nih.gov/",
       "notes": "Verified ~$48B NIH budget range per NIH Office of Budget; tightened wording to reflect official research portfolio.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "appropriations"
     },
     {
       "slug": "department-of-health-and-human-services",
@@ -357,7 +367,8 @@
       "sourceName": "U.S. Department of Education \u2014 Federal Student Aid Data Center",
       "sourceUrl": "https://studentaid.gov/data-center/student/portfolio",
       "notes": "Verified ~$1.7T federal student loan portfolio size per Treasury/ED Federal Student Aid reporting.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "portfolio"
     },
     {
       "slug": "department-of-education",
@@ -388,7 +399,8 @@
       "sourceName": "U.S. Department of Education FY2025 Budget Summary",
       "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
       "notes": "Original stated $500M \u2014 37x below actual Title I funding ($18.4B enacted baseline, $18.6B FY2025 request).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-education",
@@ -431,7 +443,8 @@
       "sourceName": "U.S. Department of Education FY2025 Budget Justification (IES)",
       "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
       "notes": "Original stated $250M \u2014 more than 3x below actual IES FY2025 request of $815.46M ($793.1M FY2024 enacted).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-energy",
@@ -449,7 +462,8 @@
       "sourceName": "DOE FY2025 Congressional Budget Request \u2014 Environmental Management",
       "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
       "notes": "Original stated $8.4B; corrected to DOE FY2025 discretionary request of $8.23B for Environmental Management.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-energy",
@@ -468,7 +482,8 @@
       "sourceName": "DOE FY2025 Congressional Budget Request \u2014 NNSA",
       "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
       "notes": "Original understated NNSA at $23B; DOE FY2025 request is $25.0B total ($19.8B Weapons Activities).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-energy",
@@ -486,7 +501,8 @@
       "sourceName": "DOE Grid Deployment Office \u2014 GRIP Program",
       "sourceUrl": "https://www.energy.gov/gdo/grid-resilience-and-innovation-partnerships-grip-program",
       "notes": "Verified $10.5B BIL funding for GRIP administered by DOE Grid Deployment Office.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-energy",
@@ -504,7 +520,8 @@
       "sourceName": "DOE Office of Clean Energy Demonstrations \u2014 Regional Clean Hydrogen Hubs",
       "sourceUrl": "https://www.energy.gov/oced/regional-clean-hydrogen-hubs-0",
       "notes": "Verified $7B BIL funding for Regional Clean Hydrogen Hubs.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-energy",
@@ -522,7 +539,8 @@
       "sourceName": "DOE Office of Nuclear Energy \u2014 Advanced Reactor Demonstration Program",
       "sourceUrl": "https://www.energy.gov/ne/advanced-reactor-demonstration-program",
       "notes": "Verified $2.5B BIL funding for the Advanced Reactor Demonstration Program.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-energy",
@@ -540,7 +558,8 @@
       "sourceName": "Los Alamos National Laboratory \u2014 Procurement Opportunities",
       "sourceUrl": "https://www.lanl.gov/engage/business/procurement-opportunities",
       "notes": "Verified LANL procurement portal states active competitive opportunities valued greater than $250K are posted on its public Ariba Discovery profile.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "threshold"
     },
     {
       "slug": "department-of-energy",
@@ -558,7 +577,8 @@
       "sourceName": "Pacific Northwest National Laboratory \u2014 Procurement",
       "sourceUrl": "https://www.pnnl.gov/procurement",
       "notes": "Verified PNNL procurement portal threshold documentation for actions exceeding $250K.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "threshold"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -576,7 +596,8 @@
       "sourceName": "HUD FHA FY2025 Annual Report to Congress (MMI Fund)",
       "sourceUrl": "https://www.hud.gov/program_offices/housing/rmra/oe/rpts/rtc/fhartc",
       "notes": "Updated outdated $1.3T+ estimate to $1.58T ($1.583T) FY2025 single-family forward mortgage insurance in force.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "portfolio"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -594,7 +615,8 @@
       "sourceName": "HUD FY2025 Congressional Justifications \u2014 Community Development Fund",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Original stated $1.5B (about half the real CDBG level); HUD FY2025 requested $2.9B for CDBG formula grants ($2.93B Community Development Fund).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -612,7 +634,8 @@
       "sourceName": "HUD FY2025 Congressional Justifications \u2014 Public Housing Fund",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Original overstated Public Housing Capital Fund at $4.8B; HUD FY2025 requested $3.2B for Capital Fund formula grants.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -630,7 +653,8 @@
       "sourceName": "HUD FY2025 Congressional Justifications \u2014 HOME Program",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Tightened $1.2B to exact HUD FY2025 request of $1.25B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -648,7 +672,8 @@
       "sourceName": "HUD FY2025 Congressional Justifications \u2014 Homeless Assistance Grants",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Original stated $3.3B; HUD FY2025 requested $4.06B for Homeless Assistance Grants.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -750,7 +775,8 @@
       "sourceName": "U.S. Department of Transportation \u2014 Bipartisan Infrastructure Law",
       "sourceUrl": "https://www.transportation.gov/bipartisan-infrastructure-law",
       "notes": "Original conflated FTA transit into the $110B road/bridge/major-project figure; clarified scope to roads, bridges, and major highway projects per DOT BIL summary.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-transportation",
@@ -770,7 +796,8 @@
       "sourceName": "FHWA \u2014 Bipartisan Infrastructure Law NEVI Formula Program",
       "sourceUrl": "https://www.fhwa.dot.gov/bipartisan-infrastructure-law/nevi_formula_program.cfm",
       "notes": "Original misattributed the entire $7.5B BIL EV charging total to NEVI; NEVI is $5B and CFI discretionary grants are $2.5B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-transportation",
@@ -788,7 +815,8 @@
       "sourceName": "Federal Railroad Administration \u2014 Bipartisan Infrastructure Law",
       "sourceUrl": "https://railroads.dot.gov/BIL",
       "notes": "Verified $66B total BIL rail investment per DOT/FRA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-transportation",
@@ -806,7 +834,8 @@
       "sourceName": "FHWA \u2014 Bridge Investment Program",
       "sourceUrl": "https://www.fhwa.dot.gov/bridge/bip/",
       "notes": "Verified $12.5B BIL Bridge Investment Program administered by FHWA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-agriculture",
@@ -824,7 +853,8 @@
       "sourceName": "USDA \u2014 Broadband & Bipartisan Infrastructure Law",
       "sourceUrl": "https://www.usda.gov/broadband",
       "notes": "Original falsely implied USDA alone administers $65B+; $65B is the total government-wide BIL broadband investment (of which NTIA administers the largest share and USDA administers ReConnect).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-agriculture",
@@ -866,7 +896,8 @@
       "sourceName": "USDA Forest Service \u2014 Bipartisan Infrastructure Law",
       "sourceUrl": "https://www.fs.usda.gov/managing-land/infrastructure",
       "notes": "Original cited $3.1B; USDA Forest Service received approximately $5.44B under BIL for wildfire risk reduction and restoration.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-agriculture",

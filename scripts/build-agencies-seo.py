@@ -106,6 +106,12 @@ def normalize_token(token: str) -> str:
     return re.sub(r'\s+', ' ', token.strip()).lower()
 
 
+FUNDING_BASES = {
+    "request", "plan", "estimated_obligations", "appropriations",
+    "portfolio", "statutory_funding", "threshold",
+}
+
+
 def load_dollar_sources(path: str) -> tuple[dict[tuple[str, str, str], dict], set[str]]:
     if not os.path.exists(path):
         sys.exit(f'build-agencies-seo: missing dollar source registry {path}')
@@ -181,6 +187,9 @@ def load_dollar_sources(path: str) -> tuple[dict[tuple[str, str, str], dict], se
                 source_name = entry.get('sourceName')
                 source_url = entry.get('sourceUrl')
                 basis = entry.get('fiscalYearOrBasis')
+                funding_basis = entry.get('fundingBasis')
+                if not isinstance(funding_basis, str) or funding_basis not in FUNDING_BASES:
+                    errors.append(f'entries[{idx}] ({slug}): invalid fundingBasis {funding_basis!r}')
                 verified_amounts = entry.get('verifiedAmounts')
                 if not isinstance(source_name, str) or not source_name.strip():
                     errors.append(f'entries[{idx}] ({slug}): missing sourceName')
@@ -355,6 +364,7 @@ def build(base_dir: str, out_path: str, check_only: bool, strict: bool) -> None:
                 'sourceName': entry['sourceName'].strip(),
                 'sourceUrl': entry['sourceUrl'].strip(),
                 'fiscalYearOrBasis': entry['fiscalYearOrBasis'].strip(),
+                'fundingBasis': entry['fundingBasis'],
                 'verifiedAt': entry['verifiedAt'].strip(),
             }
         return emitted_clean
@@ -526,6 +536,7 @@ export interface DollarSource {
   sourceName: string;
   sourceUrl: string;
   fiscalYearOrBasis: string;
+  fundingBasis: 'request' | 'plan' | 'estimated_obligations' | 'appropriations' | 'portfolio' | 'statutory_funding' | 'threshold';
   verifiedAt: string;
 }
 

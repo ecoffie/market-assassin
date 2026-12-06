@@ -18,6 +18,7 @@ export interface DollarSource {
   sourceName: string;
   sourceUrl: string;
   fiscalYearOrBasis: string;
+  fundingBasis: 'request' | 'plan' | 'estimated_obligations' | 'appropriations' | 'portfolio' | 'statutory_funding' | 'threshold';
   verifiedAt: string;
 }
 
@@ -141,18 +142,21 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "DoD Comptroller FY2025 Pacific Deterrence Initiative Overview",
         "sourceUrl": "https://comptroller.defense.gov/Portals/45/Documents/defbudget/FY2025/FY2025_Pacific_Deterrence_Initiative.pdf#page=4",
         "fiscalYearOrBasis": "FY2025 President's Budget Request (DoD PDI Overview)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.": {
         "sourceName": "Department of the Air Force FY2025 budget proposal",
         "sourceUrl": "https://www.vandenberg.spaceforce.mil/News/Article-Display/Article/3703322/daf-releases-2025-budget-proposal/",
         "fiscalYearOrBasis": "FY2025 Department of the Air Force service budget proposal",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$1B planned across FY2024\u2013FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale.": {
         "sourceName": "U.S. Department of Defense \u2014 Replicator Initiative",
         "sourceUrl": "https://www.defense.gov/Spotlights/Replicator/",
         "fiscalYearOrBasis": "FY2024\u2013FY2025 DoD Replicator Initiative funding plan",
+        "fundingBasis": "plan",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -228,18 +232,21 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "VA FY2026 Congressional Budget Submission (Volume 5 \u2014 EHRM)",
         "sourceUrl": "https://www.va.gov/budget/products.asp",
         "fiscalYearOrBasis": "FY2026 VA President's Budget Submission (Vol. 5 \u2014 IT & EHRM, $3.495B)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$45.8B estimated FY2025 obligations for VA Medical Community Care programs, enabling private healthcare services and network management for veterans.": {
         "sourceName": "VA FY2025 Congressional Budget Submission",
         "sourceUrl": "https://www.va.gov/budget/products.asp",
         "fiscalYearOrBasis": "FY2025 VA Congressional Budget Submission (Medical Community Care)",
+        "fundingBasis": "estimated_obligations",
         "verifiedAt": "2026-12-06"
       },
       "$583M requested in FY2025 for VA Suicide Prevention and Outreach Programs, including mental health outreach and crisis line support.": {
         "sourceName": "VA FY2025 Budget in Brief",
         "sourceUrl": "https://www.va.gov/budget/products.asp",
         "fiscalYearOrBasis": "FY2025 VA Budget in Brief (Suicide Prevention/Outreach Programs)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -317,12 +324,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "DHS FY2025 Budget-in-Brief",
         "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
         "fiscalYearOrBasis": "FY2025 DHS Budget-in-Brief (CISA)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$22.7B requested in FY2025 for FEMA\u2019s Disaster Relief Fund (DRF) for major disaster response, recovery, logistics, temporary housing, and debris removal.": {
         "sourceName": "DHS FY2025 Budget-in-Brief",
         "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
         "fiscalYearOrBasis": "FY2025 DHS Budget-in-Brief (FEMA Disaster Relief Fund)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -400,12 +409,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "HHS FY2025 Budget in Brief",
         "sourceUrl": "https://www.hhs.gov/about/budget/index.html",
         "fiscalYearOrBasis": "FY2025 HHS President's Budget Request (SAMHSA)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$48B annual NIH biomedical and behavioral research portfolio supporting extramural grants, clinical trials, and intramural research.": {
         "sourceName": "NIH Office of Budget \u2014 Appropriations Overview",
         "sourceUrl": "https://officeofbudget.od.nih.gov/",
         "fiscalYearOrBasis": "FY2024\u2013FY2025 NIH total funding / appropriations (~$48B range)",
+        "fundingBasis": "appropriations",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -464,18 +475,21 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "U.S. Department of Education \u2014 Federal Student Aid Data Center",
         "sourceUrl": "https://studentaid.gov/data-center/student/portfolio",
         "fiscalYearOrBasis": "Federal Student Aid Loan Portfolio (~$1.7 trillion outstanding)",
+        "fundingBasis": "portfolio",
         "verifiedAt": "2026-12-06"
       },
       "$18.6B requested in FY2025 ($18.4B prior enacted baseline) for Title I Grants to Local Educational Agencies supporting high-need school districts.": {
         "sourceName": "U.S. Department of Education FY2025 Budget Summary",
         "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
         "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Title I-A Grants to LEAs)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$815.5M requested in FY2025 ($793.1M FY2024 enacted) for the Institute of Education Sciences (IES) supporting education research, data systems, and evaluation.": {
         "sourceName": "U.S. Department of Education FY2025 Budget Justification (IES)",
         "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
         "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Institute of Education Sciences)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -669,42 +683,49 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "DOE FY2025 Congressional Budget Request \u2014 Environmental Management",
         "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
         "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (Office of Environmental Management)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$25.0B requested in FY2025 for the National Nuclear Security Administration (NNSA), including $19.8B for Weapons Activities, nuclear stockpile modernization, and production recapitalization.": {
         "sourceName": "DOE FY2025 Congressional Budget Request \u2014 NNSA",
         "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
         "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (NNSA)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$10.5B for the Grid Resilience and Innovation Partnerships (GRIP) Program administered by DOE\u2019s Grid Deployment Office under the Bipartisan Infrastructure Law (PL 117-58).": {
         "sourceName": "DOE Grid Deployment Office \u2014 GRIP Program",
         "sourceUrl": "https://www.energy.gov/gdo/grid-resilience-and-innovation-partnerships-grip-program",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) multi-year authorization (GRIP)",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       },
       "$7B for the Regional Clean Hydrogen Hubs (H2Hubs) program administered by DOE under the Bipartisan Infrastructure Law (PL 117-58).": {
         "sourceName": "DOE Office of Clean Energy Demonstrations \u2014 Regional Clean Hydrogen Hubs",
         "sourceUrl": "https://www.energy.gov/oced/regional-clean-hydrogen-hubs-0",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 H2Hubs",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       },
       "$2.5B under the Bipartisan Infrastructure Law (PL 117-58) for the Advanced Reactor Demonstration Program (ARDP) supporting first-of-a-kind advanced nuclear reactors.": {
         "sourceName": "DOE Office of Nuclear Energy \u2014 Advanced Reactor Demonstration Program",
         "sourceUrl": "https://www.energy.gov/ne/advanced-reactor-demonstration-program",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 ARDP",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       },
       "Competitive opps >$250K on public Ariba Discovery profile": {
         "sourceName": "Los Alamos National Laboratory \u2014 Procurement Opportunities",
         "sourceUrl": "https://www.lanl.gov/engage/business/procurement-opportunities",
         "fiscalYearOrBasis": "LANL public procurement posting threshold (>$250K on Ariba Discovery)",
+        "fundingBasis": "threshold",
         "verifiedAt": "2026-12-06"
       },
       "Solicitations >$250K posted externally; ASP registration to bid": {
         "sourceName": "Pacific Northwest National Laboratory \u2014 Procurement",
         "sourceUrl": "https://www.pnnl.gov/procurement",
         "fiscalYearOrBasis": "PNNL subcontracting / external solicitation posting threshold (>$250K)",
+        "fundingBasis": "threshold",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -771,30 +792,35 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "HUD FHA FY2025 Annual Report to Congress (MMI Fund)",
         "sourceUrl": "https://www.hud.gov/program_offices/housing/rmra/oe/rpts/rtc/fhartc",
         "fiscalYearOrBasis": "FY2025 FHA Annual Report to Congress on the MMI Fund ($1.583T insurance in force)",
+        "fundingBasis": "portfolio",
         "verifiedAt": "2026-12-06"
       },
       "$2.9B requested in FY2025 for the Community Development Block Grant (CDBG) formula program supporting local housing, infrastructure, and economic development.": {
         "sourceName": "HUD FY2025 Congressional Justifications \u2014 Community Development Fund",
         "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
         "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (CDBG Formula Grants)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$3.2B requested in FY2025 for Public Housing Capital Fund formula grants for modernization and repairs across public housing authorities.": {
         "sourceName": "HUD FY2025 Congressional Justifications \u2014 Public Housing Fund",
         "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
         "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Public Housing Capital Fund)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$1.25B requested in FY2025 for the HOME Investment Partnerships Program supporting affordable housing production and rehabilitation.": {
         "sourceName": "HUD FY2025 Congressional Justifications \u2014 HOME Program",
         "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
         "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (HOME Investment Partnerships)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       },
       "$4.06B requested in FY2025 for Homeless Assistance Grants, including Continuum of Care and Emergency Solutions Grants.": {
         "sourceName": "HUD FY2025 Congressional Justifications \u2014 Homeless Assistance Grants",
         "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
         "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Homeless Assistance Grants)",
+        "fundingBasis": "request",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -892,24 +918,28 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "U.S. Department of Transportation \u2014 Bipartisan Infrastructure Law",
         "sourceUrl": "https://www.transportation.gov/bipartisan-infrastructure-law",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) 5-year funding for roads, bridges, and major projects",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       },
       "$5B for the National Electric Vehicle Infrastructure (NEVI) Formula Program (part of $7.5B total BIL EV charging funding alongside $2.5B in CFI discretionary grants) under PL 117-58.": {
         "sourceName": "FHWA \u2014 Bipartisan Infrastructure Law NEVI Formula Program",
         "sourceUrl": "https://www.fhwa.dot.gov/bipartisan-infrastructure-law/nevi_formula_program.cfm",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 NEVI Formula & CFI Grant Programs",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       },
       "$66B under the Bipartisan Infrastructure Law (PL 117-58) for Amtrak and intercity passenger and freight rail modernization.": {
         "sourceName": "Federal Railroad Administration \u2014 Bipartisan Infrastructure Law",
         "sourceUrl": "https://railroads.dot.gov/BIL",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Rail Funding",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       },
       "$12.5B Bridge Investment Program administered by FHWA under the Bipartisan Infrastructure Law (PL 117-58) for structurally deficient bridges.": {
         "sourceName": "FHWA \u2014 Bridge Investment Program",
         "sourceUrl": "https://www.fhwa.dot.gov/bridge/bip/",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Bridge Investment Program",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       }
     }
@@ -966,12 +996,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sourceName": "USDA \u2014 Broadband & Bipartisan Infrastructure Law",
         "sourceUrl": "https://www.usda.gov/broadband",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) government-wide broadband investment",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       },
       "$5.44B provided to the USDA Forest Service under the Bipartisan Infrastructure Law (PL 117-58) for wildfire risk reduction, hazardous fuels treatments, and ecosystem restoration.": {
         "sourceName": "USDA Forest Service \u2014 Bipartisan Infrastructure Law",
         "sourceUrl": "https://www.fs.usda.gov/managing-land/infrastructure",
         "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 USDA Forest Service Wildfire & Restoration",
+        "fundingBasis": "statutory_funding",
         "verifiedAt": "2026-12-06"
       }
     }

@@ -12,7 +12,7 @@
  * copied here: that list is not what these pages show today, and swapping it
  * in would change the public copy.
  */
-import { AGENCIES_SEO, type AgencySeo } from '@/data/agencies-seo';
+import { AGENCIES_SEO, type AgencySeo, type DollarSource } from '@/data/agencies-seo';
 
 /** USASpending toptier code for the International Trade Commission, checked 2026-11-18. */
 export const USITC_TOPTIER_CODE = '034';
@@ -194,7 +194,21 @@ export interface PublicPriorityLine {
 }
 
 export const PUBLIC_PRIORITY_DOLLAR_NOTE =
-  'Curated figure from the published snapshot. Not an obligation and not spending.';
+  'Curated figure from the published snapshot. Funding basis unverified.';
+
+const FUNDING_BASIS_LABEL: Record<DollarSource['fundingBasis'], string> = {
+  request: 'Budget request',
+  plan: 'Funding plan',
+  estimated_obligations: 'Estimated obligations',
+  appropriations: 'Appropriations',
+  portfolio: 'Portfolio value',
+  statutory_funding: 'Statutory funding',
+  threshold: 'Posting threshold',
+};
+
+export function publicFundingBasis(source: DollarSource): string {
+  return FUNDING_BASIS_LABEL[source.fundingBasis];
+}
 
 export function classifyPublicPriority(text: string): PublicPriorityLine {
   return { text, unsourcedDollar: DOLLAR_AMOUNT.test(text) };

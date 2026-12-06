@@ -30,6 +30,7 @@ import {
   listPublicAgencies,
   PUBLIC_PRIORITY_DOLLAR_NOTE,
   publicCitationHref,
+  publicFundingBasis,
   type PublicPainSection,
 } from '@/lib/seo/public-agency-pages';
 import { cachedAgencyAwards, cachedPublicAgencyIntel } from '@/lib/seo/public-agency-intel-cache';
@@ -534,7 +535,7 @@ function PainList({
                   <a href={dollarHref} rel="noreferrer" className="text-(--mp-navy) hover:underline">
                     {dollarCite.sourceName}
                   </a>{' '}
-                  ({dollarCite.fiscalYearOrBasis})
+                  ({dollarCite.fiscalYearOrBasis}). {publicFundingBasis(dollarCite)}.
                 </p>
               )}
             </div>
@@ -585,14 +586,11 @@ function Priorities({ agency }: { agency: AgencySeo }) {
     const href = cite ? publicCitationHref(cite.sourceUrl) : null;
     return { line, cite, href };
   });
-  const anyCited = items.some((x) => Boolean(x.cite && x.href));
-  const anyUncited = items.some((x) => x.line.unsourcedDollar && !(x.cite && x.href));
-  const intro =
-    anyCited && !anyUncited
-      ? `Published snapshot for ${agency.abbreviation || agency.name}. Budget and statutory figures below cite their official source. They are not obligations and not spending.`
-      : anyUncited
-        ? `Published snapshot for ${agency.abbreviation || agency.name}. Curated figures below are from the published snapshot and are not obligations or spending.`
-        : `Published snapshot for ${agency.abbreviation || agency.name}. Strategic priorities — not obligations and not spending.`;
+  const fundingBases = [...new Set(items.flatMap(({ cite, href }) =>
+    cite && href ? [publicFundingBasis(cite).toLowerCase()] : [],
+  ))];
+  const intro = `Published snapshot for ${agency.abbreviation || agency.name}.` +
+    (fundingBases.length ? ` Cited figures are labeled by basis: ${fundingBases.join(', ')}.` : '');
   return (
     <div>
       <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
@@ -612,7 +610,7 @@ function Priorities({ agency }: { agency: AgencySeo }) {
                 <a href={href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
                   {cite.sourceName}
                 </a>{' '}
-                ({cite.fiscalYearOrBasis}). Not an obligation and not spending.
+                ({cite.fiscalYearOrBasis}). {publicFundingBasis(cite)}.
               </span>
             ) : line.unsourcedDollar ? (
               <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>

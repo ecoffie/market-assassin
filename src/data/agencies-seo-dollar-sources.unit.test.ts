@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENCIES_SEO, type AgencySeo } from '@/data/agencies-seo';
 import registry from '@/data/agencies-seo-dollar-sources.json';
+import { publicFundingBasis } from '@/lib/seo/public-agency-pages';
 
 const DOLLAR_RE =
   /[\$\uFF04\uFE69]\s*(?:[\d,]+(?:\.\d+)?|\.\d+)\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?|\b(?:USD|US\$)\s*(?:[\d,]+(?:\.\d+)?|\.\d+)|[\$\uFF04\uFE69]\d/i;
@@ -203,6 +204,16 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     }
   });
 
+  it('labels cited obligation figures as obligations in the public funding note', () => {
+    const claims = AGENCIES_SEO.flatMap((agency) => Object.entries(agency.dollarSources ?? {}));
+    const obligations = claims.filter(([claim]) => /\bobligations?\b/i.test(claim));
+    expect(obligations.some(([claim]) => claim.includes('$45.8B'))).toBe(true);
+    for (const [, source] of obligations) {
+      expect(publicFundingBasis(source)).toBe('Estimated obligations');
+      expect(publicFundingBasis(source)).not.toMatch(/not an obligation/i);
+    }
+  });
+
   it('uses the FY2025 requests for PDI and the Space Force service budget', () => {
     const dod = AGENCIES_SEO.find(({ slug }) => slug === 'department-of-defense')!;
     const pdi = dod.priorities.find((text) => text.includes('Pacific Deterrence Initiative'))!;
@@ -265,6 +276,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           verdict: 'verified',
           emittedText: '$2B for Example Program in FY2025',
           verifiedAmounts: ['$2B'],
+          fundingBasis: 'request',
           fiscalYearOrBasis: 'FY2025 Budget',
           sourceName: 'Random Blog',
           sourceUrl: 'https://example.com/blog',
@@ -300,6 +312,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           verdict: 'verified',
           emittedText: '$2B for Example Program in FY2025',
           verifiedAmounts: ['$2B'],
+          fundingBasis: 'request',
           fiscalYearOrBasis: 'FY2025 Budget',
           sourceName: 'Example Department FY2025 Budget Justification',
           sourceUrl: 'https://www.example.gov/budget/fy2025',
@@ -333,6 +346,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           verdict: 'verified',
           emittedText: '$2B for Example Program in FY2025',
           verifiedAmounts: ['$2B'],
+          fundingBasis: 'request',
           fiscalYearOrBasis: 'FY2025 President Budget Request',
           sourceName: 'Example Department FY2025 Budget Justification',
           sourceUrl: 'https://www.example.gov/budget/fy2025',
