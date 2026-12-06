@@ -179,6 +179,11 @@ export function staticEntries(): SitemapEntry[] {
     // The Mindy Institute — the public research index (front door) + each PUBLISHED publication
     // (Class A). The children auto-list from the registry so every future publication is
     // discoverable the moment it flips to status:'published' with a slug.
+    // Government front door (route handlers): missing from the sitemap until the /gov audit, 2026-11-30.
+    { url: `${SITE_URL}/gov`,                   changeFrequency: 'weekly',  priority: 0.7 },
+    { url: `${SITE_URL}/gov/apex`,              changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${SITE_URL}/pilot`,                 changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${SITE_URL}/institute`,             changeFrequency: 'weekly',  priority: 0.6 },
     { url: `${SITE_URL}/research`,              changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${SITE_URL}/research/about`,        changeFrequency: 'monthly', priority: 0.5 },
     { url: `${SITE_URL}/research/how-we-publish`, changeFrequency: 'weekly', priority: 0.5 },

@@ -90,6 +90,7 @@ describe('contractorAwardHistory — UEI path', () => {
     for (const input of [{ uei: 'short' }, {}]) {
       const r = await contractorAwardHistory(input);
       expect(r._meta.resolution).toBe('malformed');
+    expect(r._meta.award_count).toBeNull();
       expect(classifyBillingOutcome(r)).toBe('nonbillable_invalid_input');
     }
   });
@@ -176,6 +177,9 @@ describe('contractorAwardHistory — UEI path', () => {
     expect(r._meta.degraded).toBe(true);
     expect(r._meta.grounded).toBe(false);
     expect(r.history).toBeNull();
+    // Unknown is never zero (audit 2026-11-29): a failed lookup carries no 0 awards / $0 for the model to repeat.
+    expect(r._meta.award_count).toBeNull();
+    expect(r._meta.total_obligations).toBeNull();
   });
 
   it('rejects malformed UEI without calling shared service data path meaningfully', async () => {

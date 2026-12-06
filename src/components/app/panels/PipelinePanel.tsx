@@ -15,12 +15,17 @@ import { useDodaacNames } from '@/components/app/useDodaacNames';
 import PursuitAssignment from './PursuitAssignment';
 import PursuitComments from './PursuitComments';
 import SavedOnMapList from '../saved/SavedOnMapList';
+import { useWindowEvent } from '../useWindowEvent';
+import { PursuitOutcomeBadge } from '../pipeline/PursuitOutcomeBadge';
 import SavedSearchesList from '../saved/SavedSearchesList';
 import MindyLoader from '@/components/app/MindyLoader';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { pipelineAskAdapter, pursuitMatches, type PipelineAskParams } from '@/lib/app/tab-ask-adapters/pipeline';
 import { dedupePipelineRows, COMPLETED_PIPELINE_STAGES } from '@/lib/pipeline/visibility';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface PipelinePanelProps {
   email: string | null;
@@ -346,6 +351,12 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   useEffect(() => {
     loadPipeline();
   }, [loadPipeline]);
+
+  // A pursuit added, removed or moved from an Ask Mindy card: show it here without a reload.
+  useWindowEvent('mindy:records-changed', (e) => {
+    const name = String((e.detail as { name?: string } | null)?.name || '');
+    if (name.startsWith('pursuits.')) void loadPipeline();
+  });
 
   // Fire page_view once per email-resolution. /app's sidebar already
   // emits page_view on panel-switch, but this gives us a per-panel
@@ -733,7 +744,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
 
   const removeOpportunity = async () => {
     if (!email || !selectedOpportunity) return;
-    if (!confirm('Remove this opportunity from your pipeline?')) return;
+    if (!(await confirmDialog({ title: 'Remove this opportunity from your pipeline?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
 
     setIsSaving(true);
     setError(null);
@@ -836,7 +847,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   };
 
   const sectionTabs = (
-    <div className="flex flex-wrap gap-1 bg-surface rounded-lg p-1 w-fit" role="tablist" aria-label="My Pursuits views">
+    <div className="flex flex-wrap gap-1 bg-surface rounded-lg p-1 w-fit" role="tablist" aria-label="Pipeline views">
       {([
         ['pursuits', 'Pursuits'],
         ['saved', 'Saved on the map'],
@@ -859,7 +870,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   if (section !== 'pursuits') {
     return (
       <div className="p-3 md:p-6 space-y-4 md:space-y-6 overflow-x-hidden">
-        <h1 className="text-2xl font-bold text-white">My Pursuits</h1>
+        <h1 className="text-2xl font-bold text-white">Pipeline</h1>
         {sectionTabs}
         {section === 'saved' ? (
           <SavedOnMapList
@@ -903,7 +914,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
       {/* Compact Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-4">
-          <h1 className="text-2xl font-bold text-white">My Pursuits</h1>
+          <h1 className="text-2xl font-bold text-white">Pipeline</h1>
           <div className="flex items-center gap-2">
             {/* "Tracking" = active pursuits the user is working now, NOT
                 lifetime history. Completed (won/lost/no-bid) and archived
@@ -1328,26 +1339,16 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
       )}
 
       {/* List View - Improved Table */}
-      {viewMode === 'list' && opportunities.length > 0 && (
-        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px]">
-              <thead>
-                <tr className="border-b border-surface bg-ground/50">
-                  <SortHeader field="title">Opportunity</SortHeader>
-                  {showOwnerColumn && (
-                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
-                  )}
-                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
-                  <SortHeader field="stage">Stage</SortHeader>
-                  <SortHeader field="deadline">Deadline</SortHeader>
-                  <SortHeader field="priority">Priority</SortHeader>
-                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
-                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedOpportunities.map(opp => {
+      {viewMode === 'list' && opportunities.length > 0 && (() => {
+        // Closed or past-due pursuits move to a collapsed table under the main one (owner, 2026-12-03):
+        // a KNOWN response deadline that has passed, a completed stage (won / lost / no_bid, listed when
+        // "completed" is on) or an archived row (listed when "archived" is on). No deadline → stays here.
+        const { upcoming: openPursuits, closed: closedPursuits } = splitByDue(
+          sortedOpportunities,
+          (o) => o.response_deadline,
+          (o) => (o.is_archived ? 'archived' : o.stage),
+        );
+        const renderRow = (opp: PipelineOpportunity) => {
                   const urgency = getUrgencyBadge(opp.response_deadline);
                   const stageInfo = STAGES.find(s => s.id === opp.stage);
                   return (
@@ -1590,12 +1591,57 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                       </td>
                     </tr>
                   );
-                })}
+        };
+        return (
+        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px]">
+              <thead>
+                <tr className="border-b border-surface bg-ground/50">
+                  <SortHeader field="title">Opportunity</SortHeader>
+                  {showOwnerColumn && (
+                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
+                  )}
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
+                  <SortHeader field="stage">Stage</SortHeader>
+                  <SortHeader field="deadline">Deadline</SortHeader>
+                  <SortHeader field="priority">Priority</SortHeader>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
+                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {openPursuits.map(renderRow)}
               </tbody>
             </table>
           </div>
+          {openPursuits.length === 0 && closedPursuits.length > 0 && (
+            <p className="px-4 py-4 text-sm text-faint">Nothing in this view is still open — every pursuit here is closed or past its deadline.</p>
+          )}
+          <ClosedSection count={closedPursuits.length} className="mx-4 mb-4" bodyClassName="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[980px]">
+              <thead>
+                <tr className="border-b border-surface bg-ground/50">
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Opportunity</th>
+                  {showOwnerColumn && (
+                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
+                  )}
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Stage</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Deadline</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Priority</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
+                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {closedPursuits.map(renderRow)}
+              </tbody>
+            </table>
+          </ClosedSection>
         </div>
-      )}
+        );
+      })()}
 
       {/* Empty State */}
       {!loading && opportunities.length === 0 && !error && (
@@ -2132,6 +2178,9 @@ function PipelineEditDrawer({
               })()}
             </div>
           </div>
+
+          {/* Outcome Loop step 1: what happened to this pursuit's solicitation (renders nothing while the flag is off). */}
+          <PursuitOutcomeBadge email={email} pursuitId={opportunity.id} stage={stage} onSuggestStage={(next) => setStage(next as PipelineStage)} />
 
           <div className="grid md:grid-cols-2 gap-4">
             <label className="block">

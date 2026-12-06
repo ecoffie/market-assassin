@@ -41,7 +41,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { applyMapFilters, multiVal, parseMapFilters } from '@/lib/opportunities/map-filters';
+import { applyMapFilters, multiVal, parseMapFilters, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
 import { sendEmail } from '@/lib/send-email';
 import { savedSearchWantsOpen } from '@/lib/saved-searches/alert-scope';
 import type { SavedSearchMode } from '@/lib/saved-searches/constants';
@@ -328,7 +328,7 @@ async function evaluateSavedSearch(
     // the search's missed interval is preserved for an explicit recovery instead of silently baselined.
     let f: ReturnType<typeof parseMapFilters>;
     try {
-      f = parseMapFilters((k) => savedFilters[k] ?? null, profileOpts);
+      f = parseMapFilters(withMergedNoticeType(withMergedSetAside((k) => savedFilters[k] ?? null)), profileOpts);
     } catch (e) {
       console.error(`[saved-search-alerts] ${s.id}: stored filters cannot be evaluated:`, (e as Error)?.message);
       return { failureClass: 'invalid_saved_filters' };
@@ -336,8 +336,20 @@ async function evaluateSavedSearch(
     f.postedDays = f.postedDays || 30;
     let q = db.from('sam_opportunities').select(PIN_COLS).limit(200);
     q = applyMapFilters(q, f);
-    const { data, error: qErr } = await q.order('posted_date', { ascending: false });
-    if (qErr) return { failureClass: 'opportunity_query_failed' };
+    // posted_date is DAY-granular: hundreds of notices can share one (682 on 2026-10-23). Without a tiebreaker the
+    // 200-row window is an arbitrary subset that changes between runs, and rows rotating in read as "new". notice_id
+    // makes it a total order, so the window only moves when the data does.
+    const { data, error: qErr } = await q
+      .order('posted_date', { ascending: false })
+      .order('notice_id', { ascending: true });
+    if (qErr) {
+      // The failing search used to be anonymous: no id, no error, only a class count in cron_job_runs (recurring daily
+      // 2026-11-25..29). The detail goes to the log and the run's failedSearches list; the cron_job_runs note stays a
+      // pure class list, because the dispatcher watchdog only classifies class lists.
+      const detail = `${qErr.code ?? 'no_code'} ${qErr.message ?? ''}`.trim().slice(0, 160);
+      console.error(`[saved-search-alerts] ${s.id}: open-opportunity query failed: ${detail}`);
+      return { failureClass: 'opportunity_query_failed', failureDetail: detail };
+    }
     opps = data || [];
   }
 

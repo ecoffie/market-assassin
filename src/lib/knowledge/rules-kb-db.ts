@@ -4,14 +4,15 @@
  * empty answer that reads as "no rule applies".
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { checkClaims, rankRuleClaims, type ClaimCheck, type RegisterRow } from './rules-kb';
+import { checkClaims, fromDbRow, rankRuleClaims, type ClaimCheck, type RegisterRow } from './rules-kb';
 
 export type RegisterRead = { ok: true; rows: RegisterRow[] } | { ok: false; error: string };
 
 export async function readRuleRegister(db: Pick<SupabaseClient, 'from'>): Promise<RegisterRead> {
   const { data, error } = await db.from('kb_rule_claims').select('*').order('entry_no');
   if (error) return { ok: false, error: error.message };
-  return { ok: true, rows: (data ?? []) as RegisterRow[] };
+  // Mapped back through the one row shape, so keywords (the ranker's strongest signal) survive the round trip.
+  return { ok: true, rows: ((data ?? []) as Array<Record<string, unknown>>).map(fromDbRow) };
 }
 
 export type RuleSearch =

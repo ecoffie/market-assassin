@@ -74,7 +74,14 @@ export function GeneratedDownloadChips({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const usable = usableFiles(files);
+
+  // ARIA menu pattern: opening moves focus into the menu (first item); the toggle gets it back on Esc.
+  useEffect(() => {
+    if (open) itemRefs.current[0]?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,6 +93,27 @@ export function GeneratedDownloadChips({
   }, [open]);
 
   if (!usable.length) return null;
+
+  const closeMenu = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) toggleRef.current?.focus();
+  };
+
+  const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = itemRefs.current.filter((el): el is HTMLButtonElement => !!el);
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (i: number) => { e.preventDefault(); items[(i + items.length) % items.length]?.focus(); };
+    if (e.key === 'ArrowDown') go(at + 1);
+    else if (e.key === 'ArrowUp') go(at - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(items.length - 1);
+    else if (e.key === 'Escape') {
+      // Close the menu only: the open document pane also closes on Esc, and must not here.
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu(true);
+    } else if (e.key === 'Tab') closeMenu(false);
+  };
 
   const onDownload = async (f: GeneratedDownloadFile) => {
     setError(null);
@@ -99,13 +127,16 @@ export function GeneratedDownloadChips({
   return (
     <div className="relative" ref={rootRef} data-testid="generated-downloads">
       <button
+        ref={toggleRef}
         type="button"
         data-testid="export-toggle"
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-controls={open ? 'export-menu' : undefined}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) { e.preventDefault(); setOpen(true); } }}
         disabled={downloadingId !== null}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-50"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-50"
       >
         {downloadingId ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
         Export
@@ -113,20 +144,25 @@ export function GeneratedDownloadChips({
       </button>
       {open ? (
         <div
+          id="export-menu"
           role="menu"
+          aria-label="Export formats"
+          onKeyDown={onMenuKeyDown}
           className="absolute right-0 top-full z-20 mt-1.5 min-w-[11rem] rounded-xl border border-surface bg-ground py-1 shadow-lg"
           data-testid="export-menu"
         >
-          {usable.map((f) => (
+          {usable.map((f, i) => (
             <button
               key={f.document_id}
+              ref={(el) => { itemRefs.current[i] = el; }}
               type="button"
               role="menuitem"
+              tabIndex={-1}
               data-testid={`download-${f.format}`}
               onClick={() => onDownload(f)}
               disabled={downloadingId !== null}
               title={f.file_name || labelForFormat(f.format)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-100 hover:bg-white/5 disabled:opacity-50"
+              className="flex min-h-[40px] w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-100 hover:bg-white/5 focus-visible:bg-white/10 focus-visible:outline-none disabled:opacity-50"
             >
               {downloadingId === f.document_id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : null}
               {downloadingId === f.document_id ? 'Preparing…' : labelForFormat(f.format)}

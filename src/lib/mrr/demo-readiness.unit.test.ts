@@ -29,7 +29,7 @@ describe('supplier funnel — every count names its population', () => {
     const f = supplierFunnel(VANDENBERG_FUNNEL);
     expect(f.ran).toBe(true);
     expect(f.summary).toBe(
-      '2,442 small businesses are registered in SAM for NAICS 236220 in California; 96 of them (3.9%) hold a current or recently ended federal prime contract in NAICS 236220. ' +
+      '2,442 firms are registered in SAM as small under the ordinary size standard for NAICS 236220 in California (firms whose SAM size status is an SBA exception are not in this count); 96 of them (3.9%) hold a current or recently ended federal prime contract in NAICS 236220. ' +
         'Mindy scored 50 of the registered firms. 44 of the 50 show capable or active performance. ' +
         'The report lists the 15 highest-scoring scored firms, 15 of them capable or active. The 15 capable listed firms belong to 14 distinct parent companies (1 with a parent not confirmed).',
     );
@@ -213,3 +213,67 @@ describe('award amounts show the dollar figure', () => {
     expect(awardAmountLabel(unknown('not reported'))).toBeNull();
   });
 });
+
+describe('office history that only matches the code is not presented as prior purchases', () => {
+  it('says the awards show what the office buys under the code, not this work', () => {
+    const decision = buildDecisionBrief({
+      determination: value('undetermined', ev),
+      recommendation: value('Insufficient evidence to support a set-aside: sample.', ev),
+      buyerAwardCount: 22,
+      buyerHistoryEmpty: false,
+      buyerHistoryUnknown: false,
+      installationContextPresent: false,
+      pricingUnknown: false,
+      pricingDegraded: false,
+      buyerRelevance: { total: 22, description: 0, codeWithDescription: 22, codeNoDescription: 0, noneWithDescription: 0, noneNoDescription: 0 },
+      buyerOfficeQueried: true,
+    });
+    expect(decision.found).toMatch(/22 awards\. 0 of the 22 award descriptions name the requirement/);
+    expect(decision.found).toMatch(/what this office buys under the same code/);
+    expect(decision.found).toMatch(/not prior purchases of this work/);
+    expect(decision.found).not.toMatch(/in-scope award/);
+  });
+});
+
+describe('decision brief buyer wording (#2813 review)', () => {
+  const base = {
+    determination: value('undetermined' as const, ev), recommendation: value('x', ev), buyerAwardCount: 3, buyerHistoryEmpty: false,
+    buyerHistoryUnknown: false, installationContextPresent: false, pricingUnknown: false, pricingDegraded: false,
+  };
+  it('no office queried: never "this office" or "the scoped contracting office"', () => {
+    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 3, codeNoDescription: 0, noneWithDescription: 0, noneNoDescription: 0 }, buyerOfficeQueried: false });
+    expect(d.found).not.toMatch(/this office|scoped contracting office has/);
+  });
+  it('no code matched: never "same code"', () => {
+    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 0, noneWithDescription: 3, noneNoDescription: 0 }, buyerOfficeQueried: true });
+    expect(d.found).not.toMatch(/same code|under that code/);
+  });
+  it('no descriptions: says so, never "none of their descriptions"', () => {
+    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 3, noneWithDescription: 0, noneNoDescription: 0 }, buyerOfficeQueried: true });
+    expect(d.found).toMatch(/no award descriptions/);
+    expect(d.found).not.toMatch(/none of their descriptions/);
+  });
+});
+
+describe('#2813 follow-up: blank-description none rows and agency-path wording', () => {
+  const base2 = {
+    determination: value('undetermined' as const, ev), recommendation: value('x', ev), buyerAwardCount: 3, buyerHistoryEmpty: false,
+    buyerHistoryUnknown: false, installationContextPresent: false, pricingUnknown: false, pricingDegraded: false,
+  };
+  it('office path, no NAICS/PSC, blank descriptions: never "0 of the N award descriptions"', () => {
+    const d = buildDecisionBrief({ ...base2, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 0, noneWithDescription: 0, noneNoDescription: 3 }, buyerOfficeQueried: true });
+    expect(d.found).toMatch(/source gave no award descriptions for these 3 awards/);
+    expect(d.found).not.toMatch(/of the \d+ award descriptions/);
+    expect(d.found).toMatch(/other purchases by this office/);
+  });
+  it('mixed none rows: the denominator counts only described rows', () => {
+    const d = buildDecisionBrief({ ...base2, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 0, noneWithDescription: 1, noneNoDescription: 2 }, buyerOfficeQueried: true });
+    expect(d.found).toMatch(/0 of the 1 award descriptions names the requirement/);
+    expect(d.found).toMatch(/2 have no matching code and no description/);
+  });
+  it('agency path null-relevance fallback never says "scoped contracting office"', () => {
+    const d = buildDecisionBrief({ ...base2, buyerOfficeQueried: false });
+    expect(d.found).not.toMatch(/scoped contracting office/);
+  });
+});
+
