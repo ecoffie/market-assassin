@@ -25,8 +25,20 @@ const kvMap = new Map<string, unknown>();
 vi.mock('@vercel/kv', () => ({
   kv: {
     get: vi.fn(async (k: string) => (kvMap.has(k) ? kvMap.get(k) : null)),
-    set: vi.fn(async (k: string, v: unknown) => { kvMap.set(k, v); return 'OK'; }),
+    set: vi.fn(async (k: string, v: unknown, opts?: { nx?: boolean }) => {
+      if (opts?.nx && kvMap.has(k)) return null;
+      kvMap.set(k, v);
+      return 'OK';
+    }),
     del: vi.fn(async (k: string) => { kvMap.delete(k); return 1; }),
+    eval: vi.fn(async (script: string, keys: string[], args: unknown[]) => {
+      const k = keys[0];
+      const cur = kvMap.get(k) as { attemptId?: string } | undefined;
+      if (!cur || cur.attemptId !== String(args[0] ?? '')) return 0;
+      if (script.includes("redis.call('DEL'")) { kvMap.delete(k); return 1; }
+      if (script.includes("redis.call('SET'")) { kvMap.set(k, JSON.parse(String(args[1]))); return 1; }
+      return 0;
+    }),
   },
 }));
 vi.mock('@/lib/supabase/server-clients', () => ({

@@ -17,10 +17,14 @@ const h = vi.hoisted(() => ({
   rpcResult: { data: [{ claimed: true, reason: 'ok' }], error: null } as { data: unknown; error: { message: string } | null },
   updates: [] as Array<{ table: string; payload: Record<string, unknown> }>,
   updateError: null as { message: string } | null,
-  kvStore: new Map<string, unknown>(),
-  kvSetCalls: [] as Array<{ key: string; val: unknown; opts: unknown }>,
+  kvStore: new Map<string, string>(),
+  kvGetCalls: [] as string[],
+  kvDelCalls: [] as string[],
+  kvSetCalls: [] as Array<{ key: string; val: unknown; opts: Record<string, unknown> | undefined }>,
+  kvEvalCalls: [] as Array<{ script: string; keys: string[]; args: unknown[] }>,
   kvGetError: null as Error | null,
   kvSetError: null as Error | null,
+  kvEvalError: null as Error | null,
   createPI: vi.fn(),
   listPI: vi.fn(),
   retrievePI: vi.fn(),
@@ -32,18 +36,47 @@ const h = vi.hoisted(() => ({
 vi.mock('@vercel/kv', () => ({
   kv: {
     get: vi.fn(async (key: string) => {
+      h.kvGetCalls.push(key);
       if (h.kvGetError) throw h.kvGetError;
-      return h.kvStore.has(key) ? structuredClone(h.kvStore.get(key)) : null;
+      const raw = h.kvStore.get(key);
+      return raw === undefined ? null : JSON.parse(raw);
     }),
-    set: vi.fn(async (key: string, val: unknown, opts?: unknown) => {
+    set: vi.fn(async (key: string, val: unknown, opts?: Record<string, unknown>) => {
       if (h.kvSetError) throw h.kvSetError;
       h.kvSetCalls.push({ key, val: structuredClone(val), opts });
-      h.kvStore.set(key, structuredClone(val));
+      if (opts?.nx && h.kvStore.has(key)) return null;
+      h.kvStore.set(key, JSON.stringify(val));
       return 'OK';
     }),
     del: vi.fn(async (key: string) => {
-      h.kvStore.delete(key);
-      return 1;
+      h.kvDelCalls.push(key);
+      return h.kvStore.delete(key) ? 1 : 0;
+    }),
+    eval: vi.fn(async (script: string, keys: string[], args: unknown[]) => {
+      h.kvEvalCalls.push({ script, keys: [...keys], args: [...args] });
+      if (h.kvEvalError) throw h.kvEvalError;
+      const key = keys[0];
+      const expectedAttemptId = String(args[0] ?? '');
+      const raw = h.kvStore.get(key);
+      if (raw === undefined) return 0;
+      let parsed: { attemptId?: unknown };
+      try {
+        parsed = JSON.parse(raw) as { attemptId?: unknown };
+      } catch {
+        return 0;
+      }
+      if (!parsed || typeof parsed !== 'object' || parsed.attemptId !== expectedAttemptId) {
+        return 0;
+      }
+      if (script.includes("redis.call('DEL'")) {
+        return h.kvStore.delete(key) ? 1 : 0;
+      }
+      if (script.includes("redis.call('SET'")) {
+        const nextRaw = typeof args[1] === 'string' ? args[1] : JSON.stringify(args[1]);
+        h.kvStore.set(key, nextRaw);
+        return 1;
+      }
+      throw new Error(`Unexpected Lua script in kv.eval mock: ${script}`);
     }),
   },
 }));
@@ -99,6 +132,13 @@ import {
 } from './autorecharge';
 
 const ATTEMPT_KEY = 'mcp:autorecharge:attempt:buyer@example.com';
+const readKv = (key = ATTEMPT_KEY) => {
+  const raw = h.kvStore.get(key);
+  return raw === undefined ? undefined : JSON.parse(raw);
+};
+const writeKv = (val: unknown, key = ATTEMPT_KEY) => {
+  h.kvStore.set(key, JSON.stringify(val));
+};
 
 beforeEach(() => {
   h.settingsRow = {
@@ -119,9 +159,13 @@ beforeEach(() => {
   h.updates.length = 0;
   h.updateError = null;
   h.kvStore.clear();
+  h.kvGetCalls = [];
+  h.kvDelCalls = [];
   h.kvSetCalls = [];
+  h.kvEvalCalls = [];
   h.kvGetError = null;
   h.kvSetError = null;
+  h.kvEvalError = null;
   h.createPI.mockReset();
   h.listPI.mockReset();
   h.listPI.mockResolvedValue({ data: [] });
@@ -167,7 +211,7 @@ describe('maybeAutoRecharge post-charge failure isolation & affirmative card dec
     expect(h.updates.some((u) => u.payload.paused === true)).toBe(false);
     expect(h.updates.some((u) => u.payload.consecutive_failures === 2)).toBe(false);
     expect(h.updates.some((u) => u.payload.consecutive_failures === 0 && typeof u.payload.last_recharge_at === 'string')).toBe(true);
-    expect(h.kvStore.get(ATTEMPT_KEY)).toMatchObject({ paymentIntentId: 'pi_charged_1' });
+    expect(readKv()).toMatchObject({ paymentIntentId: 'pi_charged_1' });
   });
 
   it('never calls markFailure or emails "card declined" when Stripe + grant succeed but receipt email throws', async () => {
@@ -241,7 +285,7 @@ describe('maybeAutoRecharge post-charge failure isolation & affirmative card dec
     expect(res).toEqual({ charged: false, reason: 'processing' });
     expect(h.updates.some((u) => u.payload.paused === true)).toBe(false);
     expect(h.sendEmail).not.toHaveBeenCalled();
-    expect(h.kvStore.get(ATTEMPT_KEY)).toMatchObject({ paymentIntentId: 'pi_proc_1' });
+    expect(readKv()).toMatchObject({ paymentIntentId: 'pi_proc_1' });
   });
 
   it('still succeeds cleanly when markSuccess returns a Supabase error after charge + grant', async () => {
@@ -284,7 +328,7 @@ describe('maybeAutoRecharge persisted attempt idempotency & lost-response reconc
     const attemptId = createParams.metadata.attempt_id;
     expect(attemptId).toMatch(/^autorecharge_/);
     expect(createOpts).toEqual({ idempotencyKey: attemptId });
-    expect(h.kvStore.get(ATTEMPT_KEY)).toMatchObject({ attemptId });
+    expect(readKv()).toMatchObject({ attemptId });
 
     // Debounce expires, webhook is STILL delayed (balance still 20 < 100).
     // Attempt 2 reconciles via Stripe paymentIntents.list, finds pi_lost_1 succeeded, and grants credits WITHOUT calling create() again.
@@ -370,7 +414,7 @@ describe('maybeAutoRecharge persisted attempt idempotency & lost-response reconc
     expect(h.createPI).not.toHaveBeenCalled();
 
     h.kvSetError = null;
-    h.kvStore.set(ATTEMPT_KEY, {
+    writeKv({
       attemptId: 'autorecharge_existing',
       userEmail: 'buyer@example.com',
       customerId: 'cus_1',
@@ -385,13 +429,148 @@ describe('maybeAutoRecharge persisted attempt idempotency & lost-response reconc
     expect(h.createPI).not.toHaveBeenCalled();
   });
 
-  it('clearPendingAutoRechargeAttempt only clears matching attemptId (stale webhook never wipes a newer attempt)', async () => {
-    h.kvStore.set(ATTEMPT_KEY, { attemptId: 'autorecharge_new' });
-    await clearPendingAutoRechargeAttempt('buyer@example.com', 'autorecharge_old');
-    expect(h.kvStore.get(ATTEMPT_KEY)).toEqual({ attemptId: 'autorecharge_new' });
+  it('clearPendingAutoRechargeAttempt uses a single atomic kv.eval (no GET+DEL race) and only deletes matching attemptId', async () => {
+    writeKv({ attemptId: 'autorecharge_new' });
+    h.kvGetCalls = [];
+    h.kvDelCalls = [];
+    h.kvEvalCalls = [];
 
-    await clearPendingAutoRechargeAttempt('buyer@example.com', 'autorecharge_new');
+    expect(await clearPendingAutoRechargeAttempt('buyer@example.com', 'autorecharge_old')).toBe(false);
+    expect(readKv()).toEqual({ attemptId: 'autorecharge_new' });
+    expect(h.kvGetCalls).toHaveLength(0);
+    expect(h.kvDelCalls).toHaveLength(0);
+    expect(h.kvEvalCalls).toHaveLength(1);
+    expect(h.kvEvalCalls[0].script).toContain("redis.call('DEL'");
+
+    expect(await clearPendingAutoRechargeAttempt('buyer@example.com', 'autorecharge_new')).toBe(true);
     expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+    expect(h.kvGetCalls).toHaveLength(0);
+    expect(h.kvDelCalls).toHaveLength(0);
+    expect(h.kvEvalCalls).toHaveLength(2);
+  });
+
+  it('race regression: delayed completion for attempt A arriving after another worker settled A and started attempt B cannot delete B or cause a duplicate charge', async () => {
+    // Worker 1 starts attempt A, charges pi_A, and pauses inside applyCreditOnce.
+    let resolveWorker1Grant!: (val: { applied: boolean; newBalance: number }) => void;
+    h.createPI.mockResolvedValueOnce({ id: 'pi_A', status: 'succeeded' });
+    h.applyCreditOnce.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveWorker1Grant = resolve; }),
+    );
+    const worker1Promise = maybeAutoRecharge('buyer@example.com');
+    await vi.waitFor(() => expect(h.applyCreditOnce).toHaveBeenCalledTimes(1));
+    const attemptA = readKv() as { attemptId: string };
+    expect(attemptA.attemptId).toMatch(/^autorecharge_/);
+
+    // While Worker 1 is paused, another worker settles A (clears A) and starts attempt B whose Stripe response is lost.
+    expect(await clearPendingAutoRechargeAttempt('buyer@example.com', attemptA.attemptId)).toBe(true);
+    h.createPI.mockRejectedValueOnce(
+      Object.assign(new Error('socket hang up'), { type: 'StripeConnectionError' }),
+    );
+    expect(await maybeAutoRecharge('buyer@example.com')).toEqual({ charged: false, reason: 'stripe_error' });
+    const attemptB = readKv() as { attemptId: string };
+    expect(attemptB.attemptId).not.toBe(attemptA.attemptId);
+
+    // Now delayed Worker 1 resumes, finishes applyCreditOnce, and attempts to clear A.
+    resolveWorker1Grant({ applied: true, newBalance: 520 });
+    const worker1Outcome = await worker1Promise;
+    expect(worker1Outcome).toMatchObject({ charged: true, newBalance: 520 });
+
+    // Attempt B MUST still be intact in KV (atomic compare-and-delete refused to delete B).
+    expect(readKv()).toMatchObject({ attemptId: attemptB.attemptId });
+
+    // Next recharge reconciles B instead of creating a third PaymentIntent under a fresh key.
+    h.listPI.mockResolvedValueOnce({
+      data: [{ id: 'pi_B', status: 'succeeded', metadata: { attempt_id: attemptB.attemptId } }],
+      has_more: false,
+    });
+    h.applyCreditOnce.mockResolvedValueOnce({ applied: true, newBalance: 1020 });
+    const nextOutcome = await maybeAutoRecharge('buyer@example.com');
+    expect(nextOutcome).toMatchObject({ charged: true, newBalance: 1020 });
+    expect(h.createPI).toHaveBeenCalledTimes(2); // only A and B — NEVER a 3rd charge!
+    expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+  });
+
+  it('race regression: delayed completion for attempt A failing grant or returning processing cannot overwrite attempt B or resurrect cleared attempt A', async () => {
+    // Case 1: Worker 1 pauses in applyCreditOnce (which will reject), while B arrives in KV.
+    let rejectWorker1Grant!: (err: Error) => void;
+    h.createPI.mockResolvedValueOnce({ id: 'pi_A_grant_fail', status: 'succeeded' });
+    h.applyCreditOnce.mockImplementationOnce(
+      () => new Promise((_res, reject) => { rejectWorker1Grant = reject; }),
+    );
+    const w1 = maybeAutoRecharge('buyer@example.com');
+    await vi.waitFor(() => expect(h.applyCreditOnce).toHaveBeenCalledTimes(1));
+    const attemptA = readKv() as { attemptId: string };
+
+    // Another worker clears A and persists B.
+    expect(await clearPendingAutoRechargeAttempt('buyer@example.com', attemptA.attemptId)).toBe(true);
+    writeKv({
+      attemptId: 'autorecharge_B_newer',
+      userEmail: 'buyer@example.com',
+      customerId: 'cus_1',
+      paymentMethodId: 'pm_1',
+      packageId: 'refill',
+      credits: 500,
+      amountCents: 9900,
+      createdAt: Date.now(),
+    });
+
+    // Worker 1 fails applyCreditOnce and attempts to stamp pi_A_grant_fail onto KV → must NOT overwrite B!
+    rejectWorker1Grant(new Error('supabase timeout'));
+    expect(await w1).toMatchObject({ charged: true, reason: 'grant_pending_webhook' });
+    expect(readKv()).toMatchObject({ attemptId: 'autorecharge_B_newer' });
+    expect((readKv() as { paymentIntentId?: string }).paymentIntentId).toBeUndefined();
+
+    // Case 2: Worker 2 starts attempt C, createPI pauses and returns status=processing AFTER C was already cleared by webhook.
+    h.kvStore.clear();
+    let resolveProcessingPI!: (pi: { id: string; status: string }) => void;
+    h.createPI.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveProcessingPI = resolve; }),
+    );
+    const w2 = maybeAutoRecharge('buyer@example.com');
+    await vi.waitFor(() => expect(h.createPI).toHaveBeenCalledTimes(2));
+    const attemptC = readKv() as { attemptId: string };
+
+    // Webhook already settled & cleared C before createPI response arrived.
+    expect(await clearPendingAutoRechargeAttempt('buyer@example.com', attemptC.attemptId)).toBe(true);
+    expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+
+    // Delayed processing response tries to stamp pi_C → must NOT resurrect C!
+    resolveProcessingPI({ id: 'pi_C_stale', status: 'processing' });
+    expect(await w2).toEqual({ charged: false, reason: 'processing' });
+    expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+  });
+
+  it('race regression: concurrent createPendingAttempt (NX) fails closed without overwriting a newer pending attempt or calling Stripe', async () => {
+    // Worker 1 reads empty KV, then another worker inserts attempt B before Worker 1 calls createPendingAttempt (NX).
+    const origGet = h.kvStore.get.bind(h.kvStore);
+    let injected = false;
+    const getSpy = vi.spyOn(h.kvStore, 'get').mockImplementation((key: string) => {
+      const res = origGet(key);
+      if (!injected && key === ATTEMPT_KEY) {
+        injected = true;
+        // Simulate B arriving immediately after Worker 1's initial readPendingAttempt saw null.
+        h.kvStore.set(ATTEMPT_KEY, JSON.stringify({
+          attemptId: 'autorecharge_B_concurrent',
+          userEmail: 'buyer@example.com',
+          customerId: 'cus_1',
+          paymentMethodId: 'pm_1',
+          packageId: 'refill',
+          credits: 500,
+          amountCents: 9900,
+          createdAt: Date.now(),
+        }));
+      }
+      return res;
+    });
+
+    try {
+      const outcome = await maybeAutoRecharge('buyer@example.com');
+      expect(outcome).toEqual({ charged: false, reason: 'attempt_pending' });
+      expect(h.createPI).not.toHaveBeenCalled();
+      expect(readKv()).toMatchObject({ attemptId: 'autorecharge_B_concurrent' });
+    } finally {
+      getSpy.mockRestore();
+    }
   });
 
   it('paginates Stripe paymentIntents.list across has_more pages and reconciles an accepted PI on page 2 even after payment method changed', async () => {
@@ -457,8 +636,13 @@ describe('maybeAutoRecharge persisted attempt idempotency & lost-response reconc
       expect(first).toEqual({ charged: false, reason: 'processing' });
       expect(h.kvSetCalls.length).toBeGreaterThan(0);
       for (const call of h.kvSetCalls) {
-        expect(call.opts).toBeUndefined(); // durable: no 24h ex TTL!
+        expect(call.opts?.ex).toBeUndefined(); // durable: no 24h ex TTL!
+        expect(call.opts?.px).toBeUndefined();
+        expect(call.opts?.exat).toBeUndefined();
+        expect(call.opts?.pxat).toBeUndefined();
+        expect(call.opts?.nx).toBe(true); // atomic create-if-absent
       }
+      expect(h.kvEvalCalls.some((c) => c.script.includes("redis.call('SET'"))).toBe(true);
 
       // Advance > 24 hours (e.g., 30 hours outage/delay past Stripe's 24h idempotency window).
       vi.setSystemTime(new Date('2026-01-02T06:00:00Z'));

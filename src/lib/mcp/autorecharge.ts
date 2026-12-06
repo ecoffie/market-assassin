@@ -98,33 +98,85 @@ export interface PendingAutoRechargeAttempt {
 
 const pendingAttemptKey = (user: string) => `mcp:autorecharge:attempt:${user.toLowerCase()}`;
 
+/**
+ * Atomic Redis Lua scripts for pending-attempt state transitions (no GET-then-DEL / GET-then-SET
+ * TOCTOU window where a delayed worker for attempt A could delete or overwrite a newer attempt B).
+ */
+const DELETE_PENDING_IF_ATTEMPT_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local ok, parsed = pcall(cjson.decode, raw)
+if not ok or type(parsed) ~= 'table' or parsed.attemptId ~= ARGV[1] then
+  return 0
+end
+return redis.call('DEL', KEYS[1])
+`.trim();
+
+const STAMP_PENDING_PI_IF_ATTEMPT_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local ok, parsed = pcall(cjson.decode, raw)
+if not ok or type(parsed) ~= 'table' or parsed.attemptId ~= ARGV[1] then
+  return 0
+end
+redis.call('SET', KEYS[1], ARGV[2])
+return 1
+`.trim();
+
 async function readPendingAttempt(user: string): Promise<PendingAutoRechargeAttempt | null> {
   const val = await kv.get<PendingAutoRechargeAttempt>(pendingAttemptKey(user));
   return val && typeof val === 'object' && typeof val.attemptId === 'string' ? val : null;
 }
 
 /**
- * Persist an in-flight / uncertain attempt WITHOUT a KV TTL so unresolved charges remain durable
- * beyond Stripe's 24-hour idempotency window until reconciliation or webhook settlement clears them.
+ * Atomically persist a brand-new pending attempt ONLY when no pending attempt currently exists
+ * (`NX`), WITHOUT a KV TTL so unresolved charges remain durable beyond Stripe's 24-hour
+ * idempotency window until reconciliation or webhook settlement clears them.
  */
-async function savePendingAttempt(attempt: PendingAutoRechargeAttempt): Promise<void> {
-  await kv.set(pendingAttemptKey(attempt.userEmail), attempt);
+async function createPendingAttempt(attempt: PendingAutoRechargeAttempt): Promise<boolean> {
+  const res = await kv.set(pendingAttemptKey(attempt.userEmail), attempt, { nx: true });
+  return res === 'OK';
 }
 
 /**
- * Clear a persisted pending auto-recharge attempt (optionally guarded by attemptId so a
- * delayed webhook for an older attempt never clears a newer attempt). Non-fatal on KV error.
+ * Atomically stamp `paymentIntentId` onto an existing pending attempt ONLY if the stored record
+ * still belongs to `attempt.attemptId` (single Redis Lua EVAL — a delayed completion for attempt A
+ * can never resurrect A after settlement or overwrite a newer attempt B). Preserves no-TTL durability.
  */
-export async function clearPendingAutoRechargeAttempt(user: string, expectedAttemptId?: string): Promise<void> {
+async function stampPendingAttemptPaymentIntent(
+  attempt: PendingAutoRechargeAttempt,
+  paymentIntentId: string,
+): Promise<boolean> {
+  const updated: PendingAutoRechargeAttempt = { ...attempt, paymentIntentId };
+  const stamped = await kv.eval<[string, string], number>(
+    STAMP_PENDING_PI_IF_ATTEMPT_LUA,
+    [pendingAttemptKey(attempt.userEmail)],
+    [attempt.attemptId, JSON.stringify(updated)],
+  );
+  return Number(stamped) === 1;
+}
+
+/**
+ * Atomically clear a persisted pending auto-recharge attempt ONLY if the stored record still
+ * belongs to `expectedAttemptId` (single Redis Lua EVAL — no GET/DEL race where a delayed
+ * completion for attempt A can delete a newer attempt B). Non-fatal on KV error.
+ */
+export async function clearPendingAutoRechargeAttempt(
+  user: string,
+  expectedAttemptId: string,
+): Promise<boolean> {
+  if (!expectedAttemptId) return false;
   const key = pendingAttemptKey(user);
   try {
-    if (expectedAttemptId) {
-      const current = await kv.get<PendingAutoRechargeAttempt>(key);
-      if (current && current.attemptId !== expectedAttemptId) return;
-    }
-    await kv.del(key);
+    const deleted = await kv.eval<[string], number>(
+      DELETE_PENDING_IF_ATTEMPT_LUA,
+      [key],
+      [expectedAttemptId],
+    );
+    return Number(deleted) === 1;
   } catch (err) {
     console.error(`[mcp:autorecharge] clearPendingAutoRechargeAttempt failed for ${user} (non-fatal):`, err);
+    return false;
   }
 }
 
@@ -440,10 +492,10 @@ async function settleSucceededPaymentIntent(
       `[mcp:autorecharge] charge SUCCEEDED (pi ${pi.id}) for ${user} but inline applyCreditOnce failed; webhook backstop will grant:`,
       err instanceof Error ? err.message : String(err),
     );
-    // Keep the pending attempt stamped with pi.id so a future run reconciles this PI instead of
-    // creating a second PaymentIntent if the webhook is still delayed after debounce expires.
+    // Keep the pending attempt stamped with pi.id ONLY if the slot still belongs to this attemptId
+    // so a delayed completion for attempt A cannot resurrect A or overwrite a newer attempt B.
     try {
-      await savePendingAttempt({ ...attempt, paymentIntentId: pi.id });
+      await stampPendingAttemptPaymentIntent(attempt, pi.id);
     } catch (kvErr) {
       console.error(`[mcp:autorecharge] failed to stamp paymentIntentId ${pi.id} on pending attempt:`, kvErr);
     }
@@ -560,7 +612,7 @@ async function reconcilePendingAttempt(
     if (matchedPi.status === 'processing') {
       if (!pending.paymentIntentId) {
         try {
-          await savePendingAttempt({ ...pending, paymentIntentId: matchedPi.id });
+          await stampPendingAttemptPaymentIntent(pending, matchedPi.id);
         } catch (kvErr) {
           console.error(`[mcp:autorecharge] failed to stamp processing pi ${matchedPi.id}:`, kvErr);
         }
@@ -661,7 +713,11 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
         createdAt: Date.now(),
       };
       try {
-        await savePendingAttempt(attempt);
+        const created = await createPendingAttempt(attempt);
+        if (!created) {
+          console.error(`[mcp:autorecharge] concurrent pending attempt already exists for ${user}; failing closed`);
+          return { charged: false, reason: 'attempt_pending' };
+        }
       } catch (kvErr) {
         console.error(`[mcp:autorecharge] failed to persist attempt ${attempt.attemptId} for ${user}; failing closed:`, kvErr);
         return { charged: false, reason: 'attempt_store_error' };
@@ -712,7 +768,7 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
     }
     if (pi.status === 'processing') {
       try {
-        await savePendingAttempt({ ...attempt, paymentIntentId: pi.id });
+        await stampPendingAttemptPaymentIntent(attempt, pi.id);
       } catch (kvErr) {
         console.error(`[mcp:autorecharge] failed to stamp processing pi ${pi.id}:`, kvErr);
       }
