@@ -120,3 +120,21 @@ describe('fields the record does not report are not_checked, never checked-clean
     expect(c.not_checked).toContain('psc');
   });
 });
+
+// Codex pre-check on #3071 (Builder 1): false conflicts the host is told never to repeat as fact.
+describe('no false conflicts on subject-matter words or remote work', () => {
+  it('a software record ABOUT dairy inspections is not flagged as a dairy PSC', () => {
+    expect(rules({ pscCode: '7A21', naicsCode: '541511', description: 'SOFTWARE FOR ELECTRONIC DAIRY INSPECTION RECORDS' })).toEqual([]);
+  });
+  it('remote help desk support for a named prison is not a place-of-performance conflict', () => {
+    expect(rules({ pscCode: 'DA01', naicsCode: '541513', description: 'REMOTE HELP DESK SUPPORT FOR FCI PEKIN, ILLINOIS' })).not.toContain('pop_is_vendor_town');
+  });
+  it('the same work on site is still flagged', () => {
+    expect(rules({ pscCode: 'DA01', naicsCode: '541513', description: 'HELP DESK SUPPORT FOR FCI PEKIN, ILLINOIS' })).toContain('pop_is_vendor_town');
+  });
+  it('99 is a plausible real count; 999 and longer runs of 9s are filler', () => {
+    expect(placeholderOfferCount(99)).toBe(false);
+    expect(placeholderOfferCount(999)).toBe(true);
+    expect(placeholderOfferCount(9999)).toBe(true);
+  });
+});

@@ -101,6 +101,9 @@ const TERM_EXCLUDES: Array<{ term: RegExp; psc: RegExp; likely: string; label: s
   { term: / (LAPTOPS?|DESKTOPS?|HEADSETS?) /, psc: /^7B20/, likely: '7B21 (end-user computing)', label: 'end-user computers coded as high-performance computing' },
 ];
 
+const IT_WORDS = / (SOFTWARE|SAAS|APPLICATION|APPLICATIONS|APP|DATABASE|DATA SYSTEM|RECORDS SYSTEM|ELECTRONIC|SYSTEM|SYSTEMS|PLATFORM|LICENSE|LICENSES|SUBSCRIPTION|PORTAL|WEB|IT|CLOUD|HOSTING|HELP DESK) /;
+/** Delivery that is not at the site named: the vendor's own town is then a plausible place of performance. */
+const REMOTE_WORDS = / (REMOTE|REMOTELY|VIRTUAL|VIRTUALLY|TELEWORK|OFF SITE|OFFSITE|OFF PREMISES|HOSTED) /;
 const RESEARCH_WORDS = / (RESEARCH|R&D|R ?D|DEVELOP|DEVELOPMENT|STUDY|STUDIES|PROTOTYPE|SBIR|STTR|EXPERIMENT|SCIENCE|SCIENTIFIC|TECHNOLOGY|TEST|TESTING|EVALUATION|ANALYSIS|INVESTIGAT|LAB|LABORATORY|SURVEY|ASSESSMENT|MODEL|INNOVATION|PILOT) /;
 const STAFFING_WORDS = / (SPECIALISTS?|STAFF|STAFFING|SUPPORT SERVICES|ANALYSTS?|ADMINISTRATIVE|PROGRAM MANAGEMENT|PMO|CONSULTANTS?|COORDINATORS?) /;
 const INFRA_WORDS = / (SEWER|WASTEWATER|ROAD|ROADS|BRIDGE|BRIDGES|DAM|WATER LINE|WATER MAIN|HIGHWAY|PIPELINE|CULVERT|RUNWAY|TRAIL|LEVEE) /;
@@ -140,8 +143,11 @@ function codeChecks(i: RecordCheckInput): RecordCheck[] {
       evidence: `The description names ${t.label.split(' coded as ')[0]}, but PSC ${psc} means ${t.label.split(' coded as ')[1]}.`, confidence: 'high',
     });
   }
+  // A strong term can be the SUBJECT of IT work ("software for dairy inspection records"): an IT code with IT words in
+  // the description is not a term conflict (Codex pre-check on #3071).
+  const itWork = /^(7A|7B|7E|7J|7K|D|70)/.test(psc) && has(d, IT_WORDS);
   for (const t of TERM_PSC) {
-    if (has(d, t.term) && !t.fits.test(psc) && !out.some((o) => o.field === 'psc')) out.push({
+    if (!itWork && has(d, t.term) && !t.fits.test(psc) && !out.some((o) => o.field === 'psc')) out.push({
       field: 'psc', status: 'conflict', rule: 'term_outside_psc_family', recorded: pscLabel, likely: t.likely,
       evidence: `The description names ${t.label}, which PSC ${psc} does not cover.`, confidence: 'medium',
     });
@@ -197,6 +203,8 @@ function placeChecks(i: RecordCheckInput): RecordCheck[] {
   // Supplies: the place of performance is legitimately where the goods ship from (the vendor).
   if (/^\d/.test(String(i.pscCode ?? '').trim())) return [];
   const d = up(i.description);
+  // Remote or hosted work is legitimately performed in the vendor's town even when a site is named (Codex on #3071).
+  if (has(d, REMOTE_WORDS)) return [];
   const office = up(i.awardingOffice);
   const named = [...siteWords(office), ...siteWords(d)].filter((w) => !popCity.includes(w));
   const state = Object.entries(STATES).find(([name, code]) => d.includes(` ${name} `) && code !== popState && !(name === 'VIRGINIA' && d.includes(' WEST VIRGINIA ')));
@@ -217,7 +225,7 @@ export function isMaskedRecipient(name: string | null | undefined): boolean {
 
 /** 999, 9999… are filler values in FPDS, not counts. Single-award offers above 500 are kept but flagged. */
 export function placeholderOfferCount(n: number | null | undefined): boolean {
-  return n != null && n >= 99 && /^9+$/.test(String(n));
+  return n != null && n >= 999 && /^9+$/.test(String(n));
 }
 
 export function checkAwardRecord(i: RecordCheckInput): RecordChecks {
