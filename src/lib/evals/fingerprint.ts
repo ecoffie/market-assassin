@@ -8,7 +8,9 @@
  *   prompts             — name → sha256 of each prompt text (case inputs and any system prompt the suite can read).
  *   tools               — sha256 of the tool list (names + schemas, order-free). null = the suite has no tool list.
  *   staging_config      — the named config and a hash of its resolved value (a name alone can change meaning).
- *   cases               — sha256 of the frozen case-id list.
+ *   cases               — sha256 of the frozen case-id list (the cases GRADED).
+ *   settings            — run settings that can change a verdict: target host (a preview may serve another commit
+ *                         than this checkout), runs per case, judge on/off and its model.
  *   id                  — sha256 of all of the above, canonicalized. Same id = same inputs.
  *
  * Unknown is never a value: a part that could not be established is null, which is distinct from "known empty".
@@ -27,6 +29,8 @@ export interface FingerprintSource {
   prompts: Record<string, string>;
   tools: unknown[] | null;
   cases: string[];
+  /** Run settings that can change a verdict: target host, runs per case, judge on/off and model, … (null = none). */
+  settings?: Record<string, unknown> | null;
 }
 
 export interface RunFingerprint {
@@ -40,6 +44,7 @@ export interface RunFingerprint {
   tools: string | null;
   staging_config: { name: string | null; hash: string | null };
   cases: string;
+  settings: Record<string, unknown> | null;
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -74,6 +79,7 @@ export function buildRunFingerprint(src: FingerprintSource): RunFingerprint {
     tools: src.tools === null ? null : toolListHash(src.tools),
     staging_config: src.staging ? stagingConfigFingerprint(src.staging.name, src.staging.value) : { name: null, hash: null },
     cases: sha256(JSON.stringify([...src.cases].sort())),
+    settings: src.settings ? JSON.parse(canonicalJson(src.settings)) as Record<string, unknown> : null,
   };
   return { id: sha256(canonicalJson(body)), ...body };
 }

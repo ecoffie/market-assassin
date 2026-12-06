@@ -121,3 +121,40 @@ describe('suiteRunFingerprint: per-suite fingerprint from the frozen case list +
     expect(requestedModels({ env: {} })).toBeNull();
   });
 });
+
+describe('settings that can change a verdict are in the fingerprint (Codex pre-check on #3032)', () => {
+  const ctx = (args: Record<string, string | undefined> = {}, config: string | null = null): SuiteContext => ({ config, outDir: '/tmp', args, spentUsd: () => 0, addSpend: () => {}, overBudget: () => false });
+  const git = { sha: 'd'.repeat(40), dirty: false };
+
+  it('runs per case: --runs 1 and --runs 3 never share an id', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const s: Suite<EvalCase> = { name: 'm', kind: 'model', description: 'm', cases: () => [{ id: 'a' }], runCase: async (c) => ({ id: c.id, pass: true, failures: [] }) };
+    const one = suiteRunFingerprint(s, ctx(), { git, runs: 1 });
+    const three = suiteRunFingerprint(s, ctx(), { git, runs: 3 });
+    expect(one.settings).toMatchObject({ runs_per_case: 1 });
+    expect(three.settings).toMatchObject({ runs_per_case: 3 });
+    expect(one.id).not.toBe(three.id);
+    expect(suiteRunFingerprint(s, ctx(), { git }).settings).toMatchObject({ runs_per_case: 3 }); // model default
+  });
+
+  it('ask-mindy: the target host and the judge (on/off + model) change the id', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const { askMindySuite } = await import('./suites/ask-mindy');
+    const suite = askMindySuite() as unknown as Suite<EvalCase>;
+    const a = suiteRunFingerprint(suite, ctx({ host: 'https://a.vercel.app' }, 'current'), { git });
+    const b = suiteRunFingerprint(suite, ctx({ host: 'https://b.vercel.app' }, 'current'), { git });
+    const judged = suiteRunFingerprint(suite, ctx({ host: 'https://a.vercel.app', judge: 'true' }, 'current'), { git });
+    expect(a.settings).toMatchObject({ host: 'https://a.vercel.app', judge: null });
+    expect(a.id).not.toBe(b.id);
+    expect(judged.settings?.judge).toEqual(expect.any(String));
+    expect(judged.id).not.toBe(a.id);
+  });
+
+  it('the summary line says when the dirty state is unknown (never prints it as clean)', async () => {
+    const { summaryMarkdown, summarize } = await import('./harness');
+    const fp = buildRunFingerprint({ ...base, git: { sha: 'e'.repeat(40), dirty: null } });
+    const run = { suite: 's', kind: 'deterministic' as const, config: null, sha: null, at: '2030-01-01T00:00:00Z', runs_per_case: 1, results: [], stopped: null, fingerprint: fp };
+    expect(summaryMarkdown(summarize(run), fp)).toContain('(dirty state unknown)');
+    expect(summaryMarkdown(summarize(run), { ...fp, git_dirty: false })).not.toContain('dirty');
+  });
+});

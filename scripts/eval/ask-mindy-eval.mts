@@ -70,6 +70,7 @@ const gitSha = gitOut('git rev-parse HEAD');
 const gitStatus = gitOut('git status --porcelain --untracked-files=no');
 const casePrompts: Record<string, string> = {
   ...(suites.includes('r10') ? Object.fromEntries(r10.map((x) => [`case:r10:${x.id}`, x.prompt])) : {}),
+  // Every turn that RUNS (a follow-up's parent too) shapes the answers…
   ...(suites.includes('competition') ? Object.fromEntries(comp.filter((x) => compNeed.has(x.id)).map((x) => [`case:comp:${x.id}`, x.prompt])) : {}),
   ...(suites.includes('benchmark') ? Object.fromEntries(bench.map((x) => [`case:bench:${x.id}`, x.prompt])) : {}),
 };
@@ -79,7 +80,13 @@ const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerpri
   suite: `ask-mindy-eval:${suites.join('+')}`, config: c,
   staging: { name: c, value: STAGING_MODEL_CONFIGS[c] }, models: requestedModels(STAGING_MODEL_CONFIGS[c]),
   prompts: { ...casePrompts, 'system:research-static': RESEARCH_SYSTEM_STATIC, ...(judge ? { 'judge:model': judgeModel } : {}) },
-  tools, cases: Object.keys(casePrompts),
+  // …but `cases` is the GRADED set: a parent run only as history is not a graded case.
+  tools, cases: [
+    ...(suites.includes('r10') ? r10.map((x) => `r10:${x.id}`) : []),
+    ...(suites.includes('competition') ? compChosen.map((x) => `comp:${x.id}`) : []),
+    ...(suites.includes('benchmark') ? bench.map((x) => `bench:${x.id}`) : []),
+  ],
+  settings: { host: origin.origin, judge: judge ? judgeModel : null, profile_trade: arg('profile-trade') ?? null },
 })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
   at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null, fingerprints,

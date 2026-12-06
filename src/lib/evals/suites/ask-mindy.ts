@@ -128,6 +128,12 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         models: value ? requestedModels(value) : null,
         prompts: { 'system:research-static': RESEARCH_SYSTEM_STATIC },
         tools: [...TIER0_TOOL_DEFS, ...listMcpTools()],
+        // The preview serves its own commit (its prompts/tools/models), and the judge can flip a benchmark verdict.
+        settings: {
+          host: ctx.args.host ?? null,
+          judge: ctx.args.judge === 'true' ? (process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
+          profile_trade: ctx.args['profile-trade'] ?? null,
+        },
       };
     },
     async runCase(c, ctx) {

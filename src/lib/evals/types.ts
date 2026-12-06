@@ -89,6 +89,8 @@ export interface FingerprintInputs {
   tools?: unknown[] | null;
   models?: string[] | null;
   staging?: { name: string; value: unknown } | null;
+  /** Suite-specific run settings that can change a verdict (target host, judge on/off + model, …). */
+  settings?: Record<string, unknown>;
 }
 
 /** One case's aggregate over its runs. */

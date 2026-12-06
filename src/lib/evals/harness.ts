@@ -14,7 +14,7 @@ import { buildRunFingerprint, type RunFingerprint } from './fingerprint';
  * input is hashed (`case:<id>`, its canonical JSON); the suite adds system prompts, tools, models and staging config.
  */
 export function suiteRunFingerprint<C extends EvalCase>(
-  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null },
+  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number },
 ): RunFingerprint {
   const cases = suite.cases().filter((c) => !c.retired && (!opts.only || opts.only.has(c.id)));
   const extra = suite.fingerprintInputs?.(ctx) ?? {};
@@ -24,6 +24,8 @@ export function suiteRunFingerprint<C extends EvalCase>(
     git: opts.git, suite: suite.name, config: ctx.config,
     staging: extra.staging ?? null, models: extra.models === undefined ? null : extra.models,
     prompts, tools: extra.tools === undefined ? null : extra.tools, cases: cases.map((c) => c.id),
+    // Runs per case changes a k-of-n verdict; the suite adds its own (host, judge, …).
+    settings: { runs_per_case: Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1)), ...(extra.settings ?? {}) },
   });
 }
 
@@ -209,7 +211,7 @@ export function summaryMarkdown(s: RunSummary, fp?: RunFingerprint | null): stri
     `blockers ${s.blockers.passed}/${s.blockers.cases} · held-out ${s.held_out.passed}/${s.held_out.cases}`,
     `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
     ...(axes ? [`axes: ${axes}`] : []),
-    ...(fp ? [`fingerprint ${fp.id.slice(0, 12)} · sha ${fp.git_sha?.slice(0, 8) ?? 'unknown'}${fp.git_dirty ? ' (dirty)' : ''} · models ${fp.models === null ? 'not recorded' : fp.models.join(', ') || 'none'} · tools ${fp.tools?.slice(0, 8) ?? '–'} · staging ${fp.staging_config.name ?? '–'}`] : []),
+    ...(fp ? [`fingerprint ${fp.id.slice(0, 12)} · sha ${fp.git_sha?.slice(0, 8) ?? 'unknown'}${fp.git_dirty === true ? ' (dirty)' : fp.git_dirty === null ? ' (dirty state unknown)' : ''} · models ${fp.models === null ? 'not recorded' : fp.models.join(', ') || 'none'} · tools ${fp.tools?.slice(0, 8) ?? '–'} · staging ${fp.staging_config.name ?? '–'}`] : []),
   ].join('\n');
 }
 
