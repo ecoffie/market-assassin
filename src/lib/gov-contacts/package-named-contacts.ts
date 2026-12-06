@@ -61,7 +61,7 @@ const ROLE_PATTERNS: { title: string; re: RegExp }[] = [
   { title: 'Point of Contact', re: /\bpoint\s+of\s+contact\b|\bPOC\b/i },
 ];
 
-/** "Michael.Spivack@va.gov" → "Michael Spivack". Never invent beyond the local part. */
+/** "jane.doe@agency.example" → "Jane Doe". Never invent beyond the local part. */
 function nameFromEmail(email: string): string | null {
   const local = email.split('@')[0];
   if (!/[._]/.test(local)) return null; // a single token is not a confident full name
