@@ -14,7 +14,7 @@
 **Location:** `/src/app/content-generator/`, `public/content-generator/`
 **Purpose:** AI LinkedIn post generator — up to 30 posts/click, 250 agencies, bulk .docx/.zip export
 **Tiers:** Content Engine ($197) | Full Fix ($397)
-**Key Files:** `public/content-generator/index.html`, `api/content-generator/generate/route.ts`
+**Key Files:** `public/content-generator/index.html`, `api/generate/route.ts` (the old ungated `api/content-generator/generate` was deleted 2026-12-06, #3054)
 
 ### 3. Federal Contractor Database
 **Location:** `/src/app/contractor-database/`
@@ -861,7 +861,7 @@ curl -X POST "https://getmindy.ai/api/admin/tool-health?password=$ADMIN_PASSWORD
 
 | Tool Name | API Endpoint | AI Provider |
 |-----------|--------------|-------------|
-| `content_reaper` | `/api/content-generator/generate` | Groq |
+| `content_reaper` | `/api/generate` | Groq |
 | `code_suggestions` | `/api/suggest-codes` | Groq |
 | `briefings` | `/api/cron/*-briefings` | Groq |
 | `market_scanner` | `/api/market-scanner` | Groq |

@@ -58,7 +58,7 @@ import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info'
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { excludeDodRows, type CategoryRowIdentity } from '@/lib/market/category-dod-filter';
-import { emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
+import { countCategoryActivityRows, emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
@@ -106,6 +106,71 @@ function categoryTotalForAgency(
   const lookups = isDeptRow ? [subAgency, parentAgency, name] : [subAgency, name];
   const keys = lookups.map((s) => normalizeAgencyKey(s || '')).filter(Boolean);
   return keys.reduce((best, k) => Math.max(best, categoryTotalByKey[k] || 0), 0);
+}
+
+/**
+ * Look up a set-aside category value while preserving ABSENCE (`undefined`) vs a REPORTED
+ * non-positive amount (`0` or negative deobligation), AND verifying buyer identity/parent
+ * so a same-named sub-agency under a different department (or an ambiguous key collision)
+ * can never supply an established $0 or spend figure for this row.
+ */
+function verifiedSetAsideForAgency(
+  setAsideByKey: Record<string, number>,
+  entryByKey: Map<string, CategoryRowIdentity>,
+  ambiguousKeys: Set<string>,
+  tierEntryByKey: Map<string, CategoryRowIdentity>,
+  subAgency?: string,
+  parentAgency?: string,
+  name?: string,
+): number | undefined {
+  const subKey = normalizeAgencyKey(subAgency || '');
+  const parentKey = normalizeAgencyKey(parentAgency || '');
+  const isDeptRow = !subKey || subKey === parentKey;
+  const lookups = isDeptRow ? [subAgency, parentAgency, name] : [subAgency, name];
+  const keys = lookups.map((s) => normalizeAgencyKey(s || '')).filter(Boolean);
+  let best: number | undefined;
+  for (const k of keys) {
+    if (ambiguousKeys.has(k)) continue;
+    if (!Object.prototype.hasOwnProperty.call(setAsideByKey, k)) continue;
+    const setAsideEntry = entryByKey.get(k);
+    if (!tierEntryMatchesRow(setAsideEntry, parentAgency)) continue;
+    // When the total category pass also identified THIS buyer (matching parent), compare
+    // category codes via categoryEntriesMatch so a same-named buyer under the same parent
+    // with a different code cannot supply $0 or spend.
+    const rosterEntry = tierEntryByKey.get(`awarding_subagency|${k}`)
+      ?? (isDeptRow ? tierEntryByKey.get(`awarding_agency|${k}`) : undefined);
+    if (rosterEntry && tierEntryMatchesRow(rosterEntry, parentAgency) && !categoryEntriesMatch(rosterEntry, setAsideEntry)) {
+      continue;
+    }
+    const v = setAsideByKey[k];
+    best = best === undefined ? v : Math.max(best, v);
+  }
+  return best;
+}
+
+/**
+ * Verify a returned set-aside category entry agrees with a `cat:` roster entry:
+ * if either carries a parent agency, BOTH must carry the same parent (an uncorroborated
+ * name-only entry cannot attach a confirmed $0 or spend to a parent-scoped buyer), and
+ * if both carry codes they must agree. When `setAsideEntry` is absent (`undefined`),
+ * absence semantics remain controlled by `passComplete && rosterUnambiguous`.
+ */
+function categoryEntriesMatch(
+  rosterEntry: CategoryRowIdentity | undefined,
+  setAsideEntry: CategoryRowIdentity | undefined,
+): boolean {
+  if (!rosterEntry || !setAsideEntry) return true;
+  const parentOf = (e: CategoryRowIdentity) =>
+    agencyIdentity(e.agency_name || '')
+    || agencyIdentity((e.agency_slug || '').replace(/-/g, ' '))
+    || agencyIdentity(e.agency_abbreviation || '');
+  const pA = parentOf(rosterEntry);
+  const pB = parentOf(setAsideEntry);
+  if ((pA || pB) && (!pA || !pB || pA !== pB)) return false;
+  const cA = (rosterEntry.code || '').trim().toUpperCase();
+  const cB = (setAsideEntry.code || '').trim().toUpperCase();
+  if (cA && cB && cA !== cB) return false;
+  return true;
 }
 
 // Derive SEARCH KEYWORDS moved to @/lib/market/keyword-coverage (deriveCoverageKeywords).
@@ -264,6 +329,12 @@ interface TargetMarketResearchRow {
    * the merged ranking value. null for office rows and when the tier entry is absent or ambiguous.
    */
   savedTotalSpending: number | null;
+  /**
+   * Row's own award-sample total from find-agencies (null when not sampled, e.g. `cat:` roster rows).
+   * Shown in the drawer/modal for `agency_sampled` rollups whose tier/parent check rejected the
+   * merged category total — never the rejected merged `totalSpending`.
+   */
+  sampledTotalSpending?: number | null;
   /** Response-time only (never cached): the signed snapshot carries a saved total. */
   snapshot_has_total?: boolean;
   /** Response-time only (never cached): what this response's category totals were measured for. */
@@ -575,7 +646,10 @@ export async function POST(request: NextRequest) {
     // row's parent (a same-named sub-agency under another department is not this buyer).
     // sv22 = append set-aside-only sub-agencies (outside top-100 by total, with totalSpending=null) and
     // carry rollup SAT provenance (`isRollup`, `satEstablished`) for honest SAT fallback math.
-    const SPEND_SCHEMA_VERSION = 'sv22';
+    // sv23 = rows carry sampledTotalSpending (own award sample, never the merged category total) so
+    // agency_sampled rollups never show a rejected merged total, and setAsideSpending is capped against
+    // the reconciled display total (tierTotal when established) so set-aside never exceeds displayed total.
+    const SPEND_SCHEMA_VERSION = 'sv23';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -792,6 +866,11 @@ export async function POST(request: NextRequest) {
     // category-anchored rows (the buyers the award sample missed). Keyed by
     // normalizeAgencyKey(name).
     const setAsideCatByKey: Record<string, number> = {};
+    // Buyer identity/parent metadata for set-aside category rows (mirrors subagencyTierByKey)
+    // so a same-named sub-agency under another department or an ambiguous collision stays unknown.
+    const setAsideIdentityByKey = new Map<string, string>();
+    const setAsideEntryByKey = new Map<string, CategoryRowIdentity>();
+    const setAsideAmbiguousKeys = new Set<string>();
     const setAsideCategoryEntries: Array<{ name: string; amount: number; parentAgency: string }> = [];
     const satCatByKey: Record<string, number> = {};
     // Whether the set-aside category pass actually ran + succeeded, and whether its
@@ -891,8 +970,9 @@ export async function POST(request: NextRequest) {
           const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
           const tierMap = category === 'awarding_subagency' ? subagencyTierByKey : departmentTierByKey;
           for (const r of catResults) {
+            if (!r || typeof r !== 'object') continue;
             const k = normalizeAgencyKey(r.name || '');
-            if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);
+            if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0);
             if (k && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
               const slot = `${category}|${k}`;
               const identity = JSON.stringify([
@@ -907,19 +987,30 @@ export async function POST(request: NextRequest) {
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
             for (const r of catResults) {
-              if (r.name && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
+              if (r && r.name && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
                 subagencyCategoryTotals.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
               }
             }
-            rosterOutcome = { count: subagencyCategoryTotals.length };
+            // Assess emptiness from raw category rows (post Exclude-DoD), never the
+            // display-filtered roster: unnamed rows with spend, unparsed/missing amounts,
+            // and negative net obligations are NOT evidence of an empty market.
+            rosterOutcome = { count: countCategoryActivityRows(catResults) };
           }
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
-            // A row whose amount is missing is NOT evidence of no spend: count it, so
-            // only rows that explicitly report $0 can leave the department empty.
-            departmentOutcome = { count: catResults.filter((r) => typeof r.amount !== 'number' || r.amount > 0).length };
-            authoritativeMarketTotal = catResults.reduce((s, r) => s + (r.amount || 0), 0);
-            authoritativeTotalObtained = authoritativeMarketTotal > 0;
+            // Same raw-row emptiness rule: only explicit finite $0 rows leave it empty.
+            departmentOutcome = { count: countCategoryActivityRows(catResults) };
+            // Only mark the department total authoritative when EVERY row had a usable finite
+            // amount; a malformed/null row mixed with valid rows leaves the subtotal partial.
+            const allDeptRowsValid = catResults.every(
+              (r) => Boolean(r && typeof r === 'object' && typeof r.amount === 'number' && Number.isFinite(r.amount)),
+            );
+            // Discard malformed department aggregates entirely so a partial subtotal is never
+            // promoted as an unqualified Relevant Spending headline.
+            authoritativeMarketTotal = allDeptRowsValid
+              ? catResults.reduce((s, r) => s + r.amount, 0)
+              : 0;
+            authoritativeTotalObtained = allDeptRowsValid && authoritativeMarketTotal > 0;
           }
         }
 
@@ -959,9 +1050,24 @@ export async function POST(request: NextRequest) {
             const target = key === 'setAside' ? setAsideCatByKey : satCatByKey;
             for (const r of filteredResults) {
               const k = normalizeAgencyKey(r.name);
-              if (k) target[k] = Math.max(target[k] ?? r.amount, r.amount);
-              if (key === 'setAside' && r.name && r.amount > 0) {
-                setAsideCategoryEntries.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
+              if (!k) continue;
+              if (key === 'setAside') {
+                const identity = JSON.stringify([
+                  r.name.trim(), (r.code || '').trim(),
+                  (r.agency_abbreviation || r.agency_slug || r.agency_name || '').trim(),
+                ]);
+                if (!setAsideIdentityByKey.has(k)) {
+                  setAsideIdentityByKey.set(k, identity);
+                  setAsideEntryByKey.set(k, r);
+                  setAsideCatByKey[k] = r.amount;
+                } else if (setAsideIdentityByKey.get(k) !== identity || setAsideCatByKey[k] !== r.amount) {
+                  setAsideAmbiguousKeys.add(k);
+                }
+                if (r.name && r.amount > 0) {
+                  setAsideCategoryEntries.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
+                }
+              } else {
+                target[k] = Math.max(target[k] ?? r.amount, r.amount);
               }
             }
             if (key === 'setAside') {
@@ -1370,8 +1476,11 @@ export async function POST(request: NextRequest) {
       // logic as the total. This is the real set-aside number ($3M for NPS wood),
       // vs the find-agencies SAMPLED a.setAsideSpending which over-counted to equal
       // the total ($43M/$43M was the Jul 8 bug — total == setaside on rollup rows).
-      const accurateSetAside = categoryTotalForAgency(
+      const accurateSetAside = verifiedSetAsideForAgency(
         setAsideCatByKey,
+        setAsideEntryByKey,
+        setAsideAmbiguousKeys,
+        tierEntryByKey,
         a.subAgency,
         a.parentAgency,
         a.name,
@@ -1428,9 +1537,17 @@ export async function POST(request: NextRequest) {
       // authoritative per-office set-aside source (FPDS rows carry unfiltered
       // obligations, static-expanded commands are a weighted split, sampled rows may
       // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
+      // Cap set-aside against the tier-specific total when established (never solely the
+      // larger merged department/category total), so Set-Aside Spend can never exceed the
+      // tier-specific Total Spend displayed in the drawer/modal. When no tier total is
+      // established, do NOT cap the verified aggregate down to an incomplete award sample
+      // (that would understate Set-Aside ranking).
+      const setAsideTotalCap = isOfficeLevel
+        ? totalSpending
+        : (tierTotal !== null ? tierTotal : totalSpending);
       const resolvedSetAside = resolveTmrSetAside({
         isOfficeLevel,
-        totalSpending,
+        totalSpending: setAsideTotalCap,
         categorySetAside: accurateSetAside,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
@@ -1458,6 +1575,7 @@ export async function POST(request: NextRequest) {
         totalSpending,
         totalSpendingBasis,
         savedTotalSpending: tierTotal,
+        sampledTotalSpending: officeOwnTotal > 0 ? officeOwnTotal : null,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: a.contractCount || 0,
         satSpending: a.satSpending || 0,
@@ -1582,15 +1700,26 @@ export async function POST(request: NextRequest) {
         : (sb ? { name: sb.name, email: sb.email, phone: sb.phone, address: sb.address } : null);
 
       // Authoritative dollar columns from the extra category passes (deterministic).
-      // For a set-aside-only buyer (outside top-100 total), amount is null (unknown total):
-      // pass 0 as cap so resolveTmrSetAside keeps the measured set-aside figure uncapped.
+      // Verify the set-aside entry's buyer identity agrees with this roster row so a same-named
+      // sub-agency under another department cannot supply its spend or $0 to this buyer.
+      // For a set-aside-only buyer (outside top-100 total, amount === null), its own set-aside
+      // entry is the source: require only that the set-aside key is unambiguous, and pass 0 as
+      // totalSpending cap so resolveTmrSetAside keeps the measured set-aside figure uncapped.
+      const rosterEntry = tierEntryByKey.get(`awarding_subagency|${key}`);
+      const setAsideEntry = setAsideEntryByKey.get(key);
+      const rosterUnambiguous = subagencyTierByKey.get(key) != null;
+      const setAsideIdentityOk = amount === null
+        ? !setAsideAmbiguousKeys.has(key)
+        : rosterUnambiguous
+          && !setAsideAmbiguousKeys.has(key)
+          && categoryEntriesMatch(rosterEntry, setAsideEntry);
       const setAsideSpending = resolveTmrSetAside({
         isOfficeLevel: false,
-        totalSpending: amount !== null ? amount : 0,
-        categorySetAside: setAsideCatByKey[key],
+        totalSpending: amount !== null ? (subagencyTierByKey.get(key) ?? amount) : 0,
+        categorySetAside: setAsideIdentityOk ? setAsideCatByKey[key] : undefined,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
-        keyIsCategoryKey: true, // `key` IS an awarding_subagency key
+        keyIsCategoryKey: setAsideIdentityOk, // unambiguous, identity-compatible awarding_subagency key
       });
       const satEstablished = satPassEstablished
         && (satPassComplete || Object.prototype.hasOwnProperty.call(satCatByKey, key));
@@ -1615,6 +1744,7 @@ export async function POST(request: NextRequest) {
         // buyer appeared only in the set-aside pass with no measured total).
         totalSpendingBasis: amount !== null && subagencyTierByKey.get(key) != null ? 'agency_category' : 'agency_sampled',
         savedTotalSpending: amount !== null ? (subagencyTierByKey.get(key) ?? null) : null,
+        sampledTotalSpending: null,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: 0,
         satSpending,

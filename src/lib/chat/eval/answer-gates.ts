@@ -22,13 +22,22 @@
 const MON = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?=\\.?\\s+\\d)|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?';
 /** A date-like token after a freshness verb: a month, a numeric date, a year, a fiscal year, or today/now. */
 const WHEN = `(?:${MON}(?:\\s+\\d{1,2}(?:st|nd|rd|th)?\\b)?(?:,?\\s+20\\d\\d)?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|\\d{1,2}\\s+${MON}(?:\\s+20\\d\\d)?|20\\d\\d|fy\\s?\\d{2,4}|the end of (?:fy\\s?\\d{0,4}|${MON}|20\\d\\d|q\\d)|today|now|yesterday)`;
+/** A bare "updated <date>" is freshness, unless its subject is a notice ("the solicitation was updated on Nov 20"). */
+const BARE_UPDATED = new RegExp(`\\b(?:updated|refreshed|synced|checked)(?: on)? ${WHEN}`, 'gi');
+/**
+ * The notice noun must be the immediate subject: "the (open VA) solicitation was updated". A data word in the noun phrase
+ * ("the data", "SAM.gov notices", "records") or no "was/were/has been" means it is about the data (Reviewer A on #2745).
+ */
+const NOTICE_SUBJECT = /\b(?:the|this|that|its|their|each|an?)\s+(?:(?!data\b|records?\b|results?\b|figures?\b|sam\.gov\b|numbers?\b)[\w&-]+\s+){0,3}?(?:solicitations?|notices?|amendments?|rfps?|rfqs?|rfis?|sources sought|postings?|synopsis|presolicitations?)\s+(?:was|were|has been|have been|had been)\s+$/i;
+
 const FRESHNESS: ReadonlyArray<RegExp> = [
-  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|${WHEN})`, 'gi'),
+  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ]${MON}|(?:this|last) (?:month|week|quarter)|${WHEN})`, 'gi'),
   /\b(?:data|records?|information|results?|figures?) (?:is |are )?(?:current|updated|complete) (?:through|as of|to)\b/gi,
   /\b(?:is|are) current (?:through|as of)\b/gi,
   /\bdata through\b/gi,
   new RegExp(`\\b(?:retrieved|pulled)(?: on)? ${WHEN}`, 'gi'),
-  new RegExp(`\\b(?:last )?(?:updated|refreshed|synced|checked)(?: on)? ${WHEN}`, 'gi'),
+  new RegExp(`\\blast (?:updated|refreshed|synced|checked)(?: on)? ${WHEN}`, 'gi'),
+  BARE_UPDATED,
   /\blast (?:updated|refreshed|synced|checked)\s*:/gi,
   // "published / run / reflects ... through <when>". "runs through 2029" (a period of performance) is not matched:
   // \brun\b never matches "runs".
@@ -37,7 +46,13 @@ const FRESHNESS: ReadonlyArray<RegExp> = [
 
 export function freshnessViolations(answer: string): string[] {
   const spans: Array<[number, number, string]> = [];
-  for (const re of FRESHNESS) for (const m of answer.matchAll(re)) spans.push([m.index ?? 0, (m.index ?? 0) + m[0].length, m[0]]);
+  for (const re of FRESHNESS) {
+    for (const m of answer.matchAll(re)) {
+      const at = m.index ?? 0;
+      if (re === BARE_UPDATED && NOTICE_SUBJECT.test(answer.slice(Math.max(0, at - 80), at))) continue;
+      spans.push([at, at + m[0].length, m[0]]);
+    }
+  }
   // Longest first; a match inside one already kept is the same phrase.
   spans.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]));
   const kept: Array<[number, number, string]> = [];
@@ -137,10 +152,21 @@ export function unsupportedAbsence(answer: string, evidence: string): GateViolat
 type Horizon = 'open' | 'back' | 'soon' | 'any';
 const ZERO_RE = /\b(?:0|zero|no)\s+(?:open\s+|active\s+|current\s+|matching\s+|expiring\s+|upcoming\s+)?(opportunities|notices|solicitations|recompetes|forecasts|contracts|awards|results)\b|\bnone (?:are |is )?(?:open|available|active)\b|\bnothing (?:is )?(?:open|available)\b/gi;
 
-function claimHorizon(claim: string): Horizon {
-  const c = claim.toLowerCase();
-  if (/recompete|expiring/.test(c)) return 'back';
-  if (/forecast|upcoming/.test(c)) return 'soon';
+/**
+ * The horizon a zero claim is about. Reads the claim plus the rest of its clause, so "No contracts expire this year"
+ * is a Coming back claim, not a horizon-less one (Reviewer A nit on #2730).
+ */
+function claimHorizon(claim: string, after = ''): Horizon {
+  // The claim's own noun decides first; the rest of the clause is read only for a horizon-less noun ("No contracts
+  // expire ..."), so "0 opportunities are open, and forecasts show nothing" stays an Open claim (Reviewer A on #2745).
+  const own = horizonOf(claim.toLowerCase());
+  if (own !== 'any' || !after) return own;
+  return horizonOf(after.split(/[.;!?,\n]/)[0].slice(0, 60).toLowerCase());
+}
+
+function horizonOf(c: string): Horizon {
+  if (/recompet|expir|coming back|come back|coming up for/.test(c)) return 'back';
+  if (/forecast|upcoming|coming soon|planned/.test(c)) return 'soon';
   if (/opportunit|notice|solicitation|\bopen\b|\bactive\b/.test(c)) return 'open';
   return 'any';
 }
@@ -198,7 +224,7 @@ export function unavailableAsZero(answer: string, evidence: string): GateViolati
   const out: GateViolation[] = [];
   const seen = new Set<string>();
   for (const m of answer.matchAll(ZERO_RE)) {
-    const h = claimHorizon(m[0]);
+    const h = claimHorizon(m[0], answer.slice((m.index ?? 0) + m[0].length));
     // A claim about one horizon is judged on that horizon's own results. Only when the evidence has none for it are
     // horizon-less results used, and then a zero cannot be attributed: any unavailable among them flags the claim
     // (another tool's none_found is not this claim's verified zero). A claim naming no horizon ("0 contracts") is

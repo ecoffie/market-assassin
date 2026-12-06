@@ -14,7 +14,8 @@ describe('assessPublicationLag', () => {
     expect(a.lag_days).toBe(DOD_PUBLICATION_LAG_DAYS);
     expect(a.dod_complete_through).toBe('2026-08-15');
     expect(a.note).toContain('2026-08-15');
-    expect(a.note).toContain('not yet published');
+    expect(a.note).toContain('may not be published yet');
+    expect(a.note).toContain('never assert that an award exists');
     expect(a.note).toContain('last loaded 2026-11-13');
   });
 
@@ -41,6 +42,10 @@ describe('assessPublicationLag', () => {
     expect(isDodAgency('USACE')).toBe(true);
     expect(isDodAgency('Department of Defense')).toBe(true);
     expect(isDodAgency('General Services Administration')).toBe(false);
+  });
+  it('isDodAgency: Department of War, US-prefixed commands and DoD agencies (Reviewer A on #2727)', () => {
+    for (const a of ['Dept of War', 'Dept. of War', 'DOW', 'USTRANSCOM', 'USSPACECOM', 'USCYBERCOM', 'USSOCOM', 'MDA', 'DFAS', 'DeCA', 'DHRA', 'AFCEC', 'U.S. Space Force']) expect(isDodAgency(a), a).toBe(true);
+    for (const a of ['Dow Jones Office', 'Department of Education', 'Meadow Creek Office', 'Department of Commerce']) expect(isDodAgency(a), a).toBe(false);
   });
 });
 
