@@ -137,8 +137,10 @@ const ROAD_NEAR_CIVIL = new RegExp(`${ROAD_SRC}(?:\\W+\\w+){0,2}?\\W+${CIVIL_SRC
 // Words that make "maintenance"/"repair" describe a SYSTEM, not pavement: "highway software maintenance",
 // "bridge monitoring system repair". These keep their own market (IT / equipment), never the road pin.
 const NOT_CIVIL_WORKS_WORDS = /\b(?:software|systems?|data|analytics|applications?|apps?|cyber\w*|sensors?|radios?|it\s+(?:support|services))\b/i;
-// "IT" only as the ACRONYM (case-sensitive): the pronoun "it" ("we do road repair, can you find it") must not veto.
-const IT_ACRONYM = /\bIT\b/;
+// "IT" as the ACRONYM: uppercase anywhere, or lowercase "it" directly beside an IT work noun ("it maintenance",
+// "highway it maintenance", "it help desk"). The plain pronoun ("we do road repair, can you find it") must not veto.
+const IT_WORK_NOUN = '(?:maintenance|modernization|infrastructure|operations|help\\s*desk|helpdesk|systems?|support|services|contracts?|staffing|consulting|security|equipment|department|projects?|solutions)';
+const IT_ACRONYM = new RegExp(`\\bIT\\b|\\bit\\s+${IT_WORK_NOUN}\\b`);
 // "network" only in its IT sense: a ROAD network ("road network maintenance") is civil work and keeps the pin.
 const IT_NETWORK = /(?<!\b(?:road|roadway|highway|street|bridge|transportation)\s)\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*|ethernet|LAN|local\s+area)\s+networks?\b/i;
 const NOT_CIVIL_WORKS = { test: (s: string) => NOT_CIVIL_WORKS_WORDS.test(s) || IT_ACRONYM.test(s) || IT_NETWORK.test(s) };
