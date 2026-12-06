@@ -28,7 +28,7 @@ function world(opts: {
   refuse?: number[];
   mainMerges?: MainMerge[] | 'error';
   selfMerge?: SelfMergeSwitch | null | ((ref: string) => SelfMergeSwitch | null);
-  mainFiles?: Record<string, string[]>;
+  mainFiles?: Record<string, string[] | 'error'>;
   readBackFails?: number[];
   approvals?: Record<number, ApprovalRecord | null> | 'auto';
 }) {
@@ -38,6 +38,7 @@ function world(opts: {
   let t = 0;
   const ancestry = new Set<string>();
   const calls = { merge: [] as number[], prepareRevert: [] as number[], retarget: [] as number[] };
+  const parentsOf = new Map<string, string[]>();
   const selfMerge = opts.selfMerge === undefined ? ON : opts.selfMerge;
   const switchReads: string[] = [];
   const ok = (url: string, status = 200, extra: Partial<ObservedResponse> = {}): ObservedResponse => ({ url, status, location: null, body: '<html>ok</html>', mitigated: null, ...extra });
@@ -51,7 +52,7 @@ function world(opts: {
     verifyState: async (sha) => opts.verify?.[sha] ?? 'success',
     changedFiles: async (n) => opts.files?.[n] ?? ['src/lib/ops/something.ts'],
     recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
-    mainFilesSince: async (head) => opts.mainFiles?.[head] ?? [],
+    mainFilesSince: async (head) => { const v = opts.mainFiles?.[head]; if (v === 'error') throw new Error('spawnSync gh ENOBUFS'); return v ?? []; },
     approvalRecord: async (n) => {
       const a = opts.approvals ?? 'auto';
       if (a === 'auto') { const p0 = prs.get(n); return p0 ? { pr: n, head_sha: p0.headSha, verdict: 'APPROVED', tier: 'MEDIUM', reviewer_session: 'session_reviewerB', author_session: 'session_design', recorded_at: '2026-11-29T00:00:00Z' } : null; }
@@ -65,12 +66,13 @@ function world(opts: {
       calls.merge.push(n);
       if (opts.refuse?.includes(n)) return { ok: false, reason: 'Merge conflict' };
       const m = `m${n}`.padEnd(40, 'f');
+      parentsOf.set(m, [merges[merges.length - 1] ?? MAIN0, sha]);
       merges.push(m);
       for (const prev of merges) ancestry.add(`${prev}>${m}`);
       if (!opts.readBackFails?.includes(n)) { prs.get(n)!.merged = true; prs.get(n)!.mergeCommitSha = m; }
-      void sha;
       return { ok: true, mergeSha: m };
     },
+    commitParents: async (sha) => parentsOf.get(sha) ?? [],
     retargetToMain: async (n) => { calls.retarget.push(n); prs.get(n)!.baseRef = 'main'; },
     http: async (method, url) => (opts.http ?? defaultHttp)(method, url),
     prepareRevert: async (n) => { calls.prepareRevert.push(n); return 9000 + n; },
@@ -362,6 +364,93 @@ describe('trunk drift and merge read-back', () => {
     const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
     expect(w.calls.merge).toEqual([1]);
     expect(r.skipped).toEqual([{ pr: 2, reason: 'main changed src/b.ts since this head: merge main in and re-verify' }]);
+  });
+
+  it('a trunk-drift read that FAILS is unknown: that PR is skipped (never treated as "no drift"); the train goes on', async () => {
+    const w = world({ prs: [pr(1), pr(2)], files: { 1: ['src/a.ts'], 2: ['src/b.ts'] }, mainFiles: { [SHA(1)]: 'error' } });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([2]);
+    expect(r.skipped).toEqual([{ pr: 1, reason: 'trunk drift could not be read (unknown): spawnSync gh ENOBUFS' }]);
+  });
+
+  it('a PR not based on main is never merged (an async merge would also merge its downstack PRs)', async () => {
+    const w = world({ prs: [{ ...pr(1), baseRef: 'feature/parent' }, pr(2)] });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).not.toContain(1);
+    expect(r.skipped.find((s) => s.pr === 1)?.reason).toMatch(/not main/); // preflight refuses first; the merge-time guard is the backstop
+  });
+
+  it('a merge whose outcome is UNKNOWN (accepted, poll failed) STOPS the train and is recorded unconfirmed', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    w.deps.merge = async () => ({ ok: false, reason: 'still pending (unknown)', unknown: true });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged_unconfirmed).toHaveLength(1);
+    expect(r.skipped.map((s) => s.reason)).toContain('merge outcome unknown; it may still land; STOPPED');
+    expect(r.skipped.some((s) => s.pr === 2)).toBe(false);
+  });
+
+  it('summary after an UNKNOWN outcome says "N merged + 1 UNKNOWN (stopped)", never "Merged 0"', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    const realMerge = w.deps.merge;
+    w.deps.merge = async (n, sha) => (n === 2 ? { ok: false, reason: 'still pending (unknown)', unknown: true } : realMerge(n, sha));
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    const text = summary(r);
+    expect(text).toMatch(/1 merged \(#1\) \+ 1 UNKNOWN \(stopped\): #2 may be on main/);
+    expect(text).not.toMatch(/Merged 0/);
+    const w0 = world({ prs: [pr(1)] });
+    w0.deps.merge = async () => ({ ok: false, reason: 'x', unknown: true });
+    const r0 = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w0.deps, { dry: false, approvedBy: 'eric' });
+    expect(summary(r0)).toMatch(/^0 merged \+ 1 UNKNOWN \(stopped\)/);
+  });
+
+  it('drift counts a rename under BOTH paths: main editing the OLD path skips the PR', async () => {
+    const w = world({ prs: [pr(1)], mainFiles: { [SHA(1)]: ['src/old-name.ts'] } });
+    w.deps.changedFiles = async () => [{ filename: 'src/new-name.ts', status: 'renamed', previous_filename: 'src/old-name.ts' }];
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([]);
+    expect(r.skipped[0]!.reason).toMatch(/main changed src\/old-name\.ts/);
+  });
+
+  it('read-back must show the PINNED head: a "merged" PR whose head moved (someone else merged newer work) STOPS', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    const realGet = w.deps.getPr;
+    let merged = false;
+    const realMerge = w.deps.merge;
+    w.deps.merge = async (n, sha) => { const r = await realMerge(n, sha); merged = true; return r; };
+    w.deps.getPr = async (n) => { const p = await realGet(n); return merged && n === 1 ? { ...p, headSha: 'f'.repeat(40) } : p; };
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged).toEqual([]);
+    expect(r.merged_unconfirmed).toHaveLength(1);
+    expect(r.skipped[0]!.reason).toMatch(/not confirmed on read-back.*STOPPED/);
+  });
+
+  it('the merge commit must have EXACT parents [main before, pinned head]: extra or concurrent merges STOP the train', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    w.deps.commitParents = async () => ['x'.repeat(40), SHA(1)]; // first parent is not the main tip read before the merge
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged).toEqual([]);
+    expect(r.merged_unconfirmed[0]!.reason).toMatch(/parents=unexpected/);
+    expect(r.skipped[0]!.reason).toMatch(/STOPPED/);
+  });
+
+  it('main moving between the checks and the merge skips the PR (drift and the switch were checked on an older tip)', async () => {
+    const w = world({ prs: [pr(1)] });
+    // main advances after the checks capture its tip (the drift read runs only in the merge loop, after that read)
+    let moved = false;
+    const realTip = w.deps.mainTip; const realDrift = w.deps.mainFilesSince;
+    w.deps.mainFilesSince = async (h) => { moved = true; return realDrift(h); };
+    w.deps.mainTip = async () => (moved ? 'e'.repeat(40) : realTip());
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([]);
+    expect(r.skipped[0]!.reason).toMatch(/main moved during this PR's checks/);
+  });
+
+  it('a read-back that THROWS after a merge is recorded unconfirmed and stops (the report is kept)', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    w.deps.isAncestor = async () => { throw new Error('gh down'); };
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged_unconfirmed).toHaveLength(1);
+    expect(w.calls.merge).toEqual([1]);
   });
 
   it('a merge that does not read back as merged into main STOPS the train', async () => {
