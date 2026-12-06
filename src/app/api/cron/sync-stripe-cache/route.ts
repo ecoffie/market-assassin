@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 import { syncChargesIncremental } from '@/lib/stripe/charge-sync';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { GET as backfillStripeGet } from '@/app/api/admin/backfill-stripe/route';
 
 /**
  * GET /api/cron/sync-stripe-cache
@@ -27,68 +29,89 @@ import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
  * mirror a subscription immediately (src/lib/stripe/subscription-mirror.ts). A new pooled
  * subscription must never depend on this daily run to become usable.
  *
- * Reuses /api/admin/backfill-stripe so there's ONE sync implementation. Fired by
- * the dispatcher (cron_jobs row) — never a vercel.json cron.
- *
- * Auth: ?password=ADMIN_PASSWORD (the dispatcher forwards the full route + query).
+ * Calls /api/admin/backfill-stripe in-process (never an outbound HTTP fetch using the request's
+ * Host header or placing ADMIN_PASSWORD in a URL query string). Fired by the dispatcher
+ * (cron_jobs row) — never a vercel.json cron.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 /** Measured from the start of the request; the dispatcher's budget is ~290s. */
 const CHARGE_DEADLINE_MS = 200_000;
 
-function internalBaseUrl(request: NextRequest): string {
-  // Use the request's own host so server→server calls hit the same deployment
-  // (avoids stale NEXT_PUBLIC_BASE_URL → wrong-domain 308 issues).
-  const proto = request.headers.get('x-forwarded-proto') || 'https';
-  const host = request.headers.get('host');
-  return `${proto}://${host}`;
+function matchesSecret(candidate: string | null | undefined, expected: string | undefined): boolean {
+  if (!candidate || !expected) return false;
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+async function runInternalBackfill(type: 'customers' | 'subscriptions' | 'subscriptions-fast'): Promise<Response> {
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword) {
+    return NextResponse.json({ success: false, error: 'ADMIN_PASSWORD missing' }, { status: 500 });
+  }
+  const internalReq = new Request(
+    `https://internal.mindy/api/admin/backfill-stripe?mode=backfill&type=${encodeURIComponent(type)}`,
+    { headers: { 'x-admin-password': adminPassword } },
+  );
+  return backfillStripeGet(internalReq);
 }
 
 export async function GET(request: NextRequest) {
   const startedAt = Date.now();
-  // Accept either the dispatcher's bearer OR an explicit password.
-  const password = request.nextUrl.searchParams.get('password');
-  const bearer = request.headers.get('authorization')?.replace('Bearer ', '');
-  const isDispatch = hasValidCronSecret(request);
+  // Accept either the dispatcher's cron secret OR an explicit admin password (both constant-time, non-empty).
+  const password = request.headers.get('x-admin-password') || request.nextUrl.searchParams.get('password');
   const authed =
-    password === ADMIN_PASSWORD ||
-    (process.env.CRON_SECRET && bearer === process.env.CRON_SECRET) ||
-    isDispatch;
+    hasValidCronSecret(request) ||
+    matchesSecret(password, process.env.ADMIN_PASSWORD);
   if (!authed) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  const base = internalBaseUrl(request);
-  const pw = encodeURIComponent(ADMIN_PASSWORD || '');
   const full = request.nextUrl.searchParams.get('full') === '1';
   const results: Record<string, unknown> = {};
 
   if (full) {
     // Deep sync: customers first (satisfies the FK), then subscriptions. Slower;
     // run occasionally to capture customers without an active subscription.
+    const fullFailures: string[] = [];
     try {
-      const cRes = await fetch(`${base}/api/admin/backfill-stripe?password=${pw}&mode=backfill&type=customers`, { cache: 'no-store' });
-      results.customers = (await cRes.json())?.stats?.customers ?? { error: cRes.status };
+      const cRes = await runInternalBackfill('customers');
+      const j = await cRes.json();
+      results.customers = j?.stats?.customers ?? { error: cRes.status };
+      if (!cRes.ok || j?.success === false || j?.totalErrors) {
+        fullFailures.push(`customers: ${j?.totalErrors ? `${j.totalErrors} errors` : `HTTP ${cRes.status}`}`);
+      }
     } catch (err) {
-      results.customers = { error: err instanceof Error ? err.message : 'failed' };
+      const message = err instanceof Error ? err.message : 'failed';
+      results.customers = { error: message };
+      fullFailures.push(`customers: ${message}`);
     }
     try {
-      const sRes = await fetch(`${base}/api/admin/backfill-stripe?password=${pw}&mode=backfill&type=subscriptions`, { cache: 'no-store' });
-      results.subscriptions = (await sRes.json())?.stats?.subscriptions ?? { error: sRes.status };
+      const sRes = await runInternalBackfill('subscriptions');
+      const j = await sRes.json();
+      results.subscriptions = j?.stats?.subscriptions ?? { error: sRes.status };
+      if (!sRes.ok || j?.success === false || j?.totalErrors) {
+        fullFailures.push(`subscriptions: ${j?.totalErrors ? `${j.totalErrors} errors` : `HTTP ${sRes.status}`}`);
+      }
     } catch (err) {
-      results.subscriptions = { error: err instanceof Error ? err.message : 'failed' };
+      const message = err instanceof Error ? err.message : 'failed';
+      results.subscriptions = { error: message };
+      fullFailures.push(`subscriptions: ${message}`);
     }
-    return NextResponse.json({ success: true, mode: 'full', synced: results });
+    return NextResponse.json(
+      { success: fullFailures.length === 0, mode: 'full', synced: results, ...(fullFailures.length ? { failures: fullFailures } : {}) },
+      { status: fullFailures.length ? 500 : 200 },
+    );
   }
 
   // Default fast path: subscriptions (FK self-healed inline, no sleeps), then charges.
   const failures: string[] = [];
   try {
-    const sRes = await fetch(`${base}/api/admin/backfill-stripe?password=${pw}&mode=backfill&type=subscriptions-fast`, { cache: 'no-store' });
+    const sRes = await runInternalBackfill('subscriptions-fast');
     const j = await sRes.json();
     results.subscriptions = j?.stats?.subscriptions ?? { error: sRes.status };
     if (j?.totalErrors) results.errors = j.errors;
