@@ -1215,6 +1215,7 @@ const ZLAYOUT_CSS = '<style>'
   + '.zsp-row .code{font:600 12px "IBM Plex Mono",monospace;color:#4f46e5;background:#eef2ff;padding:2px 7px;border-radius:5px;flex:none}'
   // Saved-search "N new" match badge (Zillow "Updates N") on a dropdown row.
   + '.zsp-row .badge{margin-left:auto;flex:none;min-width:18px;height:18px;padding:0 6px;border-radius:9px;background:#d92d20;color:#fff;font:700 11px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;line-height:1}'
+  + '.zsp-row .badge.unk{background:#e5e7eb;color:#4b5563}'
   // Saved-search rows are buttons that APPLY in place — keep the text from being squeezed by the badge.
   + '.zsp-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
   + '.zsp-h{padding:12px 16px 5px;font:700 11px Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}'
@@ -11009,11 +11010,15 @@ const SEARCH_PANEL_JS = `<script>(function(){
     Promise.all([pList,pBadge]).then(function(a){
       var d=a[0]||{}, bd=a[1]||{};
       var list=(d&&d.success&&d.searches)?d.searches:[];
-      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=p.count||0; });
+      // Per-search new-match counts. An UNKNOWN count (null: the search's query failed or its filters are unreadable)
+      // is kept as null and drawn as a muted "?", never coerced to 0, which would read as "nothing new" (#3038 follow-up).
+      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=(typeof p.count==='number')?p.count:null; });
       if(!list.length){ box.innerHTML=''; maybeHint(); return; }
       var h='<div class="zsp-sep"></div><div class="zsp-h">Saved searches</div>';
-      list.slice(0,6).forEach(function(s,i){ var n=counts[s.id]||0;
-        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'')+'</button>'; });
+      list.slice(0,6).forEach(function(s,i){ var n=Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:0;
+        var bdg=n===null?'<b class="badge unk" title="Couldn&#39;t check this search for new matches">?</b>'
+          :(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'');
+        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+bdg+'</button>'; });
       box.innerHTML=h; window.__zspSaved=list; maybeHint();
     }).catch(function(){ box.innerHTML=''; maybeHint(); });
   }
