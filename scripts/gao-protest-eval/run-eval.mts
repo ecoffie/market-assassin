@@ -30,6 +30,8 @@ const cases = allCases.slice(0, limit);
 const variants: Variant[] = arg('variant') ? [arg('variant') as Variant] : [...VARIANTS];
 if (variants.some((v) => !VARIANTS.includes(v))) throw new Error(`--variant must be one of ${VARIANTS.join(', ')}`);
 const concurrency = Number(arg('concurrency') ?? 6);
+const retries = Number(arg('retries') ?? 5);
+const RETRYABLE = /HTTP (?:429|5\d\d)\b|fetch failed|terminated|ECONNRESET|socket hang up/i;
 
 const models = (JSON.parse(readFileSync(arg('models') ?? join(ROOT, '..', 'extraction-eval', 'models-openrouter.json'), 'utf8')) as { models: ModelSpec[] }).models;
 const only = arg('only');
@@ -60,7 +62,17 @@ for (const variant of variants) {
       try { caller = openAiCompatibleCaller(m); } catch (err) { return { id: c.id, truth: c.outcome, period: c.published_date.slice(0, 4), answer: null, ms: 0, cost_usd: null, ok: false, error: (err as Error).message }; }
       const { system, user } = promptFor(c, variant);
       try {
-        const r = await caller.call({ system, user, maxTokens: 16000, temperature: 0 });
+        // Rate limits (429), provider errors (5xx) and dropped connections are retried with backoff.
+        // A fresh caller per attempt keeps stats[0] about the attempt that answered.
+        let r;
+        for (let attempt = 0; ; attempt++) {
+          try { r = await caller.call({ system, user, maxTokens: 16000, temperature: 0 }); break; } catch (err) {
+            const msg = (err as Error).message;
+            if (attempt >= retries || !RETRYABLE.test(msg)) throw err;
+            await new Promise((ok) => setTimeout(ok, Math.min(60_000, 2_000 * 2 ** attempt) * (0.5 + Math.random())));
+            caller = openAiCompatibleCaller(m);
+          }
+        }
         const s = caller.stats[0];
         const answer = parseAnswer(r.text);
         process.stdout.write(answer ? '.' : 'x');
