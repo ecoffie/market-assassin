@@ -44,7 +44,7 @@ import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
 import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type PursuitDocsReader } from '@/lib/chat/tier0-tools';
-import { authorizePursuitRead } from '@/lib/proposal/pursuit-access';
+import { authorizePursuitDocumentRead } from '@/lib/proposal/pursuit-access';
 import type { PursuitDocText } from '@/lib/proposal/pursuit-doc-excerpts';
 import { makeMyDocumentsTool, MY_DOCUMENTS_TOOL_DEF, FIND_MY_DOCUMENTS } from '@/lib/chat/my-documents-tool';
 import { connectedAppsEnabledFor, connectedAppsDraftsEnabledFor } from '@/lib/connected-apps/config';
@@ -1262,7 +1262,9 @@ export async function POST(request: NextRequest) {
           const pursuitDocs: PursuitDocsReader = {
             // Owner, or a member / authorized coach of the pursuit's workspace (#2086). A missing
             // pursuit and someone else's answer the same way.
-            authorize: (pipelineId) => authorizePursuitRead(getSupabase(), request, auth.email!, pipelineId),
+            // Owner, an authorized coach, or an explicit member whose pursuit author is a real member (never
+            // workspace_id alone); an unknown membership reads as 'documents unavailable', never 'no documents'.
+            authorize: (pipelineId) => authorizePursuitDocumentRead(getSupabase(), request, auth.email!, pipelineId),
             load: async (pipelineId) => {
               const { data, error } = await getSupabase()
                 .from('pursuit_documents')

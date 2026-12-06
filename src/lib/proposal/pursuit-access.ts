@@ -10,7 +10,7 @@
  * first, because the service-role key bypasses RLS.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isUsableMemberOf, resolveActiveWorkspace } from '@/lib/app/workspace';
+import { isUsableMemberOf, memberUsabilityOf, resolveActiveWorkspace, WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 type HeaderSource = { headers: { get(name: string): string | null } };
 
@@ -69,6 +69,54 @@ export async function authorizePursuitRead(
     return { ok: false, reason: 'error' };
   }
   if (!data) return { ok: false, reason: 'not_found' };
-  if (!(await canAccessPursuit(data, email, request, resolveWorkspace))) return { ok: false, reason: 'not_found' };
-  return { ok: true };
+  // Document reads (proposal routes, doc download, Ask Mindy) share ONE rule: owner, authorized coach, or an explicit
+  // member whose pursuit author is a real member; an unknown membership is 'error' (503), never fewer documents.
+  return authorizePursuitDocumentRead(sb, request, email, pipelineId, { resolveWorkspace }, data as { user_email?: string | null; workspace_id?: string | null });
 }
+
+/**
+ * Pursuit DOCUMENTS (Ask Mindy's search_my_pursuit_documents): the pursuit's owner, an authorized coach in the client's
+ * context, or an explicit member of the pursuit's workspace whose author is also a real member. Never workspace_id
+ * alone. Unlike canAccessPursuit, an UNKNOWN membership is reported as 'error' (the tool says the documents are
+ * unavailable), never as not found / no documents.
+ */
+export async function authorizePursuitDocumentRead(
+  sb: SupabaseClient,
+  request: HeaderSource,
+  email: string,
+  pipelineId: string,
+  deps: {
+    resolveWorkspace?: typeof resolveActiveWorkspace;
+    authorUsability?: typeof memberUsabilityOf;
+  } = {},
+  preloaded?: { user_email?: string | null; workspace_id?: string | null },
+): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'error' }> {
+  if (!isPipelineId(pipelineId)) return { ok: false, reason: 'not_found' };
+  const caller = email.trim().toLowerCase();
+  if (!caller) return { ok: false, reason: 'not_found' };
+  let data = preloaded;
+  if (!data) {
+    const res = await sb.from('user_pipeline').select('id, user_email, workspace_id').eq('id', pipelineId).maybeSingle();
+    if (res.error) return { ok: false, reason: 'error' };
+    if (!res.data) return { ok: false, reason: 'not_found' };
+    data = res.data as { user_email?: string | null; workspace_id?: string | null };
+  }
+  const row = data as { user_email?: string | null; workspace_id?: string | null };
+  const author = String(row.user_email || '').trim().toLowerCase();
+  if (author && author === caller) return { ok: true };
+  if (!row.workspace_id) return { ok: false, reason: 'not_found' };
+  let ws: { workspaceId: string; asClient?: boolean };
+  try {
+    ws = await (deps.resolveWorkspace ?? resolveActiveWorkspace)(caller, request) as { workspaceId: string; asClient?: boolean };
+  } catch (e) {
+    if (e instanceof WorkspaceAccessUnknownError) return { ok: false, reason: 'error' };
+    return { ok: false, reason: 'error' };
+  }
+  if (!ws.workspaceId || ws.workspaceId !== row.workspace_id) return { ok: false, reason: 'not_found' };
+  if (ws.asClient) return { ok: true }; // an authorized coach reads the client's pursuit
+  if (!author) return { ok: false, reason: 'not_found' };
+  const v = await (deps.authorUsability ?? memberUsabilityOf)(author, row.workspace_id);
+  if (v === 'unknown') return { ok: false, reason: 'error' };
+  return v === 'usable' ? { ok: true } : { ok: false, reason: 'not_found' };
+}
+

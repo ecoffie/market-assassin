@@ -130,8 +130,8 @@ export const TIER0_TOOL_DEFS = [
 /**
  * Reads a pursuit's stored documents for Ask Mindy. Built by the chat route with the
  * service-role client, the request (for x-active-workspace) and the VERIFIED email:
- * `authorize` MUST be authorizePursuitRead (owner, or a member/authorized coach of the
- * pursuit's workspace); `load` runs only after it allows.
+ * `authorize` MUST be authorizePursuitDocumentRead (owner, an authorized coach, or an explicit member whose pursuit
+ * author is a real member; never workspace_id alone; unknown -> 'error'); `load` runs only after it allows.
  */
 export interface PursuitDocsReader {
   authorize(pipelineId: string): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'error' }>;
