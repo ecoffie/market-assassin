@@ -11,13 +11,14 @@
  *
  * Gates: MOBILE_PUSH_ENABLED='true' and at least one provider configured (APNs / FCM).
  * Schedule: cron_jobs row `send-mobile-push`, after the daily-alerts window.
- * Auth: dispatcher `Bearer $CRON_SECRET`, Vercel cron header, or ?password=ADMIN_PASSWORD.
- * `?preview=1` reports who would be pushed without sending or claiming.
+ * Auth: dispatcher `Bearer $CRON_SECRET` (authorizeCronRequest). `?preview=1` (read-only report of
+ * who would be pushed) also accepts admin auth.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { pushProvidersConfigured, sendPushToDevices, type DeviceRow } from '@/lib/push/send';
 import { dailyAlertMessage } from '@/lib/push/messages';
 
@@ -33,14 +34,10 @@ type TokenRow = { user_email: string; token: string; platform: 'ios' | 'android'
 type AlertRow = { user_email: string; opportunities_count: number | null };
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const hasSecret = !!process.env.CRON_SECRET
-    && request.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
-  const isAdmin = !!process.env.ADMIN_PASSWORD
-    && request.nextUrl.searchParams.get('password') === process.env.ADMIN_PASSWORD;
-  if (!isVercelCron && !hasSecret && !isAdmin) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-  }
+  // A real run needs the dispatcher's CRON_SECRET bearer; ?preview=1 (read-only) also accepts admin auth.
+  const preview = request.nextUrl.searchParams.get('preview') === '1';
+  const auth = await authorizeCronRequest(request, { isTest: preview });
+  if (!auth.ok) return auth.response;
 
   if (process.env.MOBILE_PUSH_ENABLED !== 'true') {
     return NextResponse.json({ success: true, skipped: true, reason: 'MOBILE_PUSH_ENABLED is not true' });
@@ -52,7 +49,6 @@ export async function GET(request: NextRequest) {
   }
 
   const started = Date.now();
-  const preview = request.nextUrl.searchParams.get('preview') === '1';
   const date = request.nextUrl.searchParams.get('date') || new Date().toISOString().split('T')[0];
   const db = getWriteClient();
 
