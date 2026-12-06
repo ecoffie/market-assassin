@@ -1,5 +1,5 @@
 /**
- * Claude + Mindy MCP baseline benchmark: the pure half of the runner (tasks/claude-mcp-baseline-benchmark-design.md
+ * Claude + Mindy MCP baseline benchmark: the pure half of the runner (tasks/claude-mcp-baseline-benchmark-design.md (planned)
  * §3, build step 2). scripts/ask-mindy-baseline.mts --set claude-mcp-baseline does the network calls (upload the
  * synthetic attachments to the test session, ask, collect the trace evidence) and hands the result here.
  */

@@ -1,3 +1,4 @@
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
 import { hasProAccess } from '@/lib/access/resolve-access';
 import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
@@ -14,6 +15,7 @@ import { prioritizeExplicitWeekly } from '@/lib/alerts/weekly-queue';
 import { isOpenSearchFailure, openSearchAttempts, openSearchFailureReason, retryOpenSearchToday } from '@/lib/alerts/open-search-failure';
 import { distinctiveKeywords } from '@/lib/market/keyword-sanitize';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { weeklyRunOutcome, weeklyRunMessage } from '@/lib/alerts/weekly-run-outcome';
 import { appendEmailUtm, createEmailTrackingToken, generateTrackedLink, generateTrackingPixel } from '@/lib/engagement';
 import { resolveBriefingAudience } from '@/lib/briefings/delivery/rollout';
 import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
@@ -71,41 +73,16 @@ const PRO_TIER_PRODUCTS = [
   'pro-giant-bundle',
 ];
 
-// Cache for buyer emails (refreshed on each cron run)
-let buyerEmailsCache: Set<string> | null = null;
-
 /**
- * Fetch buyer emails from shop.govcongiants.com purchases
+ * Legacy tool buyers for the run, from our own records (purchases_canonical + user_profiles flags; the shop is no
+ * longer used), or null when a read failed. Unknown is never "no buyers": a user whose tier then rests on this list is
+ * marked lookupFailed, not silently free.
  */
-async function fetchBuyerEmails(): Promise<Set<string>> {
-  if (buyerEmailsCache) return buyerEmailsCache;
-
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': 'admin123' },
-    });
-    if (!res.ok) {
-      console.log('[Weekly Alerts] Could not fetch buyer list, defaulting to free tier');
-      return new Set();
-    }
-    const data = await res.json();
-    const purchases = data.purchases || [];
-
-    // Build set of emails who bought pro-tier products
-    const proEmails = new Set<string>();
-    for (const p of purchases) {
-      const productId = (p.productId || '').toLowerCase();
-      if (PRO_TIER_PRODUCTS.some(tier => productId.includes(tier))) {
-        proEmails.add(p.email.toLowerCase());
-      }
-    }
-    buyerEmailsCache = proEmails;
-    console.log(`[Weekly Alerts] Loaded ${proEmails.size} pro tier buyers`);
-    return proEmails;
-  } catch (err) {
-    console.error('[Weekly Alerts] Error fetching buyers:', err);
-    return new Set();
-  }
+async function fetchBuyerEmails(): Promise<Set<string> | null> {
+  const emails = await loadLegacyProBuyerEmails(getSupabase());
+  if (!emails) return null;
+  console.log(`[Weekly Alerts] Loaded ${emails.size} pro tier buyers`);
+  return emails;
 }
 
 type AlertTier = { limit: number; tier: 'free' | 'pro'; lookupFailed?: boolean };
@@ -115,7 +92,7 @@ type AlertTier = { limit: number; tier: 'free' | 'pro'; lookupFailed?: boolean }
  * `buyerEmails` is the run's shop buyer list, fetched ONCE by the caller (fetchBuyerEmails does not
  * cache a failed fetch, so calling it per user would re-hit the shop on every lookup).
  */
-async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string>): Promise<AlertTier> {
+async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string> | null): Promise<AlertTier> {
   const normalizedEmail = email.toLowerCase();
   let lookupFailed = false;
 
@@ -125,13 +102,14 @@ async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string>): P
     if (await hasProAccess(normalizedEmail)) return { limit: ALERT_LIMITS.pro, tier: 'pro' };
   } catch (err) {
     lookupFailed = true;
-    console.warn('[Weekly Alerts] Pro check failed; falling back to the purchase list', err);
+    console.warn(`[Weekly Alerts] Pro check failed; falling back to the purchase list${buyerEmails ? '' : ' (records unreadable this run: tier unverified)'}`, err);
   }
 
-  if (buyerEmails.has(normalizedEmail)) {
+  if (buyerEmails?.has(normalizedEmail)) {
     return { limit: ALERT_LIMITS.pro, tier: 'pro', lookupFailed };
   }
-  return { limit: ALERT_LIMITS.free, tier: 'free', lookupFailed };
+  // No shop list this run: the free limit is a fail-safe default, flagged as an unverified tier.
+  return { limit: ALERT_LIMITS.free, tier: 'free', lookupFailed: lookupFailed || buyerEmails === null };
 }
 
 // TIER RESOLUTION (fixed 2026-11-23). #2009 added hasProAccess() to getAlertLimit, and the
@@ -152,7 +130,7 @@ interface TierResolution {
 
 async function resolveTiers(
   emails: readonly string[],
-  buyerEmails: ReadonlySet<string>,
+  buyerEmails: ReadonlySet<string> | null,
   deadline: number,
 ): Promise<TierResolution> {
   const unique = [...new Set(emails.map((e) => e.toLowerCase()))];
@@ -371,7 +349,6 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     }
 
     // Refresh buyer cache first — fetched ONCE for the whole run.
-    buyerEmailsCache = null;
     const buyerEmails = await fetchBuyerEmails();
 
     // Suppress fallback weekly alerts for users already receiving the richer Weekly Deep Dive.
@@ -390,7 +367,7 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     const tierByEmail = tierResolution.tiers;
     const jobName = new Date().getUTCDay() === 1 ? 'weekly-alerts-mon' : 'weekly-alerts';
     if (tierResolution.lookupFailed.length > 0) {
-      console.warn(`[Weekly Alerts] Pro check failed for ${tierResolution.lookupFailed.length} user(s); they fell back to the purchase list`);
+      console.warn(`[Weekly Alerts] tier unverified for ${tierResolution.lookupFailed.length} user(s): ${buyerEmails ? 'the Pro check failed and they fell back to the purchase list' : 'the purchase records could not be read this run (free limit applied as a fail-safe)'}`);
     }
 
     if (tierResolution.stoppedForBudget) {
@@ -400,7 +377,8 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
       const message = `weekly cycle ${alertDate}: run budget (${RUN_BUDGET_MS}ms) spent resolving tiers; ${unresolved} of ${candidates.length} candidates unresolved, 0 processed this run`;
       console.error(`[Weekly Alerts] ${message}`);
       if (!options.email) {
-        await reportCronOutcome(jobName, jobName === 'weekly-alerts-mon' ? 'error' : 'partial', message);
+        // 0 processed this run: a stall, never a handoff (weeklyRunOutcome with attempted 0).
+        await reportCronOutcome(jobName, weeklyRunOutcome({ jobName, remaining: unresolved, attempted: 0 }), message);
       }
       return NextResponse.json({
         success: false,
@@ -691,20 +669,14 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     const remainingUsers = drain.remaining;
     console.log(`[Weekly Alerts] Run done. Sent: ${results.sent}, Skipped: ${results.skipped}, Failed: ${results.failed}, Remaining this cycle: ${remainingUsers}`);
 
-    // The dispatcher stops listening after 12s, so this run reports its own outcome.
-    // Users still pending is never silent: Sunday windows mark the job `partial`
-    // (later windows continue the drain); on the Monday catch-up windows it is an
-    // `error`, because the cycle is about to end with users unevaluated.
+    // The dispatcher stops listening after 12s, so this run reports its own outcome (weekly-run-outcome.ts):
+    // drained → success; progress with work left and more windows due → continuing (a non-error handoff);
+    // no progress, or still pending in the Monday final window → partial / error. Never silent.
     if (!options.email) {
-      if (remainingUsers > 0) {
-        await reportCronOutcome(
-          jobName,
-          jobName === 'weekly-alerts-mon' ? 'error' : 'partial',
-          `weekly cycle ${alertDate}: ${remainingUsers} of ${users.length} eligible still pending after this run`,
-        );
-      } else {
-        await reportCronOutcome(jobName, 'success');
-      }
+      const outcome = weeklyRunOutcome({ jobName, remaining: remainingUsers, attempted: drain.attempted });
+      const message = weeklyRunMessage(outcome, alertDate, remainingUsers, users.length);
+      if (message) await reportCronOutcome(jobName, outcome, message);
+      else await reportCronOutcome(jobName, outcome);
     }
 
     return NextResponse.json({

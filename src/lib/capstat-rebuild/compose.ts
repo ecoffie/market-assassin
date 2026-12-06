@@ -161,7 +161,11 @@ export function composeDocModel(input: ComposeInput, today: string): DocModel {
   if (naics.length) dataItems.push({ text: `NAICS: ${naics.join(', ')}`, claim: 'fact', cites: [SAM_SOURCE] });
   const psc = samFact('psc').map((f) => f.codes![0]!);
   if (psc.length) dataItems.push({ text: `PSC: ${psc.join(', ')}`, claim: 'fact', cites: [SAM_SOURCE] });
-  for (const f of [...samFact('certification'), ...samFact('business_type')]) dataItems.push({ text: f.text, claim: 'fact', cites: [SAM_SOURCE] });
+  // Company Data reads "Label: value": an SBA-certified line already does ("8(a): SBA-certified (active SBA record)"); a
+  // SAM listing gets the label "Socioeconomic" in front of the one wording.
+  for (const f of [...samFact('certification'), ...samFact('business_type')]) {
+    dataItems.push({ text: /^Listed in SAM as /.test(f.text) ? `Socioeconomic: ${f.text}` : f.text, claim: 'fact', cites: [SAM_SOURCE] });
+  }
   const vehicles = [...new Set(input.selectedAwards.map((a) => a.parentPiid).filter((p): p is string => !!p))];
   if (vehicles.length) dataItems.push({ text: `Contract vehicles held: ${vehicles.join(', ')}`, claim: 'fact', cites: ppCites.length ? ppCites : [SAM_SOURCE] });
 

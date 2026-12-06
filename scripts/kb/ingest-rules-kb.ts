@@ -3,17 +3,25 @@
  * Load the rules KB into kb_rule_claims (migration 20261127_kb_rule_claims.sql). DRY BY DEFAULT.
  *
  *   npx tsx scripts/kb/ingest-rules-kb.ts          # dry run: parse + merge, print counts and a sample row
- *   npx tsx scripts/kb/ingest-rules-kb.ts --go     # upsert by claim_id (16 rows today)
+ *   npx tsx scripts/kb/ingest-rules-kb.ts --go     # upsert by claim_id (40 rows: 16 rules + 24 Fix 1C rows)
+ *
+ * Reads NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY from .env.local (run from the main checkout).
  *
  * Reads only committed files: the rules file and the fetched-sources snapshot. Never re-fetches, never calls SAM.
  * A KB write: show the dry run and get the go-ahead before --go (CLAUDE.md rule 11).
  */
+// Load .env.local like scripts/migrate.ts: the first production --go (2026-11-29) failed with
+// "supabaseUrl is required" because nothing loaded it.
+import { config } from 'dotenv';
+config({ path: '.env.local' });
+
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { buildRegisterRows, buildVerificationRows, parseRulesKb, toDbRow, RULES_KB_DOC, type SourcesSnapshot, type VerificationFile } from '../../src/lib/knowledge/rules-kb';
+import { buildRegisterRows, buildStatisticRows, buildVerificationRows, parseRulesKb, toDbRow, RULES_KB_DOC, type SourcesSnapshot, type StatisticFile, type VerificationFile } from '../../src/lib/knowledge/rules-kb';
 
 const SNAPSHOT = 'docs/knowledge/how-government-buys-now-2026-11-27.sources.json';
 const VERIFICATION = 'docs/knowledge/consortia-status-2026-11-27.json';
+const STATISTICS = 'docs/knowledge/official-statistics-2026-11-28.json';
 
 async function main() {
   const go = process.argv.includes('--go');
@@ -22,6 +30,7 @@ async function main() {
   const rows = [
     ...buildRegisterRows(entries, snapshot),
     ...buildVerificationRows(JSON.parse(readFileSync(VERIFICATION, 'utf8')) as VerificationFile),
+    ...buildStatisticRows(JSON.parse(readFileSync(STATISTICS, 'utf8')) as StatisticFile),
   ];
 
   const srcs = rows.flatMap((r) => r.sources);
@@ -38,7 +47,7 @@ async function main() {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set');
+  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set: run from the main checkout with .env.local (npm run env:link-worktree -- <worktree> for a worktree)');
   const db = createClient(url, key);
   const now = new Date().toISOString();
   // One row shape for the ingest and the reader (rules-kb.ts KB_DB_COLUMNS): keywords included, strings scrubbed.
@@ -46,9 +55,9 @@ async function main() {
   const { error } = await db.from('kb_rule_claims').upsert(payload, { onConflict: 'claim_id' });
   if (error) throw new Error(`upsert failed: ${error.message}`);
   // Verify against the table, not the client's "ok".
-  const { count: n, error: cErr } = await db.from('kb_rule_claims').select('claim_id', { count: 'exact', head: true }).in('kb_doc', [RULES_KB_DOC, VERIFICATION]);
+  const { count: n, error: cErr } = await db.from('kb_rule_claims').select('claim_id', { count: 'exact', head: true }).in('kb_doc', [RULES_KB_DOC, VERIFICATION, STATISTICS]);
   if (cErr) throw new Error(`verify read failed: ${cErr.message}`);
-  console.log(`\nupserted ${payload.length}; table now holds ${n} rows for ${RULES_KB_DOC} + ${VERIFICATION}`);
+  console.log(`\nupserted ${payload.length}; table now holds ${n} rows for ${RULES_KB_DOC} + ${VERIFICATION} + ${STATISTICS}`);
   if (n !== rows.length) process.exitCode = 1;
 }
 
