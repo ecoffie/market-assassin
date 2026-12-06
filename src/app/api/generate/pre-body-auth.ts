@@ -64,14 +64,14 @@ export async function readBoundedBodyText(
         timeoutPromise,
       ]);
       if (next.timedOut || timedOut) {
-        await reader.cancel().catch(() => {});
+        void reader.cancel().catch(() => {});
         return null;
       }
       if (next.done) break;
       if (next.value) {
         totalBytes += next.value.byteLength;
         if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => {});
+          void reader.cancel().catch(() => {});
           return null;
         }
         chunks.push(next.value);
@@ -85,7 +85,7 @@ export async function readBoundedBodyText(
     }
     return new TextDecoder().decode(merged);
   } catch {
-    await reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => {});
     return null;
   } finally {
     if (timer) clearTimeout(timer);

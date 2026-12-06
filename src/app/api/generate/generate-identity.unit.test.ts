@@ -275,7 +275,10 @@ describe('/api/generate: auth before the body', () => {
     let canceled = false;
     const stalled = new ReadableStream<Uint8Array>({
       pull() { return new Promise(() => {}); },
-      cancel() { canceled = true; },
+      cancel() {
+        canceled = true;
+        return new Promise(() => {}); // even a hanging cancel() must not hang the 401
+      },
     });
     const timedOut = await readBoundedBodyText(
       new Request('http://localhost/api/generate', { method: 'POST', body: stalled, duplex: 'half' } as RequestInit),
