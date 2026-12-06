@@ -48,6 +48,11 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   it('the plan that STARTS the request wins over a later "replace … with" clause (Codex P0)', () => {
     expect(detectDeliverableRequest('Write a 30-day plan and tell me whether to replace the old plan with a 90-day plan')).toMatchObject({ dayPlan: 30 });
     expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day plan')).toMatchObject({ dayPlan: 30 });
+    expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day one')).toMatchObject({ dayPlan: 30 });
+    expect(deliverableNote('Replace the 90-day plan with a 30-day one', '2030-11-17')).toContain('It is a 30-day plan');
+  });
+  it('a format the customer uploaded is a source, not the output (Codex)', () => {
+    expect(detectDeliverableRequest('Write a checklist based on the instructions in a PDF I uploaded')).toMatchObject({ wantsFile: false, format: null });
   });
   it('a document asked for in a format is a deliverable; a SAM document is not (Codex)', () => {
     expect(detectDeliverableRequest('Draft a document about our bidding process as a PDF')).toMatchObject({ wantsFile: true, format: 'PDF' });

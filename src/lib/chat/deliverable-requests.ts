@@ -25,7 +25,7 @@ const PRODUCE = /\b(give\s+me|make|create|build|write|rewrite|redo|revise|replac
 const STRONG_NOUN = /\b(plan|roadmap|road\s*map|report|checklist|one[\s-]?pager|memo|capability\s+statement|playbook)\b/i;
 const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline|document)\b/i;
 // "in a PDF viewer" / "an Excel template link" name a tool or a thing, not the format to deliver in (Codex pre-check).
-const NOT_A_FORMAT_USE = '(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)';
+const NOT_A_FORMAT_USE = '(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)(?!\\s+(?:that\\s+)?(?:i|we|you|they)\\s+(?:uploaded|attached|sent|shared|have|had)\\b)';
 const FORMAT_WORD = `(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadsheet|powerpoint|pptx|slide\\s*deck)${NOT_A_FORMAT_USE}`;
 // The OUTPUT format only: "as/in/to/into a PDF". A bare "a PDF" elsewhere is usually a SOURCE ("based on a PDF I
 // uploaded"); "a PDF" as the verb's own object is FORMAT_OBJECT below (Codex pre-check on #2114).
@@ -50,7 +50,8 @@ const FORMAT_OBJECT = new RegExp(`${PRODUCE_SRC}(?:\\s+(?:me|us))?\\s+(?:a|an)\\
 // plan" names the new one after "with".
 const DAY_NOUN = '(\\d{2,3})[\\s-]?day\\s+(?:action\\s+)?(?:plan|road\\s*map|timeline)\\b';
 const DAY_OBJECT = new RegExp(`(?:${PRODUCE_SRC}|\\bexport)(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by)\\b)(?!\\d{2,3}[\\s-]?day\\b)[\\w'’-]+){0,3}?\\s+${DAY_NOUN}`, 'i');
-const REPLACE_WITH_DAY = new RegExp(`\\b(?:replace|swap|change)\\b[^.?!]*?\\b(?:with|to|for)\\s+(?:a|an)\\s+${DAY_NOUN}`, 'i');
+// "…with a 30-day one" names the new plan without repeating the noun.
+const REPLACE_WITH_DAY = new RegExp(`\\b(?:replace|swap|change)\\b[^.?!]*?\\b(?:with|to|for)\\s+(?:a|an)\\s+(?:${DAY_NOUN}|(\\d{2,3})[\\s-]?day\\s+one\\b)`, 'i');
 
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
@@ -74,7 +75,8 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   const replaceM = t.match(REPLACE_WITH_DAY);
   const objectM = t.match(DAY_OBJECT);
   const dayMatch = replaceM && objectM ? ((replaceM.index ?? 0) <= (objectM.index ?? 0) ? replaceM : objectM) : (replaceM ?? objectM);
-  const dayPlan = dayMatch ? Number(dayMatch[dayMatch.length - 1]) : null;
+  const dayCapture = dayMatch ? [...dayMatch].slice(1).reverse().find((g) => g !== undefined && /^\d{2,3}$/.test(g)) : undefined;
+  const dayPlan = dayCapture ? Number(dayCapture) : null;
   const fmObj = t.match(FORMAT_OBJECT);
   const fmOut = t.match(FORMAT);
   const fmText = fmOut?.[0] ?? fmObj?.[0] ?? null;
