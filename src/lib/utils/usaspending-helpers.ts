@@ -772,6 +772,19 @@ function getSuggestedNaicsCodes(invalidCode: string): Array<{ code: string; name
   return suggestions.slice(0, 5);
 }
 
+const NON_FILTER_VALUES = new Set(['not applicable', 'n/a', 'none']);
+
+/**
+ * Normalize an optional UI filter value so placeholder defaults ("Not Applicable",
+ * "N/A", "None") and blank strings are treated as unset (`undefined`) rather than
+ * an active set-aside or veteran filter.
+ */
+export function normalizeActiveFilter(value?: string | null): string | undefined {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed || NON_FILTER_VALUES.has(trimmed.toLowerCase())) return undefined;
+  return trimmed;
+}
+
 /**
  * Generate alternative search options when no results are found
  * Progressively relaxes filters to find more results
@@ -784,60 +797,65 @@ export function generateAlternativeSearchOptions(inputs: {
   goodsOrServices?: string;
 }): AlternativeSearchOption[] {
   const alternatives: AlternativeSearchOption[] = [];
-  
+  const naicsCode = (inputs.naicsCode ?? '').trim() || undefined;
+  const zipCode = (inputs.zipCode ?? '').trim() || undefined;
+  const businessType = normalizeActiveFilter(inputs.businessType);
+  const veteranStatus = normalizeActiveFilter(inputs.veteranStatus);
+  const hasSetAsideFilter = Boolean(businessType || veteranStatus);
+
   // Alternative 1: Remove location filter (keep NAICS and set-aside)
-  if (inputs.zipCode) {
+  if (zipCode) {
     alternatives.push({
       label: 'Expand to All Locations',
-      description: `Remove location restriction (${inputs.zipCode}) but keep your NAICS code and business type filters`,
+      description: `Remove location restriction (${zipCode}) but keep your NAICS code and business type filters`,
       filters: {
-        naicsCode: inputs.naicsCode,
-        businessType: inputs.businessType,
-        veteranStatus: inputs.veteranStatus,
+        naicsCode,
+        businessType,
+        veteranStatus,
         zipCode: null,
       }
     });
   }
 
   // Alternative 2: Expand NAICS to 3-digit prefix
-  if (inputs.naicsCode && inputs.naicsCode.length >= 4) {
-    const prefix = inputs.naicsCode.substring(0, 3);
+  if (naicsCode && naicsCode.length >= 4) {
+    const prefix = naicsCode.substring(0, 3);
     if (naicsExpansion[prefix]) {
       const industryName = industryNames[prefix] || `${prefix}xx industry`;
       alternatives.push({
         label: `Expand to ${prefix}xx Industry (${industryName})`,
-        description: `Search all codes in the ${prefix}xx industry category instead of just ${inputs.naicsCode}`,
+        description: `Search all codes in the ${prefix}xx industry category instead of just ${naicsCode}`,
         filters: {
           naicsCode: prefix,
-          businessType: inputs.businessType,
-          veteranStatus: inputs.veteranStatus,
-          zipCode: inputs.zipCode,
+          businessType,
+          veteranStatus,
+          zipCode,
         }
       });
     }
   }
 
   // Alternative 3: Remove set-aside restrictions (keep NAICS and location)
-  if (inputs.businessType || inputs.veteranStatus) {
+  if (hasSetAsideFilter) {
     alternatives.push({
       label: 'Remove Business Type Filter',
       description: 'Search all business types but keep your NAICS code and location filters',
       filters: {
-        naicsCode: inputs.naicsCode,
+        naicsCode,
         businessType: null,
         veteranStatus: null,
-        zipCode: inputs.zipCode,
+        zipCode,
       }
     });
   }
 
   // Alternative 4: Remove both location and set-aside (keep NAICS only)
-  if (inputs.zipCode && (inputs.businessType || inputs.veteranStatus)) {
+  if (zipCode && hasSetAsideFilter) {
     alternatives.push({
       label: 'Keep NAICS Only',
-      description: `Remove location and business type filters, search only by NAICS code ${inputs.naicsCode}`,
+      description: `Remove location and business type filters, search only by NAICS code ${naicsCode}`,
       filters: {
-        naicsCode: inputs.naicsCode,
+        naicsCode,
         businessType: null,
         veteranStatus: null,
         zipCode: null,
@@ -846,8 +864,8 @@ export function generateAlternativeSearchOptions(inputs: {
   }
 
   // Alternative 5: Expand NAICS to 3-digit and remove location
-  if (inputs.naicsCode && inputs.naicsCode.length >= 4 && inputs.zipCode) {
-    const prefix = inputs.naicsCode.substring(0, 3);
+  if (naicsCode && naicsCode.length >= 4 && zipCode) {
+    const prefix = naicsCode.substring(0, 3);
     if (naicsExpansion[prefix]) {
       const industryName = industryNames[prefix] || `${prefix}xx industry`;
       alternatives.push({
@@ -855,8 +873,8 @@ export function generateAlternativeSearchOptions(inputs: {
         description: `Search all codes in ${prefix}xx industry across all locations`,
         filters: {
           naicsCode: prefix,
-          businessType: inputs.businessType,
-          veteranStatus: inputs.veteranStatus,
+          businessType,
+          veteranStatus,
           zipCode: null,
         }
       });
@@ -864,21 +882,21 @@ export function generateAlternativeSearchOptions(inputs: {
   }
 
   // Alternative 6: Remove all filters except set-aside
-  if (inputs.naicsCode && inputs.zipCode && (inputs.businessType || inputs.veteranStatus)) {
+  if (naicsCode && zipCode && hasSetAsideFilter) {
     alternatives.push({
       label: 'Keep Business Type Only',
       description: 'Remove NAICS and location filters, search only by your business type',
       filters: {
         naicsCode: null,
-        businessType: inputs.businessType,
-        veteranStatus: inputs.veteranStatus,
+        businessType,
+        veteranStatus,
         zipCode: null,
       }
     });
   }
 
   // Alternative 7: Remove all filters (broadest search)
-  if (inputs.naicsCode || inputs.zipCode || inputs.businessType || inputs.veteranStatus) {
+  if (naicsCode || zipCode || hasSetAsideFilter) {
     alternatives.push({
       label: 'Remove All Filters',
       description: 'Perform the broadest search with no filters applied',
