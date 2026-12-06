@@ -614,7 +614,8 @@ export async function expiringContracts(
       } : {}),
       // An EMPTY list is a verified zero only when the near-term count is 0: matches left out by default → 'partial';
       // an unknown near-term count → 'not_reported' (never 'none_found').
-      ...(nearTerm && !grounded && !res.degraded && nearTermExcluded !== 0
+      // Never overrides the paging guidance (a page of duplicates with more rows left is still "page on").
+      ...(nearTerm && !grounded && !res.degraded && !incomplete && nearTermExcluded !== 0
         ? { result_state: (nearTermExcluded === null ? 'not_reported' : 'partial') as 'partial' | 'not_reported', ...(nearTermExcluded ? { incomplete_reason: `${nearTermExcluded} matching record(s) end within ${NEAR_TERM_DEFAULT_MONTHS} months and are not listed by default (months_min=0 includes them)` } : {}) }
         : {}),
       ...(!res.degraded ? {
