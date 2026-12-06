@@ -13,6 +13,7 @@
  * first is compared with the first in strict mode (#2970: no regression on any scenario), plus the latency budget
  * (median time to first token <= the first config's + 1.5 s). --budget-usd stops before the next paid call once the
  * estimated spend reaches it. Per-case artifacts go to --out (default a temp dir), never into the repo.
+ * Every run appends one public-only line to evals/history/<suite>.jsonl (history.ts); --no-history skips it.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +22,7 @@ import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
 import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from '../../src/lib/evals/harness';
 import { buildFingerprint, withObservedModels, type RunFingerprint } from '../../src/lib/evals/fingerprint';
+import { appendHistory, historyEntry, historyPath } from '../../src/lib/evals/history';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 
 const argv = process.argv.slice(2);
@@ -83,6 +85,12 @@ for (const config of configs.length ? configs : [null]) {
   const run = { ...ran, fingerprint: withObservedModels(fingerprints.get(config)!, ran.results) };
   results.push(run);
   writeFileSync(join(outDir, `run-${config ?? 'default'}.json`), JSON.stringify(run, null, 2));
+  // Run history (Q14): one public-only line per run in evals/history/<suite>.jsonl, committed with the PR.
+  if (!flag('no-history')) {
+    const hp = historyPath(process.cwd(), name);
+    appendHistory(hp, historyEntry(run, { partial: !!only }));
+    console.log(`history: appended to ${hp}`);
+  }
   console.log(summaryMarkdown(summarize(run)) + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }

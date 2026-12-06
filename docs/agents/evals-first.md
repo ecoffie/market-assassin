@@ -66,6 +66,17 @@ Every run records what it measured (`src/lib/evals/fingerprint.ts`). The manifes
 
 The id hashes every input, which is everything except observed models: equal ids mean the same inputs. A suite declares its inputs through the optional `fingerprint(config)` method, and a new suite should declare at least its pipeline files. `scripts/extraction-eval/run-eval.mts` writes the same fingerprint into each model's `scores.json`, and adds `fingerprint_id`, `git_sha` and `pipeline_hash` to its summary.
 
+## Run history
+
+Every run appends one line to `evals/history/<suite>.jsonl` (`src/lib/evals/history.ts`). Commit that line with the PR that ran the eval. `--no-history` skips it, for scratch runs. A line holds:
+- the suite, kind, config, time and run shape;
+- whether the run was partial (`--only`) or stopped;
+- the run fingerprint;
+- a summary: pass/fail/ungraded counts, cost, TTFT p50/p95 and per-axis counts;
+- per case: pass, score/max, axis booleans, runs/passes, cost, TTFT, latency and a **count** of failures.
+
+**The repository is public, so the line is built from an allowlist.** Prompt and answer text, failure and error messages, hosts, emails, tokens and artifacts are never stored. A test checks this. `npm run eval -- --explain` (Q15) reads the history to compare a case's last passing run with its first failing one.
+
 ## Baselines
 
 `evals/baselines/<suite>.json` records each case's pass, score, blocker and held-out flags, plus the date, git SHA and runs per case.
