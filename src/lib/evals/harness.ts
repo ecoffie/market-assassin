@@ -137,7 +137,8 @@ export function summarize(run: SuiteRun): RunSummary {
   const r = run.results;
   const costs = r.map((x) => x.cost_usd).filter((v): v is number => typeof v === 'number');
   // Total = every measured RUN (cost_total_usd), not the sum of per-case means; per_case stays the mean of means.
-  const runTotals = r.map((x) => (x.cost_total_usd !== undefined ? x.cost_total_usd : x.cost_usd)).filter((v): v is number => typeof v === 'number');
+  // Same rule as history: without a stored total, cost_usd is the per-run mean, so the total is mean × runs.
+  const runTotals = r.map((x) => (x.cost_total_usd !== undefined ? x.cost_total_usd : typeof x.cost_usd === 'number' ? x.cost_usd * Math.max(1, x.runs || 1) : null)).filter((v): v is number => typeof v === 'number');
   const total = runTotals.length ? runTotals.reduce((a, b) => a + b, 0) : null;
   const meanTotal = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
   const axes: RunSummary['axes'] = {};

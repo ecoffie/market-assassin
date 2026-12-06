@@ -12,6 +12,9 @@
  *
  * Every run appends one public row to evals/history/<suite>.jsonl (Q14; --no-history to skip).
  *
+ *   npm run eval -- --explain <suite>:<case> [suite flags…]   # Q15: last pass vs first fail, what changed, which change
+ *                                                              # flips it (re-runs each runtime-applicable change alone)
+ *
  * --post-deploy runs only the suite's declared no-write subset (Suite.postDeploy), compares it with the committed
  * baseline in strict mode and exits 1 on ANY regression. It is the only mode that accepts a production --base; a suite
  * without a post-deploy subset refuses to run in it.
@@ -36,6 +39,11 @@ const flag = (k: string) => argv.includes(`--${k}`);
 const die = (m: string, code = 2): never => { console.error(m); process.exit(code); };
 
 const registry = suiteRegistry();
+// Q15: --explain <suite>:<case> — why did a case flip from pass to fail? (scripts/eval/explain-cli.ts)
+if (arg('explain')) {
+  const { runExplain } = await import('./explain-cli');
+  process.exit(await runExplain(arg('explain')!, registry, argv));
+}
 if (flag('list')) {
   for (const [n, make] of Object.entries(registry)) { const s = make(); console.log(`${n.padEnd(22)} ${s.kind.padEnd(13)} ${s.cases().filter((c) => !c.retired).length} cases  ${s.description}`); }
   process.exit(0);

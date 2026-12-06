@@ -277,3 +277,24 @@ describe('pre-check @ d1ff9b09: a missing answer step is unmeasured; readHistory
     expect(() => readHistory(p)).toThrow(/line 1 is not a history row/);
   });
 });
+
+describe('pre-check @ 72912d71: readHistory checks every case entry', () => {
+  it('a row with cases: [null] is not a history row', async () => {
+    const { writeFileSync, mkdirSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'eval-history-cases-'));
+    const p = historyPath(dir, 'ask-mindy');
+    mkdirSync(join(dir, 'evals', 'history'), { recursive: true });
+    writeFileSync(p, JSON.stringify({ ...historyRow(run), cases: [null] }) + '\n');
+    expect(() => readHistory(p)).toThrow(/line 1 is not a history row/);
+  });
+});
+
+describe('pre-check @ 80937b26: summary and history agree on a case without a stored total', () => {
+  it('summarize() total = mean × runs, like history (3 runs averaging $0.01 → $0.03)', async () => {
+    const { summarize } = await import('./harness');
+    const legacy = { ...run.results[0], cost_total_usd: undefined, cost_unmeasured_runs: undefined, cost_usd: 0.01, runs: 3 };
+    const s = summarize({ ...run, results: [legacy], fingerprint: null });
+    expect(s.cost.total_usd).toBeCloseTo(0.03, 6);
+    expect(historyRow({ ...run, results: [legacy], fingerprint: null }).cost.total_usd).toBeCloseTo(0.03, 6);
+  });
+});

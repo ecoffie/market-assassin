@@ -88,9 +88,17 @@ const quantile = (xs: number[], q: number): number | null => {
 
 function publicFingerprint(fp: RunFingerprint | null): HistoryRow['fingerprint'] {
   if (!fp) return null;
-  const withJudgeHash = fp.settings && typeof fp.settings.judge === 'string' ? { ...fp.settings, judge_sha256: createHash('sha256').update(fp.settings.judge).digest('hex') } : fp.settings;
-  const settings = withJudgeHash
-    ? Object.fromEntries(Object.entries(withJudgeHash).map(([k, v]) => [k, PUBLIC_SETTINGS.has(k) && (typeof v === 'number' || typeof v === 'boolean' || v === null || (typeof v === 'string' && (k.endsWith('_sha256') ? /^[0-9a-f]{64}$/.test(v) : MODEL_ID.test(v) && !v.includes('//')))) ? v : (v === null || v === undefined ? null : '[set]')]))
+  // Every string setting whose VALUE is withheld (host, base, judge, …) also gets a `<key>_sha256`, so --explain still
+  // sees that it CHANGED (e.g. a pass on one preview and a fail on another) without publishing the value.
+  const withHashes = fp.settings
+    ? { ...fp.settings, ...Object.fromEntries(Object.entries(fp.settings)
+      .filter(([k, v]) => typeof v === 'string' && !k.endsWith('_sha256') && !PUBLIC_SETTINGS.has(k))
+      .map(([k, v]) => [`${k}_sha256`, createHash('sha256').update(v as string).digest('hex')])) }
+    : null;
+  const keep = (k: string, v: unknown) => (k.endsWith('_sha256') ? typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
+    : PUBLIC_SETTINGS.has(k) && (typeof v === 'number' || typeof v === 'boolean' || v === null || (typeof v === 'string' && MODEL_ID.test(v) && !v.includes('//'))));
+  const settings = withHashes
+    ? Object.fromEntries(Object.entries(withHashes).map(([k, v]) => [k, keep(k, v) ? v : (v === null || v === undefined ? null : '[set]')]))
     : null;
   return {
     id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: publicConfigName(fp.config, fp.staging_config.name), models: fp.models,
@@ -173,7 +181,9 @@ export function readHistory(path: string): HistoryRow[] {
     try { v = JSON.parse(l); } catch { throw new Error(`${path}: line ${i + 1} is not valid JSON`); }
     const r = v as Partial<HistoryRow> | null;
     if (!r || typeof r !== 'object' || r.v !== HISTORY_VERSION || typeof r.suite !== 'string' || !Array.isArray(r.cases)
-      || !r.totals || typeof r.totals !== 'object' || !r.cost || typeof r.cost !== 'object' || typeof r.at !== 'string') {
+      || !r.totals || typeof r.totals !== 'object' || !r.cost || typeof r.cost !== 'object' || typeof r.at !== 'string'
+      // Every case entry is an object with a string id and a boolean-or-null pass (`cases: [null]` is not a row).
+      || !r.cases.every((c) => !!c && typeof c === 'object' && typeof (c as { id?: unknown }).id === 'string' && [true, false, null].includes((c as { pass?: unknown }).pass as boolean | null))) {
       throw new Error(`${path}: line ${i + 1} is not a history row (v${HISTORY_VERSION})`);
     }
     rows.push(r as HistoryRow);
