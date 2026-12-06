@@ -13,10 +13,12 @@ import {
   rowsVisibleToCaller,
 } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 const TEAM_SEAT_LIMIT = 5;
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email')?.toLowerCase().trim();
   if (!email) return NextResponse.json({ success: false, error: 'Email is required' }, { status: 400 });
 
@@ -149,7 +151,7 @@ export async function GET(request: NextRequest) {
   });
 }
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const body = await request.json();
   const email = normalizeEmail(String(body.email || ''));
   const invitedEmail = normalizeEmail(String(body.invited_email || ''));
@@ -353,7 +355,7 @@ function generateTeamInviteEmail({
   `.trim();
 }
 
-export async function PATCH(request: NextRequest) {
+async function patchHandler(request: NextRequest) {
   const body = await request.json();
   const email = normalizeEmail(String(body.email || ''));
   if (!email) return NextResponse.json({ success: false, error: 'email is required' }, { status: 400 });
@@ -575,7 +577,7 @@ async function setMemberRole(callerEmail: string, memberId: string, role: string
 
 // Remove a teammate / cancel a pending invite. Owner/admin only. Cannot remove
 // the workspace owner.
-export async function DELETE(request: NextRequest) {
+async function deleteHandler(request: NextRequest) {
   const email = normalizeEmail(String(request.nextUrl.searchParams.get('email') || ''));
   const memberId = String(request.nextUrl.searchParams.get('member_id') || '');
   if (!email || !memberId) {
@@ -627,4 +629,21 @@ export async function DELETE(request: NextRequest) {
   });
 
   return NextResponse.json({ success: true });
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const patchChecked = withAccessCheck(patchHandler);
+export async function PATCH(request: NextRequest) {
+  return patchChecked(request);
+}
+const deleteChecked = withAccessCheck(deleteHandler);
+export async function DELETE(request: NextRequest) {
+  return deleteChecked(request);
 }

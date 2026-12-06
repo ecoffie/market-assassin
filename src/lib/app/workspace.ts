@@ -283,13 +283,28 @@ export async function canCallerTouchRow(
 ): Promise<boolean> {
   const col = opts.authorColumn || 'user_email';
   const { data, error } = await supabase.from(table).select(`id, workspace_id, ${col}`).eq('id', id).maybeSingle();
-  if (error || !data) return false;
+  if (error) throw new WorkspaceAccessUnknownError(); // unknown: the route answers 503, never "not found"
+  if (!data) return false;
   const me = normalizeEmail(callerEmail);
   const author = normalizeEmail(String((data as Record<string, unknown>)[col] || ''));
   if (author === me) return true;
   if ((data as { workspace_id?: string | null }).workspace_id !== workspaceId) return false;
   if (opts.asClient) return true;
-  return author ? isUsableMemberOf(author, workspaceId, supabase) : false;
+  if (!author) return false;
+  const v = await memberUsabilityOf(author, workspaceId, supabase);
+  if (v === 'unknown') throw new WorkspaceAccessUnknownError();
+  return v === 'usable';
+}
+
+/** Is this a Coach Mode CLIENT workspace (org_clients)? A failed lookup is unknown (throws). */
+export async function isClientWorkspace(
+  workspaceId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any = getAppSupabase(),
+): Promise<boolean> {
+  const { data, error } = await supabase.from('org_clients').select('workspace_id').eq('workspace_id', workspaceId).limit(1);
+  if (error) throw new WorkspaceAccessUnknownError();
+  return Array.isArray(data) && data.length > 0;
 }
 
 export async function ensureWorkspaceMember(email: string) {
@@ -420,7 +435,16 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
   // email-domain auto-join put them in).
   let existingTeam: MembershipRow | null = null;
   for (const m of (memberships || []) as MembershipRow[]) {
-    if (m.workspace_id.includes('@') || m.status !== 'active' || !['owner', 'admin'].includes(m.role)) continue;
+    if (m.status !== 'active' || !['owner', 'admin'].includes(m.role)) continue;
+    if (m.workspace_id.includes('@')) {
+      // A legacy team keyed by the owner's own email: reuse it when the owner already invited people into it (else
+      // re-provisioning would split the team across two workspaces).
+      if (m.workspace_id !== normalized) continue;
+      const { data: invited, error: invErr } = await supabase.from('mi_beta_team_members').select('id')
+        .eq('workspace_id', m.workspace_id).eq('invited_by', normalized).neq('user_email', normalized).limit(1);
+      if (!invErr && Array.isArray(invited) && invited.length) { existingTeam = m; break; }
+      continue;
+    }
     if (await membershipIsUsable(m, normalized, supabase)) { existingTeam = m; break; }
   }
   if (existingTeam) {
@@ -443,6 +467,22 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
       status: 'active',
       accepted_at: new Date().toISOString(),
     }, { onConflict: 'workspace_id,user_email' });
+
+  // Concurrent upgrades for the same buyer must converge on ONE team: re-read this buyer's provisioned team-<id> owner
+  // memberships; the earliest wins, a newer duplicate is removed (it is this call's own, just-created row).
+  const { data: mine, error: mineErr } = await supabase.from('mi_beta_team_members').select('id, workspace_id, created_at')
+    .eq('user_email', normalized).eq('role', 'owner');
+  if (!mineErr && Array.isArray(mine)) {
+    const teams = (mine as Array<{ id: string; workspace_id: string; created_at?: string | null }>)
+      .filter((m) => /^team-[^.@]+$/.test(m.workspace_id))
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)));
+    const winner = teams[0];
+    if (winner && winner.workspace_id !== teamWorkspaceId) {
+      await supabase.from('mi_beta_team_members').delete().eq('workspace_id', teamWorkspaceId).eq('user_email', normalized);
+      await migratePersonalDataToWorkspace(normalized, winner.workspace_id);
+      return { workspaceId: winner.workspace_id, created: false };
+    }
+  }
 
   await migratePersonalDataToWorkspace(normalized, teamWorkspaceId);
 

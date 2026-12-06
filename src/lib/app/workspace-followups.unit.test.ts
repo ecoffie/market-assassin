@@ -1,0 +1,108 @@
+/**
+ * Follow-ups to the workspace-sharing fix (Release Bay / Reviewer A, 2026-12-06), one case per item.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+type Row = Record<string, unknown>;
+const db = vi.hoisted(() => ({ tables: {} as Record<string, Array<Record<string, unknown>>>, writes: [] as string[], failNeq: false, failMemberLookup: false }));
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    rpc: async () => ({ error: null }),
+    from: (table: string) => {
+      const filters: Array<(r: Row) => boolean> = [];
+      let lim: number | null = null;
+      let pending: { kind: 'update' | 'upsert' | 'delete'; payload: Row } | null = null;
+      const rows = () => (db.tables[table] ||= []);
+      const result = () => { let out = rows().filter((r) => filters.every((f) => f(r))); if (lim != null) out = out.slice(0, lim); return out; };
+      const apply = () => {
+        if (!pending) return result();
+        db.writes.push(`${pending.kind}:${table}`);
+        if (pending.kind === 'update') { const hit = result(); hit.forEach((r) => Object.assign(r, pending!.payload)); return hit; }
+        if (pending.kind === 'delete') { const hit = result(); db.tables[table] = rows().filter((r) => !hit.includes(r)); return hit; }
+        const p = pending.payload; const ex = rows().find((r) => r.workspace_id === p.workspace_id && r.user_email === p.user_email);
+        if (ex) { Object.assign(ex, p); return [ex]; }
+        const n = { id: `id-${rows().length + 1}`, created_at: new Date().toISOString(), ...p }; rows().push(n); return [n];
+      };
+      const b: Record<string, unknown> = {
+        select: () => b, order: () => b,
+        eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return b; },
+        neq: (c: string, v: unknown) => { filters.push((r) => r[c] !== v); if (db.failNeq && table === 'mi_beta_team_members') b.__fail = true; return b; },
+        in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return b; },
+        limit: (n: number) => { lim = n; return b; },
+        update: (payload: Row) => { pending = { kind: 'update', payload }; return b; },
+        upsert: (payload: Row) => { pending = { kind: 'upsert', payload }; return b; },
+        delete: () => { pending = { kind: 'delete', payload: {} }; return b; },
+        range: () => b,
+        maybeSingle: async () => (db.failMemberLookup && table === 'mi_beta_team_members' ? { data: null, error: { message: 'boom' } } : { data: apply()[0] ?? null, error: null }),
+        single: async () => ({ data: apply()[0] ?? null, error: null }),
+        then: (res: (v: unknown) => unknown) => res(b.__fail ? { data: null, error: { message: 'boom' } } : { data: apply(), error: null }),
+      };
+      return b;
+    },
+  }),
+}));
+
+import { canCallerTouchRow, isClientWorkspace, provisionTeamWorkspace, WorkspaceAccessUnknownError } from './workspace';
+import { withAccessCheck } from './workspace-access-response';
+import { loadOwnedPursuit } from '@/lib/outcomes/store';
+
+const member = (workspace_id: string, user_email: string, o: Row = {}) => ({ id: `${workspace_id}:${user_email}`, workspace_id, user_email, role: 'member', status: 'active', invited_by: null, created_at: '2015-01-01T00:00:00Z', ...o });
+const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
+
+beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; });
+
+const pursuitDb = (row: Row) => ({ from: () => { const b: Record<string, unknown> = { select: () => b, eq: () => b, or: () => b, maybeSingle: async () => ({ data: row, error: null }) }; return b; } }) as never;
+
+describe('workspace follow-ups', () => {
+  it('(1) the outcomes loader honours an authorized coach\'s client context; unknown membership throws (503), never "not found"', async () => {
+    const row = { id: 'p1', user_email: 'client@biz.example', workspace_id: 'client-ws', notice_id: null, family_id: null, stage: 'tracking' };
+    expect(await loadOwnedPursuit(pursuitDb(row), 'p1', 'coach@coaching.example', 'client-ws', async () => false, { asClient: true })).toMatchObject({ id: 'p1' });
+    expect(await loadOwnedPursuit(pursuitDb(row), 'p1', 'coach@coaching.example', 'client-ws', async () => false)).toBeNull();
+    db.failMemberLookup = true;
+    await expect(loadOwnedPursuit(pursuitDb(row), 'p1', 'mate@acme.example', 'client-ws')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+    expect(read('src/app/api/app/pursuit-outcome/route.ts')).toMatch(/loadOwnedPursuit\(db, pursuitId, email, workspaceId \?\? null, undefined, \{ asClient \}\)/);
+  });
+  it('(2) unknown membership answers 503 "couldn\'t check access" on every workspace route; write guards raise it', async () => {
+    const h = withAccessCheck(async () => { throw new WorkspaceAccessUnknownError(); });
+    const res = await h();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: 'access_check_unavailable' });
+    for (const p of ['src/app/api/pipeline/route.ts', 'src/app/api/app/comments/route.ts', 'src/app/api/app/workspace/route.ts', 'src/app/api/app/pipeline-views/route.ts', 'src/app/api/app/relationships/route.ts', 'src/app/api/app/market-focus/route.ts', 'src/app/api/teaming/route.ts']) {
+      expect(read(p), p).toMatch(/const getChecked = withAccessCheck\(getHandler\);\nexport async function GET\(request: NextRequest\) \{\n  return getChecked\(request\);/);
+    }
+    db.tables.mi_beta_team_members.push(member('acme.example', 'boss@acme.example', { role: 'owner' }));
+    db.tables.mi_beta_market_focuses = [{ id: 'f1', user_email: 'boss@acme.example', workspace_id: 'acme.example' }];
+    db.failMemberLookup = true;
+    await expect(canCallerTouchRow('mi_beta_market_focuses', 'f1', 'mate@acme.example', 'acme.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+  });
+  it('(3) a private saved view is deletable only by its creator', () => {
+    expect(read('src/app/api/app/pipeline-views/route.ts')).toMatch(/viewRow\.is_shared === false && normalizeEmail\(String\(viewRow\.created_by \|\| ''\)\) !== normalizeEmail\(email\)/);
+  });
+  it('(4) contact links show only for contacts the caller may see', () => {
+    expect(read('src/app/api/app/relationships/route.ts')).toMatch(/if \(!p \|\| !visibleContactIds\.has\(String\(l\.contact_id \|\| ''\)\)\) continue;/);
+  });
+  it('(5) Coach Mode: a focus saved in ANOTHER client workspace is neither listed nor writable from here', async () => {
+    db.tables.org_clients.push({ org_id: 'o1', workspace_id: 'client-a', status: 'active' });
+    expect(await isClientWorkspace('client-a')).toBe(true);
+    expect(await isClientWorkspace('me@solo.example')).toBe(false);
+    const mf = read('src/app/api/app/market-focus/route.ts');
+    expect(mf).toMatch(/ws === context\.workspaceId \|\| !\(await isClientWorkspace\(ws\)\)/);
+    expect(mf).toMatch(/if \(!row \|\| otherClient \|\|/);
+  });
+  it('(6) the dry run makes every table total unknown when any membership is unknown; (8) shared focuses are filtered before the limit', () => {
+    expect(read('scripts/workspace-autojoin-dryrun.ts')).toMatch(/if \(u === 'unknown'\) \{ unknownMembers\+\+; for \(const t of TABLES\) failed\[t\] = \(failed\[t\] \|\| 0\) \+ 1; continue; \}/);
+    expect(read('src/app/api/app/market-focus/route.ts')).toMatch(/for \(let page = 0; page < 10 && sharedVisible\.length < 25; page\+\+\)/);
+  });
+  it('(7) re-provisioning reuses a legacy email-keyed team the owner invited people into (no split)', async () => {
+    db.tables.mi_beta_team_members.push(member('owner@solo.example', 'owner@solo.example', { role: 'owner' }), member('owner@solo.example', 'mate@else.example', { invited_by: 'owner@solo.example' }));
+    const r = await provisionTeamWorkspace('owner@solo.example');
+    expect(r).toEqual({ workspaceId: 'owner@solo.example', created: false });
+  });
+  it('(7) two concurrent upgrades for one buyer converge on ONE team', async () => {
+    const [a, b] = await Promise.all([provisionTeamWorkspace('buyer@corp.example'), provisionTeamWorkspace('buyer@corp.example')]);
+    expect(a.workspaceId).toBe(b.workspaceId);
+    expect(db.tables.mi_beta_team_members.filter((m) => m.user_email === 'buyer@corp.example' && String(m.workspace_id).startsWith('team-'))).toHaveLength(1);
+  });
+});

@@ -7,7 +7,10 @@ import {
   recordAppActivity,
   resolveActiveWorkspace,
   rowsVisibleToCaller,
+  isClientWorkspace,
 } from '@/lib/app/workspace';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +56,7 @@ async function requireFocusContext(request: NextRequest, email: string) {
   return { workspaceId, asClient, email: normalizeEmail(email) };
 }
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = normalizeEmail(request.nextUrl.searchParams.get('email') || '');
   if (!email) return NextResponse.json({ success: false, error: 'Email is required' }, { status: 400 });
 
@@ -63,23 +66,33 @@ export async function GET(request: NextRequest) {
   // The caller's own focuses are read on their own (never crowded out of the limit by rows the access filter drops);
   // the workspace's focuses are read separately and filtered to members who may share it (Coach Mode: the client's).
   const supa = getAppSupabase();
-  const [own, ws] = await Promise.all([
-    context.asClient
-      ? Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null })
-      : supa.from('mi_beta_market_focuses').select('*').eq('user_email', context.email).order('updated_at', { ascending: false }).limit(25),
-    supa.from('mi_beta_market_focuses').select('*').eq('workspace_id', context.workspaceId).order('updated_at', { ascending: false }).limit(100),
-  ]);
-  const error = own.error || ws.error;
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-
-  const sharedVisible = await rowsVisibleToCaller((ws.data || []) as Array<{ user_email?: string | null; id?: unknown; updated_at?: unknown }>, context.email, context.workspaceId, { asClient: context.asClient });
+  const own = context.asClient
+    ? { data: [] as Array<Record<string, unknown>>, error: null }
+    : await supa.from('mi_beta_market_focuses').select('*').eq('user_email', context.email).order('updated_at', { ascending: false }).limit(25);
+  if (own.error) return NextResponse.json({ success: false, error: own.error.message }, { status: 500 });
+  // The workspace's shared focuses, filtered BEFORE the limit: page through until 25 visible rows (or the end), so rows
+  // the access filter drops never crowd out visible ones. Bounded at 10 pages of 100.
+  const sharedVisible: Array<Record<string, unknown>> = [];
+  for (let page = 0; page < 10 && sharedVisible.length < 25; page++) {
+    const { data: wsRows, error: wsErr } = await supa.from('mi_beta_market_focuses').select('*').eq('workspace_id', context.workspaceId)
+      .order('updated_at', { ascending: false }).range(page * 100, page * 100 + 99);
+    if (wsErr) return NextResponse.json({ success: false, error: wsErr.message }, { status: 500 });
+    sharedVisible.push(...(await rowsVisibleToCaller((wsRows || []) as Array<Record<string, unknown> & { user_email?: string | null }>, context.email, context.workspaceId, { asClient: context.asClient })));
+    if (!wsRows || wsRows.length < 100) break;
+  }
+  // The caller's own focuses saved inside ANOTHER client's workspace (a coach's) never show here.
+  const ownRows: Array<Record<string, unknown>> = [];
+  for (const r of (own.data || []) as Array<Record<string, unknown>>) {
+    const ws = String(r.workspace_id || '');
+    if (ws === context.workspaceId || !(await isClientWorkspace(ws))) ownRows.push(r);
+  }
   const byId = new Map<unknown, Record<string, unknown>>();
-  for (const r of [...((own.data || []) as Array<Record<string, unknown>>), ...(sharedVisible as Array<Record<string, unknown>>)]) byId.set(r.id, r);
+  for (const r of [...ownRows, ...(sharedVisible as Array<Record<string, unknown>>)]) byId.set(r.id, r);
   const focuses = [...byId.values()].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? ''))).slice(0, 25);
   return NextResponse.json({ success: true, focuses });
 }
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const body = await request.json();
   const email = normalizeEmail(body.email || '');
   const name = cleanString(body.name);
@@ -122,7 +135,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ success: true, focus: data });
 }
 
-export async function DELETE(request: NextRequest) {
+async function deleteHandler(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const email = normalizeEmail(body.email || request.nextUrl.searchParams.get('email') || '');
   const id = cleanString(body.id || request.nextUrl.searchParams.get('id'));
@@ -142,7 +155,10 @@ export async function DELETE(request: NextRequest) {
     .or(context.asClient ? `workspace_id.eq.${context.workspaceId}` : `workspace_id.eq.${context.workspaceId},user_email.eq.${context.email}`)
     .maybeSingle();
   if (readErr) return NextResponse.json({ success: false, error: readErr.message }, { status: 500 });
-  if (!row || !(await rowsVisibleToCaller([row as { user_email?: string | null }], context.email, context.workspaceId, { asClient: context.asClient })).length) {
+  // Coach Mode: a focus saved inside ANOTHER client's workspace is never writable from here (re-checked on write).
+  const otherClient = !!row && String((row as { workspace_id?: string | null }).workspace_id || '') !== context.workspaceId
+    && (await isClientWorkspace(String((row as { workspace_id?: string | null }).workspace_id || '')));
+  if (!row || otherClient || !(await rowsVisibleToCaller([row as { user_email?: string | null }], context.email, context.workspaceId, { asClient: context.asClient })).length) {
     return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
   }
   const { error } = await getAppSupabase()
@@ -163,4 +179,17 @@ export async function DELETE(request: NextRequest) {
   });
 
   return NextResponse.json({ success: true });
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const deleteChecked = withAccessCheck(deleteHandler);
+export async function DELETE(request: NextRequest) {
+  return deleteChecked(request);
 }
