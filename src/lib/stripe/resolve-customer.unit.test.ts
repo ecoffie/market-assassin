@@ -131,6 +131,18 @@ describe('resolveStripeCustomerByEmail', () => {
     );
     expect(r.all).toHaveLength(3);
   });
+  it('prefers an older ACTIVE duplicate over a newer TRIALING duplicate for the same email', async () => {
+    const r = await resolveStripeCustomerByEmail(
+      stubStripe(
+        [{ id: 'cus_new_trial', created: 200 }, { id: 'cus_old_active', created: 100 }],
+        { cus_new_trial: ['trialing'], cus_old_active: ['active'] },
+      ),
+      'dup@example.com',
+    );
+    expect(r.customer!.id).toBe('cus_old_active');
+    expect(r.reason).toBe('active-sub');
+  });
+
   it.each(['past_due', 'unpaid', 'paused'])('prefers an older %s subscription over a newer canceled duplicate', async (status) => {
     const r = await resolveStripeCustomerByEmail(
       stubStripe(

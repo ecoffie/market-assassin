@@ -115,23 +115,28 @@ export async function resolveStripeCustomerByEmail(
   );
 
   // Look for a live subscription across ALL of the records, not just the newest.
-  // Preference order: LIVE (active/trialing) > other manageable (past_due/unpaid/paused) > any sub > oldest.
+  // Preference order: active > trialing > other manageable (past_due/unpaid/paused) > any sub > oldest.
+  let trialingSubCustomer: Stripe.Customer | null = null;
   let manageableSubCustomer: Stripe.Customer | null = null;
   let anySubCustomer: Stripe.Customer | null = null;
   for (const c of all) {
     const subs = await listCustomerSubscriptions(stripe, c.id, {
-      stopWhen: (s) => LIVE_STATUSES.includes(s.status),
+      stopWhen: (s) => s.status === 'active',
     });
     if (!subs.length) continue;
-    if (subs.some((s) => LIVE_STATUSES.includes(s.status))) {
+    if (subs.some((s) => s.status === 'active')) {
       return { customer: c, all, reason: 'active-sub' };
+    }
+    if (!trialingSubCustomer && subs.some((s) => s.status === 'trialing')) {
+      trialingSubCustomer = c;
     }
     if (!manageableSubCustomer && subs.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status))) {
       manageableSubCustomer = c;
     }
-    // Remember the first record with ANY subscription, but keep looking for a live/manageable one.
+    // Remember the first record with ANY subscription, but keep looking for an active/trialing/manageable one.
     if (!anySubCustomer) anySubCustomer = c;
   }
+  if (trialingSubCustomer) return { customer: trialingSubCustomer, all, reason: 'active-sub' };
   if (manageableSubCustomer) return { customer: manageableSubCustomer, all, reason: 'any-sub' };
   if (anySubCustomer) return { customer: anySubCustomer, all, reason: 'any-sub' };
 
