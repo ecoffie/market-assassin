@@ -37,7 +37,7 @@ function table() {
     update: (p: Record<string, unknown>, o?: { count?: string }) => { mode = 'update'; payload = p; countMode = !!o?.count; return q; },
     eq: (k: string, v: unknown) => { conds.push(['eq', k, v]); return q; },
     in: (k: string, v: unknown[]) => { conds.push(['in', k, v]); return q; },
-    not: () => q, order: () => q, limit: () => q,
+    not: () => q, order: () => q, limit: () => q, range: () => q,
     single: () => { const r = run(); return Promise.resolve({ data: (r.data as Row[])[0] ?? null, error: null }); },
     maybeSingle: () => { const r = run(); return Promise.resolve({ data: (r.data as Row[])[0] ?? null, error: null }); },
     then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(run()).then(res, rej),

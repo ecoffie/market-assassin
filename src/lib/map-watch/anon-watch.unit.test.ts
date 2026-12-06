@@ -98,7 +98,7 @@ describe('an anonymous watch can NEVER email anyone', () => {
 
 type WRow = { id: string; user_email: string; mode: string; filters: Record<string, unknown>; alerts_enabled: boolean };
 /** A saved_searches fake honouring select/update + eq/in, with exact counts — like PostgREST. */
-function claimDb(rows: WRow[], opts: { nullCount?: boolean; failFilterUpdate?: boolean; profileNaics?: string[] | 'error' } = {}) {
+function claimDb(rows: WRow[], opts: { nullCount?: boolean; failFilterUpdate?: boolean; failMove?: boolean; profileNaics?: string[] | 'error' } = {}) {
   const writes: Array<{ payload: Record<string, unknown>; ids: string[] }> = [];
   const db = {
     from: (table?: string) => {
@@ -112,23 +112,24 @@ function claimDb(rows: WRow[], opts: { nullCount?: boolean; failFilterUpdate?: b
       let payload: Record<string, unknown> | null = null;
       const match = (r: WRow) => conds.every(([op, k, v]) =>
         op === 'eq' ? (r as unknown as Record<string, unknown>)[k] === v : (v as string[]).includes((r as unknown as Record<string, string>)[k]));
-      const run = () => {
-        const hit = rows.filter(match);
-        if (!payload) return { data: hit.map((r) => ({ ...r })), error: null };
-        if (opts.failMove && 'user_email' in payload) return { error: { message: 'boom' }, count: null };
-        for (const r of hit) Object.assign(r, payload);
-        writes.push({ payload, ids: hit.map((r) => r.id) });
-        return { error: null, count: opts.nullCount ? null : hit.length };
-      };
+      let range: [number, number] | null = null;
       const q: Record<string, unknown> = {
         select: () => q,
         update: (p: Record<string, unknown>) => { payload = p; return q; },
         eq: (k: string, v: unknown) => { conds.push(['eq', k, v]); return q; },
         in: (k: string, v: unknown[]) => { conds.push(['in', k, v]); return q; },
+        order: () => q,
+        range: (from: number, to: number) => { range = [from, to]; return q; },
         maybeSingle: () => Promise.resolve({ data: rows.filter(match).map((r) => ({ ...r }))[0] ?? null, error: null }),
         then: (res: (v: unknown) => unknown) => {
           const hit = rows.filter(match);
-          if (!payload) return Promise.resolve({ data: hit.map((r) => ({ ...r })), error: null }).then(res);
+          if (!payload) {
+            const sorted = range ? [...hit].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) : hit;
+            // Like PostgREST: a response never carries more than 1,000 rows.
+            const page = (range ? sorted.slice(range[0], range[1] + 1) : sorted).slice(0, 1000);
+            return Promise.resolve({ data: page.map((r) => ({ ...r })), error: null }).then(res);
+          }
+          if (opts.failMove && 'user_email' in payload) return Promise.resolve({ error: { message: 'boom' }, count: null }).then(res);
           if (opts.failFilterUpdate && 'filters' in payload) return Promise.resolve({ error: { message: 'boom' }, count: null }).then(res);
           for (const r of hit) Object.assign(r, payload);
           writes.push({ payload, ids: hit.map((r) => r.id) });
@@ -199,6 +200,8 @@ describe('a claim moves the watches and never turns alerts on (option A)', () =>
     expect(r.error).toMatch(/UNKNOWN, not zero/i);
   });
 
+});
+
 // #1880: a claim is idempotent and never duplicates a watch the account already holds.
 describe('claim dedupe + ownership proof (#1880)', () => {
   it('IDEMPOTENT: a second sign-in moves nothing and creates no duplicate', async () => {
@@ -216,6 +219,31 @@ describe('claim dedupe + ownership proof (#1880)', () => {
     const r = await claimAnonWatch(claimDb(rows).db, ANON, 'buyer@example.com');
     expect(r).toMatchObject({ ok: true, claimed: 1, alreadyOnAccount: 1, alertsOn: 0 });
     expect(rows.map((x) => [x.id, x.user_email])).toEqual([['mine', 'buyer@example.com'], ['dup', ANON], ['new', 'buyer@example.com']]);
+  });
+
+  it('a repeat save + "Get alerts" turns on the ACCOUNT\u2019s identical watch (the anon duplicate stays put)', async () => {
+    const held: WRow = { ...w('mine', 'open', { open: true, recompete: false, forecast: true }), user_email: 'buyer@example.com' };
+    const dup = w('dup', 'open', { open: true, recompete: false, forecast: true });
+    const rows = [held, dup];
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'buyer@example.com', { enableAlertsFor: 'dup' });
+    expect(r).toMatchObject({ ok: true, claimed: 0, alreadyOnAccount: 1, alertsOn: 1 });
+    expect([held.alerts_enabled, dup.alerts_enabled, dup.user_email]).toEqual([true, false, ANON]);
+  });
+
+  it('dedupe reads EVERY account watch (paged past the 1,000-row response cap)', async () => {
+    const many: WRow[] = Array.from({ length: 1205 }, (_, i) => ({ ...w(`m${String(i).padStart(5, '0')}`, 'open', undefined, { q: `k${i}` }), user_email: 'buyer@example.com' }));
+    const dupOfLast = w('zz-dup', 'open', undefined, { q: 'k1204' });
+    const rows = [...many, dupOfLast];
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'buyer@example.com');
+    expect(r).toMatchObject({ ok: true, claimed: 0, alreadyOnAccount: 1 });
+    expect(dupOfLast.user_email).toBe(ANON);
+  });
+
+  it('a failed move moves nothing and turns nothing on', async () => {
+    const rows = [w('a', 'open', { open: true, recompete: false, forecast: false })];
+    const r = await claimAnonWatch(claimDb(rows, { failMove: true }).db, ANON, 'buyer@example.com', { enableAlertsFor: 'a' });
+    expect(r).toMatchObject({ ok: false, claimed: 0, alertsOn: 0 });
+    expect(rows[0]).toMatchObject({ user_email: ANON, alerts_enabled: false });
   });
 
   it('a WATCH ID ALONE authorizes nothing: opting in to another anon id\u2019s watch changes nothing', async () => {
@@ -259,7 +287,6 @@ describe('the explicit opt-in turns on ONE watch, only if the alert engine can h
     expect(rows[0]).toMatchObject({ user_email: 'a@b.com', alerts_enabled: false });
     expect(rows[0].filters).toEqual(before);
   });
-});
 
   it('a failed activation write turns NOTHING on (the watch is still claimed, alerts off)', async () => {
     const rows = [w('a', 'open', { open: true, recompete: true, forecast: false })];

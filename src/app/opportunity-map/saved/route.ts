@@ -247,8 +247,10 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     // offer never loses them. Ownership = the stored anon id; nothing here can subscribe to email.
     var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){ aid=''; }
     if(!/^anon:[0-9a-f-]{36}$/i.test(aid)){ bodyEl.innerHTML=SIGNIN; return; }
-    fetch('/api/app/map-watch?anonId='+encodeURIComponent(aid)).then(function(r){ return r.json(); }).then(function(d){
-      var ws=(d&&d.success&&d.watches)||[];
+    fetch('/api/app/map-watch',{headers:{'x-mindy-anon-id':aid}}).then(function(r){ return r.json(); }).then(function(d){
+      // A refusal or server error is a FAILURE, not "nothing saved" — never show the empty sign-in state for it.
+      if(!d||!d.success) throw new Error('watch list failed');
+      var ws=d.watches||[];
       if(!ws.length){ bodyEl.innerHTML=SIGNIN; return; }
       var hz=function(f){ var h=(f&&f.horizons)||null; if(!h) return ''; var on=[]; if(h.open!==false)on.push('Open Now'); if(h.recompete)on.push('Coming Back'); if(h.forecast)on.push('Coming Soon'); return on.join(' \u00b7 '); };
       bodyEl.innerHTML='<div class="anonwatch" style="max-width:720px;margin:28px auto;padding:0 16px">'

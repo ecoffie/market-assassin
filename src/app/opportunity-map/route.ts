@@ -5966,7 +5966,8 @@ const SAVE_JS = `<script>
   // optInWatchId = the ONE watch the visitor just said yes to alerts for ("Get alerts"). Without it a
   // claim moves this browser's watches onto the account with alerts OFF (option A, 2026-10-10):
   // signing in, claiming or retrying never subscribes anyone. The server also claims on every verified sign-in.
-  window.__claimAnonWatches=function(optInWatchId){
+  // onOk (optional) runs only after a SUCCESSFUL claim, so a transient failure is retried on the next load.
+  window.__claimAnonWatches=function(optInWatchId,onOk){
     var t=tok(); var em=t?email(t):''; if(!t||!em)return;
     var aid=_anonKey(); if(!aid)return;
     var ui=function(name,arg){ try{ if(typeof window[name]==='function')window[name](arg); }catch(e){} };
@@ -5976,6 +5977,7 @@ const SAVE_JS = `<script>
       headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
       body:JSON.stringify(body)})
       .then(function(r){return r.json();}).then(function(c){
+        if(c&&c.success&&typeof onOk==='function'){ try{ onOk(); }catch(e){} }
         // Only a VERIFIED claim counts. A sign-in may already have moved the watch, so an opt-in can
         // turn alerts on with claimed=0: judge by what actually happened.
         var acted=c&&c.success&&(c.claimed>0||c.alertsOn>0||c.notEmailable>0||c.filtersNotHonored>0);
@@ -5993,8 +5995,8 @@ const SAVE_JS = `<script>
   // Reads the STORED id only — never mints one: a visitor who never saved anything has nothing to claim.
   try{ (function(){ var t=tok(); var em=t?email(t):''; var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
     if(!t||!em||!aid) return; if(typeof window.__tokenExpired==='function'&&window.__tokenExpired(t)) return;
-    var k='mindy_anon_claimed:'+em; if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k,'1');
-    window.__claimAnonWatches(); })(); }catch(e){}
+    var k='mindy_anon_claimed:'+em; if(sessionStorage.getItem(k)) return;
+    window.__claimAnonWatches(null,function(){ try{ sessionStorage.setItem(k,'1'); }catch(e){} }); })(); }catch(e){}
 
   // ── RESTORE ──────────────────────────────────────────────────────────────
   // Show what this visitor already kept, rather than making them click Save
@@ -10217,13 +10219,22 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
         if(!sess){
           var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
           if(!/^anon:[0-9a-f-]{36}$/i.test(aid)){ waitForAuth(); return failSignin(); }
-          var adone=false;
-          fetch('/api/app/map-watch?anonId='+encodeURIComponent(aid)+'&id='+encodeURIComponent(wantId))
+          var adone=false; var asig0=intentSig();
+          fetch('/api/app/map-watch?id='+encodeURIComponent(wantId),{headers:{'x-mindy-anon-id':aid}})
             .then(function(r){ return r.json().catch(function(){ return null; }); })
             .then(function(d){
               if(adone||my!==seq)return; adone=true;
               var w=d&&d.success&&d.watches&&d.watches[0];
               if(!w||String(w.id)!==wantId){ waitForAuth(); return failSignin(); }
+              // Same rule as the signed-in path: if the reader changed the map while we waited, ask first.
+              var asigNow=intentSig();
+              if(asig0!=null&&asigNow!=null&&asigNow!==asig0){
+                release();
+                notice({kind:'superseded',icon:'info',title:'Your saved search loaded after you changed the map',
+                  sub:[{t:'\\u201c'+String(w.name||'Untitled').slice(0,80)+'\\u201d is ready. Your current filters haven\\u2019t changed.'}],
+                  actions:[{id:'apply',label:'Apply it',primary:true,fn:function(){ applyNow(w); }},{id:'keep',label:'Keep my changes',fn:keepMine}]});
+                track('superseded'); return;
+              }
               applyNow(w);
             })
             .catch(function(){ if(adone||my!==seq)return; adone=true; failError('network'); });

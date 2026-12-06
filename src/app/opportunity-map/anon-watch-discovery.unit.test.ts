@@ -28,12 +28,13 @@ const BRANCH = (() => {
 async function render(opts: { aid?: string | null; resp?: unknown; fail?: boolean }) {
   const body = { innerHTML: '' };
   const calls: string[] = [];
-  const fetchFn = (url: string) => { calls.push(url); return opts.fail ? Promise.reject(new Error('x')) : Promise.resolve({ json: () => Promise.resolve(opts.resp) }); };
+  const headers: Array<Record<string, string> | undefined> = [];
+  const fetchFn = (url: string, init?: { headers?: Record<string, string> }) => { calls.push(url); headers.push(init?.headers); return opts.fail ? Promise.reject(new Error('x')) : Promise.resolve({ json: () => Promise.resolve(opts.resp) }); };
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
   const ls = { getItem: (k: string) => (k === 'mindy_anon_id' ? opts.aid ?? null : null) };
   new Function('t', 'em', 'bodyEl', 'esc', 'fetch', 'localStorage', `(function(){${BRANCH}})();`)(null, '', body, esc, fetchFn, ls);
   await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0));
-  return { html: body.innerHTML, calls };
+  return { html: body.innerHTML, calls, headers };
 }
 
 describe('signed-out Watchlist lists this browser’s watches', () => {
@@ -41,7 +42,9 @@ describe('signed-out Watchlist lists this browser’s watches', () => {
     const r = await render({ aid: AID, resp: { success: true, watches: [
       { id: 'w1', name: 'MINDY AUDIT TEST roofing', filters: { horizons: { open: true, recompete: false, forecast: true } } },
     ] } });
-    expect(r.calls).toEqual([`/api/app/map-watch?anonId=${encodeURIComponent(AID)}`]);
+    // The anon id is the ownership proof: it travels in a HEADER, never in the URL (access logs, history).
+    expect(r.calls).toEqual(['/api/app/map-watch']);
+    expect(r.headers).toEqual([{ 'x-mindy-anon-id': AID }]);
     expect(r.html).toContain('Saved on this browser');
     expect(r.html).toContain('MINDY AUDIT TEST roofing');
     expect(r.html).toContain('Open Now · Coming Soon · Alerts off');
@@ -62,6 +65,9 @@ describe('signed-out Watchlist lists this browser’s watches', () => {
       expect(r.calls).toHaveLength(0);
       expect(r.html).toContain('to see your Morning Brief');
     }
+    // a server refusal / 500 body is a FAILURE, never the empty "nothing saved" sign-in state
+    const refused = await render({ aid: AID, resp: { success: false, error: 'db down' } });
+    expect(refused.html).toContain('Couldn\u2019t load the searches saved on this browser');
     const none = await render({ aid: AID, resp: { success: true, watches: [] } });
     expect(none.html).toContain('to see your Morning Brief');
   });
@@ -75,7 +81,10 @@ describe('signed-out ?ss= opens a watch only when THIS browser owns it', () => {
   const block = MAP.slice(MAP.indexOf("        // SIGNED OUT: a watch this BROWSER saved"), MAP.indexOf('        if(sess.expired){ waitForAuth(); return failExpired(); }'));
   it('asks the server with the stored anon id and the watch id together', () => {
     expect(block).toContain("localStorage.getItem('mindy_anon_id')");
-    expect(block).toContain("fetch('/api/app/map-watch?anonId='+encodeURIComponent(aid)+'&id='+encodeURIComponent(wantId))");
+    expect(block).toContain("fetch('/api/app/map-watch?id='+encodeURIComponent(wantId),{headers:{'x-mindy-anon-id':aid}})");
+    expect(block).not.toContain('anonId=');
+    // a slow answer never overwrites filters the reader changed while waiting
+    expect(block).toMatch(/asig0!=null&&asigNow!=null&&asigNow!==asig0/);
   });
   it('without a stored anon id, or when the watch is not this browser’s, it still asks to sign in', () => {
     expect(block).toMatch(/if\(!\/\^anon:\[0-9a-f-\]\{36\}\$\/i\.test\(aid\)\)\{ waitForAuth\(\); return failSignin\(\); \}/);
@@ -85,7 +94,9 @@ describe('signed-out ?ss= opens a watch only when THIS browser owns it', () => {
     const net = MAP.slice(MAP.indexOf('  // Safety net for sessions'), MAP.indexOf('  // ── RESTORE'));
     expect(net).toContain("aid=localStorage.getItem('mindy_anon_id')||''");
     expect(net).not.toContain('_anonKey()');
-    expect(net).toContain('window.__claimAnonWatches();');
+    // never opts in, and marks the session claimed only AFTER a successful claim (a transient failure retries)
+    expect(net).toContain('window.__claimAnonWatches(null,function(){');
+    expect(net).not.toMatch(/sessionStorage\.setItem\(k,'1'\);\s*window\.__claimAnonWatches/);
   });
 });
 

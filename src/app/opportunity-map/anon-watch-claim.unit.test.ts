@@ -29,7 +29,7 @@ const SAVE_START = MAP.indexOf('const SAVE_JS = `<script>');
 const HELPERS =
   slice('  function tok(){', '  // THE flywheel gate', SAVE_START) +
   slice('  function _anonKey(){', '\n', SAVE_START) + '\n';
-const CLAIM = slice("  window.__claimAnonWatches=function(optInWatchId){", '  // Safety net for sessions', SAVE_START);
+const CLAIM = slice("  window.__claimAnonWatches=function(optInWatchId,onOk){", '  // Safety net for sessions', SAVE_START);
 
 const ANON = '3f2b8c1e-7a4d-4b8e-9c1f-2a6d5e8b7c90';
 const token = (email: string) =>

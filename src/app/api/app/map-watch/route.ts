@@ -201,7 +201,9 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
-  const anonId = request.nextUrl.searchParams.get('anonId');
+  // The anon id is this browser's ownership proof: prefer the x-mindy-anon-id HEADER so it never lands in
+  // a URL (access logs, history, Referer). ?anonId= stays only for older callers.
+  const anonId = request.headers.get('x-mindy-anon-id') || request.nextUrl.searchParams.get('anonId');
   const { owner, refusal } = resolveOwner(request, email, anonId);
   if (refusal) return refusal;
   if (!owner) {

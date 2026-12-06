@@ -212,13 +212,29 @@ export async function claimAnonWatch(
   const pending = (anonRows || []) as Array<{ id: string; mode: string; filters: Record<string, unknown> | null }>;
   let claimed = 0;
   let alreadyOnAccount = 0;
+  let optInTarget = typeof opts.enableAlertsFor === 'string' ? opts.enableAlertsFor.trim() : '';
   if (pending.length) {
-    const { data: mine, error: mineErr } = await db
-      .from('saved_searches').select('mode,filters').eq('user_email', e);
-    if (mineErr) return fail(mineErr.message);
-    const held = new Set(((mine || []) as Array<{ mode: string; filters: unknown }>).map((x) => watchKey(x.mode, x.filters)));
+    // Read EVERY watch the account holds — paged, because PostgREST caps a response at 1,000 rows and a
+    // truncated list would let a duplicate through while reporting alreadyOnAccount: 0.
+    const held = new Map<string, string>(); // watchKey -> the account's id for that watch
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data: mine, error: mineErr } = await db
+        .from('saved_searches').select('id,mode,filters').eq('user_email', e)
+        .order('id', { ascending: true }).range(from, from + PAGE - 1);
+      if (mineErr) return fail(mineErr.message);
+      const page = (mine || []) as Array<{ id: string; mode: string; filters: unknown }>;
+      for (const x of page) { const k = watchKey(x.mode, x.filters); if (!held.has(k)) held.set(k, x.id); }
+      if (page.length < PAGE) break;
+    }
     const move = pending.filter((x) => !held.has(watchKey(x.mode, x.filters))).map((x) => x.id);
     alreadyOnAccount = pending.length - move.length;
+    // A repeat save is skipped as a duplicate; if the visitor's "Get alerts" names THAT anon row, the
+    // opt-in applies to the account's identical watch (the one they already own), not to nothing.
+    for (const x of pending) {
+      const twin = held.get(watchKey(x.mode, x.filters));
+      if (twin && optInTarget === x.id) optInTarget = twin;
+    }
     if (move.length) {
       // ⚠️ Never count a RETURNING payload as the write total (`.select()` returns at most 1,000 rows);
       // `{ count: 'exact' }` reports the real number and a NULL count is UNKNOWN, never 0 (Rule #11).
@@ -235,7 +251,7 @@ export async function claimAnonWatch(
   const base = { ...zero, claimed, alreadyOnAccount };
 
   // 2. The explicit opt-in — the only way alerts turn on.
-  const optIn = typeof opts.enableAlertsFor === 'string' ? opts.enableAlertsFor.trim() : '';
+  const optIn = optInTarget;
   if (!optIn) return { ok: true, ...base };
   const { data: row, error: readErr } = await db
     .from('saved_searches').select('id,mode,filters').eq('id', optIn).eq('user_email', e).maybeSingle();
