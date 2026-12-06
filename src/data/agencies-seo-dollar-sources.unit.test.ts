@@ -1,0 +1,265 @@
+/**
+ * Enforcement guard for verified dollar figures in src/data/agencies-seo.ts.
+ *
+ * Every prose dollar figure emitted into src/data/agencies-seo.ts must have a
+ * verified official (.gov / .mil) source recorded in
+ * src/data/agencies-seo-dollar-sources.json, and scripts/build-agencies-seo.py
+ * must refuse to build if ANY unsourced dollar figure is introduced.
+ */
+import { describe, it, expect } from 'vitest';
+import { execFile } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AGENCIES_SEO, type AgencySeo } from '@/data/agencies-seo';
+import registry from '@/data/agencies-seo-dollar-sources.json';
+
+const DOLLAR_RE =
+  /\$\s*[\d,]+(?:\.\d+)?\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?|\b(?:USD|US\$)\s*[\d,]+|\$\d/i;
+
+const run = (cmd: string, args: string[]) =>
+  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+    execFile(cmd, args, { cwd: process.cwd(), timeout: 60_000 }, (err, stdout, stderr) => {
+      resolve({
+        code: err
+          ? typeof (err as { code?: unknown }).code === 'number'
+            ? (err as { code: number }).code
+            : 1
+          : 0,
+        stdout: String(stdout),
+        stderr: String(stderr),
+      });
+    });
+  });
+
+function iterAgencyStrings(agency: AgencySeo): Array<{ field: string; text: string }> {
+  const out: Array<{ field: string; text: string }> = [
+    { field: 'name', text: agency.name },
+    { field: 'abbreviation', text: agency.abbreviation },
+    ...agency.painPoints.map((text, i) => ({ field: `painPoints[${i}]`, text })),
+    ...agency.priorities.map((text, i) => ({ field: `priorities[${i}]`, text })),
+    { field: 'procurement.tips', text: agency.procurement.tips },
+    ...agency.procurement.primarySources.map((text, i) => ({
+      field: `procurement.primarySources[${i}]`,
+      text,
+    })),
+  ];
+  agency.procurement.secondarySources.forEach((s, i) => {
+    out.push({ field: `procurement.secondarySources[${i}].name`, text: s.name });
+    out.push({ field: `procurement.secondarySources[${i}].notes`, text: s.notes });
+  });
+  agency.procurement.topVehicles.forEach((v, i) => {
+    out.push({ field: `procurement.topVehicles[${i}].name`, text: v.name });
+    if (v.manager) out.push({ field: `procurement.topVehicles[${i}].manager`, text: v.manager });
+  });
+  return out;
+}
+
+function isOfficialGovUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return host.endsWith('.gov') || host.endsWith('.mil');
+  } catch {
+    return false;
+  }
+}
+
+function writeFixtureDir(
+  overrides?: Partial<{
+    painPoints: string[];
+    priorities: string[];
+    tips: string;
+    secondaryNote: string;
+    entries: unknown[];
+    budgetSourceUrl: string;
+  }>,
+): string {
+  const dir = mkdtempSync(join(tmpdir(), 'agencies-seo-guard-'));
+  writeFileSync(
+    join(dir, 'agency-toptier-codes.json'),
+    JSON.stringify({
+      'Department of Example': { code: '999', abbreviation: 'DOE-EX' },
+    }),
+  );
+  writeFileSync(
+    join(dir, 'agency-budget-data.json'),
+    JSON.stringify({
+      source: 'OMB FY2026 Discretionary Budget Request',
+      sourceUrl:
+        overrides?.budgetSourceUrl ??
+        'https://www.whitehouse.gov/wp-content/uploads/2025/05/Fiscal-Year-2026-Discretionary-Budget-Request.pdf',
+      agencies: {
+        'Department of Example': {
+          fy2025: { budgetAuthority: 1_000_000_000 },
+          fy2026: { budgetAuthority: 1_100_000_000 },
+          change: { trend: 'growing', percent: 1.1 },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(dir, 'agency-pain-points.json'),
+    JSON.stringify({
+      agencies: {
+        'Department of Example': {
+          painPoints: overrides?.painPoints ?? ['Legacy systems slowing procurement'],
+          priorities: overrides?.priorities ?? ['Cloud modernization across field offices'],
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(dir, 'agency-procurement-sources.json'),
+    JSON.stringify({
+      agencies: {
+        'Department of Example': {
+          primarySources: ['SAM.gov'],
+          secondarySources: overrides?.secondaryNote
+            ? [
+                {
+                  name: 'Example Portal',
+                  url: 'https://www.example.gov/procurement',
+                  type: 'portal',
+                  notes: overrides.secondaryNote,
+                  listsOpps: true,
+                },
+              ]
+            : [],
+          spendingPatterns: {},
+          topVehicles: [],
+          tips: overrides?.tips ?? '',
+        },
+      },
+    }),
+  );
+  writeFileSync(join(dir, 'agency-spending-complete.json'), JSON.stringify({ agencies: {} }));
+  writeFileSync(
+    join(dir, 'agencies-seo-dollar-sources.json'),
+    JSON.stringify({
+      version: 1,
+      verifiedAt: '2026-12-06',
+      pendingBatchSlugs: [],
+      entries: overrides?.entries ?? [],
+    }),
+  );
+  return dir;
+}
+
+describe('agencies-seo.ts dollar-figure source guard', () => {
+  it('every audited agency has zero unsourced $ figures and every cited $ uses an official .gov/.mil URL', () => {
+    const pending = new Set<string>(registry.pendingBatchSlugs ?? []);
+    const offenders: string[] = [];
+
+    for (const agency of AGENCIES_SEO) {
+      if (pending.has(agency.slug)) continue;
+      for (const { field, text } of iterAgencyStrings(agency)) {
+        if (!DOLLAR_RE.test(text)) continue;
+        const cite = agency.dollarSources?.[text];
+        if (!cite) {
+          offenders.push(`${agency.slug} | ${field} | missing dollarSources entry: ${text}`);
+          continue;
+        }
+        if (!cite.sourceName || !cite.fiscalYearOrBasis || !isOfficialGovUrl(cite.sourceUrl)) {
+          offenders.push(`${agency.slug} | ${field} | invalid citation: ${JSON.stringify(cite)}`);
+        }
+      }
+    }
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('generator FAILS if an unsourced $ figure appears in priorities, painPoints, tips, or secondarySources.notes', async () => {
+    const cases = [
+      { label: 'priorities', overrides: { priorities: ['$999M for unverified widgets in FY2025'] } },
+      { label: 'painPoints', overrides: { painPoints: ['Managing $4.2B in unverified backlog'] } },
+      { label: 'tips', overrides: { tips: 'Look for task orders above $5M on GWACs' } },
+      { label: 'secondarySources.notes', overrides: { secondaryNote: 'Awards over $100K posted here' } },
+    ];
+
+    for (const tc of cases) {
+      const dir = writeFixtureDir(tc.overrides);
+      try {
+        const res = await run('python3', [
+          '-I',
+          'scripts/build-agencies-seo.py',
+          '--base-dir',
+          dir,
+          '--strict',
+        ]);
+        expect(res.code, `expected failure for unsourced $ in ${tc.label}`).not.toBe(0);
+        expect(res.stderr).toMatch(/refused to emit unsourced dollar figures/i);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('generator FAILS if a dollar source cites a non-.gov/.mil URL', async () => {
+    const dir = writeFixtureDir({
+      priorities: ['$2B for Example Program in FY2025'],
+      entries: [
+        {
+          slug: 'department-of-example',
+          field: 'priorities',
+          originalText: '$2B for Example Program in FY2025',
+          originalAmounts: ['$2B'],
+          verdict: 'verified',
+          emittedText: '$2B for Example Program in FY2025',
+          verifiedAmounts: ['$2B'],
+          fiscalYearOrBasis: 'FY2025 Budget',
+          sourceName: 'Random Blog',
+          sourceUrl: 'https://example.com/blog',
+          verifiedAt: '2026-12-06',
+        },
+      ],
+    });
+    try {
+      const res = await run('python3', [
+        '-I',
+        'scripts/build-agencies-seo.py',
+        '--base-dir',
+        dir,
+        '--strict',
+      ]);
+      expect(res.code).not.toBe(0);
+      expect(res.stderr).toMatch(/sourceUrl must be https \.gov\/\.mil/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('generator PASSES when every emitted $ figure has a verified .gov/.mil source', async () => {
+    const dir = writeFixtureDir({
+      priorities: ['$2B for Example Program in FY2025'],
+      entries: [
+        {
+          slug: 'department-of-example',
+          field: 'priorities',
+          originalText: '$2B for Example Program in FY2025',
+          originalAmounts: ['$2B'],
+          verdict: 'verified',
+          emittedText: '$2B for Example Program in FY2025',
+          verifiedAmounts: ['$2B'],
+          fiscalYearOrBasis: 'FY2025 President Budget Request',
+          sourceName: 'Example Department FY2025 Budget Justification',
+          sourceUrl: 'https://www.example.gov/budget/fy2025',
+          verifiedAt: '2026-12-06',
+        },
+      ],
+    });
+    try {
+      const res = await run('python3', [
+        '-I',
+        'scripts/build-agencies-seo.py',
+        '--base-dir',
+        dir,
+        '--strict',
+      ]);
+      expect(res.code).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

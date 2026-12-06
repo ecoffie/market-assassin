@@ -29,6 +29,7 @@ import {
   getPublicAgencyBySlug,
   listPublicAgencies,
   PUBLIC_PRIORITY_DOLLAR_NOTE,
+  publicCitationHref,
   type PublicPainSection,
 } from '@/lib/seo/public-agency-pages';
 import { cachedAgencyAwards, cachedPublicAgencyIntel } from '@/lib/seo/public-agency-intel-cache';
@@ -487,38 +488,59 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
   );
 }
 
-function PainList({ items, startAt = 1 }: { items: PublicPainSection['cited']; startAt?: number }) {
+function PainList({
+  items,
+  startAt = 1,
+  dollarSources,
+}: {
+  items: PublicPainSection['cited'];
+  startAt?: number;
+  dollarSources?: AgencySeo['dollarSources'];
+}) {
   return (
     <ul className="space-y-2">
-      {items.map((item, i) => (
-        <li
-          key={`${item.kind}-${i}`}
-          className="flex items-start gap-3 bg-white border border-(--mp-hair) rounded-lg p-4"
-        >
-          <span className="flex-shrink-0 w-6 h-6 rounded-full bg-(--mp-navy-wash) border border-(--mp-line) text-(--mp-navy) text-xs font-bold flex items-center justify-center mt-0.5">
-            {startAt + i}
-          </span>
-          <div>
-            <p className="text-(--mp-body) leading-relaxed">{item.claim}</p>
-            {(item.href || item.documentNumber) && (
-              <p className="text-sm text-(--mp-muted) mt-2">
-                {item.href ? (
-                  <a href={item.href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
-                    {item.sourceLabel}
-                    {item.documentNumber ? ` ${item.documentNumber}` : ''}
-                  </a>
-                ) : (
-                  <span>
-                    {item.sourceLabel}
-                    {item.documentNumber ? ` ${item.documentNumber}` : ''}
-                  </span>
-                )}
-                {item.publishedAt ? ` · published ${item.publishedAt}` : ''}
-              </p>
-            )}
-          </div>
-        </li>
-      ))}
+      {items.map((item, i) => {
+        const dollarCite = !item.href && !item.documentNumber ? dollarSources?.[item.claim] : undefined;
+        const dollarHref = dollarCite ? publicCitationHref(dollarCite.sourceUrl) : null;
+        return (
+          <li
+            key={`${item.kind}-${i}`}
+            className="flex items-start gap-3 bg-white border border-(--mp-hair) rounded-lg p-4"
+          >
+            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-(--mp-navy-wash) border border-(--mp-line) text-(--mp-navy) text-xs font-bold flex items-center justify-center mt-0.5">
+              {startAt + i}
+            </span>
+            <div>
+              <p className="text-(--mp-body) leading-relaxed">{item.claim}</p>
+              {(item.href || item.documentNumber) && (
+                <p className="text-sm text-(--mp-muted) mt-2">
+                  {item.href ? (
+                    <a href={item.href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                      {item.sourceLabel}
+                      {item.documentNumber ? ` ${item.documentNumber}` : ''}
+                    </a>
+                  ) : (
+                    <span>
+                      {item.sourceLabel}
+                      {item.documentNumber ? ` ${item.documentNumber}` : ''}
+                    </span>
+                  )}
+                  {item.publishedAt ? ` · published ${item.publishedAt}` : ''}
+                </p>
+              )}
+              {dollarCite && dollarHref && (
+                <p className="text-sm text-(--mp-muted) mt-2">
+                  Source:{' '}
+                  <a href={dollarHref} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                    {dollarCite.sourceName}
+                  </a>{' '}
+                  ({dollarCite.fiscalYearOrBasis})
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -544,7 +566,11 @@ function PainPoints({ agency, section }: { agency: AgencySeo; section: PublicPai
         <div>
           <h3 className="text-lg font-semibold text-(--mp-ink) mb-2">Published snapshot</h3>
           <p className="text-sm text-(--mp-muted) mb-4">{section.unsourcedLabel}</p>
-          <PainList items={section.unsourced} startAt={section.cited.length + 1} />
+          <PainList
+            items={section.unsourced}
+            startAt={section.cited.length + 1}
+            dollarSources={agency.dollarSources}
+          />
         </div>
       )}
     </div>
@@ -559,13 +585,15 @@ function Priorities({ agency }: { agency: AgencySeo }) {
         FY26 funding priorities
       </h2>
       <p className="text-(--mp-body) mb-4 leading-relaxed">
-        Published snapshot for {agency.abbreviation || agency.name}. A dollar
-        figure in this list is a curated note. It is not an obligation and not
-        spending.
+        Published snapshot for {agency.abbreviation || agency.name}. Budget and
+        statutory figures below cite their official source. They are not
+        obligations and not spending.
       </p>
       <ul className="space-y-3">
         {agency.priorities.map((p, i) => {
           const line = classifyPublicPriority(p);
+          const cite = agency.dollarSources?.[p];
+          const href = cite ? publicCitationHref(cite.sourceUrl) : null;
           return (
             <li
               key={i}
@@ -573,7 +601,17 @@ function Priorities({ agency }: { agency: AgencySeo }) {
             >
               {line.text}
               {line.unsourcedDollar && (
-                <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>
+                cite && href ? (
+                  <span className="block text-sm text-(--mp-muted) mt-1">
+                    Source:{' '}
+                    <a href={href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                      {cite.sourceName}
+                    </a>{' '}
+                    ({cite.fiscalYearOrBasis}). Not an obligation and not spending.
+                  </span>
+                ) : (
+                  <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>
+                )
               )}
             </li>
           );
