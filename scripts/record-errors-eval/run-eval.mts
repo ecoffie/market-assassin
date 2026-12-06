@@ -31,7 +31,17 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
   return out;
 }
 
+// MINDY_DETAIL_FILE: a JSON {piid: get_award_detail text} written from an unshipped checkout, so a fix can be
+// measured before it is deployed. The run is labelled "[local]" so it never overwrites the hosted Mindy run.
+const localDetail: Record<string, string> | null = process.env.MINDY_DETAIL_FILE ? JSON.parse(readFileSync(process.env.MINDY_DETAIL_FILE, 'utf8')) : null;
+if (localDetail) for (const s of systems) if (s.kind === 'mindy') s.id += ' [local]';
+
 async function mindyTool(name: string, args: Record<string, unknown>): Promise<string> {
+  if (localDetail && name === 'get_award_detail') {
+    const t = localDetail[String(args.piid)];
+    if (!t) throw new Error(`no local detail for ${String(args.piid)}`);
+    return t;
+  }
   for (let i = 0; ; i++) {
     const res = await fetch('https://mcp.getmindy.ai/mcp', {
       method: 'POST',
