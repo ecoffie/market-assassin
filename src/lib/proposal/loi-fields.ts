@@ -74,3 +74,25 @@ export function loiFieldsHaveContent(f: LoiFields | null | undefined): boolean {
     return String(v).trim().length > 0;
   });
 }
+
+/**
+ * The extraction prompt's example recipients use the reserved `.example` TLD. If the model ECHOES them for a notice
+ * with no submission instructions, they must never reach the UI or the exported LOI as a real destination
+ * (Codex review of #2774). Any field that names a `.example` address — or the prompt's placeholder mailboxes on any
+ * domain — is treated as not found.
+ */
+const PLACEHOLDER_RECIPIENT = /@(?:[a-z0-9-]+\.)*example\b|\b(?:contracting\.officer|contract\.specialist)@/i;
+
+export function isPlaceholderRecipient(value: string): boolean {
+  return PLACEHOLDER_RECIPIENT.test(value);
+}
+
+/** Drops every string field that carries a placeholder recipient (the field reads as "not stated", never a fake address). */
+export function dropPlaceholderRecipients<T extends Record<string, unknown>>(fields: T): T {
+  const out = { ...fields };
+  for (const [k, v] of Object.entries(out)) {
+    if (typeof v === 'string' && isPlaceholderRecipient(v)) delete (out as Record<string, unknown>)[k];
+  }
+  return out;
+}
+

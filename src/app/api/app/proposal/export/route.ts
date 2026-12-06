@@ -27,6 +27,7 @@ import { assembleRfpResponse } from '@/lib/proposal/rfp-response';
 import { normalizeCategory, type ComplianceReq } from '@/lib/proposal/section-alignment';
 import type { VaultContext } from '@/lib/proposal/types';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { dropPlaceholderRecipients } from '@/lib/proposal/loi-fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -741,6 +742,9 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 });
   }
+  // A placeholder recipient (.example, echoed by the extractor before the guard, or saved since) must never print as
+  // the submission destination in the exported letter.
+  if (body.loiFields) body.loiFields = dropPlaceholderRecipients(body.loiFields as Record<string, unknown>) as LoiFields;
 
   const fileNameBase = (body.fileName || 'proposal-package').replace(/[^a-z0-9-_.]/gi, '_');
   const drafts = body.drafts || {};
