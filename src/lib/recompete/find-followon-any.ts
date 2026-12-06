@@ -13,6 +13,7 @@ import { reportedAmount } from '@/lib/usaspending/award-detail';
 const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const RECIPIENT = 'https://api.usaspending.gov/api/v2/recipient/';
 const SEARCH_LIMIT = 100;
+const MAX_SEARCH_PAGES = 3;
 
 export interface FindAnyOptions { fetchImpl?: typeof fetch; signal?: AbortSignal }
 export type FindAnyResult = (FollowOnMatch & { status: 'ok' }) | { status: 'failed'; error: string };
@@ -66,20 +67,23 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
 
   const pool: Array<FollowOnCandidate & { recipient_id: string | null }> = [];
   for (const filters of queries) {
-    let res: Response;
-    try {
-      signal.throwIfAborted();
-      res = await f(SEARCH, { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: SEARCH_LIMIT, page: 1 }) });
-    } catch (err) {
-      return { status: 'failed', error: `USAspending search: ${(err as Error).message}` };
+    for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
+      let res: Response;
+      try {
+        signal.throwIfAborted();
+        res = await f(SEARCH, { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: SEARCH_LIMIT, page }) });
+      } catch (err) {
+        return { status: 'failed', error: `USAspending search: ${(err as Error).message}` };
+      }
+      if (!res.ok) return { status: 'failed', error: `USAspending search: HTTP ${res.status}` };
+      const j = (await res.json().catch(() => null)) as { results?: Row[]; page_metadata?: { hasNext?: boolean } } | null;
+      if (!j || !Array.isArray(j.results)) return { status: 'failed', error: 'USAspending search: unreadable response' };
+      pool.push(...j.results.map(toCandidate));
+      if (j.page_metadata?.hasNext === false || (j.page_metadata?.hasNext == null && j.results.length < SEARCH_LIMIT)) break;
+      if (page === MAX_SEARCH_PAGES || j.page_metadata?.hasNext !== true || j.results.length === 0) {
+        return { status: 'failed', error: 'USAspending search: incomplete candidate pool' };
+      }
     }
-    if (!res.ok) return { status: 'failed', error: `USAspending search: HTTP ${res.status}` };
-    const j = (await res.json().catch(() => null)) as { results?: Row[]; page_metadata?: { hasNext?: boolean } } | null;
-    if (!j || !Array.isArray(j.results)) return { status: 'failed', error: 'USAspending search: unreadable response' };
-    if (j.page_metadata?.hasNext === true || (j.results.length >= SEARCH_LIMIT && j.page_metadata?.hasNext !== false)) {
-      return { status: 'failed', error: 'USAspending search: incomplete candidate pool' };
-    }
-    pool.push(...j.results.map(toCandidate));
   }
 
   const m = matchFollowOn(p, pool);

@@ -47,6 +47,7 @@ const FOLLOWON_DEADLINE_MS = 260_000;
 const FOLLOWON_ATTEMPT_MS = 8_000;
 const FOLLOWON_CAP = 5;
 const FOLLOWON_PENDING = 'expired_followon_pending';
+const FOLLOWON_RETRY_QUEUE = [FOLLOWON_PENDING, `${FOLLOWON_PENDING}_1`, `${FOLLOWON_PENDING}_2`];
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -331,8 +332,8 @@ export async function GET(request: NextRequest) {
 
       const { data: expiring, error: expErr } = await supabase
         .from('recompete_opportunities')
-        .select('contract_id, piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_current_end')
-        .eq('quality_flag', FOLLOWON_PENDING)
+        .select('contract_id, quality_flag, piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_current_end')
+        .in('quality_flag', FOLLOWON_RETRY_QUEUE)
         .lt('period_of_performance_current_end', todayStr)
         .order('period_of_performance_current_end')
         .order('contract_id')
@@ -340,15 +341,18 @@ export async function GET(request: NextRequest) {
         .abortSignal(batchSignal);
       if (expErr) throw expErr;
       for (const parent of expiring ?? []) {
-        // Up to 3 searches and 1 recipient request per parent share one 8s ceiling.
+        // Up to 3 searches of 3 pages each and 1 recipient request share one 8s ceiling.
         // Reserve the last 40s of the function for shutdown and cron reporting.
         if (deadline - Date.now() <= FOLLOWON_ATTEMPT_MS) break;
         const found = await findFollowOnAnyWinner(parent, {
           signal: AbortSignal.any([batchSignal, AbortSignal.timeout(FOLLOWON_ATTEMPT_MS)]),
         });
         if (batchSignal.aborted) break;
+        let nextFlag = 'expired';
         if (found.status === 'failed') {
           followOnLookupsFailed += 1;
+          const attempt = FOLLOWON_RETRY_QUEUE.indexOf(parent.quality_flag);
+          nextFlag = FOLLOWON_RETRY_QUEUE[attempt + 1] ?? 'expired';
         } else {
           const followOn = followOnRow(parent, found, new Date().toISOString());
           if (followOn) {
@@ -361,13 +365,13 @@ export async function GET(request: NextRequest) {
           }
         }
 
-        // A completed attempt (including unavailable upstream data) leaves the queue.
+        // Successful lookups leave the queue. Failed ones have up to two more attempts.
         // A deadline or interrupted write leaves the pending row available for replay.
         const { error: completeErr } = await supabase
           .from('recompete_opportunities')
-          .update({ quality_flag: 'expired' })
+          .update({ quality_flag: nextFlag })
           .eq('contract_id', parent.contract_id)
-          .eq('quality_flag', FOLLOWON_PENDING)
+          .eq('quality_flag', parent.quality_flag)
           .lt('period_of_performance_current_end', todayStr)
           .abortSignal(batchSignal);
         if (completeErr) throw completeErr;

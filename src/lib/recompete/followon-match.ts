@@ -134,7 +134,7 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
     const sim = pMass > 0 ? shared.reduce((s, w) => s + idf(w), 0) / pMass : 0;
     // A word only the parent and this one candidate use (a site or program name: PENOBSCOT, BIOWATCH) is the strongest
     // single sign that it is the same work.
-    const unique = shared.filter((w) => df.get(w) === 2);
+    const unique = list.length >= 3 ? shared.filter((w) => df.get(w) === 2) : [];
     let score = sim + (unique.length ? 0.25 : 0);
     const reasons = [`description ${Math.round(sim * 100)}%${shared.length ? ' (' + shared.slice(0, 5).join(' ') + ')' : ''}`];
     if (unique.length) reasons.push(`only shared name: ${unique.slice(0, 3).join(' ')}`);

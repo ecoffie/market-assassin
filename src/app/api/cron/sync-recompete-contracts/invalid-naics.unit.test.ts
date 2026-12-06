@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   parents: [] as Array<{ contract_id: string; quality_flag: string | null }>,
   lookedUp: [] as string[],
   beforeLookup: () => {},
+  stuck: new Set<string>(),
 }));
 
 vi.mock('@/lib/cron/cron-request-auth', () => ({ hasValidCronSecret: () => true }));
@@ -21,7 +22,7 @@ vi.mock('@/lib/recompete/find-followon-any', () => ({ findFollowOnAnyWinner: vi.
   opts.signal.throwIfAborted();
   h.lookedUp.push(parent.contract_id);
   h.beforeLookup();
-  return { status: 'ok', outcome: 'unknown', award: null };
+  return h.stuck.has(parent.contract_id) ? { status: 'failed', error: 'timeout' } : { status: 'ok', outcome: 'unknown', award: null };
 }), followOnRow: vi.fn(() => null) }));
 vi.mock('@/lib/recompete/usaspending-sync', () => ({
   fetchExpiringForNaics: vi.fn(async ({ naics }: { naics: string }) => {
@@ -43,7 +44,7 @@ vi.mock('@supabase/supabase-js', () => ({
         return q;
       };
       Object.assign(q, {
-        select: chain, eq: addFilter, is: addFilter, lt: chain, not: chain, in: chain, order: chain, abortSignal: chain,
+        select: chain, eq: addFilter, is: addFilter, lt: chain, not: chain, in: addFilter, order: chain, abortSignal: chain,
         limit: (value: number) => { limit = value; return q; },
         upsert: (row: Record<string, unknown>) => {
           if (table === 'recompete_naics_sync') h.attempts.push(row);
@@ -52,7 +53,7 @@ vi.mock('@supabase/supabase-js', () => ({
         update: (value: { quality_flag: string }) => { update = value; return q; },
         then: (res: (v: unknown) => unknown) => {
           const rows = table === 'recompete_opportunities'
-            ? h.parents.filter((row) => filters.every(([key, value]) => row[key as keyof typeof row] === value))
+            ? h.parents.filter((row) => filters.every(([key, value]) => Array.isArray(value) ? value.includes(row[key as keyof typeof row]) : row[key as keyof typeof row] === value))
             : [];
           if (update) for (const row of rows) row.quality_flag = update.quality_flag;
           return res({ data: limit ? rows.slice(0, limit) : rows, error: null, count: rows.length });
@@ -66,7 +67,7 @@ vi.mock('@supabase/supabase-js', () => ({
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://sb.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
-  h.fetched = []; h.attempts = []; h.parents = []; h.lookedUp = []; h.beforeLookup = () => {};
+  h.fetched = []; h.attempts = []; h.parents = []; h.lookedUp = []; h.beforeLookup = () => {}; h.stuck.clear();
   h.targets = [
     { naics_code: '[object Object]', row_count: 3, last_synced: '1970-01-01', last_result: 'error' },
     { naics_code: '236220', row_count: 10, last_synced: '1970-01-01', last_result: 'ok' },
@@ -120,4 +121,19 @@ it('stops starting follow-on attempts when fewer than eight seconds remain in th
   } finally {
     clock.mockRestore();
   }
+});
+
+it('retries a failed lookup twice without blocking later parents, then retires it as failed', async () => {
+  const { GET } = await import('./route');
+  h.targets = [];
+  h.parents = ['stuck', 'other'].map((contract_id) => ({ contract_id, quality_flag: null }));
+  h.stuck.add('stuck');
+  const execute = () => GET(new NextRequest('http://localhost/api/cron/sync-recompete-contracts?mode=execute'));
+  for (const expected of ['expired_followon_pending_1', 'expired_followon_pending_2', 'expired']) {
+    const res = await execute();
+    expect(await res.json()).toMatchObject({ followOnLookupsFailed: 1 });
+    expect(h.parents.map((row) => row.quality_flag)).toEqual([expected, 'expired']);
+  }
+  await execute();
+  expect(h.lookedUp).toEqual(['stuck', 'other', 'stuck', 'stuck']);
 });

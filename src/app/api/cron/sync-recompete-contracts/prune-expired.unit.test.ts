@@ -16,7 +16,8 @@ describe('sync-recompete cron prunes expired rows', () => {
     // Still an UPDATE that FLAGS (never a delete) — the count option is how we read the
     // affected-row total; matching loosely here keeps the test on the BEHAVIOUR, not the
     // exact argument list.
-    expect(route).toMatch(/update\(\{ quality_flag: 'expired' \}/);
+    expect(route).toContain("let nextFlag = 'expired'");
+    expect(route).toContain('update({ quality_flag: nextFlag })');
     expect(route).not.toMatch(/\.delete\(\)[\s\S]{0,120}quality_flag/);
     expect(route).toContain("lt('period_of_performance_current_end', todayStr)");
   });

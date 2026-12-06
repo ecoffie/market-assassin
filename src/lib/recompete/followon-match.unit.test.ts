@@ -34,6 +34,11 @@ describe('matchFollowOn', () => {
     expect(m.family).toBe(null);
   });
 
+  it.each([1, 2])('requires more than %i candidates to infer a distinctive site', (count) => {
+    const candidates = [pool[1], cand({ piid: 'UNRELATED', description: 'ENGINE REPAIRS' })].slice(0, count);
+    expect(matchFollowOn(parent, candidates)).toMatchObject({ outcome: 'unknown', award: null });
+  });
+
   it('calls it kept when the same work goes to the incumbent', () => {
     const kept = pool.map((c) => (c.piid === '1605JE24C0011' ? { ...c, recipient_name: parent.incumbent_name, recipient_uei: parent.incumbent_uei } : c));
     const m = matchFollowOn(parent, kept);
@@ -89,6 +94,25 @@ describe('findFollowOnAnyWinner', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('reads later candidate pages within the cap and rejects a pool still truncated at page three', async () => {
+    const pages: number[] = [];
+    let exhaust = false;
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const { page } = JSON.parse(String(init?.body));
+      pages.push(page);
+      return Response.json({
+        results: [{ 'Award ID': `OTHER-${page}` }],
+        page_metadata: { hasNext: exhaust || page === 1 },
+      });
+    };
+    const lookup = { ...parent, incumbent_uei: null, incumbent_parent_uei: null, psc_code: null };
+    expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toMatchObject({ status: 'ok' });
+    expect(pages.splice(0)).toEqual([1, 2]);
+    exhaust = true;
+    expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toMatchObject({ status: 'failed' });
+    expect(pages).toEqual([1, 2, 3]);
+  });
+
   it('reports an incomplete candidate search before ranking a partial pool', async () => {
     const fetchImpl = vi.fn(async () => Response.json({
       results: [],
@@ -107,7 +131,7 @@ describe('findFollowOnAnyWinner', () => {
       results: [{
         'Award ID': winner.piid, 'Recipient Name': winner.recipient_name,
         'Recipient UEI': winner.recipient_uei, 'Start Date': winner.start,
-        'End Date': winner.end, 'Award Amount': amount, Description: winner.description,
+        'End Date': winner.end, 'Award Amount': amount, Description: parent.description,
         'Place of Performance State Code': winner.place_state,
       }],
       page_metadata: { hasNext: false },
