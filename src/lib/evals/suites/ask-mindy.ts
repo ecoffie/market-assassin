@@ -32,6 +32,21 @@ import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
 import { allowedEvalHost as allowedHost } from '../hosts';
+import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
+import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
+import { listMcpTools } from '@/lib/mcp/tool-registry';
+
+/**
+ * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
+ * fallbacks). null when it requests none: the preview's own env then decides, which the harness cannot see.
+ */
+export function requestedModels(cfg: { env?: Record<string, string | undefined>; answerPrimary?: string }): string[] | null {
+  const out: string[] = [];
+  if (cfg.env?.CHAT_OPENAI_MODEL) out.push(`openai:${cfg.env.CHAT_OPENAI_MODEL}`);
+  if (cfg.answerPrimary) out.push(`answer-primary:${cfg.answerPrimary}`);
+  for (const t of (cfg.env?.CHAT_ANSWER_FALLBACKS ?? '').split(',').map((x) => x.trim()).filter(Boolean)) out.push(`fallback:${t}`);
+  return out.length ? out : null;
+}
 
 export interface AskMindyCase extends EvalCase {
   set: 'r10' | 'comp' | 'bench' | 'traj';
@@ -101,6 +116,20 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     kind: 'model',
     description: 'Ask Mindy end to end on a preview (R10, competition, benchmark, P2 trajectory), deterministic grades first, optional cross-family judge.',
     cases: all,
+    // Q13: the staging config (resolved), the models it REQUESTS, the research-mode system prompt and the tool list
+    // of this checkout (chat-private Tier 0 + the MCP catalog the executor offers from, before its policy filter,
+    // which the git SHA pins). The chat route's main system prompt is built inside the route and is pinned by the SHA.
+    // Note the preview may serve another commit than this checkout: the SHA is the harness's, the host is in args.
+    fingerprintInputs(ctx) {
+      const name = ctx.config ?? 'current';
+      const value = Object.prototype.hasOwnProperty.call(STAGING_MODEL_CONFIGS, name) ? STAGING_MODEL_CONFIGS[name] : null;
+      return {
+        staging: value ? { name, value } : null,
+        models: value ? requestedModels(value) : null,
+        prompts: { 'system:research-static': RESEARCH_SYSTEM_STATIC },
+        tools: [...TIER0_TOOL_DEFS, ...listMcpTools()],
+      };
+    },
     async runCase(c, ctx) {
       if (c.set === 'traj' && c.traj) {
         const t = await ask(ctx, c.traj.ask, randomUUID());

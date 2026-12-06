@@ -23,6 +23,12 @@ import { loadBenchmarkPrompts, gradeRow, judgeRow, evidenceText } from '../../sr
 import { JUDGE_MODEL_DEFAULT } from '../../src/lib/chat/eval/benchmark-judge';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat/staging-model-config';
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
+import { execSync } from 'node:child_process';
+import { buildRunFingerprint } from '../../src/lib/evals/fingerprint';
+import { requestedModels } from '../../src/lib/evals/suites/ask-mindy';
+import { RESEARCH_SYSTEM_STATIC } from '../../src/lib/ask-mindy/research-mode';
+import { TIER0_TOOL_DEFS } from '../../src/lib/chat/tier0-tools';
+import { listMcpTools } from '../../src/lib/mcp/tool-registry';
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : d; };
 const flag = (k: string) => process.argv.includes(`--${k}`);
@@ -58,8 +64,25 @@ const compChosen = comp.filter((p) => !only || only.has(p.id));
 const compNeed = new Set(compChosen.flatMap((p) => (p.follow_up_of ? [p.follow_up_of, p.id] : [p.id])));
 // Benchmark: standard-engine prompts only (research mode runs a separate model the configs do not change).
 const bench = loadBenchmarkPrompts().prompts.filter((p) => p.mode === 'standard' && (!only || only.has(p.id)));
+// Q13 run fingerprint per config (same shape as the shared harness: src/lib/evals/fingerprint.ts).
+const gitOut = (cmd: string): string | null => { try { return execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } };
+const gitSha = gitOut('git rev-parse HEAD');
+const gitStatus = gitOut('git status --porcelain --untracked-files=no');
+const casePrompts: Record<string, string> = {
+  ...(suites.includes('r10') ? Object.fromEntries(r10.map((x) => [`case:r10:${x.id}`, x.prompt])) : {}),
+  ...(suites.includes('competition') ? Object.fromEntries(comp.filter((x) => compNeed.has(x.id)).map((x) => [`case:comp:${x.id}`, x.prompt])) : {}),
+  ...(suites.includes('benchmark') ? Object.fromEntries(bench.map((x) => [`case:bench:${x.id}`, x.prompt])) : {}),
+};
+const tools = [...TIER0_TOOL_DEFS, ...listMcpTools()];
+const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerprint({
+  git: { sha: gitSha, dirty: gitStatus === null ? null : gitStatus.length > 0 },
+  suite: `ask-mindy-eval:${suites.join('+')}`, config: c,
+  staging: { name: c, value: STAGING_MODEL_CONFIGS[c] }, models: requestedModels(STAGING_MODEL_CONFIGS[c]),
+  prompts: { ...casePrompts, 'system:research-static': RESEARCH_SYSTEM_STATIC, ...(judge ? { 'judge:model': judgeModel } : {}) },
+  tools, cases: Object.keys(casePrompts),
+})]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
-  at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null,
+  at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null, fingerprints,
   items: { r10: suites.includes('r10') ? r10.map((s) => s.id) : [], competition: suites.includes('competition') ? compChosen.map((p) => p.id) : [], benchmark: suites.includes('benchmark') ? bench.map((p) => p.id) : [] },
 }, null, 2));
 
@@ -148,6 +171,6 @@ const summaries = [...results.entries()].map(([c, items]) => summarize(c, items)
 const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(([c, items]) => applyPassRule(baseline, items, c));
 const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? judgeModel : 'off'} · estimated spend $${spent.toFixed(4)}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: spent, stopped, summaries, verdicts }, null, 2));
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: spent, stopped, summaries, verdicts, fingerprints }, null, 2));
 console.log(`\n${md}\nOutput: ${outDir}`);
 process.exit(stopped ? 3 : 0);

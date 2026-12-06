@@ -76,6 +76,19 @@ export interface Suite<C extends EvalCase = EvalCase> {
   defaultRuns?: number;
   /** Cases allowed in post-deploy mode against production. Absent = the suite never runs post-deploy. */
   postDeploy?: PostDeploySubset;
+  /**
+   * What this run depends on besides the git SHA and the case list (Q13 run fingerprint): prompt texts (hashed by the
+   * harness), the tool list, the requested model ids and the resolved staging config. A part the suite cannot
+   * establish is null (never invented). Absent = the harness records only SHA, case inputs and case ids.
+   */
+  fingerprintInputs?(ctx: SuiteContext): FingerprintInputs;
+}
+
+export interface FingerprintInputs {
+  prompts?: Record<string, string>;
+  tools?: unknown[] | null;
+  models?: string[] | null;
+  staging?: { name: string; value: unknown } | null;
 }
 
 /** One case's aggregate over its runs. */
@@ -95,6 +108,8 @@ export interface SuiteRun {
   runs_per_case: number;
   results: CaseResult[];
   stopped: string | null;
+  /** Q13: what this run depended on (src/lib/evals/fingerprint.ts). null = not recorded. */
+  fingerprint: import('./fingerprint').RunFingerprint | null;
 }
 
 /** Committed at evals/baselines/<suite>.json: main's result per case, with date and SHA. */
