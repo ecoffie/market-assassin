@@ -521,7 +521,7 @@ const AGENCY_INTEL_TOOL_DEF = {
       'live federal-account obligations for that word are growing or surging; an empty budget_programs table is ' +
       'unavailable, not zero. Also (when available) live USASpending ' +
       'obligations for the fiscal year with top NAICS. The "size up a buyer before I pursue them" lookup. Pain ' +
-      'points are curated intel, not an official statement. Also returns `legislation`: the NDAA record Mindy ' +
+      'points are only cited GAO / Inspector General findings (report number, date, link); unsourced claims are withheld and counted. Also returns `legislation`: the NDAA record Mindy ' +
       'holds for the department — each bill and version with its stage and law status (enacted law vs House/' +
       'Senate activity vs committee report) and a congress.gov link. Bill text is not held, so it cannot say ' +
       'what a version requires. Returns grounded=false when no agency matches — try the full name or a CGAC ' +
@@ -865,7 +865,7 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
       'Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract so I can ' +
       'pursue it"). Filter by NAICS / agency / state / expiration window (months) / value / recompete-likelihood. ' +
       'Returns incumbent, agency, NAICS, obligated + ceiling value, period-of-performance end, suggested capture start, ' +
-      'likelihood — soonest-expiring first. Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
+      'likelihood — soonest-expiring first, starting 3 months out by default (contracts ending sooner are too late to pursue; they are counted in _meta.near_term, and months_min=0 includes them). Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
       'into vehicles[] under their parent IDV with its ordering end (null = unknown); sibling holder IDVs of one ' +
       'multiple-award vehicle are NOT merged; orders whose parent is not recorded are listed individually in ' +
       'unresolved_orders[] (parent_vehicle=UNKNOWN). capture_start_date is a SUGGESTED capture start (PoP end − 12 ' +
@@ -883,7 +883,7 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
         agency: { type: 'string', description: 'Agency name, case-insensitive partial.' },
         state: { type: 'string', description: 'Place-of-performance state: 2-letter code or name; several comma-separated (OR). Example: "TN,MS,AR".' },
         months_window: { type: 'number', description: 'Expiration window in months (default 18, max 60).' },
-        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to include the soonest expirations.' },
+        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to start 3 months out (nearer ones are counted, not listed) unless months_window is 3 or less; months_min=0 includes the soonest expirations.' },
         min_value: { type: 'number', description: 'Minimum obligated dollars.' },
         max_value: { type: 'number', description: 'Maximum obligated dollars.' },
         likelihood: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Recompete-likelihood filter.' },

@@ -336,6 +336,8 @@ export const CHATGPT_META_ALLOW: ReadonlySet<string> = new Set([
   'mode', 'source', 'lookup_status', 'match_status', 'reconciliation',
   // get_agency_intel
   'has_spending', 'spending_scope', 'sourced_pain_points', 'legacy_pain_points',
+  // claims withheld for having no GAO / IG citation: a grounding/provenance count, not commerce or diagnostics
+  'withheld_unsourced_pain_points',
   'legislation_status', 'legislative_measures',
   // get_solicitation_documents (paging + completeness disclosures; `source` is dropped
   // for this tool by projectDocuments — it names Mindy's cache path, not a public source)

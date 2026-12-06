@@ -6,6 +6,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const queryMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/recompete/query', () => ({ queryExpiringContracts: queryMock }));
+// The DEFAULT competition lookup (used when an intent turns the lookups on and the caller passed none) calls
+// USASpending. Stub only that function, so the "intent turns the lookups on" test exercises the default path without
+// a real network call (it tripped tests/setup/no-network.ts as an unhandled error on main and blocked the gate).
+vi.mock('@/lib/opportunities/competition-facts', async (orig) => ({
+  ...(await orig<typeof import('@/lib/opportunities/competition-facts')>()),
+  usaspendingCompetitionLookup: vi.fn(async () => null),
+}));
 
 import { expiringContracts, COMPETITION_LOOKUP_CAP, orderLookupCandidates, intentMatch } from './expiring-contracts';
 import type { AwardCompetitionFields } from '@/lib/opportunities/competition-facts';
