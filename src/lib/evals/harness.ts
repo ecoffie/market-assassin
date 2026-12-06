@@ -70,11 +70,12 @@ export async function runSuite<C extends EvalCase>(
  * (`addSpend(null)`, e.g. a preview with trace usage off) makes the budget unenforceable, so it stops the run before
  * the next paid call instead of counting as $0.
  */
-export function spendTracker(kind: Suite['kind'], budgetUsd: number): Pick<SuiteContext, 'spentUsd' | 'addSpend' | 'overBudget' | 'budgetStopReason'> {
+export function spendTracker(kind: Suite['kind'], budgetUsd: number): Pick<SuiteContext, 'spentUsd' | 'addSpend' | 'overBudget' | 'budgetStopReason'> & { unmeasuredCalls(): number } {
   let spent = 0;
   let unmeasured = 0;
   return {
     spentUsd: () => spent,
+    unmeasuredCalls: () => unmeasured,
     addSpend: (u) => { if (u === null || !Number.isFinite(u)) unmeasured++; else spent += u; },
     overBudget: () => kind === 'model' && (unmeasured > 0 || spent >= budgetUsd),
     budgetStopReason: () => (kind !== 'model' ? null
@@ -99,9 +100,12 @@ export function aggregate(c: EvalCase, outs: CaseOutcome[], plannedRuns: number)
     // The worst run's score: k-of-n is conservative.
     ...(scores.length ? { score: Math.min(...scores) } : {}),
     ...(typeof worst.max === 'number' ? { max: worst.max } : {}),
-    ...(worst.axes ? { axes: worst.axes } : {}),
+    // An axis passes only if it passed in EVERY run that reported it (not just the worst run's axes).
+    ...(outs.some((o) => o.axes) ? { axes: outs.reduce<Record<string, boolean>>((acc, o) => { for (const [k, v] of Object.entries(o.axes ?? {})) acc[k] = (acc[k] ?? true) && v === true; return acc; }, {}) } : {}),
     failures: [...new Set(outs.flatMap((o) => o.failures))],
     cost_usd: costs.length ? Number((mean(costs) as number).toFixed(6)) : null,
+    cost_total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null,
+    cost_unmeasured_runs: outs.length - costs.length,
     ttft_ms: mean(nums((o) => o.ttft_ms)),
     latency_ms: mean(nums((o) => o.latency_ms)),
     error: outs.find((o) => o.error)?.error ?? null,
@@ -132,7 +136,11 @@ export interface RunSummary {
 export function summarize(run: SuiteRun): RunSummary {
   const r = run.results;
   const costs = r.map((x) => x.cost_usd).filter((v): v is number => typeof v === 'number');
-  const total = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
+  // Total = every measured RUN (cost_total_usd), not the sum of per-case means; per_case stays the mean of means.
+  // Same rule as history: without a stored total, cost_usd is the per-run mean, so the total is mean × runs.
+  const runTotals = r.map((x) => (x.cost_total_usd !== undefined ? x.cost_total_usd : typeof x.cost_usd === 'number' ? x.cost_usd * Math.max(1, x.runs || 1) : null)).filter((v): v is number => typeof v === 'number');
+  const total = runTotals.length ? runTotals.reduce((a, b) => a + b, 0) : null;
+  const meanTotal = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
   const axes: RunSummary['axes'] = {};
   for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v) axes[k].passed++; }
   const passed = r.filter((x) => x.pass === true).length;
@@ -142,7 +150,7 @@ export function summarize(run: SuiteRun): RunSummary {
     pass_rate: r.length ? Number(((100 * passed) / r.length).toFixed(1)) : null,
     held_out: { cases: r.filter((x) => x.held_out).length, passed: r.filter((x) => x.held_out && x.pass === true).length },
     blockers: { cases: r.filter((x) => x.blocker).length, passed: r.filter((x) => x.blocker && x.pass === true).length },
-    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: total === null || !costs.length ? null : Number((total / costs.length).toFixed(5)), unmeasured: r.length - costs.length },
+    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)), unmeasured: r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : typeof x.cost_usd === 'number' ? 0 : 1), 0) },
     ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
     axes,
   };

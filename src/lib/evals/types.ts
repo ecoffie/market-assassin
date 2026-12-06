@@ -95,6 +95,10 @@ export interface FingerprintInputs {
 
 /** One case's aggregate over its runs. */
 export interface CaseResult extends CaseOutcome {
+  /** Sum of every MEASURED run's cost (cost_usd is the mean). null = no run measured. */
+  cost_total_usd?: number | null;
+  /** Runs whose cost could not be measured (never counted as $0). */
+  cost_unmeasured_runs?: number;
   blocker: boolean;
   held_out: boolean;
   runs: number;
