@@ -230,6 +230,15 @@ describe('claim dedupe + ownership proof (#1880)', () => {
     expect([held.alerts_enabled, dup.alerts_enabled, dup.user_email]).toEqual([true, false, ANON]);
   });
 
+  it('same filters over a DIFFERENT saved map area is a different watch: it moves, and the opt-in stays on it', async () => {
+    const held = { ...w('mine', 'open', { open: true, recompete: false, forecast: true }), user_email: 'buyer@example.com', bbox: [-80, 25, -79, 26] } as WRow;
+    const other = { ...w('area2', 'open', { open: true, recompete: false, forecast: true }), bbox: [-77, 38, -76, 39] } as WRow;
+    const rows = [held, other];
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'buyer@example.com', { enableAlertsFor: 'area2' });
+    expect(r).toMatchObject({ ok: true, claimed: 1, alreadyOnAccount: 0, alertsOn: 1 });
+    expect([other.user_email, other.alerts_enabled, held.alerts_enabled]).toEqual(['buyer@example.com', true, false]);
+  });
+
   it('dedupe reads EVERY account watch (paged past the 1,000-row response cap)', async () => {
     const many: WRow[] = Array.from({ length: 1205 }, (_, i) => ({ ...w(`m${String(i).padStart(5, '0')}`, 'open', undefined, { q: `k${i}` }), user_email: 'buyer@example.com' }));
     const dupOfLast = w('zz-dup', 'open', undefined, { q: 'k1204' });

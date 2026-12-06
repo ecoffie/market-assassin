@@ -166,7 +166,7 @@ export interface ClaimResult {
   error?: string;
 }
 
-function watchKey(mode: unknown, filters: unknown): string {
+function watchKey(mode: unknown, filters: unknown, bbox: unknown = null): string {
   const sortDeep = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(sortDeep);
     if (v && typeof v === 'object') {
@@ -174,7 +174,8 @@ function watchKey(mode: unknown, filters: unknown): string {
     }
     return v;
   };
-  return JSON.stringify([String(mode || 'open'), sortDeep(filters ?? {})]);
+  // The saved map AREA is part of the watch: same filters over a different area is a different watch.
+  return JSON.stringify([String(mode || 'open'), sortDeep(filters ?? {}), sortDeep(bbox ?? null)]);
 }
 
 /**
@@ -207,9 +208,9 @@ export async function claimAnonWatch(
   // 1. Move this anon id's watches, alerts OFF — skipping any the account already holds (#1880 dedupe;
   // those stay on the anon id). Only rows where user_email = this anon id are ever touched.
   const { data: anonRows, error: readAnonErr } = await db
-    .from('saved_searches').select('id,mode,filters').eq('user_email', owner);
+    .from('saved_searches').select('id,mode,filters,bbox').eq('user_email', owner);
   if (readAnonErr) return fail(readAnonErr.message);
-  const pending = (anonRows || []) as Array<{ id: string; mode: string; filters: Record<string, unknown> | null }>;
+  const pending = (anonRows || []) as Array<{ id: string; mode: string; filters: Record<string, unknown> | null; bbox?: unknown }>;
   let claimed = 0;
   let alreadyOnAccount = 0;
   let optInTarget = typeof opts.enableAlertsFor === 'string' ? opts.enableAlertsFor.trim() : '';
@@ -220,19 +221,19 @@ export async function claimAnonWatch(
     const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
       const { data: mine, error: mineErr } = await db
-        .from('saved_searches').select('id,mode,filters').eq('user_email', e)
+        .from('saved_searches').select('id,mode,filters,bbox').eq('user_email', e)
         .order('id', { ascending: true }).range(from, from + PAGE - 1);
       if (mineErr) return fail(mineErr.message);
-      const page = (mine || []) as Array<{ id: string; mode: string; filters: unknown }>;
-      for (const x of page) { const k = watchKey(x.mode, x.filters); if (!held.has(k)) held.set(k, x.id); }
+      const page = (mine || []) as Array<{ id: string; mode: string; filters: unknown; bbox?: unknown }>;
+      for (const x of page) { const k = watchKey(x.mode, x.filters, x.bbox); if (!held.has(k)) held.set(k, x.id); }
       if (page.length < PAGE) break;
     }
-    const move = pending.filter((x) => !held.has(watchKey(x.mode, x.filters))).map((x) => x.id);
+    const move = pending.filter((x) => !held.has(watchKey(x.mode, x.filters, x.bbox))).map((x) => x.id);
     alreadyOnAccount = pending.length - move.length;
     // A repeat save is skipped as a duplicate; if the visitor's "Get alerts" names THAT anon row, the
     // opt-in applies to the account's identical watch (the one they already own), not to nothing.
     for (const x of pending) {
-      const twin = held.get(watchKey(x.mode, x.filters));
+      const twin = held.get(watchKey(x.mode, x.filters, x.bbox));
       if (twin && optInTarget === x.id) optInTarget = twin;
     }
     if (move.length) {

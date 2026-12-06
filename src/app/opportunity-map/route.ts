@@ -10224,8 +10224,11 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
             .then(function(r){ return r.json().catch(function(){ return null; }); })
             .then(function(d){
               if(adone||my!==seq)return; adone=true;
-              var w=d&&d.success&&d.watches&&d.watches[0];
+              // A failed lookup is an ERROR (retryable), not "you don't own this" — only a clean empty answer means sign in.
+              if(!d||!d.success) return failError('anon_lookup');
+              var w=d.watches&&d.watches[0];
               if(!w||String(w.id)!==wantId){ waitForAuth(); return failSignin(); }
+              clearTimeout(ceiling);   // loaded: the 8s "still restoring" notice must not replace what follows
               // Same rule as the signed-in path: if the reader changed the map while we waited, ask first.
               var asigNow=intentSig();
               if(asig0!=null&&asigNow!=null&&asigNow!==asig0){

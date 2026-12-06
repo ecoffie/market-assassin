@@ -83,6 +83,9 @@ describe('signed-out ?ss= opens a watch only when THIS browser owns it', () => {
     expect(block).toContain("localStorage.getItem('mindy_anon_id')");
     expect(block).toContain("fetch('/api/app/map-watch?id='+encodeURIComponent(wantId),{headers:{'x-mindy-anon-id':aid}})");
     expect(block).not.toContain('anonId=');
+    // a failed lookup is a retryable error, not a sign-in wall; a loaded watch clears the 8s notice timer
+    expect(block).toMatch(/if\(!d\|\|!d\.success\) return failError\('anon_lookup'\)/);
+    expect(block).toMatch(/clearTimeout\(ceiling\);[^\n]*\n\s*\/\/ Same rule/);
     // a slow answer never overwrites filters the reader changed while waiting
     expect(block).toMatch(/asig0!=null&&asigNow!=null&&asigNow!==asig0/);
   });
