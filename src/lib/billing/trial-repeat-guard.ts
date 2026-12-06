@@ -80,32 +80,52 @@ export function readSessionToken(storage: Pick<Storage, 'getItem'>): string | nu
  * confirmed: no token, a rejected/expired token, a non-2xx, a network error, or a response with no plan.
  * null is UNKNOWN, never "free".
  */
+export const CONFIRM_SESSION_TIMEOUT_MS = 4_000;
+
 export async function confirmSessionPlan(
   token: string | null,
   fetchImpl: typeof fetch = fetch,
   signal?: AbortSignal,
+  timeoutMs: number = CONFIRM_SESSION_TIMEOUT_MS,
 ): Promise<string | null> {
   if (!token) return null;
+  const timeoutCtrl = new AbortController();
+  const onOuterAbort = () => timeoutCtrl.abort();
+  if (signal?.aborted) return null;
+  signal?.addEventListener('abort', onOuterAbort, { once: true });
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timedOut = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      timeoutCtrl.abort();
+      resolve(null);
+    }, timeoutMs);
+  });
   try {
-    const r = await fetchImpl('/api/app/me', {
-      headers: { 'x-mi-auth-token': token },
-      credentials: 'same-origin',
-      cache: 'no-store',
-      signal,
-    });
-    if (!r.ok) return null;
-    const d = (await r.json()) as { email?: unknown; plan?: unknown; proFeatures?: unknown } | null;
-    if (!d || typeof d.email !== 'string' || !d.email.trim()) return null;
-    // proFeatures is the same verdict requirePro enforces (Pro, Team, trial, staff). If true, never
-    // let the click reach a second trial checkout even if plan degraded to "free".
-    if (d.proFeatures === true) return typeof d.plan === 'string' && d.plan.trim() && d.plan.trim() !== 'free' ? d.plan.trim() : 'pro';
-    const plan = typeof d.plan === 'string' ? d.plan.trim() : '';
-    if (!plan) return null;
-    // Unknown proFeatures (null/absent) cannot confirm "free" — fail closed to unknown.
-    if (plan === 'free' && d.proFeatures !== false) return null;
-    return plan;
+    const lookup = (async (): Promise<string | null> => {
+      const r = await fetchImpl('/api/app/me', {
+        headers: { 'x-mi-auth-token': token },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: timeoutCtrl.signal,
+      });
+      if (!r.ok) return null;
+      const d = (await r.json()) as { email?: unknown; plan?: unknown; proFeatures?: unknown } | null;
+      if (!d || typeof d.email !== 'string' || !d.email.trim()) return null;
+      // proFeatures is the same verdict requirePro enforces (Pro, Team, trial, staff). If true, never
+      // let the click reach a second trial checkout even if plan degraded to "free".
+      if (d.proFeatures === true) return typeof d.plan === 'string' && d.plan.trim() && d.plan.trim() !== 'free' ? d.plan.trim() : 'pro';
+      const plan = typeof d.plan === 'string' ? d.plan.trim() : '';
+      if (!plan) return null;
+      // Unknown proFeatures (null/absent) cannot confirm "free" — fail closed to unknown.
+      if (plan === 'free' && d.proFeatures !== false) return null;
+      return plan;
+    })();
+    return await Promise.race([lookup, timedOut]);
   } catch {
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+    signal?.removeEventListener('abort', onOuterAbort);
   }
 }
 

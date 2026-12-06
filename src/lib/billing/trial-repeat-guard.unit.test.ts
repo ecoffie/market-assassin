@@ -94,6 +94,10 @@ describe('confirmSessionPlan: only a server-verified plan counts; unknown is nul
     expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: '   ', proFeatures: false }))).toBeNull();
     expect(await confirmSessionPlan('tok', resp(200, { plan: 'free', proFeatures: false }))).toBeNull();
   });
+  it('bounds a stalled /api/app/me lookup and falls back to unknown (null)', async () => {
+    const neverSettles = (() => new Promise(() => {})) as unknown as typeof fetch;
+    expect(await confirmSessionPlan('tok', neverSettles, undefined, 15)).toBeNull();
+  });
 });
 
 describe('decideRepeatTrialClick', () => {
