@@ -18,7 +18,7 @@ export interface DollarSource {
   sourceName: string;
   sourceUrl: string;
   fiscalYearOrBasis: string;
-  fundingBasis: 'request' | 'plan' | 'estimated_obligations' | 'appropriations' | 'portfolio' | 'statutory_funding' | 'threshold';
+  fundingBasis: 'request' | 'plan' | 'estimated_obligations' | 'appropriations' | 'portfolio' | 'statutory_funding' | 'threshold' | 'payments' | 'awards';
   verifiedAt: string;
 }
 
@@ -1019,20 +1019,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetTrend": "cut",
     "budgetChangePct": 0.528926,
     "painPoints": [
-      "Foreign aid delivery systems - modernizing procurement and disbursement for $30B+ annual programs",
+      "Foreign aid delivery systems - modernizing procurement and disbursement for large-scale annual programs",
       "Cybersecurity for global operations - protecting systems across 80+ country missions",
       "Development finance modernization - DFC and USAID coordination for private sector investment",
       "Humanitarian response technology - rapid deployment logistics and disaster relief coordination",
       "Monitoring and evaluation platforms - real-time impact measurement for development programs",
       "Supply chain for global health - vaccine, pharmaceutical, and medical supply distribution networks"
     ],
-    "priorities": [
-      "USAID has allocated $1.2B for the Global Health Supply Chain Program to procure and distribute medical supplies and vaccines, with contracts open for logistics and pharmaceutical firms through FY2025.",
-      "USAID is investing $650M in the Power Africa initiative to support renewable energy projects in sub-Saharan Africa, with upcoming solicitations for energy infrastructure contractors in FY2025-2026.",
-      "USAID\u2019s Bureau for Resilience and Food Security has $800M budgeted for agricultural development programs, targeting contracts for agribusiness and technology solutions providers in FY2025.",
-      "USAID is committing $500M to the Digital Connectivity and Cybersecurity Partnership, focusing on IT infrastructure and cybersecurity support contracts for developing countries through FY2027.",
-      "USAID has $300M allocated for the Climate Adaptation and Resilience Fund under the Bipartisan Infrastructure Law, with grants and contracts for environmental consulting firms starting in FY2025."
-    ],
+    "priorities": [],
     "procurement": {
       "primarySources": [],
       "secondarySources": [],
@@ -1147,17 +1141,17 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "painPoints": [
       "Disability claims processing - reducing 1.1M+ case backlog with average 6-month wait times",
       "IT modernization - replacing 60M+ lines of COBOL running on decades-old mainframes",
-      "Fraud prevention technology - identity verification and overpayment detection for $1.4T+ in annual benefits",
+      "Fraud prevention technology - identity verification and overpayment detection across $1.5T+ in annual OASDI and SSI benefit payments",
       "Phone and field office service - addressing 30M+ annual calls with 30+ minute average hold times",
       "Online services expansion - migrating in-person transactions to my Social Security digital platform",
       "Cybersecurity for beneficiary data - protecting PII of 70M+ Social Security recipients"
     ],
     "priorities": [
-      "$1.5B allocated in FY2025 for Social Security Administration's IT Modernization Plan, with contracts for cloud migration and legacy system replacement expected through Q3 FY2026.",
-      "$300M budgeted for Disability Case Processing System (DCPS) enhancements, with opportunities for software development and integration support in FY2025.",
-      "$200M committed to cybersecurity upgrades under Zero Trust Architecture mandates, including endpoint security and identity management solutions for FY2025-2026.",
-      "$150M in FY2025 funding for fraud prevention and improper payment reduction initiatives, with contracts for data analytics and AI-driven detection tools.",
-      "$100M allocated for field office service delivery improvements, including digital kiosks and customer service platforms, with RFPs expected in FY2025."
+      "Social Security Administration's IT Modernization Plan, with contracts for cloud migration and legacy system replacement expected through Q3 FY2026.",
+      "Disability Case Processing System (DCPS) enhancements, with opportunities for software development and integration support in FY2025.",
+      "Cybersecurity upgrades under Zero Trust Architecture mandates, including endpoint security and identity management solutions for FY2025-2026.",
+      "Fraud prevention and improper payment reduction initiatives, with contracts for data analytics and AI-driven detection tools.",
+      "Field office service delivery improvements, including digital kiosks and customer service platforms, with RFPs expected in FY2025."
     ],
     "procurement": {
       "primarySources": [
@@ -1172,6 +1166,15 @@ export const AGENCIES_SEO: AgencySeo[] = [
       },
       "topVehicles": [],
       "tips": "Large IT infrastructure needs. Disability determination services."
+    },
+    "dollarSources": {
+      "Fraud prevention technology - identity verification and overpayment detection across $1.5T+ in annual OASDI and SSI benefit payments": {
+        "sourceName": "Social Security Administration Office of the Chief Actuary (Trustees Reports)",
+        "sourceUrl": "https://www.ssa.gov/oact/tr/",
+        "fiscalYearOrBasis": "SSA OASDI Trustees Report & Agency Financial Report",
+        "fundingBasis": "payments",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -1188,16 +1191,16 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Wildfire management technology - predictive modeling, detection systems, and suppression coordination",
       "Land management systems modernization - digitizing records for 245M+ acres of public lands",
       "Tribal programs and self-governance - IT systems for trust responsibilities and tribal consultation",
-      "National park infrastructure - $22B+ deferred maintenance backlog across 400+ park units",
+      "National park infrastructure - major deferred maintenance backlog across 400+ park units",
       "Water resource management - dam safety, irrigation systems, and drought response in western states",
       "Energy leasing modernization - streamlining oil, gas, and renewable energy permitting on federal lands"
     ],
     "priorities": [
-      "$6.2B allocated for wildfire management, with contracts for suppression, prescribed burns, and forest thinning services expected through FY2025-2027",
-      "$3.2B for Bureau of Reclamation water infrastructure projects, including dam safety and drought resilience, with procurement opportunities for engineering and construction firms in FY2025",
-      "$1.9B from the Great American Outdoors Act for National Park Service deferred maintenance, with contracts for facility repairs and infrastructure upgrades ongoing through FY2027",
-      "$4.8B for Bureau of Indian Affairs tribal programs, including trust responsibilities and infrastructure, with funding for construction and service delivery contracts in FY2025-2026",
-      "$11.3B from the Bipartisan Infrastructure Law for abandoned mine land reclamation, with RFPs for environmental remediation and site cleanup expected through FY2027"
+      "Wildfire management, with contracts for suppression, prescribed burns, and forest thinning services expected through FY2025-2027",
+      "Bureau of Reclamation water infrastructure projects, including dam safety and drought resilience, with procurement opportunities for engineering and construction firms in FY2025",
+      "Up to $1.9B annually (FY2021-FY2025) authorized under the Great American Outdoors Act Legacy Restoration Fund (PL 116-152) for public-land deferred maintenance across Interior and Forest Service, with NPS receiving up to $1.3B/yr.",
+      "Bureau of Indian Affairs tribal programs, including trust responsibilities and infrastructure, with funding for construction and service delivery contracts in FY2025-2026",
+      "$11.3B authorized over 15 years under the Bipartisan Infrastructure Law (PL 117-58) for OSMRE Abandoned Mine Land reclamation grants across eligible states and Tribes."
     ],
     "procurement": {
       "primarySources": [],
@@ -1229,6 +1232,22 @@ export const AGENCIES_SEO: AgencySeo[] = [
         }
       ],
       "tips": ""
+    },
+    "dollarSources": {
+      "Up to $1.9B annually (FY2021-FY2025) authorized under the Great American Outdoors Act Legacy Restoration Fund (PL 116-152) for public-land deferred maintenance across Interior and Forest Service, with NPS receiving up to $1.3B/yr.": {
+        "sourceName": "Department of the Interior \u2014 Great American Outdoors Act",
+        "sourceUrl": "https://www.doi.gov/gaoa",
+        "fiscalYearOrBasis": "Public Law 116-152 (Great American Outdoors Act, FY2021-FY2025)",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$11.3B authorized over 15 years under the Bipartisan Infrastructure Law (PL 117-58) for OSMRE Abandoned Mine Land reclamation grants across eligible states and Tribes.": {
+        "sourceName": "Department of the Interior \u2014 Bipartisan Infrastructure Law",
+        "sourceUrl": "https://www.doi.gov/priorities/investing-americas-infrastructure",
+        "fiscalYearOrBasis": "Public Law 117-58 (Bipartisan Infrastructure Law, 15-year authorization)",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -1242,19 +1261,19 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetTrend": "declining",
     "budgetChangePct": 0.809859,
     "painPoints": [
-      "IRS modernization - $80B+ investment in taxpayer services, IT systems, and enforcement technology",
+      "IRS modernization - major taxpayer services, IT systems, and enforcement technology",
       "Financial systems consolidation - migrating legacy mainframe systems to cloud-based platforms",
       "Tax processing automation - reducing manual processing of 150M+ annual returns",
       "Fraud detection and prevention - AI-driven analytics for tax evasion and identity theft",
       "Sanctions enforcement technology - OFAC screening systems for global financial transactions",
-      "Cybersecurity for financial infrastructure - protecting Treasury payment systems processing $5T+ annually"
+      "Cybersecurity for financial infrastructure - protecting Treasury payment systems processing high-volume federal disbursements annually"
     ],
     "priorities": [
-      "$1.9B allocated for IRS modernization under the Inflation Reduction Act, with contracts for IT system upgrades and taxpayer service platforms expected through FY2025-2027",
-      "$500M in funding for Treasury\u2019s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
-      "$300M committed to the Office of Foreign Assets Control (OFAC) for financial sanctions enforcement tools, including software and data analytics contracts open for bidding in FY2025",
-      "$250M budgeted for IRS enforcement initiatives to reduce the tax gap, with procurement opportunities for data analytics and compliance technology through FY2026",
-      "$150M allocated for Treasury\u2019s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025"
+      "IRS modernization under the Inflation Reduction Act, with contracts for IT system upgrades and taxpayer service platforms expected through FY2025-2027",
+      "Treasury\u2019s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
+      "The Office of Foreign Assets Control (OFAC) for financial sanctions enforcement tools, including software and data analytics contracts open for bidding in FY2025",
+      "IRS enforcement initiatives to reduce the tax gap, with procurement opportunities for data analytics and compliance technology through FY2026",
+      "Treasury\u2019s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025"
     ],
     "procurement": {
       "primarySources": [
@@ -1295,15 +1314,15 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "IT modernization - consolidating legacy systems across global diplomatic network",
       "Visa processing systems - reducing appointment backlogs and modernizing consular workflow technology",
       "Cybersecurity for diplomatic communications - protecting classified networks from nation-state threats",
-      "Overseas facility construction - $2B+ annual capital program for embassy security upgrades",
+      "Overseas facility construction - major capital program for embassy security upgrades",
       "Consular services technology - passport processing, citizen services, and emergency notification systems"
     ],
     "priorities": [
-      "$1.2B allocated for the Department of State\u2019s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
-      "$500M budgeted for IT modernization under the Bureau of Information Resource Management, focusing on cloud migration and legacy system replacement with RFPs for IT services anticipated in FY2025-2026.",
-      "$300M committed to cybersecurity enhancements, including Zero Trust Architecture implementation per OMB M-22-09, with opportunities for contractors in endpoint security and identity management solutions in FY2025.",
-      "$800M for embassy construction and maintenance through the Bureau of Overseas Buildings Operations, with upcoming solicitations for design-build contracts and facility management services in FY2025-2027.",
-      "$250M allocated for passport processing system upgrades under Consular Affairs, with procurement opportunities for biometric technology and IT support services expected in FY2025."
+      "The Department of State\u2019s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
+      "IT modernization under the Bureau of Information Resource Management, focusing on cloud migration and legacy system replacement with RFPs for IT services anticipated in FY2025-2026.",
+      "Cybersecurity enhancements, including Zero Trust Architecture implementation per OMB M-22-09, with opportunities for contractors in endpoint security and identity management solutions in FY2025.",
+      "Embassy construction and maintenance through the Bureau of Overseas Buildings Operations, with upcoming solicitations for design-build contracts and facility management services in FY2025-2027.",
+      "Passport processing system upgrades under Consular Affairs, with procurement opportunities for biometric technology and IT support services expected in FY2025."
     ],
     "procurement": {
       "primarySources": [
@@ -1334,16 +1353,16 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Unemployment insurance modernization - replacing decades-old COBOL-based state systems",
       "Workplace safety technology (OSHA) - inspection management, hazard tracking, and compliance systems",
       "Workforce development systems - job training program management under WIOA",
-      "Pension and benefits administration - EBSA oversight of $12T+ in private retirement assets",
+      "Pension and benefits administration - EBSA oversight of private retirement assets",
       "Wage enforcement technology - WHD investigation tools for minimum wage and overtime compliance",
       "Job training platforms - expanding apprenticeship.gov and career pathways digital tools"
     ],
     "priorities": [
-      "$1.2B allocated for Unemployment Insurance modernization under the American Rescue Plan Act, with state-level IT system upgrades and fraud prevention tools open for contractor bids through FY2025",
-      "$650M in FY2025 budget for OSHA\u2019s workplace safety enforcement, including contracts for inspection technology and data analytics support",
-      "$800M committed to the Workforce Innovation and Opportunity Act (WIOA) programs for worker training, with grants and contracts for training providers and evaluation services in FY2025-2026",
-      "$200M for IT modernization and cybersecurity enhancements at DOL, including Zero Trust Architecture implementation per OMB M-22-09, with RFPs expected in FY2025",
-      "$150M in FY2025 funding for Wage and Hour Division compliance tools, offering opportunities for software development and data analysis contracts"
+      "Unemployment Insurance modernization under the American Rescue Plan Act, with state-level IT system upgrades and fraud prevention tools open for contractor bids through FY2025",
+      "OSHA\u2019s workplace safety enforcement, including contracts for inspection technology and data analytics support",
+      "The Workforce Innovation and Opportunity Act (WIOA) programs for worker training, with grants and contracts for training providers and evaluation services in FY2025-2026",
+      "IT modernization and cybersecurity enhancements at DOL, including Zero Trust Architecture implementation per OMB M-22-09, with RFPs expected in FY2025",
+      "Wage and Hour Division compliance tools, offering opportunities for software development and data analysis contracts"
     ],
     "procurement": {
       "primarySources": [
@@ -1376,14 +1395,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Trade and economic data systems",
       "Broadband infrastructure deployment",
       "Intellectual property protection",
-      "CHIPS Act semiconductor manufacturing support - administering $52B+ for domestic chip production"
+      "CHIPS and Science Act semiconductor manufacturing support - administering $50B in the Commerce CHIPS for America Fund ($39B manufacturing incentives and $11B R&D under PL 117-167)"
     ],
     "priorities": [
-      "$1.2B allocated for NOAA\u2019s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
-      "$500M in NTIA\u2019s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
-      "$400M budgeted for NIST\u2019s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
-      "$3B from the CHIPS and Science Act allocated for semiconductor manufacturing incentives, with grant and contract opportunities for tech firms through FY2027",
-      "$250M for NOAA\u2019s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026"
+      "NOAA\u2019s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
+      "NTIA\u2019s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
+      "NIST\u2019s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
+      "$39B in semiconductor manufacturing incentives and $11B in R&D authorized under the CHIPS and Science Act (PL 117-167) through NIST CHIPS for America.",
+      "NOAA\u2019s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026"
     ],
     "procurement": {
       "primarySources": [
@@ -1398,6 +1417,22 @@ export const AGENCIES_SEO: AgencySeo[] = [
       },
       "topVehicles": [],
       "tips": "NOAA and Census Bureau are key buyers. Weather and data analytics focus."
+    },
+    "dollarSources": {
+      "CHIPS and Science Act semiconductor manufacturing support - administering $50B in the Commerce CHIPS for America Fund ($39B manufacturing incentives and $11B R&D under PL 117-167)": {
+        "sourceName": "Congressional Research Service \u2014 CHIPS and Science Act Funding (R47523)",
+        "sourceUrl": "https://www.congress.gov/crs-product/R47523",
+        "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022; CRS R47523)",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$39B in semiconductor manufacturing incentives and $11B in R&D authorized under the CHIPS and Science Act (PL 117-167) through NIST CHIPS for America.": {
+        "sourceName": "NIST \u2014 CHIPS for America",
+        "sourceUrl": "https://www.nist.gov/chips",
+        "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022)",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -1433,17 +1468,17 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "painPoints": [
       "PFAS contamination cleanup - nationwide remediation of per- and polyfluoroalkyl substances in water and soil",
       "Air quality monitoring modernization - upgrading sensor networks and real-time emissions tracking",
-      "Water infrastructure grants - administering $50B+ for lead pipe replacement and treatment upgrades",
+      "Water infrastructure grants - administering $50B+ under the Bipartisan Infrastructure Law (PL 117-58) for drinking water, wastewater, and lead service line replacement",
       "Environmental data systems - consolidating 100+ databases into unified monitoring platforms",
       "Superfund remediation acceleration - addressing 1,300+ contaminated sites with growing cleanup backlog",
       "Climate change programs - greenhouse gas monitoring, reporting, and reduction technology"
     ],
     "priorities": [
-      "$1.5B allocated for Superfund site cleanup under the Bipartisan Infrastructure Law, with contracts for remediation and engineering services ongoing through FY2027",
-      "$2.7B in Water Infrastructure Finance and Innovation Act (WIFIA) loans and grants for modernizing drinking water systems, with opportunities for construction and engineering firms in FY2025-2026",
-      "$500M committed to PFAS remediation and research under the Infrastructure Investment and Jobs Act, with RFPs for treatment technologies and monitoring expected in FY2025",
-      "$350M budgeted for Toxic Substances Control Act (TSCA) implementation to accelerate chemical risk assessments, opening opportunities for scientific and consulting services through FY2026",
-      "$200M allocated for environmental justice initiatives, including grants and contracts for community-based monitoring and enforcement support in FY2025"
+      "Superfund site cleanup under the Bipartisan Infrastructure Law, with contracts for remediation and engineering services ongoing through FY2027",
+      "Water Infrastructure Finance and Innovation Act (WIFIA) loans and grants for modernizing drinking water systems, with opportunities for construction and engineering firms in FY2025-2026",
+      "PFAS remediation and research under the Infrastructure Investment and Jobs Act, with RFPs for treatment technologies and monitoring expected in FY2025",
+      "Toxic Substances Control Act (TSCA) implementation to accelerate chemical risk assessments, opening opportunities for scientific and consulting services through FY2026",
+      "Environmental justice initiatives, including grants and contracts for community-based monitoring and enforcement support in FY2025"
     ],
     "procurement": {
       "primarySources": [
@@ -1458,6 +1493,15 @@ export const AGENCIES_SEO: AgencySeo[] = [
       },
       "topVehicles": [],
       "tips": "Environmental consulting and remediation. Good small business opportunities."
+    },
+    "dollarSources": {
+      "Water infrastructure grants - administering $50B+ under the Bipartisan Infrastructure Law (PL 117-58) for drinking water, wastewater, and lead service line replacement": {
+        "sourceName": "EPA \u2014 Investing in America Infrastructure",
+        "sourceUrl": "https://www.epa.gov/infrastructure",
+        "fiscalYearOrBasis": "Public Law 117-58 (Bipartisan Infrastructure Law)",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -1471,7 +1515,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetTrend": "cut",
     "budgetChangePct": 0.443182,
     "painPoints": [
-      "Research grant management - modernizing systems processing 40,000+ proposals and $9B+ annually",
+      "Research grant management - modernizing systems processing 40,000+ research proposals annually",
       "Merit review modernization - improving peer review workflows for 250,000+ reviewer assignments",
       "Research infrastructure investment - Major Research Equipment and Facilities Construction portfolio",
       "Cybersecurity for research data - protecting intellectual property and sensitive research outputs",
@@ -1479,11 +1523,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Data management and sharing - implementing OSTP public access policies for federally funded research"
     ],
     "priorities": [
-      "$9.5B allocated for NSF's FY2025 budget, with $1.2B specifically for the Directorate for Technology, Innovation, and Partnerships (TIP) to fund AI and quantum computing research grants for industry-academia collaborations.",
-      "$500M committed to the NSF Regional Innovation Engines program, with awards up to $160M per engine over 10 years for tech hubs\u2014proposals open to contractors supporting innovation ecosystems through FY2026.",
-      "$1.6B budgeted for NSF's STEM Education programs in FY2025, including contracts for curriculum development and training solutions to support underrepresented groups in STEM fields.",
-      "$300M allocated for the NSF Cyberinfrastructure for Sustained Scientific Innovation (CSSI) program, funding software and data tools development with solicitations expected in FY2025 for IT contractors.",
-      "$200M for the NSF Secure and Trustworthy Cyberspace (SaTC) program in FY2025, supporting cybersecurity research and prototype development with grant opportunities for tech firms."
+      "NSF's FY2025 budget, including for the Directorate for Technology, Innovation, and Partnerships (TIP) to fund AI and quantum computing research grants for industry-academia collaborations.",
+      "The NSF Regional Innovation Engines program, supporting multi-year regional for tech hubs\u2014proposals open to contractors supporting innovation ecosystems through FY2026.",
+      "NSF's STEM Education programs in FY2025, including contracts for curriculum development and training solutions to support underrepresented groups in STEM fields.",
+      "The NSF Cyberinfrastructure for Sustained Scientific Innovation (CSSI) program, funding software and data tools development with solicitations expected in FY2025 for IT contractors.",
+      "The NSF Secure and Trustworthy Cyberspace (SaTC) program in FY2025, supporting cybersecurity research and prototype development with grant opportunities for tech firms."
     ],
     "procurement": {
       "primarySources": [],
@@ -1537,11 +1581,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "GAO's Strategic Human Capital Management findings indicate FDIC struggles to recruit skilled financial examiners, opening opportunities for contractors to provide talent acquisition and retention strategies."
     ],
     "priorities": [
-      "FDIC allocated $2.5B for IT modernization in FY2025, with contracts expected for cloud migration and legacy system upgrades under the IT Strategic Plan.",
-      "FDIC budgeting $150M for cybersecurity enhancements in FY2025-2026, focusing on Zero Trust Architecture implementation per OMB M-22-09, with RFPs for endpoint security solutions.",
-      "FDIC awarded $50M in contracts for data analytics platforms in FY2024, with ongoing needs for AI-driven risk assessment tools through FY2027.",
-      "FDIC committing $100M annually for workforce development and human capital management, with training and recruitment support contracts open for bid in FY2025.",
-      "FDIC allocating $75M for financial regulatory system modernization per FY2025 Congressional Justification, targeting software solutions for oversight and compliance monitoring."
+      "FDIC is prioritizing IT modernization in FY2025, with contracts expected for cloud migration and legacy system upgrades under the IT Strategic Plan.",
+      "FDIC is prioritizing cybersecurity enhancements in FY2025-2026, focusing on Zero Trust Architecture implementation per OMB M-22-09, with RFPs for endpoint security solutions.",
+      "FDIC is prioritizing contracts for data analytics platforms in FY2024, with ongoing needs for AI-driven risk assessment tools through FY2027.",
+      "FDIC is prioritizing workforce development and human capital management, with training and recruitment support contracts open for bid in FY2025.",
+      "FDIC is prioritizing financial regulatory system modernization per FY2025 Congressional Justification, targeting software solutions for oversight and compliance monitoring."
     ],
     "procurement": {
       "primarySources": [],
@@ -1587,11 +1631,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "GAO's climate change risk findings highlight the SEC's need for better integration of climate-related financial disclosures, offering contractors a chance to build ESG (Environmental, Social, Governance) data analytics platforms for regulatory compliance."
     ],
     "priorities": [
-      "SEC allocated $2.4B in FY2025 budget for enforcement and compliance programs, with contracts for data analytics and forensic accounting services expected in Q1 FY2025.",
-      "SEC investing $150M in IT modernization under FITARA compliance, focusing on cloud migration and legacy system replacement with RFPs for system integrators in FY2025.",
-      "SEC budgeting $75M for cybersecurity enhancements per OMB M-22-09 Zero Trust Architecture mandate, seeking contractors for identity management and endpoint security solutions in FY2025.",
-      "SEC allocating $50M for AI governance and risk assessment tools under Executive Order on AI, with procurement for AI monitoring software expected by Q3 FY2025.",
-      "SEC funding $30M for supply chain risk management (SCRM) compliance under Section 889, with contracts for risk assessment and vendor vetting services in FY2025-2026."
+      "SEC is prioritizing enforcement and compliance programs, with contracts for data analytics and forensic accounting services expected in Q1 FY2025.",
+      "SEC is prioritizing IT modernization under FITARA compliance, focusing on cloud migration and legacy system replacement with RFPs for system integrators in FY2025.",
+      "SEC is prioritizing cybersecurity enhancements per OMB M-22-09 Zero Trust Architecture mandate, seeking contractors for identity management and endpoint security solutions in FY2025.",
+      "SEC is prioritizing AI governance and risk assessment tools under Executive Order on AI, with procurement for AI monitoring software expected by Q3 FY2025.",
+      "SEC is prioritizing supply chain risk management (SCRM) compliance under Section 889, with contracts for risk assessment and vendor vetting services in FY2025-2026."
     ],
     "procurement": {
       "primarySources": [],
@@ -1637,11 +1681,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Inspection technology - remote monitoring, data analytics, and risk-informed inspection tools"
     ],
     "priorities": [
-      "$23M allocated by the Nuclear Regulatory Commission for the Advanced Reactor Licensing Program to develop regulatory frameworks for next-gen nuclear technologies, with opportunities for technical consulting contracts in FY2025.",
-      "$15M budgeted for cybersecurity enhancements at nuclear facilities under the NRC\u2019s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
-      "$10M committed for spent nuclear fuel management research, supporting contracts for engineering and storage solution providers through FY2026.",
-      "$8M in funding for emergency preparedness exercises and training programs, with opportunities for simulation and logistics support contractors in FY2025.",
-      "$5M allocated for IT modernization under FITARA compliance, with upcoming procurements for legacy system upgrades and cloud migration services in FY2025-2026."
+      "The Nuclear Regulatory Commission's Advanced Reactor Licensing Program is developing regulatory frameworks for next-gen nuclear technologies, with opportunities for technical consulting contracts in FY2025.",
+      "Cybersecurity enhancements at nuclear facilities under the NRC\u2019s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
+      "Spent nuclear fuel management research, supporting contracts for engineering and storage solution providers through FY2026.",
+      "Emergency preparedness exercises and training programs, with opportunities for simulation and logistics support contractors in FY2025.",
+      "IT modernization under FITARA compliance, with upcoming procurements for legacy system upgrades and cloud migration services in FY2025-2026."
     ],
     "procurement": {
       "primarySources": [],
@@ -1690,15 +1734,15 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "CFPB faces challenges in recruiting and retaining skilled IT professionals to manage financial data systems, per GAO\u2019s Strategic Human Capital Management high-risk area, opening opportunities for contractors to provide specialized staffing and training solutions.",
       "A 2021 IG report noted CFPB\u2019s delays in modernizing legacy IT systems for consumer protection data analysis, presenting a need for contractors to deliver FITARA-compliant IT modernization and cloud migration services.",
       "CFPB\u2019s exposure to climate change-related financial risks, as flagged in GAO\u2019s high-risk area on fiscal exposure, requires contractors to develop climate risk assessment tools and adaptation strategies for regulated financial institutions.",
-      "With increasing improper payments in federal programs (GAO estimates $175B annually), CFPB needs contractors to design fraud detection algorithms and payment verification systems to monitor financial consumer protection programs.",
+      "With increasing improper payments in federal programs (flagged by GAO), CFPB needs contractors to design fraud detection algorithms and payment verification systems to monitor financial consumer protection programs.",
       "CFPB must comply with the Executive Order on AI by 2025, necessitating contractors to build AI governance frameworks and ethical AI tools for automated consumer complaint processing."
     ],
     "priorities": [
-      "CFPB allocated $215M in FY2025 for the Consumer Complaint Database modernization, with contracts expected for IT services and data analytics support by Q3 FY2025.",
-      "CFPB investing $30M in FY2025-2026 for AI-driven fraud detection tools under the Office of Enforcement, with solicitations for AI/ML development anticipated in Q1 FY2025.",
-      "CFPB budgeting $18M for cybersecurity enhancements in FY2025 to comply with Zero Trust Architecture mandates (OMB M-22-09), seeking contractors for endpoint security and identity management solutions.",
-      "CFPB allocating $25M through FY2027 for cloud migration and IT infrastructure upgrades under FITARA compliance, with RFPs for managed services expected in mid-FY2025.",
-      "CFPB funding $12M in FY2025 for supply chain risk management (SCRM) initiatives per Section 889 requirements, with opportunities for risk assessment and compliance support contractors."
+      "CFPB is prioritizing the Consumer Complaint Database modernization, with contracts expected for IT services and data analytics support by Q3 FY2025.",
+      "CFPB is prioritizing AI-driven fraud detection tools under the Office of Enforcement, with solicitations for AI/ML development anticipated in Q1 FY2025.",
+      "CFPB is prioritizing cybersecurity enhancements in FY2025 to comply with Zero Trust Architecture mandates (OMB M-22-09), seeking contractors for endpoint security and identity management solutions.",
+      "CFPB is prioritizing cloud migration and IT infrastructure upgrades under FITARA compliance, with RFPs for managed services expected in mid-FY2025.",
+      "CFPB is prioritizing supply chain risk management (SCRM) initiatives per Section 889 requirements, with opportunities for risk assessment and compliance support contractors."
     ],
     "procurement": {
       "primarySources": [],
@@ -1738,17 +1782,16 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "painPoints": [
       "GAO has identified that federal agencies struggle with implementing consistent cybersecurity incident response plans, with over 30% of agencies failing to meet NIST framework standards, creating a need for tailored incident response training and tools.",
       "Under GAO\u2019s Strategic Human Capital Management high-risk area, federal agencies face a 20% vacancy rate in critical IT roles, requiring contractors to provide specialized recruitment and retention strategies for tech talent.",
-      "GAO reports highlight $1.2 trillion in duplicative IT investments across federal agencies, presenting an opportunity for contractors to offer data analytics solutions to identify and eliminate redundant systems.",
-      "GAO\u2019s climate change risk exposure findings note that federal infrastructure lacks resilience planning, with $100B in annual disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
-      "GAO estimates $175B in annual improper payments across federal programs, creating a demand for AI-driven fraud detection and payment verification systems that contractors can develop.",
-      "Inspector General reports cite delays in border security technology deployment, with $500M in CBP projects behind schedule, opening opportunities for contractors to provide project management and tech integration services."
+      "GAO reports highlight widespread duplicative IT investments across federal agencies, presenting an opportunity for contractors to offer data analytics solutions to identify and eliminate redundant systems.",
+      "GAO\u2019s climate change risk exposure findings note that federal infrastructure lacks resilience planning, including disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
+      "GAO highlights significant annual improper payments across federal programs, creating a demand for AI-driven fraud detection and payment verification systems that contractors can develop."
     ],
     "priorities": [
-      "GAO allocating $5M in FY2025 for cybersecurity audit support contracts to assess federal agency compliance with NIST frameworks",
-      "GAO committing $3.2M for IT acquisition oversight consulting services to evaluate major system modernization failures, with solicitations in Q1 FY2025",
-      "GAO budgeting $4.8M for strategic human capital management studies, seeking contractors for workforce analytics and retention strategy development in FY2025-2026",
-      "GAO investing $2.5M in climate risk assessment contracts to support audits of federal infrastructure resilience programs, with task orders expected in FY2025",
-      "GAO dedicating $3M for improper payment analysis support, issuing RFPs for data analytics firms to identify fraud in federal programs during FY2025"
+      "GAO is prioritizing cybersecurity audit support contracts to assess federal agency compliance with NIST frameworks",
+      "GAO is prioritizing IT acquisition oversight consulting services to evaluate major system modernization failures, with solicitations in Q1 FY2025",
+      "GAO is prioritizing strategic human capital management studies, seeking contractors for workforce analytics and retention strategy development in FY2025-2026",
+      "GAO is prioritizing climate risk assessment contracts to support audits of federal infrastructure resilience programs, with task orders expected in FY2025",
+      "GAO is prioritizing improper payment analysis support, issuing RFPs for data analytics firms to identify fraud in federal programs during FY2025"
     ],
     "procurement": {
       "primarySources": [],
@@ -1798,14 +1841,13 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "The Smithsonian's workforce lacks sufficient cybersecurity talent, per GAO's strategic human capital management concerns, creating a need for contractors to provide specialized training and staffing augmentation.",
       "Climate change risks threaten Smithsonian facilities and collections, as highlighted in GAO's high-risk area on climate resilience, requiring contractors to develop tailored disaster response and infrastructure adaptation plans.",
       "The Smithsonian's IT spending transparency falls short of FITARA scorecard requirements, necessitating contractor expertise in financial systems integration and CIO authority alignment.",
-      "GAO oversight has identified government-wide improper payments as a $175B+ issue annually, and the Smithsonian needs contractor support to implement fraud detection tools for its grant and vendor payment processes."
+      "GAO oversight has identified government-wide improper payments as a major government-wide issue, and the Smithsonian needs contractor support to implement fraud detection tools for its grant and vendor payment processes."
     ],
     "priorities": [
-      "Smithsonian Institution allocated $253M in FY2025 for the National Air and Space Museum revitalization, with contracts for construction and exhibit design open for bidding through FY2026.",
-      "Smithsonian committed $50M for digitization of collections under the Strategic Plan 2022-2026, seeking IT contractors for data management and imaging systems in FY2025.",
-      "Facilities Capital Program funded at $150M in FY2025 for deferred maintenance across Smithsonian campuses, with opportunities for facilities management and construction firms.",
-      "Smithsonian Astrophysical Observatory received $30M for Chandra X-ray Observatory operations, with potential subcontracts for scientific data analysis and software support in FY2025-2026.",
-      "National Zoo allocated $25M for infrastructure upgrades under the Bipartisan Infrastructure Law, with RFPs for engineering and construction expected in late FY2025."
+      "Smithsonian Institution is prioritizing the National Air and Space Museum revitalization, with contracts for construction and exhibit design open for bidding through FY2026.",
+      "Smithsonian is prioritizing digitization of collections under the Strategic Plan 2022-2026, seeking IT contractors for data management and imaging systems in FY2025.",
+      "Facilities Capital Program focusing on deferred maintenance across Smithsonian campuses, with opportunities for facilities management and construction firms.",
+      "Smithsonian Astrophysical Observatory is prioritizing Chandra X-ray Observatory operations, with potential subcontracts for scientific data analysis and software support in FY2025-2026."
     ],
     "procurement": {
       "primarySources": [],
@@ -1845,17 +1887,17 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "painPoints": [
       "Disaster loan processing - reducing application-to-disbursement times after surge events",
       "8(a) program management - certification, annual review, and business development tracking systems",
-      "SBIR/STTR grant systems - managing $4B+ in annual small business innovation research awards",
+      "SBIR/STTR grant systems - coordinating $4.73B in FY2022 small business R&D awards across participating federal agencies (America's Seed Fund)",
       "Lender portal modernization - upgrading systems for 7(a) and 504 loan program partners",
       "Size standards verification - automated determination of small business eligibility",
       "Contracting assistance platforms - modernizing subcontracting.net and procurement scorecards"
     ],
     "priorities": [
-      "$200M allocated for SBA IT modernization, focusing on loan processing systems and online portal upgrades with contracts expected in FY2025 for system integrators and software developers.",
-      "$50M committed to disaster loan program modernization, targeting automated processing and fraud detection tools with procurement opportunities in FY2025 for data analytics and AI solution providers.",
-      "$4B+ annual set-aside for SBIR/STTR programs, funding small business R&D innovation with ongoing solicitations across federal agencies for FY2025-2027.",
-      "$10M budgeted for 8(a), HUBZone, and WOSB certification process streamlining, with IT and business process outsourcing contracts anticipated in FY2025.",
-      "$5M allocated for cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, with RFPs for cybersecurity vendors expected in FY2025."
+      "SBA IT modernization, focusing on loan processing systems and online portal upgrades with contracts expected in FY2025 for system integrators and software developers.",
+      "Disaster loan program modernization, targeting automated processing and fraud detection tools with procurement opportunities in FY2025 for data analytics and AI solution providers.",
+      "$4.73B in FY2022 federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.",
+      "8(a), HUBZone, and WOSB certification process streamlining, with IT and business process outsourcing contracts anticipated in FY2025.",
+      "Cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, with RFPs for cybersecurity vendors expected in FY2025."
     ],
     "procurement": {
       "primarySources": [
@@ -1870,6 +1912,22 @@ export const AGENCIES_SEO: AgencySeo[] = [
       },
       "topVehicles": [],
       "tips": "Small agency but sets small business policy. 8(a) and HUBZone programs."
+    },
+    "dollarSources": {
+      "SBIR/STTR grant systems - coordinating $4.73B in FY2022 small business R&D awards across participating federal agencies (America's Seed Fund)": {
+        "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
+        "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+        "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
+        "fundingBasis": "awards",
+        "verifiedAt": "2026-12-06"
+      },
+      "$4.73B in FY2022 federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.": {
+        "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
+        "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+        "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
+        "fundingBasis": "awards",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -1891,11 +1949,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Cybersecurity for government-wide shared systems - protecting Login.gov, SAM.gov, and other platforms"
     ],
     "priorities": [
-      "$3.4B allocated for federal building electrification and HVAC modernization under the Bipartisan Infrastructure Law, with contracts for energy-efficient systems and net-zero retrofits open for bidding through FY2025-2027",
-      "$2.1B invested in the Technology Modernization Fund and shared IT services, with GSA issuing task orders for cloud migration and legacy system replacement via existing contract vehicles like Alliant 2 through FY2026",
-      "$500M committed to federal fleet electrification, targeting conversion of 680K vehicles by 2035, with procurement opportunities for electric vehicle supply and charging infrastructure in FY2025",
-      "$300M budgeted for cybersecurity enhancements under Zero Trust Architecture mandates (OMB M-22-09), with GSA seeking contractors for identity management and endpoint security solutions in FY2025",
-      "$150M allocated for federal real property disposal and excess property management, with opportunities for real estate services and auction platforms through FY2026"
+      "Federal building electrification and HVAC modernization under the Bipartisan Infrastructure Law, with contracts for energy-efficient systems and net-zero retrofits open for bidding through FY2025-2027",
+      "Technology Modernization Fund and shared IT services, with GSA issuing task orders for cloud migration and legacy system replacement via existing contract vehicles like Alliant 2 through FY2026",
+      "Federal fleet electrification, targeting conversion of 680K vehicles by 2035, with procurement opportunities for electric vehicle supply and charging infrastructure in FY2025",
+      "Cybersecurity enhancements under Zero Trust Architecture mandates (OMB M-22-09), with GSA seeking contractors for identity management and endpoint security solutions in FY2025",
+      "Federal real property disposal and excess property management, with opportunities for real estate services and auction platforms through FY2026"
     ],
     "procurement": {
       "primarySources": [
@@ -1968,11 +2026,10 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "TVA\u2019s compliance with FITARA scorecards shows gaps in IT spending transparency, creating an opportunity for contractors to provide data analytics and reporting tools to streamline CIO oversight of multi-million-dollar tech investments."
     ],
     "priorities": [
-      "Tennessee Valley Authority (TVA) allocating $1.5B for grid modernization through FY2025-2027, with contracts for smart grid technologies and infrastructure upgrades open for bidding.",
-      "TVA committing $500M to renewable energy expansion, specifically solar projects, with RFPs for solar panel installation and maintenance expected in FY2025.",
-      "TVA investing $800M in cybersecurity enhancements for critical infrastructure, including contracts for Zero Trust Architecture implementation per OMB M-22-09 by FY2026.",
-      "TVA budgeting $300M for nuclear plant maintenance and upgrades at Watts Bar and Sequoyah facilities, with procurement opportunities for engineering and technical services in FY2025.",
-      "TVA allocating $250M for climate resilience projects under the Bipartisan Infrastructure Law, focusing on flood control and dam safety with contracts available for construction firms through FY2026."
+      "Tennessee Valley Authority (TVA) is prioritizing grid modernization through FY2025-2027, with contracts for smart grid technologies and infrastructure upgrades open for bidding.",
+      "TVA is prioritizing renewable energy expansion, specifically solar projects, with RFPs for solar panel installation and maintenance expected in FY2025.",
+      "TVA is prioritizing cybersecurity enhancements for critical infrastructure, including contracts for Zero Trust Architecture implementation per OMB M-22-09 by FY2026.",
+      "TVA is prioritizing nuclear plant maintenance and upgrades at Watts Bar and Sequoyah facilities, with procurement opportunities for engineering and technical services in FY2025."
     ],
     "procurement": {
       "primarySources": [],
@@ -2012,13 +2069,13 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "painPoints": [
       "Legacy market surveillance system dating back to the 1990s required complete replacement \u2014 CFTC adopting Nasdaq Market Surveillance for first-ever automated alerts and cross-market analytics",
       "FISMA audit findings: OIG completed FY2023 and FY2024 audits identifying cybersecurity compliance gaps in information security programs",
-      "Budget constraints: $410M and 650 FTE requested for FY2026 (12.3% increase) still insufficient for expanding jurisdiction into digital assets and crypto spot markets",
+      "Budget constraints: limited staffing and funding relative to expanding jurisdiction for expanding jurisdiction into digital assets and crypto spot markets",
       "Cryptocurrency regulatory gap: CFTC and SEC launched Joint 'Project Crypto' initiative (January 2026) but lack statutory authority for comprehensive digital asset oversight",
       "Market data surveillance technology lagging innovation \u2014 swap data reporting unable to keep pace with DeFi, tokenized assets, and algorithmic trading",
       "Workforce expertise gap in blockchain, AI/ML, and digital asset technology needed for rapidly evolving crypto and fintech derivatives markets"
     ],
     "priorities": [
-      "$410M total budget requested for FY2026 with 650 FTE for oversight of futures, swaps, options, and emerging digital asset markets",
+      "FY2026 with 650 FTE for oversight of futures, swaps, options, and emerging digital asset markets",
       "Nasdaq Market Surveillance technology deployment providing automated alerts and cross-market analytics across all CFTC operating divisions",
       "Project Crypto joint SEC-CFTC initiative \u2014 technology infrastructure, rulemaking support, and market analysis contracts for digital asset regulation",
       "Enterprise analytics and AI/ML capabilities development \u2014 technology development and data science contractor support",
@@ -2068,11 +2125,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "EEOC's IT spending transparency lags behind FITARA scorecard requirements, necessitating contractor expertise in financial reporting tools and CIO authority alignment."
     ],
     "priorities": [
-      "EEOC allocated $455M in FY2025 budget for enforcement of anti-discrimination laws, with contracts for legal support and case management software expected in Q1 FY2025.",
-      "EEOC investing $15M in modernizing its Charge Handling System, with IT vendors able to bid on system integration and cloud migration services through Q3 FY2025.",
-      "EEOC budgeted $10M for outreach and education programs under its Strategic Enforcement Plan, with opportunities for training and public relations firms to secure contracts in FY2025.",
-      "EEOC awarded a $5M contract in FY2024 for data analytics to support litigation efforts, with potential follow-on task orders for data vendors in FY2025.",
-      "EEOC allocating $8M for IT infrastructure upgrades to comply with FITARA scorecards, with RFPs for cybersecurity and network support expected in mid-FY2025."
+      "EEOC is prioritizing enforcement of anti-discrimination laws, with contracts for legal support and case management software expected in Q1 FY2025.",
+      "EEOC is prioritizing modernizing its Charge Handling System, with IT vendors able to bid on system integration and cloud migration services through Q3 FY2025.",
+      "EEOC is prioritizing outreach and education programs under its Strategic Enforcement Plan, with opportunities for training and public relations firms to secure contracts in FY2025.",
+      "EEOC is prioritizing data analytics to support litigation efforts, with potential follow-on task orders for data vendors in FY2025.",
+      "EEOC is prioritizing IT infrastructure upgrades to comply with FITARA scorecards, with RFPs for cybersecurity and network support expected in mid-FY2025."
     ],
     "procurement": {
       "primarySources": [],
@@ -2121,16 +2178,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Broadband mapping accuracy - updating National Broadband Map with location-level deployment data",
       "Spectrum management modernization - rebalancing allocations for 5G, satellite, and federal users",
       "5G and 6G policy development - spectrum auctions, infrastructure rules, and security standards",
-      "Universal Service Fund modernization - reforming $8B+ annual fund for broadband, schools, and healthcare",
+      "Universal Service Fund modernization - overseeing roughly $8B+ annually across High-Cost, E-Rate, Lifeline, and Rural Health Care broadband programs",
       "Robocall enforcement - implementing STIR/SHAKEN and tracing illegal call campaigns",
       "Cybersecurity regulation - network security requirements for telecommunications carriers"
     ],
     "priorities": [
-      "FCC allocating $14.2B for the Affordable Connectivity Program (ACP) to subsidize broadband for low-income households, with ongoing vendor contracts for outreach and administration through FY2025.",
-      "FCC committing $1.5B to the Rip and Replace Program to remove unsecure equipment from telecom networks, with reimbursements available for contractors supporting equipment swaps through FY2026.",
-      "FCC budgeting $544M for the 5G Fund for Rural America to deploy 5G in underserved areas, with auctions and contracts for telecom providers expected in FY2025.",
-      "FCC investing $9B in the Universal Service Fund (USF) for broadband expansion, with active solicitations for network infrastructure contractors through FY2027.",
-      "FCC allocating $100M for the Telehealth Program under the COVID-19 Telehealth Fund, with opportunities for IT and telecom vendors to support healthcare connectivity in FY2025."
+      "FCC is prioritizing the Rip and Replace Program to remove unsecure equipment from telecom networks, with reimbursements available for contractors supporting equipment swaps through FY2026.",
+      "FCC is prioritizing the 5G Fund for Rural America to deploy 5G in underserved areas, with auctions and contracts for telecom providers expected in FY2025.",
+      "FCC is prioritizing the Universal Service Fund (USF) for broadband expansion, with active solicitations for network infrastructure contractors through FY2027."
     ],
     "procurement": {
       "primarySources": [],
@@ -2155,6 +2210,15 @@ export const AGENCIES_SEO: AgencySeo[] = [
         }
       ],
       "tips": ""
+    },
+    "dollarSources": {
+      "Universal Service Fund modernization - overseeing roughly $8B+ annually across High-Cost, E-Rate, Lifeline, and Rural Health Care broadband programs": {
+        "sourceName": "FCC \u2014 Universal Service Fund",
+        "sourceUrl": "https://www.fcc.gov/general/universal-service-fund",
+        "fiscalYearOrBasis": "FCC Universal Service Fund annual disbursement scale",
+        "fundingBasis": "payments",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -2176,11 +2240,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "FTC\u2019s consumer protection mission is hampered by outdated IT systems, as flagged in GAO IT management reports, offering contractors a chance to provide legacy system modernization and cloud migration services."
     ],
     "priorities": [
-      "FTC allocated $430M in FY2025 budget for antitrust enforcement, with increased funding for litigation support and economic analysis contracts.",
-      "FTC investing $25M in consumer protection technology upgrades, focusing on data analytics tools for fraud detection with RFPs expected in Q1 FY2026.",
-      "FTC committing $15M for cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking IT security solutions for implementation by FY2027.",
-      "FTC budgeting $10M for AI governance framework development under Executive Order on AI, with contracts for AI risk assessment tools anticipated in FY2026.",
-      "FTC allocating $8M for IT modernization to improve case management systems, with procurement opportunities for software development in FY2025."
+      "FTC is prioritizing antitrust enforcement, with increased funding for litigation support and economic analysis contracts.",
+      "FTC is prioritizing consumer protection technology upgrades, focusing on data analytics tools for fraud detection with RFPs expected in Q1 FY2026.",
+      "FTC is prioritizing cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking IT security solutions for implementation by FY2027.",
+      "FTC is prioritizing AI governance framework development under Executive Order on AI, with contracts for AI risk assessment tools anticipated in FY2026.",
+      "FTC is prioritizing IT modernization to improve case management systems, with procurement opportunities for software development in FY2025."
     ],
     "procurement": {
       "primarySources": [],
@@ -2226,7 +2290,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetTrend": "stable",
     "budgetChangePct": 0.965116,
     "painPoints": [
-      "FY2026 budget cut to $414.7M \u2014 nearly $60M less than FY2025 projected spending and $93M less than FY2024, with 136 FTE positions eliminated",
+      "Sustained budget and staffing pressures affecting records digitization and archival operations",
       "Electronic Records Initiative (ERI) budget cut by 33% in FY2026, receiving 56% less than 2007 funding levels despite exponential growth in federal electronic records",
       "FOIA declassification backlog: 183M pages at Bush Library and 128M at Obama Library \u2014 capacity to declassify only 500,000 pages/year means 622 years to clear backlog",
       "National Declassification Center has only 58 employees with just 8 FOIA/MDR staff \u2014 more presidential libraries than declassifiers",
@@ -2234,7 +2298,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Digitization goal of 500M pages by September 2026 only 40% complete (200M pages as of August 2025), requiring massive acceleration"
     ],
     "priorities": [
-      "$20M Digitization Center at Archives II with text-scanning equipment and sensitive cameras, targeting 500M pages by September 2026",
+      "Digitization Center at Archives II with text-scanning equipment and sensitive cameras, targeting 500M pages by September 2026",
       "ERA 2.0 cloud-based electronic records system handling 900+ terabytes \u2014 development and migration contracts for records from White House, Congress, and agencies",
       "Enterprise IAM solution, Cloud Access Security Broker, and Login.gov phishing-resistant MFA implementation for NARA applications",
       "2026 Annual Move transferring 9,000+ Transfer Requests from Federal Records Centers to archival custodial units \u2014 logistics and processing contracts",
@@ -2292,11 +2356,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Cybersecurity for personnel data - protecting SF-86 records after 2015 breach impacting 22M+ records"
     ],
     "priorities": [
-      "OPM allocated $150M for IT modernization under the Technology Modernization Fund to upgrade legacy HR systems, with contracts for cloud migration and software development expected in FY2025.",
-      "OPM investing $80M in the USAJOBS platform enhancements, seeking contractors for user experience design and data analytics support through FY2026.",
-      "OPM budgeted $25M for cybersecurity improvements post-2015 breach, focusing on endpoint detection and response tools with procurements planned for FY2025.",
-      "OPM allocating $50M for the Federal Employee Retirement System (FERS) processing automation, with RFPs for case management software solutions expected in early FY2025.",
-      "OPM committing $30M to security clearance process reforms under the Trusted Workforce 2.0 initiative, offering opportunities for background investigation support services through FY2026."
+      "OPM is prioritizing IT modernization under the Technology Modernization Fund to upgrade legacy HR systems, with contracts for cloud migration and software development expected in FY2025.",
+      "OPM is prioritizing the USAJOBS platform enhancements, seeking contractors for user experience design and data analytics support through FY2026.",
+      "OPM is prioritizing cybersecurity improvements post-2015 breach, focusing on endpoint detection and response tools with procurements planned for FY2025.",
+      "OPM is prioritizing the Federal Employee Retirement System (FERS) processing automation, with RFPs for case management software solutions expected in early FY2025.",
+      "OPM is prioritizing security clearance process reforms under the Trusted Workforce 2.0 initiative, offering opportunities for background investigation support services through FY2026."
     ],
     "procurement": {
       "primarySources": [],
@@ -2345,15 +2409,15 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Per GAO findings on cybersecurity, the Peace Corps struggles with incident response capabilities, needing robust tools and training to protect sensitive volunteer data across distributed international networks.",
       "The Peace Corps requires support to comply with the Executive Order on AI by 2025, specifically in developing governance frameworks for potential AI-driven volunteer placement and risk assessment tools.",
       "GAO\u2019s Strategic Human Capital Management high-risk area highlights Peace Corps\u2019 difficulty in recruiting and retaining IT staff, creating a need for contractor-provided workforce planning and training solutions.",
-      "Under FITARA scorecard compliance, the Peace Corps needs assistance in improving IT spending transparency, particularly for its overseas operations, to ensure accountability of its $410M annual budget.",
+      "Under FITARA scorecard compliance, the Peace Corps needs assistance in improving IT spending transparency, particularly for its overseas operations, to ensure accountability of its annual budget.",
       "The Peace Corps\u2019 legacy IT systems, as noted in GAO\u2019s IT Acquisitions high-risk area, require modernization to support volunteer tracking, with a need for contractor expertise in cloud migration and system integration."
     ],
     "priorities": [
-      "Peace Corps allocated $410.5M in FY2025 budget for Volunteer Operations Support, with contracts for training, logistics, and medical support services open for bidding.",
-      "Peace Corps investing $30M in IT modernization through FY2026, with RFPs expected for cloud migration and cybersecurity solutions under FITARA compliance.",
-      "Peace Corps budgeting $15M for overseas facility upgrades in FY2025, with opportunities for construction and infrastructure contractors in host countries.",
-      "Peace Corps committing $8M to implement Zero Trust Architecture per OMB M-22-09, with contracts for network security and identity management solutions in FY2025.",
-      "Peace Corps allocating $5M for climate resilience initiatives at overseas posts through FY2027, supporting contractors for energy efficiency and disaster preparedness projects."
+      "Peace Corps is prioritizing Volunteer Operations Support, with contracts for training, logistics, and medical support services open for bidding.",
+      "Peace Corps is prioritizing IT modernization through FY2026, with RFPs expected for cloud migration and cybersecurity solutions under FITARA compliance.",
+      "Peace Corps is prioritizing overseas facility upgrades in FY2025, with opportunities for construction and infrastructure contractors in host countries.",
+      "Peace Corps is prioritizing implement Zero Trust Architecture per OMB M-22-09, with contracts for network security and identity management solutions in FY2025.",
+      "Peace Corps is prioritizing climate resilience initiatives at overseas posts through FY2027, supporting contractors for energy efficiency and disaster preparedness projects."
     ],
     "procurement": {
       "primarySources": [],
@@ -2476,11 +2540,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "NLRB's case backlog, exacerbated by manual processes as per agency budget justifications, calls for contractors to design AI-driven workflow automation tools to enhance efficiency."
     ],
     "priorities": [
-      "NLRB allocated $299.2M in FY2025 budget for case management system modernization, with RFPs expected for IT services and software development in Q1 FY2025.",
-      "NLRB investing $15M in FY2025-2026 for cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking contractors for endpoint security and identity management solutions.",
-      "NLRB awarded a $10M contract in FY2024 for cloud migration support, with potential follow-on task orders for managed services through FY2026.",
-      "NLRB budgeting $8.5M in FY2025 for AI-driven case analysis tools under EO on AI, with procurement for AI software and integration services planned for mid-FY2025.",
-      "NLRB allocating $12M over FY2025-2027 for workforce training and human capital management solutions, with opportunities for training providers and HR consultants."
+      "NLRB is prioritizing case management system modernization, with RFPs expected for IT services and software development in Q1 FY2025.",
+      "NLRB is prioritizing cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking contractors for endpoint security and identity management solutions.",
+      "NLRB is prioritizing cloud migration support, with potential follow-on task orders for managed services through FY2026.",
+      "NLRB is prioritizing AI-driven case analysis tools under EO on AI, with procurement for AI software and integration services planned for mid-FY2025.",
+      "NLRB is prioritizing workforce training and human capital management solutions, with opportunities for training providers and HR consultants."
     ],
     "procurement": {
       "primarySources": [],
@@ -2530,15 +2594,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "MCC faces challenges in recruiting and retaining a skilled IT workforce, per GAO\u2019s Strategic Human Capital Management findings, creating a need for contractor support in talent acquisition and training programs tailored to federal needs.",
       "GAO\u2019s IT Acquisition and Operations reports highlight MCC\u2019s reliance on legacy systems for grant management, necessitating contractor expertise in system modernization and migration to cloud-based platforms.",
       "MCC\u2019s international development projects are at risk from climate change impacts, as noted in GAO\u2019s High Risk Area on Climate Change Risks, requiring contractors to provide climate adaptation planning and infrastructure resilience solutions.",
-      "Improper payments in MCC\u2019s grant programs contribute to the government-wide $175B+ issue flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
+      "Improper payments in MCC\u2019s grant programs contribute to government-wide improper payment risks flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
       "MCC must comply with the Executive Order on AI by 2025, needing contractor support to design and implement AI governance frameworks for evaluating development project outcomes."
     ],
     "priorities": [
-      "Millennium Challenge Corporation (MCC) allocated $912M for FY2025 compact development with countries like Kosovo and Belize, focusing on infrastructure and energy projects open to construction and engineering contractors.",
-      "MCC awarded a $537M compact to Mongolia for water supply infrastructure, with procurement opportunities for water treatment and pipeline construction through FY2026.",
-      "MCC's $650M Threshold Program includes active funding for governance and economic reforms in countries like Sierra Leone, with consulting and advisory service contracts available for bid.",
-      "MCC committed $500M to the C\u00f4te d\u2019Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025.",
-      "MCC\u2019s $480M compact with Burkina Faso targets power sector reforms, offering opportunities for energy contractors to bid on grid modernization projects through FY2027."
+      "Millennium Challenge Corporation (MCC) is prioritizing FY2025 compact development with countries like Kosovo and Belize, focusing on infrastructure and energy projects open to construction and engineering contractors.",
+      "MCC is prioritizing Mongolia for water supply infrastructure, with procurement opportunities for water treatment and pipeline construction through FY2026.",
+      "MCC's Threshold Program includes active funding for governance and economic reforms in countries like Sierra Leone, with consulting and advisory service contracts available for bid.",
+      "MCC is prioritizing the C\u00f4te d\u2019Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025."
     ],
     "procurement": {
       "primarySources": [],
@@ -2576,7 +2639,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetTrend": "stable",
     "budgetChangePct": 1.0,
     "painPoints": [
-      "The Export-Import Bank of the United States (EXIM) struggles with outdated IT systems for transaction processing, risking inefficiencies in managing over $8.5 billion in annual export financing, creating a need for modernized financial management software solutions.",
+      "The Export-Import Bank of the United States (EXIM) struggles with outdated IT systems for transaction processing, risking inefficiencies in managing large-scale annual export financing, creating a need for modernized financial management software solutions.",
       "EXIM faces challenges in implementing Zero Trust Architecture per OMB M-22-09, particularly in securing remote access to sensitive trade data, requiring contractor support for cybersecurity architecture design and deployment.",
       "A 2022 GAO report highlighted EXIM\u2019s delays in processing small business export loans due to manual workflows, necessitating automation tools to streamline application reviews and improve turnaround times.",
       "EXIM\u2019s cybersecurity workforce lacks specialized skills to address increasing threats to financial systems, as noted in GAO\u2019s High Risk Area on Cybersecurity, creating a demand for training programs or managed security services.",
@@ -2584,11 +2647,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "EXIM\u2019s FITARA scorecard shows gaps in IT spending transparency, requiring contractor expertise in data analytics and reporting tools to improve compliance with federal mandates."
     ],
     "priorities": [
-      "Export-Import Bank of the United States allocated $110M in FY2025 for the China and Transformational Exports Program (CTEP) to counter Chinese influence, with financing opportunities for U.S. exporters in critical sectors like renewable energy and semiconductors.",
-      "EXIM Bank committed $500M for the Make More in America Initiative, providing loan guarantees and insurance for domestic manufacturing projects, with applications open through FY2027 for contractors in supply chain and infrastructure sectors.",
-      "EXIM Bank awarded a $1B financing package in FY2024 for renewable energy exports under the Energy Transition Accelerator, with ongoing opportunities for clean tech firms to secure export contracts through FY2026.",
-      "EXIM Bank budgeted $20M for IT modernization in FY2025 to enhance digital application platforms, with RFPs expected for software development and cybersecurity services in Q1 FY2025.",
-      "EXIM Bank is implementing Zero Trust Architecture per OMB M-22-09, with $15M allocated in FY2025 for cybersecurity upgrades, creating opportunities for IT security contractors to bid on implementation contracts."
+      "Export-Import Bank of the United States is prioritizing the China and Transformational Exports Program (CTEP) to counter Chinese influence, with financing opportunities for U.S. exporters in critical sectors like renewable energy and semiconductors.",
+      "EXIM Bank is prioritizing the Make More in America Initiative, providing loan guarantees and insurance for domestic manufacturing projects, with applications open through FY2027 for contractors in supply chain and infrastructure sectors.",
+      "EXIM Bank is prioritizing renewable energy exports under the Energy Transition Accelerator, with ongoing opportunities for clean tech firms to secure export contracts through FY2026.",
+      "EXIM Bank is prioritizing IT modernization in FY2025 to enhance digital application platforms, with RFPs expected for software development and cybersecurity services in Q1 FY2025.",
+      "EXIM Bank is implementing Zero Trust Architecture per OMB M-22-09, including in FY2025 for cybersecurity upgrades, creating opportunities for IT security contractors to bid on implementation contracts."
     ],
     "procurement": {
       "primarySources": [],
@@ -2646,19 +2709,19 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetTrend": "stable",
     "budgetChangePct": 1.0,
     "painPoints": [
-      "The Railroad Retirement Board (RRB) struggles with legacy IT systems that hinder efficient processing of retirement and survivor benefits, with GAO reports highlighting delays in modernization efforts costing over $10M in inefficiencies annually; contractors can provide system integration and migration solutions.",
+      "The Railroad Retirement Board (RRB) struggles with legacy IT systems that hinder efficient processing of retirement and survivor benefits, with GAO reports highlighting delays in modernization efforts driving significant operational inefficiencies; contractors can provide system integration and migration solutions.",
       "RRB's cybersecurity posture is weakened by outdated incident response protocols, as noted in IG reports, leaving critical beneficiary data vulnerable; contractors can implement NIST-compliant frameworks and real-time threat monitoring tools.",
       "Per GAO findings, RRB faces workforce shortages in IT and actuarial roles, impacting accurate benefit calculations; contractors can offer specialized staffing augmentation and training programs to bridge human capital gaps.",
-      "RRB's improper payment rate for disability benefits, estimated at $50M annually per agency data, requires enhanced fraud detection; contractors can deploy AI-driven analytics to identify and prevent overpayments.",
+      "RRB's improper payment rate for disability benefits, requires enhanced fraud detection; contractors can deploy AI-driven analytics to identify and prevent overpayments.",
       "Under OMB M-22-09, RRB must adopt Zero Trust Architecture by 2024 but lacks implementation plans, risking non-compliance; contractors can design and deploy Zero Trust solutions tailored to RRB\u2019s infrastructure.",
-      "RRB's IT acquisition management scored poorly on FITARA scorecards due to lack of CIO oversight on $15M annual IT spending; contractors can provide advisory services to streamline procurement and enhance transparency."
+      "RRB's IT acquisition management scored poorly on FITARA scorecards due to lack of CIO oversight on annual IT spending; contractors can provide advisory services to streamline procurement and enhance transparency."
     ],
     "priorities": [
-      "Railroad Retirement Board (RRB) allocated $108M in FY2025 for IT modernization under the Information Technology Investment Plan, with contracts for cloud migration and legacy system upgrades expected in Q1 FY2025.",
-      "RRB budgeting $15M annually through FY2027 for cybersecurity enhancements to comply with Zero Trust Architecture mandates per OMB M-22-09, with opportunities for endpoint security and identity management solutions.",
-      "RRB awarded a $5M contract in FY2024 for customer service platform upgrades, with potential follow-on task orders for CRM integration and support services in FY2025.",
-      "RRB requesting $12M in FY2025 Congressional Justification for data analytics tools to improve benefit processing accuracy, opening bids for software development and AI-driven automation.",
-      "RRB allocating $8M through FY2026 for workforce training and human capital management systems to address Strategic Human Capital Management gaps, with contracts for HR software and consulting services."
+      "Railroad Retirement Board (RRB) is prioritizing IT modernization under the Information Technology Investment Plan, with contracts for cloud migration and legacy system upgrades expected in Q1 FY2025.",
+      "RRB is prioritizing through FY2027 for cybersecurity enhancements to comply with Zero Trust Architecture mandates per OMB M-22-09, with opportunities for endpoint security and identity management solutions.",
+      "RRB is prioritizing customer service platform upgrades, with potential follow-on task orders for CRM integration and support services in FY2025.",
+      "RRB is prioritizing Congressional Justification for data analytics tools to improve benefit processing accuracy, opening bids for software development and AI-driven automation.",
+      "RRB is prioritizing workforce training and human capital management systems to address Strategic Human Capital Management gaps, with contracts for HR software and consulting services."
     ],
     "procurement": {
       "primarySources": [],
@@ -2771,11 +2834,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Supply chain risks in IT hardware and software procurement for the Selective Service System, under Section 889 requirements, demand contractor expertise in supply chain risk management (SCRM) assessments and mitigation strategies."
     ],
     "priorities": [
-      "Selective Service System allocated $31.5M in FY2025 for IT modernization, including cloud migration and registration system upgrades, with solicitations expected in Q1 FY2025.",
-      "SSS budgeting $5.2M for cybersecurity enhancements to protect registrant data, aligning with Zero Trust Architecture mandates, with contracts for endpoint security solutions anticipated in FY2025.",
-      "SSS investing $3.8M in FY2025-2026 for public awareness campaigns to increase registration compliance, with opportunities for marketing and media firms to bid on outreach contracts.",
-      "SSS allocating $2.1M for workforce training and human capital management in FY2025, with contracts for learning management systems and training providers expected by mid-FY2025.",
-      "SSS committing $1.5M for data analytics and reporting tools to improve operational efficiency, with RFPs for software solutions projected for Q3 FY2025."
+      "Selective Service System is prioritizing IT modernization, including cloud migration and registration system upgrades, with solicitations expected in Q1 FY2025.",
+      "SSS is prioritizing cybersecurity enhancements to protect registrant data, aligning with Zero Trust Architecture mandates, with contracts for endpoint security solutions anticipated in FY2025.",
+      "SSS is prioritizing public awareness campaigns to increase registration compliance, with opportunities for marketing and media firms to bid on outreach contracts.",
+      "SSS is prioritizing workforce training and human capital management in FY2025, with contracts for learning management systems and training providers expected by mid-FY2025.",
+      "SSS is prioritizing data analytics and reporting tools to improve operational efficiency, with RFPs for software solutions projected for Q3 FY2025."
     ],
     "procurement": {
       "primarySources": [],
