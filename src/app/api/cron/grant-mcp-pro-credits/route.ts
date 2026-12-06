@@ -141,6 +141,7 @@ async function pooledOrgs(): Promise<{ bySub: Map<string, PooledOrg>; poolMode: 
 /** Resolve final per-email targets (dedupe; keep the highest amount when an email matches twice). */
 async function buildTargets(month: string): Promise<{
   targets: Target[]; pools: PooledOrg[]; promoBySub: Map<string, number>; subError: string | null; sponsorError: string | null;
+  advocateError: string | null;
   poolError: string | null; poolMode: 'active' | 'legacy';
   proSuppressed: { email: string; reason: string; detail: string }[];
   prepaid: PrepaidEntitlement[]; prepaidError: string | null;
@@ -157,9 +158,13 @@ async function buildTargets(month: string): Promise<{
     if (!prev || amount > prev.amount) byEmail.set(e, { email: e, amount, group, mode });
   };
   for (const email of INTERNAL_TEAM) consider(email, INTERNAL_MONTHLY_CREDITS, 'internal');
-  // Registry unavailable: skip ONLY the advocate segment (logged); everyone else is still granted.
+  // Registry unavailable: skip ONLY the advocate segment so other segments still run,
+  // but surface advocateError so the run records an anomaly (500 + ops alert) for retry.
   const advocates = advocateAccountsOrNull();
-  if (advocates === null) {
+  const advocateError = advocates === null
+    ? 'MINDY_PRIVATE_ACCOUNT_REGISTRIES unavailable: advocate segment skipped'
+    : null;
+  if (advocateError) {
     console.error('[grant-mcp-pro-credits] advocate registry unavailable: advocate segment SKIPPED this run (no advocate grants); other segments proceed');
   }
   for (const { email } of advocates ?? []) {
@@ -201,7 +206,7 @@ async function buildTargets(month: string): Promise<{
     prepaid.push(ent);
     if (dueMonths(ent, month).includes(month) && accessIsLive(ent, accessDate())) consider(ent.userEmail, ent.monthlyCredits, 'prepaid');
   }
-  return { targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError };
+  return { targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, advocateError, poolError, poolMode, proSuppressed, prepaid, prepaidError };
 }
 
 export async function GET(request: NextRequest) {
@@ -219,7 +224,7 @@ export async function GET(request: NextRequest) {
   // granted). On any other day it is the DAILY SELF-HEAL pass: idempotent by the
   // same pro:<email>:<YYYY-MM> key, so it grants only whoever upstream missed.
   const isMonthStart = now.getUTCDate() === 1;
-  const { targets, pools, promoBySub, subError, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError } = await buildTargets(month);
+  const { targets, pools, promoBySub, subError, sponsorError, advocateError, poolError, poolMode, proSuppressed, prepaid, prepaidError } = await buildTargets(month);
   // An account whose billing context could not be established got NO Pro grant this run.
   // That is a deferral (the daily self-heal retries), but it must be loud, never silent.
   const proDeferred = proSuppressed.filter((p) => p.reason === 'payer_unresolved');
@@ -227,7 +232,7 @@ export async function GET(request: NextRequest) {
 
   if (preview) {
     return NextResponse.json({
-      success: true, preview: true, month, audience: targets.length, byGroup, subError, sponsorError, poolError, poolMode,
+      success: true, preview: true, month, audience: targets.length, byGroup, subError, sponsorError, advocateError, poolError, poolMode,
       proSuppressed,
       pools: pools.map((p) => ({ orgId: p.orgId, name: p.name, seatLimit: p.seatLimit, monthlyCredits: p.monthlyCredits })),
       rates: { pro: PRO_MONTHLY_CREDITS, team: TEAM_MONTHLY_CREDITS, internal: INTERNAL_MONTHLY_CREDITS },
@@ -311,12 +316,12 @@ export async function GET(request: NextRequest) {
   // alerting on it would page every single day.
   const nothingHappened = isMonthStart && granted === 0 && alreadyHad === 0;
   const tooSmall = targets.length < INTERNAL_TEAM.length;
-  // A failed sponsor read is an anomaly for the same reason a failed Stripe read is: it
-  // silently drops a whole audience from the grant while the run still reports success.
-  const anomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(prepaidError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
+  // A failed sponsor or advocate registry read is an anomaly for the same reason a failed Stripe read is:
+  // it silently drops a whole audience segment from the grant while the run would otherwise report success.
+  const anomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(advocateError) || Boolean(prepaidError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
 
   const summary = {
-    month, audience: targets.length, byGroup, granted, alreadyHad, subError, sponsorError,
+    month, audience: targets.length, byGroup, granted, alreadyHad, subError, sponsorError, advocateError,
     sponsoredSatisfied,
     prepaidError, prepaidEntitlements: prepaid.length,
     prepaidCatchUp: { granted: prepaidCatchUp.granted, alreadyClaimed: prepaidCatchUp.alreadyClaimed, forfeited: prepaidCatchUp.forfeited },

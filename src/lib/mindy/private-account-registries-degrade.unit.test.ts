@@ -10,7 +10,7 @@ import { readPrivateAccountRegistries, privateAccountRegistries } from './privat
 import { advocateStatus, advocateAccountsOrNull, getAdvocateName } from './advocate-accounts';
 import { compStatus, isCampaignExcludedEmail, privateRegistriesAvailable, specialAccountStatus, isExcludedFromMetrics } from './campaign-exclusions';
 import { revokeBlockReason } from '@/lib/billing/revoke-app-tier-on-cancel';
-import { classifySpecialAccount } from '@/lib/admin/member-grants';
+import { classifySpecialAccount, computeVerdict } from '@/lib/admin/member-grants';
 import { metricsRegistryUnavailable, METRICS_REGISTRY_UNAVAILABLE } from './metrics-registry-guard';
 
 const VALID = JSON.stringify({
@@ -55,8 +55,20 @@ describe.each([
     expect(isCampaignExcludedEmail('someone@example.org')).toBe(true);
     // revoke guard: unknown BLOCKS the revoke (never silently revokes an advocate's comp Pro)
     expect(revokeBlockReason(guardFacts('someone@example.org'))).toBe('guard_unknown:advocate_registry');
-    // admin member grants: labelled unknown, never "not special"
-    expect(classifySpecialAccount('someone@example.org')).toMatchObject({ isSpecial: false, kind: 'unknown' });
+    // admin member grants: labelled unknown, never "not special" or ordinary no-Stripe-payment verdict
+    const special = classifySpecialAccount('someone@example.org');
+    expect(special).toMatchObject({ isSpecial: false, kind: 'unknown' });
+    const verdict = computeVerdict(
+      { email: 'someone@example.org', found: true, accessBriefings: true, accessTeam: false, tier: 'pro' },
+      { found: false },
+      special,
+    );
+    expect(verdict).toMatchObject({
+      level: 'warn',
+      requiresReason: true,
+      headline: expect.stringMatching(/registry unavailable/i),
+    });
+    expect(verdict.detail).toMatch(/cannot tell whether this is a complimentary account/i);
     // metrics: fail loudly (neither "exclude everyone = 0" nor "count advocates as customers")
     expect(() => isExcludedFromMetrics('someone@example.org')).toThrow(/MINDY_PRIVATE_ACCOUNT_REGISTRIES/);
   });
@@ -141,6 +153,9 @@ describe('admin metrics: UNKNOWN on a registry outage, never a fallback number',
   it('the admin pages show the unavailable message, not a number', () => {
     expect(read('src/app/admin/dashboard/page.tsx')).toMatch(/if \(res\.status === 503\) \{[\s\S]{0,300}setData\(null\);[\s\S]{0,120}setError\(body\.message/);
     expect(read('src/app/admin/launch-command-center/page.tsx')).toContain('setMrrGoalError(data.message || data.error');
+    const memberUi = read('src/components/admin/MemberAccessSection.tsx');
+    expect(memberUi).toContain("special?.kind === 'unknown'");
+    expect(memberUi).toContain('Comp/advocate status unknown');
   });
   it('the webhook retries (503) ONLY for the registry-unknown case, on both subscription-end paths', () => {
     const src = read('src/app/api/stripe-webhook/route.ts');
