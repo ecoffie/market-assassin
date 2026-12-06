@@ -79,6 +79,32 @@ describe('behavioral guards (Codex P1/P2 coverage)', () => {
     expect(() => snapshotDateFrom('/tmp/sam.zip', 'bad-date')).toThrow(/Invalid --as-of/);
   });
 
+  it('snapshotDateFrom rejects impossible calendar dates from both --as-of and archive filenames, and accepts valid leap days (#1333)', async () => {
+    const { isValidCalendarDate, snapshotDateFrom } = await import('../../../scripts/backfill-sam-cert-dates');
+
+    // Valid leap days (divisible by 4, and century divisible by 400)
+    expect(isValidCalendarDate('2024-02-29')).toBe(true);
+    expect(isValidCalendarDate('2000-02-29')).toBe(true);
+    expect(snapshotDateFrom('/tmp/SAM_PUBLIC_MONTHLY_V2_20240229.ZIP')).toBe('2024-02-29');
+    expect(snapshotDateFrom('/tmp/sam.zip', '2024-02-29')).toBe('2024-02-29');
+
+    // Impossible calendar dates via --as-of
+    for (const bad of ['2024-13-01', '2024-00-10', '2024-04-31', '2023-02-29', '1900-02-29', '2024-01-00', '']) {
+      expect(isValidCalendarDate(bad)).toBe(false);
+      expect(() => snapshotDateFrom('/tmp/SAM_PUBLIC_MONTHLY_V2_20240802.ZIP', bad)).toThrow(/Invalid --as-of/);
+    }
+
+    // Impossible calendar dates encoded in archive filenames
+    for (const badZip of [
+      '/tmp/SAM_PUBLIC_MONTHLY_V2_20241301.ZIP',
+      '/tmp/SAM_PUBLIC_MONTHLY_V2_20240431.ZIP',
+      '/tmp/SAM_PUBLIC_MONTHLY_V2_20230229.ZIP',
+      '/tmp/SAM_PUBLIC_MONTHLY_V2_19000229.ZIP',
+    ]) {
+      expect(() => snapshotDateFrom(badZip)).toThrow(/Invalid snapshot date/);
+    }
+  });
+
   it('parseExtractLine rejects truncated lines (<= 117 fields) so missing cert columns never overwrite with []', async () => {
     const { parseExtractLine } = await import('../../../scripts/backfill-sam-cert-dates');
     const shortFields = new Array(50).fill('');

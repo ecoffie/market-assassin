@@ -56,11 +56,23 @@ const ZIP = arg('--file', '/tmp/sam-extract/SAM_PUBLIC_MONTHLY_V2_20260802.ZIP')
 const LIMIT = Number(arg('--limit', '0'));
 const BATCH = 500;
 
-/** The snapshot date encoded in the filename (or explicit --as-of YYYY-MM-DD) — fails closed, never falls back to today. */
+/** True only for real Gregorian calendar dates (handles leap years and rejects impossible dates like month 13 or Feb 29 on non-leap years). */
+export function isValidCalendarDate(isoDate: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+/** The snapshot date encoded in the filename (or explicit --as-of YYYY-MM-DD) — validates a real calendar date and fails closed, never falling back to today. */
 export function snapshotDateFrom(zip: string, explicitAsOf?: string): string {
-  if (explicitAsOf) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(explicitAsOf)) {
-      throw new Error(`Invalid --as-of date ${explicitAsOf!}: expected YYYY-MM-DD`);
+  if (explicitAsOf !== undefined) {
+    if (!isValidCalendarDate(explicitAsOf)) {
+      throw new Error(`Invalid --as-of date ${explicitAsOf}: expected a valid calendar date YYYY-MM-DD`);
     }
     return explicitAsOf;
   }
@@ -69,7 +81,11 @@ export function snapshotDateFrom(zip: string, explicitAsOf?: string): string {
   if (!m) {
     throw new Error(`Cannot determine snapshot date from ${base}; pass --as-of YYYY-MM-DD`);
   }
-  return `${m[1]}-${m[2]}-${m[3]}`;
+  const candidate = `${m[1]}-${m[2]}-${m[3]}`;
+  if (!isValidCalendarDate(candidate)) {
+    throw new Error(`Invalid snapshot date ${candidate} in ${base}: expected a valid calendar date YYYY-MM-DD`);
+  }
+  return candidate;
 }
 const AS_OF = snapshotDateFrom(ZIP, arg('--as-of'));
 
