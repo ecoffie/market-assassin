@@ -24,7 +24,77 @@
       "outcome_accuracy": 0.61,
       "sustained_found": 0.45454545454545453,
       "cost_usd_total": 0.027895199999999995
+    },
+    {
+      "model": "google/gemini-4-neon",
+      "cases": 100,
+      "answered": 80,
+      "issue_score": 0.58,
+      "issue_exact": 0.52,
+      "outcome_accuracy": 0.71,
+      "sustained_found": 0.7272727272727273,
+      "cost_usd_total": 6.411941999999997
+    },
+    {
+      "model": "anthropic/claude-sonnet-5.5 (medium)",
+      "cases": 100,
+      "answered": 91,
+      "issue_score": 0.6,
+      "issue_exact": 0.52,
+      "outcome_accuracy": 0.79,
+      "sustained_found": 0.2727272727272727,
+      "cost_usd_total": 0.6114060000000001
+    },
+    {
+      "model": "openai/gpt-6.1-terra (low)",
+      "cases": 100,
+      "answered": 98,
+      "issue_score": 0.63,
+      "issue_exact": 0.54,
+      "outcome_accuracy": 0.69,
+      "sustained_found": 0.7272727272727273,
+      "cost_usd_total": 0.25149
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5 (medium)",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.58,
+      "issue_exact": 0.48,
+      "outcome_accuracy": 0.78,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 0.055798900000000005
+    },
+    {
+      "model": "meta/muse-glimmer-30b (high)",
+      "cases": 100,
+      "answered": 98,
+      "issue_score": 0.57,
+      "issue_exact": 0.5,
+      "outcome_accuracy": 0.65,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 0.24475739999999996
+    },
+    {
+      "model": "anthropic/claude-opus-5.5 (medium)",
+      "cases": 100,
+      "answered": 94,
+      "issue_score": 0.67,
+      "issue_exact": 0.61,
+      "outcome_accuracy": 0.78,
+      "sustained_found": 0.6363636363636364,
+      "cost_usd_total": 1.5903960000000006
+    },
+    {
+      "model": "openai/gpt-6-luna (xhigh)",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.595,
+      "issue_exact": 0.52,
+      "outcome_accuracy": 0.75,
+      "sustained_found": 0.2727272727272727,
+      "cost_usd_total": 0.28510949999999985
     }
   ],
-  "updated_at": "2026-12-06T13:24:24.462Z"
+  "updated_at": "2026-12-06T19:15:50.700Z"
 }

@@ -26,7 +26,7 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
 | T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
 | T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
 | T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | run 2026-12-06: 109 scored (72 kept/37 lost); web arm partial (2/5) |
-| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | built 2026-12-06; 2 cheap models run, rest wait for OpenRouter top-up |
+| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | run 2026-12-06: 9 models; Opus 67% issue score vs 43% baseline; no memory check yet |
 | — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
 
 All code is on branch `claude/recompete-defense-eval` (not merged).
@@ -235,16 +235,27 @@ upholding weaknesses the agency found in the incumbent's own proposal.
 
 | System | Issue score (1 main / 0.5 related) | Main issue exact | Outcome right | Sustained found (of 11) | Answered | Cost |
 |---|---|---|---|---|---|---|
+| Opus 5.5 | **67%** | **61%** | 78% | 7 | 94/100 (6 rate-limited) | $1.59 |
+| GPT-6.1 Terra | 63% | 54% | 69% | 8 | 98/100 | $0.25 |
+| Sonnet 5.5 | 60% | 52% | 79% | 3 | 91/100 (9 rate-limited) | $0.61 |
+| GPT-6 Luna | 60% | 52% | 75% | 3 | 100/100 | $0.29 |
+| Gemini 4 Neon | 58% | 52% | 71% | 8 | 80/100 (20 timeouts) | $6.41 |
+| Haiku 5.5 | 58% | 48% | 78% | 5 | 100/100 | $0.06 |
+| Muse Glimmer 30B | 57% | 50% | 65% | 5 | 98/100 | $0.24 |
+| MiMo v2.6 Flash | 56% | 47% | 84% | 4 | 96/100 | $0.05 |
+| GPT-4o mini (baseline) | 43% | 34% | 61% | 5 | 100/100 | $0.03 |
 | Always OWN_PROPOSAL (no model) | 43% | 38% | — | — | — | $0 |
 | Always "denied" (no model) | — | — | 85% | 0 | — | $0 |
-| MiMo v2.6 Flash | 56% | 47% | 84% | 4 | 96/100 (3 timeouts, 1 malformed, all counted wrong) | $0.05 |
-| GPT-4o mini (baseline) | 43% | 34% | 61% | 5 | 100/100 | $0.03 |
 
-GPT-4o mini answers "tradeoff" 56 times; tradeoff is the main issue in 3. Opus, Terra, Gemini, Sonnet, Haiku and Luna
-wait for the OpenRouter top-up (about $1-3 each). Runs archived in `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/`.
+Failed calls count as wrong (never dropped), so Sonnet and Gemini are scored down by their failures.
+Every model beats the issue baseline; none beats "always denied" on outcome (85%), and the ones that find more
+sustained protests (Terra, Gemini: 8 of 11) pay for it in false sustains. GPT-4o mini answers "tradeoff" 56 times;
+tradeoff is the main issue in 3. No memory check yet: all decisions predate every model's cutoff. No interval yet
+(100 cases: a 4-point gap is within noise). Runs archived in `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/`.
 
 ## Log
 
+- 2026-12-06: T5 run on 7 more models (Opus 67%, Terra 63%, Sonnet/Luna 60%, Gemini/Haiku 58%); OpenRouter key limit raised to $165.
 - 2026-12-06: T5 built (100 hand-verified incumbent GAO losses, keyed on GAO's DIGEST); MiMo 56% / GPT-4o mini 43% vs 43% baseline. PR #3071 Codex findings fixed (7E20, place inputs, NAICS without PSC), merged with Reviewer A's concurrent fix.
 
 - 2026-12-06: Mindy follow-on finder scored on T4 (0/37 losses, 18 false keeps); any-winner fix built and pushed (`claude/kind-lovelace-brbw9s`). T5 GAO incumbent-loss candidates found (148).
