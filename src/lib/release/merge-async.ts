@@ -38,8 +38,17 @@ export interface MergeAsyncDeps {
  */
 export type MergeAsyncResult = { ok: true; mergeSha: string } | { ok: false; reason: string; unknown?: true };
 
-export const POLL_INTERVAL_MS = 3_000;
+/**
+ * Poll BACKOFF, not a fixed interval: 5s, 10s, 20s, then 30s steady, for at most POLL_TIMEOUT_MS. A fixed 3s poll was
+ * ~200 REST calls per merge on the account every session shares (the quota drain of 2026-12-05); this is ~23.
+ */
 export const POLL_TIMEOUT_MS = 10 * 60_000;
+export const POLL_BACKOFF_MS = [5_000, 10_000, 20_000] as const;
+export const POLL_STEADY_MS = 30_000;
+/** Delay before poll number `attempt` (0-based count of polls already made). */
+export function pollDelayMs(attempt: number): number {
+  return POLL_BACKOFF_MS[attempt] ?? POLL_STEADY_MS;
+}
 
 interface AsyncBody { status?: unknown; details?: { uuid?: unknown; sha?: unknown; message?: unknown; expected_head_sha?: unknown; merge_method?: unknown; merge_action?: unknown; bypass_rules?: unknown }; message?: unknown }
 
@@ -57,7 +66,7 @@ async function mergedSha(pr: number, b: AsyncBody, deps: MergeAsyncDeps): Promis
 
 async function poll(pr: number, uuid: string, deps: MergeAsyncDeps): Promise<MergeAsyncResult> {
   const deadline = deps.now() + POLL_TIMEOUT_MS;
-  for (;;) {
+  for (let attempt = 0; ; attempt++) {
     let r: AsyncMergeHttpResult;
     try { r = await deps.get(pr, uuid); } catch (e) { return { ok: false, unknown: true, reason: `merge-async status read threw: ${(e as Error).message}; the merge may still land` }; }
     const b = asBody(r.body);
@@ -70,7 +79,7 @@ async function poll(pr: number, uuid: string, deps: MergeAsyncDeps): Promise<Mer
     if (s === 'enqueued') return { ok: false, unknown: true, reason: 'enqueued in a merge queue, not merged (direct_merge was requested); it may still land' };
     if (s !== 'pending') return { ok: false, unknown: true, reason: `unexpected merge-async status: ${String(b.status)}` };
     if (deps.now() >= deadline) return { ok: false, unknown: true, reason: `merge-async still pending after ${POLL_TIMEOUT_MS / 60_000} min (unknown; check the PR by hand)` };
-    await deps.sleep(POLL_INTERVAL_MS);
+    await deps.sleep(Math.min(pollDelayMs(attempt), Math.max(0, deadline - deps.now())));
   }
 }
 

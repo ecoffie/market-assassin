@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mergeAsync, parseGhInclude, trunkDriftFiles, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
+import { mergeAsync, parseGhInclude, trunkDriftFiles, pollDelayMs, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
 
 const SHA = 'a'.repeat(40);
 const MERGE = 'b'.repeat(40);
@@ -84,7 +84,7 @@ describe('mergeAsync (GitHub async merge API, pinned to a head SHA)', () => {
     expect(r).toMatchObject({ ok: false });
     expect((r as { reason: string }).reason).toMatch(/still pending.*unknown/);
     expect(calls.sleeps).toBeGreaterThan(0);
-    expect(calls.sleeps * 3_000).toBeGreaterThanOrEqual(POLL_TIMEOUT_MS);
+    expect(calls.sleeps).toBeLessThanOrEqual(30);
   });
 
   it('a 404 on the status read (expired/unknown uuid) is not ok', async () => {
@@ -175,6 +175,22 @@ describe('once GitHub MAY have accepted the write, anything short of a confirmed
   });
   it('an explicit pre-acceptance refusal (400/403/404/422) stays a plain refusal', async () => {
     for (const status of [400, 403, 404, 422]) expect(await mergeAsync(7, SHA, deps({ status, body: { message: 'x' } }).d)).toEqual({ ok: false, reason: `merge-async refused: HTTP ${status} x` });
+  });
+});
+
+describe('poll backoff (Reviewer B on #3061: the fixed 3s poll was ~200 REST calls per merge)', () => {
+  it('schedule is 5s, 10s, 20s, then 30s steady', () => {
+    expect([0, 1, 2, 3, 4, 10].map(pollDelayMs)).toEqual([5_000, 10_000, 20_000, 30_000, 30_000, 30_000]);
+  });
+  it('a request pending for the WHOLE window makes at most 30 status calls, waits the full window, then is UNKNOWN', async () => {
+    const { d, calls } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'pending', details: { uuid: 'u1' } } }]);
+    let waited = 0;
+    const sleep = d.sleep; d.sleep = async (ms) => { waited += ms; await sleep(ms); };
+    const r = await mergeAsync(7, SHA, d);
+    expect(r).toMatchObject({ ok: false, unknown: true });
+    expect(calls.get.length).toBeLessThanOrEqual(30);
+    expect(calls.get.length).toBeGreaterThanOrEqual(20);
+    expect(waited).toBe(POLL_TIMEOUT_MS); // the window is still honoured in full (never a shorter give-up)
   });
 });
 
