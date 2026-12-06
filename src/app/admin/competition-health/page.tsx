@@ -193,7 +193,7 @@ export default function CompetitionHealthDashboard() {
 
           {/* SUPPLIER HEALTH + DIVERSITY */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
-            <Card title="Small-business participation" sub="% of active solicitations carrying a set-aside — the number a procurement director is graded on.">
+            <Card title="Small-business participation" sub="% of active solicitations carrying a set-aside. An early signal of openness to small business. Agencies are graded chiefly on small-business contract dollars, not on this share.">
               {sb && sb.status !== 'measured' ? (
                 <StatusNote status={sb.status} reason={sb.reason} />
               ) : (
@@ -224,7 +224,7 @@ export default function CompetitionHealthDashboard() {
               )}
             </Card>
 
-            <Card title="Award record · who actually won" sub="Set-aside mix from the recompete/award record (set_aside_enriched) — stronger signal than open notices.">
+            <Card title="Set-aside mix of recompete awards (all years)" sub="Set-aside mix across the recompete corpus (set_aside_enriched), all years, not only recent awards.">
               {h.identities && (
                 // Three agency keys feed this page. Show them side by side so a mismatch is visible, not hidden.
                 <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
@@ -370,7 +370,7 @@ export default function CompetitionHealthDashboard() {
                 </div>
                 {h.competitionDepth.singleBidPct != null && h.competitionDepth.singleBidPct >= 40 && (
                   <div style={{ fontSize: 13, color: '#e2e8f0', background: 'rgba(232,177,58,.10)', border: '1px solid rgba(232,177,58,.24)', borderRadius: 9, padding: '10px 13px', marginBottom: 10 }}>
-                    <b style={{ color: '#e8b13a' }}>Roughly {Math.round(h.competitionDepth.singleBidPct)}% of sampled awards drew exactly one reported offer.</b> These are under-competed markets — the ones where broadening outreach (Rule-of-Two set-asides, industry days) most improves price and participation.
+                    <b style={{ color: '#e8b13a' }}>Roughly {Math.round(h.competitionDepth.singleBidPct)}% of sampled awards drew exactly one reported offer.</b> That is thin competition. Broader outreach (Rule-of-Two set-asides, industry days) is the usual way to widen the field.
                   </div>
                 )}
                 <div style={{ fontSize: 12, color: '#64748b', paddingTop: 4 }}>{h.competitionDepth.note}</div>

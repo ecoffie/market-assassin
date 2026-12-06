@@ -98,6 +98,15 @@ Each run is fingerprinted (gold files, snapshot hashes, case limit, deadline mod
 different gold set or settings are dropped with a note. Read `out/compare.md` for the table, and `out/runs/<model>/cases.md` for misses per
 solicitation.
 
+### In the eval harness
+
+The same run is the harness suite `extraction`, with the harness's budget stop, run history, baselines and config comparison:
+```bash
+npm run eval -- --suite extraction --config openai/gpt-4o-mini --budget-usd 5
+npm run eval -- --suite extraction --configs groq/llama-3.1-8b-instant,openai/gpt-4o-mini --budget-usd 10
+```
+A case passes at recall ≥ 0.8, invented share ≤ 0.25 and every window ok (`--min-recall`, `--max-invented`). A case without a reviewed gold file (`--draft` to score drafts), its local snapshot, the model or its key is ungraded with the reason. Every call checks the budget before it is sent; a model without a price is unmeasured, which stops the run.
+
 ### One key for every model: OpenRouter
 
 `models-openrouter.json` runs the three production baselines and the dashboard's
