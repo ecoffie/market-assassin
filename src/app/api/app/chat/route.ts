@@ -195,7 +195,7 @@ import {
   isCardChatEnabled, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
   CARD_CHAT_TOOLS, buildOpportunityContextBlock, toolBillingOutcome, unbillableToolReason, type ToolBillingOutcome,
 } from '@/lib/chat/card-chat';
-import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord, cardRecordAsFindItem } from '@/lib/chat/selected-notice';
+import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord, cardOpenItemForGate } from '@/lib/chat/selected-notice';
 import { isVaultChatDocumentsEnabled, loadChatDocumentTexts, loadVaultDocumentTextsByIds, parsePickedVaultDocIds, type ChatDocumentText } from '@/lib/vault/chat-store';
 import { buildDocumentContext, buildPlannerDocumentContext, type DocumentBlock } from '@/lib/chat/document-context';
 import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } from '@/lib/chat/mentioned-notice';
@@ -804,8 +804,9 @@ export async function POST(request: NextRequest) {
             try {
               gate = await runIntelligenceGate({
                 question: ask,
-                // A card turn: the notice the customer is looking at is a known candidate, checked and ranked with the rest.
-                ...(cardCtx && cardRecord ? { knownOpenItems: [cardRecordAsFindItem(cardRecord)] } : {}),
+                // A card turn: the notice the customer is looking at is a known candidate, checked and ranked with the rest,
+                // but only while it is OPEN (active, deadline not passed); never counted as a search match (gate).
+                ...(cardCtx && cardRecord && cardOpenItemForGate(cardRecord) ? { knownOpenItems: [cardOpenItemForGate(cardRecord)!] } : {}),
                 reportInput: { keyword: work, state: eligible.state ?? undefined, userEmail: profileEmail || undefined } as Parameters<typeof runIntelligenceGate>[0]['reportInput'],
                 states: eligible.states,
                 profile: gateProfile.text,
