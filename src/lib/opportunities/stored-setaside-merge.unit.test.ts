@@ -47,9 +47,12 @@ describe('a saved search with a Filters-panel set-aside is filtered like the map
 });
 
 describe('stored LOWERCASE tokens (plain-English search appends them) — Claude Local review of #2338', () => {
-  it("a stored lowercase 'sdvosb' maps exactly like 'SDVOSB'", () => {
-    expect(evaluate({ setAsideMulti: 'sdvosb' })).toBe(evaluate({ setAsideMulti: 'SDVOSB' }));
-    expect(evaluate({ setAsideMulti: 'sdvosb' })).toMatch(/set_aside_code\.in\.\(SDVOSBC,SDVOSBS/);
+  it("a stored lowercase 'sdvosb' means the real SDVOSB category, not the frozen legacy key (no VSA/VSB)", () => {
+    // Since the VOSB split, an uppercase stored 'SDVOSB' is a frozen legacy key that still includes VSA/VSB
+    // (VSB = Very Small Business, never veteran) for byte-compatibility. A plain-English token must not inherit that.
+    const e = evaluate({ setAsideMulti: 'sdvosb' });
+    expect(e).toMatch(/set_aside_code\.in\.\(SDVOSBC,SDVOSBS\)/);
+    expect(e).not.toMatch(/VSA|VSB/);
   });
   it('lowercase intent keys with no group key use their official codes, never a literal that matches nothing', () => {
     const e = evaluate({ setAsideMulti: 'hubzone,vosb' });

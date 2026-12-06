@@ -63,7 +63,8 @@ export async function GET(request: NextRequest) {
       let q = supabase.from('sam_opportunities').select('notice_id').limit(200);
       q = applyMapFilters(q, f);
       const { data: opps, error: qErr } = await q.order('posted_date', { ascending: false });
-      if (qErr) { perSearch.push({ id: sf.id, count: 0 }); continue; }
+      // A failed query is UNKNOWN for this search, never 0 ("nothing new") — Rule #11.
+      if (qErr) { perSearch.push({ id: sf.id, count: null }); continue; }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const ids = (opps || []).map((o: any) => o.notice_id).filter((x: string) => x && !seen.has(x));
       const n = seen.size ? ids.length : 0;

@@ -2,7 +2,7 @@
  * A notice-type filter chosen in the map's Filters panel is stored as `noticeMulti` (the top-bar notice
  * select was removed 2026-07-27). The map merges noticeType + noticeMulti; saved-search evaluation must too.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { applyMapFilters, parseMapFilters, withMergedNoticeType, withMergedSetAside } from './map-filters';
 
 function recorder() {
@@ -37,6 +37,9 @@ describe('withMergedNoticeType', () => {
 });
 
 describe('semantics match the live map exactly (Claude Local review of #2339)', () => {
+  // Both sides derive deadline/posted timestamps from Date.now(); freeze it so the comparison never straddles a ms.
+  beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2015-06-01T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
   function full() {
     const calls: Array<[string, unknown[]]> = [];
     const q: Record<string, unknown> = {};

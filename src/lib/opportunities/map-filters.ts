@@ -226,11 +226,12 @@ function mergeStoredPair(get: (k: string) => unknown, key: string, multiKey: str
 export function canonicalSetAsideTokens(token: string): string[] {
   const t = token.trim();
   if (!t) return [];
-  // Group keys AND the frozen legacy 'SDVOSB' key (no longer a SET_GROUPS entry since the VOSB split) resolve
-  // through setAsideFilterCodes, so 'sdvosb' means exactly what a stored 'SDVOSB' means.
-  const upper = t.toUpperCase();
-  const group = SET_GROUPS.find((g) => g.key.toUpperCase() === upper)?.key ?? (setAsideFilterCodes(upper) ? upper : null);
-  if (group) return [group];
+  // A current SET_GROUPS key, case-insensitive. The frozen legacy 'SDVOSB' key (dropped from SET_GROUPS by the
+  // VOSB split) is deliberately NOT matched here: it still includes VSA/VSB (VSB = Very Small Business, never
+  // veteran) only so old stored 'SDVOSB' rows stay byte-identical. A plain-English 'sdvosb' means the real
+  // category, so it falls through to the intent codes (SDVOSBC, SDVOSBS).
+  const group = SET_GROUPS.find((g) => g.key.toUpperCase() === t.toUpperCase());
+  if (group) return [group.key];
   const intent = (SET_ASIDE_CODES as Record<string, string[]>)[t.toLowerCase()];
   if (intent && t === t.toLowerCase()) return intent;
   return [t];
