@@ -10,6 +10,18 @@ Run after any of those source files change; never hand-edit the output.
 import json
 import re
 import os
+import sys
+
+# --check: build the output in memory and exit 1 if the committed src/data/agencies-seo.ts differs (no write).
+CHECK_ONLY = '--check' in sys.argv[1:]
+
+# Agencies present in the inputs but deliberately NOT published as SEO pages. Each needs a reviewed decision before it
+# is removed from this list (a generated page is public). Reason is recorded per slug.
+SEO_EXCLUDED = {
+    'consumer-product-safety-commission': 'added to agency-toptier-codes.json 2026-11-18; its pain-point/priority text carries unverified dollar figures (fact-check rule)',
+    'appalachian-regional-commission': 'added to agency-toptier-codes.json 2026-11-18; no budget, pain points or procurement data (thin page)',
+    'election-assistance-commission': 'added to agency-toptier-codes.json 2026-11-18; no budget, pain points or procurement data (thin page)',
+}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.join(ROOT, 'src', 'data')
@@ -195,6 +207,7 @@ for name, info in toptier.items():
 # Sort by FY26 budget desc; ties broken alphabetically
 records.sort(key=lambda r: (-(r['fy26BudgetB'] or 0), r['name']))
 
+records = [r for r in records if r['slug'] not in SEO_EXCLUDED]
 out_path = f'{BASE}/agencies-seo.ts'
 
 ts_header = '''/**
@@ -278,10 +291,18 @@ export function getRelatedAgencies(agency: AgencySeo, limit = 4): AgencySeo[] {
 }
 '''
 
+generated = ts_header + ts_data + ts_helpers
+if CHECK_ONLY:
+    with open(out_path) as f:
+        committed = f.read()
+    if committed != generated:
+        print(f'DRIFT: {out_path} differs from the generator output. Run: python3 scripts/build-agencies-seo.py', file=sys.stderr)
+        sys.exit(1)
+    print(f'OK: {out_path} matches the generator output ({len(records)} records)')
+    sys.exit(0)
+
 with open(out_path, 'w') as f:
-    f.write(ts_header)
-    f.write(ts_data)
-    f.write(ts_helpers)
+    f.write(generated)
 
 print(f'Wrote {out_path}')
 print(f'Total records: {len(records)}')

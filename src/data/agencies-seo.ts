@@ -64,7 +64,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Supply chain security and resilience",
       "AI/ML integration for decision support",
       "5G and advanced communications infrastructure",
-      "FY2026 NDAA (enacted, PL 119-60 §1512): AI/ML security policy implementation (180-day mandate) - model tampering, prompt injection, lifecycle security"
+      "FY2026 NDAA (enacted, PL 119-60 \u00a71512): AI/ML security policy implementation (180-day mandate) - model tampering, prompt injection, lifecycle security"
     ],
     "priorities": [
       "$6.2B allocated for hypersonic weapons development in FY2025-2026, with contracts for offensive and defensive systems open to aerospace and defense primes",
@@ -221,7 +221,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "gsa_schedule",
         "eagle_ii"
       ],
-      "secondarySources": [],
+      "secondarySources": [
+        {
+          "name": "CBP Business Connection",
+          "url": "https://cbpbusinessconnection.cbp.dhs.gov/vmp?id=vmpindex",
+          "type": "vendor_portal",
+          "notes": "CBP vendor management portal \u2014 registration/market-research surface"
+        }
+      ],
       "spendingPatterns": {
         "samPosted": 22,
         "gsaSchedule": 35,
@@ -350,7 +357,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "gsa_schedule",
         "grants"
       ],
-      "secondarySources": [],
+      "secondarySources": [
+        {
+          "name": "Dept. of Education \u2014 MySBCX",
+          "url": "https://mysbcx.ed.gov/#home",
+          "type": "vendor_portal",
+          "notes": "Small business contact/market-research portal"
+        }
+      ],
       "spendingPatterns": {
         "samPosted": 25,
         "gsaSchedule": 30,
@@ -377,7 +391,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Nuclear security and non-proliferation",
       "Cybersecurity for energy infrastructure",
       "Environmental cleanup and remediation",
-      "FY2026 NDAA (enacted, PL 119-60 §851): BIOSECURE Act compliance - biotechnology research programs (if applicable)"
+      "FY2026 NDAA (enacted, PL 119-60 \u00a7851): BIOSECURE Act compliance - biotechnology research programs (if applicable)"
     ],
     "priorities": [
       "$8.4B allocated for DOE's Environmental Management program, with active contracts for nuclear waste cleanup at Hanford and Savannah River sites through FY2027",
@@ -394,10 +408,112 @@ export const AGENCIES_SEO: AgencySeo[] = [
       ],
       "secondarySources": [
         {
-          "name": "DOE National Labs",
+          "name": "DOE National Labs (index)",
           "url": "https://www.energy.gov/national-laboratories",
           "type": "information",
-          "notes": "Labs have independent procurement"
+          "notes": "Labs have independent procurement \u2014 enumerated below"
+        },
+        {
+          "name": "Sandia (SNL) \u2014 Business Opportunities Website",
+          "url": "https://www.sandia.gov/working-with-sandia/prospective-suppliers/business-opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "BOW public to view; iSupplier registration to respond"
+        },
+        {
+          "name": "Los Alamos (LANL) \u2014 Procurement Opportunities",
+          "url": "https://www.lanl.gov/engage/business/procurement-opportunities",
+          "type": "lab_subcontracts",
+          "notes": "Competitive opps >$250K on public Ariba Discovery profile"
+        },
+        {
+          "name": "Lawrence Livermore (LLNL) \u2014 Opportunities",
+          "url": "https://procurement.llnl.gov/opportunities",
+          "type": "lab_subcontracts",
+          "notes": "Construction opps table public; larger buys on SAM.gov"
+        },
+        {
+          "name": "Oak Ridge (ORNL) \u2014 Business Opportunities",
+          "url": "https://smallbusiness.ornl.gov/business-opportunities",
+          "type": "lab_subcontracts",
+          "notes": "Public to view + subscribe; Ariba/SAM registration to bid"
+        },
+        {
+          "name": "Pacific Northwest (PNNL) \u2014 Solicitations",
+          "url": "https://www.pnnl.gov/procurement",
+          "type": "lab_subcontracts",
+          "notes": "Solicitations >$250K posted externally; ASP registration to bid"
+        },
+        {
+          "name": "Lawrence Berkeley (LBNL) \u2014 Project Opportunities",
+          "url": "https://procurement.lbl.gov/welcome-to-procurement-property/become-a-supplier/project-opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "Public project-opportunity listing"
+        },
+        {
+          "name": "Brookhaven (BNL) \u2014 Bid Specs",
+          "url": "https://www.bnl.gov/ppm/",
+          "type": "lab_subcontracts",
+          "notes": "Bid Specs page public; major buys on SAM.gov; vendor registry to bid"
+        },
+        {
+          "name": "NREL \u2014 Purchasing & Subcontracting Opportunities",
+          "url": "https://www.nrel.gov/workingwithus/procurement-opps",
+          "type": "lab_subcontracts",
+          "notes": "Public RFP/RFQ/SSN/RFI/NOI table"
+        },
+        {
+          "name": "Ames Laboratory \u2014 Procurement",
+          "url": "https://www.ameslab.gov/about-ames-laboratory/procurement",
+          "type": "lab_subcontracts",
+          "notes": "Public current-solicitation list"
+        },
+        {
+          "name": "Princeton Plasma (PPPL) \u2014 Opportunities",
+          "url": "https://sites.google.com/pppl.gov/procurement/opportunities",
+          "type": "lab_subcontracts",
+          "notes": "RFPs listed publicly; Princeton supplier portal registration to bid"
+        },
+        {
+          "name": "SLAC \u2014 Upcoming Contract Opportunities",
+          "url": "https://suppliers.slac.stanford.edu/",
+          "type": "lab_subcontracts",
+          "notes": "Upcoming opps public; SAM + PeopleSoft registration to bid"
+        },
+        {
+          "name": "Jefferson Lab (JLab) \u2014 Solicitation Bulletin Board",
+          "url": "https://www.jlab.org/finance/procurement",
+          "type": "lab_subcontracts",
+          "notes": "Solicitation Bulletin Board public; bidder portal registration to bid"
+        },
+        {
+          "name": "Savannah River Nat'l Lab (SRNL) \u2014 Active Procurement Opportunities",
+          "url": "https://www.srnl.gov/procurement/",
+          "type": "lab_subcontracts",
+          "notes": "Active opps public; Oracle Fusion account to transact"
+        },
+        {
+          "name": "Argonne (ANL) \u2014 Procurement & Contracts",
+          "url": "https://www.anl.gov/procurement-and-contracts-services",
+          "type": "lab_subcontracts",
+          "notes": "Own site routes suppliers to SAM.gov for opps"
+        },
+        {
+          "name": "Fermilab (FNAL) \u2014 Supplier Portal",
+          "url": "https://procurement.fnal.gov/supplier-portal/",
+          "type": "lab_subcontracts",
+          "notes": "Opportunities via SAM.gov; portal opps invite-only"
+        },
+        {
+          "name": "Idaho (INL) \u2014 Vendor Portal",
+          "url": "https://inl.gov/procurement/",
+          "type": "lab_subcontracts",
+          "notes": "Login-gated; opps via SAM.gov; SAM registration prerequisite"
+        },
+        {
+          "name": "NETL \u2014 Solicitations",
+          "url": "https://www.netl.doe.gov/business/solicitations",
+          "type": "lab_subcontracts",
+          "notes": "GOGO lab \u2014 no private portal; routes to SAM.gov/FedConnect/eBuy/SEWP"
         }
       ],
       "spendingPatterns": {
@@ -407,7 +523,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "directAwards": 15
       },
       "topVehicles": [],
-      "tips": "National Labs (ORNL, LANL, Sandia) have their own procurement. Energy focus."
+      "tips": "GOCO/FFRDC labs post SUBCONTRACTS on their own portals (not SAM.gov) \u2014 13 of 17 have a public bid board. Argonne/Fermilab/INL/NETL route to SAM.gov. Identifiable platforms to normalize: SAP Ariba (LANL, ORNL), Oracle iSupplier (Sandia), Oracle Fusion (SRNL), PeopleSoft (SLAC, LBNL); PNNL runs its own Acquisition Supplier Portal."
     }
   },
   {
@@ -685,6 +801,18 @@ export const AGENCIES_SEO: AgencySeo[] = [
           "url": "https://www.sewp.nasa.gov/",
           "type": "it_products",
           "notes": "IT hardware and solutions"
+        },
+        {
+          "name": "NASA JPL \u2014 Acquisition Opportunities",
+          "url": "https://acquisition.jpl.nasa.gov/opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "Caltech-operated FFRDC \u2014 subcontracts NOT on SAM.gov by default. Current RFI/RFP table + acquisition forecast"
+        },
+        {
+          "name": "NASA JPL \u2014 Small Business Opportunities",
+          "url": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "RFI/RFP list + forecast for small business"
         }
       ],
       "spendingPatterns": {
@@ -842,7 +970,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sam.gov",
         "gsa_schedule"
       ],
-      "secondarySources": [],
+      "secondarySources": [
+        {
+          "name": "Treasury OSDBU (small business office)",
+          "url": "https://home.treasury.gov/policy-issues/small-business-programs/small-and-disadvantaged-business-utilization",
+          "type": "information",
+          "notes": "Treasury's Office of Small and Disadvantaged Business Utilization. The former SBECS vendor registry (sbecs.treas.gov) now redirects here (checked 2026-12-06), so it is not listed as a registry."
+        }
+      ],
       "spendingPatterns": {
         "samPosted": 35,
         "gsaSchedule": 40,
@@ -2385,7 +2520,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "slug": "us-international-trade-commission",
     "name": "U.S. International Trade Commission",
     "abbreviation": "USITC",
-    "cgac": "061",
+    "cgac": "034",
     "group": "small",
     "fy26BudgetB": null,
     "fy25BudgetB": null,
