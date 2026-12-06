@@ -166,6 +166,7 @@ const results = new Map<string, EvalItem[]>();
 for (const c of configs) {
   mkdirSync(join(outDir, c), { recursive: true });
   console.log(`== ${c}`);
+  const spentBefore = spent;
   const items = await runConfig(c);
   results.set(c, items);
   writeFileSync(join(outDir, c, 'items.json'), JSON.stringify(items, null, 2));
@@ -176,10 +177,12 @@ for (const c of configs) {
       suite: 'ask-mindy-eval', kind: 'model', config: c, sha: gitSha, at: new Date().toISOString(), runs_per_case: 1, stopped,
       fingerprint: fingerprints[c] ?? null,
       results: items.map((i) => ({
-        id: `${i.suite}:${i.id}`, pass: i.error ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
-        cost_usd: i.usage.missing ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
+        // A chat or judge error is UNGRADED, never a fail.
+        id: `${i.suite}:${i.id}`, pass: i.error || i.label === 'error' ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
+        // A trace with no token counts is an UNMEASURED cost, not $0.
+        cost_usd: i.usage.missing || (i.usage.prompt_tokens + i.usage.completion_tokens === 0) ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
       })),
-    }));
+    }, { runSpendUsd: spent - spentBefore }));
     console.log(`   history: +1 row → ${hp}`);
   }
   const s = summarize(c, items);

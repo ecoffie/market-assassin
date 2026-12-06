@@ -36,13 +36,21 @@ export interface HistoryRow {
   fingerprint: (Omit<RunFingerprint, 'settings'> & { settings: Record<string, unknown> | null }) | null;
   totals: { cases: number; passed: number; failed: number; ungraded: number };
   axes: Record<string, { passed: number; total: number }>;
-  cost: { total_usd: number | null; unmeasured: number };
+  /**
+   * total_usd: every measured RUN's cost summed (not per-case means). unmeasured_runs: runs whose cost is unknown
+   * (never $0). run_spend_usd: the process's measured spend for this run, including calls that are not graded cases
+   * (a competition follow-up's parent turn); null = not supplied.
+   */
+  cost: { total_usd: number | null; unmeasured_runs: number; run_spend_usd: number | null };
   ttft_ms: { p50: number | null; p95: number | null };
   cases: HistoryCase[];
 }
 
-/** Settings keys whose VALUE may never be stored (it can identify a deployment or carry a token): presence only. */
-const REDACTED_SETTINGS = new Set(['host', 'base', 'email', 'token', 'bypass']);
+/**
+ * Settings whose VALUE may be stored: numbers and model ids only. Every other key (host, base, email, token, bypass,
+ * profile_trade, any future free-text flag) keeps its PRESENCE only ("[set]" / null). Allowlist, not denylist.
+ */
+const PUBLIC_SETTINGS = new Set(['runs_per_case', 'budget_usd', 'judge', 'post_deploy']);
 
 const quantile = (xs: number[], q: number): number | null => {
   if (!xs.length) return null;
@@ -53,7 +61,7 @@ const quantile = (xs: number[], q: number): number | null => {
 function publicFingerprint(fp: RunFingerprint | null): HistoryRow['fingerprint'] {
   if (!fp) return null;
   const settings = fp.settings
-    ? Object.fromEntries(Object.entries(fp.settings).map(([k, v]) => [k, REDACTED_SETTINGS.has(k) ? (v === null || v === undefined ? null : '[set]') : v]))
+    ? Object.fromEntries(Object.entries(fp.settings).map(([k, v]) => [k, PUBLIC_SETTINGS.has(k) && (typeof v === 'number' || typeof v === 'boolean' || v === null || (typeof v === 'string' && /^[\w.:\/-]{1,80}$/.test(v) && !v.includes('//'))) ? v : (v === null || v === undefined ? null : '[set]')]))
     : null;
   return {
     id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: fp.config, models: fp.models,
@@ -62,11 +70,14 @@ function publicFingerprint(fp: RunFingerprint | null): HistoryRow['fingerprint']
 }
 
 /** One run → one public row. Field by field from an allowlist; free text (answers, failures, errors) never copied. */
-export function historyRow(run: SuiteRun): HistoryRow {
+export function historyRow(run: SuiteRun, opts: { runSpendUsd?: number | null } = {}): HistoryRow {
   const r = run.results;
   const axes: HistoryRow['axes'] = {};
   for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v === true) axes[k].passed++; }
-  const costs = r.map((x) => x.cost_usd).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  // Per RUN: a case's total (cost_total_usd) when the harness aggregated it, else its single-run cost.
+  const caseTotal = (x: (typeof r)[number]) => (x.cost_total_usd !== undefined ? x.cost_total_usd : x.cost_usd);
+  const costs = r.map(caseTotal).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const unmeasuredRuns = r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : (typeof x.cost_usd === 'number' ? 0 : Math.max(1, x.runs || 1))), 0);
   const ttfts = r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   return {
     v: HISTORY_VERSION,
@@ -79,7 +90,11 @@ export function historyRow(run: SuiteRun): HistoryRow {
     fingerprint: publicFingerprint(run.fingerprint ?? null),
     totals: { cases: r.length, passed: r.filter((x) => x.pass === true).length, failed: r.filter((x) => x.pass === false).length, ungraded: r.filter((x) => x.pass === null).length },
     axes,
-    cost: { total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null, unmeasured: r.length - costs.length },
+    cost: {
+      total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null,
+      unmeasured_runs: unmeasuredRuns,
+      run_spend_usd: typeof opts.runSpendUsd === 'number' && Number.isFinite(opts.runSpendUsd) ? Number(opts.runSpendUsd.toFixed(6)) : null,
+    },
     ttft_ms: { p50: quantile(ttfts, 0.5), p95: quantile(ttfts, 0.95) },
     cases: r.map((x) => ({ id: x.id, pass: x.pass, ...(x.axes ? { axes: { ...x.axes } } : {}), blocker: !!x.blocker })),
   };

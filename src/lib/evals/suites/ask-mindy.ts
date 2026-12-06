@@ -106,8 +106,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     const u = turnUsage(t.usage);
     return {
       id: c.id, error: t.error,
-      // A turn without trace_usage has an unknown cost, never $0.
-      cost_usd: u.missing ? null : u.cost_usd,
+      // A turn without trace_usage, or with a trace but no token counts, has an unknown cost, never $0.
+      cost_usd: u.missing || u.prompt_tokens + u.completion_tokens === 0 ? null : u.cost_usd,
       ttft_ms: t.timing?.ttft_ms ?? null, latency_ms: t.timing?.total_ms ?? null,
     };
   };

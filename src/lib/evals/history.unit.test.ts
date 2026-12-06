@@ -32,7 +32,8 @@ describe('eval run history (Q14): one row per run, public data only', () => {
     ]);
     expect(row.totals).toMatchObject({ cases: 2, passed: 1, failed: 1, ungraded: 0 });
     expect(row.axes).toEqual({ grounding: { passed: 1, total: 2 }, trajectory: { passed: 1, total: 1 } });
-    expect(row.cost).toEqual({ total_usd: 0.01, unmeasured: 1 }); // an unmeasured cost is counted, never $0
+    // R2's cost is unknown for all 3 runs: counted as unmeasured runs, never $0.
+    expect(row.cost).toEqual({ total_usd: 0.01, unmeasured_runs: 3, run_spend_usd: null });
     expect(row.ttft_ms).toEqual({ p50: 900, p95: 1500 });
   });
 
@@ -68,5 +69,42 @@ describe('eval run history (Q14): one row per run, public data only', () => {
     const row = historyRow({ ...run, stopped: 'budget reached', fingerprint: null });
     expect(row.stopped).toBe(true);
     expect(row.fingerprint).toBeNull();
+  });
+});
+
+describe('pre-check @ d0dfe5dd: no free text in settings; cost per RUN; run spend; deployments differ', () => {
+  it('P0: only allowlisted settings keep their value; profile_trade and any free text become "[set]"', () => {
+    const fp2 = buildRunFingerprint({ ...{ git: { sha: 'a'.repeat(40), dirty: false }, suite: 's', config: null, staging: null, models: null, prompts: {}, tools: null, cases: [] }, settings: { runs_per_case: 3, budget_usd: 10, judge: 'claude-opus-5-5', profile_trade: 'janitorial for Acme Holdings in Tampa', token: 'abc', host: 'https://x.vercel.app' } });
+    const row = historyRow({ ...run, fingerprint: fp2 });
+    expect(row.fingerprint!.settings).toEqual({ runs_per_case: 3, budget_usd: 10, judge: 'claude-opus-5-5', profile_trade: '[set]', token: '[set]', host: '[set]' });
+    expect(JSON.stringify(row)).not.toContain('Acme Holdings');
+  });
+
+  it('P0: total cost sums every measured RUN (3 runs at $0.01 = $0.03), and an unpriced attempt is an unmeasured run', async () => {
+    const { aggregate } = await import('./harness');
+    const c = aggregate({ id: 'a' }, [
+      { id: 'a', pass: true, failures: [], cost_usd: 0.01 }, { id: 'a', pass: true, failures: [], cost_usd: 0.01 }, { id: 'a', pass: true, failures: [], cost_usd: 0.01 },
+    ], 3);
+    const d = aggregate({ id: 'b' }, [{ id: 'b', pass: true, failures: [], cost_usd: 0.02 }, { id: 'b', pass: true, failures: [], cost_usd: null }], 2);
+    const row = historyRow({ ...run, results: [c, d], fingerprint: null });
+    expect(row.cost.total_usd).toBeCloseTo(0.05, 6);
+    expect(row.cost.unmeasured_runs).toBe(1);
+  });
+
+  it('P0: the run’s measured spend (incl. ungraded calls like a follow-up’s parent) is recorded when supplied', () => {
+    expect(historyRow(run, { runSpendUsd: 0.4321 }).cost.run_spend_usd).toBe(0.4321);
+    expect(historyRow(run).cost.run_spend_usd).toBeNull();
+  });
+
+  it('P1: live-surfaces against two deployments never shares a fingerprint, and records origins only', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const { liveSurfacesSuite } = await import('./suites/live-surfaces');
+    const ctx = (args: Record<string, string | undefined>) => ({ config: null, outDir: '/tmp', args, spentUsd: () => 0, addSpend: () => {}, overBudget: () => false });
+    const git = { sha: 'a'.repeat(40), dirty: false };
+    const suite = liveSurfacesSuite() as unknown as import('./types').Suite<import('./types').EvalCase>;
+    const a = suiteRunFingerprint(suite, ctx({ base: 'https://a.vercel.app/x?t=SECRET' }), { git });
+    const b = suiteRunFingerprint(suite, ctx({ base: 'https://b.vercel.app' }), { git });
+    expect(a.id).not.toBe(b.id);
+    expect(JSON.stringify(a)).not.toContain('SECRET');
   });
 });

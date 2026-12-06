@@ -102,6 +102,8 @@ export function aggregate(c: EvalCase, outs: CaseOutcome[], plannedRuns: number)
     ...(worst.axes ? { axes: worst.axes } : {}),
     failures: [...new Set(outs.flatMap((o) => o.failures))],
     cost_usd: costs.length ? Number((mean(costs) as number).toFixed(6)) : null,
+    cost_total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null,
+    cost_unmeasured_runs: outs.length - costs.length,
     ttft_ms: mean(nums((o) => o.ttft_ms)),
     latency_ms: mean(nums((o) => o.latency_ms)),
     error: outs.find((o) => o.error)?.error ?? null,
