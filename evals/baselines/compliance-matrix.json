@@ -1,8 +1,8 @@
 {
   "suite": "compliance-matrix",
   "config": null,
-  "sha": "933ae225e5796b58c029982a8004bd836e0d65ce",
-  "recorded_at": "2026-12-06T04:00:49.953Z",
+  "sha": "48de0eb8d0cb61a0870d1f374914cc0343ed69a8",
+  "recorded_at": "2026-12-06T04:36:57.048Z",
   "runs_per_case": 1,
   "cases": {
     "plan-standard-package": {
