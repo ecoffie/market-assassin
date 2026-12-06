@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { contactsRedirectTarget } from '@/lib/public-site/contacts-redirect';
 
 // Loading fallback for Suspense boundary
 function LoadingFallback() {
@@ -23,9 +24,7 @@ function ContactsRedirect() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    const email = searchParams.get('email');
-    const redirectUrl = email ? `/briefings?email=${encodeURIComponent(email)}` : '/briefings';
-    router.replace(redirectUrl);
+    router.replace(contactsRedirectTarget(searchParams));
   }, [router, searchParams]);
 
   return <LoadingFallback />;
