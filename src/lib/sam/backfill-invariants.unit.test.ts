@@ -69,3 +69,47 @@ describe('honesty of the stored status', () => {
     expect(c).toMatch(/console\.error/);
   });
 });
+
+describe('behavioral guards (Codex P1/P2 coverage)', () => {
+  it('snapshotDateFrom parses YYYYMMDD from basename, honors --as-of, and fails closed on undated filenames', async () => {
+    const { snapshotDateFrom } = await import('../../../scripts/backfill-sam-cert-dates');
+    expect(snapshotDateFrom('/tmp/SAM_PUBLIC_MONTHLY_V2_20260802.ZIP')).toBe('2026-08-02');
+    expect(snapshotDateFrom('/tmp/sam.zip', '2026-08-02')).toBe('2026-08-02');
+    expect(() => snapshotDateFrom('/tmp/sam.zip')).toThrow(/Cannot determine snapshot date/);
+    expect(() => snapshotDateFrom('/tmp/sam.zip', 'bad-date')).toThrow(/Invalid --as-of/);
+  });
+
+  it('parseExtractLine rejects truncated lines (<= 117 fields) so missing cert columns never overwrite with []', async () => {
+    const { parseExtractLine } = await import('../../../scripts/backfill-sam-cert-dates');
+    const shortFields = new Array(50).fill('');
+    shortFields[0] = 'ABCDEF123456';
+    shortFields[6] = 'Z2';
+    const truncated = parseExtractLine(shortFields.join('|'), '2026-08-02');
+    expect(truncated.row).toBeNull();
+    expect(truncated.truncated).toBe(true);
+
+    const fullFields = new Array(120).fill('');
+    fullFields[0] = 'ABCDEF123456';
+    fullFields[6] = 'Z2';
+    fullFields[117] = 'A620291223';
+    const ok = parseExtractLine(fullFields.join('|'), '2026-08-02');
+    expect(ok.truncated).toBeUndefined();
+    expect(ok.row?.uei).toBe('ABCDEF123456');
+    expect(ok.row?.purpose_of_registration).toBe('Z2');
+    expect(ok.row?.certification_records[0]?.certification_status).toBe('current');
+  });
+
+  it('classifyUpdateOutcome distinguishes written, explicit 0-row unmatched, error, and null-payload unknown', async () => {
+    const { classifyUpdateOutcome } = await import('../../../scripts/backfill-sam-cert-dates');
+    expect(classifyUpdateOutcome({ error: null, data: [{ uei: 'ABCDEF123456' }] })).toEqual({ kind: 'written' });
+    expect(classifyUpdateOutcome({ error: null, data: [] })).toEqual({ kind: 'unmatched' });
+    expect(classifyUpdateOutcome({ error: null, data: null })).toEqual({
+      kind: 'failed',
+      message: 'update returning payload unknown (data is null)',
+    });
+    expect(classifyUpdateOutcome({ error: { message: 'boom' }, data: null })).toEqual({
+      kind: 'failed',
+      message: 'boom',
+    });
+  });
+});

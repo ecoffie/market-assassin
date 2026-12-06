@@ -51,16 +51,27 @@ const arg = (k: string, d?: string) => {
   return i > -1 ? process.argv[i + 1] : d;
 };
 const GO = process.argv.includes('--go');
+const OVERWRITE = process.argv.includes('--overwrite');
 const ZIP = arg('--file', '/tmp/sam-extract/SAM_PUBLIC_MONTHLY_V2_20260802.ZIP')!;
 const LIMIT = Number(arg('--limit', '0'));
 const BATCH = 500;
 
-/** The snapshot date encoded in the filename — the honest `asOf` for currency. */
-function snapshotDateFrom(zip: string): string {
-  const m = zip.match(/(\d{4})(\d{2})(\d{2})/);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : new Date().toISOString().slice(0, 10);
+/** The snapshot date encoded in the filename (or explicit --as-of YYYY-MM-DD) — fails closed, never falls back to today. */
+export function snapshotDateFrom(zip: string, explicitAsOf?: string): string {
+  if (explicitAsOf) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(explicitAsOf)) {
+      throw new Error(`Invalid --as-of date ${explicitAsOf!}: expected YYYY-MM-DD`);
+    }
+    return explicitAsOf;
+  }
+  const base = zip.split('/').pop() || zip;
+  const m = base.match(/(\d{4})(\d{2})(\d{2})/);
+  if (!m) {
+    throw new Error(`Cannot determine snapshot date from ${base}; pass --as-of YYYY-MM-DD`);
+  }
+  return `${m[1]}-${m[2]}-${m[3]}`;
 }
-const AS_OF = snapshotDateFrom(ZIP);
+const AS_OF = snapshotDateFrom(ZIP, arg('--as-of'));
 
 let _supabase: ReturnType<typeof createClient> | null = null;
 function getSupabase() {
@@ -77,15 +88,41 @@ function getSupabase() {
 
 const PURPOSE = 6, UEI = 0, CERTS = 117;
 
-interface Row {
+export interface Row {
   uei: string;
   certification_records: CertificationRecord[];
   purpose_of_registration: string | null;
 }
 
+export function parseExtractLine(line: string, asOf: string): { row: Row | null; truncated?: boolean } {
+  if (!line.includes('|')) return { row: null };
+  const f = line.split('|');
+  // Require the full column count through CERTS (field 117): a truncated line would pass
+  // undefined into parseCertifications and falsely overwrite existing certs with [].
+  if (f.length <= CERTS) return { row: null, truncated: f.length >= 35 };
+  const uei = (f[UEI] || '').trim();
+  if (!/^[A-Z0-9]{12}$/i.test(uei)) return { row: null };
+  const records = parseCertifications(f[CERTS], asOf);
+  const purpose = (f[PURPOSE] || '').trim() || null;
+  if (!records.length && !purpose) return { row: null };
+  return { row: { uei, certification_records: records, purpose_of_registration: purpose } };
+}
+
+export function classifyUpdateOutcome(res: { error: { message: string } | null; data: unknown[] | null }):
+  | { kind: 'failed'; message: string }
+  | { kind: 'unmatched' }
+  | { kind: 'written' } {
+  if (res.error) return { kind: 'failed', message: res.error.message };
+  // Missing returning payload (data: null) is UNKNOWN, never 0 matches.
+  if (!Array.isArray(res.data)) return { kind: 'failed', message: 'update returning payload unknown (data is null)' };
+  const matched = res.data.length;
+  if (matched === 0) return { kind: 'unmatched' };
+  return { kind: 'written' };
+}
+
 const tally = { current: 0, expired: 0, unknown: 0 };
 const purposeTally: Record<string, number> = {};
-let scanned = 0, withCert = 0, queued = 0, written = 0, failed = 0, unmatched = 0, retried = 0;
+let scanned = 0, truncated = 0, withCert = 0, queued = 0, written = 0, failed = 0, unmatched = 0, retried = 0;
 
 async function flush(batch: Row[]): Promise<void> {
   if (!batch.length) return;
@@ -112,9 +149,9 @@ async function flush(batch: Row[]): Promise<void> {
   //
   // Without this, "failed: 85" is permanent and the backfill can never close at zero.
   const supabase = getSupabase();
-  const attempt = async (row: Row) =>
+  const attempt = async (row: Row) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase as any)
+    let q = (supabase as any)
       .from('sam_entities')
       // INT-005 is about counting a RETURNING payload as a WRITE TOTAL across a large matching
       // set. Here the update is scoped by `.eq('uei', ...)` and uei is UNIQUE, so it affects at
@@ -125,7 +162,12 @@ async function flush(batch: Row[]): Promise<void> {
         certification_records: row.certification_records,
         purpose_of_registration: row.purpose_of_registration,
       })
-      .eq('uei', row.uei)
+      .eq('uei', row.uei);
+    // By default, never overwrite rows already populated by a newer extract (replay safety).
+    if (!OVERWRITE) {
+      q = q.is('certification_records', null);
+    }
+    return q
       // This is the RETURNING clause of an UPDATE already bounded to ONE row by
       // .eq('uei', ...) — uei is unique (it was the conflict target of the original upsert),
       // so the 1,000-row cap cannot apply. The count is read only to distinguish "matched and
@@ -134,6 +176,7 @@ async function flush(batch: Row[]): Promise<void> {
       // only that line and the select's own.
       // unranged-ok: RETURNING clause of an UPDATE scoped by unique uei — at most 1 row
       .select('uei');
+  };
 
   const results = await Promise.all(batch.map(async (row) => {
     let last: { error: { message: string } | null; data: unknown[] | null } = { error: null, data: null };
@@ -146,18 +189,18 @@ async function flush(batch: Row[]): Promise<void> {
       await new Promise((r) => setTimeout(r, 150 * (tries + 1)));
       retried += 1;
     }
-    return { error: last.error, matched: (last.data || []).length };
+    return classifyUpdateOutcome(last);
   }));
 
   for (const r of results) {
-    if (r.error) {
+    if (r.kind === 'failed') {
       // COUNT failures, never swallow them. A silent partial backfill that prints success is
       // the exact failure this codebase has been bitten by before.
       failed += 1;
-      if (failed <= 5) console.error(`  ✗ row failed: ${r.error.message.slice(0, 120)}`);
+      if (failed <= 5) console.error(`  ✗ row failed: ${r.message.slice(0, 120)}`);
       continue;
     }
-    if (r.matched === 0) { unmatched += 1; continue; }   // UEI not in the mirror — not an error
+    if (r.kind === 'unmatched') { unmatched += 1; continue; }   // UEI not in the mirror (or already populated) — not an error
     written += 1;
   }
 }
@@ -177,30 +220,25 @@ async function main(): Promise<void> {
   for await (const line of rl) {
     if (LIMIT && scanned >= LIMIT) break;
     if (!line.includes('|')) continue;
-    const f = line.split('|');
-    if (f.length < 35) continue;
     scanned++;
 
-    const uei = (f[UEI] || '').trim();
-    if (!/^[A-Z0-9]{12}$/i.test(uei)) continue;
+    const parsed = parseExtractLine(line, AS_OF);
+    if (parsed.truncated) { truncated++; continue; }
+    if (!parsed.row) continue;
 
-    const records = parseCertifications(f[CERTS], AS_OF);
-    for (const r of records) tally[r.certification_status]++;
-    if (records.length) withCert++;
+    for (const r of parsed.row.certification_records) tally[r.certification_status]++;
+    if (parsed.row.certification_records.length) withCert++;
+    if (parsed.row.purpose_of_registration) {
+      purposeTally[parsed.row.purpose_of_registration] = (purposeTally[parsed.row.purpose_of_registration] || 0) + 1;
+    }
 
-    const purpose = (f[PURPOSE] || '').trim() || null;
-    if (purpose) purposeTally[purpose] = (purposeTally[purpose] || 0) + 1;
-
-    // Only touch rows that carry something worth storing — an all-null update is pointless write
-    // amplification across 910K rows.
-    if (!records.length && !purpose) continue;
-
-    batch.push({ uei, certification_records: records, purpose_of_registration: purpose });
+    batch.push(parsed.row);
     if (batch.length >= BATCH) { await flush(batch); batch = []; }
   }
   await flush(batch);
 
   console.log(`  scanned lines:            ${scanned.toLocaleString()}`);
+  console.log(`  truncated lines skipped:  ${truncated.toLocaleString()}`);
   console.log(`  firms with a cert token:  ${withCert.toLocaleString()}`);
   console.log(`\n  certification_status distribution:`);
   for (const k of ['current', 'expired', 'unknown'] as const) {
@@ -216,4 +254,7 @@ async function main(): Promise<void> {
   process.exit(failed ? 1 : 0);
 }
 
-main().catch((err) => { console.error('  ✗', err); process.exit(1); });
+const isDirectRun = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (isDirectRun) {
+  main().catch((err) => { console.error('  ✗', err); process.exit(1); });
+}
