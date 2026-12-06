@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 import nextConfig from '../../../next.config';
 
 type Redirect = { source: string; destination: string; permanent?: boolean; has?: unknown };
-const EXPECTED: Record<string, string> = { '/home-redesign': '/home', '/contacts': '/app?panel=contacts' };
+// /contacts is NOT a config redirect: its page forwards only ?email= to /briefings (contacts-redirect.ts).
+const EXPECTED: Record<string, string> = { '/home-redesign': '/home' };
 
 describe('retired old pages redirect permanently', () => {
   it('each path’s FIRST matching rule is a permanent, unscoped redirect to its target', async () => {
@@ -26,10 +27,11 @@ describe('retired old pages redirect permanently', () => {
     const list = (await nextConfig.redirects!()) as Redirect[];
     expect(list.find((r) => r.source === '/home')).toBeUndefined();
     expect(list.find((r) => r.source === '/app')).toBeUndefined();
+    expect(list.find((r) => r.source === '/contacts')).toBeUndefined();
   });
 
   it('the targets are real pages', () => {
     expect(existsSync(join(process.cwd(), 'src/app/home/page.tsx'))).toBe(true);
-    expect(existsSync(join(process.cwd(), 'src/app/app/page.tsx'))).toBe(true);
+    expect(existsSync(join(process.cwd(), 'src/app/contacts/page.tsx'))).toBe(true);
   });
 });
