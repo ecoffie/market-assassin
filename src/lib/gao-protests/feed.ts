@@ -1,15 +1,5 @@
-/**
- * GAO bid protest decisions published on gao.gov: feed and decision-page parsing for the daily collector.
- *
- * The mixed Legal Decisions feed requires positive bid-protest evidence in the description.
- * Keep the published URL for fetching and decode only its slug.
- *
- * Everything format-dependent lives in this file. Unknown is never a guess: an item whose link is not a
- * gao.gov decision page is skipped and counted; a page without GAO's "Matter of:" opening is stored as
- * 'unrecognized_page' with no decision_text.
- */
 import { createHash } from 'node:crypto';
-import { B_NUMBER_RE, extractDecisionText, parseBNumbers, type DecisionRecord } from './dataset';
+import { B_NUMBER_RE, parseBNumbers, type DecisionRecord } from './dataset';
 
 export const PROTEST_FEED_URL = 'https://www.gao.gov/rss/reportslegal.xml';
 export const GAO_ORIGIN = 'https://www.gao.gov';
@@ -22,6 +12,7 @@ export interface FeedItem {
   url: string;              // canonical decision page, e.g. https://www.gao.gov/products/b-423456.2
   bNumbers?: string[];     // all docket numbers in a multi-number link
   bNumber: string;          // 'B-423456.2', from the link
+  description: string;
   title: string;            // as published (normally the protester's name)
   publishedDate: string | null; // YYYY-MM-DD from pubDate as written (not shifted to UTC)
 }
@@ -71,7 +62,7 @@ export function parseProtestFeed(xml: string): { items: FeedItem[]; skipped: num
     items.push({
       url: link, bNumber: bNumbers[0],
       ...(bNumbers.length > 1 ? { bNumbers } : {}),
-      title, publishedDate: pubDateToIso(tag(block, 'pubDate')),
+      title, description, publishedDate: pubDateToIso(tag(block, 'pubDate')),
     });
   }
   return { items, skipped };
@@ -98,14 +89,10 @@ export function collectorDecisionId(bNumber: string): string {
   return createHash('sha256').update(`${COLLECTOR_SOURCE}\u0000b:${normalizedBNumber(bNumber)}`).digest('hex').slice(0, 32);
 }
 
-/**
- * One decision record from a feed item and its fetched page. The feed supplies the name, identifier and
- * date; the page supplies the text. `fetchedOn` (YYYY-MM-DD) is stored as source_version.
- */
-export function buildCollectedRecord(item: FeedItem, html: string, fetchedOn: string): DecisionRecord | null {
+/** Build a record from RSS metadata. The description is source text, never a decision. */
+export function buildCollectedRecord(item: FeedItem, fetchedOn: string): DecisionRecord | null {
   if (!item.publishedDate) return null;
-  const text = htmlToText(html);
-  const decision = text ? extractDecisionText(text) : null;
+  const text = item.description;
   const bNumberField = (item.bNumbers ?? [item.bNumber]).join(', ');
   const { bNumbers, malformed } = parseBNumbers(bNumberField);
   return {
@@ -118,8 +105,8 @@ export function buildCollectedRecord(item: FeedItem, html: string, fetchedOn: st
     published_date: item.publishedDate,
     source_url: item.url,
     raw_text: text || null,
-    decision_text: decision,
-    text_status: !text ? 'missing' : decision ? 'decision_found' : 'unrecognized_page',
+    decision_text: null,
+    text_status: text ? 'unrecognized_page' : 'missing',
     raw_fragment_count: text ? 1 : 0,
     text_truncation_suspected: false,
     source_dataset: COLLECTOR_SOURCE,

@@ -2,7 +2,7 @@
  * GET /api/cron/sync-gao-protests — newly published GAO bid protest decisions, one gao.gov request per run.
  *
  * Logic and politeness rules: src/lib/gao-protests/collector.ts (robots.txt first and fail closed,
- * Crawl-delay ≥ 420 s between requests, feed once a day, then one decision page per run).
+ * Crawl-delay ≥ 420 s between requests, RSS feed once a day).
  * Auth: the CRON_SECRET bearer only (what /api/cron/dispatch sends).
  * ?mode=plan reports what the next run would do without requesting anything or writing.
  *
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
   if (!url || !key) return NextResponse.json({ error: 'database not configured' }, { status: 500 });
   const sb = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 
-  // Both tables must exist before any request to gao.gov: a fetched page with nowhere to go is wasted politeness.
+  // Both tables must exist before any request to gao.gov: the feed must have somewhere to go.
   const [stateRead, decisionsProbe] = await Promise.all([
     sb.from(STATE_TABLE).select('state').eq('id', 'default').maybeSingle(),
     sb.from(DECISIONS_TABLE).select('id').range(0, 0),
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
   const now = new Date();
 
   if (new URL(request.url).searchParams.get('mode') === 'plan') {
-    return NextResponse.json({ ok: true, mode: 'plan', next: planStep(prev, now.getTime()), queue: prev.queue.length, clocks: {
+    return NextResponse.json({ ok: true, mode: 'plan', next: planStep(prev, now.getTime()), clocks: {
       last_poll: prev.last_poll, last_successful_check: prev.last_successful_check, last_data_advance: prev.last_data_advance,
     }, last_error: prev.last_error });
   }
@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
   const outcome = result.outcome === 'error' ? 'error' : 'success';
   await reportCronOutcome(JOB, outcome, outcome === 'error' ? result.detail : undefined);
   return NextResponse.json(
-    { ok: result.outcome !== 'error', action: result.action, outcome: result.outcome, detail: result.detail, stored: result.stored ?? null, queue: result.state.queue.length },
+    { ok: result.outcome !== 'error', action: result.action, outcome: result.outcome, detail: result.detail },
     { status: result.outcome === 'error' ? 502 : 200 },
   );
 }

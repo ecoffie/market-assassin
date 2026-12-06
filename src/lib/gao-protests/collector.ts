@@ -5,8 +5,7 @@
  * for at most 300 s, so a run makes AT MOST ONE request to gao.gov and keeps its place in a state row:
  *   1. robots.txt, re-read every 24 h, before anything else. If it cannot be read (other than a 404,
  *      which RFC 9309 treats as "no rules") the collector fetches nothing: it fails closed.
- *   2. the decisions feed, once per FEED_INTERVAL. New items (source_url not already stored) join a queue.
- *   3. one queued decision page per run, stored in gao_protest_decisions.
+ *   2. the decisions feed, once per FEED_INTERVAL. Store new bid-protest items directly from RSS.
  * Every request first checks the robots rules and the time since the previous request.
  *
  * Clocks are kept apart (as the GAO reports collector does): last_poll = a run happened; last_successful_check
@@ -21,10 +20,6 @@ export const COLLECTOR_USER_AGENT = 'Mindy-Institute (hello@getmindy.ai)';
 export const ROBOTS_URL = `${GAO_ORIGIN}/robots.txt`;
 export const ROBOTS_MAX_AGE_MS = 24 * 3600_000;
 export const FEED_INTERVAL_MS = 24 * 3600_000;
-export const MAX_QUEUE = 200;
-export const MAX_PAGE_ATTEMPTS = 3;
-
-export interface QueuedItem extends FeedItem { attempts: number }
 
 export interface CollectorState {
   robots_text: string | null;       // last readable rules, retained for pacing even after a failed refresh
@@ -36,13 +31,11 @@ export interface CollectorState {
   last_successful_check: string | null;
   last_data_advance: string | null;
   last_error: string | null;
-  queue: QueuedItem[];
-  dropped: Array<{ url: string; reason: string; at: string }>;
 }
 
 export const EMPTY_STATE: CollectorState = {
   robots_text: null, robots_status: null, robots_fetched_at: null, last_request_at: null, last_feed_at: null,
-  last_poll: null, last_successful_check: null, last_data_advance: null, last_error: null, queue: [], dropped: [],
+  last_poll: null, last_successful_check: null, last_data_advance: null, last_error: null,
 };
 
 export interface CollectorStore {
@@ -52,13 +45,12 @@ export interface CollectorStore {
   upsertDecision(record: DecisionRecord): Promise<void>;
 }
 
-export type StepAction = 'wait' | 'robots' | 'feed' | 'page' | 'idle' | 'blocked';
+export type StepAction = 'wait' | 'robots' | 'feed' | 'idle' | 'blocked';
 export interface StepResult {
   action: StepAction;
   outcome: 'success' | 'error' | 'skipped';
   detail: string;
   state: CollectorState;
-  stored?: string;     // source_url of a decision stored this run
 }
 
 const pathOf = (url: string) => { const u = new URL(url); return u.pathname + u.search; };
@@ -88,8 +80,7 @@ export function planStep(state: CollectorState, now: number): { action: StepActi
       ? { action: 'feed', detail: 'feed due' }
       : { action: 'blocked', detail: `robots.txt disallows ${pathOf(PROTEST_FEED_URL)}` };
   }
-  if (state.queue.length) return { action: 'page', detail: `${state.queue.length} decision page(s) queued` };
-  return { action: 'idle', detail: 'feed read within 24h and queue empty' };
+  return { action: 'idle', detail: 'feed read within 24h' };
 }
 
 /** Run one step: at most one request to gao.gov. Returns the new state; the caller persists it. */
@@ -99,11 +90,11 @@ export async function runCollectorStep(
 ): Promise<StepResult> {
   const nowIso = deps.now.toISOString();
   const nowMs = deps.now.getTime();
-  const state: CollectorState = { ...prev, queue: [...prev.queue], dropped: prev.dropped.slice(-99), last_poll: nowIso };
+  const state: CollectorState = { ...prev, last_poll: nowIso };
   const plan = planStep(state, nowMs);
   const headers = { 'User-Agent': COLLECTOR_USER_AGENT };
   // Never follow a redirect: a followed hop is a second request that skips the crawl delay and the robots check
-  // for its target. A 3xx (or an opaque redirect) is a failure: robots fails closed, a page is retried later.
+  // for its target. A 3xx (or an opaque redirect) is a failure: the read fails closed.
   const init: RequestInit = { headers, redirect: 'manual', signal: deps.signal ?? AbortSignal.timeout(45_000) };
   const redirected = (res: Response) => res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400);
 
@@ -133,7 +124,7 @@ export async function runCollectorStep(
     }
   }
 
-  if (plan.action === 'feed') {
+  {
     state.last_feed_at = nowIso;
     try {
       const res = await deps.fetch(PROTEST_FEED_URL, init);
@@ -147,58 +138,24 @@ export async function runCollectorStep(
       }
       const keys = (item: FeedItem) => (item.bNumbers ?? [item.bNumber]).map(normalizedBNumber);
       const stored = await deps.store.existingBNumbers([...new Set(items.flatMap(keys))]);
-      const queued = new Set(state.queue.flatMap(keys));
-      const seen = new Set<string>();
-      const fresh = items.filter((item) => {
+      const seen = new Set(stored);
+      let written = 0;
+      for (const item of items) {
         const numbers = keys(item);
-        if (numbers.some((key) => stored.has(key) || queued.has(key) || seen.has(key))) return false;
+        if (numbers.some((key) => seen.has(key))) continue;
+        const record = buildCollectedRecord(item, nowIso.slice(0, 10));
+        if (!record) continue;
+        await deps.store.upsertDecision(record);
         for (const key of numbers) seen.add(key);
-        return true;
-      });
-      const room = Math.max(0, MAX_QUEUE - state.queue.length);
-      state.queue.push(...fresh.slice(0, room).map((i) => ({ ...i, attempts: 0 })));
+        state.last_data_advance = nowIso;
+        written++;
+      }
       state.last_successful_check = nowIso;
       state.last_error = null;
-      const over = fresh.length - Math.min(fresh.length, room);
-      return {
-        action: 'feed', outcome: 'success', state,
-        detail: `feed: ${items.length} items, ${fresh.length} new, ${skipped} skipped${over ? `, ${over} not queued (queue full)` : ''}`,
-      };
+      return { action: 'feed', outcome: 'success', state, detail: `feed: ${items.length} items, ${written} stored, ${skipped} skipped` };
     } catch (e) {
       state.last_error = `feed fetch failed: ${e instanceof Error ? e.message : String(e)}`;
       return { action: 'feed', outcome: 'error', detail: state.last_error, state };
     }
-  }
-
-  // page
-  const item = { ...state.queue[0] };
-  const policy = policyFrom(state, nowMs);
-  if (!policy || policy === 'unreadable' || !policy.isAllowed(pathOf(item.url))) {
-    state.queue.shift();
-    state.dropped.push({ url: item.url, reason: 'disallowed by robots.txt', at: nowIso });
-    state.last_request_at = prev.last_request_at; // no request was made
-    return { action: 'page', outcome: 'error', detail: `robots.txt disallows ${pathOf(item.url)}; dropped`, state };
-  }
-  const fail = (reason: string): StepResult => {
-    item.attempts++;
-    state.queue.shift();
-    if (item.attempts >= MAX_PAGE_ATTEMPTS) state.dropped.push({ url: item.url, reason, at: nowIso });
-    else state.queue.push(item); // retry later, behind the rest
-    state.last_error = `${item.url}: ${reason}`;
-    return { action: 'page', outcome: 'error', detail: state.last_error, state };
-  };
-  try {
-    const res = await deps.fetch(item.url, init);
-    if (redirected(res)) return fail(`redirected (HTTP ${res.status}); not followed`);
-    if (!res.ok) return fail(`HTTP ${res.status}`);
-    const record = buildCollectedRecord(item, await res.text(), nowIso.slice(0, 10));
-    if (!record) return fail('feed item had no readable published date');
-    await deps.store.upsertDecision(record);
-    state.queue.shift();
-    state.last_data_advance = nowIso;
-    state.last_error = null;
-    return { action: 'page', outcome: 'success', detail: `stored ${item.bNumber} (${record.text_status})`, state, stored: item.url };
-  } catch (e) {
-    return fail(`fetch or store failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
