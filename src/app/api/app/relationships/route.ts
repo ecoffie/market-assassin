@@ -539,7 +539,9 @@ async function getHandler(request: NextRequest) {
       // The contact must be the caller's own or sit in the CURRENT workspace (a link left behind after the contact moved
       // to another client never reveals it), and pass the author rule.
       const here = ((contactRows || []) as Array<{ id: string; user_email?: string | null; workspace_id?: string | null }>)
-        .filter((c) => c.workspace_id === workspaceId || normalizeEmail(String(c.user_email || '')) === normalizedEmail);
+        // Coach mode: the client's workspace check applies even to the coach's OWN contacts (a contact that moved to
+        // another client is never shown here). Outside coach mode the caller's own contacts always count.
+        .filter((c) => c.workspace_id === workspaceId || (!asClient && normalizeEmail(String(c.user_email || '')) === normalizedEmail));
       visibleContactIds = new Set((await rowsVisibleToCaller(here, normalizedEmail, workspaceId, { asClient })).map((c) => String(c.id)));
     }
     const pursuitOk = new Map<string, boolean>();

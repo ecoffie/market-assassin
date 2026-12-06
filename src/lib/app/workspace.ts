@@ -495,6 +495,9 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
  * team id (earliest active team-<id> owner membership), or null when there is none. Read failures are unknown (throw).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+/** Two provisioned teams for one buyer created this close together are a race, not a choice. */
+const RACE_WINDOW_MS = 10 * 60 * 1000;
+
 export async function convergeBuyerTeams(normalized: string, supabase: any): Promise<string | null> {
   const { data: mine, error: mineErr } = await supabase.from('mi_beta_team_members').select('id, workspace_id, created_at, status')
     .eq('user_email', normalized).eq('role', 'owner').eq('status', 'active');
@@ -511,25 +514,29 @@ export async function convergeBuyerTeams(normalized: string, supabase: any): Pro
     if (!others || !others.length) solo.push(t);
   }
   if (!solo.length) return null;
-  const winner = solo[0].workspace_id;
+  const winner = solo[0];
+  const winnerAt = Date.parse(String(winner.created_at || ''));
   for (const loser of solo.slice(1)) {
-    // Move the buyer's own records out of the duplicate (idempotent). Any failed update aborts BEFORE the duplicate's
-    // membership is removed, so no record is ever stranded (unknown -> 503 upstream).
-    // Records keyed by their author column: pursuits, partners, targets and contacts by user_email; contact links by
-    // created_by (links move with their pursuits, or they would vanish from the winning team).
-    for (const [table, authorCol] of [['user_pipeline', 'user_email'], ['user_teaming_partners', 'user_email'], ['user_target_list', 'user_email'], ['mi_beta_contacts', 'user_email'], ['mi_beta_contact_opportunity_links', 'created_by']] as const) {
-      // truncation-ok: the update's returned payload is never read or counted; only its error is checked.
-      const { error: moveErr } = await supabase.from(table).update({ workspace_id: winner }).eq(authorCol, normalized).eq('workspace_id', loser.workspace_id);
-      if (moveErr && moveErr.code !== '42P01' && moveErr.code !== '42703') throw new WorkspaceAccessUnknownError(); // a missing table/column is not a failure
+    // A GENUINE race duplicate only: created by provisioning within RACE_WINDOW_MS of the winner AND holding no records
+    // of its own. A solo team created later, or one the buyer has already used, is an intentionally separate workspace
+    // and is never folded in. (A missing timestamp is not evidence of a race: left alone.)
+    const loserAt = Date.parse(String(loser.created_at || ''));
+    if (!Number.isFinite(winnerAt) || !Number.isFinite(loserAt) || Math.abs(loserAt - winnerAt) > RACE_WINDOW_MS) continue;
+    let hasRecords = false;
+    for (const table of ['user_pipeline', 'user_teaming_partners', 'user_target_list', 'mi_beta_contacts', 'mi_beta_contact_opportunity_links']) {
+      const { data: rows, error: rowsErr } = await supabase.from(table).select('id').eq('workspace_id', loser.workspace_id).limit(1);
+      if (rowsErr && rowsErr.code !== '42P01' && rowsErr.code !== '42703') throw new WorkspaceAccessUnknownError(); // missing table/column is not a failure
+      if (!rowsErr && rows && rows.length) { hasRecords = true; break; }
     }
+    if (hasRecords) continue;
     // Repoint the buyer's active-workspace setting off the duplicate, so it never dangles.
     // truncation-ok: the update's returned payload is never read or counted; only its error is checked.
-    const { error: settingsErr } = await supabase.from('mi_beta_user_settings').update({ workspace_id: winner }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id);
+    const { error: settingsErr } = await supabase.from('mi_beta_user_settings').update({ workspace_id: winner.workspace_id }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id);
     if (settingsErr && settingsErr.code !== '42P01' && settingsErr.code !== '42703') throw new WorkspaceAccessUnknownError();
     const { error: delErr } = await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized);
     if (delErr) throw new WorkspaceAccessUnknownError();
   }
-  return winner;
+  return winner.workspace_id;
 }
 
 /**

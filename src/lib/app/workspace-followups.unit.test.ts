@@ -121,23 +121,24 @@ describe('follow-ups round 2 (Codex pre-check + Reviewers A/B)', () => {
     db.failNeq = true;
     await expect(provisionTeamWorkspace('owner@solo.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
   });
-  it('F2 + winner rule: the earliest ACTIVE team wins; the buyer\'s rows stamped with the losing team move to it; an inactive older row never wins', async () => {
+  it('winner rule: the earliest ACTIVE team wins; an inactive older row never wins; a race duplicate WITH records of its own is left alone', async () => {
     db.tables.mi_beta_team_members.push(
       member('team-oldinactive', 'buyer@corp.example', { role: 'owner', status: 'removed', created_at: '2014-01-01T00:00:00Z' }),
       member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
-      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:03:00Z' }), // 3 min later: a race
     );
     db.tables.user_pipeline.push({ id: 'p1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
     const winner = await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
     expect(winner).toBe('team-aaa111');
-    expect(db.tables.user_pipeline[0].workspace_id).toBe('team-aaa111');
-    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222')).toBe(false);
+    // the newer team already holds a record: an intentionally used workspace, never folded in or emptied
+    expect(db.tables.user_pipeline[0].workspace_id).toBe('team-bbb222');
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222')).toBe(true);
     expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-oldinactive')).toBe(true); // untouched
   });
   it('a losing team someone else already joined is never removed (only the buyer\'s rows move)', async () => {
     db.tables.mi_beta_team_members.push(
       member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
-      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:03:00Z' }), // 3 min later: a race
       member('team-bbb222', 'mate@corp.example', { invited_by: 'buyer@corp.example' }),
     );
     await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
@@ -162,7 +163,7 @@ describe('convergence touches only fresh duplicates (Codex on 4646d9c9)', () => 
     db.tables.mi_beta_team_members.push(
       member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
       member('team-aaa111', 'alice@corp.example', { invited_by: 'buyer@corp.example' }),
-      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:03:00Z' }), // 3 min later: a race
       member('team-bbb222', 'bob@other.example', { invited_by: 'buyer@corp.example' }),
     );
     db.tables.user_pipeline.push({ id: 'p2', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
@@ -170,10 +171,10 @@ describe('convergence touches only fresh duplicates (Codex on 4646d9c9)', () => 
     expect(db.tables.user_pipeline[0].workspace_id).toBe('team-bbb222'); // never moved into the other team
     expect(db.tables.mi_beta_team_members).toHaveLength(4);
   });
-  it('a failed record move aborts BEFORE the duplicate membership is removed (unknown, nothing stranded)', async () => {
+  it('a failed settings repoint aborts BEFORE the duplicate membership is removed (unknown, nothing stranded)', async () => {
     db.tables.mi_beta_team_members.push(
       member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
-      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:03:00Z' }), // 3 min later: a race
     );
     db.failUpdate = true;
     await expect(convergeBuyerTeams('buyer@corp.example', getAppSupabase())).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
@@ -188,15 +189,29 @@ describe('convergence touches only fresh duplicates (Codex on 4646d9c9)', () => 
 describe('last pre-open round (Codex round 3 on 4aaa9cb9)', () => {
   const dupes = () => db.tables.mi_beta_team_members.push(
     member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
-    member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+    member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:03:00Z' }), // 3 min later: a race
   );
-  it('convergence moves contact LINKS (and contacts) with the pursuits, so nothing vanishes from the winning team', async () => {
+  it('a race duplicate holding contacts or links of its own is left alone (nothing moved, nothing removed)', async () => {
     dupes();
     db.tables.mi_beta_contacts.push({ id: 'c1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
     db.tables.mi_beta_contact_opportunity_links.push({ id: 'l1', created_by: 'buyer@corp.example', workspace_id: 'team-bbb222' });
     await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
-    expect(db.tables.mi_beta_contacts[0].workspace_id).toBe('team-aaa111');
-    expect(db.tables.mi_beta_contact_opportunity_links[0].workspace_id).toBe('team-aaa111');
+    expect(db.tables.mi_beta_contacts[0].workspace_id).toBe('team-bbb222');
+    expect(db.tables.mi_beta_contact_opportunity_links[0].workspace_id).toBe('team-bbb222');
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222')).toBe(true);
+  });
+  it('two owner-only teams created FAR apart are separate workspaces: never converged', async () => {
+    db.tables.mi_beta_team_members.push(
+      member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+      member('team-ccc333', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:11:00Z' }), // 11 min: not a race
+    );
+    await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-ccc333')).toBe(true);
+  });
+  it('an empty race duplicate (created within minutes, no records) IS folded in', async () => {
+    dupes();
+    expect(await convergeBuyerTeams('buyer@corp.example', getAppSupabase())).toBe('team-aaa111');
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222')).toBe(false);
   });
   it('a convergence that failed earlier is retried by the next provisioning call (existing-team path)', async () => {
     dupes();
@@ -221,7 +236,7 @@ describe('pre-open notes (Reviewers A/B on 2cb74641)', () => {
   it('G2: convergence repoints the buyer\'s active-workspace setting off the duplicate (never dangling)', async () => {
     db.tables.mi_beta_team_members.push(
       member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
-      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:03:00Z' }), // 3 min later: a race
     );
     db.tables.mi_beta_user_settings.push({ id: 's1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
     await convergeBuyerTeams('buyer@corp.example', getAppSupabase());

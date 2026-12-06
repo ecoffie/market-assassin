@@ -54,16 +54,19 @@ beforeEach(() => {
     mi_beta_contacts: [
       { id: 'c-moved', user_email: 'client@biz.example', workspace_id: 'client-b', full_name: 'Moved' },
       { id: 'c-here', user_email: 'client@biz.example', workspace_id: 'client-a', full_name: 'Here' },
+      // the coach's OWN contact, now saved in another client's workspace
+      { id: 'c-coach-moved', user_email: 'coach@coaching.example', workspace_id: 'client-b', full_name: 'Coach own' },
     ],
     mi_beta_contact_opportunity_links: [
       { id: 'l-moved', workspace_id: 'client-a', contact_id: 'c-moved', pipeline_id: 'p1', relationship_role: 'contact', user_pipeline: pursuit },
       { id: 'l-here', workspace_id: 'client-a', contact_id: 'c-here', pipeline_id: 'p1', relationship_role: 'contact', user_pipeline: pursuit },
+      { id: 'l-coach-moved', workspace_id: 'client-a', contact_id: 'c-coach-moved', pipeline_id: 'p1', relationship_role: 'contact', user_pipeline: pursuit },
     ],
   };
 });
 
 describe('GET /api/app/relationships: links follow the contact\'s CURRENT workspace', () => {
-  it('a link whose contact moved to another client is not returned; a contact still here is', async () => {
+  it('a link whose contact moved to another client is not returned (even the coach\'s OWN contact); a contact still here is', async () => {
     const { GET } = await import('./route');
     const res = await GET(new NextRequest('http://localhost/api/app/relationships?email=coach@coaching.example'));
     expect(res.status).toBe(200);
