@@ -75,15 +75,24 @@ describe('readSessionToken', () => {
 describe('confirmSessionPlan: only a server-verified plan counts; unknown is null, never "free"', () => {
   const resp = (status: number, body: unknown) => (async () => ({ ok: status < 300, status, json: async () => body })) as unknown as typeof fetch;
   it('returns the plan /api/app/me verified', async () => {
-    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free' }))).toBe('free');
-    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'pro' }))).toBe('pro');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: false }))).toBe('free');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'pro', proFeatures: true }))).toBe('pro');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'team', proFeatures: true }))).toBe('team');
   });
-  it('null for no token, a rejected/expired token, a failed lookup, or a response without a plan', async () => {
-    expect(await confirmSessionPlan(null, resp(200, { email: 'a@b.com', plan: 'free' }))).toBeNull();
+  it('treats proFeatures=true as paid even if plan degraded to free (never fails open)', async () => {
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: true }))).toBe('pro');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: null, proFeatures: true }))).toBe('pro');
+  });
+  it('null for no token, a rejected/expired token, a failed lookup, unknown proFeatures on free, or missing plan', async () => {
+    expect(await confirmSessionPlan(null, resp(200, { email: 'a@b.com', plan: 'free', proFeatures: false }))).toBeNull();
     expect(await confirmSessionPlan('tok', resp(401, { error: 'unauthorized' }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(503, { error: 'auth_unavailable' }))).toBeNull();
     expect(await confirmSessionPlan('tok', (async () => { throw new Error('offline'); }) as unknown as typeof fetch)).toBeNull();
-    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: null }))).toBeNull();
-    expect(await confirmSessionPlan('tok', resp(200, { plan: 'free' }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: null, proFeatures: false }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: null }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free' }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: '   ', proFeatures: false }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { plan: 'free', proFeatures: false }))).toBeNull();
   });
 });
 

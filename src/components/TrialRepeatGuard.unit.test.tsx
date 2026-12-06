@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { PRO_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
+import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
 import { TRIAL_AGAIN_URL, TRIAL_BILLING_URL, TRIAL_STARTED_KEY, trialNav } from '@/lib/billing/trial-repeat-guard';
 
 vi.mock('next/navigation', () => ({ usePathname: () => window.location.pathname }));
@@ -77,17 +77,17 @@ describe('TrialRepeatGuard', () => {
 
   it('a server-confirmed FREE member reaches checkout even after a trial was recorded in this browser', async () => {
     // Regression 2026-12-02: a free member was looped to "create your account" on /app/signup.
-    const f = signedInWithRecordedTrial(200, { email: 'free@example.com', plan: 'free' });
+    const f = signedInWithRecordedTrial(200, { email: 'free@example.com', plan: 'free', proFeatures: false });
     await mountAt('/pricing');
     const ev = clickLink(PRO_TRIAL_MONTHLY);
     await settle();
     expect(ev.defaultPrevented).toBe(true); // held until the plan is known
-    expect(f).toHaveBeenCalledWith('/api/app/me', expect.objectContaining({ headers: { 'x-mi-auth-token': 'signed-in-token' } }));
+    expect(f).toHaveBeenCalledWith('/api/app/me', expect.objectContaining({ headers: { 'x-mi-auth-token': 'signed-in-token' }, cache: 'no-store' }));
     expect(trialNav.go).toHaveBeenCalledWith(PRO_TRIAL_MONTHLY);
   });
 
   it.each(['pro', 'team', 'enterprise'])('a signed-in %s member (incl. a trialist) is sent to Billing, never a second trial', async (plan) => {
-    signedInWithRecordedTrial(200, { email: 'paid@example.com', plan });
+    signedInWithRecordedTrial(200, { email: 'paid@example.com', plan, proFeatures: true });
     await mountAt('/home');
     const ev = clickLink(PRO_TRIAL_MONTHLY);
     await settle();
@@ -98,8 +98,10 @@ describe('TrialRepeatGuard', () => {
 
   it.each([
     ['an expired / rejected token (401)', 401, { error: 'unauthorized' }],
+    ['an auth outage (503)', 503, { error: 'auth_unavailable' }],
     ['a failed lookup (500)', 500, {}],
-    ['a response with no plan', 200, { email: 'x@example.com', plan: null }],
+    ['a response with no plan', 200, { email: 'x@example.com', plan: null, proFeatures: false }],
+    ['unknown proFeatures on free', 200, { email: 'x@example.com', plan: 'free', proFeatures: null }],
   ])('%s is UNKNOWN: the click is still intercepted (finish account), never checkout', async (_l, status, body) => {
     signedInWithRecordedTrial(status as number, body);
     await mountAt('/market-intelligence');
@@ -107,6 +109,47 @@ describe('TrialRepeatGuard', () => {
     await settle();
     expect(ev.defaultPrevented).toBe(true);
     expect(trialNav.go).toHaveBeenCalledWith(TRIAL_AGAIN_URL);
+  });
+
+  it('rapid second click cancels the first in-flight lookup (newest click wins)', async () => {
+    window.localStorage.setItem(TRIAL_STARTED_KEY, String(Date.now() - 60_000));
+    window.localStorage.setItem('mi_beta_auth_token', 'signed-in-token');
+    const resolvers: Array<() => void> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise((resolve) => {
+        resolvers.push(() => resolve({ ok: true, status: 200, json: async () => ({ email: 'free@example.com', plan: 'free', proFeatures: false }) }));
+      })),
+    );
+    await mountAt('/pricing');
+    clickLink(PRO_TRIAL_MONTHLY);
+    clickLink(PRO_TRIAL_ANNUAL);
+    // Resolve second click first, then stale first click — only the annual URL should fire.
+    resolvers[1]();
+    await settle();
+    resolvers[0]();
+    await settle();
+    expect(trialNav.go).toHaveBeenCalledTimes(1);
+    expect(trialNav.go).toHaveBeenCalledWith(PRO_TRIAL_ANNUAL);
+  });
+
+  it('unmounting while /api/app/me is in flight cancels late navigation', async () => {
+    window.localStorage.setItem(TRIAL_STARTED_KEY, String(Date.now() - 60_000));
+    window.localStorage.setItem('mi_beta_auth_token', 'signed-in-token');
+    let resolveFetch!: () => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise((resolve) => {
+        resolveFetch = () => resolve({ ok: true, status: 200, json: async () => ({ email: 'free@example.com', plan: 'free', proFeatures: false }) });
+      })),
+    );
+    await mountAt('/pricing');
+    clickLink(PRO_TRIAL_MONTHLY);
+    await act(async () => { root?.unmount(); });
+    root = null;
+    resolveFetch();
+    await settle();
+    expect(trialNav.go).not.toHaveBeenCalled();
   });
 
   it('lets the first trial click through', async () => {

@@ -26,6 +26,9 @@ export default function TrialRepeatGuard() {
   }, [pathname]);
 
   useEffect(() => {
+    let alive = true;
+    let seq = 0;
+    let pending: AbortController | null = null;
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0) return;
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
@@ -43,15 +46,27 @@ export default function TrialRepeatGuard() {
       e.preventDefault();
       e.stopPropagation();
       const href = a.href;
+      pending?.abort();
+      pending = null;
       if (!token) { trialNav.go(TRIAL_AGAIN_URL); return; }
-      void confirmSessionPlan(token).then((plan) => {
+      const reqSeq = ++seq;
+      const controller = new AbortController();
+      pending = controller;
+      void confirmSessionPlan(token, fetch, controller.signal).then((plan) => {
+        if (!alive || reqSeq !== seq || controller.signal.aborted) return;
         const action = decideRepeatTrialClick(plan);
         trialNav.go(action === 'checkout' ? href : action === 'billing' ? TRIAL_BILLING_URL : TRIAL_AGAIN_URL);
       });
     };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
-  }, []);
+    return () => {
+      alive = false;
+      seq += 1;
+      pending?.abort();
+      pending = null;
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [pathname]);
 
   return null;
 }

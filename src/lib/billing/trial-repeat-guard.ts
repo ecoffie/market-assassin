@@ -83,14 +83,27 @@ export function readSessionToken(storage: Pick<Storage, 'getItem'>): string | nu
 export async function confirmSessionPlan(
   token: string | null,
   fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   if (!token) return null;
   try {
-    const r = await fetchImpl('/api/app/me', { headers: { 'x-mi-auth-token': token }, credentials: 'same-origin' });
+    const r = await fetchImpl('/api/app/me', {
+      headers: { 'x-mi-auth-token': token },
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+    });
     if (!r.ok) return null;
-    const d = (await r.json()) as { email?: unknown; plan?: unknown } | null;
-    if (!d || typeof d.email !== 'string' || !d.email || typeof d.plan !== 'string' || !d.plan) return null;
-    return d.plan;
+    const d = (await r.json()) as { email?: unknown; plan?: unknown; proFeatures?: unknown } | null;
+    if (!d || typeof d.email !== 'string' || !d.email.trim()) return null;
+    // proFeatures is the same verdict requirePro enforces (Pro, Team, trial, staff). If true, never
+    // let the click reach a second trial checkout even if plan degraded to "free".
+    if (d.proFeatures === true) return typeof d.plan === 'string' && d.plan.trim() && d.plan.trim() !== 'free' ? d.plan.trim() : 'pro';
+    const plan = typeof d.plan === 'string' ? d.plan.trim() : '';
+    if (!plan) return null;
+    // Unknown proFeatures (null/absent) cannot confirm "free" — fail closed to unknown.
+    if (plan === 'free' && d.proFeatures !== false) return null;
+    return plan;
   } catch {
     return null;
   }
