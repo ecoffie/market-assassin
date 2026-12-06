@@ -17,7 +17,10 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
-import { runGoldCase } from '../../src/lib/evals/extraction/run';
+import { runGoldCase, EXTRACTION_PIPELINE_FILES } from '../../src/lib/evals/extraction/run';
+import { buildFingerprint, stableJson, type RunFingerprint } from '../../src/lib/evals/fingerprint';
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { caseMarkdown, compareMarkdown, summarizeRun, type CaseScore, type RunSummary } from '../../src/lib/evals/extraction/score';
 import { ROOT, RUNS_DIR, arg, flag, listGold, loadSnapshot, readJson, writeJson } from './common.mjs';
 
@@ -35,6 +38,25 @@ const draft = gold.filter((g) => !g.reviewed_by).length;
 if (draft) console.log(`⚠  ${draft} of ${gold.length} gold files are DRAFT (not reviewed). Reports will say so.\n`);
 
 const slug = (id: string) => id.replace(/[^a-zA-Z0-9._-]+/g, '_');
+
+// Run fingerprint (Q13/Q9): git SHA + dirty, the model, a hash of each gold case, and the pipeline's prompt + code files.
+const git = (cmd: string): string | null => { try { return execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } };
+const gitSha = git('git rev-parse HEAD');
+const dirtyOut = git('git status --porcelain --untracked-files=no');
+const repoRoot = git('git rev-parse --show-toplevel') ?? process.cwd();
+const fingerprintFor = (m: ModelSpec): RunFingerprint => buildFingerprint({
+  suite: 'extraction', kind: 'model', config: m.id,
+  cases: gold.map((g) => ({ id: g.notice_id })),
+  parts: {
+    models: [m.model],
+    // Public spec only: endpoint, model name, prices. api_key_env is a variable NAME, never a key.
+    configDefinition: { id: m.id, base_url: m.base_url, model: m.model, price_in_per_m: m.price_in_per_m },
+    prompts: Object.fromEntries(gold.map((g) => [g.notice_id, stableJson(g)])),
+    pipelineFiles: [...EXTRACTION_PIPELINE_FILES],
+  },
+  git: { sha: gitSha, dirty: dirtyOut === null ? null : dirtyOut.length > 0 },
+  readFile: (f) => { try { return readFileSync(join(repoRoot, f), 'utf8'); } catch { return null; } },
+});
 const summaries: RunSummary[] = [];
 
 for (const m of selected) {
@@ -56,10 +78,12 @@ for (const m of selected) {
     scores.push(s);
     console.log(`  ${s.anchors_found}/${s.anchors_total} found  ${s.rows_withheld} withheld  windows ${s.windows_ok}/${s.windows_planned}  ${(s.wall_ms / 1000).toFixed(1)}s  ${g.label.slice(0, 60)}`);
   }
-  const summary = summarizeRun(m.id, scores, caller.stats);
+  const fingerprint = fingerprintFor(m);
+  const summary = { ...summarizeRun(m.id, scores, caller.stats), fingerprint_id: fingerprint.id, git_sha: gitSha, pipeline_hash: fingerprint.pipeline?.hash ?? null };
   summaries.push(summary);
   const dir = join(RUNS_DIR, slug(m.id));
-  writeJson(join(dir, 'scores.json'), { model: m, summary, scores, ran_at: new Date().toISOString() });
+  writeJson(join(dir, 'scores.json'), { model: m, summary, fingerprint, scores, ran_at: new Date().toISOString() });
+  console.log(`  fingerprint ${fingerprint.id} · sha ${gitSha?.slice(0, 8) ?? 'unknown'}${fingerprint.git.dirty ? '+dirty' : ''} · pipeline ${fingerprint.pipeline?.hash.slice(0, 8)}`);
   writeFileSync(join(dir, 'cases.md'), caseMarkdown(m.id, scores));
 }
 

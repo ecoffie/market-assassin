@@ -15,6 +15,20 @@ import { mergeVerifiedByEvidence } from '@/lib/proposal/matrix-merge';
 import { validateGold, type GoldFile, type PackageSnapshot } from './gold';
 import { scoreCase, type CallStat, type CaseScore } from './score';
 
+/**
+ * The files that define the extraction pipeline (Q9): the compliance-matrix prompts and steps, the truth gate, the merge,
+ * and this runner + scorer + model client. Their content hashes go into each run's fingerprint, so a score change can be
+ * traced to a prompt or code change even within one commit's worktree.
+ */
+export const EXTRACTION_PIPELINE_FILES: readonly string[] = [
+  'src/lib/proposal/compliance-matrix.ts',
+  'src/lib/proposal/matrix-verification.ts',
+  'src/lib/proposal/matrix-merge.ts',
+  'src/lib/evals/extraction/run.ts',
+  'src/lib/evals/extraction/score.ts',
+  'src/lib/evals/extraction/model-client.ts',
+];
+
 export interface RunCaseOptions {
   /** Extraction deadline. Default: the production value, so slow models lose windows as they would live. */
   deadlineMs?: number;

@@ -91,13 +91,15 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     return turn;
   }
 
-  const measured = (c: AskMindyCase, t: ChatTurn): Pick<CaseOutcome, 'id' | 'cost_usd' | 'ttft_ms' | 'latency_ms' | 'error'> => {
+  const measured = (c: AskMindyCase, t: ChatTurn): Pick<CaseOutcome, 'id' | 'cost_usd' | 'ttft_ms' | 'latency_ms' | 'error' | 'models'> => {
     const u = turnUsage(t.usage);
     return {
       id: c.id, error: t.error,
       // A turn without trace_usage has an unknown cost, never $0.
       cost_usd: u.missing ? null : u.cost_usd,
       ttft_ms: t.timing?.ttft_ms ?? null, latency_ms: t.timing?.total_ms ?? null,
+      // Observed models (run fingerprint): what the planner and answer steps actually ran on.
+      models: [u.planner_model, u.answer_model].filter((m): m is string => !!m),
     };
   };
 
@@ -106,6 +108,19 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     kind: 'model',
     description: 'Ask Mindy end to end on a preview (R10 + competition + benchmark), deterministic grades first, optional cross-family judge.',
     cases: all,
+    // Run fingerprint: the config's declared models and definition, each case's exact prompt, and the MCP tool
+    // catalog at this commit (the preview should be built from the same SHA; observed models confirm what ran).
+    async fingerprint(config) {
+      const name = config ?? 'current';
+      const def = Object.prototype.hasOwnProperty.call(STAGING_MODEL_CONFIGS, name) ? STAGING_MODEL_CONFIGS[name] : null;
+      const { listMcpTools } = await import('@/lib/mcp/tool-registry');
+      return {
+        models: declaredModels(def),
+        configDefinition: def ? { name, ...def } : { name, unknown: true },
+        prompts: Object.fromEntries(all().map((c) => [c.id, askMindyPromptText(c)])),
+        tools: listMcpTools(),
+      };
+    },
     async runCase(c, ctx) {
       if (c.set === 'bench' && c.bench) {
         const p = c.bench;
@@ -156,4 +171,21 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       return { ...m, pass: g.pass, failures: g.checks.filter((x) => x.pass === false).map((x) => `${x.check}: ${x.detail}`) };
     },
   };
+}
+
+/** The exact text a case sends (follow-ups also send their parent's text, which has its own hash). */
+export function askMindyPromptText(c: AskMindyCase): string {
+  if (c.set === 'bench') return c.bench?.prompt ?? '';
+  if (c.set === 'r10') return c.scenario?.prompt ?? '';
+  return c.prompt?.prompt ?? '';
+}
+
+/** Model ids a staging config names explicitly; '(deployment default)' when it names none (observed models then tell). */
+export function declaredModels(def: (typeof STAGING_MODEL_CONFIGS)[string] | null): string[] {
+  if (!def) return [];
+  const out: string[] = [];
+  if (def.env.CHAT_OPENAI_MODEL) out.push(def.env.CHAT_OPENAI_MODEL);
+  if (def.answerPrimary) out.push(def.answerPrimary);
+  for (const f of (def.env.CHAT_ANSWER_FALLBACKS ?? '').split(',').map((x) => x.trim()).filter(Boolean)) out.push(f);
+  return out.length ? out : ['(deployment default)'];
 }

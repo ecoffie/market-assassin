@@ -7,6 +7,7 @@
  * `--strict`, which model-config comparisons use: #2970's "no regression on any scenario").
  */
 import type { Baseline, CaseOutcome, CaseResult, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
+import { fingerprintLine, type RunFingerprint } from './fingerprint';
 
 export async function runSuite<C extends EvalCase>(
   suite: Suite<C>,
@@ -74,6 +75,7 @@ export function aggregate(c: EvalCase, outs: CaseOutcome[], plannedRuns: number)
     ttft_ms: mean(nums((o) => o.ttft_ms)),
     latency_ms: mean(nums((o) => o.latency_ms)),
     error: outs.find((o) => o.error)?.error ?? null,
+    ...(outs.some((o) => o.models?.length) ? { models: [...new Set(outs.flatMap((o) => o.models ?? []))].sort() } : {}),
   };
 }
 
@@ -96,6 +98,8 @@ export interface RunSummary {
   cost: { total_usd: number | null; per_case_usd: number | null; unmeasured: number };
   ttft_ms: { p50: number | null; p95: number | null };
   axes: Record<string, { passed: number; total: number }>;
+  /** The run's fingerprint (fingerprint.ts), or null for a run recorded without one. */
+  fingerprint: RunFingerprint | null;
 }
 
 export function summarize(run: SuiteRun): RunSummary {
@@ -114,6 +118,7 @@ export function summarize(run: SuiteRun): RunSummary {
     cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: total === null || !costs.length ? null : Number((total / costs.length).toFixed(5)), unmeasured: r.length - costs.length },
     ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
     axes,
+    fingerprint: run.fingerprint ?? null,
   };
 }
 
@@ -178,6 +183,7 @@ export function summaryMarkdown(s: RunSummary): string {
     `blockers ${s.blockers.passed}/${s.blockers.cases} · held-out ${s.held_out.passed}/${s.held_out.cases}`,
     `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
     ...(axes ? [`axes: ${axes}`] : []),
+    ...(s.fingerprint ? [fingerprintLine(s.fingerprint)] : []),
   ].join('\n');
 }
 

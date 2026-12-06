@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { recompeteParityFixtures } from '@/lib/recompete/parity-fixtures';
 import type { CaseOutcome, EvalCase, Suite } from '../types';
+import { stableJson } from '../fingerprint';
 import { runProcess, tail, type ProcessRunner } from './oracle-process';
 
 export interface ParityRow { id: string; status: string; differs: string[]; oldMs?: number; newMs?: number }
@@ -44,5 +45,10 @@ export function recompeteParitySuite(run: ProcessRunner = runProcess): Suite<Eva
       if (!rows) return { id: c.id, pass: null, failures: [], error: error ?? 'no report' };
       return outcomeFromParityRow(c.id, rows.get(c.id));
     },
+    // The case carries only an id: hash the fixture itself as the prompt, and the parity script as the pipeline.
+    fingerprint: () => ({
+      prompts: Object.fromEntries(recompeteParityFixtures().map((f) => [f.id, stableJson(f)])),
+      pipelineFiles: ['scripts/recompete-parity.ts', 'src/lib/recompete/parity-fixtures.ts'],
+    }),
   };
 }

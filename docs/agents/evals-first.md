@@ -52,6 +52,20 @@ Exit codes: 0 means no blocking regression, 1 means a regression blocked, 2 mean
 | `db` | Locally or nightly, against a read-only snapshot. | No. Report it in the PR. |
 | `model` | Locally on a preview, and (planned) nightly plus on PRs that touch prompts, models or tools. | No in CI. A blocker regression still stops the release under rule 3. |
 
+## Run fingerprint
+
+Every run records what it measured (`src/lib/evals/fingerprint.ts`). The manifest has one fingerprint per config, written before any case runs. Each `run-<config>.json` carries it again with the models the turns actually used, and the summary prints one line, `fingerprint <id> · sha … · models … · prompts N@hash · tools N@hash · pipeline hash · config name@hash`. A fingerprint covers:
+
+- the git SHA and whether the tree was dirty;
+- the suite and kind;
+- the config name, a hash of its definition, and the definition itself (public: model names and flags only);
+- the models the config **declares**, and after the run the models the turns **observed** (trace usage);
+- a hash of **each** case's exact prompt (or of the case itself when a suite sends no prompt), plus a set hash;
+- a hash of the tool definitions offered (null when the suite offers none);
+- a hash of each source file that defines the pipeline under test (the extraction eval hashes its compliance-matrix prompts and code).
+
+The id hashes every input, which is everything except observed models: equal ids mean the same inputs. A suite declares its inputs through the optional `fingerprint(config)` method, and a new suite should declare at least its pipeline files. `scripts/extraction-eval/run-eval.mts` writes the same fingerprint into each model's `scores.json`, and adds `fingerprint_id`, `git_sha` and `pipeline_hash` to its summary.
+
 ## Baselines
 
 `evals/baselines/<suite>.json` records each case's pass, score, blocker and held-out flags, plus the date, git SHA and runs per case.

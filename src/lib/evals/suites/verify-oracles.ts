@@ -45,5 +45,6 @@ export function verifyOraclesSuite(run: ProcessRunner = runProcess): Suite<EvalC
       const o = outcomeFromOracleJson(c.id, r.stdout);
       return o.pass === null && !o.error ? { ...o, error: tail(r.stderr) } : o;
     },
+    fingerprint: () => ({ pipelineFiles: ['scripts/verify-oracles.mjs'] }),
   };
 }

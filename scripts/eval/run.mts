@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
 import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from '../../src/lib/evals/harness';
+import { buildFingerprint, withObservedModels, type RunFingerprint } from '../../src/lib/evals/fingerprint';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 
 const argv = process.argv.slice(2);
@@ -58,12 +59,28 @@ const ctxFor = (config: string | null): SuiteContext => ({
   args: suiteArgs,
 });
 
+// Run fingerprint per config (Q13): git SHA + dirty flag, declared models, a hash of each prompt, the tool list,
+// the config definition and the pipeline files. Built before any case runs, so the manifest is frozen with it.
+let dirty: boolean | null = null;
+try { dirty = execSync('git status --porcelain --untracked-files=no', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().length > 0; } catch { dirty = null; }
+const runCases = suite.cases().filter((c) => !c.retired && (!only || only.has(c.id)));
+const readRepoFile = (f: string): string | null => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
+const fingerprints = new Map<string | null, RunFingerprint>();
+for (const config of configs.length ? configs : [null]) {
+  fingerprints.set(config, buildFingerprint({
+    suite: name, kind: suite.kind, config, cases: runCases,
+    parts: suite.fingerprint ? await suite.fingerprint(config) : undefined,
+    git: { sha, dirty }, readFile: readRepoFile,
+  }));
+}
+
 // Frozen manifest before any case runs.
-writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: suite.cases().filter((c) => !c.retired && (!only || only.has(c.id))).map((c) => c.id) }, null, 2));
+writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, dirty, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: runCases.map((c) => c.id), fingerprints: Object.fromEntries([...fingerprints].map(([k, v]) => [k ?? 'default', v])) }, null, 2));
 
 const results: SuiteRun[] = [];
 for (const config of configs.length ? configs : [null]) {
-  const run = await runSuite(suite, ctxFor(config), { runs, only, sha });
+  const ran = await runSuite(suite, ctxFor(config), { runs, only, sha });
+  const run = { ...ran, fingerprint: withObservedModels(fingerprints.get(config)!, ran.results) };
   results.push(run);
   writeFileSync(join(outDir, `run-${config ?? 'default'}.json`), JSON.stringify(run, null, 2));
   console.log(summaryMarkdown(summarize(run)) + '\n');

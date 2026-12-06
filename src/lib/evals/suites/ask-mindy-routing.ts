@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { filterToolsForTurn } from '@/lib/chat/tool-selection';
 import type { CaseOutcome, EvalCase, Suite } from '../types';
+import { stableJson } from '../fingerprint';
 
 export interface RoutingCase extends EvalCase {
   ask: string;
@@ -54,5 +55,11 @@ export function askMindyRoutingSuite(root = process.cwd()): Suite<RoutingCase> {
     description: 'Ask Mindy turn routing: intent class and tools offered to the planner (filterToolsForTurn).',
     cases: () => g().cases,
     runCase: async (c) => gradeRouting(c, g().catalog),
+    // Prompt = the turn text (+ the prior turn); tools = the catalog slice offered; pipeline = the router itself.
+    fingerprint: () => ({
+      prompts: Object.fromEntries(g().cases.map((c) => [c.id, stableJson({ ask: c.ask, prior: c.prior ?? null })])),
+      tools: g().catalog,
+      pipelineFiles: ['src/lib/chat/tool-selection.ts'],
+    }),
   };
 }

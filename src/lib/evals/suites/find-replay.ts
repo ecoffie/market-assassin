@@ -55,5 +55,9 @@ export function findReplaySuite(find?: Find): Suite<EvalCase & { input: FindOppo
       }
       return outcomeFromReplay(c.id, snap, now, cls);
     },
+    // Each case's input is its prompt (the default); the pipeline is FIND and the replay normalizer.
+    fingerprint: () => ({
+      pipelineFiles: ['src/lib/opportunities/find-opportunities.ts', 'src/lib/discovery/replay-fixtures.ts', 'src/lib/discovery/replay-diff.ts'],
+    }),
   };
 }

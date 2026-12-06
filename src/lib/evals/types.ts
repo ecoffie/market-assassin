@@ -6,6 +6,8 @@
  *   db            — read-only against the live database (.env.local); local sessions only.
  *   model         — calls a model (a preview chat route or a provider); costs money; nightly / on demand, k-of-n.
  */
+import type { FingerprintParts, RunFingerprint } from './fingerprint';
+
 export type SuiteKind = 'deterministic' | 'db' | 'model';
 
 export interface EvalCase {
@@ -35,6 +37,8 @@ export interface CaseOutcome {
   ttft_ms?: number | null;
   latency_ms?: number | null;
   error?: string | null;
+  /** Models the case's turns actually used (trace usage), for the run fingerprint's observed models. */
+  models?: string[];
 }
 
 export interface SuiteContext {
@@ -62,6 +66,8 @@ export interface Suite<C extends EvalCase = EvalCase> {
   runCase(c: C, ctx: SuiteContext): Promise<CaseOutcome>;
   /** Runs per case for k-of-n (model suites default to 3: a case passes only if every run passes). */
   defaultRuns?: number;
+  /** Inputs for the run fingerprint (fingerprint.ts): declared models, exact prompts, tools, config, pipeline files. */
+  fingerprint?(config: string | null): FingerprintParts | Promise<FingerprintParts>;
 }
 
 /** One case's aggregate over its runs. */
@@ -81,6 +87,8 @@ export interface SuiteRun {
   runs_per_case: number;
   results: CaseResult[];
   stopped: string | null;
+  /** What this run measured (fingerprint.ts). Absent on runs recorded before Q13. */
+  fingerprint?: RunFingerprint;
 }
 
 /** Committed at evals/baselines/<suite>.json: main's result per case, with date and SHA. */
