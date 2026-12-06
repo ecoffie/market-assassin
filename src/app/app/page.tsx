@@ -23,7 +23,7 @@ import { Mic, Menu } from 'lucide-react';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
-import { storedSupabaseSessionEmails } from '@/lib/supabase/stored-session';
+import { clearStoredSupabaseSession, storedSupabaseSessionEmails } from '@/lib/supabase/stored-session';
 import { scopeMiCredentials, isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
 import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
 import {
@@ -794,6 +794,9 @@ function AppDashboard() {
     } catch (error) {
       console.warn('Failed to sign out of Supabase session:', error);
     } finally {
+      // Always, whatever the network did: supabase-js returns before removing the session when its own refresh fails
+      // (Codex on #3059), so a signed-out user would still be signed in on this device.
+      clearStoredSupabaseSession();
       clearStoredAppAuth();
       setEmail(null);
       setTier('free');
@@ -1431,7 +1434,6 @@ function AppDashboard() {
     // OAuth session first; the cached fast-path is only trusted when it MATCHES the
     // live session, or when there is no live session at all (pure password users).
     const resolveSession = async (): Promise<void> => {
-      const { storedEmail, hasCachedSession } = readCachedSession();
       // Q6 (Reviewer B on #3020): the peek below awaits supabase-js (which can run a token refresh).
       // Another tab may sign in or out meanwhile and write the SHARED localStorage. Everything this
       // function decides — above all the "stale cache" clear — is only valid for the credential it
@@ -1443,6 +1445,10 @@ function AppDashboard() {
         restartResolution();
         return;
       }
+      // Re-read AFTER the await: another tab may have renewed mi_beta_authenticated_at for the SAME token (the snapshot
+      // above does not change), and deciding on the stale read sent a renewed session down the no-cache path
+      // (Codex on #3059).
+      const { storedEmail, hasCachedSession } = readCachedSession();
 
       // A live OAuth session that DISAGREES with the cached email → the cache is
       // stale. Drop it and re-establish identity from the live session.

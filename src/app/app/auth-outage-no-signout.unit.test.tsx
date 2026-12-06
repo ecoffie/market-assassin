@@ -80,11 +80,14 @@ vi.mock('@/lib/supabase/client', () => ({
         }
         return { data: { subscription: { unsubscribe() {} } } };
       },
-      signOut: async () => ({ error: null }),
+      // An outage: supabase-js returns the refresh error BEFORE removing the stored session.
+      signOut: async () => (live.outage ? { error: { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' } } : { error: null }),
     },
   }),
 }));
 
+// Mindy's Supabase project: its stored session key is sb-test-auth-token (supabase-js derivation).
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
 import AppPage from './page';
 import { AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE, AUTH_UNAVAILABLE_MESSAGE, AUTH_UNAVAILABLE_RELOAD_MESSAGE } from '@/lib/app/session-outage';
 import { PENDING_NEXT_KEY, encodePendingNext } from '@/lib/mindy/sign-in-return';
@@ -826,6 +829,39 @@ describe('refresh outage with a stored session for ANOTHER account', () => {
     localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', user: { email: EMAIL } }));
     live.outage = true;
     await mount();
+    expect(calls('/api/access/check')).toBeGreaterThan(0);
+  });
+});
+
+// Codex round 2 on #3059
+describe('#3059 round 2: sign-out, project scope, renewed timestamp', () => {
+  it('(P0) sign-out during a refresh outage still removes the stored Supabase session on this device', async () => {
+    storeSession(true);
+    localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', user: { email: EMAIL } }));
+    localStorage.setItem('sb-test-auth-token-code-verifier', '"v"');
+    await mount();
+    live.outage = true; // signOut now returns an error before the SDK removes anything
+    const w = window as unknown as { __mindySignOut: () => Promise<void> };
+    await act(async () => { await w.__mindySignOut(); });
+    expect(localStorage.getItem('sb-test-auth-token')).toBeNull();
+    expect(localStorage.getItem('sb-test-auth-token-code-verifier')).toBeNull();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBeNull();
+  });
+  it('(P1) another Supabase project in the browser (Action Planner) is never read as Mindy\'s session', async () => {
+    storeSession(true);
+    localStorage.setItem('sb-planner-auth-token', JSON.stringify({ access_token: 'x', user: { email: 'other@example.test' } }));
+    live.outage = true;
+    await mount();
+    expect(calls('/api/access/check')).toBeGreaterThan(0); // fast path kept: the planner session is not Mindy's
+    expect(localStorage.getItem('sb-planner-auth-token')).not.toBeNull();
+  });
+  it('(P1) a renewal by another tab during the lookup (same token) is honoured, never sent down the no-cache path', async () => {
+    storeSession(false); // stale timestamp when the lookup starts
+    live.onGetSession = () => { localStorage.setItem('mi_beta_authenticated_at', new Date().toISOString()); };
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    await mount();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN); // the renewed session is kept
+    expect(calls('/api/auth/mindy-session')).toBe(0); // decided on the RE-READ (fresh) timestamp: fast path
     expect(calls('/api/access/check')).toBeGreaterThan(0);
   });
 });
