@@ -63,12 +63,16 @@ describe('#3111 item 1: triple failure reports non-durable marker', () => {
     expect(res).toEqual({ messagesPersisted: true, privateDocsMarkerDurable: true });
   });
 
-  it('chat route emits private_docs_marker_unpersisted notice before done on triple failure, and MindyChatPanel stops forwarding prior history', () => {
+  it('chat route emits private_docs_marker_unpersisted notice before done on triple failure, and both MindyChatPanel and Map stop forwarding prior history', () => {
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     const panel = readFileSync(join(process.cwd(), 'src/components/app/panels/MindyChatPanel.tsx'), 'utf8');
+    const mapRoute = readFileSync(join(process.cwd(), 'src/app/opportunity-map/route.ts'), 'utf8');
     expect(route).toContain('PRIVATE_DOCS_MARKER_UNPERSISTED_CODE');
+    expect(route).toContain('if (privateDocsNoticeSent || clientGone || ended || (turnTimedOut && !fromWatchdog)) return;');
     expect(panel).toContain('private_docs_marker_unpersisted');
     expect(panel).toContain('excludeFromHistory');
+    expect(mapRoute).toContain("ev.code==='private_docs_marker_unpersisted'");
+    expect(mapRoute).toContain('privateDocsLockLost=true; sessionId=null; history=[];');
   });
 });
 
