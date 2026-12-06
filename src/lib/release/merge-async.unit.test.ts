@@ -1,0 +1,107 @@
+import { describe, it, expect, vi } from 'vitest';
+import { mergeAsync, parseGhInclude, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
+
+const SHA = 'a'.repeat(40);
+const MERGE = 'b'.repeat(40);
+
+function deps(put: AsyncMergeHttpResult, gets: AsyncMergeHttpResult[] = [], readBack = { merged: false, mergeCommitSha: null as string | null }) {
+  let t = 0;
+  const calls = { put: [] as Array<Record<string, string>>, get: [] as string[], sleeps: 0 };
+  const d: MergeAsyncDeps = {
+    put: vi.fn(async (_n, fields) => { calls.put.push(fields); return put; }),
+    get: vi.fn(async (_n, uuid) => { calls.get.push(uuid); return gets.length > 1 ? gets.shift()! : gets[0] ?? { status: 404, body: {} }; }),
+    readMerge: vi.fn(async () => readBack),
+    sleep: vi.fn(async (ms) => { calls.sleeps++; t += ms; }),
+    now: () => t,
+  };
+  return { d, calls };
+}
+
+describe('mergeAsync (GitHub async merge API, pinned to a head SHA)', () => {
+  it('sends sha + merge_method=merge + merge_action=direct_merge (never the queue)', async () => {
+    const { d, calls } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'merged', details: { message: 'ok', sha: MERGE } } }]);
+    await mergeAsync(7, SHA, d);
+    expect(calls.put[0]).toEqual({ sha: SHA, merge_method: 'merge', merge_action: 'direct_merge' });
+  });
+
+  it('202 → polls the uuid until merged, returning the merge commit', async () => {
+    const { d, calls } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [
+      { status: 200, body: { status: 'pending', details: { uuid: 'u1' } } },
+      { status: 200, body: { status: 'merged', details: { message: 'merged', sha: MERGE } } },
+    ]);
+    expect(await mergeAsync(7, SHA, d)).toEqual({ ok: true, mergeSha: MERGE });
+    expect(calls.get).toEqual(['u1', 'u1']);
+  });
+
+  it('a merged result without details.sha reads the merge commit back from the PR', async () => {
+    const { d } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'merged', details: { message: 'merged' } } }], { merged: true, mergeCommitSha: MERGE });
+    expect(await mergeAsync(7, SHA, d)).toEqual({ ok: true, mergeSha: MERGE });
+  });
+
+  it('merged but no merge commit readable → not ok (unknown), never a guessed SHA', async () => {
+    const { d } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'merged', details: { message: 'merged' } } }]);
+    const r = await mergeAsync(7, SHA, d);
+    expect(r.ok).toBe(false);
+  });
+
+  it('failed → not ok, with GitHub’s message', async () => {
+    const { d } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'failed', details: { message: 'Required status check "verify" is expected.' } } }]);
+    expect(await mergeAsync(7, SHA, d)).toEqual({ ok: false, reason: 'merge failed: Required status check "verify" is expected.' });
+  });
+
+  it('enqueued is NOT a merge (it is final for queue requests) → refused', async () => {
+    const { d } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'enqueued', details: { message: 'queued' } } }]);
+    const r = await mergeAsync(7, SHA, d);
+    expect(r).toMatchObject({ ok: false });
+    expect((r as { reason: string }).reason).toMatch(/enqueued.*not merged/);
+  });
+
+  it('200 already merged → ok with the merge commit; 200 already queued → refused', async () => {
+    expect(await mergeAsync(7, SHA, deps({ status: 200, body: { status: 'merged', details: { message: 'already', sha: MERGE } } }).d)).toEqual({ ok: true, mergeSha: MERGE });
+    expect((await mergeAsync(7, SHA, deps({ status: 200, body: { status: 'enqueued', details: { message: 'queued' } } }).d)).ok).toBe(false);
+  });
+
+  it('409 reuses the pending request ONLY when it targets the same head SHA', async () => {
+    const same = deps({ status: 409, body: { details: { uuid: 'u9', expected_head_sha: SHA } } }, [{ status: 200, body: { status: 'merged', details: { message: 'ok', sha: MERGE } } }]);
+    expect(await mergeAsync(7, SHA, same.d)).toEqual({ ok: true, mergeSha: MERGE });
+    const other = deps({ status: 409, body: { details: { uuid: 'u9', expected_head_sha: 'c'.repeat(40) } } });
+    const r = await mergeAsync(7, SHA, other.d);
+    expect(r.ok).toBe(false);
+    expect(other.calls.get).toEqual([]); // never polls a stranger's request
+  });
+
+  it('400 / 403 / 422 → refused with the status, nothing polled', async () => {
+    for (const status of [400, 403, 422]) {
+      const { d, calls } = deps({ status, body: { message: 'nope' } });
+      expect(await mergeAsync(7, SHA, d)).toEqual({ ok: false, reason: `merge-async refused: HTTP ${status} nope` });
+      expect(calls.get).toEqual([]);
+    }
+  });
+
+  it('a request that never settles times out as UNKNOWN, never success', async () => {
+    const { d, calls } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'pending', details: { uuid: 'u1' } } }]);
+    const r = await mergeAsync(7, SHA, d);
+    expect(r).toMatchObject({ ok: false });
+    expect((r as { reason: string }).reason).toMatch(/still pending.*unknown/);
+    expect(calls.sleeps).toBeGreaterThan(0);
+    expect(calls.sleeps * 3_000).toBeGreaterThanOrEqual(POLL_TIMEOUT_MS);
+  });
+
+  it('a 404 on the status read (expired/unknown uuid) is not ok', async () => {
+    const { d } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 404, body: {} }]);
+    expect((await mergeAsync(7, SHA, d)).ok).toBe(false);
+  });
+});
+
+describe('parseGhInclude (gh api -i output, including 4xx that gh exits non-zero on)', () => {
+  it('reads the status line and the JSON body after the blank line', () => {
+    expect(parseGhInclude('HTTP/2.0 202 Accepted\r\nContent-Type: application/json\r\n\r\n{"status":"pending","details":{"uuid":"u1"}}'))
+      .toEqual({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } });
+    expect(parseGhInclude('HTTP/2.0 409 Conflict\nX: y\n\n{"details":{"uuid":"u9","expected_head_sha":"abc"}}').status).toBe(409);
+  });
+  it('a non-JSON body is kept as a message; a missing status line is 0 (never a guessed 2xx)', () => {
+    expect(parseGhInclude('HTTP/1.1 502 Bad Gateway\n\n<html>oops</html>')).toEqual({ status: 502, body: { message: '<html>oops</html>' } });
+    expect(parseGhInclude('garbage').status).toBe(0);
+  });
+});
+

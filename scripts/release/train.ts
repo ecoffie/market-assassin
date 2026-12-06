@@ -29,6 +29,7 @@ import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, 
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
+import { mergeAsync, parseGhInclude, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
 
 const UA = 'mindy-release-train/1';
 
@@ -41,6 +42,18 @@ function ghWrite(args: string[]): string {
     try { msg = (JSON.parse(err.stdout || '{}') as { message?: string }).message || msg; } catch { /* keep stderr */ }
     throw new Error(String(msg).split('\n')[0]);
   }
+}
+
+/** gh api with the HTTP status (parser + rationale: parseGhInclude in src/lib/release/merge-async.ts). */
+function ghStatus(args: string[]): AsyncMergeHttpResult {
+  let out = '';
+  try {
+    out = execFileSync('gh', ['api', '-i', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 });
+  } catch (e) {
+    out = String((e as { stdout?: string }).stdout || '');
+    if (!out) throw new Error(String((e as { stderr?: string }).stderr || (e as Error).message).split('\n')[0]);
+  }
+  return parseGhInclude(out);
 }
 
 async function getPr(n: number): Promise<PrInfo> {
@@ -78,10 +91,19 @@ async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
   });
 }
 
-/** Files main changed since its merge-base with the head (trunk drift). */
+/**
+ * Files main changed since its merge-base with the head (trunk drift), from LOCAL git. The compare API returned the
+ * whole diff (commits + patches) through a 1 MB child-process buffer (ENOBUFS on a branch far behind main) and caps
+ * its file list at 300, so it could also UNDER-report drift silently. git diff --name-only is complete. Any failure
+ * throws; the train treats a throw as "drift unknown" and skips the PR, never as "no drift".
+ */
 async function mainFilesSince(headSha: string): Promise<string[]> {
-  const c = await gh<{ files?: Array<{ filename: string }> }>(`repos/${REPO}/compare/${headSha}...main`);
-  return (c.files ?? []).map((f) => f.filename);
+  const git = (...a: string[]) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
+  git('fetch', '-q', 'origin', 'main');
+  try { git('cat-file', '-e', `${headSha}^{commit}`); } catch { git('fetch', '-q', 'origin', headSha); }
+  const base = git('merge-base', headSha, 'origin/main');
+  const out = git('diff', '--name-only', base, 'origin/main');
+  return out ? out.split('\n') : [];
 }
 
 /** approvals/<pr>.json on the release-approvals branch (written only by the release controller), or null. */
@@ -188,10 +210,17 @@ async function main(): Promise<number> {
     getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
     mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
+    // Async merge API (REST 2026-03-10): the sync PUT .../merge refuses stacked PRs and merge-queue branches. Pinned to
+    // the SHA; direct_merge only; polled to merged|failed. The read-back in runTrain stays the final authority.
     merge: async (n, sha) => {
       try {
-        const r = JSON.parse(ghWrite([`repos/${REPO}/pulls/${n}/merge`, '-X', 'PUT', '-f', 'merge_method=merge', '-f', `sha=${sha}`])) as { merged?: boolean; sha?: string; message?: string };
-        return r.merged && r.sha ? { ok: true, mergeSha: r.sha } : { ok: false, reason: r.message || 'not merged' };
+        return await mergeAsync(n, sha, {
+          put: async (pr, fields) => ghStatus([`repos/${REPO}/pulls/${pr}/merge-async`, '-X', 'PUT', ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`])]),
+          get: async (pr, uuid) => ghStatus([`repos/${REPO}/pulls/${pr}/merge-async/${uuid}`]),
+          readMerge: async (pr) => { const p = await getPr(pr); return { merged: p.merged, mergeCommitSha: p.mergeCommitSha ?? null }; },
+          sleep: async (ms) => { await sleep(ms); },
+          now: () => Date.now(),
+        });
       } catch (e) {
         return { ok: false, reason: (e as Error).message };
       }

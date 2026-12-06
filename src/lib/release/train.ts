@@ -289,7 +289,10 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     // trunk drift: if main changed a file this PR changes since the head's merge-base, the merge result was never
     // tested. Skip it: merge main into the branch, re-run verify, and re-check the verdict (patch-id).
     const prFiles = new Set((await deps.changedFiles(p.pr)).map((f) => (typeof f === 'string' ? f : f.filename)));
-    const drift = (await deps.mainFilesSince(fresh.headSha)).filter((f) => prFiles.has(f));
+    // A drift read that fails is UNKNOWN: skip this PR (never treat it as "no drift"), and keep the train's report.
+    let mainChanged: string[];
+    try { mainChanged = await deps.mainFilesSince(fresh.headSha); } catch (e) { report.skipped.push({ pr: p.pr, reason: `trunk drift could not be read (unknown): ${(e as Error).message}` }); continue; }
+    const drift = mainChanged.filter((f) => prFiles.has(f));
     if (drift.length) { report.skipped.push({ pr: p.pr, reason: `main changed ${drift.slice(0, 5).join(', ')}${drift.length > 5 ? ', …' : ''} since this head: merge main in and re-verify` }); continue; }
     // Self-merge: re-read the switch at the exact main SHA this merge lands on (never a cached copy). If it went off,
     // stop: every remaining PR needs Eric's approval.

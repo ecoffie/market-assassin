@@ -28,7 +28,7 @@ function world(opts: {
   refuse?: number[];
   mainMerges?: MainMerge[] | 'error';
   selfMerge?: SelfMergeSwitch | null | ((ref: string) => SelfMergeSwitch | null);
-  mainFiles?: Record<string, string[]>;
+  mainFiles?: Record<string, string[] | 'error'>;
   readBackFails?: number[];
   approvals?: Record<number, ApprovalRecord | null> | 'auto';
 }) {
@@ -51,7 +51,7 @@ function world(opts: {
     verifyState: async (sha) => opts.verify?.[sha] ?? 'success',
     changedFiles: async (n) => opts.files?.[n] ?? ['src/lib/ops/something.ts'],
     recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
-    mainFilesSince: async (head) => opts.mainFiles?.[head] ?? [],
+    mainFilesSince: async (head) => { const v = opts.mainFiles?.[head]; if (v === 'error') throw new Error('spawnSync gh ENOBUFS'); return v ?? []; },
     approvalRecord: async (n) => {
       const a = opts.approvals ?? 'auto';
       if (a === 'auto') { const p0 = prs.get(n); return p0 ? { pr: n, head_sha: p0.headSha, verdict: 'APPROVED', tier: 'MEDIUM', reviewer_session: 'session_reviewerB', author_session: 'session_design', recorded_at: '2026-11-29T00:00:00Z' } : null; }
@@ -362,6 +362,13 @@ describe('trunk drift and merge read-back', () => {
     const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
     expect(w.calls.merge).toEqual([1]);
     expect(r.skipped).toEqual([{ pr: 2, reason: 'main changed src/b.ts since this head: merge main in and re-verify' }]);
+  });
+
+  it('a trunk-drift read that FAILS is unknown: that PR is skipped (never treated as "no drift"); the train goes on', async () => {
+    const w = world({ prs: [pr(1), pr(2)], files: { 1: ['src/a.ts'], 2: ['src/b.ts'] }, mainFiles: { [SHA(1)]: 'error' } });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([2]);
+    expect(r.skipped).toEqual([{ pr: 1, reason: 'trunk drift could not be read (unknown): spawnSync gh ENOBUFS' }]);
   });
 
   it('a merge that does not read back as merged into main STOPS the train', async () => {
