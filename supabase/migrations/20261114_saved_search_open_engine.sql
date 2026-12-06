@@ -13,7 +13,9 @@ ALTER TABLE public.saved_searches ADD COLUMN IF NOT EXISTS open_engine text;
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'saved_searches_open_engine_check'
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'saved_searches_open_engine_check'
+      AND conrelid = 'public.saved_searches'::regclass
   ) THEN
     ALTER TABLE public.saved_searches
       ADD CONSTRAINT saved_searches_open_engine_check
