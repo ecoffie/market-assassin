@@ -48,12 +48,14 @@ let mockTargetAgencies: string[] = [];
 let mockCapped = false;
 let mockBusinessType: string | null = null;
 let mockDefaultFromSnapshot = false;
+let mockShowAllNearTermCount: number | null | undefined = undefined;
 
 async function routedFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
   requests.push(`${url.pathname}${url.search}`);
   if (url.pathname === '/api/recompete') {
     const showAll = url.searchParams.get('monthsMin') === '0';
+    const countNearTerm = url.searchParams.get('countNearTerm');
     const nearOnly = showAll && url.searchParams.get('months') === '3';
     const rows = nearOnly ? [NEAR_ROW] : showAll ? [NEAR_ROW, ...mockLaterRows] : mockLaterRows;
     return Response.json({
@@ -64,6 +66,9 @@ async function routedFetch(input: RequestInfo | URL): Promise<Response> {
       near_term: showAll
         ? null
         : { months: 3, excluded_count: mockNearTermExcluded, excluded_count_basis: 'records', include_with: 'monthsMin=0' },
+      ...(showAll && countNearTerm && mockShowAllNearTermCount !== undefined
+        ? { near_term_count: { months: Number(countNearTerm), count: mockShowAllNearTermCount, count_basis: 'records' } }
+        : {}),
     });
   }
   if (url.pathname === '/api/alerts/preferences') {
@@ -86,6 +91,7 @@ beforeEach(() => {
   mockCapped = false;
   mockBusinessType = null;
   mockDefaultFromSnapshot = false;
+  mockShowAllNearTermCount = undefined;
   vi.stubGlobal('fetch', vi.fn(routedFetch));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -125,7 +131,7 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
     await flush();
 
     const showAllReqs = requests.filter((r) => r.startsWith('/api/recompete'));
-    expect(showAllReqs).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=0&limit=200&sort=value&order=desc']);
+    expect(showAllReqs).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=0&countNearTerm=3&limit=200&sort=value&order=desc']);
     expect(host.textContent).toContain('Immediate help desk renewal');
     expect(host.textContent).toContain('Cyber operations modernization');
     expect($('near-term-banner')?.textContent).toContain('Hide <3 months');
@@ -284,6 +290,39 @@ describe('RecompetesPanel — #3095 follow-ups', () => {
     const line = src.split('\n').find((l) => l.includes('const sourcedSig = ')) ?? '';
     expect(line).toContain('${requestSig}|');
     expect(line).toContain('|${federalToday(new Date())}`;');
+  });
+});
+
+describe('RecompetesPanel — #3100 same-day data change on Show all', () => {
+  it('same-day sync between default load and Show all fetches and displays the fresh near-term count (never stale)', async () => {
+    await renderPanel();
+    expect($('ending-soon-count')?.textContent).toBe('14');
+
+    // A same-day sync lands before the user clicks "Show all", raising near-term records from 14 → 17.
+    mockCapped = true;
+    mockShowAllNearTermCount = 17;
+    requests.length = 0;
+    await act(async () => { ($('near-term-toggle') as HTMLButtonElement).click(); });
+    await flush();
+
+    const showAllReq = requests.find((r) => r.startsWith('/api/recompete')) ?? '';
+    expect(showAllReq).toContain('monthsMin=0');
+    expect(showAllReq).toContain('countNearTerm=3');
+    expect($('ending-soon-count')?.textContent).toBe('17');
+    expect(host.textContent).toContain('Within 3 months (all results; award records)');
+  });
+
+  it('when the fresh Show-all near_term_count query fails (count=null), shows "—" and "count unavailable" instead of the stale pre-sync count', async () => {
+    await renderPanel();
+    expect($('ending-soon-count')?.textContent).toBe('14');
+
+    mockCapped = true;
+    mockShowAllNearTermCount = null;
+    await act(async () => { ($('near-term-toggle') as HTMLButtonElement).click(); });
+    await flush();
+
+    expect($('ending-soon-count')?.textContent).toBe('—');
+    expect(host.textContent).toContain('Within 3 months (count unavailable)');
   });
 });
 

@@ -8,6 +8,7 @@ import {
 import { listMcpTools } from '@/lib/mcp/tool-registry';
 import { TIER0_TOOL_NAMES } from './tier0-tools';
 import { chatToolPolicy, isChatOfferable } from './chat-tool-policy';
+import { LOOKUP_RULES } from './rules-lookup-tool';
 
 const NID = '6ba812a7e0284f79bc44c4932777c340';
 const ctx = { kind: 'opportunity' as const, noticeId: NID };
@@ -195,8 +196,9 @@ describe('describeDeadline — time zones are converted in code, never by the mo
 
 describe('CARD_CHAT_TOOLS — a narrowing list of real, chat-allowed tools', () => {
   it('every name is a registered tool and passes the chat tool policy', () => {
-    // find_my_documents is a private tool registered by the chat route when VAULT_ASK_MINDY_UPLOADS is on.
-    const registered = new Set<string>([...listMcpTools().map((d) => String((d.function as { name?: string }).name)), ...TIER0_TOOL_NAMES, FIND_MY_DOCUMENTS]);
+    // find_my_documents is a private tool registered by the chat route when VAULT_ASK_MINDY_UPLOADS is on;
+    // lookup_govcon_rules is a chat-private tool registered by the chat route on both engines.
+    const registered = new Set<string>([...listMcpTools().map((d) => String((d.function as { name?: string }).name)), ...TIER0_TOOL_NAMES, FIND_MY_DOCUMENTS, LOOKUP_RULES]);
     for (const n of CARD_CHAT_TOOLS) {
       expect(registered.has(n), n).toBe(true);
       expect(isChatOfferable(chatToolPolicy(n, true)), n).toBe(true);
@@ -229,3 +231,24 @@ describe('buildOpportunityContextBlock origin (plain chat, mentioned-notice.ts)'
     expect(block).toContain('KELI.BARISH@DLA.MIL');
   });
 });
+
+describe('cardOpenItemForGate (Reviewer B on #2437): open only if ACTIVE and the deadline has not passed', () => {
+  const NOW = new Date('2015-11-20T12:00:00Z');
+  const rec = (o: Record<string, unknown> = {}) => ({ notice_id: 'n1', title: 't', solicitation_number: 'S1', department: 'Navy', sub_tier: null, office: null, notice_type: 'Solicitation', set_aside_description: null, naics_code: '561720', psc_code: 'S201', posted_date: '2015-11-01', response_deadline: '2015-12-04', archive_date: null, pop_city: null, pop_state: 'CA', description: null, sow_text: null, ui_link: null, active: true, ...o }) as never;
+  it('an active notice before its deadline is open (with its state)', async () => {
+    const { cardOpenItemForGate } = await import('./selected-notice');
+    expect(cardOpenItemForGate(rec(), NOW)).toMatchObject({ notice_id: 'n1', pop_state: 'CA' });
+  });
+  it('inactive, archived, past its deadline, or missing/unparseable deadline is NOT open (context only)', async () => {
+    const { cardOpenItemForGate } = await import('./selected-notice');
+    expect(cardOpenItemForGate(rec({ active: false }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ active: null }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ archive_date: '2015-11-10' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: '2015-11-19' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: NOW.toISOString() }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: null }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: '' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: 'not-a-date' }), NOW)).toBeNull();
+  });
+});
+

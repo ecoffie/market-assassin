@@ -263,6 +263,11 @@ export async function runIntelligenceGate(args: {
   profile: string | null;
   eligibility?: CustomerEligibility;
   competitionLookup?: CompetitionLookup;
+  /**
+   * Open notices already known for this turn (a card turn's selected notice), in find_opportunities item shape.
+   * Checked and ranked with the searched candidates; a duplicate of a searched notice is kept once.
+   */
+  knownOpenItems?: Array<Record<string, unknown>>;
   /** Plain progress lines for the customer (the route sends them as `progress` events). */
   onProgress?: (message: string) => void;
   /** Overall budget in ms (default GATE_DEADLINE_MS). */
@@ -354,7 +359,17 @@ export async function runIntelligenceGate(args: {
   const recompetes = ((ev.sections.recompetes?.contracts as unknown[]) || []) as CandidateRecord[];
   const openH = open?.horizons?.open_now;
   const targetedOpen = (targeted?.horizons?.open_now?.items as Array<Record<string, unknown>>) || [];
-  const openRecs = openNoticesAsRecords([...targetedOpen, ...(openH?.items || [])]);
+  // The searched candidates first (dedupe keeps the first per solicitation, so a searched AMENDMENT beats a selected
+  // original). The selected card is added LAST and only when it is a different solicitation inside the search's state
+  // scope; it is checked like any candidate but never counted as a search match (Reviewer B on #2437).
+  const searchedItems = [...targetedOpen, ...(openH?.items || [])];
+  const searchedKeys = new Set(searchedItems.filter(Boolean).map(openNoticeKey));
+  const knownItems = (args.knownOpenItems || []).filter((it) => it
+    && !searchedKeys.has(openNoticeKey(it))
+    && (!states.length || states.includes(String(it.pop_state || '').toUpperCase())));
+  const searchedRecs = openNoticesAsRecords(searchedItems);
+  const openRecs = [...searchedRecs, ...openNoticesAsRecords(knownItems)];
+  const knownAdded = openRecs.length - searchedRecs.length;
   const soonH = open?.horizons?.coming_soon;
   const soonRecs = forecastsAsRecords(soonH?.items || []);
   const recs = [...openRecs, ...soonRecs, ...recompetes];
@@ -392,8 +407,8 @@ export async function runIntelligenceGate(args: {
         // Repeats are counted within THIS search's results; the targeted industry-code search is reported apart.
         const distinct = openNoticesAsRecords(openH.items || []).length;
         const dupes = items - distinct;
-        const added = openRecs.length - distinct;
-        return `${matched} open SAM.gov notice(s) matched the search${dupes > 0 ? `; ${dupes} were repeat postings of the same solicitation, leaving ${distinct} distinct bid(s)` : ''}${matched > items ? `; the top ${items} were returned and ${matched - items} were not` : `; all were checked`}${added > 0 ? `; a second search on the customer's industry code added ${added} more distinct bid(s), also checked` : ''}`;
+        const added = searchedRecs.length - distinct; // the second (industry-code) search only; never the selected card
+        return `${matched} open SAM.gov notice(s) matched the search${dupes > 0 ? `; ${dupes} were repeat postings of the same solicitation, leaving ${distinct} distinct bid(s)` : ''}${matched > items ? `; the top ${items} were returned and ${matched - items} were not` : `; all were checked`}${added > 0 ? `; a second search on the customer's industry code added ${added} more distinct bid(s), also checked` : ''}${knownAdded > 0 ? '; the notice the customer has open was checked too (it is not a match of this search and is not counted above)' : ''}`;
       })();
   market.forecastsLine = await timed('forecasts', () => forecastsLine({ horizon: soonH, shown: soonRecs.length, state: scope.state, query, national: findNationalForecasts }));
   const input: AnalystInput = { question: args.question, profile: args.profile, market, records: recs, checks, customerUei: eligibility.uei ?? null };

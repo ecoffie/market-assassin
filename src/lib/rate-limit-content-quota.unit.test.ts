@@ -5,11 +5,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const store = new Map<string, number>();
-const kvState = vi.hoisted(() => ({ fail: false, incrFail: false }));
+const kvState = vi.hoisted(() => ({ fail: false, incrFail: false, ttlFail: false, ttl: 3600 }));
 vi.mock('@vercel/kv', () => ({
   kv: {
     get: vi.fn(async (k: string) => { if (kvState.fail) throw new Error('kv down'); return store.get(k) ?? null; }),
-    ttl: vi.fn(async () => 3600),
+    ttl: vi.fn(async () => { if (kvState.ttlFail) throw new Error('ttl down'); return kvState.ttl; }),
     incr: vi.fn(async (k: string) => { if (kvState.fail || kvState.incrFail) throw new Error('kv down'); await Promise.resolve(); const n = (store.get(k) ?? 0) + 1; store.set(k, n); return n; }),
     decr: vi.fn(async (k: string) => { const n = (store.get(k) ?? 0) - 1; store.set(k, n); return n; }),
     set: vi.fn(async (k: string, v: number) => { store.set(k, v); return 'OK'; }),
@@ -18,11 +18,11 @@ vi.mock('@vercel/kv', () => ({
 }));
 vi.mock('@/lib/kv-ops-signal', () => ({ isKvQuotaError: () => false, signalKvFailure: () => {} }));
 
-import { getContentUsage, getUsageCount, refundContentGeneration, reserveContentGeneration } from './rate-limit';
+import { getContentUsage, getUsageCount, rateLimitResponse, refundContentGeneration, reserveContentGeneration } from './rate-limit';
 import { kv } from '@vercel/kv';
 
 const ME = 'me@example.com';
-beforeEach(() => { store.clear(); kvState.fail = false; kvState.incrFail = false; vi.clearAllMocks(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+beforeEach(() => { store.clear(); kvState.fail = false; kvState.incrFail = false; kvState.ttlFail = false; kvState.ttl = 3600; vi.clearAllMocks(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 
 describe('content quota counter', () => {
   it('a failed KV read is UNKNOWN (null), never 0', async () => {
@@ -64,5 +64,39 @@ describe('content quota counter', () => {
     expect(store.get(`rl:content:${ME}`)).toBe(10);
     store.set(`rl:content:${ME}`, 12); // a legacy over-count from the old increment-first limiter
     expect(await getContentUsage(ME)).toMatchObject({ used: 10, remaining: 0 });
+  });
+});
+
+describe('#3082: the content reset date is real or unknown, never guessed', () => {
+  it('a failed TTL read leaves the count known and the reset date UNKNOWN (null), not "24h from now"', async () => {
+    store.set(`rl:content:${ME}`, 4);
+    kvState.ttlFail = true;
+    expect(await getContentUsage(ME)).toMatchObject({ used: 4, remaining: 6, resetAt: null });
+  });
+  it('no window running (nothing used yet) has no reset date', async () => {
+    kvState.ttl = -2; // key missing
+    expect(await getContentUsage(ME)).toMatchObject({ used: 0, remaining: 10, resetAt: null });
+  });
+  it('a running window reports when it ends', async () => {
+    store.set(`rl:content:${ME}`, 2);
+    const before = Math.floor(Date.now() / 1000);
+    const { resetAt } = await getContentUsage(ME);
+    expect(resetAt).toBeGreaterThanOrEqual(before + 3600);
+    expect(resetAt).toBeLessThanOrEqual(before + 3601);
+  });
+  it('at the cap with an unreadable TTL, the 429 carries no guessed Retry-After / reset', async () => {
+    store.set(`rl:content:${ME}`, 10);
+    kvState.ttlFail = true;
+    const r = await reserveContentGeneration(ME);
+    expect(r).toMatchObject({ allowed: false, resetAt: 0 });
+    const res = rateLimitResponse(r);
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBeNull();
+    expect(res.headers.get('X-RateLimit-Reset')).toBeNull();
+  });
+  it('with a known window the 429 still says when to retry', async () => {
+    store.set(`rl:content:${ME}`, 10);
+    const res = rateLimitResponse(await reserveContentGeneration(ME));
+    expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(3500);
   });
 });

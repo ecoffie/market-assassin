@@ -36,7 +36,7 @@ function load(fetchResult: () => Promise<unknown>, storedToken: string | null = 
     return fetchResult();
   };
   const localStorage = { getItem: (k: string) => (k === 'mi_beta_auth_token' ? storedToken : null) };
-  const names = ['contentAiHeaders', 'usageHeaders', 'applyContentUsage', 'canGeneratePosts', 'recordPostGeneration', 'fetchUsageFromServer'];
+  const names = ['contentAiHeaders', 'usageHeaders', 'applyContentUsage', 'contentResetText', 'canGeneratePosts', 'recordPostGeneration', 'fetchUsageFromServer'];
   // Helpers absent from the page are skipped, so the same eval measures main's real behaviour (baseline).
   const present = (n: string) => new RegExp(`(?:async\\s+)?function ${n}\\(`).test(PAGE);
   const src = names.filter(present).map((n) => extractFunction(PAGE, n)).join('\n');
@@ -201,7 +201,7 @@ describe('#3054 counter: unknown, capped, refreshed', () => {
     const page = load(respond(200, { success: true, reports: {}, content: { used: null, limit: 10, remaining: null } }));
     await page.fetchUsageFromServer();
     expect(page.usage()).toMatchObject({ postsUsed: null, remaining: null, limit: 10 });
-    expect(PAGE).toContain('Generations today: —/${limit}');
+    expect(PAGE).toContain('Generations: —/${limit}');
   });
   it('a count above the cap is shown at the cap', async () => {
     const page = load(respond(200, { success: true, reports: {}, content: { used: 11, limit: 10, remaining: 0 } }));
@@ -220,3 +220,18 @@ describe('#3054 counter: unknown, capped, refreshed', () => {
   });
 });
 
+describe('#3082: the content quota is a 24-hour window from the first generation, labelled honestly', () => {
+  it('no "today" wording anywhere on the page (the counter is not a calendar day)', () => {
+    expect(PAGE).not.toMatch(/Generations today/);
+    expect(PAGE).not.toMatch(/used today's/);
+    expect(PAGE).not.toMatch(/resets within 24 hours/);
+  });
+  it('the limit message names the real reset time when the server knows it, and the window rule when it does not', async () => {
+    const at = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
+    const known = await load(respond(200, { success: true, canGenerate: false, remaining: 0, used: 10, limit: 10, resetDate: at })).canGeneratePosts(1);
+    expect(known.canGenerate).toBe(false);
+    expect(known.message).toMatch(/resets [A-Z][a-z]{2}/); // e.g. "resets Sun 3:42 PM"
+    const unknown = await load(respond(200, { success: true, canGenerate: false, remaining: 0, used: 10, limit: 10, resetDate: null })).canGeneratePosts(1);
+    expect(unknown.message).toMatch(/24 hours after the first generation/);
+  });
+});
