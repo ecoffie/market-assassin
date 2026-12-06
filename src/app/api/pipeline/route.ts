@@ -12,13 +12,15 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
-import { ensureWorkspaceMember, recordAppActivity, resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
+import { ensureWorkspaceMember, recordAppActivity, resolveActiveWorkspace, clientNotificationEmail, rowsVisibleToCaller, canCallerTouchRow } from '@/lib/app/workspace';
 import { lookupSamOpportunityForPipeline } from '@/lib/pipeline/sam-opportunity-lookup';
 import { indexFamiliesByNoticeId, type FamilyNoticeRow } from '@/lib/sam/solicitation-family';
 import { createCanonicalPursuit, type PursuitDraft } from '@/lib/pipeline/create-pursuit';
 import { normalizePursuitDates } from '@/lib/pipeline/pursuit-dates';
 import { removeOwnedPursuit } from '@/lib/pipeline/remove-pursuit';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -78,7 +80,7 @@ export interface PipelineOpportunity {
 }
 
 // GET - List pipeline opportunities
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
   const stage = request.nextUrl.searchParams.get('stage');
   const priority = request.nextUrl.searchParams.get('priority');
@@ -149,6 +151,12 @@ export async function GET(request: NextRequest) {
     // so derive it from the SAM cache at read time. We first match by
     // notice_id/solicitation number, then use exact title + agency for older
     // briefing saves that landed without any notice_id.
+    // Inside a shared workspace, show only the caller's own pursuits and those of members who may share it (the same
+    // rule as canAccessPursuit). An authorized coach's client context shows the client's pursuits.
+    if (opportunities && opportunities.length > 0 && !asClient) {
+      opportunities = await rowsVisibleToCaller(opportunities as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId) as typeof opportunities;
+    }
+
     if (opportunities && opportunities.length > 0) {
       const noticeIds = [...new Set(
         opportunities.map((o: { notice_id?: string }) => o.notice_id).filter(Boolean)
@@ -269,6 +277,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('Pipeline GET error:', error);
     return NextResponse.json(
       { error: 'Failed to fetch pipeline' },
@@ -278,7 +287,7 @@ export async function GET(request: NextRequest) {
 }
 
 // POST - Add to pipeline
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   try {
     const body: PipelineOpportunity = await request.json();
 
@@ -364,6 +373,7 @@ export async function POST(request: NextRequest) {
       message: 'Added to pipeline'
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     // Non-Postgres exception (e.g. ensureWorkspaceMember threw, JSON parse
     // failed, recordAppActivity blew up). Echo the message verbatim so the
     // client toast shows it instead of a generic "Failed to add".
@@ -377,7 +387,7 @@ export async function POST(request: NextRequest) {
 }
 
 // PATCH - Update pipeline opportunity
-export async function PATCH(request: NextRequest) {
+async function patchHandler(request: NextRequest) {
   try {
     const body = await request.json();
     const { id, user_email, ...updates } = body;
@@ -402,7 +412,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const { workspaceId } = await resolveActiveWorkspace(user_email, request);
+    const { workspaceId, asClient } = await resolveActiveWorkspace(user_email, request);
     updates.updated_by = user_email.toLowerCase();
     updates.workspace_id = updates.workspace_id || workspaceId;
 
@@ -424,7 +434,8 @@ export async function PATCH(request: NextRequest) {
       .maybeSingle();
     if (existingErr) console.error('[pipeline] ownership query error:', existingErr.message);
 
-    if (!existing) {
+    // Inside a shared workspace only the pursuit's author or a member who may share it can edit (canAccessPursuit rule).
+    if (!existing || !(await canCallerTouchRow('user_pipeline', id, user_email, workspaceId, { asClient }))) {
       return NextResponse.json(
         { error: 'Opportunity not found or access denied' },
         { status: 404 }
@@ -498,6 +509,7 @@ export async function PATCH(request: NextRequest) {
       stageChanged: newStage && oldStage !== newStage
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('Pipeline PATCH error:', error);
     return NextResponse.json(
       { error: 'Failed to update pipeline' },
@@ -507,7 +519,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 // DELETE - Remove from pipeline
-export async function DELETE(request: NextRequest) {
+async function deleteHandler(request: NextRequest) {
   try {
     const body = await request.json();
     const { id, user_email } = body;
@@ -524,9 +536,9 @@ export async function DELETE(request: NextRequest) {
     // Coach Mode: resolve the ACTIVE workspace so a coach can delete a row in the
     // client's pipeline (ensureWorkspaceMember would return the coach's own → the
     // ownership check below would 404 the client's row).
-    const { workspaceId } = await resolveActiveWorkspace(user_email, request);
+    const { workspaceId, asClient } = await resolveActiveWorkspace(user_email, request);
 
-    const removed = await removeOwnedPursuit(getSupabase(), { workspaceId, email: user_email }, { id });
+    const removed = await removeOwnedPursuit(getSupabase(), { workspaceId, email: user_email, asClient }, { id });
     if (removed.kind === 'error') throw new Error(removed.message);
     if (removed.kind === 'not_found') {
       return NextResponse.json(
@@ -552,6 +564,7 @@ export async function DELETE(request: NextRequest) {
       message: 'Removed from pipeline'
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('Pipeline DELETE error:', error);
     return NextResponse.json(
       { error: 'Failed to remove from pipeline' },
@@ -648,4 +661,21 @@ function formatValue(value: number): string {
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `$${(value / 1_000).toFixed(0)}K`;
   return `$${value.toFixed(0)}`;
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const patchChecked = withAccessCheck(patchHandler);
+export async function PATCH(request: NextRequest) {
+  return patchChecked(request);
+}
+const deleteChecked = withAccessCheck(deleteHandler);
+export async function DELETE(request: NextRequest) {
+  return deleteChecked(request);
 }

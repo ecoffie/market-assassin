@@ -15,6 +15,7 @@
  * DB has no in-app DDL, CLAUDE.md #6).
  */
 import { createHash, randomInt } from 'crypto';
+import { twoFactorSecret } from '@/lib/auth/two-factor-secret';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { renderMindyEmailLogo } from '@/lib/mindy/email-branding';
@@ -40,7 +41,8 @@ export function normalizeEmail(email: string) {
  * for owner A be redeemed by owner B to steal the same link.
  */
 function hashLinkCode(owner: string, target: string, code: string) {
-  const secret = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD || process.env.SUPABASE_SERVICE_ROLE_KEY || 'mindy-2fa';
+  const secret = twoFactorSecret();
+  if (!secret) throw new Error('TWO_FACTOR_SECRET missing');
   return createHash('sha256')
     .update(`link:${normalizeEmail(owner)}:${normalizeEmail(target)}:${code}:${secret}`)
     .digest('hex');
@@ -79,20 +81,30 @@ export async function requestEmailLink(
   if (!t.ready) return { ok: false, reason: 'table', error: t.error };
 
   // Already claimed (verified) by someone else → refuse. Deliberately does NOT say by whom.
-  const { data: claimed } = await db()
+  // Exact .eq() on normalized lowercase addresses — never .ilike() (SQL wildcards _ and % would
+  // let sam_lee@ match samXlee@).
+  const { data: claimed, error: claimedErr } = await db()
     .from('account_linked_emails')
     .select('owner_email')
-    .ilike('linked_email', target)
+    .eq('linked_email', target)
     .not('verified_at', 'is', null)
     .maybeSingle();
+  if (claimedErr) {
+    console.error('[linked-emails] claimed check failed:', claimedErr.message);
+    return { ok: false, reason: 'error', error: 'Unable to verify email link availability' };
+  }
   if (claimed && normalizeEmail(claimed.owner_email) !== owner) return { ok: false, reason: 'taken' };
 
-  const { count } = await db()
+  const { count, error: countErr } = await db()
     .from('account_linked_emails')
     .select('*', { count: 'exact', head: true })
-    .ilike('owner_email', owner)
+    .eq('owner_email', owner)
     .not('verified_at', 'is', null);
-  if ((count ?? 0) >= MAX_LINKED_EMAILS) return { ok: false, reason: 'limit' };
+  if (countErr || count == null) {
+    if (countErr) console.error('[linked-emails] count check failed:', countErr.message);
+    return { ok: false, reason: 'error', error: 'Unable to verify linked email count' };
+  }
+  if (count >= MAX_LINKED_EMAILS) return { ok: false, reason: 'limit' };
 
   // Reuse the two_factor_codes throttle so a user can't spam a stranger's inbox.
   const since = new Date(Date.now() - LINK_RESEND_WINDOW_SECONDS * 1000).toISOString();
@@ -196,21 +208,31 @@ export async function getLinkedEmails(ownerEmail: string): Promise<string[]> {
   if (!owner) return [];
   const t = await tableReady();
   if (!t.ready) return [owner]; // degrade to today's behaviour, never throw
-  const { data } = await db()
+  const { data, error } = await db()
     .from('account_linked_emails')
-    .select('linked_email')
-    .ilike('owner_email', owner)
+    .select('owner_email, linked_email')
+    .eq('owner_email', owner)
     .not('verified_at', 'is', null);
-  const extra = (data || []).map((r: { linked_email: string }) => normalizeEmail(r.linked_email));
+  if (error) {
+    console.error('[linked-emails] read failed:', error.message);
+    return [owner];
+  }
+  const extra = (data || [])
+    .filter((r: { owner_email?: string; linked_email: string }) => typeof r.owner_email === 'string' && normalizeEmail(r.owner_email) === owner)
+    .map((r: { linked_email: string }) => normalizeEmail(r.linked_email))
+    .filter(Boolean);
   return [...new Set([owner, ...extra])];
 }
 
 /** Remove a link (user-initiated). Only the owner can unlink. */
 export async function unlinkEmail(ownerEmail: string, targetEmail: string): Promise<boolean> {
+  const owner = normalizeEmail(ownerEmail);
+  const target = normalizeEmail(targetEmail);
+  if (!owner || !target) return false;
   const { error } = await db()
     .from('account_linked_emails')
     .delete()
-    .ilike('owner_email', normalizeEmail(ownerEmail))
-    .ilike('linked_email', normalizeEmail(targetEmail));
+    .eq('owner_email', owner)
+    .eq('linked_email', target);
   return !error;
 }

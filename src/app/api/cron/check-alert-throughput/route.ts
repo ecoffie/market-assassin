@@ -21,15 +21,17 @@
  * sends collapsed from ~919/day to 1/day and nobody noticed for 4
  * days. This cron closes that detection gap.
  *
- * Auth: x-vercel-cron header, the cron dispatcher's
- * `Authorization: Bearer <CRON_SECRET>`, OR ?password=<ADMIN_PASSWORD>
- * for manual triggering.
+ * Auth: the cron dispatcher's `Authorization: Bearer <CRON_SECRET>`, or verified admin auth for a manual run (an admin
+ * session, a 2FA session token, or the admin password in the `x-admin-password` HEADER). The password is never read
+ * from the query string any more: a URL lands in access logs and browser history (Reviewer B, 2026-11-29).
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { verifyAdminAuth } from '@/lib/admin-identity';
+import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
 import { judgeThroughput, windowSum, type AlertType, type ThroughputStatus } from './throughput';
 
 export const dynamic = 'force-dynamic';
@@ -93,14 +95,17 @@ interface TypeReport {
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = hasValidCronSecret(request);
-  const passwordOk = request.nextUrl.searchParams.get('password') === process.env.ADMIN_PASSWORD;
-  // The cron dispatcher fires this route with a Bearer CRON_SECRET header
-  // (see /api/cron/dispatch). Without this it returned 401 every night and the
-  // throughput watchdog was blind — it never ran.
-  const hasCronSecret =
-    !!process.env.CRON_SECRET && hasValidCronSecret(request);
-  if (!isVercelCron && !passwordOk && !hasCronSecret) {
+  // The cron dispatcher fires this route with a Bearer CRON_SECRET header (see /api/cron/dispatch). Without it this
+  // returned 401 every night and the throughput watchdog was blind.
+  const hasCronSecret = hasValidCronSecret(request);
+  // Per-IP limit before any password check (same as Orbital), so the admin path cannot be brute-forced. The dispatcher's
+  // bearer is never limited.
+  if (!hasCronSecret) {
+    const rl = await checkRateLimit(`alert-throughput:${getClientIP(request)}`, 12, 60);
+    if (!rl.allowed) return rateLimitResponse(rl);
+  }
+  const admin = hasCronSecret ? null : await verifyAdminAuth(request, request.headers.get('x-admin-password'));
+  if (!hasCronSecret && !admin?.ok) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -203,20 +208,27 @@ export async function GET(request: NextRequest) {
     Threshold: ${Math.round(DROP_THRESHOLD * 100)}% of baseline · Minimum baseline to trigger: ${MIN_BASELINE_FOR_ALERT} sends
   </p>
 </div>`;
+    // sendOpsAlert never throws on a failed post: it RETURNS { ok: false }. This used to set emailSent = true
+    // regardless, so a regression alert that never reached anyone still looked delivered (weekly sends were 0 for the
+    // 2026-11-15 and 11-22 cycles). A failed delivery now fails the run (502), so cron_job_runs and the dispatcher
+    // watchdog see it instead of a silent 200.
     try {
-      await sendOpsAlert({
+      const r = await sendOpsAlert({
         to: ADMIN_EMAIL,
         subject,
         html,
+        alertKey: 'alert-throughput',
       });
-      emailSent = true;
+      emailSent = r?.ok === true;
+      if (!emailSent) console.error('[throughput-check] ops alert NOT delivered:', r?.error ?? 'unknown');
     } catch (e) {
-      console.error('[throughput-check] email send failed:', e);
+      console.error('[throughput-check] ops alert threw:', e);
     }
   }
+  const deliveryFailed = (alerts.length > 0 || unknowns.length > 0) && !emailSent;
 
   return NextResponse.json({
-    success: true,
+    success: !deliveryFailed,
     yesterday: yesterdayKey,
     baselineDates,
     reports,
@@ -224,5 +236,6 @@ export async function GET(request: NextRequest) {
     // Types whose counts could not be read. Never folded into `alerts` or reported as 0 sends.
     unknown: unknowns.map(u => u.alertType),
     emailSent,
-  });
+    ...(deliveryFailed ? { failure: 'regression or unknown detected, but the ops alert was not delivered' } : {}),
+  }, { status: deliveryFailed ? 502 : 200 });
 }

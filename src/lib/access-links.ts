@@ -88,6 +88,13 @@ export async function createSecureAccessUrl(email: string, destination: AccessDe
   }
 }
 
+/** Read a link WITHOUT consuming it (used to fail closed before burning a one-time link). */
+export async function peekAccessLink(token: string): Promise<AccessLinkPayload | null> {
+  if (!token) return null;
+  const payload = await kv.get<AccessLinkPayload>(`${ACCESS_LINK_PREFIX}:${token}`);
+  return payload || null;
+}
+
 export async function consumeAccessLink(token: string): Promise<AccessLinkPayload | null> {
   if (!token) return null;
 

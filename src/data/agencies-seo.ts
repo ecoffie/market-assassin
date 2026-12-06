@@ -7,11 +7,20 @@
  *   - agency-pain-points.json     (per-agency pain points + priorities)
  *   - agency-procurement-sources.json (where they post opportunities)
  *   - agency-spending-complete.json (contract vehicles + spend patterns)
+ *   - agencies-seo-dollar-sources.json (verified sources & dispositions for prose $ figures)
  *
  * Regenerate via `python3 scripts/build-agencies-seo.py` if source
  * data changes. Do not hand-edit — that will get clobbered on the
  * next regeneration.
  */
+
+export interface DollarSource {
+  sourceName: string;
+  sourceUrl: string;
+  fiscalYearOrBasis: string;
+  fundingBasis: 'request' | 'plan' | 'estimated_obligations' | 'appropriations' | 'portfolio' | 'statutory_funding' | 'threshold';
+  verifiedAt: string;
+}
 
 export interface AgencyProcurement {
   primarySources: string[];
@@ -20,6 +29,10 @@ export interface AgencyProcurement {
     url: string;
     type: string;
     notes: string;
+    /** Whether the portal lists opportunities itself (absent = not recorded). */
+    listsOpps?: boolean;
+    /** How it is reached: public / view-register-to-bid / registration / sam-routed (absent = not recorded). */
+    access?: string;
   }>;
   spendingPatterns: Record<string, number>;
   topVehicles: Array<{
@@ -45,6 +58,8 @@ export interface AgencySeo {
   painPoints: string[];
   priorities: string[];
   procurement: AgencyProcurement;
+  /** Verified official source metadata keyed by exact emitted text for every prose $ figure. */
+  dollarSources?: Record<string, DollarSource>;
 }
 
 export const AGENCIES_SEO: AgencySeo[] = [
@@ -64,14 +79,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Supply chain security and resilience",
       "AI/ML integration for decision support",
       "5G and advanced communications infrastructure",
-      "FY2026 NDAA (enacted, PL 119-60 §1512): AI/ML security policy implementation (180-day mandate) - model tampering, prompt injection, lifecycle security"
+      "FY2026 NDAA (enacted, PL 119-60 \u00a71512): AI/ML security policy implementation (180-day mandate) - model tampering, prompt injection, lifecycle security"
     ],
     "priorities": [
-      "$6.2B allocated for hypersonic weapons development in FY2025-2026, with contracts for offensive and defensive systems open to aerospace and defense primes",
-      "$9.1B committed to the Pacific Deterrence Initiative (PDI) for Indo-Pacific military posture, including infrastructure projects and equipment procurement in FY2025",
-      "$3.7B invested in Joint All-Domain Command and Control (JADC2) across services for network-centric warfare, with opportunities for IT and communications contractors through FY2027",
-      "$30B budgeted for Space Force growth in FY2025-2026, focusing on resilient space architectures and proliferated LEO constellations with upcoming satellite and launch contracts",
-      "$1.8B allocated for the Replicator Initiative to field attritable autonomous systems at scale, with RFPs for AI and robotics contractors expected in FY2025"
+      "Hypersonic weapons development across offensive and defensive systems, with RDT&E and procurement opportunities for aerospace and defense contractors.",
+      "$9.9B requested for the Pacific Deterrence Initiative (PDI) in FY2025 for Indo-Pacific military posture, Guam defense, infrastructure projects, and readiness.",
+      "Combined Joint All-Domain Command and Control (CJADC2) across services for network-centric warfare, with opportunities for IT and communications contractors.",
+      "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
+      "$1B planned across FY2024\u2013FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale."
     ],
     "procurement": {
       "primarySources": [
@@ -121,6 +136,29 @@ export const AGENCIES_SEO: AgencySeo[] = [
         }
       ],
       "tips": "Most DoD IT and professional services go through GSA Schedule or SeaPort. Get on a vehicle first."
+    },
+    "dollarSources": {
+      "$9.9B requested for the Pacific Deterrence Initiative (PDI) in FY2025 for Indo-Pacific military posture, Guam defense, infrastructure projects, and readiness.": {
+        "sourceName": "DoD Comptroller FY2025 Pacific Deterrence Initiative Overview",
+        "sourceUrl": "https://comptroller.defense.gov/Portals/45/Documents/defbudget/FY2025/FY2025_Pacific_Deterrence_Initiative.pdf#page=4",
+        "fiscalYearOrBasis": "FY2025 President's Budget Request (DoD PDI Overview)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.": {
+        "sourceName": "Department of the Air Force FY2025 budget proposal",
+        "sourceUrl": "https://www.vandenberg.spaceforce.mil/News/Article-Display/Article/3703322/daf-releases-2025-budget-proposal/",
+        "fiscalYearOrBasis": "FY2025 Department of the Air Force service budget proposal",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$1B planned across FY2024\u2013FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale.": {
+        "sourceName": "U.S. Department of Defense \u2014 Replicator Initiative",
+        "sourceUrl": "https://www.defense.gov/Spotlights/Replicator/",
+        "fiscalYearOrBasis": "FY2024\u2013FY2025 DoD Replicator Initiative funding plan",
+        "fundingBasis": "plan",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -142,11 +180,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Mental health services expansion - addressing growing demand for PTSD, suicide prevention, and substance abuse treatment"
     ],
     "priorities": [
-      "$5.1B allocated for Electronic Health Record Modernization (EHRM) with Oracle/Cerner, offering opportunities for IT integration and support services through FY2027",
-      "$22B for VA MISSION Act community care programs, enabling contractors to provide private healthcare services and network management for veterans through FY2025",
-      "$583M dedicated to suicide prevention initiatives, including mental health outreach and crisis line support, with contracts for clinical and tech solutions in FY2025",
-      "$2.7B for infrastructure modernization under the PACT Act, focusing on toxic exposure facilities and clinic expansions with construction contracts available through FY2026",
-      "$1B for cybersecurity and zero trust architecture implementation across 1,200 VA facilities, with opportunities for IT security and network solutions in FY2025-2026"
+      "$3.5B requested in VA FY2026 Budget Submission across Electronic Health Record Modernization (EHRM) subaccounts to support site deployments, infrastructure, and sustainment.",
+      "$45.8B estimated FY2025 obligations for VA Medical Community Care programs, enabling private healthcare services and network management for veterans.",
+      "$583M requested in FY2025 for VA Suicide Prevention and Outreach Programs, including mental health outreach and crisis line support.",
+      "Infrastructure modernization and clinic expansions under the PACT Act to support toxic-exposure care facilities.",
+      "Cybersecurity and zero trust architecture implementation across VA medical centers and facilities, with IT security and network modernization needs."
     ],
     "procurement": {
       "primarySources": [
@@ -188,6 +226,29 @@ export const AGENCIES_SEO: AgencySeo[] = [
         }
       ],
       "tips": "VA strongly prefers SDVOSB set-asides. Get CVE verified for massive advantage."
+    },
+    "dollarSources": {
+      "$3.5B requested in VA FY2026 Budget Submission across Electronic Health Record Modernization (EHRM) subaccounts to support site deployments, infrastructure, and sustainment.": {
+        "sourceName": "VA FY2026 Congressional Budget Submission (Volume 5 \u2014 EHRM)",
+        "sourceUrl": "https://www.va.gov/budget/products.asp",
+        "fiscalYearOrBasis": "FY2026 VA President's Budget Submission (Vol. 5 \u2014 IT & EHRM, $3.495B)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$45.8B estimated FY2025 obligations for VA Medical Community Care programs, enabling private healthcare services and network management for veterans.": {
+        "sourceName": "VA FY2025 Congressional Budget Submission",
+        "sourceUrl": "https://www.va.gov/budget/products.asp",
+        "fiscalYearOrBasis": "FY2025 VA Congressional Budget Submission (Medical Community Care)",
+        "fundingBasis": "estimated_obligations",
+        "verifiedAt": "2026-12-06"
+      },
+      "$583M requested in FY2025 for VA Suicide Prevention and Outreach Programs, including mental health outreach and crisis line support.": {
+        "sourceName": "VA FY2025 Budget in Brief",
+        "sourceUrl": "https://www.va.gov/budget/products.asp",
+        "fiscalYearOrBasis": "FY2025 VA Budget in Brief (Suicide Prevention/Outreach Programs)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -209,11 +270,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Immigration processing systems - modernizing asylum, visa, and case management backlogs"
     ],
     "priorities": [
-      "$2.1B allocated by CBP for border surveillance technology, including towers and sensors, with contracts expected in FY2025 for system integration and maintenance",
-      "$3.1B for CISA\u2019s cybersecurity programs, including Continuous Diagnostics and Mitigation (CDM), with opportunities for endpoint detection and response solutions in FY2025-2026",
-      "$20B+ in FEMA\u2019s Disaster Relief Fund for natural disaster response, with ongoing contracts for logistics, temporary housing, and debris removal services through FY2027",
-      "$800M for TSA\u2019s checkpoint technology modernization, focusing on CT scanners and credential authentication systems, with procurement opportunities in FY2025",
-      "$2.8B for Coast Guard fleet recapitalization, including Offshore Patrol Cutters, with shipbuilding and systems integration contracts active through FY2026"
+      "CBP border surveillance technology, including towers, sensors, and system integration and maintenance.",
+      "$3.0B requested in FY2025 for CISA cybersecurity and infrastructure security programs, including federal civilian network defense and Continuous Diagnostics and Mitigation (CDM).",
+      "$22.7B requested in FY2025 for FEMA\u2019s Disaster Relief Fund (DRF) for major disaster response, recovery, logistics, temporary housing, and debris removal.",
+      "TSA checkpoint technology modernization, including CT scanners and credential authentication systems.",
+      "U.S. Coast Guard fleet recapitalization, including Offshore Patrol Cutters and Fast Response Cutters, with shipbuilding and systems integration needs."
     ],
     "procurement": {
       "primarySources": [
@@ -221,7 +282,16 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "gsa_schedule",
         "eagle_ii"
       ],
-      "secondarySources": [],
+      "secondarySources": [
+        {
+          "name": "CBP Business Connection",
+          "url": "https://cbpbusinessconnection.cbp.dhs.gov/vmp?id=vmpindex",
+          "type": "vendor_portal",
+          "notes": "CBP vendor management portal \u2014 registration/market-research surface",
+          "listsOpps": false,
+          "access": "registration"
+        }
+      ],
       "spendingPatterns": {
         "samPosted": 22,
         "gsaSchedule": 35,
@@ -248,6 +318,22 @@ export const AGENCIES_SEO: AgencySeo[] = [
         }
       ],
       "tips": "EAGLE II is the primary IT vehicle. Getting on is competitive but worthwhile."
+    },
+    "dollarSources": {
+      "$3.0B requested in FY2025 for CISA cybersecurity and infrastructure security programs, including federal civilian network defense and Continuous Diagnostics and Mitigation (CDM).": {
+        "sourceName": "DHS FY2025 Budget-in-Brief",
+        "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
+        "fiscalYearOrBasis": "FY2025 DHS Budget-in-Brief (CISA)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$22.7B requested in FY2025 for FEMA\u2019s Disaster Relief Fund (DRF) for major disaster response, recovery, logistics, temporary housing, and debris removal.": {
+        "sourceName": "DHS FY2025 Budget-in-Brief",
+        "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
+        "fiscalYearOrBasis": "FY2025 DHS Budget-in-Brief (FEMA Disaster Relief Fund)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -269,11 +355,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Pandemic preparedness stockpile - maintaining and modernizing Strategic National Stockpile inventory"
     ],
     "priorities": [
-      "$20B allocated for BARDA and Strategic National Stockpile (SNS) medical countermeasure stockpiling, with contracts for biodefense vaccines and therapeutics open for bidding through FY2025-2027",
-      "$10.7B in SAMHSA grants for opioid crisis response and substance abuse treatment programs, with funding opportunities for behavioral health service providers through annual RFPs",
-      "$48B NIH research portfolio emphasizing AI, climate health, and health equity, with grant and contract opportunities for research institutions and tech firms through FY2025-2027",
-      "$1.4B Medicare Program Integrity budget to reduce improper payments, with contracts for fraud detection analytics and auditing services expected in FY2025",
-      "$500M allocated for ONC\u2019s TEFCA framework to mandate health data interoperability, with procurement opportunities for health IT vendors to support data exchange platforms through FY2026"
+      "ASPR BARDA and Strategic National Stockpile (SNS) medical countermeasure development, stockpiling, and domestic manufacturing capacity.",
+      "$8.1B requested in FY2025 for the Substance Abuse and Mental Health Services Administration (SAMHSA) supporting behavioral health, opioid response, and crisis services.",
+      "$48B annual NIH biomedical and behavioral research portfolio supporting extramural grants, clinical trials, and intramural research.",
+      "Medicare Program Integrity and Health Care Fraud and Abuse Control (HCFAC) initiatives targeting improper payments, fraud detection analytics, and auditing.",
+      "ASTP/ONC Trusted Exchange Framework and Common Agreement (TEFCA) health data interoperability initiatives for nationwide health information exchange."
     ],
     "procurement": {
       "primarySources": [
@@ -317,6 +403,22 @@ export const AGENCIES_SEO: AgencySeo[] = [
         }
       ],
       "tips": "NIH CIO-SP vehicles dominate HHS IT spending. Also watch NIH SBIR/STTR for R&D."
+    },
+    "dollarSources": {
+      "$8.1B requested in FY2025 for the Substance Abuse and Mental Health Services Administration (SAMHSA) supporting behavioral health, opioid response, and crisis services.": {
+        "sourceName": "HHS FY2025 Budget in Brief",
+        "sourceUrl": "https://www.hhs.gov/about/budget/index.html",
+        "fiscalYearOrBasis": "FY2025 HHS President's Budget Request (SAMHSA)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$48B annual NIH biomedical and behavioral research portfolio supporting extramural grants, clinical trials, and intramural research.": {
+        "sourceName": "NIH Office of Budget \u2014 Appropriations Overview",
+        "sourceUrl": "https://officeofbudget.od.nih.gov/",
+        "fiscalYearOrBasis": "FY2024\u2013FY2025 NIH total funding / appropriations (~$48B range)",
+        "fundingBasis": "appropriations",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -330,7 +432,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetTrend": "declining",
     "budgetChangePct": 0.847522,
     "painPoints": [
-      "Student loan servicing - managing $1.7T+ portfolio across multiple servicers with system integration challenges",
+      "Student loan servicing - managing $1.7T federal student loan portfolio across multiple servicers with system integration challenges",
       "FAFSA modernization - simplifying federal student aid application after troubled 2024 rollout",
       "Data privacy and security - protecting 42M+ student borrower records under FERPA and cybersecurity mandates",
       "IT infrastructure modernization - legacy systems supporting financial aid processing and compliance",
@@ -338,11 +440,10 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "K-12 technology grants - administering E-Rate, Title I, and IDEA technology funding to schools"
     ],
     "priorities": [
-      "$1.2B allocated for the Federal Student Aid (FSA) Next Generation Financial Services Environment, with recompetes for IT and servicing contracts expected in FY2025",
-      "$500M in FY2025 budget for Title I Grants to Local Educational Agencies, supporting contractors providing educational materials and services to disadvantaged schools",
-      "$800M committed to the Pell Grant program expansion, with opportunities for administrative and IT support contracts through FY2026",
-      "$300M for the Education Stabilization Fund under the American Rescue Plan, with active grants for edtech solutions and distance learning infrastructure in FY2025",
-      "$250M allocated for the Institute of Education Sciences (IES) research initiatives, with RFPs for data analytics and evaluation services expected in FY2025-2026"
+      "Federal Student Aid (FSA) servicing and digital infrastructure modernization supporting Title IV student financial aid administration.",
+      "$18.6B requested in FY2025 ($18.4B prior enacted baseline) for Title I Grants to Local Educational Agencies supporting high-need school districts.",
+      "Pell Grant program administration and IT modernization supporting federal postsecondary student aid delivery.",
+      "$815.5M requested in FY2025 ($793.1M FY2024 enacted) for the Institute of Education Sciences (IES) supporting education research, data systems, and evaluation."
     ],
     "procurement": {
       "primarySources": [
@@ -350,7 +451,16 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "gsa_schedule",
         "grants"
       ],
-      "secondarySources": [],
+      "secondarySources": [
+        {
+          "name": "Dept. of Education \u2014 MySBCX",
+          "url": "https://mysbcx.ed.gov/#home",
+          "type": "vendor_portal",
+          "notes": "Small business contact/market-research portal",
+          "listsOpps": false,
+          "access": "registration"
+        }
+      ],
       "spendingPatterns": {
         "samPosted": 25,
         "gsaSchedule": 30,
@@ -359,6 +469,29 @@ export const AGENCIES_SEO: AgencySeo[] = [
       },
       "topVehicles": [],
       "tips": "Heavy grants focus. Educational technology and assessment services."
+    },
+    "dollarSources": {
+      "Student loan servicing - managing $1.7T federal student loan portfolio across multiple servicers with system integration challenges": {
+        "sourceName": "U.S. Department of Education \u2014 Federal Student Aid Data Center",
+        "sourceUrl": "https://studentaid.gov/data-center/student/portfolio",
+        "fiscalYearOrBasis": "Federal Student Aid Loan Portfolio (~$1.7 trillion outstanding)",
+        "fundingBasis": "portfolio",
+        "verifiedAt": "2026-12-06"
+      },
+      "$18.6B requested in FY2025 ($18.4B prior enacted baseline) for Title I Grants to Local Educational Agencies supporting high-need school districts.": {
+        "sourceName": "U.S. Department of Education FY2025 Budget Summary",
+        "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
+        "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Title I-A Grants to LEAs)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$815.5M requested in FY2025 ($793.1M FY2024 enacted) for the Institute of Education Sciences (IES) supporting education research, data systems, and evaluation.": {
+        "sourceName": "U.S. Department of Education FY2025 Budget Justification (IES)",
+        "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
+        "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Institute of Education Sciences)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -377,14 +510,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Nuclear security and non-proliferation",
       "Cybersecurity for energy infrastructure",
       "Environmental cleanup and remediation",
-      "FY2026 NDAA (enacted, PL 119-60 §851): BIOSECURE Act compliance - biotechnology research programs (if applicable)"
+      "FY2026 NDAA (enacted, PL 119-60 \u00a7851): BIOSECURE Act compliance - biotechnology research programs (if applicable)"
     ],
     "priorities": [
-      "$8.4B allocated for DOE's Environmental Management program, with active contracts for nuclear waste cleanup at Hanford and Savannah River sites through FY2027",
-      "$23B for National Nuclear Security Administration (NNSA) nuclear weapons modernization, including W93 warhead development and pit production at Los Alamos and Savannah River with ongoing contract opportunities",
-      "$10.5B for Grid Deployment Office initiatives under the Bipartisan Infrastructure Law, focusing on transmission and storage projects with grants and contracts available through FY2026",
-      "$7B for Regional Clean Hydrogen Hubs program, with awards and subcontracting opportunities for clean energy technology firms through FY2025",
-      "$2.5B for Advanced Reactor Demonstration Program, supporting small modular reactor (SMR) projects and HALEU fuel supply chain with active solicitations in FY2025"
+      "$8.23B requested in FY2025 for DOE Environmental Management (EM) nuclear waste cleanup across legacy sites including Hanford, Idaho, and WIPP.",
+      "$25.0B requested in FY2025 for the National Nuclear Security Administration (NNSA), including $19.8B for Weapons Activities, nuclear stockpile modernization, and production recapitalization.",
+      "$10.5B for the Grid Resilience and Innovation Partnerships (GRIP) Program administered by DOE\u2019s Grid Deployment Office under the Bipartisan Infrastructure Law (PL 117-58).",
+      "$7B for the Regional Clean Hydrogen Hubs (H2Hubs) program administered by DOE under the Bipartisan Infrastructure Law (PL 117-58).",
+      "$2.5B under the Bipartisan Infrastructure Law (PL 117-58) for the Advanced Reactor Demonstration Program (ARDP) supporting first-of-a-kind advanced nuclear reactors."
     ],
     "procurement": {
       "primarySources": [
@@ -394,10 +527,146 @@ export const AGENCIES_SEO: AgencySeo[] = [
       ],
       "secondarySources": [
         {
-          "name": "DOE National Labs",
+          "name": "DOE National Labs (index)",
           "url": "https://www.energy.gov/national-laboratories",
           "type": "information",
-          "notes": "Labs have independent procurement"
+          "notes": "Labs have independent procurement \u2014 enumerated below"
+        },
+        {
+          "name": "Sandia (SNL) \u2014 Business Opportunities Website",
+          "url": "https://www.sandia.gov/working-with-sandia/prospective-suppliers/business-opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "BOW public to view; iSupplier registration to respond",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "Los Alamos (LANL) \u2014 Procurement Opportunities",
+          "url": "https://www.lanl.gov/engage/business/procurement-opportunities",
+          "type": "lab_subcontracts",
+          "notes": "Competitive opps >$250K on public Ariba Discovery profile",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "Lawrence Livermore (LLNL) \u2014 Opportunities",
+          "url": "https://procurement.llnl.gov/opportunities",
+          "type": "lab_subcontracts",
+          "notes": "Construction opps table public; larger buys on SAM.gov",
+          "listsOpps": true,
+          "access": "public"
+        },
+        {
+          "name": "Oak Ridge (ORNL) \u2014 Business Opportunities",
+          "url": "https://smallbusiness.ornl.gov/business-opportunities",
+          "type": "lab_subcontracts",
+          "notes": "Public to view + subscribe; Ariba/SAM registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "Pacific Northwest (PNNL) \u2014 Solicitations",
+          "url": "https://www.pnnl.gov/procurement",
+          "type": "lab_subcontracts",
+          "notes": "Solicitations >$250K posted externally; ASP registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "Lawrence Berkeley (LBNL) \u2014 Project Opportunities",
+          "url": "https://procurement.lbl.gov/welcome-to-procurement-property/become-a-supplier/project-opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "Public project-opportunity listing",
+          "listsOpps": true,
+          "access": "public"
+        },
+        {
+          "name": "Brookhaven (BNL) \u2014 Bid Specs",
+          "url": "https://www.bnl.gov/ppm/",
+          "type": "lab_subcontracts",
+          "notes": "Bid Specs page public; major buys on SAM.gov; vendor registry to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "NREL \u2014 Purchasing & Subcontracting Opportunities",
+          "url": "https://www.nrel.gov/workingwithus/procurement-opps",
+          "type": "lab_subcontracts",
+          "notes": "Public RFP/RFQ/SSN/RFI/NOI table",
+          "listsOpps": true,
+          "access": "public"
+        },
+        {
+          "name": "Ames Laboratory \u2014 Procurement",
+          "url": "https://www.ameslab.gov/about-ames-laboratory/procurement",
+          "type": "lab_subcontracts",
+          "notes": "Public current-solicitation list",
+          "listsOpps": true,
+          "access": "public"
+        },
+        {
+          "name": "Princeton Plasma (PPPL) \u2014 Opportunities",
+          "url": "https://sites.google.com/pppl.gov/procurement/opportunities",
+          "type": "lab_subcontracts",
+          "notes": "RFPs listed publicly; Princeton supplier portal registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "SLAC \u2014 Upcoming Contract Opportunities",
+          "url": "https://suppliers.slac.stanford.edu/",
+          "type": "lab_subcontracts",
+          "notes": "Upcoming opps public; SAM + PeopleSoft registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "Jefferson Lab (JLab) \u2014 Solicitation Bulletin Board",
+          "url": "https://www.jlab.org/finance/procurement",
+          "type": "lab_subcontracts",
+          "notes": "Solicitation Bulletin Board public; bidder portal registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "Savannah River Nat'l Lab (SRNL) \u2014 Active Procurement Opportunities",
+          "url": "https://www.srnl.gov/procurement/",
+          "type": "lab_subcontracts",
+          "notes": "Active opps public; Oracle Fusion account to transact",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
+        },
+        {
+          "name": "Argonne (ANL) \u2014 Procurement & Contracts",
+          "url": "https://www.anl.gov/procurement-and-contracts-services",
+          "type": "lab_subcontracts",
+          "notes": "Own site routes suppliers to SAM.gov for opps",
+          "listsOpps": false,
+          "access": "sam-routed"
+        },
+        {
+          "name": "Fermilab (FNAL) \u2014 Supplier Portal",
+          "url": "https://procurement.fnal.gov/supplier-portal/",
+          "type": "lab_subcontracts",
+          "notes": "Opportunities via SAM.gov; portal opps invite-only",
+          "listsOpps": false,
+          "access": "registration"
+        },
+        {
+          "name": "Idaho (INL) \u2014 Vendor Portal",
+          "url": "https://inl.gov/procurement/",
+          "type": "lab_subcontracts",
+          "notes": "Login-gated; opps via SAM.gov; SAM registration prerequisite",
+          "listsOpps": false,
+          "access": "registration"
+        },
+        {
+          "name": "NETL \u2014 Solicitations",
+          "url": "https://www.netl.doe.gov/business/solicitations",
+          "type": "lab_subcontracts",
+          "notes": "GOGO lab \u2014 no private portal; routes to SAM.gov/FedConnect/eBuy/SEWP",
+          "listsOpps": false,
+          "access": "sam-routed"
         }
       ],
       "spendingPatterns": {
@@ -407,7 +676,58 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "directAwards": 15
       },
       "topVehicles": [],
-      "tips": "National Labs (ORNL, LANL, Sandia) have their own procurement. Energy focus."
+      "tips": "GOCO/FFRDC labs post SUBCONTRACTS on their own portals (not SAM.gov) \u2014 13 of the 16 contractor-operated labs listed have a public bid board (NETL is government-operated and posts on SAM.gov). Argonne/Fermilab/INL/NETL route to SAM.gov. Identifiable platforms to normalize: SAP Ariba (LANL, ORNL), Oracle iSupplier (Sandia), Oracle Fusion (SRNL), PeopleSoft (SLAC, LBNL); PNNL runs its own Acquisition Supplier Portal."
+    },
+    "dollarSources": {
+      "$8.23B requested in FY2025 for DOE Environmental Management (EM) nuclear waste cleanup across legacy sites including Hanford, Idaho, and WIPP.": {
+        "sourceName": "DOE FY2025 Congressional Budget Request \u2014 Environmental Management",
+        "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
+        "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (Office of Environmental Management)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$25.0B requested in FY2025 for the National Nuclear Security Administration (NNSA), including $19.8B for Weapons Activities, nuclear stockpile modernization, and production recapitalization.": {
+        "sourceName": "DOE FY2025 Congressional Budget Request \u2014 NNSA",
+        "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
+        "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (NNSA)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$10.5B for the Grid Resilience and Innovation Partnerships (GRIP) Program administered by DOE\u2019s Grid Deployment Office under the Bipartisan Infrastructure Law (PL 117-58).": {
+        "sourceName": "DOE Grid Deployment Office \u2014 GRIP Program",
+        "sourceUrl": "https://www.energy.gov/gdo/grid-resilience-and-innovation-partnerships-grip-program",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) multi-year authorization (GRIP)",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$7B for the Regional Clean Hydrogen Hubs (H2Hubs) program administered by DOE under the Bipartisan Infrastructure Law (PL 117-58).": {
+        "sourceName": "DOE Office of Clean Energy Demonstrations \u2014 Regional Clean Hydrogen Hubs",
+        "sourceUrl": "https://www.energy.gov/oced/regional-clean-hydrogen-hubs-0",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 H2Hubs",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$2.5B under the Bipartisan Infrastructure Law (PL 117-58) for the Advanced Reactor Demonstration Program (ARDP) supporting first-of-a-kind advanced nuclear reactors.": {
+        "sourceName": "DOE Office of Nuclear Energy \u2014 Advanced Reactor Demonstration Program",
+        "sourceUrl": "https://www.energy.gov/ne/advanced-reactor-demonstration-program",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 ARDP",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "Competitive opps >$250K on public Ariba Discovery profile": {
+        "sourceName": "Los Alamos National Laboratory \u2014 Procurement Opportunities",
+        "sourceUrl": "https://www.lanl.gov/engage/business/procurement-opportunities",
+        "fiscalYearOrBasis": "LANL public procurement posting threshold (>$250K on Ariba Discovery)",
+        "fundingBasis": "threshold",
+        "verifiedAt": "2026-12-06"
+      },
+      "Solicitations >$250K posted externally; ASP registration to bid": {
+        "sourceName": "Pacific Northwest National Laboratory \u2014 Procurement",
+        "sourceUrl": "https://www.pnnl.gov/procurement",
+        "fiscalYearOrBasis": "PNNL subcontracting / external solicitation posting threshold (>$250K)",
+        "fundingBasis": "threshold",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -422,18 +742,18 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetChangePct": 0.472262,
     "painPoints": [
       "Housing voucher system modernization - upgrading Section 8 platforms serving 2.3M+ families",
-      "FHA loan processing - automating underwriting and claims for $1.3T+ insurance portfolio",
+      "FHA loan processing - automating underwriting and claims for $1.58T single-family forward mortgage insurance portfolio",
       "Homelessness data systems - HMIS modernization and Continuum of Care coordination technology",
       "Fair housing enforcement - complaint tracking, investigation management, and AI-assisted pattern detection",
       "Community development grants - CDBG and HOME program reporting and compliance systems",
       "Lead hazard reduction - tracking abatement progress and grant administration for lead-safe housing"
     ],
     "priorities": [
-      "$1.5B allocated for the Community Development Block Grant (CDBG) program in FY2025, with funding opportunities for contractors supporting local housing and economic development projects",
-      "$4.8B committed to the Public Housing Capital Fund for modernization and repairs, with contracts available for construction and facility management through local housing authorities",
-      "$1.2B in FY2025 budget for HOME Investment Partnerships Program, offering opportunities for contractors in affordable housing development and rehabilitation",
-      "$3.3B allocated for Homeless Assistance Grants under the Continuum of Care program, with service providers and technology firms able to bid on supportive housing and data management solutions",
-      "$500M in Lead Hazard Control and Healthy Homes grants for FY2025-2026, creating opportunities for environmental remediation and construction contractors"
+      "$2.9B requested in FY2025 for the Community Development Block Grant (CDBG) formula program supporting local housing, infrastructure, and economic development.",
+      "$3.2B requested in FY2025 for Public Housing Capital Fund formula grants for modernization and repairs across public housing authorities.",
+      "$1.25B requested in FY2025 for the HOME Investment Partnerships Program supporting affordable housing production and rehabilitation.",
+      "$4.06B requested in FY2025 for Homeless Assistance Grants, including Continuum of Care and Emergency Solutions Grants.",
+      "Lead Hazard Control and Healthy Homes grants supporting environmental remediation and housing health hazard mitigation."
     ],
     "procurement": {
       "primarySources": [],
@@ -466,6 +786,43 @@ export const AGENCIES_SEO: AgencySeo[] = [
         }
       ],
       "tips": ""
+    },
+    "dollarSources": {
+      "FHA loan processing - automating underwriting and claims for $1.58T single-family forward mortgage insurance portfolio": {
+        "sourceName": "HUD FHA FY2025 Annual Report to Congress (MMI Fund)",
+        "sourceUrl": "https://www.hud.gov/program_offices/housing/rmra/oe/rpts/rtc/fhartc",
+        "fiscalYearOrBasis": "FY2025 FHA Annual Report to Congress on the MMI Fund ($1.583T insurance in force)",
+        "fundingBasis": "portfolio",
+        "verifiedAt": "2026-12-06"
+      },
+      "$2.9B requested in FY2025 for the Community Development Block Grant (CDBG) formula program supporting local housing, infrastructure, and economic development.": {
+        "sourceName": "HUD FY2025 Congressional Justifications \u2014 Community Development Fund",
+        "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+        "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (CDBG Formula Grants)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$3.2B requested in FY2025 for Public Housing Capital Fund formula grants for modernization and repairs across public housing authorities.": {
+        "sourceName": "HUD FY2025 Congressional Justifications \u2014 Public Housing Fund",
+        "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+        "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Public Housing Capital Fund)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$1.25B requested in FY2025 for the HOME Investment Partnerships Program supporting affordable housing production and rehabilitation.": {
+        "sourceName": "HUD FY2025 Congressional Justifications \u2014 HOME Program",
+        "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+        "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (HOME Investment Partnerships)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      },
+      "$4.06B requested in FY2025 for Homeless Assistance Grants, including Continuum of Care and Emergency Solutions Grants.": {
+        "sourceName": "HUD FY2025 Congressional Justifications \u2014 Homeless Assistance Grants",
+        "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+        "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Homeless Assistance Grants)",
+        "fundingBasis": "request",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -487,11 +844,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Civil rights enforcement - investigation and compliance monitoring systems for voting, housing, and policing"
     ],
     "priorities": [
-      "FBI allocated $800M for cyber investigative tools and ransomware response, with contracts for advanced threat detection software expected in FY2025.",
-      "Bureau of Prisons (BOP) investing $3.8B in prison infrastructure rehabilitation and new facility construction, with solicitations for design-build contracts ongoing through FY2027.",
-      "Office of Justice Programs (OJP) distributing $4.3B in grants for state/local law enforcement and victim services, with opportunities for training and technical assistance providers in FY2025-2026.",
-      "DOJ committing $1.2B for IT modernization, including case management systems and biometric tools, with RFPs for system integration and software development anticipated in FY2025.",
-      "Forensic science modernization funded at $500M for crime lab equipment and DNA backlog reduction, with procurement opportunities for lab technology vendors through FY2026."
+      "FBI cyber investigative tools, ransomware response, and threat detection capabilities across DOJ cyber enforcement components.",
+      "Federal Bureau of Prisons (BOP) institutional facility modernization, repair, and critical life-safety infrastructure upgrades.",
+      "Office of Justice Programs (OJP) grants supporting state, local, and Tribal law enforcement, victim services, and training and technical assistance.",
+      "DOJ IT modernization, including case management systems, biometric tools, and enterprise system integration.",
+      "Forensic science modernization, crime laboratory equipment upgrades, and DNA backlog reduction."
     ],
     "procurement": {
       "primarySources": [
@@ -536,11 +893,11 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Supply chain bottleneck analysis - freight flow data systems and port congestion monitoring"
     ],
     "priorities": [
-      "$2.8B allocated for FAA's NextGen air traffic control modernization, with contracts for satellite-based navigation systems expected in FY2025-2026.",
-      "$110B from Bipartisan Infrastructure Law for FHWA and FTA highway, bridge, and transit projects, with ongoing grant opportunities for construction and engineering firms through state DOTs.",
-      "$7.5B National Electric Vehicle Infrastructure (NEVI) Formula Program funding EV charging station deployment along interstates, with state-administered contracts open for bidding in FY2025.",
-      "$66B for Amtrak and passenger rail modernization under the Bipartisan Infrastructure Law, with procurement for rolling stock and infrastructure upgrades ongoing through FY2027.",
-      "$12.5B Bridge Investment Program targeting structurally deficient bridges, with FHWA grants available for design-build contracts via state partnerships in FY2025-2026."
+      "FAA NextGen air traffic control modernization, including satellite-based navigation and communications upgrades.",
+      "$110B in new Bipartisan Infrastructure Law (PL 117-58) funding for roads, bridges, and major highway projects delivered through FHWA and state DOTs.",
+      "$5B for the National Electric Vehicle Infrastructure (NEVI) Formula Program (part of $7.5B total BIL EV charging funding alongside $2.5B in CFI discretionary grants) under PL 117-58.",
+      "$66B under the Bipartisan Infrastructure Law (PL 117-58) for Amtrak and intercity passenger and freight rail modernization.",
+      "$12.5B Bridge Investment Program administered by FHWA under the Bipartisan Infrastructure Law (PL 117-58) for structurally deficient bridges."
     ],
     "procurement": {
       "primarySources": [
@@ -555,6 +912,36 @@ export const AGENCIES_SEO: AgencySeo[] = [
       },
       "topVehicles": [],
       "tips": "FAA and FHWA are major buyers. Infrastructure focus."
+    },
+    "dollarSources": {
+      "$110B in new Bipartisan Infrastructure Law (PL 117-58) funding for roads, bridges, and major highway projects delivered through FHWA and state DOTs.": {
+        "sourceName": "U.S. Department of Transportation \u2014 Bipartisan Infrastructure Law",
+        "sourceUrl": "https://www.transportation.gov/bipartisan-infrastructure-law",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) 5-year funding for roads, bridges, and major projects",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$5B for the National Electric Vehicle Infrastructure (NEVI) Formula Program (part of $7.5B total BIL EV charging funding alongside $2.5B in CFI discretionary grants) under PL 117-58.": {
+        "sourceName": "FHWA \u2014 Bipartisan Infrastructure Law NEVI Formula Program",
+        "sourceUrl": "https://www.fhwa.dot.gov/bipartisan-infrastructure-law/nevi_formula_program.cfm",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 NEVI Formula & CFI Grant Programs",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$66B under the Bipartisan Infrastructure Law (PL 117-58) for Amtrak and intercity passenger and freight rail modernization.": {
+        "sourceName": "Federal Railroad Administration \u2014 Bipartisan Infrastructure Law",
+        "sourceUrl": "https://railroads.dot.gov/BIL",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Rail Funding",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$12.5B Bridge Investment Program administered by FHWA under the Bipartisan Infrastructure Law (PL 117-58) for structurally deficient bridges.": {
+        "sourceName": "FHWA \u2014 Bridge Investment Program",
+        "sourceUrl": "https://www.fhwa.dot.gov/bridge/bip/",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Bridge Investment Program",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -569,18 +956,18 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "budgetChangePct": 0.81685,
     "painPoints": [
       "Food safety modernization - FSIS inspection technology and pathogen detection systems",
-      "Rural broadband deployment - administering $65B+ for last-mile connectivity in underserved areas",
+      "Rural broadband deployment - administering USDA ReConnect grants and loans alongside the broader $65B government-wide Bipartisan Infrastructure Law broadband investment",
       "Crop insurance systems - modernizing risk management platforms serving 1.1M+ policies",
       "Forest management technology - wildfire prediction, fuels management, and reforestation tracking",
       "Conservation program delivery - digital platforms for CRP, EQIP, and other stewardship programs",
       "Supply chain resilience - agricultural supply chain monitoring and disruption early warning"
     ],
     "priorities": [
-      "$1.2B allocated for USDA's Rural Utilities Service (RUS) ReConnect Program to expand broadband access in rural areas, with grant and loan opportunities for ISPs and infrastructure firms through FY2025.",
-      "$500M in FY2025 budget for Food Safety and Inspection Service (FSIS) modernization, including contracts for IT systems and data analytics to enhance food safety inspections.",
-      "$3.1B committed under the Bipartisan Infrastructure Law for USDA Forest Service wildfire risk reduction, with contracts for forest management and fuel reduction projects through FY2027.",
-      "$800M allocated for Supplemental Nutrition Assistance Program (SNAP) integrity initiatives, with procurement opportunities for fraud detection software and payment processing systems in FY2025.",
-      "$250M in FY2025 Congressional Justification for USDA IT modernization under FITARA compliance, with upcoming solicitations for cloud migration and legacy system replacement."
+      "USDA Rural Utilities Service (RUS) ReConnect Loan and Grant Program expanding high-speed broadband access in remote rural and Tribal areas.",
+      "Food Safety and Inspection Service (FSIS) modernization, including IT systems and data analytics supporting food safety inspections.",
+      "$5.44B provided to the USDA Forest Service under the Bipartisan Infrastructure Law (PL 117-58) for wildfire risk reduction, hazardous fuels treatments, and ecosystem restoration.",
+      "Supplemental Nutrition Assistance Program (SNAP) integrity initiatives, including fraud detection software and payment accuracy systems.",
+      "USDA IT modernization under FITARA compliance, including cloud migration and legacy system replacement."
     ],
     "procurement": {
       "primarySources": [
@@ -603,6 +990,22 @@ export const AGENCIES_SEO: AgencySeo[] = [
       },
       "topVehicles": [],
       "tips": "USDA Forest Service is a major buyer. Rural development focus."
+    },
+    "dollarSources": {
+      "Rural broadband deployment - administering USDA ReConnect grants and loans alongside the broader $65B government-wide Bipartisan Infrastructure Law broadband investment": {
+        "sourceName": "USDA \u2014 Broadband & Bipartisan Infrastructure Law",
+        "sourceUrl": "https://www.usda.gov/broadband",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) government-wide broadband investment",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      },
+      "$5.44B provided to the USDA Forest Service under the Bipartisan Infrastructure Law (PL 117-58) for wildfire risk reduction, hazardous fuels treatments, and ecosystem restoration.": {
+        "sourceName": "USDA Forest Service \u2014 Bipartisan Infrastructure Law",
+        "sourceUrl": "https://www.fs.usda.gov/managing-land/infrastructure",
+        "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 USDA Forest Service Wildfire & Restoration",
+        "fundingBasis": "statutory_funding",
+        "verifiedAt": "2026-12-06"
+      }
     }
   },
   {
@@ -685,6 +1088,22 @@ export const AGENCIES_SEO: AgencySeo[] = [
           "url": "https://www.sewp.nasa.gov/",
           "type": "it_products",
           "notes": "IT hardware and solutions"
+        },
+        {
+          "name": "NASA JPL \u2014 Acquisition Opportunities",
+          "url": "https://acquisition.jpl.nasa.gov/opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "Caltech-operated FFRDC \u2014 subcontracts NOT on SAM.gov by default. Current RFI/RFP table + acquisition forecast",
+          "listsOpps": true,
+          "access": "public"
+        },
+        {
+          "name": "NASA JPL \u2014 Small Business Opportunities",
+          "url": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
+          "type": "lab_subcontracts",
+          "notes": "RFI/RFP list + forecast for small business",
+          "listsOpps": true,
+          "access": "public"
         }
       ],
       "spendingPatterns": {
@@ -842,7 +1261,16 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "sam.gov",
         "gsa_schedule"
       ],
-      "secondarySources": [],
+      "secondarySources": [
+        {
+          "name": "Treasury OSDBU (small business office)",
+          "url": "https://home.treasury.gov/policy-issues/small-business-programs/small-and-disadvantaged-business-utilization",
+          "type": "information",
+          "notes": "Treasury's Office of Small and Disadvantaged Business Utilization. The former SBECS vendor registry (sbecs.treas.gov) now redirects here (checked 2026-12-06), so it is not listed as a registry.",
+          "listsOpps": false,
+          "access": "public"
+        }
+      ],
       "spendingPatterns": {
         "samPosted": 35,
         "gsaSchedule": 40,
@@ -2385,7 +2813,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "slug": "us-international-trade-commission",
     "name": "U.S. International Trade Commission",
     "abbreviation": "USITC",
-    "cgac": "061",
+    "cgac": "034",
     "group": "small",
     "fy26BudgetB": null,
     "fy25BudgetB": null,

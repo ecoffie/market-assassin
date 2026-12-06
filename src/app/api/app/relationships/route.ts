@@ -2,10 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
-import { ensureWorkspaceMember, recordAppActivity, resolveActiveWorkspace } from '@/lib/app/workspace';
+import { ensureWorkspaceMember, memberUsabilityOf, recordAppActivity, resolveActiveWorkspace, rowsVisibleToCaller } from '@/lib/app/workspace';
 import { searchContractors } from '@/lib/contractor-database';
 import { getAllCommands, getEnhancedAgencyInfo, type SmallBusinessOffice } from '@/lib/utils/command-info';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { canAccessPursuit } from '@/lib/proposal/pursuit-access';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
+
+/** Contact links are read in pages of the PostgREST row cap; past LINK_MAX_PAGES the list is marked partial. */
+const LINK_PAGE = 1000;
+const LINK_MAX_PAGES = 20;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -430,7 +437,7 @@ async function getSavedContacts(workspaceId: string, email: string, type?: strin
   return data || [];
 }
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
   const mode = request.nextUrl.searchParams.get('mode') || 'saved';
   const type = request.nextUrl.searchParams.get('type') || 'all';
@@ -448,7 +455,7 @@ export async function GET(request: NextRequest) {
   try {
     await ensureRelationshipSchema();
     const normalizedEmail = normalizeEmail(email);
-    const { workspaceId } = await resolveActiveWorkspace(normalizedEmail, request);
+    const { workspaceId, asClient } = await resolveActiveWorkspace(normalizedEmail, request);
 
     if (mode === 'pursuits') {
       // Only LIVE pursuits should appear in the "Save + attach to:" dropdown.
@@ -458,14 +465,16 @@ export async function GET(request: NextRequest) {
       // (mirrors the live-only filter in ContactsPanel / ProposalsPanel).
       const { data, error } = await getSupabase()
         .from('user_pipeline')
-        .select('id,title,agency,stage,response_deadline,is_archived')
+        .select('id,title,agency,stage,response_deadline,is_archived,user_email')
         .or(`workspace_id.eq.${workspaceId},user_email.eq.${normalizedEmail}`)
         .not('stage', 'in', '("won","lost","no_bid","archived")')
         .order('updated_at', { ascending: false })
         .limit(100);
 
       if (error) throw error;
-      const livePursuits = (data || []).filter(
+      // Only pursuits the caller may see (own, or a member who may share this workspace).
+      const visible = await rowsVisibleToCaller((data || []) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId, { asClient });
+      const livePursuits = (visible as typeof data || []).filter(
         (p: { is_archived?: boolean }) => !p.is_archived
       );
       return NextResponse.json({ success: true, pursuits: livePursuits });
@@ -508,25 +517,88 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const contacts = await getSavedContacts(workspaceId, normalizedEmail, type, search);
-    const { data: links, error: linksErr } = await getSupabase()
-      .from('mi_beta_contact_opportunity_links')
-      .select('id,contact_id,pipeline_id,relationship_role,user_pipeline(id,title,agency,stage)')
-      .eq('workspace_id', workspaceId);
-    if (linksErr) console.error('[relationships] links query error:', linksErr.message);
+    // Contacts and links: only rows whose author (for a link, the linked pursuit's author) may share this workspace.
+    const contacts = await rowsVisibleToCaller(await getSavedContacts(workspaceId, normalizedEmail, type, search) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId, { asClient });
+    // Every link is read, page by page, by keyset (id > last id), so a deleted or inserted link can never shift a row out
+    // of the read, and a page is never assumed to be the last just because it is short (the row cap may be lower than
+    // LINK_PAGE): only an EMPTY page ends the read. A failed read, or more pages than the budget, returns a partial
+    // marker, never a shorter list presented as complete (#3105).
+    const partialReasons: string[] = [];
+    const links: Array<Record<string, unknown>> = [];
+    let lastId: string | null = null;
+    for (let page = 0; ; page += 1) {
+      if (page >= LINK_MAX_PAGES) { partialReasons.push('links_capped'); break; }
+      let q = getSupabase()
+        .from('mi_beta_contact_opportunity_links')
+        .select('id,contact_id,pipeline_id,relationship_role,user_pipeline(id,title,agency,stage,user_email,workspace_id)')
+        .eq('workspace_id', workspaceId);
+      if (lastId !== null) q = q.gt('id', lastId);
+      // truncation-ok: keyset-paged until an empty page; a capped or failed read is marked partial.
+      const { data: chunk, error: linksErr } = await q.order('id', { ascending: true }).limit(LINK_PAGE);
+      if (linksErr) {
+        console.error('[relationships] links query error:', linksErr.message);
+        partialReasons.push('links_unreadable');
+        break;
+      }
+      if (!chunk || chunk.length === 0) break;
+      links.push(...(chunk as Array<Record<string, unknown>>));
+      lastId = String((chunk[chunk.length - 1] as { id: unknown }).id);
+    }
+    // A link shows its pursuit only if the caller may access that pursuit NOW (its current owner and workspace), whatever
+    // workspace the link itself was saved in.
+    type LinkRow = { pipeline_id?: string; contact_id?: string; user_pipeline?: { user_email?: string | null; workspace_id?: string | null } | null };
+    // ...and only to a contact the caller may see (same author rule as the contact list).
+    const contactIds = [...new Set(((links || []) as LinkRow[]).map((l) => String(l.contact_id || '')).filter(Boolean))];
+    let visibleContactIds = new Set<string>();
+    if (contactIds.length) {
+      // Chunked: every linked contact is checked (no silent 1,000-row cut).
+      const contactRows: Array<{ id: string; user_email?: string | null; workspace_id?: string | null }> = [];
+      for (let i = 0; i < contactIds.length; i += 200) {
+        // truncation-ok: at most 200 ids per query (chunked by primary key), far under the 1,000-row cap.
+        const { data: chunk, error: contactErr } = await getSupabase().from('mi_beta_contacts').select('id, user_email, workspace_id').in('id', contactIds.slice(i, i + 200));
+        if (contactErr) throw contactErr;
+        contactRows.push(...((chunk || []) as typeof contactRows));
+      }
+      // The contact must be the caller's own or sit in the CURRENT workspace (a link left behind after the contact moved
+      // to another client never reveals it), and pass the author rule.
+      const here = ((contactRows || []) as Array<{ id: string; user_email?: string | null; workspace_id?: string | null }>)
+        // Coach mode: the client's workspace check applies even to the coach's OWN contacts (a contact that moved to
+        // another client is never shown here). Outside coach mode the caller's own contacts always count.
+        .filter((c) => c.workspace_id === workspaceId || (!asClient && normalizeEmail(String(c.user_email || '')) === normalizedEmail));
+      visibleContactIds = new Set((await rowsVisibleToCaller(here, normalizedEmail, workspaceId, { asClient })).map((c) => String(c.id)));
+    }
+    const pursuitOk = new Map<string, boolean>();
+    const visibleLinks: LinkRow[] = [];
+    // canAccessPursuit maps an unknown membership to "no" (fail closed). Record that it was UNKNOWN, so the response
+    // says the link list is partial instead of presenting a confident (possibly zero) count.
+    const ownerIsMemberOrMark = async (owner: string, ws: string) => {
+      const v = await memberUsabilityOf(owner, ws);
+      if (v === 'unknown') { if (!partialReasons.includes('pursuit_access_unknown')) partialReasons.push('pursuit_access_unknown'); return false; }
+      return v === 'usable';
+    };
+    for (const l of (links || []) as LinkRow[]) {
+      const p = l.user_pipeline;
+      if (!p || !visibleContactIds.has(String(l.contact_id || ''))) continue;
+      const key = String(l.pipeline_id || '');
+      if (!pursuitOk.has(key)) pursuitOk.set(key, await canAccessPursuit({ user_email: p.user_email ?? null, workspace_id: p.workspace_id ?? null }, normalizedEmail, request, undefined, ownerIsMemberOrMark));
+      if (pursuitOk.get(key)) visibleLinks.push(l);
+    }
 
     return NextResponse.json({
       success: true,
       contacts,
-      links: links || [],
+      links: visibleLinks,
+      // partialReason = the first cause (kept for existing readers); partialReasons lists every cause.
+      ...(partialReasons.length ? { partial: true, partialReason: partialReasons[0], partialReasons } : {}),
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('MI relationships GET error:', error);
     return NextResponse.json({ success: false, error: 'Failed to load relationships' }, { status: 500 });
   }
 }
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   try {
     await ensureRelationshipSchema();
     const body = await request.json();
@@ -540,11 +612,23 @@ export async function POST(request: NextRequest) {
     const authSession = requireMIAuthSession(request, email);
     if (!authSession.ok) return authSession.response;
     shadowEntitlement({ route: 'app/relationships POST', capability: 'relationships.manage', email: email, identityVerified: true, currentAllow: true });
-    const { workspaceId } = await resolveActiveWorkspace(email, request);
+    const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
 
     if (action === 'link_contact') {
       if (!body.contact_id || !body.pipeline_id) {
         return NextResponse.json({ success: false, error: 'contact_id and pipeline_id are required' }, { status: 400 });
+      }
+      // The pursuit must be one the caller may access, and the contact one they may see; anything else is not found.
+      const { data: pursuitRow, error: pursuitErr } = await getSupabase().from('user_pipeline').select('id, user_email, workspace_id').eq('id', body.pipeline_id).maybeSingle();
+      const { data: contactRow, error: contactErr } = await getSupabase().from('mi_beta_contacts').select('id, user_email, workspace_id').eq('id', body.contact_id).maybeSingle();
+      if (pursuitErr || contactErr) {
+        console.error('[relationships] link access check failed:', (pursuitErr || contactErr)!.message);
+        return NextResponse.json({ success: false, error: 'Could not verify access' }, { status: 500 });
+      }
+      const contactOk = contactRow && (contactRow.workspace_id === workspaceId || contactRow.user_email === email)
+        && (await rowsVisibleToCaller([contactRow as { user_email?: string | null }], email, workspaceId, { asClient })).length > 0;
+      if (!pursuitRow || !(await canAccessPursuit(pursuitRow, email, request)) || !contactOk) {
+        return NextResponse.json({ success: false, error: 'Pursuit or contact not found' }, { status: 404 });
       }
 
       const { data, error } = await getSupabase()
@@ -620,7 +704,9 @@ export async function POST(request: NextRequest) {
         ? duplicateQuery.eq('email', payload.email)
         : duplicateQuery.eq('source_record_id', payload.source_record_id);
 
-      const { data: existing } = await duplicateQuery.maybeSingle();
+      const { data: existingRow } = await duplicateQuery.maybeSingle();
+      // Never hand back a contact the caller may not see (another member's, from the old auto-join).
+      const existing = existingRow && (await rowsVisibleToCaller([existingRow as { user_email?: string | null }], email, workspaceId, { asClient })).length ? existingRow : null;
       if (existing) {
         return NextResponse.json({ success: true, contact: existing, alreadySaved: true });
       }
@@ -653,12 +739,13 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, contact: data });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('MI relationships POST error:', error);
     return NextResponse.json({ success: false, error: 'Failed to save relationship' }, { status: 500 });
   }
 }
 
-export async function PATCH(request: NextRequest) {
+async function patchHandler(request: NextRequest) {
   try {
     await ensureRelationshipSchema();
     const body = await request.json();
@@ -670,7 +757,7 @@ export async function PATCH(request: NextRequest) {
 
     const authSession = requireMIAuthSession(request, email);
     if (!authSession.ok) return authSession.response;
-    const { workspaceId } = await resolveActiveWorkspace(email, request);
+    const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
 
     // Only include provided fields (don't null out untouched columns).
     const updates: Record<string, unknown> = {
@@ -683,6 +770,17 @@ export async function PATCH(request: NextRequest) {
     if (body.email !== undefined) updates.email = body.email;
     if (body.relationship_stage !== undefined) updates.relationship_stage = body.relationship_stage; // v2
     if (body.target_agency !== undefined) updates.target_agency = body.target_agency;               // v2
+
+    // Only a contact the caller may see can be edited.
+    const { data: target, error: targetErr } = await getSupabase().from('mi_beta_contacts').select('id, user_email, workspace_id').eq('id', body.id)
+      .or(`workspace_id.eq.${workspaceId},user_email.eq.${email}`).maybeSingle();
+    if (targetErr) {
+      console.error('[relationships] contact access check failed:', targetErr.message);
+      return NextResponse.json({ success: false, error: 'Could not verify access' }, { status: 500 });
+    }
+    if (!target || !(await rowsVisibleToCaller([target as { user_email?: string | null }], email, workspaceId, { asClient })).length) {
+      return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+    }
 
     const runUpdate = (u: Record<string, unknown>) => getSupabase()
       .from('mi_beta_contacts')
@@ -701,7 +799,21 @@ export async function PATCH(request: NextRequest) {
     if (error) throw error;
     return NextResponse.json({ success: true, contact: data });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('MI relationships PATCH error:', error);
     return NextResponse.json({ success: false, error: 'Failed to update relationship' }, { status: 500 });
   }
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const patchChecked = withAccessCheck(patchHandler);
+export async function PATCH(request: NextRequest) {
+  return patchChecked(request);
 }

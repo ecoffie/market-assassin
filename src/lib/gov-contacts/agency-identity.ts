@@ -4,7 +4,7 @@
  * ⚠️ WHY THIS EXISTS
  * `getAgencyInfoByParentAgency` used unanchored `haystack.includes(keyword)`
  * so the keyword "STATE" matched "UNITED STATES COAST GUARD" and prepended
- * Gail Clark / sdbupolicy@state.gov as a Coast Guard OSBP contact.
+ * a named individual / sdbupolicy@state.gov as a Coast Guard OSBP contact.
  * lookup_federal_osbp for the same string correctly returned not_in_directory.
  *
  * Contract (same as src/lib/strategic-intel/agency-resolver.ts):

@@ -1,12 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkReportRateLimit, checkContentRateLimit } from '@/lib/rate-limit';
-import { cookies } from 'next/headers';
+import { corsHeaders, usageIdentity } from '../usage-identity';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
 
 export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
@@ -20,16 +15,11 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const { email: bodyEmail, type = 'reports' } = body;
 
-  const cookieStore = await cookies();
-  const emailCookie = cookieStore.get('ma_access_email')?.value;
-  const email = emailCookie || bodyEmail;
-
-  if (!email) {
-    return NextResponse.json({
-      success: false,
-      error: 'Email required',
-    }, { headers: corsHeaders, status: 400 });
-  }
+  // Only the verified session's own counter can be incremented (it had NO auth: anyone could burn
+  // anyone's quota by posting their email).
+  const who = await usageIdentity(request, bodyEmail);
+  if ('response' in who) return who.response;
+  const email = who.email;
 
   // Increment by checking rate limit (which uses atomic INCR)
   const result = type === 'content'

@@ -25,6 +25,8 @@ import { samNoticeIdFrom } from '../mapRecordIds';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { alertsAskAdapter, type AlertsAskParams } from '@/lib/app/tab-ask-adapters/alerts';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface AlertsPanelProps {
   email: string | null;
@@ -835,16 +837,24 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     }
   };
 
+  // Every client-side filter EXCEPT the type pill (dismissed, state, search). The pill counts come
+  // from these rows, so they agree with the list shown (they used to count rows before the state filter).
+  const baseVisibleAlerts = useMemo(
+    () => visibleAlerts(alerts, { dismissed: dismissedAlertIds, filter: 'all', search: searchQuery, state: stateFilter }),
+    [alerts, dismissedAlertIds, searchQuery, stateFilter],
+  );
+
   const filterCounts = useMemo<Record<AlertFilter, number>>(() => ({
-    all: alerts.length,
-    solicitation: alerts.filter(alert => matchesFilter(alert, 'solicitation')).length,
-    sources: alerts.filter(alert => matchesFilter(alert, 'sources')).length,
-    setaside: alerts.filter(alert => matchesFilter(alert, 'setaside')).length,
-    urgent: alerts.filter(alert => matchesFilter(alert, 'urgent')).length,
-  }), [alerts]);
+    all: baseVisibleAlerts.length,
+    solicitation: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'solicitation')).length,
+    sources: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'sources')).length,
+    setaside: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'setaside')).length,
+    urgent: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'urgent')).length,
+  }), [baseVisibleAlerts]);
 
   const filteredAlerts = useMemo(() => {
-    return visibleAlerts(alerts, { dismissed: dismissedAlertIds, filter, search: searchQuery, state: stateFilter })
+    return baseVisibleAlerts
+      .filter(alert => matchesFilter(alert, filter))
       .sort((a, b) => {
         if (sortMode === 'recommendation') {
           // Server already sorted by recommendationScore (set-aside fit +
@@ -860,7 +870,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
         }
         return new Date(a.responseDeadline || 8640000000000000).getTime() - new Date(b.responseDeadline || 8640000000000000).getTime();
       });
-  }, [alerts, dismissedAlertIds, filter, searchQuery, sortMode, stateFilter]);
+  }, [baseVisibleAlerts, filter, sortMode]);
 
   const availableStates = useMemo(() => {
     const set = new Set<string>();
@@ -928,8 +938,11 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     const urgent: Alert[] = [];
     const recentlyPosted: Alert[] = [];
     const allOther: Alert[] = [];
+    // Past-due matches go to a collapsed "Closed or past due" list (owner, 2026-12-03). Only a KNOWN
+    // response deadline that has passed; no deadline stays in the buckets below.
+    const { upcoming, closed } = splitByDue(filteredAlerts, (a) => a.responseDeadline, null, new Date(now));
 
-    for (const alert of filteredAlerts) {
+    for (const alert of upcoming) {
       if (alert.isUrgent) {
         urgent.push(alert);
         continue;
@@ -942,7 +955,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
       allOther.push(alert);
     }
 
-    return { urgent, recentlyPosted, allOther };
+    return { urgent, recentlyPosted, allOther, closed };
   }, [filteredAlerts]);
 
   const todayFormatted = useMemo(() => {
@@ -1006,7 +1019,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
               </div>
               <p className="text-sm text-muted mt-1">
                 {todayFormatted}
-                {totalCount > 0 && <span className="text-emerald-400 ml-2">• {totalCount} matches found</span>}
+                {filteredAlerts.length > 0 && <span className="text-emerald-400 ml-2">• {filteredAlerts.length} matches found</span>}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1494,14 +1507,9 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
             { key: 'urgent', label: 'Urgent — Closing this week', items: sectionedAlerts.urgent, accent: 'text-red-300' },
             { key: 'recent', label: 'Recently posted', items: sectionedAlerts.recentlyPosted, accent: 'text-emerald-300' },
             { key: 'all', label: 'All matching opportunities', items: sectionedAlerts.allOther, accent: 'text-ink-soft' },
-          ] as const).filter(s => s.items.length > 0).map(section => (
-            <section key={section.key}>
-              <h2 className={`text-sm font-semibold uppercase tracking-wider mb-3 ${section.accent}`}>
-                {section.label}
-                <span className="text-faint font-normal normal-case ml-2">({section.items.length})</span>
-              </h2>
-              <div className="space-y-3">
-                {section.items.map((alert) => (
+            { key: 'closed', label: 'Closed or past due', items: sectionedAlerts.closed, accent: 'text-faint' },
+          ] as const).filter(s => s.items.length > 0).map(section => {
+            const cards = section.items.map((alert) => (
             <div
               key={alert.id}
               role="button"
@@ -1804,10 +1812,26 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                 </div>
               </div>
             </div>
-                ))}
+                ));
+            if (section.key === 'closed') {
+              return (
+                <ClosedSection key={section.key} count={section.items.length} bodyClassName="mt-3 space-y-3">
+                  {cards}
+                </ClosedSection>
+              );
+            }
+            return (
+            <section key={section.key}>
+              <h2 className={`text-sm font-semibold uppercase tracking-wider mb-3 ${section.accent}`}>
+                {section.label}
+                <span className="text-faint font-normal normal-case ml-2">({section.items.length})</span>
+              </h2>
+              <div className="space-y-3">
+                {cards}
               </div>
             </section>
-          ))}
+            );
+          })}
         </div>
       )}
 

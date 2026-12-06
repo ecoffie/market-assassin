@@ -122,6 +122,8 @@ export default function RelationshipsPanel({ email, tier, panelContext }: Relati
   const [candidatesTruncated, setCandidatesTruncated] = useState(false);
   const [pursuits, setPursuits] = useState<Pursuit[]>([]);
   const [links, setLinks] = useState<ContactLink[]>([]);
+  // The server could not check access for some links: the "On a pursuit" count is a floor, never a confident number.
+  const [linksPartial, setLinksPartial] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [naicsFilter, setNaicsFilter] = useState('');
   const [agencyFilter, setAgencyFilter] = useState('');
@@ -231,6 +233,7 @@ export default function RelationshipsPanel({ email, tier, panelContext }: Relati
     if (!data.success) throw new Error(data.error || 'Failed to load relationships');
     setSavedContacts(data.contacts || []);
     setLinks(data.links || []);
+    setLinksPartial(data.partial === true);
     if (activeTab === 'network') {
       const n = (data.contacts || []).length;
       settleAsk('network', { shown: n, more: n >= SAVED_CONTACTS_CAP });
@@ -555,8 +558,8 @@ export default function RelationshipsPanel({ email, tier, panelContext }: Relati
               <div className="text-lg font-bold text-white">{stats.partners}</div>
               <div className="text-xs text-faint">Partners</div>
             </div>
-            <div className="rounded-lg bg-surface px-4 py-2 text-center" title="Contacts you've linked to a specific pursuit">
-              <div className="text-lg font-bold text-emerald-400">{stats.attached}</div>
+            <div className="rounded-lg bg-surface px-4 py-2 text-center" title={linksPartial ? 'Some pursuit links could not be checked right now, so this count may be incomplete' : "Contacts you've linked to a specific pursuit"}>
+              <div className="text-lg font-bold text-emerald-400" data-testid="links-on-pursuit">{linksPartial ? (stats.attached > 0 ? `${stats.attached}+` : '—') : stats.attached}</div>
               <div className="text-xs text-faint">On a pursuit</div>
             </div>
           </div>
