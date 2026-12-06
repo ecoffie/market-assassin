@@ -235,6 +235,9 @@ describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Rev
     expect(namesRoadBridgeWork('we do road repair, can you find it')).toBe(true);
     expect(namesRoadBridgeWork('road network maintenance')).toBe(true);
     expect(namesRoadBridgeWork('road network infrastructure repair')).toBe(true);
+    expect(namesRoadBridgeWork('It needs road repair near the bridge')).toBe(true);
+    // a sentence-initial pronoun followed by a verb that is ALSO an IT noun still pins (Codex on the follow-up)
+    expect(namesRoadBridgeWork('It contracts for road repair near the bridge')).toBe(true);
   });
   it('IT and IT networks still veto', async () => {
     const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
@@ -245,6 +248,8 @@ describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Rev
     // lowercase acronym beside an IT work noun (Reviewer A on #3044)
     expect(namesRoadBridgeWork('it maintenance for highway department')).toBe(false);
     expect(namesRoadBridgeWork('highway it maintenance')).toBe(false);
+    // sentence-initial capitalised "It" + IT work noun (Reviewer A's non-blocking note on #3044)
+    expect(namesRoadBridgeWork('It maintenance for the highway department')).toBe(false);
     expect(namesRoadBridgeWork('network security maintenance for highway offices')).toBe(false);
     expect(namesRoadBridgeWork('fiber network repair along the highway')).toBe(false);
   });
