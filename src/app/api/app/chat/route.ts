@@ -1011,7 +1011,8 @@ export async function POST(request: NextRequest) {
         // Only for callers who CANNOT create files here: with create_document available (VAULT_GENERATED_FILES, not
         // card chat) the document flow above owns the request, and "this chat cannot attach files" would be false.
         // …except a format create_document cannot produce (PowerPoint): the note then still applies (Codex pre-check, 2026-12-06).
-        const docToolOwns = !cardCtx && vaultDocEnabledFor('generate', auth.email) && !isUnsupportedDocumentFormat(detectDeliverableRequest(customerWords));
+        const unsupportedDocFormat = isUnsupportedDocumentFormat(detectDeliverableRequest(customerWords));
+        const docToolOwns = !cardCtx && vaultDocEnabledFor('generate', auth.email) && !unsupportedDocFormat;
         const deliverable = docToolOwns ? null : deliverableNote(customerWords, today);
         if (deliverable) messages.push({ role: 'system', content: deliverable });
 
@@ -1689,8 +1690,9 @@ export async function POST(request: NextRequest) {
           let plannerMaxTokens = createOffered
             ? (federalMarketProfileAsk ? FMP_DOC_TOOL_ROUND_MAX_TOKENS : DOC_TOOL_ROUND_MAX_TOKENS)
             : TOOL_ROUND_MAX_TOKENS;
-          const forceCreate = (!!revision || sectionedDocument) && createOffered;
-          if (sectionedDocument && createOffered) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
+          // A format create_document can't produce (PowerPoint) is never forced into it: it would make PDF/Word instead.
+          const forceCreate = (!!revision || sectionedDocument) && createOffered && !unsupportedDocFormat;
+          if (sectionedDocument && createOffered && !unsupportedDocFormat) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
           const forceMarketReport = !forceCreate && !cardCtx && toolOffer.marketResearch && marketReportOffered;
           // FMP phase machine owns the forced tool (usually award history on round 1).
           const forceAwardHistory = !forceCreate && !forceMarketReport && !cardCtx && !!fmpPhaseForce && awardHistoryOffered && fmpPhaseForce === AWARD_HISTORY_TOOL;

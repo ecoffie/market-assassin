@@ -130,10 +130,14 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   });
   it('"in a PDF from SAM" is a source, not the output (Codex pre-check 2026-12-06)', () => {
     expect(detectDeliverableRequest('Write a checklist based on the instructions in a PDF from SAM.')).toEqual({ wantsFile: false, format: null, dayPlan: null });
+    expect(detectDeliverableRequest('Create a PDF from the checklist above')).toEqual({ wantsFile: true, format: 'PDF', dayPlan: null });
+    expect(detectDeliverableRequest('Give me a checklist as a PDF from the notes above')).toEqual({ wantsFile: true, format: 'PDF', dayPlan: null });
   });
   it('an explicit download wish with no format is a file request; bare "download the solicitation documents" is not (Codex pre-check 2026-12-06)', () => {
     expect(detectDeliverableRequest('Give me a 90-day plan I can download')).toEqual({ wantsFile: true, format: null, dayPlan: 90 });
     expect(detectDeliverableRequest('Download the solicitation documents for W912PL')).toBeNull();
+    expect(detectDeliverableRequest('Write a checklist for how to download the solicitation documents')).toEqual({ wantsFile: false, format: null, dayPlan: null });
+    expect(detectDeliverableRequest('Make me a 30-day plan so I can print it.')?.wantsFile).toBe(true);
     expect(deliverableNote('Give me a 90-day plan I can download', '2030-11-17')).toMatch(/cannot create or attach files/);
   });
   it('PowerPoint is a format create_document cannot produce; PDF/Word/Excel are (Codex pre-check 2026-12-06)', () => {

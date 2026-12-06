@@ -27,12 +27,13 @@ const PRODUCE = /\b(give\s+me|make|create|build|write|rewrite|redo|revise|replac
 const STRONG_NOUN = /\b(plan|roadmap|road\s*map|report|checklist|one[\s-]?pager|memo|capability\s+statement|playbook)\b/i;
 const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline|document)\b/i;
 // "in a PDF viewer" / "an Excel template link" name a tool or a thing, not the format to deliver in (Codex pre-check).
-// "in a PDF from SAM" names where something came from, so it's a SOURCE (Codex pre-check, 2026-12-06).
-const NOT_A_FORMAT_USE = '(?!\\s+from\\b)(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)(?!\\s+(?:that\\s+)?(?:i|we|you|they)\\s+(?:uploaded|attached|sent|shared|have|had)\\b)';
+const NOT_A_FORMAT_USE = '(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)(?!\\s+(?:that\\s+)?(?:i|we|you|they)\\s+(?:uploaded|attached|sent|shared|have|had)\\b)';
 const FORMAT_WORD = `(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadsheet|powerpoint|pptx|slide\\s*deck)${NOT_A_FORMAT_USE}`;
 // The OUTPUT format only: "as/in/to/into a PDF". A bare "a PDF" elsewhere is usually a SOURCE ("based on a PDF I
 // uploaded"); "a PDF" as the verb's own object is FORMAT_OBJECT below (Codex pre-check on #2114).
-const FORMAT = new RegExp(`\\b(?:as|in|to|into)\\s+(?:an?\\s+)?${FORMAT_WORD}\\b`, 'i');
+// "in a PDF from SAM" names where something came from, so "in … from" is a SOURCE; "as a PDF from the notes" and
+// "Create a PDF from the checklist" stay output requests (Codex pre-check, 2026-12-06).
+const FORMAT = new RegExp(`\\b(?:(?:as|to|into)\\s+(?:an?\\s+)?${FORMAT_WORD}|in\\s+(?:an?\\s+)?${FORMAT_WORD}(?!\\s+from\\b))\\b`, 'i');
 const FORMAT_WORD_RE = new RegExp(`\\b${FORMAT_WORD}\\b`, 'i');
 const CONCEPT_QUESTION = /^\s*(?:what|why|how)\s+(?:is|are|does|do|should)\s+(?:a|an|the)?\s*(?:\d{2,3}[\s-]?day\s+)?(?:plan|roadmap|report|checklist|capability\s+statement|strategy)\b/i;
 // The noun must be the verb's OBJECT: at most 4 words after the verb (plus an optional me/us), none of them a
@@ -70,7 +71,9 @@ const RETRIEVED_REPORT = /\bthe\s+(?:\w+\s+)?report\s+(?:for|on|from|of)\s+(?:so
 
 // "a 90-day plan I can download" asks for a file without naming a format (Codex pre-check, 2026-12-06). Bare
 // "download the solicitation documents" stays a non-trigger: the wish must be the customer's own ("I can / to").
-const DOWNLOAD_WISH = /\b(?:(?:i|we)\s+can|to|so\s+(?:i|we)\s+can)\s+(?:download|print|save)\b|\bas\s+a\s+download\b|\bdownloadable\b/i;
+// The wish must END the clause ("…I can download", "…so we can print it"): "a checklist for how to download the
+// solicitation documents" downloads something else, so it is not a file request (Codex pre-check, 2026-12-06).
+const DOWNLOAD_WISH = /\b(?:i|we)\s+can\s+(?:download|print|save)(?:\s+(?:it|this|that|them))?\s*(?:$|[.?!,;])|\bas\s+a\s+download\b|\bdownloadable\b/i;
 
 /** Output formats create_document can produce (src/lib/documents DocFormat: pdf, docx, xlsx, csv). */
 const CREATE_DOCUMENT_FORMATS = new Set(['PDF', 'DOC', 'DOCX', 'WORD', 'EXCEL', 'XLSX', 'SPREADSHEET', 'CSV']);
