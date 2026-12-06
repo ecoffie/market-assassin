@@ -144,7 +144,19 @@ before it is published as Mindy's score. On 1,451 other sampled records the chec
 4. GAO incumbent-loss reasons: the main reason GAO gave, graded against GAO's reasoning.
 5. DoD announcements vs USAspending: lag in days and field disagreements (once PR #3056 is live).
 6. Ask Mindy end to end: real questions through the chat, every claim graded against tool evidence.
-- Open-weight models (Hugging Face): run as baselines on every test; fine-tune once held-out labelled sets exist.
+- Open-weight models (Hugging Face): run as baselines on every test; fine-tune only under the rule below.
+
+### When we fine-tune an open model (Eric asked 2026-12-06)
+
+Open-weight models (Muse Glimmer 30B, MiMo-V2.6-Flash, Llama 3.3 70B, Llama 3.1 8B) already run as baselines on
+every test, so we always know how far they trail the frontier models. We fine-tune one only when ALL three hold:
+1. The job is narrow and high-volume (run thousands of times a day, so a small model's cost and speed matter).
+2. We have a few hundred hand-checked labels to train on PLUS a separate held-out set to grade on (never the same cases).
+3. A frontier model leads the open baselines by a gap worth closing on that held-out set.
+First candidate: follow-on matching (is award B the follow-on of contract A?), trained on the T4 candidate pairs
+(212 parents read by hand, ~7,000 candidate awards). Second: record checks (T3), after the fresh held-out sample.
+A fine-tune ships only if it beats its own base model AND comes within the agreed margin of the frontier model on
+the held-out set, at lower cost per case.
 - Dashboard: side-by-side of Artificial Analysis scores vs Mindy's own tests: table on the page (`#aa-vs-mindy`).
 
 ## Log
