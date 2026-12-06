@@ -53,7 +53,7 @@ vi.mock('@/components/app/track', () => ({ sendAppEngagement: () => {} }));
 vi.mock('@/lib/supabase/auth', () => ({ signInWithGoogle: async () => {}, signInWithMicrosoft: async () => {} }));
 
 // A live Supabase (OAuth) session for `live.email`, or none.
-const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false, signedInSync: false, onGetSession: null as null | (() => void) }));
+const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false, signedInSync: false, onGetSession: null as null | (() => void), outage: false }));
 vi.mock('@/lib/supabase/client', () => ({
   getSupabase: () => ({
     auth: {
@@ -62,6 +62,8 @@ vi.mock('@/lib/supabase/client', () => ({
         const hook = live.onGetSession;
         live.onGetSession = null;
         if (hook) { await Promise.resolve(); hook(); }
+        // A refresh outage: supabase-js keeps the stored session but returns none, with a retryable error.
+        if (live.outage) return { data: { session: null }, error: { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' } };
         return {
           data: { session: live.email ? { access_token: 'sb-access', user: { email: live.email } } : null },
           error: null,
@@ -131,6 +133,7 @@ beforeEach(() => {
   live.fireSignedIn = false;
   live.signedInSync = false;
   live.onGetSession = null;
+  live.outage = false;
   fetchUrls = [];
   routes = {
     '/api/access/check': () => json(200, { success: true, tier: 'pro', needsOnboarding: false }),
@@ -807,3 +810,23 @@ describe('Q6 — another tab signing in during the initial session lookup is nev
     expect(localStorage.getItem('mi_beta_auth_token')).toBe(miToken(OTHER));
   });
 });
+
+// Codex on #3059 (P1): a refresh outage hides WHICH account the stored Supabase session is.
+describe('refresh outage with a stored session for ANOTHER account', () => {
+  it('never fast-paths into the cached Mindy credential of a different account', async () => {
+    storeSession(true); // cached Mindy credential: EMAIL (account A), fresh
+    localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', user: { email: 'other@example.test' } }));
+    live.outage = true;
+    await mount();
+    expect(calls('/api/access/check')).toBe(0); // A's profile/access was never loaded
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN); // nothing wiped during the outage
+  });
+  it('the SAME account stored (or none) still fast-paths in during the outage (unchanged)', async () => {
+    storeSession(true);
+    localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', user: { email: EMAIL } }));
+    live.outage = true;
+    await mount();
+    expect(calls('/api/access/check')).toBeGreaterThan(0);
+  });
+});
+

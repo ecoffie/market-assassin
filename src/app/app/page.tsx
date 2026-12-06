@@ -23,6 +23,7 @@ import { Mic, Menu } from 'lucide-react';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
+import { storedSupabaseSessionEmails } from '@/lib/supabase/stored-session';
 import { scopeMiCredentials, isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
 import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
 import {
@@ -1457,6 +1458,19 @@ function AppDashboard() {
         }
         await guardedBootstrap({ fromMagicLink: magicLinkLanding });
         return;
+      }
+
+      // No live answer (a refresh outage keeps the stored Supabase session but returns none): if that STORED session
+      // belongs to a DIFFERENT account than the cached Mindy credential, the cache cannot be confirmed for whoever is
+      // signed in. Never fast-path into it: bootstrap instead, which keeps and retries on an outage and never falls back
+      // to a token for another account (decideBootstrapFailure). Same account, or no stored session: unchanged.
+      // (Codex on #3059.)
+      if (!liveEmail && hasCachedSession && storedEmail) {
+        const storedAccounts = storedSupabaseSessionEmails();
+        if (storedAccounts.some((e) => e !== storedEmail.toLowerCase().trim())) {
+          await guardedBootstrap({ fromMagicLink: magicLinkLanding });
+          return;
+        }
       }
 
       // Cached session present and consistent (or no live session to contradict it)
