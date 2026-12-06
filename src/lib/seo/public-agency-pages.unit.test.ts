@@ -200,7 +200,9 @@ describe('public agency directory', () => {
 
     const usitc = getPublicAgencyBySlug('us-international-trade-commission');
     expect(usitc?.cgac).toBe('034');
-    expect(getAgencyBySlug('us-international-trade-commission')?.cgac).toBe('061');
+    // The generated snapshot is regenerated from the corrected toptier codes (#3094), so it now carries 034 itself; the
+    // overlay's correction stays idempotent.
+    expect(getAgencyBySlug('us-international-trade-commission')?.cgac).toBe('034');
 
     const codes = new Map<string, string[]>();
     for (const agency of listPublicAgencies()) {
