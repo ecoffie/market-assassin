@@ -2,7 +2,7 @@
  * Competition Health — the buyer-side mirror of the Market Intelligence dashboard.
  *
  * A procurement director's scorecard: is my market competitive and healthy? Grounded ENTIRELY in
- * data we already have (sam_opportunities + recompete_opportunities + BigQuery awards), scoped to
+ * data we already have (sam_opportunities + recompete_opportunities), scoped to
  * one agency/department. Every metric is real or honestly flagged — NEVER a fabricated number.
  * (PRD: docs/strategy/PRD-buyer-competition-health.md.)
  *
@@ -477,14 +477,14 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
     if (sb.pct >= 30) {
       out.push({
         level: 'go',
-        title: 'Small-business participation is healthy',
+        title: 'Set-aside share is 30% or higher',
         body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${sb.withSetAside.toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
-        rec: 'Sustain it — this is the number you\'re graded on. Watch the trend quarter over quarter.',
+        rec: '30% is a working reference point, not an official target. This view is a snapshot with no saved history, so record today\'s figure if you want to compare later.',
       });
     } else {
       out.push({
         level: 'watch',
-        title: 'Small-business participation is low',
+        title: 'Set-aside share is under 30%',
         body: `Only ${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside.`,
         rec: 'Rule-of-two check: markets with 2+ capable small firms should be set aside. Mindy can show you which.',
       });
@@ -515,7 +515,7 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
       out.push({
         level: 'watch',
         title: 'Many awards are drawing a single bidder',
-        body: `${cd.singleBidPct}% of your recent awards received exactly one reported offer (avg ${cd.avgBidders} bidders across ${cd.sampledWithData} sampled). Under-competed markets cost more.`,
+        body: `${cd.singleBidPct}% of your recent awards received exactly one reported offer (avg ${cd.avgBidders} bidders across ${cd.sampledWithData} sampled). One-offer awards are a sign of thin competition.`,
         rec: 'These are the markets to broaden outreach on — a Rule-of-Two set-aside or an industry day can pull in more bidders.',
       });
     } else if (cd.avgBidders != null && cd.avgBidders >= 3) {
