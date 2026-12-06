@@ -256,7 +256,11 @@
           "r1": {
             "bucket": "verified",
             "quote_status": "verified_exact",
-            "section_status": "verified"
+            "section_status": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
           }
         }
       }
@@ -281,7 +285,11 @@
           "r1": {
             "bucket": "verified",
             "quote_status": "verified_normalized",
-            "section_status": "verified"
+            "section_status": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
           }
         }
       }
@@ -355,7 +363,12 @@
           "r1": {
             "bucket": "interpreted",
             "quote_status": "paraphrase",
-            "section_status": "verified"
+            "section_status": "verified",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx",
+            "source_evidence_contains": "The contractor shall respond to emergency cleaning requests within 2 hours of notification."
           }
         }
       }
@@ -379,7 +392,13 @@
         "rows": {
           "r1": {
             "bucket": "withheld",
-            "withheld_reason": "quote_does_not_support_requirement"
+            "withheld_reason": "quote_does_not_support_requirement",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "unsupported_figures": [
+              "30"
+            ]
           }
         }
       }
@@ -428,7 +447,10 @@
           "r1": {
             "bucket": "withheld",
             "withheld_reason": "source_mismatch",
-            "quote_status": "source_mismatch"
+            "quote_status": "source_mismatch",
+            "found_in": [
+              "doc-pws"
+            ]
           }
         }
       }
@@ -498,7 +520,11 @@
           "r1": {
             "bucket": "verified",
             "quote_status": "verified_exact",
-            "section_status": "withheld_unverified"
+            "section_status": "withheld_unverified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
           }
         }
       }
@@ -522,7 +548,11 @@
         "rows": {
           "r1": {
             "bucket": "verified",
-            "section_status": "withheld_unverified"
+            "section_status": "withheld_unverified",
+            "found_in": [
+              "doc-toc"
+            ],
+            "source_doc": "Section_C.pdf"
           }
         }
       }
@@ -547,7 +577,11 @@
           "r1": {
             "bucket": "verified",
             "quote_status": "verified_exact",
-            "section_status": "verified"
+            "section_status": "verified",
+            "found_in": [
+              "doc-toc"
+            ],
+            "source_doc": "Section_C.pdf"
           }
         }
       }
@@ -570,7 +604,11 @@
         "rows": {
           "r1": {
             "bucket": "verified",
-            "section_status": "not_claimed"
+            "section_status": "not_claimed",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx"
           }
         }
       }
@@ -594,7 +632,12 @@
         "rows": {
           "r1": {
             "bucket": "verified",
-            "quote_status": "verified_exact"
+            "quote_status": "verified_exact",
+            "found_in": [
+              "doc-rfp",
+              "notice"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
           }
         }
       }
@@ -629,11 +672,20 @@
         "rows": {
           "ok": {
             "bucket": "verified",
-            "quote_status": "verified_exact"
+            "quote_status": "verified_exact",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
           },
           "para": {
             "bucket": "interpreted",
-            "quote_status": "paraphrase"
+            "quote_status": "paraphrase",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx",
+            "source_evidence_contains": "The contractor shall respond to emergency cleaning requests within 2 hours of notification."
           },
           "fake": {
             "bucket": "withheld",
@@ -795,7 +847,11 @@
       "expect": {
         "rows": {
           "r1": {
-            "bucket": "verified"
+            "bucket": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
           }
         }
       }
@@ -818,7 +874,11 @@
       "expect": {
         "rows": {
           "r1": {
-            "bucket": "verified"
+            "bucket": "verified",
+            "found_in": [
+              "doc-rfp"
+            ],
+            "source_doc": "RFP_Sections_L_M.pdf"
           }
         }
       }
@@ -841,7 +901,11 @@
       "expect": {
         "rows": {
           "r1": {
-            "bucket": "verified"
+            "bucket": "verified",
+            "found_in": [
+              "doc-pws"
+            ],
+            "source_doc": "PWS_Janitorial.docx"
           }
         }
       }
