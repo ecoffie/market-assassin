@@ -410,6 +410,25 @@ USER PROFILE (use to personalize answers when relevant; if blank, write generica
 // corpus, teaching chunks AND podcasts, is gone from this route. Ask Mindy answers from the Data
 // Core tools; there are no knowledge-base citation chips anymore.)
 
+/**
+ * Has this conversation already read the user's private pursuit documents? (Recorded as trace.private_docs_read on
+ * the turn that read them.) A failed lookup answers TRUE: web search stays off when it can't be proven safe.
+ */
+async function sessionHasReadPrivateDocs(sessionId: string): Promise<boolean> {
+  try {
+    const { data, error } = await getSupabase()
+      .from('mindy_chat_messages')
+      .select('id')
+      .eq('session_id', sessionId)
+      .eq('trace->>private_docs_read', 'true')
+      .limit(1);
+    if (error) return true;
+    return (data ?? []).length > 0;
+  } catch {
+    return true;
+  }
+}
+
 async function persistExchange(params: {
   email: string;
   sessionId: string;
@@ -1175,6 +1194,8 @@ export async function POST(request: NextRequest) {
         let toolUsageForCost: TokenUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
+        // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
+        const privateDocsReadFlag = { read: false };
         const turnTrace: {
           planner: { provider: string; model: string } | null;
           planner_attempts: Array<{ provider: string; model: string; ok: boolean; status: number | null }>;
@@ -1262,6 +1283,9 @@ export async function POST(request: NextRequest) {
           // Every pursuit-document text read this turn joins search_web's document guard, so a private excerpt (and any
           // third-party PII in it) can never be copied into an outside search query (Codex on #2091).
           const pursuitDocTexts: string[] = [];
+          // Once a conversation has read private pursuit documents, web search is OFF for the rest of it (structural, not
+          // a pattern guard): an earlier turn's read is recorded in the persisted trace; an unreadable trace fails closed.
+          if (await sessionHasReadPrivateDocs(sessionId)) privateDocsReadFlag.read = true;
           const pursuitDocs: PursuitDocsReader = {
             // Owner, or a member / authorized coach of the pursuit's workspace (#2086). A missing
             // pursuit and someone else's answer the same way.
@@ -1281,6 +1305,7 @@ export async function POST(request: NextRequest) {
               const truncated = !!rows && rows.length > PURSUIT_DOC_LOAD_CAP;
               const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
               for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
+              if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
               return { data: kept, error, truncated };
             },
           };
@@ -1345,6 +1370,7 @@ export async function POST(request: NextRequest) {
           const searchWeb = makeSearchWebTool({
             forbidden: { emails: [auth.email, vaultEmailFor(actingScope)] },
             documentText: () => [...turnDocumentTexts, ...pursuitDocTexts].join('\n'),
+            disabled: () => privateDocsReadFlag.read,
             attribution: { callerKey: callerKeyFor(auth.email), sessionId: turnSessionId },
           });
           // read_web_page (research mode only, RM-3): URLs from this turn's search results or the customer's words; page
@@ -1446,7 +1472,7 @@ export async function POST(request: NextRequest) {
               closeStream();
               await persistExchange({
                 email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
-                latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted },
+                latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
               }).catch((err) => console.error('[chat] persist failed:', err));
             };
             // Research mode is governed ONLY by the plan-based daily caps (ASK_MINDY_RESEARCH_CAPS, checked before this
@@ -3278,7 +3304,8 @@ export async function POST(request: NextRequest) {
           citedSources,
           tokensUsed,
           latencyMs,
-          trace: turnTrace,
+          // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
+          trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
         }).catch(err => console.error('[chat] persist failed:', err));
       } catch (err) {
         console.error('[chat] stream error:', err);

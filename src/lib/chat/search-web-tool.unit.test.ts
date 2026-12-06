@@ -199,3 +199,31 @@ describe('private pursuit documents need a real session', () => {
   });
 });
 
+describe('web search is OFF for the rest of a conversation that read private documents', () => {
+  const deps = () => ({ isConfigured: () => true, search: vi.fn(async () => ({ results: [{ title: 't', url: 'https://x.example', snippet: 's' }] })) });
+  it('same turn: after a document read, even a short confidential project name never leaves', async () => {
+    const d = deps();
+    let readPrivateDocs = false;
+    const tool = makeSearchWebTool({ deps: d as never, disabled: () => readPrivateDocs });
+    readPrivateDocs = true; // search_my_pursuit_documents just returned documents this turn
+    const out = await tool.execute({ query: 'Project Bluefin' });
+    expect(out).toMatchObject({ ok: false, disabled: true, available: false });
+    expect(String((out as { note: string }).note)).toMatch(/Web search is off in chats that read your private documents/);
+    expect(d.search).not.toHaveBeenCalled();
+  });
+  it('follow-up turn: the conversation already read documents, so search is off from the first call', async () => {
+    const d = deps();
+    const tool = makeSearchWebTool({ deps: d as never, disabled: () => true });
+    expect(await tool.execute({ query: 'GAO report on facility maintenance' })).toMatchObject({ disabled: true });
+    expect(d.search).not.toHaveBeenCalled();
+  });
+  it('the chat route keeps it on the CONVERSATION: an earlier read (persisted trace) or this turn\'s read, failing closed', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(route).toContain('if (await sessionHasReadPrivateDocs(sessionId)) privateDocsReadFlag.read = true;');
+    expect(route).toContain('if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;');
+    expect(route).toContain('disabled: () => privateDocsReadFlag.read,');
+    expect(route).toContain("trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,");
+    expect(route).toMatch(/\.eq\('trace->>private_docs_read', 'true'\)[\s\S]{0,80}\.limit\(1\);\s*\n\s*if \(error\) return true;/);
+  });
+});
+

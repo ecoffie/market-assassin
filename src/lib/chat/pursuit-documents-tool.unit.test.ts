@@ -102,6 +102,15 @@ describe('access', () => {
     expect(r.load).not.toHaveBeenCalled();
   });
 
+  it('a capped 200-row scan cannot prove a unique match: it asks instead of reading', async () => {
+    const r = reader(new Set([PID]));
+    const rows = [{ id: PID, title: 'Fort Bragg Custodial Services', agency: 'Army' },
+      ...Array.from({ length: 199 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, title: `Other pursuit ${i}`, agency: 'X' }))];
+    const out = await tools(r, true, rows).execute('search_my_pursuit_documents', { pursuit: 'Fort Bragg custodial', question: 'page limit' });
+    expect(out).toMatchObject({ ok: false, error: 'pursuit_ambiguous' });
+    expect(r.load).not.toHaveBeenCalled();
+  });
+
   it('an ambiguous title asks which one and reads nothing', async () => {
     const r = reader(new Set([PID, OTHER]));
     const rows = [{ id: PID, title: 'Custodial Services East', agency: 'Army' }, { id: OTHER, title: 'Custodial Services West', agency: 'Army' }];

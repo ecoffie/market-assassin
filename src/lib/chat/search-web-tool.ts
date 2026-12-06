@@ -75,7 +75,7 @@ export interface SearchWebUsage {
   call: number;
   queryLength: number;
   resultCount: number;
-  refusedBecause?: 'email' | 'uei' | 'document_text' | 'contact_detail';
+  refusedBecause?: 'email' | 'uei' | 'document_text' | 'contact_detail' | 'private_documents_read';
   /** Non-PII caller key (callerKeyFor) for per-customer cost accounting. */
   callerKey?: string;
   sessionId?: string | null;
@@ -99,6 +99,11 @@ export interface SearchWebOptions {
   documentText?: string | null | (() => string | null);
   /** Attribution added to every usage record (no PII). */
   attribution?: { callerKey?: string; sessionId?: string | null };
+  /**
+   * Read on every call: true when this conversation has read the user's private pursuit documents (this turn or an
+   * earlier one). Web search is then OFF for the rest of the conversation: no query leaves at all.
+   */
+  disabled?: () => boolean;
   onUsage?: (u: SearchWebUsage) => void;
 }
 
@@ -154,6 +159,13 @@ export function makeSearchWebTool(opts: SearchWebOptions | SearchWebDeps = {}) {
     async execute(args: Record<string, unknown>): Promise<Record<string, unknown>> {
       calls += 1;
       const raw = typeof args.query === 'string' ? args.query.trim() : '';
+      if (o.disabled?.()) {
+        record('refused', raw.length, 0, 'private_documents_read');
+        return {
+          ok: false, grounded: false, available: false, disabled: true, count: 0, results: [],
+          note: 'Web search is off in chats that read your private documents. Answer from Mindy\'s data and the documents; to search the web, start a new chat.',
+        };
+      }
       if (calls > cap) {
         record('limit_reached', raw.length);
         return {

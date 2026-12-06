@@ -320,7 +320,8 @@ export function makeTier0Tools(
     const base = scope.kind === 'client'
       ? db.from('user_pipeline').select(cols).eq('workspace_id', scope.workspaceId)
       : db.from('user_pipeline').select(cols).eq('user_email', boundEmail);
-    const { data, error } = await base.order('response_deadline', { ascending: true, nullsFirst: false }).limit(200);
+    const SCAN_CAP = 200;
+    const { data, error } = await base.order('response_deadline', { ascending: true, nullsFirst: false }).limit(SCAN_CAP);
     if (error) return { kind: 'error' };
     const words = ref.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
     if (words.length === 0) return { kind: 'none' };
@@ -337,7 +338,9 @@ export function makeTier0Tools(
     // match ("Fort Bragg custodial" vs the only "Fort Bragg roofing") is never answered from; the candidates are
     // returned and the user is asked (an exact pursuit_id bypasses this entirely).
     const full = scored.filter((x) => x.hits === words.length);
-    if (full.length === 1) return { kind: 'one', id: full[0].r.id! };
+    // A capped scan can't prove a match is unique (another full match may sit past the cap): ask, never auto-read.
+    const scanCapped = rows.length >= SCAN_CAP;
+    if (full.length === 1 && !scanCapped) return { kind: 'one', id: full[0].r.id! };
     const pool = full.length > 1 ? full : scored;
     return {
       kind: 'ambiguous',
