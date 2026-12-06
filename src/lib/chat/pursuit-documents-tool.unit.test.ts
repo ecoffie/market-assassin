@@ -261,3 +261,15 @@ describe('search_my_pursuit_documents — a capped load is reported as PARTIAL',
   });
 });
 
+describe('search_my_pursuit_documents — amendments', () => {
+  it('flags that an amendment governs when an excerpt comes from one', async () => {
+    const r = reader(new Set([PID]), [
+      { filename: 'RFP.pdf', doc_kind: 'solicitation', extracted_text: 'The technical volume page limit is 25 pages.' },
+      { filename: 'Amendment 0001.pdf', doc_kind: 'amendment', extracted_text: 'Amendment 0001: the page limit is changed to 30 pages.' },
+    ]);
+    const out = await tools(r, true).execute('search_my_pursuit_documents', { pursuit: PID, question: 'page limit' });
+    expect(out).toMatchObject({ ok: true });
+    expect(String((out as { amendment_note?: string }).amendment_note)).toMatch(/latest amendment governs/);
+  });
+});
+
