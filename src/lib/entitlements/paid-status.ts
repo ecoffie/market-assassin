@@ -31,8 +31,8 @@
 import { kv } from '@vercel/kv';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { getStaffRole } from '@/lib/api-auth';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
-import { compTestimonialEmails } from '@/lib/mindy/campaign-exclusions';
+import { advocateStatus } from '@/lib/mindy/advocate-accounts';
+import { compStatus } from '@/lib/mindy/campaign-exclusions';
 import { resolvePayer } from '@/lib/mcp/payer';
 
 import {
@@ -538,8 +538,9 @@ export async function resolvePaidStatus(
   const now = opts.now ?? Date.now();
   const reader = opts.reader ?? supabasePaidStatusReader;
   const isStaff = !!email && getStaffRole(email) !== 'none';
-  const isAdvocate = isAdvocateAccount(email);
-  const isComp = compTestimonialEmails().has(email);
+  // Registry unknown = not a paid source (never a throw on this path, never a comp grant by default).
+  const isAdvocate = advocateStatus(email) === true;
+  const isComp = compStatus(email) === true;
   if (!email) {
     return classifyPaidStatus({
       now, ledgerGrants: [], subscriptions: [], charges: [], prepaid: [], trialEndsAt: null,

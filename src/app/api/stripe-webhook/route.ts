@@ -34,7 +34,7 @@ import { sendOpsAlert } from '@/lib/ops-alert';
 import { alertRevocationIncomplete } from '@/lib/billing/revocation-incomplete-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
+import { advocateStatus } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
 
@@ -1161,7 +1161,7 @@ export async function POST(request: NextRequest) {
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
-        isAdvocate: (e) => isAdvocateAccount(e),
+        isAdvocate: (e) => advocateStatus(e), // null (registry unavailable) keeps access
         revokePro: async (e) => revokeBriefingsAccessBothSides(e),
         async revokeTeam(e) {
           if (!supabase) return { ok: false, failure: 'supabase not configured' };
@@ -1339,7 +1339,7 @@ export async function POST(request: NextRequest) {
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
-        isAdvocate: (e) => isAdvocateAccount(e),
+        isAdvocate: (e) => advocateStatus(e), // null (registry unavailable) keeps access
         async lastAccessGrant(e) {
           if (!supabase) throw new Error('supabase not configured');
           const { data, error } = await supabase.from('mi_admin_grants')

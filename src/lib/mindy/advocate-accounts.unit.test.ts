@@ -21,12 +21,12 @@ describe('private advocate registry', () => {
 
   it('rejects malformed configuration without including private input in the error', () => {
     vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', '{private');
-    expect(() => advocateAccounts()).toThrow(/^Invalid JSON in MINDY_PRIVATE_ACCOUNT_REGISTRIES$/);
+    expect(() => advocateAccounts()).toThrow(/^MINDY_PRIVATE_ACCOUNT_REGISTRIES is malformed$/);
   });
 
   it('fails closed when production configuration is missing', () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', undefined);
-    expect(() => advocateAccounts()).toThrow('Missing MINDY_PRIVATE_ACCOUNT_REGISTRIES');
+    expect(() => advocateAccounts()).toThrow('MINDY_PRIVATE_ACCOUNT_REGISTRIES is missing');
   });
 });

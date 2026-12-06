@@ -103,7 +103,8 @@ export interface EndAccessDeps {
   listSubscriptionsForEmail(email: string): Promise<Stripe.Subscription[]>;
   /** Rows from the purchases table for this email. */
   listPurchases(email: string): Promise<Array<{ product_id: string | null; product_name: string | null }>>;
-  isAdvocate(email: string): boolean;
+  /** true / false, or null when the advocate registry is unavailable (then access is KEPT: check_failed). */
+  isAdvocate(email: string): boolean | null;
   revokePro(email: string): Promise<{ ok: boolean; failures: string[] }>;
   revokeTeam(email: string): Promise<{ ok: boolean; failure?: string }>;
 }
@@ -129,7 +130,9 @@ export async function endAppAccessIfNoOtherSource(
     return { action: 'not_applicable', ...none };
   }
   const normalized = email.toLowerCase().trim();
-  if (deps.isAdvocate(normalized)) return { action: 'kept', ...none, keep: 'advocate' };
+  const advocate = deps.isAdvocate(normalized);
+  if (advocate === null) return { action: 'kept', ...none, keep: 'check_failed', detail: 'advocate registry unavailable' };
+  if (advocate) return { action: 'kept', ...none, keep: 'advocate' };
 
   let subs: Stripe.Subscription[];
   let purchases: Array<{ product_id: string | null; product_name: string | null }>;

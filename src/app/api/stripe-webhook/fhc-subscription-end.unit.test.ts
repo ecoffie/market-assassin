@@ -32,7 +32,7 @@ vi.mock('@/lib/briefings/access', () => ({
   grantBriefingsAccess: vi.fn(async () => true),
   revokeBriefingsAccessBothSides: vi.fn(async (e: string) => { h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] }; }),
 }));
-vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false }));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false, advocateStatus: () => false }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
 vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
 vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));

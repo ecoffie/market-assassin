@@ -51,12 +51,38 @@ function parseRegistries(raw: string): AccountRegistries {
   };
 }
 
-export function privateAccountRegistries(): AccountRegistries {
+export type RegistryRead =
+  | { ok: true; registries: AccountRegistries }
+  | { ok: false; reason: 'missing' | 'malformed' };
+
+let warned: string | undefined;
+
+/**
+ * NEVER throws. Request, billing and cron paths use this and decide for themselves what "unknown" means (each fails
+ * closed in its own way). Missing or malformed config is logged once per raw value, without its contents.
+ * Under NODE_ENV=test an unset variable reads as empty registries.
+ */
+export function readPrivateAccountRegistries(): RegistryRead {
   const raw = process.env.MINDY_PRIVATE_ACCOUNT_REGISTRIES;
   if (!raw) {
-    if (process.env.NODE_ENV === 'test') return EMPTY;
-    throw new Error('Missing MINDY_PRIVATE_ACCOUNT_REGISTRIES');
+    if (process.env.NODE_ENV === 'test') return { ok: true, registries: EMPTY };
+    if (warned !== '(missing)') { warned = '(missing)'; console.error('[private-account-registries] MINDY_PRIVATE_ACCOUNT_REGISTRIES is not set: registry lookups are UNKNOWN'); }
+    return { ok: false, reason: 'missing' };
   }
-  if (cached?.raw !== raw) cached = { raw, registries: parseRegistries(raw) };
-  return cached.registries;
+  if (cached?.raw !== raw) {
+    try {
+      cached = { raw, registries: parseRegistries(raw) };
+    } catch (e) {
+      if (warned !== raw) { warned = raw; console.error(`[private-account-registries] MINDY_PRIVATE_ACCOUNT_REGISTRIES is malformed (${(e as Error).message}): registry lookups are UNKNOWN`); }
+      return { ok: false, reason: 'malformed' };
+    }
+  }
+  return { ok: true, registries: cached.registries };
+}
+
+/** Operator scripts only: throws when the registry is missing or malformed (a person sees the error). */
+export function privateAccountRegistries(): AccountRegistries {
+  const r = readPrivateAccountRegistries();
+  if (!r.ok) throw new Error(`MINDY_PRIVATE_ACCOUNT_REGISTRIES is ${r.reason}`);
+  return r.registries;
 }

@@ -140,7 +140,8 @@ export function planMembershipProCredits(opts: { email: string | null; isMembers
 export interface MembershipEndDeps {
   listSubscriptionsForEmail(email: string): Promise<Stripe.Subscription[]>;
   listPurchases(email: string): Promise<Array<{ product_id: string | null; product_name: string | null }>>;
-  isAdvocate(email: string): boolean;
+  /** true / false, or null when the advocate registry is unavailable (then access is KEPT: check_failed). */
+  isAdvocate(email: string): boolean | null;
   /**
    * The most recent Pro OR Team grant/revoke row on record for this email (mi_admin_grants tier in ('pro','team')),
    * or null when there is none. Team counts because a Team grant also sets the briefings gate (re-review on #2881).
@@ -156,7 +157,9 @@ export type MembershipEndPlan =
 export async function planMembershipProEnd(email: string, endedSub: Stripe.Subscription, deps: MembershipEndDeps): Promise<MembershipEndPlan> {
   if (!email || !isMembershipProSubscription(endedSub) || !isTerminalStatus(endedSub.status)) return { action: 'not_applicable' };
   const e = email.toLowerCase().trim();
-  if (deps.isAdvocate(e)) return { action: 'kept', keep: 'advocate' };
+  const advocate = deps.isAdvocate(e);
+  if (advocate === null) return { action: 'kept', keep: 'check_failed', detail: 'advocate registry unavailable' };
+  if (advocate) return { action: 'kept', keep: 'advocate' };
   try {
     const [subs, purchases, last] = await Promise.all([deps.listSubscriptionsForEmail(e), deps.listPurchases(e), deps.lastAccessGrant(e)]);
     const otherLive = subs.some((s) => s.id !== endedSub.id && LIVE.has(s.status) && (membershipKeepsPro(s) || isMindyAppSubscription(s)));

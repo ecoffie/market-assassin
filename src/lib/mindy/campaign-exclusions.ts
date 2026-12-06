@@ -1,10 +1,38 @@
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
+import { advocateStatus, isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
+import { privateAccountRegistries, readPrivateAccountRegistries } from './private-account-registries';
 
-import { privateAccountRegistries } from './private-account-registries';
-
+/** Operator scripts: throws when the registry is unavailable. Request/billing paths use compStatus. */
 export function compTestimonialEmails(): ReadonlySet<string> {
   return privateAccountRegistries().compTestimonial;
+}
+
+/** Comp/testimonial: true / false, or null when the private registry is unavailable. Never throws. */
+export function compStatus(email: string | null | undefined): boolean | null {
+  const normalized = (email || '').toLowerCase().trim();
+  if (!normalized) return false;
+  const r = readPrivateAccountRegistries();
+  return r.ok ? r.registries.compTestimonial.has(normalized) : null;
+}
+
+/** True when the private registries can be read (missing/malformed config = false). Never throws. */
+export function privateRegistriesAvailable(): boolean {
+  return readPrivateAccountRegistries().ok;
+}
+
+/**
+ * Special (non-customer) account: true / false, or null when the private registry is unavailable and the account
+ * is not already known special from a public source. Never throws.
+ */
+export function specialAccountStatus(email: string | null | undefined): boolean | null {
+  const normalized = (email || '').toLowerCase().trim();
+  if (!normalized) return false;
+  if (isInternalTestAccount(normalized) || isPartnerContactEmail(normalized)) return true;
+  const r = readPrivateAccountRegistries();
+  if (!r.ok) return null;
+  return r.registries.compTestimonial.has(normalized)
+    || r.registries.internalCanaries.has(normalized)
+    || advocateStatus(normalized) === true;
 }
 
 /**
@@ -51,9 +79,12 @@ export function isSpecialAccount(email: string | null | undefined): boolean {
   );
 }
 
-/** Skip upgrade invites, trial nudges, and conversion campaigns. */
+/**
+ * Skip upgrade invites, trial nudges, and conversion campaigns. Registry UNKNOWN = excluded (never send a campaign to
+ * someone who might be an advocate/comp account). Never throws.
+ */
 export function isCampaignExcludedEmail(email: string | null | undefined): boolean {
-  return isSpecialAccount(email);
+  return specialAccountStatus(email) !== false;
 }
 
 /**
@@ -62,6 +93,8 @@ export function isCampaignExcludedEmail(email: string | null | undefined): boole
  * conversion rate, customer segments). Same set as campaign exclusion — these
  * accounts are not customers and shouldn't be measured as such.
  */
+// THROWS when the private registry is unavailable, deliberately: a metric can neither exclude everyone (reporting 0)
+// nor include advocates/comp accounts as customers. The metric's route or cron fails loudly instead.
 export function isExcludedFromMetrics(email: string | null | undefined): boolean {
   return isSpecialAccount(email);
 }

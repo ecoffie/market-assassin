@@ -18,8 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { verifyAdminPassword } from '@/lib/admin-auth';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
-import { compTestimonialEmails } from '@/lib/mindy/campaign-exclusions';
+import { advocateStatus } from '@/lib/mindy/advocate-accounts';
+import { compStatus } from '@/lib/mindy/campaign-exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,8 +87,9 @@ async function stripeLifetimePaid(stripe: Stripe, email: string) {
   };
 }
 
-function recommendedOffer(paidUsd: number, ownsUltimate: boolean, flags: { advocate: boolean; comp: boolean; internal: boolean; test: boolean }) {
+function recommendedOffer(paidUsd: number, ownsUltimate: boolean, flags: { advocate: boolean | null; comp: boolean | null; internal: boolean; test: boolean }) {
   if (flags.internal || flags.test) return { tier: 'internal_test', label: 'Internal / test account', action: 'Not a customer — no offer' };
+  if (flags.advocate === null || flags.comp === null) return { tier: 'unknown', label: 'Comp/advocate registry unavailable', action: 'Do not make an offer until the registry is configured' };
   if (flags.advocate) return { tier: 'advocate', label: 'Advocate (intentional comp)', action: 'Keep complimentary Pro' };
   if (flags.comp) return { tier: 'comp', label: 'Comp / testimonial', action: 'Keep complimentary' };
   // Founders = EITHER/OR: owns Ultimate Giant OR paid >= $4,997.
@@ -160,8 +161,9 @@ export async function GET(request: NextRequest) {
     const ownsUltimate = ultimateSignals.length > 0;
 
     const flags = {
-      advocate: isAdvocateAccount(email),
-      comp: compTestimonialEmails().has(email),
+      // null = the private registry is unavailable (shown as unknown, never as "no").
+      advocate: advocateStatus(email),
+      comp: compStatus(email),
       internal: isInternal(email),
       test: isTest(email),
     };

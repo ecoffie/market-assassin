@@ -39,7 +39,7 @@ import { listActivePrepaidEntitlements, catchUpPrepaidMonths, dueMonths, monthly
 import { collectCreditHealth, claimAlertOnce } from '@/lib/mcp/credit-health';
 import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS, INTERNAL_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 import { INTERNAL_TEAM_EMAILS } from '@/lib/api-auth';
-import { advocateAccounts } from '@/lib/mindy/advocate-accounts';
+import { advocateAccountsOrNull } from '@/lib/mindy/advocate-accounts';
 import { proAllowanceDecision } from '@/lib/mcp/pro-allowance';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import {
@@ -157,7 +157,12 @@ async function buildTargets(month: string): Promise<{
     if (!prev || amount > prev.amount) byEmail.set(e, { email: e, amount, group, mode });
   };
   for (const email of INTERNAL_TEAM) consider(email, INTERNAL_MONTHLY_CREDITS, 'internal');
-  for (const { email } of advocateAccounts()) {
+  // Registry unavailable: skip ONLY the advocate segment (logged); everyone else is still granted.
+  const advocates = advocateAccountsOrNull();
+  if (advocates === null) {
+    console.error('[grant-mcp-pro-credits] advocate registry unavailable: advocate segment SKIPPED this run (no advocate grants); other segments proceed');
+  }
+  for (const { email } of advocates ?? []) {
     if (!INTERNAL_TEAM.includes(email)) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
   }
   const { subs, activeIds, promoBySub, error } = await activeSubscribers();
