@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { listAmbassadors, markTermNoticeSent, setDecision, termStatus } from '@/lib/ambassadors/store';
 import { sendTermEndingEmail } from '@/lib/ambassadors/emails';
 import { applyMemberGrant } from '@/lib/admin/member-grants';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,10 +24,9 @@ export const maxDuration = 120;
 const ACTOR = 'ambassador-term-job';
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const hasSecret = !!process.env.CRON_SECRET && request.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
-  const isAdmin = !!process.env.ADMIN_PASSWORD && request.nextUrl.searchParams.get('password') === process.env.ADMIN_PASSWORD;
-  if (!isVercelCron && !hasSecret && !isAdmin) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!hasValidCronSecret(request)) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
 
   const preview = request.nextUrl.searchParams.get('preview') === '1';
   const now = new Date();

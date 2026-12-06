@@ -2,7 +2,7 @@
  * The twelve-month ambassador term job (owner, 2026-11-16: "end at 12").
  * Day 335 → one notice email; day 365 → revoke Pro + mark `ended`; a failed revoke retries tomorrow.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const rows: Array<Record<string, unknown>> = [];
@@ -18,7 +18,6 @@ vi.mock('@/lib/ambassadors/store', async () => {
 vi.mock('@/lib/ambassadors/emails', () => ({ sendTermEndingEmail: vi.fn(async () => true) }));
 vi.mock('@/lib/admin/member-grants', () => ({ applyMemberGrant: vi.fn(async () => ({ success: true })) }));
 
-process.env.CRON_SECRET = 'secret';
 const { GET } = await import('./route');
 const store = await import('@/lib/ambassadors/store');
 const emails = await import('@/lib/ambassadors/emails');
@@ -26,14 +25,32 @@ const grants = await import('@/lib/admin/member-grants');
 
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000 - 60_000).toISOString();
 const row = (email: string, days: number, extra: Record<string, unknown> = {}) => ({ email, name: 'Ann Lee', status: 'approved', decided_at: daysAgo(days), term_notice_sent_at: null, ...extra });
-const call = (q = '') => GET(new NextRequest(`https://x.test/api/cron/ambassador-terms${q}`, { headers: { authorization: 'Bearer secret' } }));
+const call = (q = '') => GET(new NextRequest(`https://x.test/api/cron/ambassador-terms${q}`, { headers: { authorization: 'Bearer test-cron-token' } }));
 
-beforeEach(() => { rows.length = 0; vi.clearAllMocks(); });
+beforeEach(() => {
+  rows.length = 0;
+  vi.clearAllMocks();
+  vi.stubEnv('CRON_SECRET', 'test-cron-token');
+  vi.stubEnv('ADMIN_PASSWORD', 'test-admin-token');
+  vi.useFakeTimers({ now: new Date('2026-11-16T12:00:00Z') });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe('ambassador-terms cron', () => {
   it('refuses an unauthenticated call', async () => {
     const res = await GET(new NextRequest('https://x.test/api/cron/ambassador-terms'));
     expect(res.status).toBe(401);
+  });
+
+  it('requires bearer authorization for both full and preview runs', async () => {
+    for (const query of ['', '?preview=1']) {
+      const response = await GET(new NextRequest(`https://x.test/api/cron/ambassador-terms${query}`));
+      expect(response.status).toBe(401);
+    }
+    expect(store.listAmbassadors).not.toHaveBeenCalled();
   });
 
   it('does nothing before day 335', async () => {

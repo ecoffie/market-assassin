@@ -1,0 +1,424 @@
+/**
+ * FHC membership end: never downgrade on past_due, never revoke a flag another purchase grants, never while another
+ * FHC subscription is live, and record an audit row when it does revoke (ops alert 2026-11-26/27: a paying user's
+ * access_hunter_pro silently flipped to false). Drives the real webhook route with mocked Stripe / Supabase / KV.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { purchasesQuery } from '@/lib/billing/__test-helpers__/postgrest-purchases-mock';
+
+const h = vi.hoisted(() => ({
+  kvDeleted: [] as string[],
+  profileUpdates: [] as Array<Record<string, unknown>>,
+  audits: [] as Array<Record<string, unknown>>,
+  purchases: [] as Array<Record<string, unknown>>,
+  otherSubs: [] as Array<Record<string, unknown>>,
+  settingsUpdates: [] as Array<Record<string, unknown>>,
+  opsAlerts: [] as Array<Record<string, unknown>>,
+  listFails: false,
+  kvFails: false,
+  // Stripe customers as Stripe stores them; customers.list({email}) matches CASE-SENSITIVELY, like Stripe.
+  customers: [{ id: 'cus_1', email: 'Member@Example.com' }] as Array<{ id: string; email: string }>,
+  subsByCustomer: {} as Record<string, Array<Record<string, unknown>>>,
+  proRevoked: [] as string[],
+  customerEmail: 'Member@Example.com',
+  osproKv: null as unknown,
+  kvGetFails: false,
+  profileFails: false,
+}));
+
+vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async (k: string) => { if (h.kvGetFails) throw new Error('kv down'); return k.startsWith('ospro:') ? h.osproKv : null; }), set: vi.fn(async () => 'OK') } }));
+vi.mock('@/lib/briefings/access', () => ({
+  grantBriefingsAccess: vi.fn(async () => true),
+  revokeBriefingsAccessBothSides: vi.fn(async (e: string) => { h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] }; }),
+}));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false }));
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
+vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
+vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));
+vi.mock('stripe', () => {
+  class FakeStripe {
+    webhooks = { constructEvent: (body: string) => JSON.parse(body) };
+    customers = {
+      retrieve: async () => ({ id: 'cus_1', email: h.customerEmail, deleted: false }),
+      // Like Stripe's ApiListPromise: awaitable (first page) AND async-iterable (auto-pagination).
+      list: ({ email }: { email: string }) => {
+        const match = () => { if (h.listFails) throw new Error('stripe down'); return h.customers.filter((c) => c.email === email); };
+        return {
+          then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => { try { return Promise.resolve(res({ data: match().slice(0, 20) })); } catch (e) { return Promise.resolve(rej(e)); } },
+          async *[Symbol.asyncIterator]() { for (const c of match()) yield c; },
+        };
+      },
+    };
+    subscriptions = {
+      list: ({ customer }: { customer: string }) => ({
+        async *[Symbol.asyncIterator]() {
+          for (const s of (customer === 'cus_1' ? h.otherSubs : h.subsByCustomer[customer] || [])) yield s;
+        },
+      }),
+    };
+  }
+  return { default: FakeStripe };
+});
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    from: (table: string) => {
+      // purchases: PostgREST-faithful filtering (eq/in exact, like/ilike wildcards incl. `*`); rows without an
+      // owner in a test belong to the webhook's customer.
+      if (table === 'purchases') {
+        return purchasesQuery(h.purchases.map((p) => ('user_email' in p ? p : { user_email: 'member@example.com', ...p })));
+      }
+      const q: Record<string, unknown> = {};
+      const chain = () => q;
+      Object.assign(q, {
+        select: chain,
+        eq: () => q,
+        is: () => q,
+        order: () => q,
+        limit: () => q,
+        then: (res: (v: unknown) => unknown) => res({ data: [], error: null }),
+        update: (u: Record<string, unknown>) => {
+          if (table === 'user_profiles') h.profileUpdates.push(u);
+          if (table === 'user_notification_settings') h.settingsUpdates.push(u);
+          const failed = table === 'user_profiles' && h.profileFails;
+          return { eq: async () => ({ error: failed ? { message: 'db down' } : null }) };
+        },
+      });
+      return q;
+    },
+  }),
+}));
+
+const fhcItem = { price: { id: 'price_fhc', product: 'prod_TaiXlKb350EIQs', metadata: {} } };
+const alertProItem = { price: { id: 'price_ap', product: 'prod_U9rOClXY6MFcRu', metadata: {} } };
+const event = (id: string, type: string, status: string, item: unknown = fhcItem, subId = 'sub_fhc') => ({
+  id, type, livemode: true,
+  data: { object: { id: subId, customer: 'cus_1', status, metadata: {}, items: { data: [item] } } },
+});
+
+async function post(evt: unknown) {
+  const { POST } = await import('./route');
+  return POST(new NextRequest('http://localhost/api/stripe-webhook', { method: 'POST', body: JSON.stringify(evt), headers: { 'stripe-signature': 't=1,v1=x' } }));
+}
+
+beforeEach(() => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://sb.test';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
+  h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
+  h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
+  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false; h.profileFails = false;
+});
+
+describe('FHC subscription end (Stripe webhook)', () => {
+  it('past_due is NOT an end: no flag is touched (the silent-downgrade bug)', async () => {
+    const r = await post(event('evt_pd', 'customer.subscription.updated', 'past_due'));
+    expect(await r.json()).toMatchObject({ action: 'subscription_not_ended' });
+    expect(h.profileUpdates).toEqual([]);
+    expect(h.kvDeleted).toEqual([]);
+  });
+
+  it('canceled with a Hunter Pro purchase: Hunter Pro is kept (flag and KV), Market Assassin revoked, audit recorded', async () => {
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed' }];
+    const r = await post(event('evt_c1', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_assassin_standard'], kept: ['access_hunter_pro'] });
+    expect(h.profileUpdates).toHaveLength(1);
+    expect(h.profileUpdates[0]).toMatchObject({ access_assassin_standard: false });
+    expect(h.profileUpdates[0]).not.toHaveProperty('access_hunter_pro');
+    expect(h.kvDeleted).toContain('ma:member@example.com');
+    expect(h.kvDeleted).not.toContain('ospro:member@example.com');
+    expect(h.audits).toHaveLength(1);
+    expect(h.audits[0]).toMatchObject({ email: 'member@example.com', action: 'revoke', source: 'stripe_webhook' });
+  });
+
+  it('canceled while another FHC subscription is live: nothing is revoked', async () => {
+    h.otherSubs = [{ id: 'sub_fhc_2', status: 'active', items: { data: [fhcItem] } }];
+    const r = await post(event('evt_c2', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'fhc_access_kept' });
+    expect(h.profileUpdates).toEqual([]);
+  });
+
+  it('canceled with no other source: both FHC flags revoked, with an audit row', async () => {
+    const r = await post(event('evt_c3', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
+    expect(h.audits).toHaveLength(1);
+  });
+
+  it('a REFUNDED Hunter Pro purchase does not keep the flag (completed purchases only)', async () => {
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'refunded' }];
+    const r = await post(event('evt_rf', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
+    expect(h.kvDeleted).toContain('ospro:member@example.com');
+  });
+
+  it('FHC end keeps Alert Pro (KV and daily frequency) while their own Alert Pro subscription is live', async () => {
+    h.otherSubs = [{ id: 'sub_ap', status: 'active', items: { data: [alertProItem] } }];
+    const r = await post(event('evt_ap1', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', keptAlertPro: true });
+    expect(h.kvDeleted).not.toContain('alertpro:member@example.com');
+    expect(h.kvDeleted).toContain('ma:member@example.com');
+    expect(h.settingsUpdates).toEqual([]);
+  });
+
+  it('Alert Pro end keeps Alert Pro while an FHC membership (which includes it) is live', async () => {
+    h.otherSubs = [{ id: 'sub_fhc', status: 'active', items: { data: [fhcItem] } }];
+    const r = await post(event('evt_ap2', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(await r.json()).toMatchObject({ action: 'alert_pro_kept', plan: { keep: 'live_fhc_subscription' } });
+    expect(h.kvDeleted).toEqual([]);
+    expect(h.settingsUpdates).toEqual([]);
+  });
+
+  it('Alert Pro end with no other source revokes Alert Pro AND the Hunter Pro it gave (ospro: + access_hunter_pro)', async () => {
+    h.osproKv = 'true'; // what Alert Pro checkout writes
+    const r = await post(event('evt_ap3', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(await r.json()).toMatchObject({ action: 'alert_pro_revoked', revokedHunterPro: true });
+    expect(h.kvDeleted).toEqual(['alertpro:member@example.com', 'ospro:member@example.com']);
+    expect(h.profileUpdates).toHaveLength(1);
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false });
+    expect(h.audits).toHaveLength(1);
+    expect(h.audits[0]).toMatchObject({ email: 'member@example.com', capability: 'alert_pro', action: 'revoke', wroteKv: true, wroteProfile: true });
+  });
+
+  it('a failed source check keeps access AND raises an ops alert (Stripe will not redeliver a 200)', async () => {
+    h.listFails = true;
+    const r = await post(event('evt_cf', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'fhc_access_kept', plan: { keep: 'check_failed' } });
+    expect(h.profileUpdates).toEqual([]);
+    expect(h.kvDeleted).toEqual([]);
+    expect(h.opsAlerts).toHaveLength(1);
+  });
+
+  it('the audit row records the real KV outcome (wroteKv false when KV fails)', async () => {
+    h.kvFails = true;
+    await post(event('evt_kv', 'customer.subscription.deleted', 'canceled'));
+    expect(h.audits).toHaveLength(1);
+    expect(h.audits[0]).toMatchObject({ wroteKv: false });
+  });
+
+  it('another live FHC sub under a DIFFERENTLY-CASED Stripe customer is found (Stripe email filter is case-sensitive)', async () => {
+    h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }, { id: 'cus_2', email: 'Member@Example.com' }];
+    h.subsByCustomer = { cus_2: [{ id: 'sub_fhc_b', status: 'active', items: { data: [fhcItem] } }] };
+    const r = await post(event('evt_case', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'fhc_access_kept', plan: { keep: 'other_live_fhc_subscription' } });
+    expect(h.profileUpdates).toEqual([]);
+  });
+
+  it('a SUPERSEDED (duplicate) purchase row does not keep a flag', async () => {
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed', superseded_by: 'p_2' }];
+    const r = await post(event('evt_sup', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'] });
+  });
+
+  it('more than 100 Stripe customers for one person = check failed: access kept, ops alert', async () => {
+    h.customers = Array.from({ length: 101 }, (_, i) => ({ id: `cus_x${i}`, email: 'Member@Example.com' }));
+    const r = await post(event('evt_many', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'fhc_access_kept', plan: { keep: 'check_failed' } });
+    expect(h.profileUpdates).toEqual([]);
+    expect(h.opsAlerts).toHaveLength(1);
+  });
+});
+
+describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro', () => {
+  const appItem = { price: { id: 'price_app', product: 'prod_UI5RXVGKsdywuf', metadata: {} } };
+  const appEnd = (id: string) => event(id, 'customer.subscription.deleted', 'canceled', appItem, 'sub_app');
+
+  it('a completed lifetime bundle purchase keeps Pro', async () => {
+    h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed' }];
+    const r = await post(appEnd('evt_app1'));
+    expect((await r.json()).result).toMatchObject({ action: 'kept', keep: 'lifetime_purchase' });
+    expect(h.proRevoked).toEqual([]);
+  });
+
+  it('a REFUNDED lifetime bundle purchase does not keep Pro: Pro is revoked', async () => {
+    h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'refunded' }];
+    const r = await post(appEnd('evt_app2'));
+    expect((await r.json()).result).toMatchObject({ revokedPro: true });
+    expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+
+  it('a SUPERSEDED duplicate lifetime row does not keep Pro either', async () => {
+    h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed', superseded_by: 'p_9' }];
+    await post(appEnd('evt_app3'));
+    expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+
+  it('a WILDCARD customer email (*@…) never keeps Pro on another buyer\'s purchase', async () => {
+    h.customerEmail = '*@Example.com';
+    h.customers = [{ id: 'cus_1', email: '*@Example.com' }];
+    h.purchases = [{ user_email: 'victim@example.com', product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed' }];
+    await post(appEnd('evt_app4'));
+    expect(h.proRevoked).toEqual(['*@example.com']);
+  });
+
+  it('a WILDCARD customer email (%…) never keeps FHC flags on another buyer\'s purchase', async () => {
+    h.customerEmail = '%@example.com';
+    h.customers = [{ id: 'cus_1', email: '%@example.com' }];
+    h.purchases = [{ user_email: 'victim@example.com', product_id: 'opportunity-hunter-pro', tier: 'hunter_pro', status: 'completed' }];
+    const r = await post(event('evt_wc', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
+  });
+
+  it('a failed other-source check on the app path keeps Pro AND raises an ops alert', async () => {
+    h.listFails = true;
+    const r = await post(appEnd('evt_app5'));
+    expect((await r.json()).result).toMatchObject({ action: 'kept', keep: 'check_failed' });
+    expect(h.proRevoked).toEqual([]);
+    expect(h.opsAlerts).toHaveLength(1);
+  });
+});
+
+describe('Alert Pro cancellation gaps (replaces #1675/#1676)', () => {
+  const apEnd = (id: string, status = 'canceled') => event(id, 'customer.subscription.deleted', status, alertProItem, 'sub_ap');
+
+  it('a completed Hunter Pro purchase keeps ospro: and access_hunter_pro; Alert Pro itself still ends', async () => {
+    h.osproKv = 'true';
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed' }];
+    const r = await post(apEnd('evt_g1'));
+    expect(await r.json()).toMatchObject({ action: 'alert_pro_revoked', revokedHunterPro: false, hunterKeptBy: 'purchase' });
+    expect(h.kvDeleted).toEqual(['alertpro:member@example.com']);
+    expect(h.profileUpdates).toEqual([]);
+  });
+
+  it('a bundle that includes Hunter Pro keeps it too', async () => {
+    h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', bundle: 'ultimate', status: 'completed' }];
+    const r = await post(apEnd('evt_g2'));
+    expect(await r.json()).toMatchObject({ revokedHunterPro: false, hunterKeptBy: 'purchase' });
+    expect(h.kvDeleted).not.toContain('ospro:member@example.com');
+  });
+
+  it('an ospro: value written by an access-code purchase / admin grant (an object, not the checkout\'s "true") is kept', async () => {
+    h.osproKv = { email: 'member@example.com', grantedAt: '2026-01-01' };
+    const r = await post(apEnd('evt_g3'));
+    expect(await r.json()).toMatchObject({ revokedHunterPro: false, hunterKeptBy: 'kv_grant' });
+    expect(h.kvDeleted).toEqual(['alertpro:member@example.com']);
+    expect(h.profileUpdates).toEqual([]);
+  });
+
+  it('a REFUNDED Hunter Pro purchase does not keep it', async () => {
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'refunded' }];
+    const r = await post(apEnd('evt_g4'));
+    expect(await r.json()).toMatchObject({ revokedHunterPro: true });
+    expect(h.kvDeleted).toContain('ospro:member@example.com');
+  });
+
+  it('a failed purchases or KV read keeps everything and raises an ops alert (fail safe)', async () => {
+    h.kvGetFails = true;
+    const r = await post(apEnd('evt_g5'));
+    expect(await r.json()).toMatchObject({ action: 'alert_pro_kept', plan: { keep: 'check_failed' } });
+    expect(h.kvDeleted).toEqual([]);
+    expect(h.profileUpdates).toEqual([]);
+    expect(h.opsAlerts).toHaveLength(1);
+  });
+
+  it('cancelling never resets the alert-frequency preference (Alert Pro)', async () => {
+    await post(apEnd('evt_g6'));
+    expect(h.settingsUpdates).toHaveLength(1);
+    expect(h.settingsUpdates[0]).toMatchObject({ subscription_status: 'canceled' });
+    expect(h.settingsUpdates[0]).not.toHaveProperty('alert_frequency');
+  });
+
+  it('cancelling never resets the alert-frequency preference (FHC)', async () => {
+    await post(event('evt_g7', 'customer.subscription.deleted', 'canceled'));
+    expect(h.settingsUpdates).toHaveLength(1);
+    expect(h.settingsUpdates[0]).not.toHaveProperty('alert_frequency');
+  });
+
+  it('a KV delete failure during Alert Pro revocation returns 500, and Stripe\'s retry of the same event is processed', async () => {
+    h.kvFails = true;
+    const r1 = await post(apEnd('evt_g8'));
+    expect(r1.status).toBe(500);
+    expect(await r1.json()).toMatchObject({ action: 'revocation_incomplete' });
+    expect(h.audits[0]).toMatchObject({ wroteKv: false });
+    h.kvFails = false;
+    const r2 = await post(apEnd('evt_g8'));
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toMatchObject({ action: 'alert_pro_revoked' });
+    expect(h.kvDeleted).toEqual(['alertpro:member@example.com', 'ospro:member@example.com']);
+  });
+
+  it('a KV delete failure during FHC revocation returns 500 (it returned 200, so Stripe never retried), and the retry is processed', async () => {
+    h.kvFails = true;
+    const r1 = await post(event('evt_g9', 'customer.subscription.deleted', 'canceled'));
+    expect(r1.status).toBe(500);
+    expect(await r1.json()).toMatchObject({ action: 'revocation_incomplete' });
+    h.kvFails = false;
+    const r2 = await post(event('evt_g9', 'customer.subscription.deleted', 'canceled'));
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toMatchObject({ action: 'revoked' });
+    expect(h.kvDeleted).toContain('ma:member@example.com');
+  });
+
+  it('unpaid is an end (main\'s policy): Alert Pro and its Hunter Pro are revoked', async () => {
+    const r = await post(event('evt_g10', 'customer.subscription.updated', 'unpaid', alertProItem, 'sub_ap'));
+    expect(await r.json()).toMatchObject({ action: 'alert_pro_revoked', revokedHunterPro: true });
+  });
+
+  it('past_due is not an end: nothing is revoked', async () => {
+    const r = await post(event('evt_g11', 'customer.subscription.updated', 'past_due', alertProItem, 'sub_ap'));
+    expect(await r.json()).toMatchObject({ action: 'subscription_not_ended' });
+    expect(h.kvDeleted).toEqual([]);
+  });
+});
+
+describe('a failed profile-flag write during revocation makes Stripe retry (review follow-up on #2981)', () => {
+  it('Alert Pro: a failed access_hunter_pro write returns 500 (it returned 200), and the retry of the same event is processed', async () => {
+    h.profileFails = true;
+    const r1 = await post(event('evt_pf1', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(r1.status).toBe(500);
+    expect(await r1.json()).toMatchObject({ action: 'revocation_incomplete', profileFailed: true, kvFailed: false });
+    expect(h.audits[0]).toMatchObject({ wroteProfile: false });
+    h.profileFails = false;
+    const r2 = await post(event('evt_pf1', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toMatchObject({ action: 'alert_pro_revoked', revokedHunterPro: true });
+  });
+
+  it('Alert Pro: when Hunter Pro is kept no profile write happens, so nothing can fail it', async () => {
+    h.profileFails = true;
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed' }];
+    const r = await post(event('evt_pf2', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(r.status).toBe(200);
+    expect(h.profileUpdates).toEqual([]);
+  });
+
+  it('FHC: a failed profile-flag write returns 500 (it returned 200), and the retry is processed', async () => {
+    h.profileFails = true;
+    const r1 = await post(event('evt_pf3', 'customer.subscription.deleted', 'canceled'));
+    expect(r1.status).toBe(500);
+    expect(await r1.json()).toMatchObject({ action: 'revocation_incomplete', profileFailed: true, kvFailed: false });
+    h.profileFails = false;
+    const r2 = await post(event('evt_pf3', 'customer.subscription.deleted', 'canceled'));
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toMatchObject({ action: 'revoked' });
+  });
+});
+
+describe('a revocation still failing after an hour of Stripe retries alerts ops (Reviewer B follow-up on #2988)', () => {
+  const aged = (e: ReturnType<typeof event>, secondsAgo: number) => ({ ...e, created: Math.floor(Date.now() / 1000) - secondsAgo });
+  const revAlerts = () => h.opsAlerts.filter((a) => a.alertKey === 'stripe_revocation_incomplete');
+
+  it('Alert Pro: a profile write still failing on a 2h-old event sends one gated ops alert and still returns 500', async () => {
+    h.profileFails = true;
+    const r = await post(aged(event('evt_ra1', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'), 7200));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(1);
+    expect(revAlerts()[0]).toMatchObject({ dedupe: { key: 'stripe_revocation_incomplete:sub_ap' } });
+    expect(String(revAlerts()[0].html)).toContain('profile write failed');
+  });
+
+  it('FHC: a KV delete still failing on a 2h-old event sends one gated ops alert', async () => {
+    h.kvFails = true;
+    const r = await post(aged(event('evt_ra2', 'customer.subscription.deleted', 'canceled'), 7200));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(1);
+    expect(revAlerts()[0]).toMatchObject({ dedupe: { key: 'stripe_revocation_incomplete:sub_fhc' } });
+    expect(String(revAlerts()[0].html)).toContain('kv write failed');
+  });
+
+  it('a first-attempt failure (fresh event) does not alert: Stripe retries first', async () => {
+    h.profileFails = true;
+    const r = await post(aged(event('evt_ra3', 'customer.subscription.deleted', 'canceled'), 5));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(0);
+  });
+});

@@ -1,12 +1,15 @@
 'use client';
 
+import { forecastsLabel } from '@/lib/marketing-stats';
 import MindyLoader from '@/components/app/MindyLoader';
-import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, Suspense } from 'react';
 import { WELCOME_PATH } from '@/lib/mindy/post-signup-destination';
+import { shouldRouteToWelcome, WELCOME_CHOSEN_KEY, welcomeChosenBy } from '@/lib/mindy/welcome-gate';
 import { encodePendingNext, oauthOnboardingRedirect, onboardingRedirectPath, PENDING_NEXT_KEY, readPendingNext, signInReturnPath } from '@/lib/mindy/sign-in-return';
 import { useSearchParams } from 'next/navigation';
 import UnifiedSidebar, { type AppPanel, type AppTier } from '@/components/app/UnifiedSidebar';
 import AppNavTabs from '@/components/app/AppNavTabs';
+import AskMindyFab from '@/components/app/AskMindyFab';
 import GlobalLookup from '@/components/app/GlobalLookup';
 import ProductTour from '@/components/app/ProductTour';
 import PanelContainer from '@/components/app/panels';
@@ -20,11 +23,41 @@ import { Mic, Menu } from 'lucide-react';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
-import { isGatedMindyApi, skipAuthRecovery } from '@/lib/app/auth-recovery';
+import { scopeMiCredentials, isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
+import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
+import {
+  AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE,
+  AUTH_UNAVAILABLE_MESSAGE,
+  AUTH_UNAVAILABLE_RELOAD_MESSAGE,
+  BOOTSTRAP_RETRY_DELAYS_MS,
+  classifySessionFailure,
+  decideBootstrapFailure,
+  type BootstrapAttempt,
+  type BootstrapGuard,
+  type ProfileLoadResult,
+  type BootstrapOutcome,
+  type SessionFailure,
+} from '@/lib/app/session-outage';
+import { classifySupabaseAuthFailure } from '@/lib/auth/supabase-auth-failure';
 import { sendAppEngagement } from '@/components/app/track';
 import { getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { signInWithGoogle, signInWithMicrosoft } from '@/lib/supabase/auth';
 import { parseAppDeepLink } from '@/lib/app/deep-link-params';
+import { magicLinkErrorMessage } from '@/lib/mindy/magic-link-error';
+import { MAP_SHELL_HOME_EVENT, isMapShellPanel } from '@/lib/app/map-shell';
+import { KNOWN_PANELS } from '@/lib/app/known-panels';
+import { dedicatedRouteForPanelParam } from '@/components/app/nav-groups';
+import { isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
+import { TAB_ASK_CHAT_EVENT } from '@/lib/app/tab-ask';
+import TrialOfferBanner from '@/components/app/TrialOfferBanner';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
+
+// The "Today" page (src/lib/app/today-home.ts) — default OFF; while on it is a sidebar row and ?panel=today.
+const TODAY_HOME = isTodayHomeEnabled();
+// Where a signed-in user lands on /app: Opportunities → SAM Dashboard (Eric, 2026-12-03 — "not the Map /
+// Today"). It was Today's Intel ('dashboard'), or Today while that switch was on. Every tier can open it.
+// An explicit ?panel=<id> still wins (deep-link effect below).
+const HOME_PANEL: AppPanel = 'market-intel';
 
 /** The shared account-menu script (map + public pages) without its <script> wrapper. */
 const ACCOUNT_MENU_SCRIPT = ACCOUNT_MENU_JS.replace(/^<script>/, '').replace(/<\/script>[\s\S]*$/, '');
@@ -49,13 +82,7 @@ function DashboardLoading() {
   );
 }
 
-// Panels that may be deep-linked via ?panel=<id>. Keep in sync with AppPanel.
-const KNOWN_PANELS = new Set<AppPanel>([
-  'chat', 'dashboard', 'alerts', 'market-intel', 'research', 'forecasts',
-  'recompetes', 'contractors', 'decision-makers', 'pipeline', 'contacts',
-  'team', 'settings', 'vault', 'library', 'knowledge-base', 'coach',
-  'pricing', 'proposals', 'target-list', 'grants', 'dibbs', 'partner-finder',
-]);
+
 
 // Wrap in Suspense for useSearchParams
 export default function AppPage() {
@@ -74,7 +101,16 @@ export default function AppPage() {
 
 function AppDashboard() {
   const [email, setEmail] = useState<string | null>(null);
+  // Read by the mount-once fetch wrapper, which cannot close over `email`.
+  const emailRef = useRef<string | null>(null);
+  // Sync after commit (layout effect runs before children's passive effects issue
+  // requests), never during render: a render React discards must not re-scope a request.
+  useLayoutEffect(() => {
+    emailRef.current = email;
+  }, [email]);
   const [tier, setTier] = useState<AppTier>('free');
+  // True once /api/access/check has answered, so the free-only trial banner never flashes for Pro.
+  const [tierResolved, setTierResolved] = useState(false);
   const [coachModeAllowed, setCoachModeAllowed] = useState(false);
   // Internal staff (govcongiants / getmindy team). Kept for staff-only treatment;
   // no longer gates the prototype demo tabs.
@@ -83,7 +119,7 @@ function AppDashboard() {
   // tabs (Vehicle Expiry Watch, SMB Market Research, Market Research Report). Off by
   // default for everyone — incl. staff & demo accounts — so they get the clean view.
   const [canSeePrototypes, setCanSeePrototypes] = useState(false);
-  const [activePanel, setActivePanel] = useState<AppPanel>('dashboard');
+  const [activePanel, setActivePanel] = useState<AppPanel>(HOME_PANEL);
   // Optional context the previous panel can pass to the next (e.g.
   // PipelinePanel sets { pursuit_id } when user clicks 'Draft Proposal'
   // so ProposalsPanel knows which pursuit to auto-load docs for).
@@ -160,13 +196,54 @@ function AppDashboard() {
   }, [oauthRedirectTo]);
   // Apple sign-in disabled until Apple OAuth provider is connected — handler removed;
   // restore it + signInWithApple import + the button when configured.
-  const activePanelRef = useRef<AppPanel>('dashboard');
+  const activePanelRef = useRef<AppPanel>(HOME_PANEL);
   // Single-flight guards so a burst of concurrent 401s triggers ONE recovery,
   // and so the proactive refresh only runs once per app load.
   // Holds the in-flight token-refresh promise so concurrent 401s share ONE
   // recovery (and all learn its success/failure to retry). null when idle.
   const sessionRecoveryPromiseRef = useRef<Promise<boolean> | null>(null);
   const refreshAttemptedRef = useRef(false);
+  // Sign-in GENERATION. Bumped whenever credentials are established or dropped by the user
+  // (password sign-in, 2FA verify, a magic-link/OAuth sign-in event, sign-out). A bootstrap or an
+  // outage retry captures it when it starts and refuses to write OR clear storage once it has
+  // moved — a stale retry must never overwrite or wipe a newer sign-in (Codex P1, 2026-12-05).
+  const authGenerationRef = useRef(0);
+  // The pending outage-retry timer, so a new sign-in can cancel it outright.
+  const bootstrapRetryTimerRef = useRef<number | null>(null);
+  const bumpAuthGeneration = useCallback(() => {
+    authGenerationRef.current += 1;
+    if (bootstrapRetryTimerRef.current !== null) {
+      window.clearTimeout(bootstrapRetryTimerRef.current);
+      bootstrapRetryTimerRef.current = null;
+    }
+  }, []);
+  /** Snapshot of "who is signed in here" — still current only if nothing signed in/out since. */
+  // `alive`: the caller's own liveness (the bootstrap effect passes "not cleaned up"), so a
+  // mint that resolves after its effect is gone writes nothing and applies no profile.
+  const captureAuthGuard = useCallback((alive: () => boolean = () => true): BootstrapGuard => {
+    const gen = authGenerationRef.current;
+    let token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
+    return {
+      generation: gen,
+      alive,
+      expectedToken: () => token,
+      // Accept a rotation THIS flow made itself (its own profile load's refresh), so the guard
+      // still rejects an unrelated change (another tab) but not our own (Codex round 5, P2).
+      adopt: (next: string | null) => { token = next; },
+      ok: () => alive()
+        && authGenerationRef.current === gen
+        && (typeof window === 'undefined' || localStorage.getItem(MI_AUTH_TOKEN_KEY) === token),
+      // WHY the guard failed, because the three causes need different handling (Codex round 7):
+      // 'cancelled' (effect cleaned up) and 'generation' (a newer same-tab sign-in owns the UI)
+      // → do nothing; 'credential' (another tab changed the stored token) → re-resolve.
+      why: () => {
+        if (!alive()) return 'cancelled';
+        if (authGenerationRef.current !== gen) return 'generation';
+        if (typeof window !== 'undefined' && localStorage.getItem(MI_AUTH_TOKEN_KEY) !== token) return 'credential';
+        return 'ok';
+      },
+    };
+  }, []);
   const panelStartedAtRef = useRef<number>(Date.now());
   const sessionIdRef = useRef<string>(
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -184,11 +261,14 @@ function AppDashboard() {
     if (wantsSignup) setIsSignUpMode(true);
   }, [wantsSignup]);
 
-  const getTwoFactorHeaders = useCallback((): Record<string, string> => {
+  // The access check carries only its account's tokens — never a stored token for another
+  // account (e.g. mid account switch). The account is named by the URL-encoded ?email= the
+  // caller already sends (the wrapper reads it); NOT an x-user-email header, because a raw
+  // header throws in Headers() for an email outside Latin-1 and the dashboard would not open.
+  const getTwoFactorHeaders = useCallback((forEmail: string): Record<string, string> => {
     if (typeof window === 'undefined') return {};
 
-    const authToken = localStorage.getItem(MI_AUTH_TOKEN_KEY);
-    const twoFactorToken = localStorage.getItem(TWO_FACTOR_TOKEN_KEY);
+    const { authToken, twoFactorToken } = miTokensForAccount(forEmail);
     const headers: Record<string, string> = {};
     if (authToken) headers['x-mi-auth-token'] = authToken;
     if (twoFactorToken) headers['x-mi-2fa-token'] = twoFactorToken;
@@ -250,7 +330,37 @@ function AppDashboard() {
     if (dest) window.location.href = dest;
   }, []);
 
-  const loadUserProfile = useCallback(async (userEmail: string) => {
+  // `generation`: the sign-in generation this load belongs to (see authGenerationRef). If the
+  // user signs in/out while it awaits the network, its result is DROPPED — no UI state, no
+  // storage write or clear, no navigation (Codex round 2, P1). Omitted → never dropped.
+  // `outageFallback`: the load is trying a CACHED MI token because sign-in is unreachable. A 401
+  // there is against a possibly stale token, not a refusal of the live session — so it reports
+  // 'rejected' to the caller (which keeps the outage retry going) instead of signing out.
+  const loadUserProfile = useCallback(async (
+    userEmail: string,
+    // `ownership`: the load OWNS one stored credential (`ownership.token`). Another tab can sign
+    // out or switch accounts without touching this tab's generation, so before applying ANY
+    // result the stored MI token must still be the owned one; this load's own refresh moves the
+    // owned token to its replacement and reports it back through the same object
+    // (Codex round 5). Omitted → no credential-ownership check (unchanged behaviour).
+    opts: {
+      generation?: number;
+      outageFallback?: boolean;
+      alive?: () => boolean;
+      ownership?: { token: string | null };
+    } = {},
+  ): Promise<ProfileLoadResult> => {
+    const ownership = opts.ownership;
+    // Superseded in THIS tab (a newer sign-in/out, or the caller is gone): someone else owns the
+    // UI now, so this load touches nothing — not even the spinner.
+    const supersededHere = () => (opts.generation !== undefined && authGenerationRef.current !== opts.generation)
+      || (opts.alive !== undefined && !opts.alive());
+    // The owned credential was replaced from OUTSIDE (another tab): drop the result, but this tab
+    // still owns its spinner and must re-resolve the session (Codex round 6, P2).
+    const credentialChanged = () => ownership !== undefined && typeof window !== 'undefined'
+      && localStorage.getItem(MI_AUTH_TOKEN_KEY) !== ownership.token;
+    const stale = () => supersededHere() || credentialChanged();
+    const staleResult = (): ProfileLoadResult => (supersededHere() ? 'superseded' : 'credential-changed');
     setIsLoading(true);
     try {
       // Fetch access level. This is the FIRST gated call on load and runs before
@@ -258,40 +368,96 @@ function AppDashboard() {
       // token-refresh-and-retry on a 401 — otherwise a recoverable (near-expiry)
       // token here bounces the user straight to sign-in, the #1 "Invalid 2FA
       // session" complaint. Only a refresh that genuinely fails signs them out.
-      let accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
-        headers: getTwoFactorHeaders(),
-      });
+      // Sign-in that could not be REACHED is not sign-in that FAILED: keep the stored session,
+      // say so, and let a reload retry. Never "session expired" for an outage.
+      const showAuthUnavailable = () => {
+        setPendingEmail(userEmail);
+        setAuthError(AUTH_UNAVAILABLE_RELOAD_MESSAGE);
+      };
+      // On the outage fallback the shell's global 401 recovery must stay out of it: that
+      // recovery signs the user out on a refused refresh, but here a 401 is only against a
+      // stale CACHED token while sign-in is down. This load does its own refresh and reports.
+      const accessCheckInit = (): RequestInit => ({
+        headers: getTwoFactorHeaders(userEmail),
+        // An owned-credential load also refreshes on its own: the shell's recovery would rotate
+        // the token behind its back and make its own result look stale.
+        ...(opts.outageFallback || ownership ? { __miAuthRetry: true } : {}),
+      } as RequestInit);
+      let accessRes: Response;
+      try {
+        accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, accessCheckInit());
+      } catch {
+        if (stale()) return staleResult();
+        showAuthUnavailable();
+        return 'unavailable';
+      }
+      if (stale()) return staleResult();
+      // How the silent refresh failed, if it did: only 'rejected' (401/403) may sign the user out.
+      let refreshFailure: SessionFailure | null = null;
       if (accessRes.status === 401) {
-        const token = localStorage.getItem(MI_AUTH_TOKEN_KEY);
+        const token = miTokensForAccount(userEmail).authToken;
         if (token) {
           try {
             const rf = await fetch('/api/auth/refresh-mi-session', {
               method: 'POST',
               headers: { 'x-mi-auth-token': token },
             });
+            // An attempted refresh is 'unavailable' unless it explicitly rejects (401/403) or
+            // hands back a usable token — a 200 with no token proves nothing about the session.
+            refreshFailure = rf.ok ? 'unavailable' : classifySessionFailure(rf.status);
             const rfData = await rf.json().catch(() => null);
-            if (rf.ok && rfData?.success && rfData.sessionToken) {
+            if (stale()) return staleResult();
+            if (rf.ok && rfData?.success && rfData.sessionToken) refreshFailure = null;
+            // Write only if storage still holds the token we refreshed (another tab may have
+            // signed in/out meanwhile); otherwise leave the newer session alone.
+            if (rf.ok && rfData?.success && rfData.sessionToken && localStorage.getItem(MI_AUTH_TOKEN_KEY) === token) {
               localStorage.setItem(MI_AUTH_TOKEN_KEY, rfData.sessionToken);
               localStorage.setItem('mi_beta_authenticated_at', rfData.authenticatedAt || new Date().toISOString());
-              accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
-                headers: getTwoFactorHeaders(),
-              });
+              if (ownership) ownership.token = rfData.sessionToken; // our own rotation stays ours
+              accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, accessCheckInit());
             }
           } catch {
-            /* fall through — treated as unrecoverable below */
+            if (stale()) return staleResult();
+            // The refresh never got an answer (network / outage): not a refusal.
+            refreshFailure = 'unavailable';
           }
         }
       }
       const accessData = await accessRes.json().catch(() => null);
+      // Everything below applies the result: drop it if a newer sign-in/out happened meanwhile.
+      if (stale()) return staleResult();
 
       if (!accessRes.ok || !accessData?.success) {
+        if (accessRes.status === 401 && refreshFailure === 'unavailable') {
+          // We could not reach the refresh endpoint, so we do not know the session is dead.
+          // Keep every stored credential; a later load retries.
+          showAuthUnavailable();
+          return 'unavailable';
+        }
+        if (accessRes.status >= 500) {
+          showAuthUnavailable();
+          return 'unavailable';
+        }
+        if (accessRes.status === 401 && opts.outageFallback) {
+          // The CACHED token was refused while sign-in itself is unreachable: not proof the
+          // user's live session is dead. Keep everything; the caller keeps retrying the mint.
+          return 'rejected';
+        }
         if (accessRes.status === 401) {
-          clearStoredAppAuth();
+          // Clear shared credentials only if they are THIS account's (or unknown). If another
+          // tab has since stored a different account's session, keep it; just show sign-in here.
+          const storedOwner = tokenEmail(localStorage.getItem(MI_AUTH_TOKEN_KEY));
+          if (!storedOwner || storedOwner === userEmail.toLowerCase().trim()) {
+            clearStoredAppAuth();
+            // Our own removal is not someone else's change: keep the owned snapshot in step so the
+            // finally below still ends this load's spinner (Codex round 6, P2).
+            if (ownership) ownership.token = localStorage.getItem(MI_AUTH_TOKEN_KEY);
+          }
           setEmail(null);
           setTier('free');
           setPendingEmail(userEmail);
           setAuthError('Your Mindy session expired. Sign in again to restore Pro access.');
-          return;
+          return 'rejected';
         }
 
         throw new Error(accessData?.error || 'Could not verify Mindy access');
@@ -314,6 +480,7 @@ function AppDashboard() {
 
       setEmail(userEmail);
       setTier(userTier);
+      setTierResolved(true);
       setCoachModeAllowed(!!accessData?.coachMode?.allowed);
       setIsStaff(!!accessData?.isStaff);
       setCanSeePrototypes(!!accessData?.canSeePrototypes);
@@ -324,10 +491,20 @@ function AppDashboard() {
       // flag). OAuth already redirects to onboarding; this covers password/session
       // logins. Loop-safe: a profiled user is never needsOnboarding, and onboarding
       // only bounces PROFILED users back to /app (Eric Jun 25: "wire the routing").
+      // ⚠️ Only an account that arrived WITHOUT an intent belongs in /welcome. A signed-in map
+      // visit lands here as /app?panel=map (app-shell.ts SIGNED_IN_APP_REDIRECT_JS), and sending
+      // that to bare /welcome made "Open the Map" a loop for every new account (2026-12-01).
+      // An explicit ?panel= or an earlier /welcome choice skips the router (welcome-gate.ts).
+      let welcomeChosen = false;
+      try { welcomeChosen = welcomeChosenBy(localStorage.getItem(WELCOME_CHOSEN_KEY), userEmail); } catch { /* storage blocked → not chosen */ }
       if (
-        accessData?.needsOnboarding
-        && typeof window !== 'undefined'
-        && !window.location.pathname.startsWith('/app/onboarding')
+        typeof window !== 'undefined'
+        && shouldRouteToWelcome({
+          needsOnboarding: !!accessData?.needsOnboarding,
+          pathname: window.location.pathname,
+          search: window.location.search,
+          chosen: welcomeChosen,
+        })
       ) {
         // Stamp the email FIRST + only redirect when the MI token is present — the
         // onboarding page needs BOTH in localStorage to auth a password/session
@@ -351,13 +528,13 @@ function AppDashboard() {
           } catch { /* storage blocked → bare /welcome */ }
           leavingForOnboardingRef.current = true;
           window.location.href = onboardingRedirectPath(returnPath);
-          return;
+          return 'ok';
         }
       }
 
       // If the currently-active panel is gated for this tier, swap to the
-      // first accessible one. Default panel is 'dashboard' (AI briefings) —
-      // gated to Pro+, so free users would otherwise land on a locked screen.
+      // first accessible one. A ?panel=dashboard deep link (Intel, AI briefings)
+      // is Pro+, so free users would otherwise land on a locked screen.
       // For free users we surface 'alerts' (Source Feed = their Daily Alerts).
       if (userTier === 'free' && activePanelRef.current === 'dashboard') {
         activePanelRef.current = 'alerts';
@@ -369,8 +546,8 @@ function AppDashboard() {
         && userTier !== 'team'
         && userTier !== 'enterprise'
       ) {
-        activePanelRef.current = 'dashboard';
-        setActivePanel(userTier === 'free' ? 'alerts' : 'dashboard');
+        activePanelRef.current = HOME_PANEL;
+        setActivePanel(HOME_PANEL);
       }
 
       // Store email in localStorage
@@ -382,10 +559,15 @@ function AppDashboard() {
         // silently operating as someone else's client.
         reconcileActiveWorkspace(userEmail);
       }
+      return 'ok';
     } catch (error) {
       console.error('Failed to load user profile:', error);
+      return 'error';
     } finally {
-      setIsLoading(false);
+      // A superseded load must not end the NEWER sign-in's loading state either.
+      // A credential replaced by another tab still releases THIS load's spinner (the caller
+      // re-resolves); only a same-tab supersession leaves the UI to the newer flow.
+      if (!supersededHere()) setIsLoading(false);
     }
   }, [getTwoFactorHeaders]);
 
@@ -397,6 +579,10 @@ function AppDashboard() {
     const supabase = getSupabase();
     if (!supabase) return null;
     try {
+      // KNOWN SDK LIMIT (Codex round 3, logged — tracked separately): when supabase-js refreshes
+      // an expired access token and Supabase answers a JSON 500/429, the SDK itself removes the
+      // stored session BEFORE getSession() returns, so this (and the bootstrap) see 'no session'
+      // rather than an outage. Fixing it needs a custom storage/refresh policy, not this file.
       const { data: { session } } = await supabase.auth.getSession();
       const sessionEmail = session?.user?.email?.toLowerCase().trim();
       return session?.access_token && sessionEmail ? sessionEmail : null;
@@ -405,18 +591,43 @@ function AppDashboard() {
     }
   }, []);
 
-  const bootstrapFromSupabaseSession = useCallback(async () => {
+  // Exchange the live Supabase session for an MI token. Returns WHY it failed, because the
+  // callers must not sign the user out when sign-in was merely unreachable ('unavailable':
+  // network error, 5xx, mindy-session's 503 auth_unavailable). Only 'no-session' / 'rejected'
+  // (a definitive 401/403) clear stored auth.
+  const bootstrapFromSupabaseSession = useCallback(async (guard?: BootstrapGuard): Promise<BootstrapAttempt> => {
+    // Every result names the Supabase account THIS attempt saw (null before a session was read),
+    // so a cached-token fallback is only ever matched against the account that just failed to
+    // mint — never an earlier one (Codex round 4, P1).
+    let seenEmail: string | null = null;
+    const result = (outcome: BootstrapOutcome): BootstrapAttempt => ({ outcome, email: seenEmail });
     const supabase = getSupabase();
     if (!supabase) {
       console.warn('[Mindy bootstrap] Supabase client not configured');
-      return false;
+      return result('no-session');
     }
 
-    const { data: { session } } = await supabase.auth.getSession();
+    let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
+    try {
+      // See the KNOWN SDK LIMIT note in peekSupabaseSessionEmail: a JSON 500/429 on the SDK's own
+      // token refresh deletes the session before we get here, which reads as 'no-session'.
+      const { data, error } = await supabase.auth.getSession();
+      session = data.session;
+      // An expired access token is refreshed inside getSession; if Supabase is down that
+      // refresh fails with a retryable error and no session — that is an outage, not a sign-out.
+      if (!session && error && classifySupabaseAuthFailure(error) === 'unavailable') {
+        console.warn('[Mindy bootstrap] Supabase session refresh unreachable:', error);
+        return result('unavailable');
+      }
+    } catch (err) {
+      console.warn('[Mindy bootstrap] getSession threw:', err);
+      return result('unavailable');
+    }
     const sessionEmail = session?.user?.email?.toLowerCase().trim();
+    seenEmail = sessionEmail || null;
     if (!session?.access_token || !sessionEmail) {
       console.info('[Mindy bootstrap] No Supabase session in storage');
-      return false;
+      return result('no-session');
     }
 
     let res: Response;
@@ -429,19 +640,36 @@ function AppDashboard() {
       });
     } catch (err) {
       console.error('[Mindy bootstrap] /api/auth/mindy-session fetch failed:', err);
-      return false;
+      return result('unavailable');
     }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success || !data.sessionToken) {
       console.error('[Mindy bootstrap] mindy-session returned non-success:', res.status, data);
-      return false;
+      return result(res.ok ? 'unavailable' : classifySessionFailure(res.status));
     }
 
+    // Someone signed in/out while this mint was in flight: never overwrite their credentials.
+    if (guard && !guard.ok()) return result(guard.why() === 'credential' ? 'credential-changed' : 'superseded');
     localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
     localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt || new Date().toISOString());
     localStorage.setItem('mi_beta_email', sessionEmail);
-    await loadUserProfile(sessionEmail);
-    return true;
+    // Drop any earlier outage notice BEFORE loading the profile, so an error or notice that
+    // loadUserProfile sets is the one the user sees (Codex P2).
+    setAuthError(null);
+    // The guard's generation rides into the profile load: a sign-in/out during /api/access/check
+    // drops the result instead of restoring this account (Codex round 2, P1).
+    // This load owns the token just minted: another tab replacing it mid-load drops the result.
+    const loaded = await loadUserProfile(sessionEmail, {
+      generation: guard?.generation,
+      alive: guard?.alive,
+      ownership: { token: data.sessionToken },
+    });
+    // The landing is only complete once ACCESS is established: a mint whose profile load came
+    // back unavailable/rejected/error is 'profile-incomplete' — the load already showed its own
+    // notice and kept credentials; nothing may consume the destination (Codex round 4, P2).
+    if (loaded === 'superseded') return result('superseded');
+    if (loaded === 'credential-changed') return result('credential-changed');
+    return result(loaded === 'ok' ? 'ok' : 'profile-incomplete');
   }, [loadUserProfile]);
 
   // Proactively renew the MI token so an active user never hits the 30-day
@@ -482,7 +710,7 @@ function AppDashboard() {
   // of leaving the user on a blank, broken-looking panel. Single-flight guarded.
   // Returns true if the token was silently refreshed (caller can retry the
   // original request), false if the user was genuinely signed out.
-  const handleAppSessionExpired = useCallback(async (): Promise<boolean> => {
+  const handleAppSessionExpired = useCallback(async (forAccount?: string): Promise<boolean> => {
     // Single-flight: concurrent 401s share ONE in-flight refresh instead of
     // firing a storm of refresh calls. Each caller awaits the same promise and
     // learns whether recovery succeeded, so every one of them can retry.
@@ -490,23 +718,40 @@ function AppDashboard() {
 
     const run = (async (): Promise<boolean> => {
       const token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
+      // Recovery must own the failed request's account: if storage now holds ANOTHER account's
+      // session (another tab signed in), do not refresh it and never clear it (Codex P1).
+      const want = (forAccount || '').toLowerCase().trim();
+      const storedEmail = tokenEmail(token);
+      if (want && storedEmail && storedEmail !== want) return false;
       if (token) {
+        let refreshFailure: SessionFailure = 'unavailable';
         try {
           const res = await fetch('/api/auth/refresh-mi-session', {
             method: 'POST',
             headers: { 'x-mi-auth-token': token },
           });
+          refreshFailure = classifySessionFailure(res.status);
           const data = await res.json().catch(() => null);
           if (res.ok && data?.success && data.sessionToken) {
+            // Another tab may have signed in/out while the refresh was in flight: write (and
+            // replay) only if storage still holds the exact credential we refreshed.
+            if (localStorage.getItem(MI_AUTH_TOKEN_KEY) !== token) return false;
             localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
             localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt || new Date().toISOString());
             return true;
           }
         } catch {
-          /* fall through to hard sign-out */
+          refreshFailure = 'unavailable'; // no answer at all (network / outage)
         }
+        // The refresh endpoint could not be reached or errored (5xx, network): we do NOT know
+        // the session is dead, so keep it. The caller keeps its original 401; a later request
+        // retries. Only a definitive 401/403 from the refresh falls through to sign-out.
+        if (refreshFailure === 'unavailable') return false;
       }
-      // Could not refresh → genuinely signed out. Surface it clearly.
+      // Could not refresh → genuinely signed out. Clear ONLY if storage still holds the exact
+      // credential we tried; a newer sign-in (another tab) must survive.
+      const nowToken = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
+      if (nowToken !== token) return false;
       clearStoredAppAuth();
       setEmail(null);
       setAuthError('Your session expired. Sign in again to restore access.');
@@ -525,6 +770,7 @@ function AppDashboard() {
   }, []);
 
   const handleSignOut = useCallback(async () => {
+    bumpAuthGeneration(); // a pending outage retry must not sign the user back in
     setAuthLoading(true);
     setAuthError(null);
     setAuthMessage(null);
@@ -555,7 +801,7 @@ function AppDashboard() {
         window.history.replaceState(null, '', '/app');
       }
     }
-  }, []);
+  }, [bumpAuthGeneration]);
 
 
   useEffect(() => {
@@ -636,16 +882,25 @@ function AppDashboard() {
   const syncAppUrl = useCallback((panel: AppPanel, context?: Record<string, unknown>) => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams();
-    if (panel !== 'dashboard') params.set('panel', panel);
+    if (panel !== HOME_PANEL) params.set('panel', panel);
     if (panel === 'research' && context?.keyword) {
       params.set('keyword', String(context.keyword));
     }
+    if ((panel === 'vault' || panel === 'settings') && typeof context?.section === 'string') params.set('section', context.section);
     const qs = params.toString();
     window.history.replaceState(null, '', qs ? `/app?${qs}` : '/app');
   }, []);
 
   const handlePanelChange = useCallback((nextPanel: AppPanel, context?: Record<string, unknown>) => {
-    if (nextPanel === activePanelRef.current && !context) return;
+    if (nextPanel === activePanelRef.current && !context) {
+      // Map re-clicked while it shows one of its sub-pages (Pursuits, Proposal …) → back to the map.
+      if (nextPanel === 'map') window.dispatchEvent(new Event(MAP_SHELL_HOME_EVENT));
+      return;
+    }
+    // Map → Ask Mindy: mark the chat so it can offer "Back to Map" without losing the session.
+    if (activePanelRef.current === 'map' && nextPanel === 'chat') {
+      try { sessionStorage.setItem('mindy_chat_from_map', '1'); } catch { /* unavailable */ }
+    }
     flushPanelTime(activePanelRef.current, 'panel_change');
     activePanelRef.current = nextPanel;
     panelStartedAtRef.current = Date.now();
@@ -657,6 +912,14 @@ function AppDashboard() {
     syncAppUrl(nextPanel, context);
     trackEngagement('page_view', { panel: nextPanel, tier });
   }, [flushPanelTime, tier, trackEngagement, syncAppUrl]);
+
+  // Ask Mindy on a tab → "Ask Mindy in chat instead": the box already seeded the question in the chat
+  // panel's existing seed key; open the chat. Only ever fired by TabAskBox (NEXT_PUBLIC_TAB_ASK).
+  useEffect(() => {
+    const openChat = () => handlePanelChange('chat');
+    window.addEventListener(TAB_ASK_CHAT_EVENT, openChat);
+    return () => window.removeEventListener(TAB_ASK_CHAT_EVENT, openChat);
+  }, [handlePanelChange]);
 
   // The top-right account avatar (shared with the map and public pages) is the ONE way to reach
   // Settings and Sign out. Inside /app its Settings link switches panels in place and its Sign out
@@ -707,12 +970,14 @@ function AppDashboard() {
         return;
       }
 
+      // A new sign-in: any pending outage retry from an earlier bootstrap is now stale.
+      bumpAuthGeneration();
       if (typeof window !== 'undefined') {
         localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
         localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt);
       }
 
-      await loadUserProfile(normalizedEmail);
+      if (await loadUserProfile(normalizedEmail, { generation: authGenerationRef.current }) === 'superseded') return;
       returnToNextAfterSignIn();
     } catch (error) {
       console.error('Failed to sign in:', error);
@@ -720,7 +985,7 @@ function AppDashboard() {
     } finally {
       setAuthLoading(false);
     }
-  }, [loadUserProfile, returnToNextAfterSignIn]);
+  }, [loadUserProfile, returnToNextAfterSignIn, bumpAuthGeneration]);
 
   const requestMagicLinkSignIn = useCallback(async (userEmail: string) => {
     const normalizedEmail = userEmail.toLowerCase().trim();
@@ -831,6 +1096,7 @@ function AppDashboard() {
         return;
       }
 
+      bumpAuthGeneration(); // new sign-in → stale outage retries must not touch it
       if (typeof window !== 'undefined') {
         localStorage.setItem(TWO_FACTOR_TOKEN_KEY, data.sessionToken);
         localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
@@ -838,7 +1104,7 @@ function AppDashboard() {
         localStorage.setItem('mi_beta_authenticated_at', data.verifiedAt);
       }
 
-      await loadUserProfile(normalizedEmail);
+      if (await loadUserProfile(normalizedEmail, { generation: authGenerationRef.current }) === 'superseded') return;
       returnToNextAfterSignIn();
     } catch (error) {
       console.error('Failed to verify 2FA code:', error);
@@ -854,19 +1120,33 @@ function AppDashboard() {
     window.fetch = async (input, init = {}) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       const isApiRequest = url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/');
-      const authToken = localStorage.getItem(MI_AUTH_TOKEN_KEY);
-      const twoFactorToken = localStorage.getItem(TWO_FACTOR_TOKEN_KEY);
+      if (!isApiRequest) return originalFetch(input, init);
 
-      if (!isApiRequest || (!authToken && !twoFactorToken)) {
-        return originalFetch(input, init);
-      }
-
+      // Attach only tokens for the account this request acts as (x-user-email, else ?email=,
+      // else the shell's). getMIApiHeaders no longer deletes a token for another account, so
+      // re-attaching whatever is stored here would send it (R1). No token for this account →
+      // the request goes out exactly as the caller built it, as before.
       const headers = new Headers(init.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
-      if (authToken && !headers.has('x-mi-auth-token')) {
-        headers.set('x-mi-auth-token', authToken);
-      }
-      if (twoFactorToken && !headers.has('x-mi-2fa-token')) {
-        headers.set('x-mi-2fa-token', twoFactorToken);
+      const actingEmail = requestAccountEmail(url, headers, emailRef.current);
+      // ONE rule for supplied AND stored credentials (scopeMiCredentials): never another
+      // account's token, and a 2FA token only paired with this account's primary (or alone
+      // when no primary exists). Covers getMIApiHeaders() callers that name no account
+      // (UpgradeModal, CreditsConsole…), which would otherwise forward another tab's sign-in.
+      const rawStored = miTokensForAccount(); // no account named → the raw stored pair
+      // /api/auth/* (refresh, mint, login) carry their own explicit credential and must not be
+      // re-scoped to the shell's account (that stripped another tab's token from its own refresh).
+      if (!isGatedMindyApi(url) && /\/api\/auth\//.test(url)) return originalFetch(input, init);
+      if (!actingEmail) {
+        // Signed out / no account to act as: unchanged from before (attach what's stored).
+        if (rawStored.authToken && !headers.has('x-mi-auth-token')) headers.set('x-mi-auth-token', rawStored.authToken);
+        if (rawStored.twoFactorToken && !headers.has('x-mi-2fa-token')) headers.set('x-mi-2fa-token', rawStored.twoFactorToken);
+      } else {
+        const hadSupplied = headers.has('x-mi-auth-token') || headers.has('x-mi-2fa-token');
+        const strippedSupplied = scopeMiCredentials(headers, actingEmail, rawStored);
+        if (!headers.has('x-mi-auth-token') && !headers.has('x-mi-2fa-token')) {
+          // No credential for this account: send as built (minus anything we stripped).
+          return strippedSupplied || hadSupplied ? originalFetch(input, { ...init, headers }) : originalFetch(input, init);
+        }
       }
 
       const res = await originalFetch(input, { ...init, headers });
@@ -886,13 +1166,19 @@ function AppDashboard() {
       // /api/teaming, /api/pain-points, /api/mindy/*, /api/alerts/* — which were
       // previously excluded and forced a hard re-sign-in on a recoverable token.
       if (res.status === 401 && isGatedMindyApi(url) && !skipAuthRecovery(init)) {
-        const recovered = await handleAppSessionExpired();
+        const recovered = await handleAppSessionExpired(actingEmail);
         if (recovered) {
-          const freshToken = localStorage.getItem(MI_AUTH_TOKEN_KEY);
+          // Same rule on the replay: only this account's tokens.
+          const fresh = miTokensForAccount(actingEmail);
+          // If recovery no longer yields a token for THIS request's account (account switch
+          // or sign-out while it waited), don't replay: return the original 401.
+          if (!fresh.authToken && !fresh.twoFactorToken) return res;
+          // Never carry forward the request's old MI credentials into the replay.
           const retryHeaders = new Headers(headers);
-          if (freshToken) retryHeaders.set('x-mi-auth-token', freshToken);
-          const freshTwoFactor = localStorage.getItem(TWO_FACTOR_TOKEN_KEY);
-          if (freshTwoFactor) retryHeaders.set('x-mi-2fa-token', freshTwoFactor);
+          retryHeaders.delete('x-mi-auth-token');
+          retryHeaders.delete('x-mi-2fa-token');
+          if (fresh.authToken) retryHeaders.set('x-mi-auth-token', fresh.authToken);
+          if (fresh.twoFactorToken) retryHeaders.set('x-mi-2fa-token', fresh.twoFactorToken);
           // Mark the retry so a still-401 response doesn't loop back into recovery.
           const retryInit: RequestInit & { __miAuthRetry?: boolean } = {
             ...init,
@@ -913,23 +1199,19 @@ function AppDashboard() {
   }, []);
 
   // Deep-link to a specific panel via ?panel=<id> (e.g. onboarding lands the user
-  // on the Vault: /app?panel=vault). Hard refresh always returns to Today's Intel
-  // so stale ?panel=research from an old search doesn't stick around.
+  // on the Vault: /app?panel=vault). A reload keeps the panel the user was on: syncAppUrl keeps
+  // ?panel= aligned with the open panel, so the URL is never stale. (Reloads used to reset to the
+  // home panel, so refreshing Proposals or Settings dropped people back on Mindy chat.)
   useEffect(() => {
-    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    const isReload = nav?.type === 'reload';
-
-    if (isReload) {
-      setActivePanel('dashboard');
-      activePanelRef.current = 'dashboard';
-      if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', '/app');
-      }
+    const panelParam = searchParams.get('panel');
+    // A panel that has its own page (micc-mrr → /app/market-research) is not rendered here, so ?panel=<id> opened
+    // nothing (Claude Local, 2026-11-28). Send the visitor to that page, as the sidebar link does.
+    const dedicatedRoute = dedicatedRouteForPanelParam(panelParam, KNOWN_PANELS as ReadonlySet<string>);
+    if (dedicatedRoute) {
+      if (typeof window !== 'undefined') window.location.replace(dedicatedRoute);
       return;
     }
-
-    const panelParam = searchParams.get('panel');
-    if (panelParam && KNOWN_PANELS.has(panelParam as AppPanel)) {
+    if (panelParam && (KNOWN_PANELS.has(panelParam as AppPanel) || isTodayPanelParam(panelParam, TODAY_HOME))) {
       setActivePanel(panelParam as AppPanel);
       activePanelRef.current = panelParam as AppPanel;
     }
@@ -957,9 +1239,30 @@ function AppDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load user profile on mount
+  // A one-time sign-in link that was already used / superseded / expired lands here with an error
+  // hash and no session. Say so (and point to a new link or the password) instead of silently
+  // showing the form; strip the hash so a refresh does not repeat it. Display only — no auth change.
   useEffect(() => {
-    const emailParam = searchParams.get('email')?.toLowerCase().trim() || null;
+    if (typeof window === 'undefined') return;
+    const linkError = magicLinkErrorMessage(window.location.hash);
+    if (!linkError) return;
+    setAuthError(linkError);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  }, []);
+
+  // Load user profile on mount. Keyed on the ?email= VALUE, not the searchParams object: panels
+  // rewrite the URL in place (Settings tabs, panel switches via replaceState), which hands
+  // useSearchParams a new object. Depending on that object re-ran this sign-in check on every
+  // tab click, flashed the loading screen and remounted Settings on its default tab — clicking
+  // "Billing & credits" bounced back to "Alerts & matching".
+  // Removing ?email= (every panel/tab rewrite drops it) is not a new input either, so only a new
+  // non-empty value counts: the last one seen is kept.
+  const rawEmailParam = searchParams.get('email');
+  const lastEmailParamRef = useRef<string | null>(null);
+  if (rawEmailParam) lastEmailParamRef.current = rawEmailParam;
+  const emailParamValue = lastEmailParamRef.current;
+  useEffect(() => {
+    const emailParam = emailParamValue?.toLowerCase().trim() || null;
 
     // Pre-fill the sign-in form regardless — if we end up needing to show it,
     // the email field will already be populated.
@@ -967,20 +1270,148 @@ function AppDashboard() {
       setPendingEmail(emailParam);
     }
 
-    // Existing cached MI session (localStorage fast-path).
-    const storedEmail = typeof window !== 'undefined'
-      ? localStorage.getItem('mi_beta_email')?.toLowerCase().trim() || null
-      : null;
-    const verifiedAt = typeof window !== 'undefined'
-      ? localStorage.getItem('mi_beta_authenticated_at') || localStorage.getItem('mi_beta_2fa_verified_at')
-      : null;
-    const verifiedRecently = verifiedAt
-      ? Date.now() - new Date(verifiedAt).getTime() < TWO_FACTOR_SESSION_MS
-      : false;
-    const hasStoredToken = typeof window !== 'undefined'
-      ? Boolean(localStorage.getItem(MI_AUTH_TOKEN_KEY) || localStorage.getItem(TWO_FACTOR_TOKEN_KEY))
-      : false;
-    const hasCachedSession = Boolean(storedEmail && verifiedRecently && hasStoredToken);
+    // Existing cached MI session (localStorage fast-path). Read when a resolution STARTS (not
+    // once per effect), because a cross-tab change re-runs resolution against the new state.
+    const readCachedSession = () => {
+      const storedEmail = typeof window !== 'undefined'
+        ? localStorage.getItem('mi_beta_email')?.toLowerCase().trim() || null
+        : null;
+      const verifiedAt = typeof window !== 'undefined'
+        ? localStorage.getItem('mi_beta_authenticated_at') || localStorage.getItem('mi_beta_2fa_verified_at')
+        : null;
+      const verifiedRecently = verifiedAt
+        ? Date.now() - new Date(verifiedAt).getTime() < TWO_FACTOR_SESSION_MS
+        : false;
+      const hasStoredToken = typeof window !== 'undefined'
+        ? Boolean(localStorage.getItem(MI_AUTH_TOKEN_KEY) || localStorage.getItem(TWO_FACTOR_TOKEN_KEY))
+        : false;
+      return { storedEmail, hasCachedSession: Boolean(storedEmail && verifiedRecently && hasStoredToken) };
+    };
+
+    // Outage handling for every bootstrap below. A bootstrap that could not REACH sign-in
+    // ('unavailable') never clears stored auth or says "expired": it keeps working on this
+    // browser's MI token for the SAME account if there is one, else shows a non-destructive
+    // notice and retries with backoff. Only 'no-session' / 'rejected' clear (as before).
+    let cancelled = false;
+    // Is this load a magic-link / OAuth landing? Decided ONCE, before any bootstrap runs, and
+    // handed to EVERY bootstrap: the mount path and the SIGNED_IN callback both mint, and
+    // whichever wins must finish the landing (Codex round 2, P2).
+    const magicLinkLanding = typeof window !== 'undefined' && window.location.hash.includes('access_token');
+    // What a successful (possibly retried) sign-in does next. The magic-link path also strips
+    // the #access_token hash and returns to its remembered destination — on a retry too (Codex P2).
+    type SignInContext = { fromMagicLink?: boolean };
+    const completeSignIn = (ctx: SignInContext) => {
+      if (!ctx.fromMagicLink || typeof window === 'undefined') return;
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      returnToNextAfterSignIn({ fromMagicLink: true });
+    };
+    // `guard` was captured when this bootstrap STARTED: if anyone signed in or out since, the
+    // outcome is stale and must neither clear storage nor load a profile.
+    // `attempt.email` is the Supabase account THIS mint attempt saw; the cached-token fallback
+    // is matched against it, never against the account the chain started with.
+    const settleBootstrap = async (
+      result: BootstrapAttempt,
+      guard: BootstrapGuard,
+      ctx: SignInContext = {},
+      attempt = 0,
+    ): Promise<boolean> => {
+      const { outcome } = result;
+      const liveEmail = result.email;
+      if (cancelled || outcome === 'superseded') return false;
+      // Another tab replaced the credential mid-load: nothing was applied; resolve again against
+      // the NEW stored state (once) so this tab lands signed in as it, or at sign-in.
+      if (outcome === 'credential-changed') { restartResolution(); return false; }
+      // 'ok' already passed the guard inside bootstrapFromSupabaseSession, right before it
+      // wrote — and that write changed the stored token, so the guard cannot be re-checked here.
+      if (outcome === 'ok') { completeSignIn(ctx); return true; }
+      // Minted, but the profile load did not establish access: it already showed its notice and
+      // kept credentials. Do not finish a landing, clear anything, or start a mint retry.
+      if (outcome === 'profile-incomplete') return false;
+      if (!guard.ok()) {
+        if (guard.why() === 'credential') restartResolution();
+        return false;
+      }
+      const storedTokenEmail = tokenEmail(localStorage.getItem(MI_AUTH_TOKEN_KEY));
+      const action = decideBootstrapFailure({ outcome, liveEmail, storedTokenEmail });
+      if (action === 'clear') {
+        clearStoredAppAuth();
+        // A retry that ends definitively must not leave "Retrying…" up (Codex round 6, P3):
+        // a refused session says so; no session at all is just the sign-in form.
+        if (attempt > 0) {
+          setAuthError(outcome === 'rejected' ? 'Your session expired. Sign in again to restore access.' : null);
+        }
+        setIsLoading(false);
+        return false;
+      }
+      if (action === 'use-cached') {
+        setAuthError(null); // as with a fresh mint: a profile-load notice must be the one shown
+        // Only a cached token that PASSES the access check finishes the fallback. If it is
+        // refused (stale/expired) or unreachable, nothing is cleared — the live Supabase session
+        // was never rejected — and the mint retry chain below keeps going (Codex round 2, P2).
+        const ownership = { token: guard.expectedToken() };
+        const loaded = await loadUserProfile(liveEmail!, {
+          generation: guard.generation,
+          outageFallback: true,
+          alive: guard.alive,
+          ownership,
+        });
+        // 'superseded' covers another tab replacing the credential: nothing was applied, and
+        // nothing more is done here — no landing, no notice, no retry.
+        if (loaded === 'superseded') return false;
+        if (loaded === 'credential-changed') { restartResolution(); return false; }
+        // Same completion as a successful mint (a magic-link landing strips the hash and goes
+        // to its destination) — Codex round 3, P2.
+        if (loaded === 'ok') { completeSignIn(ctx); return true; }
+        // The load may have rotated the token itself; that is still ours.
+        guard.adopt(ownership.token);
+        if (cancelled) return false;
+        if (!guard.ok()) {
+          if (guard.why() === 'credential') restartResolution();
+          return false;
+        }
+      }
+      if (liveEmail) setPendingEmail(liveEmail);
+      const delay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];
+      // Retries exhausted → stop promising one; credentials are still kept (Codex round 3, P3).
+      setAuthError(delay === undefined ? AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE : AUTH_UNAVAILABLE_MESSAGE);
+      setIsLoading(false);
+      // One retry chain at a time (the hash sign-in path and the mount path can both land
+      // here); a new sign-in cancels it via bumpAuthGeneration.
+      if (delay !== undefined && bootstrapRetryTimerRef.current === null) {
+        bootstrapRetryTimerRef.current = window.setTimeout(async () => {
+          bootstrapRetryTimerRef.current = null;
+          if (cancelled) return;
+          if (!guard.ok()) {
+            // Another tab changed the token during backoff: re-resolve instead of leaving an
+            // orphaned "Retrying…" with no retry behind it.
+            if (guard.why() === 'credential') restartResolution();
+            return;
+          }
+          // A fresh guard for the retry itself: it must not write or clear if a sign-in
+          // lands while its mint is in flight.
+          const retryGuard = captureAuthGuard(() => !cancelled);
+          // Either path (mount or SIGNED_IN) may own the chain; an #access_token still in the
+          // URL means the magic-link landing has not completed, so finish it the same way.
+          const retryCtx: SignInContext = {
+            fromMagicLink: ctx.fromMagicLink || window.location.hash.includes('access_token'),
+          };
+          const next = await bootstrapFromSupabaseSession(retryGuard);
+          await settleBootstrap(next, retryGuard, retryCtx, attempt + 1);
+        }, delay);
+      }
+      return false;
+    };
+    const stopRetries = () => {
+      cancelled = true;
+      if (bootstrapRetryTimerRef.current !== null) {
+        window.clearTimeout(bootstrapRetryTimerRef.current);
+        bootstrapRetryTimerRef.current = null;
+      }
+    };
+    const guardedBootstrap = async (ctx: SignInContext = {}) => {
+      const guard = captureAuthGuard(() => !cancelled);
+      return settleBootstrap(await bootstrapFromSupabaseSession(guard), guard, ctx);
+    };
 
     // IDENTITY SOURCE OF TRUTH: the live Supabase (OAuth) session — NEVER the
     // cached localStorage email and NEVER the ?email= URL param. A stale cached
@@ -988,8 +1419,10 @@ function AppDashboard() {
     // ?email= link must not silently render you as someone else. So: peek the live
     // OAuth session first; the cached fast-path is only trusted when it MATCHES the
     // live session, or when there is no live session at all (pure password users).
-    (async () => {
+    const resolveSession = async (): Promise<void> => {
+      const { storedEmail, hasCachedSession } = readCachedSession();
       const liveEmail = await peekSupabaseSessionEmail();
+      if (cancelled) return;
 
       // A live OAuth session that DISAGREES with the cached email → the cache is
       // stale. Drop it and re-establish identity from the live session.
@@ -1003,15 +1436,14 @@ function AppDashboard() {
           url.searchParams.delete('email');
           window.history.replaceState(null, '', url.pathname + url.search);
         }
-        const ok = await bootstrapFromSupabaseSession();
-        if (!ok) { clearStoredAppAuth(); setIsLoading(false); }
+        await guardedBootstrap({ fromMagicLink: magicLinkLanding });
         return;
       }
 
       // Cached session present and consistent (or no live session to contradict it)
       // → fast-path in, no network round-trip.
       if (hasCachedSession) {
-        loadUserProfile(storedEmail!);
+        loadUserProfile(storedEmail!, { generation: authGenerationRef.current });
         // Renew the MI token in the background if it's nearing its 30-day TTL so
         // active users never get silently logged out mid-session.
         maybeRefreshMIToken();
@@ -1020,35 +1452,40 @@ function AppDashboard() {
 
       // No usable cache → bootstrap from the Supabase session. Covers the OAuth
       // sign-up → onboarding → /app flow (valid Supabase session, no MI token yet).
-      const bootstrapped = await bootstrapFromSupabaseSession();
-      if (!bootstrapped) {
-        clearStoredAppAuth();
-        setIsLoading(false);
+      await guardedBootstrap({ fromMagicLink: magicLinkLanding });
+    };
+    // Re-run session resolution after another tab replaced the credential. Bounded to ONE
+    // restart per effect run so two tabs can never ping-pong; past that, show the sign-in form.
+    let restarts = 0;
+    const restartResolution = () => {
+      if (cancelled) return;
+      if (bootstrapRetryTimerRef.current !== null) {
+        window.clearTimeout(bootstrapRetryTimerRef.current);
+        bootstrapRetryTimerRef.current = null;
       }
-    })();
+      // Past the bound: settle at the sign-in form, never an orphaned "Retrying…" or spinner.
+      if (restarts++ >= 1) { setAuthError(null); setIsLoading(false); return; }
+      void resolveSession();
+    };
+    void resolveSession();
 
     const supabase = getSupabase();
-    const hasAuthHash = typeof window !== 'undefined' && window.location.hash.includes('access_token');
-    if (!supabase || !hasAuthHash) {
-      return;
+    if (!supabase || !magicLinkLanding) {
+      return stopRetries;
     }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user?.email) {
-        const ok = await bootstrapFromSupabaseSession();
-        if (ok && typeof window !== 'undefined') {
-          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-          returnToNextAfterSignIn({ fromMagicLink: true });
-        } else if (!ok) {
-          clearStoredAppAuth();
-          setIsLoading(false);
-        }
+        // A magic-link / OAuth sign-in event is a new sign-in: retire any pending retry, then
+        // take the same completion path whether it succeeds now or on a later retry.
+        bumpAuthGeneration();
+        await guardedBootstrap({ fromMagicLink: true });
         subscription.unsubscribe();
       }
     });
 
-    return () => subscription.unsubscribe();
-  }, [searchParams, loadUserProfile, bootstrapFromSupabaseSession, peekSupabaseSessionEmail, maybeRefreshMIToken, returnToNextAfterSignIn]);
+    return () => { stopRetries(); subscription.unsubscribe(); };
+  }, [emailParamValue, loadUserProfile, bootstrapFromSupabaseSession, peekSupabaseSessionEmail, maybeRefreshMIToken, returnToNextAfterSignIn, bumpAuthGeneration, captureAuthGuard]);
 
   // Loading state
   if (isLoading) {
@@ -1102,7 +1539,7 @@ function AppDashboard() {
                     href="/pricing"
                     className="flex-1 py-2 px-4 rounded-md text-sm font-medium text-center transition-colors text-gray-400 hover:text-white"
                   >
-                    Start for free
+                    {TRIAL_CTA_LABEL}
                   </a>
                 )}
               </div>
@@ -1463,9 +1900,9 @@ function AppDashboard() {
           {/* Feature Preview */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16">
             {[
-              { icon: '📊', title: 'AI Briefings', desc: 'Daily/Weekly/Pursuit' },
-              { icon: '🎯', title: 'Market Research', desc: '10 reports' },
-              { icon: '🔮', title: 'Forecasts', desc: '33,000+ opps' },
+              { icon: '📊', title: 'Daily Briefings', desc: 'Daily + Weekly' },
+              { icon: '🎯', title: 'Market Research', desc: 'Market reports' },
+              { icon: '🔮', title: 'Forecasts', desc: `${forecastsLabel} opps` },
               { icon: '📈', title: 'Pipeline', desc: 'Track pursuits' },
             ].map((feature) => (
               <div
@@ -1484,6 +1921,7 @@ function AppDashboard() {
   }
 
   // Logged in - show dashboard
+  const isMapShell = isMapShellPanel(activePanel);
   return (
     <div className="min-h-screen bg-ground-deep flex">
       {/* Interactive product tour — drives the app for new users. */}
@@ -1507,7 +1945,15 @@ function AppDashboard() {
 
 
       {/* Main Content */}
-      <main className="flex-1 min-h-screen overflow-y-auto overflow-x-hidden pb-24 md:pb-0 w-full min-w-0">
+      {/* The in-app map fills the viewport under the top bar: a fixed-height column, no page scroll
+          (the map scrolls its own list), so there are never two scrollbars. */}
+      <main className={isMapShell
+        ? 'flex-1 h-screen h-dvh flex flex-col overflow-hidden w-full min-w-0'
+        : 'flex-1 min-h-screen overflow-y-auto overflow-x-hidden pb-24 md:pb-0 w-full min-w-0'}>
+        {/* Free members only: start the 14-day Pro trial — the first thing on the page, above the
+            top bar, whole strip clickable, no close button (owner, 2026-11-17). */}
+        {tierResolved && tier === 'free' && !isStaff && <TrialOfferBanner />}
+
         {/* Top Bar */}
         <header className="sticky top-0 z-30 bg-ground-deep/90 backdrop-blur border-b border-surface px-4 md:px-6 py-3 md:py-4">
           <div className="flex items-center justify-between gap-3">
@@ -1547,7 +1993,7 @@ function AppDashboard() {
 
         {/* Thin-profile nudge: users on generic-only codes get a one-line describe
             prompt → real keywords + sharper matches (reuses onboarding's describe path). */}
-        <CapabilityNudge email={email} />
+        {!isMapShell && <CapabilityNudge email={email} />}
 
         {/* Tabs for the active sidebar group (nav-groups.ts) — only when it has 2+ pages.
             Tab clicks use the same handlePanelChange as the sidebar. */}
@@ -1570,20 +2016,26 @@ function AppDashboard() {
         />
       </main>
 
+      {/* Floating Ask Mindy (owner, 2026-11-27): replaces the public Get help button inside /app. */}
+      {email && (
+        <AskMindyFab activePanel={activePanel} isMapShell={isMapShell} onOpen={() => handlePanelChange('chat')} />
+      )}
+
       {/* Mobile-first voice capture FAB. Visible on small screens
           only — desktop users use the in-panel "Add by voice" button
           on PipelinePanel (#119). Always-accessible because field
           captures shouldn't require panel-hunting. */}
       {email && (
         <>
-          <button
+          {/* Hidden over the in-app map: it would sit on the map's own bottom List/Map toggle. */}
+          {!isMapShell && <button
             onClick={() => setIsVoiceCaptureOpen(true)}
             className="md:hidden fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-purple-600 hover:bg-purple-500 text-white shadow-2xl shadow-black/60 ring-4 ring-slate-950/70 flex items-center justify-center transition-transform active:scale-95"
             aria-label="Voice capture"
             title="Voice capture"
           >
             <Mic className="w-6 h-6" strokeWidth={1.75} />
-          </button>
+          </button>}
           <VoiceCaptureModal
             email={email}
             isOpen={isVoiceCaptureOpen}

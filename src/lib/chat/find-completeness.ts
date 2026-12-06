@@ -66,6 +66,7 @@ export interface ComingBackItemLite {
   description?: string | null;
   value_label?: string | null;
   potential_total_value?: number | string | null;
+  total_obligation?: number | string | null;
   current_end?: string | null;
   location_label?: string | null;
   contract_id?: string | null;
@@ -109,7 +110,8 @@ function fmtDate(iso: string | null | undefined): string {
 /** Direct rows in presentation order: competed / not established first (value desc), then not competed. */
 export function prioritizedComingBack(items: ComingBackItemLite[]): ComingBackItemLite[] {
   const direct = items.filter((i) => i.evidence_class === 'DIRECT_MATCH');
-  const value = (i: ComingBackItemLite) => Number(i.potential_total_value) || 0;
+  // Ceiling when established, else the obligated amount (an unknown ceiling is not a $0 contract).
+  const value = (i: ComingBackItemLite) => Number(i.potential_total_value) || Number(i.total_obligation) || 0;
   const restricted = (i: ComingBackItemLite) => (i.competition?.class === 'not_competed' ? 1 : 0);
   return [...direct].sort((a, b) => restricted(a) - restricted(b) || value(b) - value(a));
 }
@@ -123,6 +125,27 @@ export function answerNamesTopComingBack(answer: string, items: ComingBackItemLi
   if (tableRows >= 6) return true; // header + 5 rows
   const a = answer.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
   return top.filter((k) => a.includes(k)).length >= Math.min(3, top.length);
+}
+
+/**
+ * True when the answer's own prose (tables excluded) names a not-competed Coming back holder before any
+ * competed / not-established one, while such a row exists. The ordering rule says competed rows come first;
+ * this is the check behind it (FL janitorial 2026-11-16: the short list opened with a not-competed row).
+ */
+export function comingBackListLeadsWithNotCompeted(answer: string, items: ComingBackItemLite[]): boolean {
+  const direct = items.filter((i) => i.evidence_class === 'DIRECT_MATCH' && i.incumbent_name);
+  if (!direct.some((i) => i.competition?.class !== 'not_competed')) return false; // nothing competed to put first
+  const prose = String(answer || '').split('\n').filter((l) => !/^\s*\|/.test(l)).join('\n')
+    .toLowerCase().replace(/[^a-z0-9 \n]+/g, ' ').replace(/[ ]+/g, ' ');
+  let first: ComingBackItemLite | null = null;
+  let firstAt = Infinity;
+  for (const i of direct) {
+    const k = nameKey(String(i.incumbent_name));
+    if (!k) continue;
+    const at = prose.indexOf(k);
+    if (at >= 0 && at < firstAt) { firstAt = at; first = i; }
+  }
+  return !!first && first.competition?.class === 'not_competed';
 }
 
 /** Narrow-panel table (4 columns) of the top direct Coming back rows. '' when there are none. */

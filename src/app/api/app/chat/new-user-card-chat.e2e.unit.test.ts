@@ -84,13 +84,19 @@ function fakeClient() {
   };
 }
 
+// The selected-notice incumbent lookup must not reach the network (or the model-call fetch counter).
+vi.mock('@/lib/usaspending/solicitation-incumbent', async (orig) => ({
+  ...(await orig<object>()),
+  resolveSolicitationIncumbent: async () => ({ queried: '', notice: null, incumbent: null, prior_awards: [], summary: null,
+    _meta: { grounded_notice: true, grounded_incumbent: false, degraded: false, notice_source: null, incumbent_finding: 'not_found' } }),
+}));
 vi.mock('@/lib/supabase/server-clients', () => ({ getWriteClient: () => fakeClient() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => fakeClient() }));
 vi.mock('next/server', async (orig) => ({ ...(await orig<object>()), after: (fn: () => unknown) => { void fn(); } }));
 vi.mock('@/lib/mcp/credit-emails', () => ({ sendCreditWelcomeEmail: vi.fn(async () => {}) }));
 vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => ({ authenticated: true, email }) }));
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: async () => false }));
-vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, formatProfileForPrompt: () => '' }));
+vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
 vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: async () => false, recordLlmUsage: async () => {} }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));

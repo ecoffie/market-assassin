@@ -1,5 +1,5 @@
 /**
- * /app navigation model — 8 top-level sidebar GROUPS, each holding its old pages as TABS.
+ * /app navigation model — top-level sidebar GROUPS, each holding its old pages as TABS.
  *
  * The sidebar used to list ~21 panels one per row. They are now merged into a handful of
  * groups; the sidebar shows one row per group and the app page renders the group's members
@@ -14,6 +14,7 @@
  * access decision, and so the grouping is unit-testable (nav-groups.unit.test.ts asserts every
  * panel the sidebar used to expose lands in exactly one group).
  */
+import { forecastsLabel } from '@/lib/marketing-stats';
 import {
   type LucideIcon,
   MessageSquare,
@@ -35,8 +36,6 @@ import {
   Settings,
   Search,
   Sparkles,
-  CalendarClock,
-  Trophy,
   CircleUser,
   Shield,
 } from 'lucide-react';
@@ -46,7 +45,8 @@ import type { AppPanel, AppTier } from './UnifiedSidebar';
  *  NAV_SECTIONS so tier / badge / prototype / route behaviour does not change. */
 export interface NavPanelDef {
   id: AppPanel;
-  /** The panel's old sidebar label — still used in the group summary line + tooltips. */
+  /** The panel's old sidebar label (pre-grouping). Kept for reference; the sidebar summary
+   *  line now reads the group's TAB names (see groupSummary). */
   legacyLabel: string;
   icon: LucideIcon;
   description: string;
@@ -90,7 +90,8 @@ export const NAV_PANELS: Record<string, NavPanelDef> = {
     icon: Compass,
     description: 'Charts, full SAM, CSV export',
     tier: ['free', 'pro', 'team', 'enterprise'],
-    href: '/app/market-intel',
+    // Renders INSIDE the app shell as the Opportunities → SAM Dashboard tab (MarketIntelPanel).
+    // The standalone /app/market-intel route still exists for old links; it is no longer an href.
   },
   grants: {
     id: 'grants',
@@ -103,7 +104,7 @@ export const NAV_PANELS: Record<string, NavPanelDef> = {
     id: 'forecasts',
     legacyLabel: 'Upcoming Buys',
     icon: Telescope,
-    description: '33,000+ planned',
+    description: `${forecastsLabel} planned`,
     tier: ['pro', 'team', 'enterprise'],
   },
   recompetes: {
@@ -244,6 +245,10 @@ export interface NavGroup {
 }
 
 // The approved grouping (labels are exact — do not reword without sign-off).
+// Restructured with Eric's sign-off, 2026-12-03: "Coming up" folded into Opportunities, "My Pursuits"
+// renamed Pipeline, Pricing moved under Proposals, Players moved under Market Research. Sidebar
+// order: Ask Mindy, Opportunities, Pipeline, Proposals, Market Research, then Map LAST
+// (UnifiedSidebar renders the Map row after these groups).
 export const NAV_GROUPS: NavGroup[] = [
   {
     id: 'ask',
@@ -257,28 +262,23 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'opportunities',
     label: 'Opportunities',
     icon: LineChart,
+    // SAM Dashboard is first: what a sidebar click opens AND where a signed-in user lands (/app).
     members: [
-      { panel: 'dashboard', tab: 'For you' },
-      { panel: 'alerts', tab: 'All matches' },
-      { panel: 'market-intel', tab: 'Charts & export' },
+      { panel: 'market-intel', tab: 'SAM Dashboard' },
+      { panel: 'forecasts', tab: 'Upcoming buys' },
+      { panel: 'recompetes', tab: 'Expiring contracts' },
+      { panel: 'dashboard', tab: 'Intel' },
       { panel: 'grants', tab: 'Grants' },
     ],
     // Market Dossier (post-auto-setup receipt) and the paused DIBBS feed are opportunity views.
-    aliases: ['my-market', 'dibbs'],
-  },
-  {
-    id: 'coming-up',
-    label: 'Coming up',
-    icon: CalendarClock,
-    members: [
-      { panel: 'forecasts', tab: 'Upcoming buys' },
-      { panel: 'recompetes', tab: 'Expiring contracts' },
-      { panel: 'disa-watch', tab: 'Vehicle watch' },
-    ],
+    // All matches (alerts) and Vehicle watch (disa-watch) lost their tabs in the 2026-12-03
+    // restructure but stay reachable by deep link (?panel=alerts / ?panel=disa-watch) and by the
+    // in-panel links that open them; this group stays highlighted while either is open.
+    aliases: ['my-market', 'dibbs', 'alerts', 'disa-watch'],
   },
   {
     id: 'pursuits',
-    label: 'My Pursuits',
+    label: 'Pipeline',
     icon: TrendingUp,
     members: [
       { panel: 'pipeline', tab: 'Opportunities' },
@@ -286,25 +286,20 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'win',
-    label: 'Win the bid',
-    icon: Trophy,
+    id: 'proposals',
+    label: 'Proposals',
+    icon: FileText,
     members: [
-      { panel: 'pricing', tab: 'Pricing' },
       { panel: 'proposals', tab: 'Proposals' },
+      { panel: 'pricing', tab: 'Pricing' },
     ],
   },
   {
     id: 'research',
     label: 'Market Research',
     icon: Compass,
-    members: [{ panel: 'research', tab: 'Market Research' }],
-  },
-  {
-    id: 'players',
-    label: 'Players',
-    icon: Building2,
     members: [
+      { panel: 'research', tab: 'Market Research' },
       { panel: 'contractors', tab: 'Companies' },
       { panel: 'decision-makers', tab: 'Government contacts' },
     ],
@@ -353,6 +348,18 @@ export interface NavAccessContext {
 
 export function panelDef(panel: AppPanel): NavPanelDef | undefined {
   return NAV_PANELS[panel];
+}
+
+/**
+ * `/app?panel=<id>` for a panel that lives on its OWN route (e.g. micc-mrr → /app/market-research) and is not rendered
+ * inside /app: the route to send the visitor to. null for every in-app panel and every unknown id, so those keep
+ * today's handling. Only same-origin paths from this file's own table are ever returned (never the query value).
+ */
+export function dedicatedRouteForPanelParam(panelParam: string | null | undefined, inAppPanels: ReadonlySet<string>): string | null {
+  if (!panelParam || inAppPanels.has(panelParam)) return null;
+  if (!Object.prototype.hasOwnProperty.call(NAV_PANELS, panelParam)) return null;
+  const href = NAV_PANELS[panelParam as AppPanel]?.href;
+  return typeof href === 'string' && href.startsWith('/') && !href.startsWith('//') ? href : null;
 }
 
 /** prototypeOnly panels are HIDDEN (not just locked) unless the account is allowlisted. */
@@ -406,12 +413,14 @@ export function primaryMember(group: NavGroup, ctx: NavAccessContext): NavGroupM
   return visible.find((m) => canAccessPanel(m.panel, ctx)) ?? visible[0];
 }
 
-/** One muted line under the sidebar label: the old page names the group now holds, so a user
- *  looking for "Source Feed" still finds it. A single-member group shows its description. */
+/** One muted line under the sidebar label (and its hover title): the TAB names the group holds,
+ *  exactly as the tab bar shows them, so the sidebar and the tabs never disagree (it used to read
+ *  the retired page names, e.g. "Market Dashboard" for the SAM Dashboard tab). A single-member
+ *  group shows its description. */
 export function groupSummary(group: NavGroup, ctx: NavAccessContext): string {
   const visible = visibleMembers(group, ctx);
   if (visible.length === 1) return panelDef(visible[0].panel)?.description ?? '';
-  return visible.map((m) => panelDef(m.panel)?.legacyLabel ?? m.tab).join(' · ');
+  return visible.map((m) => m.tab).join(' · ');
 }
 
 export type LockedClickAction = 'open' | 'free_preview' | 'upgrade';

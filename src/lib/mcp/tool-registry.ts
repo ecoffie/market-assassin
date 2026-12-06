@@ -46,6 +46,7 @@ import { getKeywordCoverage } from '@/mcp/tools/keyword-coverage';
 import { idvContracts } from '@/mcp/tools/idv-contracts';
 import { searchPastContracts } from '@/mcp/tools/past-contracts';
 import { getAnnualObligations } from '@/mcp/tools/annual-obligations';
+import { naicsSpendingByYear } from '@/mcp/tools/naics-spending-by-year';
 import { generateMarketReport } from '@/mcp/tools/market-report';
 import { capabilityMarketMatch } from '@/mcp/tools/capability-market-match';
 import { buildPursuitDossier } from '@/mcp/tools/pursuit-dossier';
@@ -86,12 +87,26 @@ import { getBuyingOffices } from '@/mcp/tools/buying-offices';
 import { getVehicleSpendMix } from '@/mcp/tools/vehicle-spend-mix';
 import { draftProposal, draftProposalSection } from '@/mcp/tools/draft-proposal';
 import { exportProposal } from '@/mcp/tools/export-proposal';
-import { getBalance } from '@/lib/mcp/credits';
+import { creditAccountFor } from '@/lib/mcp/credit-account';
+import { getCompanyProfile, savePastPerformance } from '@/mcp/tools/company-profile';
 import { tierFor } from '@/lib/mcp/entitlements';
 
 export interface McpToolContext {
   /** The verified key owner — used for user-bound tools + (Slice 3) the debit. */
   userEmail: string;
+  /**
+   * Whose Vault grounds a draft, when that is not the caller's own. Set only by Ask Mindy
+   * for a coach acting in an authorized client workspace (src/lib/chat/chat-acting-scope.ts).
+   * MCP transports never set it, so hosted MCP behaviour is unchanged.
+   */
+  vaultEmail?: string;
+  /**
+   * Ask Mindy research mode (Eric, 2026-11-25: "we have sam cache no need to make live calls"): tools that would reach
+   * live SAM serve Mindy's SAM cache instead, and say so in _meta. MCP transports never set it, so hosted MCP
+   * behaviour is unchanged. Wired: lookup_sam_entity, find_opportunities (company anchor), get_solicitation_incumbent,
+   * get_solicitation_documents.
+   */
+  samCacheOnly?: boolean;
 }
 
 /**
@@ -151,6 +166,7 @@ export const TOOL_CREDITS: Readonly<Record<string, number>> = {
   assess_market_depth: 10,
   get_agency_spending_detail: 10,
   get_sba_goaling_share: 10,
+  get_naics_spending_by_year: 5,
   // Ask Mindy only (hidden from public MCP). Same tier as the other BigQuery profile reads.
   get_buying_offices: 10,
   get_vehicle_spend_mix: 10,
@@ -160,6 +176,9 @@ export const TOOL_CREDITS: Readonly<Record<string, number>> = {
   update_market_schedule: 0,
   delete_market_schedule: 0,
   list_market_schedules: 0,
+  // Free: reading/filling the caller's OWN company record (Vault) — it makes every draft tool better.
+  get_company_profile: 0,
+  save_past_performance: 0,
   export_proposal: 10,
   build_proposal_structure: 10,
   scan_proposal_compliance: 10,
@@ -231,7 +250,9 @@ const GET_BALANCE_TOOL_DEF = {
   type: 'function' as const,
   function: {
     name: 'get_balance',
-    description: 'Return the caller\'s current Mindy MCP credit balance. Free (0 credits).',
+    description:
+      'Return the caller\'s current Mindy MCP credit balance and the signed-in Mindy account (email) ' +
+      'the connector is using. Free (0 credits).',
     parameters: { type: 'object', properties: {} },
   },
 };
@@ -345,7 +366,7 @@ const REGULATORY_DEMAND_TOOL_DEF = {
     name: 'get_regulatory_demand',
     description:
       'Leading "demand before SAM" indicator: recent Federal Register rules/notices for a topic or ' +
-      'agency. A proposed/final rule often precedes agency solicitations by 6-18 months. Federal ' +
+      'agency. A proposed/final rule can precede agency solicitations by months. Federal ' +
       'Register does NOT tag items to NAICS — any NAICS mapping is inference, not data. Pass at least ' +
       'one of query/agency. Federal Register regulation only (rules, proposed rules, notices) — NOT ' +
       'congressional bills, NDAA status or public-law status: use get_legislation_status for those.',
@@ -495,9 +516,12 @@ const AGENCY_INTEL_TOOL_DEF = {
     name: 'get_agency_intel',
     description:
       'Target-research read on a federal agency: resolves it by name / abbreviation / CGAC code, then returns ' +
-      'identity + hierarchy, curated GovCon pain points & priorities, and (when available) live USASpending ' +
+      'identity + hierarchy, pain points, and priorities. An agency keeps its fixed-file budget and priorities ' +
+      'until that agency has live rows (priorityBasis and budget year labels say which). Pass program_keyword to list agencies whose ' +
+      'live federal-account obligations for that word are growing or surging; an empty budget_programs table is ' +
+      'unavailable, not zero. Also (when available) live USASpending ' +
       'obligations for the fiscal year with top NAICS. The "size up a buyer before I pursue them" lookup. Pain ' +
-      'points are curated intel, not an official statement. Also returns `legislation`: the NDAA record Mindy ' +
+      'points are only cited GAO / Inspector General findings (report number, date, link); unsourced claims are withheld and counted. Also returns `legislation`: the NDAA record Mindy ' +
       'holds for the department — each bill and version with its stage and law status (enacted law vs House/' +
       'Senate activity vs committee report) and a congress.gov link. Bill text is not held, so it cannot say ' +
       'what a version requires. Returns grounded=false when no agency matches — try the full name or a CGAC ' +
@@ -506,10 +530,11 @@ const AGENCY_INTEL_TOOL_DEF = {
     parameters: {
       type: 'object',
       properties: {
-        agency: { type: 'string', description: 'Agency name, abbreviation, or CGAC code, e.g. "VA", "Department of Defense", or "069".' },
+        agency: { type: 'string', description: 'Agency name, abbreviation, or CGAC code, e.g. "VA", "Department of Defense", or "069". Omit only when program_keyword asks which agencies have growing federal-account obligations for that word.' },
         fiscal_year: { type: 'number', description: 'Optional fiscal year for spending (defaults to current federal FY).' },
+        program_keyword: { type: 'string', description: 'Optional. USASpending federal-account obligations whose name matches and whose stored trend is growing or surging, e.g. "cybersecurity". These are obligations, not agency budgetary resources. Empty live table is unavailable, not zero agencies. The fixed file is not a program-activity source.' },
       },
-      required: ['agency'],
+      required: [],
     },
   },
 };
@@ -519,7 +544,7 @@ const GRANTS_TOOL_DEF = {
   function: {
     name: 'search_grants',
     description:
-      'Federal GRANT opportunities from Grants.gov ($700B+ of assistance funding — a different lane than ' +
+      'Federal GRANT opportunities from Grants.gov (assistance funding — a different lane than ' +
       'SAM.gov contracts). Search by keyword / agency / funding category. Returns title, agency, close date, ' +
       'award ceiling, CFDA, link. Grants are assistance (a different application path than contracts). ' +
       'grounded=false when nothing matches — broaden the keyword; do not invent grants.',
@@ -529,7 +554,7 @@ const GRANTS_TOOL_DEF = {
         keyword: { type: 'string', description: 'Search term, e.g. "broadband" or "veteran health".' },
         agency: { type: 'string', description: 'Top-level agency code, e.g. "DOD" / "HHS" (client-side prefix filter).' },
         category: { type: 'string', description: 'Grants.gov funding category code, e.g. "HL" (health), "ST" (science).' },
-        status: { type: 'string', enum: ['posted', 'forecasted', 'closed', 'archived'], description: 'Opportunity status (default posted).' },
+        status: { type: 'string', enum: ['posted', 'forecasted', 'closed', 'archived'], description: 'Opportunity status. Omit to search posted AND forecasted (forecasted = a planned program, not yet open).' },
         limit: { type: 'number', description: 'Max results (default 25, max 100).' },
       },
     },
@@ -568,13 +593,13 @@ const FORECASTS_TOOL_DEF = {
   function: {
     name: 'get_agency_forecasts',
     description:
-      'Upcoming federal procurement FORECASTS — planned buys 6-18 months before a solicitation posts (the ' +
+      'Upcoming federal procurement FORECASTS — planned buys, often months before a solicitation posts (the ' +
       '"get in early" signal, ~33,000 records across 21 agencies and 388 buying offices). Filter by NAICS / ' +
       'agency / state / set-aside / ' +
       'fiscal year / keyword. Returns title, agency, NAICS, fiscal year+quarter, estimated value, set-aside, ' +
       'incumbent. A forecast is a PLAN, not a posted opportunity — dates slip and some cancel. grounded=false ' +
       'when nothing matches (may be a coverage gap, not absence of demand). ' +
-      'LOCATION CAVEAT: 37% of forecasts (12,276 of 33,075) carry NO place of performance — the agency said "TBD" or ' +
+      'LOCATION CAVEAT: many forecasts carry NO place of performance — the agency said "TBD" or ' +
       '"vendor\'s facility", withheld it, or published no location field at all. A state filter therefore ' +
       'CANNOT see them, and a state-filtered result is a subset, never the whole market. Say so rather than ' +
       'implying the state has no upcoming work.',
@@ -669,7 +694,11 @@ const FIND_OPPORTUNITIES_TOOL_DEF = {
         },
         limit_per_horizon: {
           type: 'number',
-          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge.',
+          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge. Keep it small and page with offset_per_horizon.',
+        },
+        offset_per_horizon: {
+          type: 'number',
+          description: 'Paging: first item to return in each horizon (0-based). Pass horizons.<h>.page.next_offset from the previous call with the same query.',
         },
         advanced: {
           type: 'object',
@@ -836,7 +865,7 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
       'Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract so I can ' +
       'pursue it"). Filter by NAICS / agency / state / expiration window (months) / value / recompete-likelihood. ' +
       'Returns incumbent, agency, NAICS, obligated + ceiling value, period-of-performance end, suggested capture start, ' +
-      'likelihood — soonest-expiring first. Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
+      'likelihood — soonest-expiring first, starting 3 months out by default (contracts ending sooner are too late to pursue; they are counted in _meta.near_term, and months_min=0 includes them). Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
       'into vehicles[] under their parent IDV with its ordering end (null = unknown); sibling holder IDVs of one ' +
       'multiple-award vehicle are NOT merged; orders whose parent is not recorded are listed individually in ' +
       'unresolved_orders[] (parent_vehicle=UNKNOWN). capture_start_date is a SUGGESTED capture start (PoP end − 12 ' +
@@ -854,11 +883,15 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
         agency: { type: 'string', description: 'Agency name, case-insensitive partial.' },
         state: { type: 'string', description: 'Place-of-performance state: 2-letter code or name; several comma-separated (OR). Example: "TN,MS,AR".' },
         months_window: { type: 'number', description: 'Expiration window in months (default 18, max 60).' },
-        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to include the soonest expirations.' },
+        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to start 3 months out (nearer ones are counted, not listed) unless months_window is 3 or less; months_min=0 includes the soonest expirations.' },
         min_value: { type: 'number', description: 'Minimum obligated dollars.' },
         max_value: { type: 'number', description: 'Maximum obligated dollars.' },
         likelihood: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Recompete-likelihood filter.' },
-        limit: { type: 'number', description: 'Max results (default 50, max 200). Local table — a larger set has no per-call cost.' },
+        limit: { type: 'number', description: 'Records per page (default 25, max 200). Keep the default and page with offset: about 1,500 characters per record, so large pages flood the context.' },
+        offset: { type: 'number', description: '0-based index of the first record (paging). Pass _meta.page.next_offset from the previous call to get the next page; same filters.' },
+        eligible_set_asides: { type: 'array', items: { type: 'string' }, description: 'Set-aside codes the bidder may compete for ("8(a)", "SDVOSB", "VOSB", "WOSB", "EDWOSB", "HUBZone", "SB-Total", "Full & Open"). Keeps those PLUS contracts whose set-aside is unknown (unknown is never ineligible). Pass it when the user names what they are or a set-aside.' },
+        max_offers: { type: 'number', description: '"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers (1-10). Offers not reported are left out and counted, never treated as low.' },
+        competition: { type: 'string', enum: ['not_competed'], description: '"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.' },
       },
     },
   },
@@ -939,7 +972,7 @@ const ANNUAL_OBLIGATIONS_TOOL_DEF = {
       'tells you whether a parent record existed. ' +
       "USE THIS INSTEAD OF summing search_past_contracts: that returns each award's LIFETIME total, unchanged by " +
       'its date filter, so the same dollars come back in every window and summing double-counts (measured: one ' +
-      'award returns an identical $2.09B in both an FY2023 and an FY2024 window, and its period of performance ' +
+      'award returns the identical lifetime total in both an FY2023 and an FY2024 window, and its period of performance ' +
       'ended in 2021). Optionally scope to one NAICS or awarding agency. ' +
       'Obligations are NOT recognized revenue - timing can lead or lag, and this is prime-only, so subcontract ' +
       'earnings never appear. grounded=false when nothing matches: try the exact legal entity name or the UEI ' +
@@ -954,6 +987,33 @@ const ANNUAL_OBLIGATIONS_TOOL_DEF = {
         agency: { type: 'string', description: 'Optional awarding agency (toptier name, e.g. "Department of Defense").' },
       },
       required: ['recipient'],
+    },
+  },
+};
+
+const NAICS_SPENDING_BY_YEAR_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'get_naics_spending_by_year',
+    description:
+      'An INDUSTRY\'s (NAICS) federal contract spending PER FISCAL YEAR, with the dollars and % SMALL BUSINESSES won ' +
+      'and the dollars and % that went through small-business SET-ASIDES (SB, 8(a), SDVOSB, WOSB, HUBZone). ' +
+      'USE THIS to size or rank industries by spending and small-business wins over time ("which of these NAICS ' +
+      'have the most small-business dollars", "is small-business share in 541512 growing"). Call once per NAICS to ' +
+      'compare/rank; pass several codes in one call to COMBINE them. 6-digit codes are exact; shorter codes include ' +
+      'everything beneath them. Optional place-of-performance state. Defaults to the last 5 complete fiscal years ' +
+      '(max 10). Source: live USASpending, contracts only. Small-business share is the closest public proxy to SBA ' +
+      'goaling but NOT the official Scorecard figure. A null column means the source failed (degraded=true) - never ' +
+      'report it as $0.',
+    parameters: {
+      type: 'object' as const,
+      properties: {
+        naics: { type: 'string', description: 'One or more NAICS codes, comma-separated (2-6 digits each, max 10). Combined into one series.' },
+        from_fy: { type: 'number', description: 'First fiscal year, inclusive. Defaults to to_fy - 4. Max 10-year span. Earliest 2008.' },
+        to_fy: { type: 'number', description: 'Last fiscal year, inclusive. Defaults to the latest COMPLETE fiscal year.' },
+        state: { type: 'string', description: 'Optional place-of-performance state (2-letter code or full name).' },
+      },
+      required: ['naics'],
     },
   },
 };
@@ -976,7 +1036,7 @@ const PAST_CONTRACTS_TOOL_DEF = {
       '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "not ' +
-      'yet published / data current through <date>", never "no award was made".',
+      'yet published; recent awards may not appear yet" (in words, no data date), never "no award was made".',
     parameters: {
       type: 'object',
       properties: {
@@ -1009,7 +1069,8 @@ const MARKET_REPORT_TOOL_DEF = {
       'top PSC (what was bought), the top buying agencies, the competitive landscape (leading contractors), recompetes ' +
       'on the horizon, upcoming forecasts, and — when an agency is given — an agency deep-dive + set-aside gap. ' +
       'Returns structured sections PLUS a client-ready Mindy-branded deliverable: deliverable.url is a hosted, ' +
-      'SHAREABLE report page (send that link straight to a client; it has a Save-as-PDF button), and deliverable.html ' +
+      'SHAREABLE report page (send that link straight to a client; it has a Download PDF link). Read ' +
+      'deliverable.expires_at for when the hosted link stops working (null = no expiry recorded); deliverable.html ' +
       'is the same report inline. Prefer a keyword over a single NAICS (one code typically misses most of a market). ' +
       'grounded=false only when nothing at all is found — do not invent figures, and never invent a report URL.',
     parameters: {
@@ -1203,6 +1264,54 @@ const SCHEDULE_MARKET_SEARCH_TOOL_DEF = {
         },
       },
       required: ['name', 'filters'],
+    },
+  },
+};
+
+const COMPANY_PROFILE_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'get_company_profile',
+    description:
+      "What Mindy knows about the caller's OWN company: name, UEI, NAICS, certifications, saved past performance " +
+      '(title, customer, role, period, value, scope), and counts of capabilities and key personnel. Every proposal ' +
+      'and capability-statement draft is grounded in this record. Returns `missing` (what to add next) and, when no ' +
+      'past performance is saved, guidance on what legitimately counts. Free read. A section listed in `unavailable` ' +
+      'could not be read — its count is null, never zero.',
+    parameters: { type: 'object', properties: {} },
+  },
+};
+
+const SAVE_PAST_PERFORMANCE_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'save_past_performance',
+    description:
+      "Save ONE real project to the caller's own company record so proposal and capability-statement drafts can cite it. " +
+      'Federal, state/local, commercial and subcontract work all count when relevant. Interview the user for the facts ' +
+      '(what, for whom, role, when, value, what they did, results, a reference) — never invent, embellish or save an ' +
+      'example project. confirm_real=true is required: the user confirms the company or its key personnel actually did ' +
+      'this work. Free. Adds a row; never overwrites.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Project or contract name, e.g. "Grounds maintenance, Dayton parks".' },
+        customer: { type: 'string', description: 'Who it was for: agency, city/state, commercial client, or the prime you subcontracted to.' },
+        scope: { type: 'string', description: 'What the company did, 2–4 plain sentences.' },
+        role: { type: 'string', enum: ['prime', 'sub', 'jv_partner', 'key_personnel'], description: 'The company\'s role.' },
+        outcomes: { type: 'string', description: 'Results the user can document. Leave out if none.' },
+        period_start: { type: 'string', description: 'YYYY-MM-DD' },
+        period_end: { type: 'string', description: 'YYYY-MM-DD (omit if ongoing)' },
+        value: { type: 'number', description: 'Contract value in dollars.' },
+        contract_number: { type: 'string' },
+        reference_name: { type: 'string' },
+        reference_title: { type: 'string' },
+        reference_email: { type: 'string' },
+        reference_phone: { type: 'string' },
+        naics_codes: { type: 'array', items: { type: 'string' }, description: 'Optional 2–6 digit NAICS codes for this work.' },
+        confirm_real: { type: 'boolean', description: 'Must be true: the user confirmed this is real work the company did.' },
+      },
+      required: ['title', 'customer', 'scope', 'confirm_real'],
     },
   },
 };
@@ -1429,7 +1538,13 @@ const FEDERAL_EVENTS_TOOL_DEF = {
     parameters: {
       type: 'object',
       properties: {
-        agency: { type: 'string', description: 'Agency name, e.g. "Department of Defense", "Navy", "GSA". Messy raw names resolve via normalization.' },
+        agency: { type: 'string', description: 'Agency name, e.g. "Department of Defense", "Navy", "GSA". Messy raw names resolve via normalization. Optional when state or near is given.' },
+        state: {
+          type: 'string',
+          description:
+            'Optional LOCATION filter: state code(s) or name(s), e.g. "CT", "Connecticut", "CT, MA". SAM events match on the notice\'s place of performance, else the buying office\'s state (never free text); events with no stated location are counted in _meta.location_filter.location_unknown, never shown as matches. Also returns regional_events (state matchmakers, APEX Accelerator events) and regional_coverage.',
+        },
+        near: { type: 'string', description: 'Optional "City, ST" (e.g. "Hartford, CT"): filters to that state and lists that city\'s regional events first.' },
         months_ahead: { type: 'number', description: 'Look-ahead window in months (default 4, max 12).' },
         include_ai_discovery: { type: 'boolean', description: 'Also run a web search for association conferences not in SAM (slower, best-effort). Default false.' },
         limit: { type: 'number', description: 'Max SAM rows to return (default 50, max 100). Attendable events fill it first; notices keep at least a fifth of it when they exist. Local table — a larger set has no per-call cost.' },
@@ -1440,7 +1555,7 @@ const FEDERAL_EVENTS_TOOL_DEF = {
             'Only events with a real source date are included (undated ones are counted in _meta.ics_skipped_undated, never guessed onto a day). Default false.',
         },
       },
-      required: ['agency'],
+      required: [],
     },
   },
 };
@@ -1520,8 +1635,9 @@ const FEDERAL_OSBP_TOOL_DEF = {
     description:
       'The Office of Small Business Programs (OSBP/OSDBU) — the small-business front door — for a federal ' +
       'command or agency. Pass a command/agency name or abbreviation (e.g. "NAVFAC", "USACE", "Department of ' +
-      'the Navy"). Returns the OSBP office, director (with a director_verified YYYY-MM stamp — names rotate, ' +
-      'mailboxes are stable), email/phone/address, acquisition office, forecast URL, and key capabilities. ' +
+      'the Navy"). Returns the OSBP office, director (with a director_verified YYYY-MM stamp — names rotate), ' +
+      'email with email_status verified|unverified|none (email_verified YYYY-MM = seen on an official page; never ' +
+      'present an unverified address as confirmed), phone/address, acquisition office, forecast URL, and key capabilities. ' +
       'A parent-agency input returns all its commands\' offices. grounded=false = not in the curated directory ' +
       '(DoD/DLA/Navy/Army-weighted) — do NOT invent a contact.',
     parameters: {
@@ -1574,7 +1690,7 @@ const SBLO_CONTACT_TOOL_DEF = {
       'BigQuery-tier match — BQ has award data, NOT SBLO contacts) means no public SBLO was found, so it surfaces the ' +
       'supplier portal and NEVER invents a contact. When no named SBLO is curated (most small firms), returns ' +
       'registered_points_of_contact: the people the firm listed on its SAM registration (names/titles, from Mindy\'s ' +
-      'stored SAM data, dated by as_of), labelled "registered SAM point of contact, not a designated small business ' +
+      'stored SAM data), labelled "registered SAM point of contact, not a designated small business ' +
       'liaison". SAM redacts POC email/phone; never invent them. grounded=false = not curated, not a matching federal ' +
       'prime, and no registered POC held.',
     parameters: {
@@ -1658,11 +1774,11 @@ const AGENCY_BUDGET_TRENDS_TOOL_DEF = {
   function: {
     name: 'get_agency_budget_trends',
     description:
-      "An agency's discretionary budget authority and the FY2025→FY2026 trend (growing / cut / stable) — where the " +
-      'money is moving BEFORE it becomes awards. Pass an agency name or abbreviation ("VA", "Department of Defense", ' +
+      "An agency's discretionary budget authority and the FY2025→FY2026 trend (growing / cut / stable) — a budget " +
+      'signal from budgetary resources. Pass an agency name or abbreviation ("VA", "Department of Defense", ' +
       '"NASA", "EPA"). Returns FY25 (enacted) + FY26 (President\'s request) budget authority, the $ + % change, and the ' +
-      'trend. Figures are DISCRETIONARY budget authority only (not total obligations); FY26 is a request, not enacted. ' +
-      'grounded=false = agency not in the 47-agency toptier set — do NOT invent a number.',
+      'trend. Figures are DISCRETIONARY budget authority, not the agency\'s whole budget. FY26 on the fixed file is a request, not enacted. ' +
+      'Live years are USASpending budgetary resources. grounded=false = agency not in the 47-agency toptier set — do NOT invent a number.',
     parameters: {
       type: 'object',
       properties: {
@@ -1695,7 +1811,7 @@ const COMPANY_KEYWORDS_TOOL_DEF = {
         capabilities: { type: 'array', items: { type: 'string' }, description: 'Capability / service descriptions.' },
         code_titles: { type: 'array', items: { type: 'string' }, description: 'NAICS/PSC title text the caller already knows (optional).' },
         limit: { type: 'number', description: 'Max keywords (default 12, max 25).' },
-        brand_exclude: { type: 'array', items: { type: 'string' }, description: "The company's own name / brand / other proper nouns to keep out of the keywords (e.g. [\"Superb Staffing\"]). Only brand-distinctive words are removed; capability words like \"staffing\" stay." },
+        brand_exclude: { type: 'array', items: { type: 'string' }, description: "The company's own name / brand / other proper nouns to keep out of the keywords (e.g. [\"Example Staffing\"]). Only brand-distinctive words are removed; capability words like \"staffing\" stay." },
         naics: { type: 'array', items: { type: 'string' }, description: 'Optional 6-digit NAICS codes for the market sources. Inferred from the description when omitted (naics_used says how).' },
         include_market_terms: { type: 'boolean', description: 'Add grounded market terms (vocabulary, CALC labor categories, solicitation text). Default true.' },
       },
@@ -1872,9 +1988,10 @@ const SBA_GOALING_TOOL_DEF = {
   function: {
     name: 'get_sba_goaling_share',
     description:
-      'The "is this a good small-business market?" read: the STATUTORY government-wide small-business goals (Small ' +
-      'Business 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% · HUBZone 3%) set against an agency\'s ACTUAL set-aside ' +
-      'obligations from USASpending, per category, with the gap and a meets/below flag. NOTE: actuals measure dollars ' +
+      'The "is this a good small-business market?" read: the STATUTORY government-wide small-business goals (15 U.S.C. 644(g): Small ' +
+      'Business 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% through FY2024 and 5% from FY2025 per Pub. L. 118-31 §863 · HUBZone 3%) set against an agency\'s ACTUAL set-aside ' +
+      'obligations from USASpending, per category, with the gap and an above/below flag. It is a SET-ASIDE-BASED ' +
+      'INDICATOR, not an official SBA goaling scorecard: every row carries measure "set_aside_code_share". NOTE: actuals measure dollars ' +
       'through set-aside CODES — a floor on, not identical to, the official SBA Scorecard small-business achievement ' +
       '(small firms also win full-and-open); it is not the Scorecard number and does not assert an agency\'s own ' +
       'negotiated goals. grounded=false = no agency matched.',
@@ -2088,6 +2205,7 @@ export function listMcpTools(): Array<Record<string, unknown>> {
     IDV_CONTRACTS_TOOL_DEF,
     PAST_CONTRACTS_TOOL_DEF,
     ANNUAL_OBLIGATIONS_TOOL_DEF,
+    NAICS_SPENDING_BY_YEAR_TOOL_DEF,
     MARKET_REPORT_TOOL_DEF,
     CAPABILITY_MATCH_TOOL_DEF,
     PURSUIT_DOSSIER_TOOL_DEF,
@@ -2097,6 +2215,8 @@ export function listMcpTools(): Array<Record<string, unknown>> {
     CRM_CONTACTS_TOOL_DEF,
     SCHEDULE_MARKET_SEARCH_TOOL_DEF,
     LIST_MARKET_SCHEDULES_TOOL_DEF,
+    COMPANY_PROFILE_TOOL_DEF,
+    SAVE_PAST_PERFORMANCE_TOOL_DEF,
     UPDATE_MARKET_SCHEDULE_TOOL_DEF,
     DELETE_MARKET_SCHEDULE_TOOL_DEF,
     CONTRACTOR_AWARD_HISTORY_TOOL_DEF,
@@ -2160,6 +2280,7 @@ export function isMcpTool(name: string): boolean {
     name === 'search_idv_contracts' ||
     name === 'search_past_contracts' ||
     name === 'get_recipient_annual_obligations' ||
+    name === 'get_naics_spending_by_year' ||
     name === 'generate_market_report' ||
     name === 'capability_market_match' ||
     name === 'build_pursuit_dossier' ||
@@ -2169,6 +2290,8 @@ export function isMcpTool(name: string): boolean {
     name === 'add_contacts_to_crm' ||
     name === 'schedule_market_search' ||
     name === 'list_market_schedules' ||
+    name === 'get_company_profile' ||
+    name === 'save_past_performance' ||
     name === 'update_market_schedule' ||
     name === 'delete_market_schedule' ||
     name === 'get_contractor_award_history' ||
@@ -2333,7 +2456,7 @@ async function dispatchMcpTool(
     const result = (await getSolicitationIncumbent({
       solicitation_number: typeof args.solicitation_number === 'string' ? args.solicitation_number : undefined,
       notice_id: typeof args.notice_id === 'string' ? args.notice_id : undefined,
-    })) as unknown as Record<string, unknown>;
+    }, { samCacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2343,7 +2466,7 @@ async function dispatchMcpTool(
       name: typeof args.name === 'string' ? args.name : undefined,
       state: typeof args.state === 'string' ? args.state : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
-    })) as unknown as Record<string, unknown>;
+    }, { cacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2365,6 +2488,7 @@ async function dispatchMcpTool(
     const result = (await getAgencyIntel({
       agency: typeof args.agency === 'string' ? args.agency : '',
       fiscal_year: typeof args.fiscal_year === 'number' ? args.fiscal_year : undefined,
+      program_keyword: typeof args.program_keyword === 'string' ? args.program_keyword : undefined,
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
@@ -2460,6 +2584,7 @@ async function dispatchMcpTool(
           }
         : undefined,
       limit_per_horizon: typeof args.limit_per_horizon === 'number' ? args.limit_per_horizon : undefined,
+      offset_per_horizon: typeof args.offset_per_horizon === 'number' ? args.offset_per_horizon : undefined,
       advanced: advanced
         ? {
             naics: typeof advanced.naics === 'string' ? advanced.naics : undefined,
@@ -2472,7 +2597,7 @@ async function dispatchMcpTool(
         ? (args.states as unknown[]).filter((s): s is string => typeof s === 'string')
         : typeof args.states === 'string' ? args.states : undefined,
       stage: typeof args.stage === 'string' ? args.stage : undefined,
-    })) as unknown as Record<string, unknown>;
+    }, { samCacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     // Result contract: report the coerced arguments the tool DID apply, so a string `states`
     // (schema: array) or a normalized `stage` ("market research" -> MARKET_RESEARCH) is not
     // reported as ignored. An unrecognizable stage stays reported (the enum check flags it).
@@ -2542,7 +2667,11 @@ async function dispatchMcpTool(
       max_value: typeof args.max_value === 'number' ? args.max_value : undefined,
       likelihood: args.likelihood === 'high' || args.likelihood === 'medium' || args.likelihood === 'low' ? args.likelihood : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
-    })) as unknown as Record<string, unknown>;
+      offset: typeof args.offset === 'number' ? args.offset : undefined,
+      eligible_set_asides: Array.isArray(args.eligible_set_asides) ? args.eligible_set_asides.map((x) => String(x)) : typeof args.eligible_set_asides === 'string' ? args.eligible_set_asides.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
+      max_offers: typeof args.max_offers === 'number' ? args.max_offers : undefined,
+      competition: args.competition === 'not_competed' ? 'not_competed' : undefined,
+    }, { competition: true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2585,6 +2714,16 @@ async function dispatchMcpTool(
       to_fy: typeof args.to_fy === 'number' ? args.to_fy : undefined,
       naics: typeof args.naics === 'string' ? args.naics : undefined,
       agency: typeof args.agency === 'string' ? args.agency : undefined,
+    })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
+  if (name === 'get_naics_spending_by_year') {
+    const result = (await naicsSpendingByYear({
+      naics: typeof args.naics === 'string' || Array.isArray(args.naics) ? (args.naics as string | string[]) : '',
+      from_fy: typeof args.from_fy === 'number' ? args.from_fy : undefined,
+      to_fy: typeof args.to_fy === 'number' ? args.to_fy : undefined,
+      state: typeof args.state === 'string' ? args.state : undefined,
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
@@ -2706,6 +2845,19 @@ async function dispatchMcpTool(
     return { result, credits };
   }
 
+  if (name === 'get_company_profile') {
+    // Owner comes from the VERIFIED caller — never from args.
+    const result = (await getCompanyProfile({ userEmail: ctx.userEmail, vaultEmail: ctx.vaultEmail })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
+  if (name === 'save_past_performance') {
+    // Owner comes from the VERIFIED caller — never from args.
+    // Writes only to the caller's own record — never a coach's client workspace (ctx.vaultEmail).
+    const result = (await savePastPerformance({ ...args, userEmail: ctx.userEmail, vaultEmail: undefined })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
   if (name === 'list_market_schedules') {
     const result = (await listMarketSchedules({ userEmail: ctx.userEmail })) as unknown as Record<string, unknown>;
     return { result, credits };
@@ -2755,6 +2907,8 @@ async function dispatchMcpTool(
   if (name === 'search_federal_events') {
     const result = (await searchFederalEvents({
       agency: typeof args.agency === 'string' ? args.agency : '',
+      state: typeof args.state === 'string' || Array.isArray(args.state) ? (args.state as string | string[]) : undefined,
+      near: typeof args.near === 'string' ? args.near : undefined,
       months_ahead: typeof args.months_ahead === 'number' ? args.months_ahead : undefined,
       include_ai_discovery: args.include_ai_discovery === true,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
@@ -2775,7 +2929,7 @@ async function dispatchMcpTool(
       continuation: typeof args.continuation === 'string' ? args.continuation : undefined,
       // The VERIFIED caller from the transport — never an argument — binds continuation tokens.
       userEmail: ctx.userEmail,
-    })) as unknown as Record<string, unknown>;
+    }, { samCacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2845,9 +2999,9 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_agency_budget_trends') {
-    const result = getAgencyBudgetTrends({
+    const result = (await getAgencyBudgetTrends({
       agency: typeof args.agency === 'string' ? args.agency : '',
-    }) as unknown as Record<string, unknown>;
+    })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2930,7 +3084,10 @@ async function dispatchMcpTool(
   if (name === 'get_buying_offices') {
     // Raw args on purpose: the tool normalizes arrays / comma lists / state names itself and
     // reports anything it could not apply in _meta.ignored_args (P1-1 contract).
-    const result = (await getBuyingOffices(args)) as unknown as Record<string, unknown>;
+    const { readDirectoryOfficeNames } = await import('@/lib/gov-contacts/directory-office-name');
+    const result = (await getBuyingOffices(args, undefined, new Date(), {
+      lookup: readDirectoryOfficeNames,
+    })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2954,6 +3111,7 @@ async function dispatchMcpTool(
       sections: Array.isArray(args.sections) ? (args.sections as string[]) : undefined,
       agency: typeof args.agency === 'string' ? args.agency : undefined,
       userEmail: ctx.userEmail,
+      vaultEmail: ctx.vaultEmail,
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
@@ -2968,6 +3126,7 @@ async function dispatchMcpTool(
         ? (args.requirements as Array<{ requirement: string; category?: string; section?: string; id?: string }>)
         : undefined,
       userEmail: ctx.userEmail,
+      vaultEmail: ctx.vaultEmail,
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
@@ -2983,8 +3142,62 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_balance') {
-    const balance = await getBalance(ctx.userEmail);
-    return { result: { balance }, credits };
+    // Which account is this connector signed into? Only the VERIFIED caller (ctx.userEmail) —
+    // never an arg — so a user can tell a low balance from a wrong-account connection.
+    const signedIn = {
+      account: ctx.userEmail,
+      account_hint:
+        'If this is not the Mindy account you expected: in an AI app, disconnect and reconnect Mindy in its ' +
+        'connector settings while signed into the right Mindy account; with an API key, use a key issued to that account.',
+    };
+    // The balance the next call actually spends (credit-account.ts): a pooled Team member's
+    // calls bill the TEAM pool and never their personal balance, so reporting the personal
+    // balance alone told a funded team "0 credits". Same source as the app's Credits console.
+    const account = await creditAccountFor(ctx.userEmail);
+    if (!account.pool) {
+      // Unknown is never 0 (#1975): a failed balance read reports "unknown", never "0 credits". It still names the
+      // verified account, so a wrong-account connection can be spotted even while the balance read is down.
+      // Keyed on SPENDABLE, not the personal read: when the payer lookup fails (a Team member's pool cannot be
+      // resolved) the personal balance is readable but is NOT what the next call spends, so it must not be shown
+      // as `balance` (Codex round 3 on #2998).
+      if (account.spendable === null || account.personalBalance === null) {
+        // Marked DEGRADED per the registry's result contract (grounded:false + degraded:true → result_state
+        // 'unavailable'), so metering logs a system failure, never a success (Codex on #2998).
+        return {
+          result: {
+            balance: 'unknown',
+            ...signedIn,
+            note: 'Your credit balance is temporarily unavailable. Please try again in a moment.',
+            _meta: { grounded: false, degraded: true, degraded_reason: account.personalBalance === null ? 'balance_read_failed' : 'payer_unresolved', result_state: 'unavailable' },
+          },
+          credits,
+        };
+      }
+      // Same balance shape for everyone not on a Team pool, plus the signed-in account.
+      return { result: { balance: account.personalBalance, ...signedIn }, credits };
+    }
+    // A failed pool read is "unknown" (number | "unknown"), never null a client could coerce to 0, and the result is
+    // marked degraded like the personal case (Codex on #2998).
+    const poolUnknown = account.spendable === null;
+    return {
+      result: {
+        balance: account.spendable ?? 'unknown',
+        ...signedIn,
+        billed_to: 'team_pool',
+        team: {
+          name: account.pool.orgName,
+          balance: account.pool.balance ?? 'unknown',
+          monthly_credits: account.pool.monthlyCredits,
+          seats: account.pool.seatLimit,
+        },
+        personal_balance: account.personalBalance ?? 'unknown',
+        note: poolUnknown
+          ? 'Your tool calls are billed to your team\'s shared credit pool, whose balance is temporarily unavailable. Please try again in a moment.'
+          : 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+        ...(poolUnknown ? { _meta: { grounded: false, degraded: true, degraded_reason: 'pool_balance_read_failed', result_state: 'unavailable' } } : {}),
+      },
+      credits,
+    };
   }
 
   throw new Error(`Unknown MCP tool: ${name}`);

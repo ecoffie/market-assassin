@@ -13,6 +13,7 @@
  * metered, credits: 20 (curated hit is instant; a miss does one BQ point lookup). `_meta`
  * always ships; `_ai_hint` OFF by default.
  */
+import { displaySourceLabel } from '@/lib/chat/source-label';
 import { lookupSbloContactEnriched, type SbloContact, type SbloSource } from '@/lib/gov-contacts/sblo-lookup';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { resolveRegisteredPocs, REGISTERED_POC_LABEL, type RegisteredPocs } from '@/lib/sam/registered-poc';
@@ -36,9 +37,24 @@ export interface SbloContactToolResult {
     grounded: boolean;
     degraded: boolean;
     match_type: 'exact' | 'contains' | 'none';
+    /**
+     * Set when the name resembled records but NO contact was returned (they are in candidates[]):
+     * `ambiguous` = a shortened name that starts several companies' names; `different_legal_name` =
+     * the records differ by extra words, so they are other legal entities. Ask which company was meant.
+     */
+    no_match_reason?: 'ambiguous' | 'different_legal_name';
     matched_from: SbloSource | null;
     has_named_sblo: boolean;
     has_email: boolean;
+    /**
+     * Data Core PR 3: how verified the returned email is — `verified` only with field-level
+     * provenance (confirmed/changed + source URL); `unverified` = Jun-2026 snapshot / prime DB,
+     * not re-checked; `stale` = the source no longer shows it. null = no email. Mirrors
+     * contact.verification.email_status.
+     */
+    email_status: 'verified' | 'unverified' | 'stale' | null;
+    /** `role` = company mailbox (preferred), `personal` = an individual's address. null = no email. */
+    email_kind: 'role' | 'personal' | 'unknown' | null;
     /** What the answer rests on: a curated SBLO, a registered SAM POC, award context only, or nothing. */
     contact_basis: 'curated_sblo' | 'registered_sam_poc' | 'award_context_only' | 'curated_no_name' | 'none';
     has_registered_poc: boolean;
@@ -99,7 +115,8 @@ export async function getSbloContact(input: SbloContactToolInput): Promise<SbloC
           : 'none';
 
   const result: SbloContactToolResult = {
-    contact: c,
+    // The stored source label keeps its research date; hosts get it without (no dates in customer-facing text).
+    contact: c ? { ...c, source: displaySourceLabel(c.source) } : null,
     candidates: res.candidates,
     ...(registered ? { registered_points_of_contact: registered } : {}),
     _meta: {
@@ -108,9 +125,12 @@ export async function getSbloContact(input: SbloContactToolInput): Promise<SbloC
       // bq_degraded + incomplete_reason instead of turning the whole result into "unavailable".
       degraded: bqDegraded && !hasRegisteredPoc,
       match_type: res.matchType,
+      ...(res.noMatchReason ? { no_match_reason: res.noMatchReason } : {}),
       matched_from: c?.matched_from ?? null,
       has_named_sblo: hasNamedSblo,
       has_email: hasEmail,
+      email_status: hasEmail ? (c?.verification?.email_status ?? 'unverified') : null,
+      email_kind: hasEmail ? (c?.verification?.email_kind ?? null) : null,
       contact_basis: contactBasis,
       has_registered_poc: hasRegisteredPoc,
       ...(pocStatus ? { registered_poc_status: pocStatus } : {}),
@@ -122,12 +142,20 @@ export async function getSbloContact(input: SbloContactToolInput): Promise<SbloC
   };
 
   if (mcpFlags.aiHint) {
+    const emailStatus = result._meta.email_status;
+    const emailCaveat = !hasEmail || emailStatus === 'verified'
+      ? ''
+      : emailStatus === 'stale'
+        ? `; ${result._meta.email_kind === 'role' ? 'mailbox' : 'personal email'} no longer shown on the company's page; confirm it before using it`
+        : `; ${result._meta.email_kind === 'personal' ? 'personal email' : 'email'} not re-verified; confirm it before using it`;
     const bqContext = fromBq
-      ? `${c!.company} is a real federal prime — ${usd(c!.total_contract_value)} across ${c!.distinct_agency_count ?? 0} agencies (${c!.contract_count ?? 0} awards, live from USASpending)`
+      ? `${c!.company} is a real federal prime — ${usd(c!.total_contract_value)}${c!.distinct_agency_count != null && c!.contract_count != null ? ` across ${c!.distinct_agency_count} agencies (${c!.contract_count} awards, live from USASpending)` : ' (live from USASpending)'}`
       : '';
     result._ai_hint = {
       summary: hasRegisteredPoc && !hasNamedSblo
-        ? `No curated SBLO for "${company}". ${registered!.company} lists these people on its SAM registration (${REGISTERED_POC_LABEL}): ${registered!.contacts.map((p) => `${p.name}${p.title ? `, ${p.title}` : ''}`).join('; ')}. As of ${registered!.as_of ?? 'unknown date'}.`
+        ? `No curated SBLO for "${company}". ${registered!.company} lists these people on its SAM registration (${REGISTERED_POC_LABEL}): ${registered!.contacts.map((p) => `${p.name}${p.title ? `, ${p.title}` : ''}`).join('; ')}.`
+        : res.noMatchReason
+        ? `No contact returned for "${company}": ${res.noMatchReason === 'ambiguous' ? 'the name starts several companies\' names' : 'the closest records are differently named legal entities'} (${res.candidates.map((x) => x.company).join('; ')}). Ask which company was meant; do not use another company's contact.`
         : res.bqDegraded
         ? `No curated SBLO for "${company}", and the live award-context lookup was unavailable — treat as temporarily down, not as "no such prime". Retry shortly.`
         : !grounded
@@ -135,7 +163,7 @@ export async function getSbloContact(input: SbloContactToolInput): Promise<SbloC
           : fromBq
             ? `${bqContext} — but NO public SBLO is on file. Start at their supplier-diversity / small-business page; do not guess a contact.`
             : hasNamedSblo
-              ? `${c!.sblo_name}${c!.title ? `, ${c!.title}` : ''} at ${c!.company}${hasEmail ? ` (${c!.email})` : ' — no public email; use the supplier portal'}.`
+              ? `${c!.sblo_name}${c!.title ? `, ${c!.title}` : ''} at ${c!.company}${hasEmail ? ` (${c!.email}${emailCaveat})` : ' — no public email; use the supplier portal'}.`
               : `${c!.company} is in the curated set but no public SBLO name was found — start at the supplier portal${c!.supplier_portal ? ` (${c!.supplier_portal})` : ''}.`,
       how_to_use: grounded
         ? 'The SBLO is the teaming front door at a prime — reach out to be added to their small-business/subcontractor pipeline. When the name/email is blank (including every BigQuery-tier match), the supplier portal / SB page is the honest next step; do NOT guess an address.'

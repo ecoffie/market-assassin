@@ -10,7 +10,9 @@
  *
  * Source: sam_opportunities (Supabase). Read-only, service-role.
  */
+import { cache } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { classifyNoticeType } from '@/lib/utils/notice-type';
 import { latestLastmod } from './sitemap-xml';
 
 const MIN_BODY = 200; // chars of real description/SOW required to be indexable
@@ -36,6 +38,9 @@ export interface SeoOpportunity {
   uiLink: string | null;
   active: boolean;
   seoSummary: string | null;
+  /** Typed award columns — set by the SAM sync only when the award notice carries a winner. */
+  awardeeName: string | null;
+  awardDate: string | null;
 }
 
 export interface SimilarOpportunity {
@@ -84,37 +89,116 @@ export function isIndexableOpp(o: { title?: string | null; description?: string 
   return body.length >= MIN_BODY;
 }
 
-/** Resolve a slug → the full opportunity, or null if not found / thin. */
-export async function getOpportunityBySlug(slug: string): Promise<SeoOpportunity | null> {
+const SLUG_LOOKUP_COLUMNS =
+  'notice_id, solicitation_number, title, description, sow_text, naics_code, psc_code, department, sub_tier, office, notice_type, set_aside_description, posted_date, response_deadline, pop_state, pop_city, ui_link, active, seo_summary, awardee_name, award_date';
+
+interface SlugLookupRow {
+  notice_id: string;
+  solicitation_number: string | null;
+  title: string | null;
+  description: string | null;
+  sow_text: string | null;
+  naics_code: string | null;
+  psc_code: string | null;
+  department: string | null;
+  sub_tier: string | null;
+  office: string | null;
+  notice_type: string | null;
+  set_aside_description: string | null;
+  posted_date: string | null;
+  response_deadline: string | null;
+  pop_state: string | null;
+  pop_city: string | null;
+  ui_link: string | null;
+  active: boolean | null;
+  seo_summary: string | null;
+  awardee_name: string | null;
+  award_date: string | null;
+}
+
+/**
+ * A `title ILIKE` pattern derived from the slug's title words, or null when the
+ * slug carries no usable title (placeholder base 'opportunity', or no base).
+ *
+ * opportunitySlug() lowercases the title and turns every run of [^a-z0-9] into a
+ * single '-', so the slug base is exactly the title's [a-z0-9] runs, in order
+ * (the last one possibly cut by the 80-char slice). '%w1%w2%…%wn%' therefore
+ * matches every title that can produce this slug — a strict SUPERSET filter, and
+ * the words contain no LIKE/PostgREST metacharacters. Its only job is to let
+ * Postgres use the title trigram index (idx_sam_opps_title_trgm) instead of
+ * seq-scanning for the leading-wildcard notice_id suffix.
+ */
+export function slugTitlePattern(slug: string): string | null {
+  const tail = noticeTailFromSlug(slug);
+  if (!tail || slug.length <= tail.length + 1) return null;
+  const base = slug.slice(0, slug.length - tail.length - 1);
+  if (base === 'opportunity') return null; // placeholder — the title may be null
+  const words = base.split('-').filter(Boolean);
+  if (!words.length || words.some((w) => !/^[a-z0-9]+$/.test(w))) return null;
+  return `%${words.join('%')}%`;
+}
+
+/**
+ * Resolve a slug → the full opportunity, or null if not found / thin.
+ *
+ * Wrapped in React cache(): /opportunity/[slug] calls this from BOTH
+ * generateMetadata and the page; Next documents cache() as the way to share one
+ * fetch between them within a render (metadata-and-og-images.md, "Memoizing data
+ * requests"). Outside a React server render cache() is a passthrough.
+ */
+export const getOpportunityBySlug = cache(async function getOpportunityBySlug(
+  slug: string,
+): Promise<SeoOpportunity | null> {
   const client = sb();
   if (!client) return null;
   const tail = noticeTailFromSlug(slug);
   if (!tail || tail.length < 6) return null;
 
-  // Match on the notice_id ending in the slug tail. ilike on a suffix is
-  // exact enough (8 hex chars); we re-verify the full slug below.
-  const { data, error } = await client
-    .from('sam_opportunities')
-    .select(
-      'notice_id, solicitation_number, title, description, sow_text, naics_code, psc_code, department, sub_tier, office, notice_type, set_aside_description, posted_date, response_deadline, pop_state, pop_city, ui_link, active, seo_summary',
-    )
-    .ilike('notice_id', `%${tail}`)
-    .limit(5);
-  // A read FAILURE is not "this opportunity does not exist". Returning null here 404'd real
-  // pages whenever Supabase hiccuped, and ISR held each false 404 for a day. Throw instead: the
-  // route answers 5xx (not cached), and the next request retries. (Same rule as the contractor
-  // routes, 2026-11-12.)
-  if (error) throw new Error(`opportunity lookup failed for ${slug}: ${error.message}`);
-  if (!data?.length) return null;
-
-  // Pick the row whose generated slug matches the requested slug exactly.
-  const row = data.find((r) => opportunitySlug(r.title, r.notice_id) === slug) || null;
+  // Candidates = notice_id ending in the slug tail (8 alnum chars); the exact
+  // slug is re-verified in JS below.
+  //
+  // 1) Index-assisted: AND a title predicate from the slug words, so the title
+  //    trigram index narrows the scan (the notice_id suffix ILIKE alone can't
+  //    use the btree and seq-scanned the whole table — 14% of prod DB time).
+  // 2) Fallback: the ORIGINAL notice_id-only query, unchanged, when (1) yields
+  //    no exact match (placeholder title, Unicode case-folding edge cases), so the
+  //    set of slugs that resolve is identical to before. Cost note: a slug that
+  //    matches NOTHING (404 / stale links) still pays the original seq scan via
+  //    this fallback. Measure that share in pg_stat_statements: calls of the
+  //    notice_id-only shape vs calls of the title+notice_id shape.
+  const pattern = slugTitlePattern(slug);
+  let row: SlugLookupRow | null = null;
+  if (pattern) {
+    const { data, error } = await client
+      .from('sam_opportunities')
+      .select(SLUG_LOOKUP_COLUMNS)
+      .ilike('title', pattern)
+      .ilike('notice_id', `%${tail}`)
+      .limit(5);
+    if (!error && data?.length) {
+      row = (data as unknown as SlugLookupRow[]).find((r) => opportunitySlug(r.title, r.notice_id) === slug) || null;
+    }
+  }
+  if (!row) {
+    const { data, error } = await client
+      .from('sam_opportunities')
+      .select(SLUG_LOOKUP_COLUMNS)
+      .ilike('notice_id', `%${tail}`)
+      .limit(5);
+    // A read FAILURE is not "this opportunity does not exist". Returning null here 404'd real
+    // pages whenever Supabase hiccuped, and ISR held each false 404 for a day. Throw instead: the
+    // route answers 5xx (not cached), and the next request retries. (Same rule as the contractor
+    // routes, 2026-11-12.) The index-assisted query above may fail soft: this fallback re-reads.
+    if (error) throw new Error(`opportunity lookup failed for ${slug}: ${error.message}`);
+    if (!data?.length) return null;
+    row = (data as unknown as SlugLookupRow[]).find((r) => opportunitySlug(r.title, r.notice_id) === slug) || null;
+  }
   if (!row || !isIndexableOpp(row)) return null;
 
   return {
     noticeId: row.notice_id,
     slug,
-    title: row.title,
+    title: row.title as string, // isIndexableOpp guarantees a title
     solicitationNumber: row.solicitation_number || null,
     description: row.description || '',
     sowText: row.sow_text || null,
@@ -132,52 +216,96 @@ export async function getOpportunityBySlug(slug: string): Promise<SeoOpportunity
     uiLink: row.ui_link || null,
     active: !!row.active,
     seoSummary: row.seo_summary || null,
+    awardeeName: (row.awardee_name || '').trim() || null,
+    awardDate: row.award_date || null,
   };
+});
+
+/** LIKE pattern matching strings of at least `n` characters (PostgREST: `*` is `%`). */
+const atLeast = (n: number) => `${'_'.repeat(n)}*`;
+
+/** Related links only consider notices posted within this many days (bounds the scan). */
+export const RELATED_WINDOW_DAYS = 365;
+/** Rows read per scope = limit × this, so the in-JS thin/open checks still fill the list. */
+const RELATED_OVERFETCH = 4;
+
+export interface RelatedOpenOpportunities {
+  /** Which scope produced the list: same NAICS first, then the same department. */
+  scope: 'naics' | 'agency';
+  items: SimilarOpportunity[];
 }
 
 /**
- * "Similar Active Opportunities" — the internal-link web (SEO juice + dwell).
- * Same NAICS, active, excluding self, most-recent first. NAICS match is the
- * simplest reliable signal available now; semantic match is a later upgrade.
+ * Related OPEN opportunities — the internal-link web, and the next step a visitor on a CLOSED
+ * notice actually wants. `active` does not mean open (see opportunityStatus), so the old
+ * "Similar Active Opportunities" block could link a past-deadline notice under an "active"
+ * heading. Scope (NAICS/department), open-ness and a recent posted_date window are applied IN
+ * THE QUERY, before the limit, so a big NAICS full of closed notices cannot starve the list
+ * (filter, then rank). The JS pass re-checks open-ness to the second (the query is day-grained)
+ * and applies the description-length part of the thin gate.
+ *
+ * Cost (2026-11-21): the description-length gate used to run in SQL as a 200-wildcard LIKE,
+ * which de-TOASTs the large description of every candidate row; on big NAICS codes that hit
+ * the statement timeout (1,725 events / 24h). It now runs here on an over-fetched, bounded
+ * batch of RELATED_WINDOW_DAYS.
+ *
+ * A read error on one scope is logged and the next scope (department) is still tried. Returns
+ * null when nothing could be read or nothing qualifies — the page then renders no block. A read
+ * error is never presented as "no related opportunities".
  */
-export async function getSimilarOpportunities(
-  opp: SeoOpportunity,
+export async function getRelatedOpenOpportunities(
+  opp: Pick<SeoOpportunity, 'noticeId' | 'naicsCode' | 'department'>,
   limit = 6,
-): Promise<SimilarOpportunity[]> {
+  now: Date = new Date(),
+): Promise<RelatedOpenOpportunities | null> {
   const client = sb();
-  if (!client || !opp.naicsCode) return [];
-  const { data, error } = await client
-    .from('sam_opportunities')
-    .select('notice_id, title, description, sow_text, department, notice_type, response_deadline, naics_code')
-    .eq('active', true)
-    .eq('naics_code', opp.naicsCode)
-    .neq('notice_id', opp.noticeId)
-    .order('posted_date', { ascending: false })
-    .limit(limit * 3); // over-fetch; filter thin below
-  if (error) {
-    // A related-links block must not take the page down; log it so a broken column is visible.
-    console.error('[seo/opportunities] similar-opportunities read failed:', error.message);
-    return [];
+  if (!client) return null;
+  const today = now.toISOString().slice(0, 10);
+  const postedFloor = new Date(now.getTime() - RELATED_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+
+  const scopes: Array<{ scope: 'naics' | 'agency'; column: string; value: string | null }> = [
+    { scope: 'naics', column: 'naics_code', value: opp.naicsCode },
+    { scope: 'agency', column: 'department', value: opp.department },
+  ];
+  for (const sc of scopes) {
+    if (!sc.value) continue;
+    const { data, error } = await client
+      .from('sam_opportunities')
+      .select('notice_id, title, description, department, notice_type, response_deadline, naics_code')
+      .eq('active', true)
+      .eq(sc.column, sc.value)
+      .neq('notice_id', opp.noticeId)
+      .gte('posted_date', postedFloor)
+      .or(`response_deadline.gte.${today},response_deadline.is.null`)
+      .or('notice_type.is.null,notice_type.not.ilike.*award*')
+      .like('title', atLeast(8))
+      .order('posted_date', { ascending: false })
+      .limit(limit * RELATED_OVERFETCH);
+    if (error) {
+      // A related-links block must not take the page down; log it so a broken column is visible,
+      // then try the next (department) scope rather than dropping the whole block.
+      console.error(`[seo/opportunities] related-open (${sc.scope}) read failed:`, error.message);
+      continue;
+    }
+    const items = (data ?? [])
+      .filter((r) => r.title && r.title.trim().length >= 8)
+      // Description alone reaching MIN_BODY is a subset of isIndexableOpp: never links a 404.
+      .filter((r) => (r.description || '').trim().length >= MIN_BODY)
+      .filter((r) => opportunityStatus(r, now) === 'open')
+      .slice(0, limit)
+      .map((r) => ({
+        slug: opportunitySlug(r.title, r.notice_id),
+        title: r.title,
+        department: r.department || null,
+        noticeType: r.notice_type || null,
+        responseDeadline: r.response_deadline || null,
+        naicsCode: r.naics_code || null,
+      }));
+    if (items.length > 0) return { scope: sc.scope, items };
   }
-  if (!data?.length) return [];
-  return data
-    .filter(isIndexableOpp)
-    .slice(0, limit)
-    .map((r) => ({
-      slug: opportunitySlug(r.title, r.notice_id),
-      title: r.title,
-      department: r.department || null,
-      noticeType: r.notice_type || null,
-      responseDeadline: r.response_deadline || null,
-      naicsCode: r.naics_code || null,
-    }));
+  return null;
 }
 
-/**
- * Slugs for the sitemap — only indexable (non-thin) active opps. Capped so the
- * sitemap stays sane; ordered by most recent. (Sitemap has a 50k URL limit;
- * we cap well under and can paginate later if needed.)
- */
 export type OpportunityStatus = 'open' | 'closed' | 'awarded';
 
 /**
@@ -186,15 +314,71 @@ export type OpportunityStatus = 'open' | 'closed' | 'awarded';
  * were award notices. The sitemap and the page must not present those as open solicitations.
  */
 export function opportunityStatus(
-  o: { notice_type?: string | null; response_deadline?: string | null },
+  o: { notice_type?: string | null; response_deadline?: string | null; active?: boolean | null },
   now: Date = new Date(),
 ): OpportunityStatus {
   if (o.notice_type && /award/i.test(o.notice_type)) return 'awarded';
   if (o.response_deadline) {
     const d = new Date(o.response_deadline);
     if (!Number.isNaN(d.getTime()) && d.getTime() < now.getTime()) return 'closed';
+    if (!Number.isNaN(d.getTime()) && d.getTime() >= now.getTime()) {
+      // SAM archived it (active=false) — no longer accepting responses even if the deadline is
+      // still in the future (cancelled / archived early). Never call an archived notice open.
+      if (o.active === false) return 'closed';
+      return 'open';
+    }
   }
-  return 'open';
+  // A missing deadline is not automatically open. Respondable types (solicitation,
+  // sources sought) stay open under #1557. Award / justification / presolicitation /
+  // special notice have nothing to submit and must not be labelled open.
+  if (o.active === false) return 'closed';
+  if (!o.response_deadline && classifyNoticeType(o.notice_type).respondability === 'none') return 'closed';
+  if (!o.response_deadline) return 'open';
+  return 'closed';
+}
+
+function fmtUtcDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? null
+    : d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * The status banner a page shows. Every clause is a fact from the row: "responses were due"
+ * only with a real deadline, "awarded to" only when the award notice names the winner. An
+ * award notice without a named winner says so plainly instead of guessing one.
+ */
+export function opportunityStatusLabel(
+  o: { notice_type?: string | null; response_deadline?: string | null; active?: boolean | null;
+       awardee_name?: string | null; award_date?: string | null },
+  now: Date = new Date(),
+): { status: OpportunityStatus; label: string } {
+  const status = opportunityStatus(o, now);
+  if (status === 'awarded') {
+    const winner = (o.awardee_name || '').trim();
+    const on = fmtUtcDate(o.award_date);
+    return {
+      status,
+      label: winner ? `Awarded to ${winner}${on ? ` on ${on}` : ''}` : 'Award notice',
+    };
+  }
+  if (status === 'closed') {
+    const due = fmtUtcDate(o.response_deadline);
+    const pastDue = due && new Date(o.response_deadline!).getTime() < now.getTime();
+    const noDeadlineNotRespondable = !o.response_deadline && o.active !== false
+      && classifyNoticeType(o.notice_type).respondability === 'none';
+    return {
+      status,
+      label: pastDue
+        ? `Closed — responses were due ${due}`
+        : noDeadlineNotRespondable
+          ? 'Not open for responses — no deadline is recorded on this notice type'
+          : 'Closed — this notice has been archived on SAM.gov',
+    };
+  }
+  return { status, label: 'Open for responses' };
 }
 
 export interface OpportunitySitemapRow {
@@ -204,57 +388,55 @@ export interface OpportunitySitemapRow {
   lastModified: string | null;
 }
 
-/** LIKE pattern matching strings of at least `n` characters (PostgREST: `*` is `%`). */
-const atLeast = (n: number) => `${'_'.repeat(n)}*`;
+export interface ClosedOpportunitySitemapRow {
+  slug: string;
+  status: 'closed';
+  /** The response deadline — the page states it ("responses were due …"). */
+  responseDeadline: string;
+  lastModified: string | null;
+}
+
 const PAGE = 1000; // PostgREST max-rows: a larger .limit() is silently clipped to this
 
+type SitemapSourceRow = {
+  notice_id: string; title: string | null; notice_type: string | null; active?: boolean | null;
+  response_deadline: string | null; posted_date: string | null; seo_enriched_at: string | null;
+};
+// The PostgREST filter builder, without spelling out supabase-js's generics.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Filterable = any;
+
 /**
- * Every sitemap-worthy opportunity: active, non-thin, and OPEN or AWARDED.
- * Closed (past-deadline) notices still render and stay indexable; they are simply not
- * advertised — a sitemap is a claim that a URL deserves crawl priority.
- *
- * Replaces getOpportunitySlugsForSitemap(45000), which asked for 45,000 rows in ONE request:
- * PostgREST clipped it to 1,000, the thin filter left 798, and the error was never checked.
+ * Read every non-thin sam_opportunities row matching `scope`, paged past PostgREST's 1,000-row
+ * clip.
  *
  * Cost shape: the thin test runs IN POSTGRES as a LIKE over N single-char wildcards, so the
  * 2 KB descriptions and 20 KB sow_text never leave the database (pulling them for ~40K rows
  * would be ~800 MB per build). Rows whose description is short qualify only if sow_text alone
- * reaches MIN_BODY — a strict SUBSET of isIndexableOpp(), so the sitemap can never assert a
+ * reaches MIN_BODY — a strict SUBSET of isIndexableOpp(), so a sitemap can never assert a
  * page the renderer would 404. Throws on any read error: the caller answers 503, never an
  * empty family.
  */
-export async function getOpportunitySitemapEntries(now: Date = new Date()): Promise<OpportunitySitemapRow[]> {
-  const client = sb();
-  if (!client) throw new Error('opportunity sitemap: no Supabase client');
-  const today = now.toISOString().slice(0, 10);
-  const statusOr = `response_deadline.gte.${today},response_deadline.is.null,notice_type.ilike.*award*`;
-  const select = 'notice_id, title, notice_type, response_deadline, posted_date, seo_enriched_at';
-
-  type Row = {
-    notice_id: string; title: string | null; notice_type: string | null;
-    response_deadline: string | null; posted_date: string | null; seo_enriched_at: string | null;
-  };
-  async function drain(build: (q: ReturnType<typeof base>) => ReturnType<typeof base>, label: string): Promise<Row[]> {
-    const rows: Row[] = [];
+async function drainIndexable(
+  client: SupabaseClient,
+  label: string,
+  select: string,
+  scope: (q: Filterable) => Filterable,
+): Promise<SitemapSourceRow[]> {
+  const base = (): Filterable => scope(client.from('sam_opportunities').select(select).like('title', atLeast(8)));
+  async function drain(thin: (q: Filterable) => Filterable, part: string): Promise<SitemapSourceRow[]> {
+    const rows: SitemapSourceRow[] = [];
     for (let from = 0; ; from += PAGE) {
-      const { data, error } = await build(base())
+      const { data, error } = await thin(base())
         .order('notice_id', { ascending: true })
         .range(from, from + PAGE - 1);
-      if (error) throw new Error(`opportunity sitemap (${label}) page ${from / PAGE}: ${error.message}`);
-      const page = (data ?? []) as Row[];
+      if (error) throw new Error(`${label} (${part}) page ${from / PAGE}: ${error.message}`);
+      const page = (data ?? []) as SitemapSourceRow[];
       rows.push(...page);
       if (page.length < PAGE) break;
-      if (rows.length > 200_000) throw new Error(`opportunity sitemap (${label}): runaway pagination`);
+      if (rows.length > 200_000) throw new Error(`${label} (${part}): runaway pagination`);
     }
     return rows;
-  }
-  function base() {
-    return client!
-      .from('sam_opportunities')
-      .select(select)
-      .eq('active', true)
-      .like('title', atLeast(8))
-      .or(statusOr);
   }
 
   const [byDescription, bySow] = await Promise.all([
@@ -263,11 +445,37 @@ export async function getOpportunitySitemapEntries(now: Date = new Date()): Prom
   ]);
 
   const seen = new Set<string>();
-  const out: OpportunitySitemapRow[] = [];
+  const out: SitemapSourceRow[] = [];
   for (const r of [...byDescription, ...bySow]) {
     if (seen.has(r.notice_id)) continue;
     seen.add(r.notice_id);
     if (!r.title || r.title.trim().length < 8) continue; // mirror isIndexableOpp's trim
+    out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Every sitemap-worthy active opportunity that is OPEN or AWARDED.
+ * Closed notices are listed in their own child (getClosedOpportunitySitemapEntries →
+ * sitemap-opportunities-closed.xml), so Search Console reports them separately.
+ *
+ * Replaces getOpportunitySlugsForSitemap(45000), which asked for 45,000 rows in ONE request:
+ * PostgREST clipped it to 1,000, the thin filter left 798, and the error was never checked.
+ */
+export async function getOpportunitySitemapEntries(now: Date = new Date()): Promise<OpportunitySitemapRow[]> {
+  const client = sb();
+  if (!client) throw new Error('opportunity sitemap: no Supabase client');
+  const today = now.toISOString().slice(0, 10);
+  const statusOr = `response_deadline.gte.${today},response_deadline.is.null,notice_type.ilike.*award*`;
+  const rows = await drainIndexable(
+    client,
+    'opportunity sitemap',
+    'notice_id, title, notice_type, response_deadline, posted_date, seo_enriched_at',
+    (q) => q.eq('active', true).or(statusOr),
+  );
+  const out: OpportunitySitemapRow[] = [];
+  for (const r of rows) {
     const status = opportunityStatus(r, now);
     if (status === 'closed') continue; // the date filter is day-grained; this is exact
     out.push({
@@ -277,4 +485,69 @@ export async function getOpportunitySitemapEntries(now: Date = new Date()): Prom
     });
   }
   return out;
+}
+
+/** How far back closed notices are listed. Old solicitation numbers are still searched. */
+export const CLOSED_SITEMAP_WINDOW_MONTHS = 24;
+
+/**
+ * Closed notices for sitemap-opportunities-closed.xml (2026-11-17).
+ *
+ * WHY THEY WERE EXCLUDED, AND WHY LISTING THEM IS NOW SAFE. On 2026-11-12 closed notices were
+ * dropped from the sitemap because `active` ≠ open (19,182 of 28,010 indexable active rows were
+ * past their deadline): advertising them presented dead solicitations as live ones. The page
+ * now states the status as a fact from the row — "Closed — responses were due <date>", or
+ * "archived" for active=false — and leads to related OPEN notices. Listed under that label, a
+ * closed notice is an honest record, which is what a search for an old solicitation number wants.
+ *
+ * Scope: non-thin, NOT an award notice, response deadline in the past and within the last
+ * CLOSED_SITEMAP_WINDOW_MONTHS. Active AND archived (active=false) rows: the page route renders
+ * either (getOpportunityBySlug has no `active` filter). Rows with no deadline are left out —
+ * the page could not say when responses were due. Disjoint from the open/awarded child, which
+ * requires deadline ≥ today, no deadline, or an award notice.
+ *
+ * Size cap, explicit: Google allows `limit` (SITEMAP_URL_LIMIT) URLs per file. If the window
+ * holds more, the MOST RECENT deadlines are kept and the cut is returned (`dropped`) and logged
+ * — never a silent slice.
+ */
+export async function getClosedOpportunitySitemapEntries(
+  now: Date = new Date(),
+  limit = 50_000,
+): Promise<{ rows: ClosedOpportunitySitemapRow[]; dropped: number }> {
+  const client = sb();
+  if (!client) throw new Error('closed opportunity sitemap: no Supabase client');
+  const windowStart = new Date(now);
+  windowStart.setUTCMonth(windowStart.getUTCMonth() - CLOSED_SITEMAP_WINDOW_MONTHS);
+  const rows = await drainIndexable(
+    client,
+    'closed opportunity sitemap',
+    'notice_id, title, notice_type, active, response_deadline, posted_date, seo_enriched_at',
+    (q) => q
+      .lt('response_deadline', now.toISOString())
+      .gte('response_deadline', windowStart.toISOString())
+      .or('notice_type.is.null,notice_type.not.ilike.*award*'),
+  );
+
+  const closed: ClosedOpportunitySitemapRow[] = [];
+  for (const r of rows) {
+    if (!r.response_deadline) continue;
+    if (opportunityStatus(r, now) !== 'closed') continue; // exact re-check of the query
+    const due = new Date(r.response_deadline);
+    if (Number.isNaN(due.getTime()) || due.getTime() < windowStart.getTime()) continue;
+    closed.push({
+      slug: opportunitySlug(r.title, r.notice_id),
+      status: 'closed',
+      responseDeadline: due.toISOString(),
+      lastModified: latestLastmod([r.posted_date, r.seo_enriched_at], now),
+    });
+  }
+  // Newest deadline first; the ISO strings sort lexically.
+  closed.sort((a, b) => (a.responseDeadline < b.responseDeadline ? 1 : a.responseDeadline > b.responseDeadline ? -1 : 0));
+  const dropped = Math.max(0, closed.length - limit);
+  if (dropped > 0) {
+    console.warn(
+      `[seo/opportunities] closed sitemap: ${closed.length} eligible, keeping the ${limit} most recent deadlines (${dropped} older left out)`,
+    );
+  }
+  return { rows: closed.slice(0, limit), dropped };
 }

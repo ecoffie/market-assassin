@@ -47,3 +47,79 @@ export function isGatedMindyApi(url: string): boolean {
 export function skipAuthRecovery(init: RequestInit | undefined): boolean {
   return !!(init as (RequestInit & { __miAuthRetry?: boolean }) | undefined)?.__miAuthRetry;
 }
+
+/**
+ * The account a request acts as, for deciding which stored MI token may ride on it:
+ * the caller's x-user-email header, else an `?email=` on the URL, else the app shell's
+ * signed-in email. Lower-cased and trimmed; '' when none is known.
+ *
+ * Since 2026-12-05 getMIApiHeaders no longer DELETES a token for another account, so the
+ * shell's fetch wrapper must not re-attach one either: it only attaches tokens whose email
+ * matches this account (see miTokensForAccount).
+ */
+export function requestAccountEmail(url: string, headers: Headers, shellEmail: string | null | undefined): string {
+  const norm = (e: string | null | undefined) => (e || '').toLowerCase().trim();
+  const fromHeader = norm(headers.get('x-user-email'));
+  if (fromHeader) return fromHeader;
+  try {
+    const fromQuery = norm(new URL(url, 'http://localhost').searchParams.get('email'));
+    if (fromQuery) return fromQuery;
+  } catch {
+    /* malformed URL: fall back to the shell */
+  }
+  return norm(shellEmail);
+}
+
+/**
+ * Decode the email inside an MI token WITHOUT verifying (routing only; the server verifies).
+ * Kept local so this module stays dependency-free and unit-testable.
+ */
+function miTokenEmail(token: string | null | undefined): string | null {
+  if (!token) return null;
+  try {
+    const part = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    // UTF-8 aware, identical to authHeaders.tokenEmail: atob() yields raw bytes, so a
+    // non-ASCII email must be percent-decoded or it won't match its own account.
+    const bin = typeof atob === 'function' ? atob(part) : Buffer.from(part, 'base64').toString('binary');
+    const json = decodeURIComponent(bin.split('').map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+    const email = JSON.parse(json)?.email;
+    return typeof email === 'string' ? email.toLowerCase().trim() : null;
+  } catch { return null; }
+}
+
+/**
+ * The ONE rule for which MI credentials a request acting as `actingEmail` may carry, applied
+ * to caller-supplied headers AND stored tokens alike (Codex P1 x2, 2026-12-05):
+ *  - a token whose email is known and differs from the account is never sent (omitted, never deleted);
+ *  - a 2FA token rides only WITH a primary token for the same account, or alone when there is
+ *    no primary token anywhere (supplied or stored) — a leftover 2FA token from a previous
+ *    account must never authenticate as that account.
+ * Mutates `headers` to the final set. Returns true when it removed a supplied header.
+ */
+export function scopeMiCredentials(
+  headers: Headers,
+  actingEmail: string,
+  stored: { authToken: string | null; twoFactorToken: string | null },
+): boolean {
+  const want = (actingEmail || '').toLowerCase().trim();
+  if (!want) return false;
+  const ok = (t: string | null | undefined) => { if (!t) return false; const e = miTokenEmail(t); return !e || e === want; };
+  let stripped = false;
+  const suppliedAuth = headers.get('x-mi-auth-token');
+  const supplied2fa = headers.get('x-mi-2fa-token');
+  // Primary: keep a matching supplied one, else attach a matching stored one.
+  let auth: string | null = null;
+  if (suppliedAuth) { if (ok(suppliedAuth)) auth = suppliedAuth; else stripped = true; }
+  if (!auth && ok(stored.authToken)) auth = stored.authToken;
+  // Is there a primary token for ANOTHER account anywhere? Then no 2FA token may ride alone.
+  const foreignPrimary = (!!suppliedAuth && !ok(suppliedAuth)) || (!!stored.authToken && !ok(stored.authToken));
+  const twoFaCandidate = supplied2fa ?? stored.twoFactorToken;
+  let twoFa: string | null = null;
+  if (twoFaCandidate && ok(twoFaCandidate) && (auth !== null || !foreignPrimary)) twoFa = twoFaCandidate;
+  if (supplied2fa && twoFa !== supplied2fa) stripped = true;
+  headers.delete('x-mi-auth-token');
+  headers.delete('x-mi-2fa-token');
+  if (auth) headers.set('x-mi-auth-token', auth);
+  if (twoFa) headers.set('x-mi-2fa-token', twoFa);
+  return stripped;
+}
