@@ -192,7 +192,7 @@ const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 6
 const PLANNER_LAST_ANSWER_CHARS = 12_000;
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import {
-  isCardChatEnabled, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
+  cardChatGate, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
   CARD_CHAT_TOOLS, buildOpportunityContextBlock, toolBillingOutcome, unbillableToolReason, type ToolBillingOutcome,
 } from '@/lib/chat/card-chat';
 import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord } from '@/lib/chat/selected-notice';
@@ -561,11 +561,21 @@ export async function POST(request: NextRequest) {
   // `context: { kind: 'opportunity', notice_id }` is parsed on every turn, flag or not. The client sends only
   // the notice id; the record and its buyer/contact/incumbent facts are loaded here, never taken from the client.
   // The legacy card-chat path (per-turn credits for non-Pro + its narrowed tool list) still exists only behind
-  // MAP_CARD_CHAT_ENABLED, which is off in production; with it off, a selected notice changes the context only:
-  // the Pro gate, the full tool set and the CURRENT_FIND contract are unchanged.
-  const cardFlag = isCardChatEnabled();
+  // MAP_CARD_CHAT_ENABLED (off in production), or (flag off) a session-verified synthetic account on
+  // MAP_CARD_CHAT_ALLOWLIST. Nothing the client sends can turn this on: the email and auth method come from
+  // verifyUserOwnsEmail above. With both off, a selected notice changes the context only: the Pro gate,
+  // the full tool set and the CURRENT_FIND contract are unchanged.
+  const cardGate = cardChatGate({ email: auth.email, authMethod: auth.method });
+  const cardFlag = cardGate.enabled;
   const selectedCtx = parseOpportunityContext((body as { context?: unknown }).context);
   const cardCtx = cardFlag ? selectedCtx : null;
+  if (cardGate.via === 'allowlist' && cardCtx) {
+    // Audit trail for every production-route acceptance turn (synthetic @example.com accounts only).
+    console.info('[card-chat:allowlist]', JSON.stringify({
+      email: auth.email, notice_id: cardCtx.noticeId, turn_id: parseTurnId(body.turn_id),
+      replay_only: body.replay_only === true, at: new Date().toISOString(),
+    }));
+  }
   const turnCredits = cardChatTurnCredits();
   // Charge once per question: a question already answered is replayed from its saved copy BEFORE any balance
   // check (it was paid for once already), with no model call and no debit.
