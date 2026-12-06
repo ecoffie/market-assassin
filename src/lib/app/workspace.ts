@@ -494,20 +494,29 @@ export async function convergeBuyerTeams(normalized: string, supabase: any): Pro
   const { data: mine, error: mineErr } = await supabase.from('mi_beta_team_members').select('id, workspace_id, created_at, status')
     .eq('user_email', normalized).eq('role', 'owner').eq('status', 'active');
   if (mineErr) throw new WorkspaceAccessUnknownError();
-  const teams = ((mine || []) as Array<{ id: string; workspace_id: string; created_at?: string | null }>)
+  const owned = ((mine || []) as Array<{ id: string; workspace_id: string; created_at?: string | null }>)
     .filter((m) => /^team-[^.@]+$/.test(m.workspace_id))
     .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)));
-  if (!teams.length) return null;
-  const winner = teams[0].workspace_id;
-  for (const loser of teams.slice(1)) {
-    // Move the buyer's own records out of the losing team (idempotent: a no-op once moved).
-    for (const table of ['user_pipeline', 'user_teaming_partners', 'user_target_list']) {
-      // truncation-ok: the update's returned payload is never read or counted (fire-and-forget re-stamp).
-      try { await supabase.from(table).update({ workspace_id: winner }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id); } catch { /* best-effort */ }
-    }
-    const { data: others, error: othersErr } = await supabase.from('mi_beta_team_members').select('id').eq('workspace_id', loser.workspace_id).neq('user_email', normalized).limit(1);
+  // Only a team whose SOLE member is the buyer can be a duplicate from the race. A team anyone else has joined is a
+  // real team and is never merged, moved or removed (a buyer may legitimately own several).
+  const solo: typeof owned = [];
+  for (const t of owned) {
+    const { data: others, error: othersErr } = await supabase.from('mi_beta_team_members').select('id').eq('workspace_id', t.workspace_id).neq('user_email', normalized).limit(1);
     if (othersErr) throw new WorkspaceAccessUnknownError();
-    if (!others || !others.length) await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized);
+    if (!others || !others.length) solo.push(t);
+  }
+  if (!solo.length) return null;
+  const winner = solo[0].workspace_id;
+  for (const loser of solo.slice(1)) {
+    // Move the buyer's own records out of the duplicate (idempotent). Any failed update aborts BEFORE the duplicate's
+    // membership is removed, so no record is ever stranded (unknown -> 503 upstream).
+    for (const table of ['user_pipeline', 'user_teaming_partners', 'user_target_list']) {
+      // truncation-ok: the update's returned payload is never read or counted; only its error is checked.
+      const { error: moveErr } = await supabase.from(table).update({ workspace_id: winner }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id);
+      if (moveErr && moveErr.code !== '42P01' && moveErr.code !== '42703') throw new WorkspaceAccessUnknownError(); // a missing table/column is not a failure
+    }
+    const { error: delErr } = await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized);
+    if (delErr) throw new WorkspaceAccessUnknownError();
   }
   return winner;
 }

@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 type Row = Record<string, unknown>;
-const db = vi.hoisted(() => ({ tables: {} as Record<string, Array<Record<string, unknown>>>, writes: [] as string[], failNeq: false, failMemberLookup: false }));
+const db = vi.hoisted(() => ({ tables: {} as Record<string, Array<Record<string, unknown>>>, writes: [] as string[], failNeq: false, failMemberLookup: false, failUpdate: false }));
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -19,7 +19,7 @@ vi.mock('@supabase/supabase-js', () => ({
       const apply = () => {
         if (!pending) return result();
         db.writes.push(`${pending.kind}:${table}`);
-        if (pending.kind === 'update') { const hit = result(); hit.forEach((r) => Object.assign(r, pending!.payload)); return hit; }
+        if (pending.kind === 'update') { if (db.failUpdate) { b.__fail = true; return []; } const hit = result(); hit.forEach((r) => Object.assign(r, pending!.payload)); return hit; }
         if (pending.kind === 'delete') { const hit = result(); db.tables[table] = rows().filter((r) => !hit.includes(r)); return hit; }
         const p = pending.payload; const ex = rows().find((r) => r.workspace_id === p.workspace_id && r.user_email === p.user_email);
         if (ex) { Object.assign(ex, p); return [ex]; }
@@ -37,7 +37,7 @@ vi.mock('@supabase/supabase-js', () => ({
         range: () => b,
         maybeSingle: async () => (db.failMemberLookup && table === 'mi_beta_team_members' ? { data: null, error: { message: 'boom' } } : { data: apply()[0] ?? null, error: null }),
         single: async () => ({ data: apply()[0] ?? null, error: null }),
-        then: (res: (v: unknown) => unknown) => res(b.__fail ? { data: null, error: { message: 'boom' } } : { data: apply(), error: null }),
+        then: (res: (v: unknown) => unknown) => res(b.__fail || (db.failUpdate && pending?.kind === 'update') ? { data: null, error: { message: 'boom' } } : { data: apply(), error: null }),
       };
       return b;
     },
@@ -51,7 +51,7 @@ import { loadOwnedPursuit } from '@/lib/outcomes/store';
 const member = (workspace_id: string, user_email: string, o: Row = {}) => ({ id: `${workspace_id}:${user_email}`, workspace_id, user_email, role: 'member', status: 'active', invited_by: null, created_at: '2015-01-01T00:00:00Z', ...o });
 const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
 
-beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; });
+beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; db.failUpdate = false; });
 
 const pursuitDb = (row: Row) => ({ from: () => { const b: Record<string, unknown> = { select: () => b, eq: () => b, or: () => b, maybeSingle: async () => ({ data: row, error: null }) }; return b; } }) as never;
 
@@ -88,7 +88,8 @@ describe('workspace follow-ups', () => {
     expect(await isClientWorkspace('client-a')).toBe(true);
     expect(await isClientWorkspace('me@solo.example')).toBe(false);
     const mf = read('src/app/api/app/market-focus/route.ts');
-    expect(mf).toMatch(/ws === context\.workspaceId \|\| !\(await isClientWorkspace\(ws\)\)/);
+    expect(mf).toMatch(/if \(ws === context\.workspaceId\) \{ ownRows\.push\(r\); continue; \}/);
+    expect(mf).toMatch(/clientCache\.set\(ws, await isClientWorkspace\(ws\)\)/);
     expect(mf).toMatch(/if \(!row \|\| otherClient \|\|/);
   });
   it('(6) the dry run makes every table total unknown when any membership is unknown; (8) shared focuses are filtered before the limit', () => {
@@ -153,6 +154,34 @@ describe('follow-ups round 2 (Codex pre-check + Reviewers A/B)', () => {
     const mf = read('src/app/api/app/market-focus/route.ts');
     expect(mf).toMatch(/for \(let page = 0; page < 10 && ownRows\.length < 25; page\+\+\)/);
     expect(read('src/app/api/app/relationships/route.ts')).toMatch(/for \(let i = 0; i < contactIds\.length; i \+= 200\)/);
+  });
+});
+
+describe('convergence touches only fresh duplicates (Codex on 4646d9c9)', () => {
+  it('two LEGITIMATE teams with different members are left alone: nothing moves, nothing is removed', async () => {
+    db.tables.mi_beta_team_members.push(
+      member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+      member('team-aaa111', 'alice@corp.example', { invited_by: 'buyer@corp.example' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+      member('team-bbb222', 'bob@other.example', { invited_by: 'buyer@corp.example' }),
+    );
+    db.tables.user_pipeline.push({ id: 'p2', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
+    expect(await convergeBuyerTeams('buyer@corp.example', getAppSupabase())).toBeNull();
+    expect(db.tables.user_pipeline[0].workspace_id).toBe('team-bbb222'); // never moved into the other team
+    expect(db.tables.mi_beta_team_members).toHaveLength(4);
+  });
+  it('a failed record move aborts BEFORE the duplicate membership is removed (unknown, nothing stranded)', async () => {
+    db.tables.mi_beta_team_members.push(
+      member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+    );
+    db.failUpdate = true;
+    await expect(convergeBuyerTeams('buyer@corp.example', getAppSupabase())).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222')).toBe(true);
+  });
+  it('the outcome route resolves the workspace inside its try (unknown -> 503, not a framework 500)', () => {
+    const src = read('src/app/api/app/pursuit-outcome/route.ts');
+    expect(src).toMatch(/try \{\n\s+\/\/ Workspace resolution inside the try[^\n]*\n\s+const \{ workspaceId, asClient \} = await resolveActiveWorkspace/);
   });
 });
 

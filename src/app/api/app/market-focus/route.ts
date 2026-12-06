@@ -75,9 +75,13 @@ async function getHandler(request: NextRequest) {
         .order('updated_at', { ascending: false }).range(page * 100, page * 100 + 99);
       const ownPage = ownRes.data; const ownErr = ownRes.error;
       if (ownErr) return NextResponse.json({ success: false, error: ownErr.message }, { status: 500 });
+      const clientCache = new Map<string, boolean>(); // one lookup per distinct workspace
       for (const r of (ownPage || [])) {
+        if (ownRows.length >= 25) break; // stop once 25 visible rows are collected
         const ws: string = String(r.workspace_id || '');
-        if (ws === context.workspaceId || !(await isClientWorkspace(ws))) ownRows.push(r);
+        if (ws === context.workspaceId) { ownRows.push(r); continue; }
+        if (!clientCache.has(ws)) clientCache.set(ws, await isClientWorkspace(ws));
+        if (!clientCache.get(ws)) ownRows.push(r);
       }
       if (!ownPage || ownPage.length < 100) break;
     }
