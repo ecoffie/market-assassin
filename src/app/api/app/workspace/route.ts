@@ -5,7 +5,6 @@ import {
   ensureAppWorkspaceSchema,
   ensureWorkspaceMember,
   getAppSupabase,
-  getWorkspaceId,
   normalizeEmail,
   recordAppActivity,
   resolveActiveWorkspace,
@@ -369,7 +368,7 @@ export async function PATCH(request: NextRequest) {
   // bug; Eric, Jun 25). Resolve the active workspace and key the write by the
   // client's synthetic email when operating as a client.
   const { workspaceId: activeWsId, asClient } = await resolveActiveWorkspace(email, request);
-  const workspaceId = asClient ? activeWsId : getWorkspaceId(email);
+  const workspaceId = activeWsId; // the RESOLVED workspace (client in Coach Mode, else the user's own); never the email domain
   const displayEmail = asClient ? clientNotificationEmail(activeWsId) : email;
   // DISPLAY FIELDS ONLY. Targeting (naics_codes, target_agencies, psc, keywords,
   // states) is OWNED by user_notification_settings — the table alerts/feed/briefings

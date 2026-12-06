@@ -48,8 +48,8 @@ async function requireFocusContext(request: NextRequest, email: string) {
     };
   }
 
-  const { workspaceId } = await resolveActiveWorkspace(email, request);
-  return { workspaceId };
+  const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
+  return { workspaceId, asClient, email: normalizeEmail(email) };
 }
 
 export async function GET(request: NextRequest) {
@@ -62,7 +62,8 @@ export async function GET(request: NextRequest) {
   const { data, error } = await getAppSupabase()
     .from('mi_beta_market_focuses')
     .select('*')
-    .eq('workspace_id', context.workspaceId)
+    // the user's own focuses stay visible after a workspace change (Coach Mode keeps the client scope only)
+    .or(context.asClient ? `workspace_id.eq.${context.workspaceId}` : `workspace_id.eq.${context.workspaceId},user_email.eq.${context.email}`)
     .order('updated_at', { ascending: false })
     .limit(25);
 
@@ -129,7 +130,7 @@ export async function DELETE(request: NextRequest) {
   const { error } = await getAppSupabase()
     .from('mi_beta_market_focuses')
     .delete()
-    .eq('workspace_id', context.workspaceId)
+    .or(context.asClient ? `workspace_id.eq.${context.workspaceId}` : `workspace_id.eq.${context.workspaceId},user_email.eq.${context.email}`)
     .eq('id', id);
 
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });

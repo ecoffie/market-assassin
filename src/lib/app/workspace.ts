@@ -133,34 +133,103 @@ export async function ensureAppWorkspaceSchema() {
   return { ready: !migrationError, error: migrationError?.message };
 }
 
+type MembershipRow = {
+  workspace_id: string;
+  status: string;
+  role: string;
+  id: string;
+  invited_by?: string | null;
+};
+
+/**
+ * The workspace a NEW user starts in: always their own (keyed by the bare email). A domain is never joined
+ * automatically: a shared workspace is joined only through an invite or explicit team provisioning (fail closed).
+ */
+export function personalWorkspaceIdFor(email: string): string {
+  return normalizeEmail(email);
+}
+
+/**
+ * Can this existing membership be used to SHARE a workspace with other people?
+ * - explicit: an invite (invited_by), a provisioned team workspace (team-<id>), or an owner/admin whose workspace is a
+ *   real team (Team access, or the workspace has invited members);
+ * - solo: nobody else is an active member, so nothing is shared either way (keeps a solo company user's own records);
+ * - otherwise it was auto-joined by email domain: NOT usable (the caller gets their personal workspace instead).
+ */
+export async function membershipIsUsable(
+  m: MembershipRow,
+  email: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any = getAppSupabase(),
+): Promise<boolean> {
+  const normalized = normalizeEmail(email);
+  if (m.workspace_id === normalized) return true; // the user's own workspace
+  if (m.invited_by) return true;
+  // A provisioned team id is `team-<generated>`, never a domain (a legacy "team-example.com" is a domain).
+  if (/^team-[^.@]+$/.test(m.workspace_id)) return true;
+  // The old auto-join only ever used the member's OWN email domain, so a member from ANOTHER domain can only have been
+  // invited or provisioned, even where an older flow left invited_by empty (measured: such rows exist).
+  const domainOf = (e: string) => e.split('@')[1] || '';
+  if (!m.workspace_id.includes('@') && domainOf(normalized) !== m.workspace_id) return true;
+  const { data: others, error: othersErr } = await supabase
+    .from('mi_beta_team_members')
+    .select('user_email, status, invited_by')
+    .eq('workspace_id', m.workspace_id)
+    .neq('user_email', normalized);
+  if (othersErr) return false; // unknown is never "solo": fail closed
+  const rows = (others || []) as Array<{ user_email: string; status: string; invited_by?: string | null }>;
+  if (['owner', 'admin'].includes(m.role)) {
+    // The owner built a team by inviting people (invited_by, or a member from another domain).
+    if (rows.some((r) => !!r.invited_by || domainOf(r.user_email) !== m.workspace_id)) return true;
+    const { data: prof, error: profErr } = await supabase.from('user_profiles').select('access_team').eq('email', normalized).maybeSingle();
+    if (!profErr && prof?.access_team) return true;
+  }
+  return !rows.some((r) => r.status === 'active'); // solo: no one else to share with
+}
+
+/** Is `email` a member of `workspaceId` whose membership may share it (see membershipIsUsable)? */
+export async function isUsableMemberOf(
+  email: string,
+  workspaceId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any = getAppSupabase(),
+): Promise<boolean> {
+  const normalized = normalizeEmail(email);
+  if (workspaceId === normalized) return true;
+  const { data } = await supabase
+    .from('mi_beta_team_members')
+    .select('*')
+    .eq('workspace_id', workspaceId)
+    .eq('user_email', normalized)
+    .eq('status', 'active')
+    .maybeSingle();
+  return data ? membershipIsUsable(data as MembershipRow, normalized, supabase) : false;
+}
+
 export async function ensureWorkspaceMember(email: string) {
   const normalized = normalizeEmail(email);
-  const personalWorkspaceId = getWorkspaceId(normalized);
+  const personalWorkspaceId = personalWorkspaceIdFor(normalized);
   await ensureAppWorkspaceSchema();
 
   const supabase = getAppSupabase();
 
   // Look at ALL of this user's memberships, not just their personal workspace.
-  // A user invited to someone else's team has a row in THAT team's workspace
-  // (keyed by the team's domain), which getWorkspaceId(theirEmail) would never
-  // return. Without this, cross-domain invitees always landed in their own
-  // personal workspace and the invite was never accepted.
-  const { data: memberships } = await supabase
+  // A user invited to someone else's team has a row in THAT team's workspace,
+  // which their own id would never return.
+  const { data: memberships, error: membershipsErr } = await supabase
     .from('mi_beta_team_members')
     .select('*')
     .eq('user_email', normalized)
     .order('created_at', { ascending: true });
+  // A failed lookup is unknown: the user's own workspace, writing nothing (never the brand-new-user upsert).
+  if (membershipsErr) {
+    return { workspaceId: personalWorkspaceId, member: { workspace_id: personalWorkspaceId, user_email: normalized, role: 'owner', status: 'active', id: '' } };
+  }
 
-  const all = (memberships || []) as Array<{
-    workspace_id: string;
-    status: string;
-    role: string;
-    id: string;
-  }>;
+  const all = (memberships || []) as MembershipRow[];
 
-  // Pending invite to a TEAM workspace (i.e. not the user's own personal one).
-  // Accept it: flip invited -> active, stamp accepted_at, and make that team
-  // the user's active workspace.
+  // Pending invite to a TEAM workspace (not the user's own). Accept it: flip invited -> active, stamp accepted_at,
+  // and make that team the user's active workspace.
   const pendingTeamInvite = all.find(
     (m) => m.status === 'invited' && m.workspace_id !== personalWorkspaceId
   );
@@ -174,33 +243,38 @@ export async function ensureWorkspaceMember(email: string) {
     return { workspaceId: pendingTeamInvite.workspace_id, member: accepted || pendingTeamInvite };
   }
 
-  // Already an ACTIVE member of a team workspace — prefer that over personal.
-  const activeTeam = all.find(
-    (m) => m.status === 'active' && m.workspace_id !== personalWorkspaceId
-  );
-  if (activeTeam) {
-    return { workspaceId: activeTeam.workspace_id, member: activeTeam };
+  // An ACTIVE shared membership is used only when it is explicit (invite / team) or solo. A membership created by the
+  // old email-domain auto-join, in a workspace other people also auto-joined, is skipped: those people never invited
+  // each other, so their records must not be shared.
+  // Explicit memberships (invite / team / cross-domain) win over a solo domain workspace, so an older solo membership
+  // never shadows a team the user was invited to.
+  const candidates = all.filter((m) => m.status === 'active' && m.workspace_id !== personalWorkspaceId);
+  const isExplicit = (m: MembershipRow) => !!m.invited_by || /^team-[^.@]+$/.test(m.workspace_id)
+    || (!m.workspace_id.includes('@') && (normalized.split('@')[1] || '') !== m.workspace_id);
+  for (const m of [...candidates.filter(isExplicit), ...candidates.filter((x) => !isExplicit(x))]) {
+    if (await membershipIsUsable(m, normalized, supabase)) return { workspaceId: m.workspace_id, member: m };
   }
 
-  // Existing membership in the personal workspace — return it as-is.
+  // The user's own workspace, if it already exists.
   const personal = all.find((m) => m.workspace_id === personalWorkspaceId);
   if (personal) return { workspaceId: personalWorkspaceId, member: personal };
 
-  // Brand-new user: create their personal workspace. First member of a fresh
-  // workspace is the owner.
-  const { data: teamMembers } = await supabase
-    .from('mi_beta_team_members')
-    .select('id')
-    .eq('workspace_id', personalWorkspaceId)
-    .limit(1);
+  // An existing user whose only memberships were auto-joined: their own workspace, WITHOUT writing anything (data
+  // cleanup is a separate, approved step). Their own records stay readable by user_email.
+  if (all.length) {
+    return {
+      workspaceId: personalWorkspaceId,
+      member: { workspace_id: personalWorkspaceId, user_email: normalized, role: 'owner', status: 'active', id: '' },
+    };
+  }
 
-  const role = teamMembers && teamMembers.length > 0 ? 'member' : 'owner';
+  // Brand-new user: their own workspace, keyed by their email (never their domain). They are its owner.
   const { data: member } = await supabase
     .from('mi_beta_team_members')
     .upsert({
       workspace_id: personalWorkspaceId,
       user_email: normalized,
-      role,
+      role: 'owner',
       status: 'active',
       accepted_at: new Date().toISOString(),
     }, { onConflict: 'workspace_id,user_email' })
@@ -249,8 +323,13 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
   const domain = normalized.split('@')[1] || '';
   const personalDomains = new Set(['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com', 'aol.com']);
   let teamWorkspaceId: string;
-  if (domain && !personalDomains.has(domain)) {
-    teamWorkspaceId = domain; // custom domain — natural shared id
+  // A custom domain is used as the team id only when nobody else is already in that domain workspace: buying Team never
+  // makes the buyer the owner of a workspace other people auto-joined (their records would become visible).
+  const { data: domainRows } = domain && !personalDomains.has(domain)
+    ? await supabase.from('mi_beta_team_members').select('user_email').eq('workspace_id', domain).neq('user_email', normalized).limit(1)
+    : { data: [] as unknown[] };
+  if (domain && !personalDomains.has(domain) && Array.isArray(domainRows) && domainRows.length === 0) {
+    teamWorkspaceId = domain; // custom domain, unclaimed: natural shared id
   } else {
     // Personal email — generate a unique team id. crypto.randomUUID is
     // available in the Node runtime these routes run under.
@@ -282,6 +361,7 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
 async function migratePersonalDataToWorkspace(email: string, teamWorkspaceId: string): Promise<void> {
   const supabase = getAppSupabase();
   const personalId = getWorkspaceId(email);
+  const ownId = personalWorkspaceIdFor(email);
 
   // Tables that carry workspace_id + user_email and should follow the owner
   // into the team. owner_email is set so per-row ownership is preserved.
@@ -293,7 +373,7 @@ async function migratePersonalDataToWorkspace(email: string, teamWorkspaceId: st
         .from(table)
         .update({ workspace_id: teamWorkspaceId })
         .eq('user_email', email)
-        .or(`workspace_id.is.null,workspace_id.eq.${personalId}`);
+        .or(`workspace_id.is.null,workspace_id.eq.${personalId},workspace_id.eq.${ownId}`);
     } catch {
       // Table may not have workspace_id (or may not exist) — skip silently.
     }
