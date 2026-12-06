@@ -47,6 +47,21 @@ describe('eval --explain (Q15): last passing run vs first failing run', () => {
     expect(diffFingerprints(historyFp(before), historyFp(before))).toEqual([]);
   });
 
+  it('pass → fail → pass → fail: explains the LATEST regression, not the first', () => {
+    const h = [row('2030-01-01T00:00:00Z', true), row('2030-01-02T00:00:00Z', false), row('2030-01-03T00:00:00Z', true), row('2030-01-04T00:00:00Z', false)];
+    const f = findFlip(h, 'r10:R1')!;
+    expect(f.lastPass.at).toBe('2030-01-03T00:00:00Z');
+    expect(f.firstFail.at).toBe('2030-01-04T00:00:00Z');
+  });
+
+  it('a single recorded change is labelled NOT replayed (a flaky case could look the same)', async () => {
+    const h = [row('2030-01-01T00:00:00Z', true), row('2030-01-02T00:00:00Z', false, { git: { sha: 'c'.repeat(40), dirty: false } })];
+    const f = findFlip(h, 'r10:R1')!;
+    const changes = diffFingerprints(f.lastPass.fingerprint, f.firstFail.fingerprint);
+    const md = explainMarkdown('ask-mindy', 'r10:R1', f, changes, await isolateCause(changes, async () => true));
+    expect(md).toMatch(/only RECORDED change, not replayed/);
+  });
+
   it('a config SWITCH is one change (config + its models + its staging value), never three causes', () => {
     const before = buildRunFingerprint(src);
     const after = buildRunFingerprint({ ...src, config: 'luna-low', staging: { name: 'luna-low', value: { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' } } }, models: ['openai:gpt-6-luna'] });

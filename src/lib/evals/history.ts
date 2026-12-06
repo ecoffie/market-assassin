@@ -181,7 +181,9 @@ export function readHistory(path: string): HistoryRow[] {
     try { v = JSON.parse(l); } catch { throw new Error(`${path}: line ${i + 1} is not valid JSON`); }
     const r = v as Partial<HistoryRow> | null;
     if (!r || typeof r !== 'object' || r.v !== HISTORY_VERSION || typeof r.suite !== 'string' || !Array.isArray(r.cases)
-      || !r.totals || typeof r.totals !== 'object' || !r.cost || typeof r.cost !== 'object' || typeof r.at !== 'string') {
+      || !r.totals || typeof r.totals !== 'object' || !r.cost || typeof r.cost !== 'object' || typeof r.at !== 'string'
+      // Every case entry is an object with a string id and a boolean-or-null pass (`cases: [null]` is not a row).
+      || !r.cases.every((c) => !!c && typeof c === 'object' && typeof (c as { id?: unknown }).id === 'string' && [true, false, null].includes((c as { pass?: unknown }).pass as boolean | null))) {
       throw new Error(`${path}: line ${i + 1} is not a history row (v${HISTORY_VERSION})`);
     }
     rows.push(r as HistoryRow);

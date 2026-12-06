@@ -30,14 +30,16 @@ type Fp = NonNullable<HistoryRow['fingerprint']>;
 
 /** The last run where `caseId` passed and the first LATER run where it failed. null = no such flip. */
 export function findFlip(rows: HistoryRow[], caseId: string): Flip | null {
+  // The MOST RECENT incident: pass → fail → pass → fail explains the latest regression, not the first one.
   let lastPass: HistoryRow | null = null;
+  let flip: Flip | null = null;
   for (const r of rows) {
     const c = r.cases.find((x) => x.id === caseId);
     if (!c || c.pass === null) continue;
     if (c.pass) lastPass = r;
-    else if (lastPass) return { lastPass, firstFail: r };
+    else if (lastPass) { flip = { lastPass, firstFail: r }; lastPass = null; }
   }
-  return null;
+  return flip;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -120,7 +122,7 @@ export function explainMarkdown(suite: string, caseId: string, flip: Flip, chang
     ...changes.map((c) => `- ${label(c)}: ${short(c.before)} → ${short(c.after)}`),
     '',
   ];
-  if (iso.method === 'single-change' || iso.method === 'isolated') lines.push(`**Caused by: ${iso.cause.map(label).join(', ')}**${iso.method === 'isolated' ? ' (re-run with each change alone)' : ' (the only change)'}`);
+  if (iso.method === 'single-change' || iso.method === 'isolated') lines.push(`**Caused by: ${iso.cause.map(label).join(', ')}**${iso.method === 'isolated' ? ' (re-run with each change alone)' : ' (the only RECORDED change, not replayed: a flaky case or a change outside the fingerprint can look the same; re-run the passing configuration to confirm)'}`);
   else if (iso.method === 'no-change') lines.push('**No cause in the fingerprint**: the case is flaky, or what changed is outside the fingerprint (data, a deployment). Re-run the last passing configuration to check.');
   else lines.push('**Inconclusive**: no single change reproduced the failure alone (an interaction, or a change that cannot be applied alone).');
   for (const t of iso.trials) lines.push(`  - alone: ${label(t.change)} → ${t.pass === null ? 'not applied (cannot be isolated at run time)' : t.pass ? 'pass' : 'FAIL'}`);

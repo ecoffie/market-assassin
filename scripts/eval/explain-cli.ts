@@ -16,8 +16,8 @@ import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { EvalCase, Suite } from '../../src/lib/evals/types';
-import { runSuite, spendTracker } from '../../src/lib/evals/harness';
-import { readHistory, historyPath } from '../../src/lib/evals/history';
+import { runSuite, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
+import { readHistory, historyPath, historyRow } from '../../src/lib/evals/history';
 import { findFlip, diffFingerprints, isolateCause, explainMarkdown, type Change } from '../../src/lib/evals/explain';
 
 export async function runExplain(target: string, registry: Record<string, () => Suite<EvalCase>>, argv: string[]): Promise<number> {
@@ -54,7 +54,16 @@ export async function runExplain(target: string, registry: Record<string, () => 
     // Only on the passing run's code, CLEAN: otherwise "this change alone" would also carry every code change since,
     // or an uncommitted edit.
     if (!passFp?.git_sha || headSha !== passFp.git_sha || headDirty !== false) return null;
+    // …and the passing run itself must have come from a clean tree (its uncommitted edits cannot be reproduced).
+    if (passFp.git_dirty !== false) return null;
     if (suite.kind === 'model' && !(budget > 0)) return null;
+    // The replay's own settings (preview host, judge, budget…) must equal the passing run's, so the ONE applied
+    // change is the only difference. Compared in history form (hashes), the way the runs were recorded.
+    const replaySettings = historyRow({
+      suite: suite.name, kind: suite.kind, config: flip.lastPass.config, sha: headSha, at: new Date().toISOString(), runs_per_case: flip.lastPass.runs_per_case, stopped: null, results: [],
+      fingerprint: suiteRunFingerprint(suite, { config: flip.lastPass.config === '[set]' ? null : flip.lastPass.config, outDir: tmpdir(), args, ...spend }, { git: { sha: headSha, dirty: headDirty }, only: new Set([caseId]), runs: flip.lastPass.runs_per_case, budgetUsd: budget }),
+    }).fingerprint?.settings ?? null;
+    if (JSON.stringify(replaySettings) !== JSON.stringify(passFp.settings ?? null)) return null;
     // Start from the passing run's inputs, then apply exactly one change.
     let config: string | null = flip.lastPass.config === '[set]' ? null : flip.lastPass.config;
     let runs = flip.lastPass.runs_per_case;
