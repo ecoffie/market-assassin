@@ -68,6 +68,8 @@ describe('a pinned term of art defines the market (VA hospital construction)', (
   it('recompetes and forecasts are bounded by the term\'s curated NAICS (236220), not the generic trade set', async () => {
     await generateMarketReport({ keyword: 'hospital construction renovation', agency: 'Department of Veterans Affairs' });
     expect(calls.expiring[0]).toMatchObject({ naicsCodes: ['236220'], agency: 'Department of Veterans Affairs' });
+    // The report counts the WHOLE market, near-term included: removing the override fails here (#3045 item 6).
+    expect(calls.expiring[0]).toMatchObject({ months_min: 0 });
     expect(calls.forecasts[0]).toMatchObject({ naics: '236220', agency: 'Department of Veterans Affairs' });
   });
   it('a pin scopes forecasts by the curated NAICS even when the literal phrase also matched (no literal title filter)', async () => {

@@ -235,6 +235,29 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
       if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
     }
   });
+  it('#3045 item 1: an EMPTY list page whose own count Supabase did not return is not_reported, never a verified zero', async () => {
+    for (const args of [{ naics: '561110', months_min: 0 }, { naics: '561110', months_min: 6 }, { naics: '561110' }, { naics: '561110', months_min: 0, offset: 50 }]) {
+      queryMock.mockReset();
+      queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+        o.monthsWindow === 3
+          ? { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+          : { contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+      const r = await expiringContracts(args, noLookup);
+      expect(r._meta.result_state, JSON.stringify(args)).toBe('not_reported');
+      expect(r._meta.total, JSON.stringify(args)).toBeNull();
+      const annotated = annotateResultContract(r, args, toolParameters('get_expiring_contracts')) as { _meta: { result_state: string } };
+      expect(annotated._meta.result_state, JSON.stringify(args)).toBe('not_reported');
+    }
+  });
+  it('#3045 item 4: the near-term count query asks for an EXCLUSIVE upper bound (the exact-3-month day is listed)', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110' }, noLookup);
+    const countCall = queryMock.mock.calls.find((c) => c[0].monthsWindow === 3)![0];
+    expect(countCall.upperExclusive).toBe(true);
+    const listCall = queryMock.mock.calls.find((c) => c[0].monthsWindow !== 3)![0];
+    expect(listCall.upperExclusive).toBeUndefined();
+  });
   it('months_window=0 is unset (the query uses 18): the near-term default still applies', async () => {
     queryMock.mockReset();
     queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
