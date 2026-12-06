@@ -39,6 +39,30 @@ npm run db -- cron_jobs --select job_name,cron_expr,enabled --eq enabled=true
 **Env var is in prod:** `vercel env ls production | grep -i <VAR>`. Remember a var only binds on
 a build *after* `vercel env add` — trigger a fresh deploy.
 
+**Ask Mindy answer changes: the Claude + Mindy MCP baseline is the release bar** (Eric, 2026-11-27: "anything about
+Claude MCP should be a baseline benchmark … we don't have to copy but we can learn from them"). For every PR that
+changes Ask Mindy answers, the same fixed prompts answered by Claude with the Mindy MCP connector are the reference.
+**Hard gates** (block release): wrong or invented facts; a fact the baseline found, with tool support, that Ask Mindy
+misses; the dates policy; sourcing and attribution. **Soft signals** (reported, not blocking): structure, tone, length,
+approach. Each run writes `tasks/ask-mindy-vs-claude-mcp-<date>.md` with a learnings section. Design:
+`tasks/claude-mcp-baseline-benchmark-design.md`. **Built** (runner, graders, judge, report: #2636 #2637 #2642 #2655
+#2658). Run R1–R10 from `verify-ask-mindy` and run the full baseline against the preview for the reviewed SHA:
+
+```bash
+npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline \
+  --host "$REVIEWED_PREVIEW_URL" --email "$INTERNAL_TEST_ACCOUNT" \
+  --judge --commit "$REVIEWED_PR_SHA" --flags "$REVIEWED_PREVIEW_FLAGS" \
+  --report "$LOCAL_REPORT_PATH"
+```
+
+Use the full reviewed SHA and a share-safe preview URL. Review the local report for private data before saving it
+as the PR's release artifact. For the normal gate, confirm every hard check ran and inspect the report as well as the exit
+status. Report any unavailable check as `BLOCKED` in the PR Proof with the affected prompts, reason and next step.
+
+**Until the operator transcripts are recorded**, run the same command with the judge and report enabled. B-prompts are
+graded absolutely. Record baseline-supported missed facts as `BLOCKED (baseline transcripts unavailable)` and attach a
+manual Claude + MCP side-by-side for the changed behavior. The manual comparison is interim evidence.
+
 **Panel renders what the API returns** (rendered rows == API rows): `/verify-panel <name>`.
 
 **Backfill/drainer progress:** `/backfill-status <job>` (drained vs stalled vs progressing).
