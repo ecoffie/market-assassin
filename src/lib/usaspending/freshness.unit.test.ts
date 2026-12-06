@@ -42,6 +42,10 @@ describe('assessPublicationLag', () => {
     expect(isDodAgency('Department of Defense')).toBe(true);
     expect(isDodAgency('General Services Administration')).toBe(false);
   });
+  it('isDodAgency: Department of War, US-prefixed commands and DoD agencies (Reviewer A on #2727)', () => {
+    for (const a of ['Dept of War', 'Dept. of War', 'DOW', 'USTRANSCOM', 'USSPACECOM', 'USCYBERCOM', 'USSOCOM', 'MDA', 'DFAS', 'DeCA', 'DHRA', 'AFCEC', 'U.S. Space Force']) expect(isDodAgency(a), a).toBe(true);
+    for (const a of ['Dow Jones Office', 'Department of Education', 'Meadow Creek Office', 'Department of Commerce']) expect(isDodAgency(a), a).toBe(false);
+  });
 });
 
 describe('fetchUsaSpendingLastUpdated', () => {
