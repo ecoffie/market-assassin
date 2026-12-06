@@ -231,7 +231,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-const NEAR_TERM_DEFAULT_MONTHS = 3;
 
 // Build the last-good snapshot key from a filter's query params. Shared by the
 // happy path (save), the returned-error path, and the thrown-error guard above.
@@ -328,25 +327,25 @@ async function handleRecompeteGet(request: NextRequest) {
     });
   }
 
-  const monthsAhead = Math.min(Math.max(parseInt(monthsParam, 10) || 18, 1), 60);
+  // No upper cap (as on main): months=72 means 72.
+  const monthsAhead = Math.max(parseInt(monthsParam, 10) || 18, 1);
   const parsedMonthsMin = monthsMinParam !== null && monthsMinParam !== '' ? Number(monthsMinParam) : NaN;
   const explicitMonthsMin = Number.isFinite(parsedMonthsMin) && parsedMonthsMin >= 0
     ? Math.floor(parsedMonthsMin)
     : undefined;
-  // Parity with get_expiring_contracts (#2305) and Coming back alerts: exclude contracts ending
-  // within NEAR_TERM_DEFAULT_MONTHS by default (when monthsAhead > 3 and monthsMin is omitted),
-  // and return an exact count of excluded near-term records (null on failure, never fabricated 0).
-  const nearTermDefault = explicitMonthsMin === undefined && monthsAhead > NEAR_TERM_DEFAULT_MONTHS;
-  const effectiveMonthsMin = nearTermDefault
-    ? NEAR_TERM_DEFAULT_MONTHS
-    : Math.min(explicitMonthsMin ?? 0, monthsAhead);
+  // PANEL-ONLY contract: an omitted monthsMin means 0 (every date, exactly as on main), so no outside caller changes.
+  // The Recompetes panel opts in by sending monthsMin=3 (parity with get_expiring_contracts #2305 and Coming back
+  // alerts). Whenever a positive monthsMin leaves a near-term window out, the response carries the exact count of the
+  // excluded records under the same filters (null on failure, never a fabricated 0).
+  const effectiveMonthsMin = Math.min(explicitMonthsMin ?? 0, monthsAhead);
+  const nearTermDefault = effectiveMonthsMin > 0 && effectiveMonthsMin < monthsAhead;
 
   // One Eastern-day clock and calendar-month math shared with src/lib/recompete/query.ts.
   const now = new Date();
   const todayStr = federalToday(now);
   const maxStr = addMonthsIso(todayStr, monthsAhead);
   const afterStr = effectiveMonthsMin > 0 ? addMonthsIso(todayStr, effectiveMonthsMin) : todayStr;
-  const nearTermEndStr = addMonthsIso(todayStr, NEAR_TERM_DEFAULT_MONTHS);
+  const nearTermEndStr = addMonthsIso(todayStr, effectiveMonthsMin); // the excluded window (today, today+monthsMin]
 
   // Shared non-date filter builder so the main list and the near-term excluded count
   // always evaluate the exact same filter predicate.
@@ -691,7 +690,7 @@ async function handleRecompeteGet(request: NextRequest) {
     },
     near_term: nearTermDefault
       ? {
-          months: NEAR_TERM_DEFAULT_MONTHS,
+          months: effectiveMonthsMin,
           excluded_count: nearTermExcluded ?? null,
           excluded_count_basis: 'records' as const,
           include_with: 'monthsMin=0',

@@ -115,8 +115,8 @@ afterEach(() => {
 });
 
 describe('/api/recompete 3-month near-term default', () => {
-  it('default omits contracts ending within 3 months and returns exact near_term.excluded_count matching MCP bounds', async () => {
-    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24'));
+  it('the panel opt-in (monthsMin=3) omits contracts ending within 3 months and returns the exact near_term count (MCP bounds)', async () => {
+    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24&monthsMin=3'));
     expect(res.status).toBe(200);
     const body = await res.json();
 
@@ -167,7 +167,7 @@ describe('/api/recompete 3-month near-term default', () => {
 
   it('unknown is never 0: failed or missing near-term count returns excluded_count=null', async () => {
     countResponse = { count: null, error: { message: 'timeout' } };
-    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24'));
+    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24&monthsMin=3'));
     expect(res.status).toBe(200);
     const body = await res.json();
 
@@ -178,4 +178,29 @@ describe('/api/recompete 3-month near-term default', () => {
       include_with: 'monthsMin=0',
     });
   });
+
+  it('PANEL-ONLY contract: an outside caller that omits monthsMin gets every date from today, exactly as before', async () => {
+    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=12'));
+    const body = await res.json();
+    expect(body.query.monthsMin).toBe(0);
+    expect(body.near_term).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', TODAY]);
+  });
+
+  it('months is not capped: months=72&monthsMin=0 keeps months 61-72', async () => {
+    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=72&monthsMin=0'));
+    const body = await res.json();
+    expect(body.query.months).toBe(72);
+    expect(calls[0].filters).toContainEqual(['lte', 'period_of_performance_current_end', addMonthsIso(TODAY, 72)]);
+  });
+
+  it('the near-term count covers exactly the excluded window (monthsMin=6 counts (today, today+6mo])', async () => {
+    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24&monthsMin=6'));
+    const body = await res.json();
+    expect(body.near_term).toMatchObject({ months: 6, excluded_count: 7 });
+    expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
+    expect(calls[1].filters).toContainEqual(['lte', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
+  });
 });
+

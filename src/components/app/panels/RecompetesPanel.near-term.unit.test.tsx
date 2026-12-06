@@ -46,6 +46,7 @@ let mockNearTermExcluded: number | null = 14;
 let mockLaterRows = [LATER_ROW];
 let mockTargetAgencies: string[] = [];
 let mockCapped = false;
+let mockBusinessType: string | null = null;
 
 async function routedFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
@@ -63,7 +64,7 @@ async function routedFetch(input: RequestInfo | URL): Promise<Response> {
     });
   }
   if (url.pathname === '/api/alerts/preferences') {
-    return Response.json({ success: true, data: { naicsCodes: ['541512'], targetAgencies: mockTargetAgencies, locationStates: [] } });
+    return Response.json({ success: true, data: { naicsCodes: ['541512'], targetAgencies: mockTargetAgencies, locationStates: [], businessType: mockBusinessType } });
   }
   if (url.pathname === '/api/app/workspace') {
     return Response.json({ success: true, settings: {}, profile: {} });
@@ -80,6 +81,7 @@ beforeEach(() => {
   mockLaterRows = [LATER_ROW];
   mockTargetAgencies = [];
   mockCapped = false;
+  mockBusinessType = null;
   vi.stubGlobal('fetch', vi.fn(routedFetch));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -107,7 +109,7 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
 
     // Default request uses server's 3-month default (no monthsMin=0)
     const initialReqs = requests.filter((r) => r.startsWith('/api/recompete'));
-    expect(initialReqs).toEqual(['/api/recompete?naics=541512&months=24&limit=200&sort=value&order=desc']);
+    expect(initialReqs).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=3&limit=200&sort=value&order=desc']);
     expect(host.textContent).toContain('Cyber operations modernization');
     expect(host.textContent).not.toContain('Immediate help desk renewal');
     expect($('near-term-banner')?.textContent).toMatch(/14 award records ending within 3 months \(cards group awards by vehicle\) · Show all/);
@@ -130,7 +132,7 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
     await flush();
 
     const hideReqs = requests.filter((r) => r.startsWith('/api/recompete'));
-    expect(hideReqs).toEqual(['/api/recompete?naics=541512&months=24&limit=200&sort=value&order=desc']);
+    expect(hideReqs).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=3&limit=200&sort=value&order=desc']);
     expect(host.textContent).not.toContain('Immediate help desk renewal');
     expect($('near-term-banner')?.textContent).toMatch(/14 award records ending within 3 months \(cards group awards by vehicle\) · Show all/);
   });
@@ -181,6 +183,26 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
     expect(reqs[0]).toContain('monthsMin=0');
     expect($('ending-soon-count')?.textContent).toBe('—');
     expect(host.textContent).toContain('not all results are on this page');
+  });
+});
+
+describe('RecompetesPanel — the carried near-term count belongs to ONE search', () => {
+  it('ticking "Set-asides I qualify for" then Show all (no resubmit) drops the old broader count', async () => {
+    mockBusinessType = '8(a)';
+    await renderPanel();
+    expect($('ending-soon-count')?.textContent).toBe('14');
+    const label = [...host.querySelectorAll('label')].find((l) => /Set-asides I qualify for/.test(l.textContent ?? ''));
+    expect(label).toBeTruthy();
+    const box = label!.querySelector('input') as HTMLInputElement;
+    await act(async () => { box.click(); });
+    requests.length = 0;
+    await act(async () => { ($('near-term-toggle') as HTMLButtonElement).click(); });
+    await flush();
+    const req = requests.find((r) => r.startsWith('/api/recompete')) ?? '';
+    expect(req).toContain('eligibleFor=');
+    expect(req).toContain('monthsMin=0');
+    expect($('ending-soon-count')?.textContent).not.toBe('14');
+    expect(host.textContent).not.toContain('all results; award records');
   });
 });
 

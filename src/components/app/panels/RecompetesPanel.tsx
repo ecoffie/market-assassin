@@ -44,6 +44,9 @@ import { recompetesAskAdapter, type RecompetesAskParams } from '@/lib/app/tab-as
 import ClosedSection from '@/components/app/ClosedSection';
 import { splitByDue } from '@/lib/app/split-by-due';
 
+/** The panel's near-term window: contracts ending within this many months are hidden by default (#3045). */
+const NEAR_TERM_MONTHS = 3;
+
 interface RecompetesPanelProps {
   email: string | null;
   tier: AppTier;
@@ -296,8 +299,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   // with an honest near-term count and a visible "Show all" toggle (monthsMin=0).
   const [includeNearTerm, setIncludeNearTerm] = useState(false);
   const [nearTermExcluded, setNearTermExcluded] = useState<number | null | undefined>(undefined);
-  // Set by the Show-all/Hide toggle: the SAME search re-runs, so the server's near-term count still applies to it.
+  // Set by the Show-all/Hide toggle: the SAME search re-runs, so the server's near-term count may still apply to it.
   const retainNearTermRef = useRef(false);
+  // Every server-side parameter EXCEPT monthsMin, as sent when the near-term count was obtained. The count is carried
+  // across Show all only when the new request's signature is identical (eligibility, NAICS, state, … all included).
+  const nearTermSigRef = useRef<string | null>(null);
   const [nearTermMonths, setNearTermMonths] = useState(3);
   const [lastSubmitted, setLastSubmitted] = useState<{
     naics: string; months: string; competition: string;
@@ -483,7 +489,8 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const codes = uniqueStrings(naics.split(/[, ]+/)).map(extractNaicsCode).filter(Boolean);
       if (codes.length > 0) params.set('naics', codes.join(','));
       params.set('months', months === 'all' ? '60' : months);
-      if (includeNearTermOverride ?? includeNearTerm) params.set('monthsMin', '0');
+      // The panel OPTS IN to the 3-month near-term default (the API's omitted monthsMin means every date).
+      params.set('monthsMin', (includeNearTermOverride ?? includeNearTerm) ? '0' : String(NEAR_TERM_MONTHS));
       if (ask?.state) params.set('state', ask.state);
       // Opt-in eligibility narrowing. Sends the user's OWN lanes; the API also
       // keeps every unknown-set-aside contract, so this never hides work whose
@@ -496,6 +503,9 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       params.set('sort', 'value');
       params.set('order', 'desc');
 
+      const sigParams = new URLSearchParams(params);
+      sigParams.delete('monthsMin');
+      const requestSig = sigParams.toString();
       const res = await fetch(`/api/recompete?${params.toString()}`, {
         headers: getMIApiHeaders(email),
       });
@@ -516,11 +526,14 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setMatchCapped(capped);
 
       if (data.near_term && typeof data.near_term === 'object') {
+        nearTermSigRef.current = requestSig;
         setNearTermExcluded(typeof data.near_term.excluded_count === 'number' ? data.near_term.excluded_count : null);
         setNearTermMonths(typeof data.near_term.months === 'number' ? data.near_term.months : 3);
-      } else if (!retainNearTermRef.current) {
-        // A NEW search without a server near-term count (e.g. View all): nothing to carry over.
+      } else if (!retainNearTermRef.current || nearTermSigRef.current !== requestSig) {
+        // A NEW search, or any server-side filter changed (e.g. "Set-asides I qualify for"): the old count is not this
+        // search's count. Drop it ("—" / page count only when the page holds every match).
         setNearTermExcluded(undefined);
+        nearTermSigRef.current = null;
       }
       retainNearTermRef.current = false;
 
