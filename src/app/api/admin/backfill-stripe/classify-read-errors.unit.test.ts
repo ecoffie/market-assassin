@@ -15,6 +15,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const state = vi.hoisted(() => ({
   customers: [] as Array<{ id: string; email: string }>,
   customersPage2Error: null as string | null,
+  serverMaxRows: null as number | null,
+  ignoreCursorGt: false,
+  customerPageFetches: 0,
   chargesByCustomer: new Map<string, { data: unknown[] | null; error: { message: string } | null }>(),
   subsByCustomer: new Map<string, { data: unknown[] | null; error: { message: string } | null }>(),
   upsertedRows: [] as Array<Record<string, unknown>>,
@@ -31,12 +34,14 @@ vi.mock('@supabase/supabase-js', () => ({
       const execSelect = () => {
         if (limitVal === 1) return { data: [], error: null };
         if (table === 'stripe_customers') {
+          state.customerPageFetches++;
           const sorted = [...state.customers].sort((a, b) => a.id.localeCompare(b.id));
           if (gtId !== null && state.customersPage2Error) {
             return { data: null, error: { message: state.customersPage2Error } };
           }
-          const filtered = gtId !== null ? sorted.filter((c) => c.id > gtId!) : sorted;
-          const cap = limitVal ?? 1000;
+          const filtered = gtId !== null && !state.ignoreCursorGt ? sorted.filter((c) => c.id > gtId!) : sorted;
+          const requestedCap = limitVal ?? 1000;
+          const cap = state.serverMaxRows !== null ? Math.min(requestedCap, state.serverMaxRows) : requestedCap;
           return { data: filtered.slice(0, cap), error: null };
         }
         if (table === 'stripe_charges') {
@@ -117,6 +122,9 @@ beforeEach(() => {
     { id: 'cus_healthy', email: 'healthy@example.com' },
   ];
   state.customersPage2Error = null;
+  state.serverMaxRows = null;
+  state.ignoreCursorGt = false;
+  state.customerPageFetches = 0;
   state.stripeCustomerUpsertError = null;
   state.chargesByCustomer = new Map([
     [
@@ -341,5 +349,54 @@ describe('computeAllClassifications read-error safety (unknown is never zero)', 
       briefings_expiry: null,
       has_active_subscription: true,
     });
+  });
+
+  it('continues keyset pagination until an explicit empty page even when PostgREST max-rows cap is smaller than requested page size (#3127)', async () => {
+    state.serverMaxRows = 2; // Server caps responses at 2 rows even though query asks for limit(1000)
+    state.customers = [
+      { id: 'cus_01_empty_dup', email: 'split-across-pages@example.com' },
+      { id: 'cus_02_other', email: 'other1@example.com' },
+      { id: 'cus_03_other', email: 'other2@example.com' },
+      { id: 'cus_04_other', email: 'other3@example.com' },
+      { id: 'cus_05_paid_dup', email: 'SPLIT-ACROSS-PAGES@example.com' },
+    ];
+    state.chargesByCustomer.clear();
+    state.subsByCustomer = new Map([
+      ['cus_05_paid_dup', { data: [{ status: 'active', plan_amount: 5200, plan_interval: 'month' }], error: null }],
+    ]);
+
+    const res = await GET(classifyReq());
+    const json = await res.json();
+
+    expect(json.success).toBe(true);
+    // 3 non-empty pages (2, 2, 1) + 1 explicit empty terminal page (0) = 4 fetches
+    expect(state.customerPageFetches).toBe(4);
+    expect(state.upsertedRows).toHaveLength(4);
+    const splitRow = state.upsertedRows.find((r) => r.email === 'split-across-pages@example.com');
+    expect(splitRow).toMatchObject({
+      customer_id: 'cus_05_paid_dup',
+      classification: 'pro_member_active',
+      briefings_access: 'subscription',
+      has_active_subscription: true,
+    });
+  });
+
+  it('aborts with zero classification writes if the pagination cursor fails to advance (#3127)', async () => {
+    state.serverMaxRows = 1;
+    state.ignoreCursorGt = true; // Broken pagination returns the same row again
+    state.customers = [
+      { id: 'cus_01', email: 'one@example.com' },
+      { id: 'cus_02', email: 'two@example.com' },
+    ];
+    state.chargesByCustomer.clear();
+    state.subsByCustomer.clear();
+
+    const res = await GET(classifyReq());
+    const json = await res.json();
+
+    expect(json.success).toBe(false);
+    expect(json.stats.classifications.errors).toBe(1);
+    expect(state.upsertedRows).toHaveLength(0);
+    expect(json.errors.some((e: string) => /cursor did not advance/i.test(e))).toBe(true);
   });
 });

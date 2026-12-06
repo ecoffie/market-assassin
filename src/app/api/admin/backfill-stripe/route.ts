@@ -497,12 +497,21 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
 }
 
 async function computeAllClassifications(supabase: any, stats: any, errors: string[]) {
-  // Keyset-paginate all customers with email ordered by id so PostgREST's 1,000-row cap never
+  // Keyset-paginate all customers with email ordered by id so PostgREST's server row cap never
   // truncates and concurrent row deletions cannot shift offsets and silently skip customers.
+  // Continue until an explicit empty page (never assume a short page is complete, because
+  // PostgREST's max-rows cap can be smaller than PAGE) and guard cursor progress (#3127).
   const PAGE = 1000;
+  const MAX_CUSTOMER_PAGES = 1000;
   const customers: Array<{ id: string; email: string }> = [];
+  const seenCustomerIds = new Set<string>();
   let lastId: string | null = null;
-  for (;;) {
+  for (let pageNum = 0; ; pageNum++) {
+    if (pageNum >= MAX_CUSTOMER_PAGES) {
+      stats.classifications.errors++;
+      errors.push(`Classification customers pagination exceeded ${MAX_CUSTOMER_PAGES} pages (after ${lastId ?? 'start'})`);
+      return;
+    }
     let q = supabase
       .from('stripe_customers')
       .select('id, email')
@@ -521,9 +530,29 @@ async function computeAllClassifications(supabase: any, stats: any, errors: stri
       errors.push(`Classification customers read (after ${lastId ?? 'start'}): ${customersErr?.message ?? 'null data'}`);
       return;
     }
-    customers.push(...page);
-    if (page.length < PAGE) break;
-    lastId = page[page.length - 1].id;
+    if (page.length === 0) break;
+
+    const nextLastId = page[page.length - 1]?.id;
+    if (
+      typeof nextLastId !== 'string' ||
+      !nextLastId ||
+      nextLastId === lastId ||
+      seenCustomerIds.has(nextLastId)
+    ) {
+      stats.classifications.errors++;
+      errors.push(`Classification customers pagination cursor did not advance (after ${lastId ?? 'start'})`);
+      return;
+    }
+    for (const row of page) {
+      if (typeof row?.id !== 'string' || !row.id || seenCustomerIds.has(row.id)) {
+        stats.classifications.errors++;
+        errors.push(`Classification customers pagination returned duplicate or invalid id (after ${lastId ?? 'start'})`);
+        return;
+      }
+      seenCustomerIds.add(row.id);
+      customers.push(row);
+    }
+    lastId = nextLastId;
   }
 
   // Group by normalized email because customer_classifications is keyed by lowercased email.
