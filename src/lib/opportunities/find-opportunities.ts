@@ -1769,7 +1769,12 @@ export function openEvidenceHeadline(h: HorizonResult, label: string): string | 
   }
   const ev = h.evidence_counts;
   if (!t || !scope || !ev || scope.rows_classified === 0) return null;
-  return `${n == null ? 'unknown number of' : `${n.toLocaleString()}${floor ? '+' : ''}`} ${label} (first ${scope.rows_classified.toLocaleString()} by deadline: ${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market)`;
+  // A company-anchored union merges two separately capped queries, so its window is NOT "the first N by deadline"
+  // (a late base-plan row can be in while an earlier anchored row is out): name it as the rows reviewed (Codex on #3072).
+  const window = !t.complete && t.reason === 'company_union'
+    ? `split over the ${scope.rows_classified.toLocaleString()} rows reviewed`
+    : `first ${scope.rows_classified.toLocaleString()} by deadline`;
+  return `${n == null ? 'unknown number of' : `${n.toLocaleString()}${floor ? '+' : ''}`} ${label} (${window}: ${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market)`;
 }
 
 export function headlineFor(horizons: Record<HorizonKey, HorizonResult>, opts: { evidenceGroups?: boolean } = {}): string {

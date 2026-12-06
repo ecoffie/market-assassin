@@ -183,4 +183,15 @@ describe('openEvidenceHeadline', () => {
     expect(line).not.toMatch(/other\)/);
     expect(line).toBe('40+ open now (first 40 by deadline: 10 direct · 5 related-market)');
   });
+  it('a company-anchored union never claims "first N by deadline" (two capped queries merged)', () => {
+    const h = {
+      ...base, matched_count: 900,
+      evidence_totals: { complete: false, unit: 'rows', total: 900, direct: null, related: null, other: null, reason: 'company_union' },
+      evidence_counts: { DIRECT_MATCH: 12, RELATED_MARKET_CANDIDATE: 3 },
+      evidence_counts_scope: { rows_classified: 620 },
+    } as unknown as Parameters<typeof openEvidenceHeadline>[0];
+    const line = openEvidenceHeadline(h, 'open now');
+    expect(line).not.toMatch(/by deadline/);
+    expect(line).toBe('900 open now (split over the 620 rows reviewed: 12 direct · 3 related-market)');
+  });
 });
