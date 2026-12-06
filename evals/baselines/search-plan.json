@@ -1,8 +1,8 @@
 {
   "suite": "search-plan",
   "config": null,
-  "sha": "2d845b708a4737fec865ad8b4ca390eeb3dfc65d",
-  "recorded_at": "2026-12-06T03:29:30.587Z",
+  "sha": "91f34c7970a05656e61ae7f7ee78c8763974285d",
+  "recorded_at": "2026-12-06T03:36:59.203Z",
   "runs_per_case": 1,
   "cases": {
     "host-what-they-sell-plus-agency": {
@@ -104,6 +104,26 @@
       "pass": false,
       "blocker": false,
       "held_out": false
+    },
+    "guard-money-as-capability": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-help-desk-keeps-help": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-selling-mid-sentence": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-coming-soon-not-stripped-as-capability": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
     }
   }
 }
