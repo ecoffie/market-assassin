@@ -98,6 +98,18 @@ Each run is fingerprinted (gold files, snapshot hashes, case limit, deadline mod
 different gold set or settings are dropped with a note. Read `out/compare.md` for the table, and `out/runs/<model>/cases.md` for misses per
 solicitation.
 
+### One key for every model: OpenRouter
+
+`models-openrouter.json` runs the three production baselines and the dashboard's
+challengers through one `OPENROUTER_API_KEY`. The baselines are pinned to the provider
+production uses (Groq, OpenAI) with fallbacks off, so their speed and output match production.
+```bash
+npx tsx --env-file=.env.local scripts/extraction-eval/run-eval.mts --models scripts/extraction-eval/models-openrouter.json
+```
+In a Claude Code cloud session, Node's built-in fetch ignores the session proxy. Prefix
+the command with `NODE_USE_ENV_PROXY=1`. Where the proxy injects the key, also set
+`OPENROUTER_API_KEY=proxy-injected`.
+
 ## Adding a candidate
 
 Add an entry to `models.json`. Any OpenAI-compatible endpoint works. Examples:
@@ -126,7 +138,8 @@ do on Mindy's documents.
 | `snapshot.mts` | Step 2, writes `out/snapshots/<notice>.json` (git-ignored) |
 | `draft-gold.mts` | Step 3, writes `gold/<notice>.json` (draft) |
 | `run-eval.mts` | Step 5, writes `out/runs/<model>/` and `out/compare.md` |
-| `models.json` | Candidates, endpoints and prices |
+| `models.json` | Production baselines on their direct endpoints (Groq, OpenAI keys) |
+| `models-openrouter.json` | Baselines + dashboard challengers through one OpenRouter key |
 | `src/lib/evals/extraction/` | Gold validation, the anchor proposer, scoring, model caller, case runner (unit-tested) |
 
 ## Later uses
