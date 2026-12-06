@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   updates: [] as Array<{ table: string; payload: Record<string, unknown> }>,
   updateError: null as { message: string } | null,
   kvStore: new Map<string, unknown>(),
+  kvSetCalls: [] as Array<{ key: string; val: unknown; opts: unknown }>,
   kvGetError: null as Error | null,
   kvSetError: null as Error | null,
   createPI: vi.fn(),
@@ -34,8 +35,9 @@ vi.mock('@vercel/kv', () => ({
       if (h.kvGetError) throw h.kvGetError;
       return h.kvStore.has(key) ? structuredClone(h.kvStore.get(key)) : null;
     }),
-    set: vi.fn(async (key: string, val: unknown) => {
+    set: vi.fn(async (key: string, val: unknown, opts?: unknown) => {
       if (h.kvSetError) throw h.kvSetError;
+      h.kvSetCalls.push({ key, val: structuredClone(val), opts });
       h.kvStore.set(key, structuredClone(val));
       return 'OK';
     }),
@@ -117,6 +119,7 @@ beforeEach(() => {
   h.updates.length = 0;
   h.updateError = null;
   h.kvStore.clear();
+  h.kvSetCalls = [];
   h.kvGetError = null;
   h.kvSetError = null;
   h.createPI.mockReset();
@@ -389,5 +392,123 @@ describe('maybeAutoRecharge persisted attempt idempotency & lost-response reconc
 
     await clearPendingAutoRechargeAttempt('buyer@example.com', 'autorecharge_new');
     expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+  });
+
+  it('paginates Stripe paymentIntents.list across has_more pages and reconciles an accepted PI on page 2 even after payment method changed', async () => {
+    // Attempt 1 on pm_1: response lost over the wire.
+    h.createPI.mockRejectedValueOnce(
+      Object.assign(new Error('socket hang up'), { type: 'StripeConnectionError' }),
+    );
+    expect(await maybeAutoRecharge('buyer@example.com')).toEqual({ charged: false, reason: 'stripe_error' });
+    const attemptId = (h.createPI.mock.calls[0][1] as { idempotencyKey: string }).idempotencyKey;
+
+    // Customer swaps saved card to pm_2 before the next run.
+    h.settingsRow!.stripe_payment_method_id = 'pm_2';
+
+    // Page 1 has unrelated intents with has_more: true; page 2 contains the accepted PI for attemptId.
+    h.listPI
+      .mockResolvedValueOnce({
+        data: [{ id: 'pi_other_1', status: 'succeeded', metadata: { attempt_id: 'other' } }],
+        has_more: true,
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: 'pi_page2_accepted', status: 'succeeded', metadata: { attempt_id: attemptId } }],
+        has_more: false,
+      });
+    h.applyCreditOnce.mockResolvedValueOnce({ applied: true, newBalance: 520 });
+
+    const second = await maybeAutoRecharge('buyer@example.com');
+    expect(second).toEqual({ charged: true, credits: expect.any(Number), newBalance: 520 });
+    expect(h.listPI).toHaveBeenCalledTimes(2);
+    expect(h.listPI.mock.calls[1][0]).toMatchObject({ starting_after: 'pi_other_1' });
+    expect(h.createPI).toHaveBeenCalledTimes(1); // NEVER created a duplicate charge on pm_2!
+    expect(h.applyCreditOnce).toHaveBeenCalledWith('pi_page2_accepted', 'buyer@example.com', expect.any(Number), 'auto_recharge');
+    expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+  });
+
+  it('leaves the attempt pending (never creates a fresh charge) when Stripe pagination is incomplete even if payment method changed', async () => {
+    h.createPI.mockRejectedValueOnce(
+      Object.assign(new Error('socket hang up'), { type: 'StripeConnectionError' }),
+    );
+    await maybeAutoRecharge('buyer@example.com');
+    h.settingsRow!.stripe_payment_method_id = 'pm_2';
+
+    // Simulate a stalled/capped list (has_more stays true across all pages with no match).
+    let idx = 0;
+    h.listPI.mockImplementation(async () => ({
+      data: [{ id: `pi_unrelated_${++idx}`, status: 'succeeded', metadata: {} }],
+      has_more: true,
+    }));
+
+    const second = await maybeAutoRecharge('buyer@example.com');
+    expect(second).toEqual({ charged: false, reason: 'attempt_pending' });
+    expect(h.createPI).toHaveBeenCalledTimes(1); // did NOT create a second charge
+    expect(h.kvStore.has(ATTEMPT_KEY)).toBe(true); // kept durable for later reconciliation
+  });
+
+  it('keeps unresolved attempts durable beyond 24h (no KV TTL) and reconciles an unresolved charge past the 24h boundary without double-charging', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+
+      // Attempt 1 returns status=processing (or lost response); persisted WITHOUT any KV TTL.
+      h.createPI.mockResolvedValueOnce({ id: 'pi_slow_bank_1', status: 'processing' });
+      const first = await maybeAutoRecharge('buyer@example.com');
+      expect(first).toEqual({ charged: false, reason: 'processing' });
+      expect(h.kvSetCalls.length).toBeGreaterThan(0);
+      for (const call of h.kvSetCalls) {
+        expect(call.opts).toBeUndefined(); // durable: no 24h ex TTL!
+      }
+
+      // Advance > 24 hours (e.g., 30 hours outage/delay past Stripe's 24h idempotency window).
+      vi.setSystemTime(new Date('2026-01-02T06:00:00Z'));
+
+      // Still processing at 30h → stays pending, NEVER creates a second charge.
+      h.retrievePI.mockResolvedValueOnce({ id: 'pi_slow_bank_1', status: 'processing' });
+      const stillProcessing = await maybeAutoRecharge('buyer@example.com');
+      expect(stillProcessing).toEqual({ charged: false, reason: 'attempt_pending' });
+      expect(h.createPI).toHaveBeenCalledTimes(1);
+      expect(h.kvStore.has(ATTEMPT_KEY)).toBe(true);
+
+      // Finally settles at 36h → reconciles and grants credits once without creating a second charge.
+      vi.setSystemTime(new Date('2026-01-02T12:00:00Z'));
+      h.retrievePI.mockResolvedValueOnce({ id: 'pi_slow_bank_1', status: 'succeeded' });
+      h.applyCreditOnce.mockResolvedValueOnce({ applied: true, newBalance: 520 });
+      const settled = await maybeAutoRecharge('buyer@example.com');
+      expect(settled).toEqual({ charged: true, credits: expect.any(Number), newBalance: 520 });
+      expect(h.createPI).toHaveBeenCalledTimes(1);
+      expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lost response past the 24h boundary reconciles via Stripe list before permitting any new intent (never double-charges)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+
+      h.createPI.mockRejectedValueOnce(
+        Object.assign(new Error('socket hang up'), { type: 'StripeConnectionError' }),
+      );
+      expect(await maybeAutoRecharge('buyer@example.com')).toEqual({ charged: false, reason: 'stripe_error' });
+      const attemptId = (h.createPI.mock.calls[0][1] as { idempotencyKey: string }).idempotencyKey;
+
+      // Advance > 24 hours (26h later): durable KV record still forces reconciliation.
+      vi.setSystemTime(new Date('2026-01-02T02:00:00Z'));
+      h.listPI.mockResolvedValueOnce({
+        data: [{ id: 'pi_lost_over_24h', status: 'succeeded', metadata: { attempt_id: attemptId } }],
+        has_more: false,
+      });
+      h.applyCreditOnce.mockResolvedValueOnce({ applied: true, newBalance: 520 });
+
+      const reconciled = await maybeAutoRecharge('buyer@example.com');
+      expect(reconciled).toEqual({ charged: true, credits: expect.any(Number), newBalance: 520 });
+      expect(h.createPI).toHaveBeenCalledTimes(1); // NEVER created a second charge
+      expect(h.applyCreditOnce).toHaveBeenCalledWith('pi_lost_over_24h', 'buyer@example.com', expect.any(Number), 'auto_recharge');
+      expect(h.kvStore.has(ATTEMPT_KEY)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

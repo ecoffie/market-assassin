@@ -37,7 +37,8 @@ export const AUTORECHARGE_SIGNAL_FLOOR = Math.max(
 const DEBOUNCE_SECONDS = 90; // one charge per user per 90s, max
 const DAILY_CAP = Math.max(1, Number(process.env.MCP_AUTORECHARGE_DAILY_CAP ?? '3') || 3);
 const MAX_FAILURES = 2; // consecutive declines before we pause + email
-const ATTEMPT_TTL_SECONDS = 24 * 60 * 60; // matches Stripe's 24h idempotency-key window
+const STRIPE_IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000; // Stripe's 24h idempotency-key window
+const MAX_RECONCILE_PAGES = 20; // safety cap on Stripe paymentIntents.list pagination
 export const THRESHOLD_MIN = 10;
 export const THRESHOLD_MAX = AUTORECHARGE_SIGNAL_FLOOR;
 
@@ -102,8 +103,12 @@ async function readPendingAttempt(user: string): Promise<PendingAutoRechargeAtte
   return val && typeof val === 'object' && typeof val.attemptId === 'string' ? val : null;
 }
 
+/**
+ * Persist an in-flight / uncertain attempt WITHOUT a KV TTL so unresolved charges remain durable
+ * beyond Stripe's 24-hour idempotency window until reconciliation or webhook settlement clears them.
+ */
 async function savePendingAttempt(attempt: PendingAutoRechargeAttempt): Promise<void> {
-  await kv.set(pendingAttemptKey(attempt.userEmail), attempt, { ex: ATTEMPT_TTL_SECONDS });
+  await kv.set(pendingAttemptKey(attempt.userEmail), attempt);
 }
 
 /**
@@ -489,25 +494,48 @@ type ReconcileDecision =
   | { action: 'reuse'; attempt: PendingAutoRechargeAttempt }
   | { action: 'new_attempt' };
 
+type AttemptLookupResult =
+  | { complete: true; pi: Stripe.PaymentIntent | null }
+  | { complete: false; pi: null };
+
+async function findAttemptPaymentIntent(
+  stripe: Stripe,
+  pending: PendingAutoRechargeAttempt,
+): Promise<AttemptLookupResult> {
+  if (pending.paymentIntentId) {
+    return { complete: true, pi: await stripe.paymentIntents.retrieve(pending.paymentIntentId) };
+  }
+  const createdGte = Math.max(0, Math.floor(pending.createdAt / 1000) - 60);
+  let startingAfter: string | undefined;
+  for (let page = 0; page < MAX_RECONCILE_PAGES; page++) {
+    const list = await stripe.paymentIntents.list({
+      customer: pending.customerId,
+      created: { gte: createdGte },
+      limit: 100,
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    const data = list.data ?? [];
+    const hit = data.find((pi) => pi.metadata?.attempt_id === pending.attemptId);
+    if (hit) return { complete: true, pi: hit };
+    if (!list.has_more) return { complete: true, pi: null };
+    const lastId = data[data.length - 1]?.id;
+    if (!lastId || lastId === startingAfter) {
+      return { complete: false, pi: null };
+    }
+    startingAfter = lastId;
+  }
+  return { complete: false, pi: null };
+}
+
 async function reconcilePendingAttempt(
   stripe: Stripe,
   user: string,
   settings: AutoRechargeSettings,
   pending: PendingAutoRechargeAttempt,
 ): Promise<ReconcileDecision> {
-  let matchedPi: Stripe.PaymentIntent | null = null;
+  let lookup: AttemptLookupResult;
   try {
-    if (pending.paymentIntentId) {
-      matchedPi = await stripe.paymentIntents.retrieve(pending.paymentIntentId);
-    } else {
-      const createdGte = Math.max(0, Math.floor(pending.createdAt / 1000) - 60);
-      const list = await stripe.paymentIntents.list({
-        customer: pending.customerId,
-        created: { gte: createdGte },
-        limit: 100,
-      });
-      matchedPi = (list.data ?? []).find((pi) => pi.metadata?.attempt_id === pending.attemptId) ?? null;
-    }
+    lookup = await findAttemptPaymentIntent(stripe, pending);
   } catch (err) {
     console.error(
       `[mcp:autorecharge] failed to reconcile pending attempt ${pending.attemptId} for ${user}; failing closed:`,
@@ -516,6 +544,14 @@ async function reconcilePendingAttempt(
     return { action: 'done', outcome: { charged: false, reason: 'reconcile_error' } };
   }
 
+  if (!lookup.complete) {
+    console.error(
+      `[mcp:autorecharge] incomplete paymentIntents.list reconciliation for ${pending.attemptId} (${user}); leaving attempt pending`,
+    );
+    return { action: 'done', outcome: { charged: false, reason: 'attempt_pending' } };
+  }
+
+  const matchedPi = lookup.pi;
   if (matchedPi) {
     if (matchedPi.status === 'succeeded') {
       const outcome = await settleSucceededPaymentIntent(user, matchedPi, pending, { reconciled: true });
@@ -544,10 +580,11 @@ async function reconcilePendingAttempt(
     return { action: 'done', outcome: { charged: false, reason: 'attempt_pending' } };
   }
 
-  // No PaymentIntent found on Stripe yet. Within Stripe's 24h idempotency window (and while
-  // customer + payment method match), reuse the SAME attemptId as Stripe's idempotencyKey so
-  // even a momentarily-unindexed prior charge returns the original PaymentIntent instead of double-charging.
-  const withinIdempotencyWindow = Date.now() - pending.createdAt < ATTEMPT_TTL_SECONDS * 1000;
+  // Complete Stripe lookup confirmed no PaymentIntent exists yet for this attempt.
+  // Within Stripe's 24h idempotency window (and while customer + payment method match), reuse the
+  // SAME attemptId as Stripe's idempotencyKey so even a momentarily-unindexed prior charge returns
+  // the original PaymentIntent instead of double-charging.
+  const withinIdempotencyWindow = Date.now() - pending.createdAt < STRIPE_IDEMPOTENCY_WINDOW_MS;
   const samePaymentTarget =
     pending.customerId === settings.stripeCustomerId &&
     pending.paymentMethodId === settings.stripePaymentMethodId;
@@ -555,7 +592,8 @@ async function reconcilePendingAttempt(
     return { action: 'reuse', attempt: pending };
   }
 
-  // Expired (>24h) or payment method changed, and Stripe confirmed no PI exists for this attempt.
+  // Past Stripe's 24h idempotency window or payment target changed, AND complete paginated lookup
+  // confirmed no PI exists for this attempt. Safe to clear and create a new attempt.
   await clearPendingAutoRechargeAttempt(user, pending.attemptId);
   return { action: 'new_attempt' };
 }
