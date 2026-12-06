@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
-import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from '../../src/lib/evals/harness';
+import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 
 const argv = process.argv.slice(2);
@@ -56,6 +56,9 @@ const configs = (arg('configs') ?? arg('config') ?? '').split(',').map((s) => s.
 const runs = arg('runs') ? Number(arg('runs')) : undefined;
 let sha: string | null = null;
 try { sha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { sha = null; }
+// Q13: a dirty tree does not match its SHA. null = could not be read (unknown, never "clean").
+let dirty: boolean | null = null;
+try { dirty = execSync('git status --porcelain --untracked-files=no', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().length > 0; } catch { dirty = null; }
 const outDir = arg('out', join(tmpdir(), `eval-${name}-${new Date().toISOString().replace(/[:.]/g, '-')}`))!;
 mkdirSync(outDir, { recursive: true });
 if (suite.kind === 'model' && !(budget > 0)) die('a model suite needs --budget-usd > 0');
@@ -73,15 +76,18 @@ const ctxFor = (config: string | null): SuiteContext => ({
   args: suiteArgs,
 });
 
-// Frozen manifest before any case runs.
-writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: suite.cases().filter((c) => !c.retired && (!only || only.has(c.id))).map((c) => c.id) }, null, 2));
+// Frozen manifest before any case runs, with one run fingerprint per config (Q13): git SHA + dirty, requested model
+// ids, a hash of each prompt, the tool-list hash and the staging config. Built from the same frozen case list.
+const fingerprints = Object.fromEntries((configs.length ? configs : [null]).map((c) => [c ?? 'default', suiteRunFingerprint(suite, ctxFor(c), { git: { sha, dirty }, only, runs, budgetUsd: budget })]));
+writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, git_dirty: dirty, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: suite.cases().filter((c) => !c.retired && (!only || only.has(c.id))).map((c) => c.id), fingerprints }, null, 2));
 
 const results: SuiteRun[] = [];
 for (const config of configs.length ? configs : [null]) {
-  const run = await runSuite(suite, ctxFor(config), { runs, only, sha });
+  const run = await runSuite(suite, ctxFor(config), { runs, only, sha, fingerprint: fingerprints[config ?? 'default'] });
   results.push(run);
   writeFileSync(join(outDir, `run-${config ?? 'default'}.json`), JSON.stringify(run, null, 2));
-  console.log(summaryMarkdown(summarize(run)) + '\n');
+  writeFileSync(join(outDir, `summary-${config ?? 'default'}.json`), JSON.stringify({ ...summarize(run), fingerprint: run.fingerprint }, null, 2));
+  console.log(summaryMarkdown(summarize(run), run.fingerprint) + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }
 if (suite.kind === 'model') console.log(`estimated spend $${spend.spentUsd().toFixed(4)}`);
