@@ -147,7 +147,9 @@ export async function resolveAccessTriState(email: string): Promise<TriStateAcce
   try {
     const profileQuery = sb
       .from('user_profiles')
-      .select('access_briefings, briefings_expires_at, access_team, trial_ends_at')
+      .select(
+        'access_briefings, briefings_expires_at, access_team, trial_ends_at, access_assassin_standard, access_assassin_premium, access_content_standard, access_content_full_fix, access_hunter_pro, access_recompete, access_contractor_db',
+      )
       .eq('email', normalized)
       .maybeSingle();
     const notifQuery = trialOpen
@@ -165,9 +167,25 @@ export async function resolveAccessTriState(email: string): Promise<TriStateAcce
       briefings_expires_at?: string | null;
       access_team?: boolean | null;
       trial_ends_at?: string | null;
+      access_assassin_standard?: boolean | null;
+      access_assassin_premium?: boolean | null;
+      access_content_standard?: boolean | null;
+      access_content_full_fix?: boolean | null;
+      access_hunter_pro?: boolean | null;
+      access_recompete?: boolean | null;
+      access_contractor_db?: boolean | null;
     } | null;
 
-    if (p?.access_team) {
+    if (
+      p?.access_team ||
+      p?.access_assassin_standard ||
+      p?.access_assassin_premium ||
+      p?.access_content_standard ||
+      p?.access_content_full_fix ||
+      p?.access_hunter_pro ||
+      p?.access_recompete ||
+      p?.access_contractor_db
+    ) {
       return { level: 'pro', source: 'stripe', trialEndsAt: null };
     }
     if (p?.access_briefings) {
@@ -177,13 +195,19 @@ export async function resolveAccessTriState(email: string): Promise<TriStateAcce
       }
     }
     if (trialOpen) {
-      const ends =
-        p?.trial_ends_at ||
-        (notifRes.data as { trial_ends_at?: string | null } | null)?.trial_ends_at ||
-        null;
-      const endsMs = ends ? new Date(ends).getTime() : NaN;
-      if (ends && Number.isFinite(endsMs) && endsMs >= Date.now()) {
-        return { level: 'pro', source: 'trial', trialEndsAt: ends };
+      // Check BOTH trial_ends_at columns independently so an expired user_profiles.trial_ends_at
+      // can never mask a live future user_notification_settings.trial_ends_at (or vice versa).
+      const now = Date.now();
+      const trialCandidates = [
+        p?.trial_ends_at ?? null,
+        (notifRes.data as { trial_ends_at?: string | null } | null)?.trial_ends_at ?? null,
+      ];
+      for (const ends of trialCandidates) {
+        if (!ends) continue;
+        const endsMs = new Date(ends).getTime();
+        if (Number.isFinite(endsMs) && endsMs >= now) {
+          return { level: 'pro', source: 'trial', trialEndsAt: ends };
+        }
       }
     }
 

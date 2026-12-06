@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   kvThrow: false,
   profileRes: { data: null, error: null } as { data: Record<string, unknown> | null; error: { message: string } | null },
   notifRes: { data: null, error: null } as { data: Record<string, unknown> | null; error: { message: string } | null },
-  payerKind: 'personal' as 'personal' | 'pool' | 'throw',
+  payerKind: 'personal' as 'personal' | 'pool' | 'unavailable' | 'throw',
 }));
 
 vi.mock('@vercel/kv', () => ({
@@ -130,12 +130,33 @@ describe('repeat-trial guard end-to-end with /api/app/me server trial-source fai
     expect(decideRepeatTrialClick(confirmed)).toBe('again');
   });
 
-  it('blocks checkout (fails closed to "again") when pooled-team payer check throws', async () => {
+  it('blocks checkout (fails closed to "again") when pooled-team payer check returns unavailable or throws', async () => {
+    state.payerKind = 'unavailable';
+    const c1 = await confirmSessionPlan('valid-token', meFetch());
+    expect(c1).toBeNull();
+    expect(decideRepeatTrialClick(c1)).toBe('again');
+
     state.payerKind = 'throw';
+    const c2 = await confirmSessionPlan('valid-token', meFetch());
+    expect(c2).toBeNull();
+    expect(decideRepeatTrialClick(c2)).toBe('again');
+  });
+
+  it('routes to Billing (never checkout) when an expired user_profiles.trial_ends_at coexists with a live user_notification_settings.trial_ends_at', async () => {
+    state.profileRes = { data: { trial_ends_at: '2025-01-01T12:00:00Z' }, error: null };
+    state.notifRes = { data: { trial_ends_at: '2025-01-25T12:00:00Z' }, error: null };
 
     const confirmed = await confirmSessionPlan('valid-token', meFetch());
-    expect(confirmed).toBeNull();
-    expect(decideRepeatTrialClick(confirmed)).toBe('again');
+    expect(confirmed).toBe('pro');
+    expect(decideRepeatTrialClick(confirmed)).toBe('billing');
+  });
+
+  it('routes to Billing when user_profiles carries a paid legacy product flag even if resolvePlan degraded', async () => {
+    state.profileRes = { data: { access_assassin_standard: true }, error: null };
+
+    const confirmed = await confirmSessionPlan('valid-token', meFetch());
+    expect(confirmed).toBe('pro');
+    expect(decideRepeatTrialClick(confirmed)).toBe('billing');
   });
 
   it('routes to Billing (never checkout) when an active trial is found on user_notification_settings even if user_profiles errored', async () => {

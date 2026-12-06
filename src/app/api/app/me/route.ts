@@ -121,7 +121,13 @@ export async function GET(request: NextRequest) {
     isProEmail(email).catch(() => null),
     resolveAccessTriState(email).catch(() => ({ level: 'unknown' as const, source: 'unknown' as const, trialEndsAt: null })),
     resolvePayer(email)
-      .then((p) => p.kind === 'pool' || p.kind === 'selection_required' || p.kind === 'pool_unavailable')
+      .then((p) =>
+        p.kind === 'pool' || p.kind === 'selection_required' || p.kind === 'pool_unavailable'
+          ? true
+          : p.kind === 'personal'
+            ? false
+            : null,
+      )
       .catch(() => null),
   ]);
 
