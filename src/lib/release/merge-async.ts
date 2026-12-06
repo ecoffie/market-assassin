@@ -160,3 +160,16 @@ export function trunkDriftFiles(run: (args: string[]) => string, repo: string, h
   return out.split('\0').filter(Boolean);
 }
 
+/**
+ * A commit's parent SHAs, asking gh to project ONLY the parents (`--jq`), so a merge commit with a huge file list can
+ * never overflow the child-process buffer the way the full commit object can. Each parent must be a full SHA.
+ */
+export function commitParentsVia(run: (args: string[]) => string, repo: string, sha: string): string[] {
+  const out = run(['api', `repos/${repo}/commits/${sha}`, '--jq', '[.parents[].sha]']);
+  const parsed: unknown = JSON.parse(out.trim() || 'null');
+  if (!Array.isArray(parsed) || parsed.some((p) => typeof p !== 'string' || !/^[0-9a-f]{40}$/.test(p))) {
+    throw new Error(`unexpected parents for ${sha.slice(0, 9)}: ${out.trim().slice(0, 120)}`);
+  }
+  return parsed as string[];
+}
+

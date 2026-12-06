@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mergeAsync, parseGhInclude, trunkDriftFiles, pollDelayMs, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
+import { commitParentsVia, mergeAsync, parseGhInclude, trunkDriftFiles, pollDelayMs, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
 
 const SHA = 'a'.repeat(40);
 const MERGE = 'b'.repeat(40);
@@ -191,6 +191,21 @@ describe('poll backoff (Reviewer B on #3061: the fixed 3s poll was ~200 REST cal
     expect(calls.get.length).toBeLessThanOrEqual(30);
     expect(calls.get.length).toBeGreaterThanOrEqual(20);
     expect(waited).toBe(POLL_TIMEOUT_MS); // the window is still honoured in full (never a shorter give-up)
+  });
+});
+
+describe('commitParentsVia (projects only the parents, so a huge merge commit cannot overflow the buffer)', () => {
+  const A = 'a'.repeat(40); const B = 'b'.repeat(40);
+  it('asks gh for [.parents[].sha] only and returns full SHAs', () => {
+    const calls: string[][] = [];
+    const out = commitParentsVia((a) => { calls.push(a); return `["${A}","${B}"]\n`; }, 'ecoffie/market-assassin', 'c'.repeat(40));
+    expect(out).toEqual([A, B]);
+    expect(calls[0]).toEqual(['api', `repos/ecoffie/market-assassin/commits/${'c'.repeat(40)}`, '--jq', '[.parents[].sha]']);
+  });
+  it('anything but an array of full SHAs throws (never a guessed parent list)', () => {
+    expect(() => commitParentsVia(() => '{"message":"Not Found"}', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
+    expect(() => commitParentsVia(() => '["abc"]', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
+    expect(() => commitParentsVia(() => '', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
   });
 });
 

@@ -29,7 +29,7 @@ import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, 
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
-import { mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
+import { commitParentsVia, mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
 
 const UA = 'mindy-release-train/1';
 
@@ -221,7 +221,7 @@ async function main(): Promise<number> {
         return { ok: false, unknown: true, reason: `merge adapter threw: ${(e as Error).message}` };
       }
     },
-    commitParents: async (sha) => (await gh<{ parents: Array<{ sha: string }> }>(`repos/${REPO}/commits/${sha}`)).parents.map((p) => p.sha),
+    commitParents: async (sha) => commitParentsVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024, timeout: 60_000 }), REPO, sha),
     retargetToMain: async (n) => { ghWrite([`repos/${REPO}/pulls/${n}`, '-X', 'PATCH', '-f', 'base=main']); },
     now: () => Date.now(),
     log: (l) => console.log(`  ${l}`),

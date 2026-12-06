@@ -429,8 +429,17 @@ describe('trunk drift and merge read-back', () => {
     w.deps.commitParents = async () => ['x'.repeat(40), SHA(1)]; // first parent is not the main tip read before the merge
     const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
     expect(r.merged).toEqual([]);
-    expect(r.merged_unconfirmed[0]!.reason).toMatch(/parents=unexpected/);
+    // two separate facts in the STOP report: it IS contained in main, but the parents do NOT match
+    expect(r.merged_unconfirmed[0]!.reason).toMatch(/contained in main: yes; parents match: no \(got xxxxxxxxx, /);
     expect(r.skipped[0]!.reason).toMatch(/STOPPED/);
+  });
+
+  it('STOP report: an unreadable ancestry read and unreadable parents are reported as unknown/unreadable, never "no"', async () => {
+    const w = world({ prs: [pr(1)] });
+    w.deps.commitParents = async () => { throw new Error('gh ENOBUFS'); };
+    w.deps.isAncestor = async () => { throw new Error('gh down'); };
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged_unconfirmed[0]!.reason).toMatch(/contained in main: unknown \(read failed\); parents match: unreadable/);
   });
 
   it('main moving between the checks and the merge skips the PR (drift and the switch were checked on an older tip)', async () => {
