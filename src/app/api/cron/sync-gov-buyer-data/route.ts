@@ -51,6 +51,7 @@ import { reportCronOutcome } from '@/lib/cron-self-report';
 const CRON_JOB_NAME = 'sync-decision-makers';
 import { createClient } from '@supabase/supabase-js';
 import { searchEntities } from '@/lib/sam/entity-api';
+import { withEntityPage5xxRetry } from '@/lib/sam/entity-page-retry';
 import {
   SAM_ENTITY_JOB,
   dedupeEntityRowsByUei,
@@ -191,6 +192,13 @@ async function syncEntities() {
   const debug: Array<Record<string, unknown>> = [];
   for (const slice of slices || []) {
     slicesRun++;
+    // Hoisted so a throw after some pages have landed can still checkpoint them.
+    // page is the page being fetched; the last page that landed is page - 1.
+    let page = (slice.last_page || 0) + 1;
+    let sliceRows = 0;
+    let totalCount = slice.total_records || 0;
+    let hasMore = true;
+    let sliceError: string | null = null;
     try {
       await sb.from('sam_entities_sync_state')
         .update({ status: 'in_progress' })
@@ -198,20 +206,16 @@ async function syncEntities() {
 
       // Pull several small (size=10) pages per slice this run. SAM caps
       // entity page size at 10, so we page through to make real progress.
-      let page = (slice.last_page || 0) + 1;
-      let sliceRows = 0;
-      let totalCount = slice.total_records || 0;
-      let hasMore = true;
-      let sliceError: string | null = null;
+      // A 5xx is retried once here. 429/401/403 failover stays inside searchEntities.
       for (let p = 0; p < ENTITY_PAGES_PER_SLICE && hasMore; p++) {
-        const result = await searchEntities({
+        const result = await withEntityPage5xxRetry(() => searchEntities({
           naicsCode: slice.naics_code,
           // 'ALL' sentinel = nationwide → no state filter.
           stateCode: slice.state_code && slice.state_code !== 'ALL' ? slice.state_code : undefined,
           registrationStatus: 'Active',
           page,
           size: ENTITY_PAGE_SIZE,
-        });
+        }));
         totalCount = result.totalCount;
         hasMore = result.hasMore;
 
@@ -244,10 +248,20 @@ async function syncEntities() {
         last_synced_at: new Date().toISOString(),
       }).eq('id', slice.id);
     } catch (err) {
+      // 2026-12-02: a 504 after pages had already upserted wrote only status,
+      // last_error and last_synced_at. Those rows stayed stamped, the slice
+      // counters did not move, and the next run refetched pages that had landed.
+      // Keep that progress and resume at the failed page (last page that landed).
       const msg = err instanceof Error ? err.message : String(err);
-      errors.push(`entities ${slice.naics_code}: ${msg}`);
+      sliceError = `entities ${slice.naics_code} p${page}: ${msg}`;
+      errors.push(sliceError);
       await sb.from('sam_entities_sync_state')
-        .update({ status: 'error', last_error: msg, last_synced_at: new Date().toISOString() })
+        .update({
+          ...entitySliceCheckpoint({ done: false, nextPage: page - 1, sliceError }),
+          total_records: totalCount,
+          entities_upserted: (slice.entities_upserted || 0) + sliceRows,
+          last_synced_at: new Date().toISOString(),
+        })
         .eq('id', slice.id);
     }
   }

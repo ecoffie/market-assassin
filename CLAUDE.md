@@ -31,7 +31,7 @@ Mindy (`market-assassin`): the Next.js app behind **getmindy.ai** and **mcp.getm
 5. **Unknown is never zero.** `count ?? 0` on a missing relation is fabrication. A displayed number needs provenance, completeness and a test (`docs/agents/data-integrity.md`).
 6. **Cache first on SAM.gov:** read `sam_api_cache` / our DB / BigQuery before any live SAM call (shared, unmetered-by-header key quota).
 7. **Email:** only through shared `sendEmail()` (Resend, `mail.getmindy.ai`, no fallback).
-8. **People and credentials:** never enter passwords or one-time codes; testing uses an already signed-in session. Never contact customers without Eric's explicit instruction.
+8. **People and credentials:** never enter passwords or one-time codes; testing uses an already signed-in session. Never contact customers without Eric's explicit instruction. Exception: the customer-fix fast lane (`docs/agents/customer-fix-fast-lane.md`) lets an agent email the reporter that a LOW/MEDIUM fix is live and verified.
 9. **One fix = every surface:** an app data fix must also land in the matching MCP tool / shared lib, and the tool catalog gate must pass (`docs/agents/mcp.md`).
 
 ## Roles and release authority
@@ -62,6 +62,15 @@ A session never approves its own production release. When this file and a chat i
 | Strategy spine | `docs/strategy/MINDY-OPERATING-THESIS.md` |
 
 `docs/agents/claude-md-anchor-manifest.json` maps every heading and rule of the previous single-file version to its new location. `scripts/audit-claude-md.mjs` fails if any of them goes missing or this file grows past its size budget.
+
+## Rules and what enforces them
+
+| Rule | Enforced by |
+|---|---|
+| A new near-now date in `*.test.ts` needs `vi.useFakeTimers`, `vi.setSystemTime`, or an injected fixed `now` | `scripts/audit-test-clock.mjs` |
+| A new chain view picks one tip before grouping, and does not OR a cross-alias equality into the join | `scripts/audit-view-shape.mjs` |
+| A new doc or skill path cited in markdown exists, or that line says `(planned)` | `scripts/audit-doc-paths.mjs` |
+| A new MRR base-IDV fixture leaves `endDate` empty and `awardAmount` 0 | `scripts/audit-mrr-idv-fixtures.mjs` |
 
 ---
 
@@ -271,7 +280,7 @@ Decision: **differentiate coverage, NOT raw count**. 30-portal registry shipped 
   **separate Teaming view first**. Also needs the paid Apify token.
 
 ### Other active follow-ups
-- `tasks/silent-failure-followups-2026-07-16.md` — the recompete cron erroring on ~18% of NAICS (`fetch failed`, undiagnosed — log `error.cause`), plus 86 grandfathered silent-zero sites.
+- `tasks/silent-failure-followups-2026-07-16.md` — 86 grandfathered silent-zero sites (the recompete `fetch failed` item is closed, re-verified 2026-12-06).
 - `tasks/mi-beta-email-cleanup.md` — `mi_beta_email` is a redundant unsigned localStorage key; deferred auth refactor (16 files).
 
 ---

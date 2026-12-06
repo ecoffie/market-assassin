@@ -18,6 +18,7 @@ import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 import { callLLM } from '@/lib/llm/call-llm';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
+import { normalizeUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { createClient } from '@supabase/supabase-js';
 import { loadBidderProfile, formatProfileForPrompt, loadVaultContext, ALL_VAULT_SECTIONS } from '@/lib/proposal/loaders';
 import { retrieveRagContext, formatChunksForPrompt } from '@/lib/rag/retrieve';
@@ -328,7 +329,7 @@ export async function POST(request: NextRequest) {
         let leftover = '';
         // Usage (prompt/completion split) for cost attribution, when the provider
         // emits it on the final SSE chunk.
-        let usageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let usageForCost: TokenUsage | null = null;
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -345,10 +346,7 @@ export async function POST(request: NextRequest) {
               const delta = parsed?.choices?.[0]?.delta?.content;
               if (typeof delta === 'string' && delta.length > 0) send({ type: 'token', content: delta });
               if (parsed?.usage && (parsed.usage.prompt_tokens || parsed.usage.completion_tokens)) {
-                usageForCost = {
-                  prompt_tokens: parsed.usage.prompt_tokens,
-                  completion_tokens: parsed.usage.completion_tokens,
-                };
+                usageForCost = normalizeUsage(parsed.usage) ?? null;
               }
             } catch { /* keep-alive line */ }
           }

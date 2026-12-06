@@ -190,6 +190,8 @@ interface ReportLike {
  */
 function countValue(shown: number, total: number | null | undefined): { value: string; sub?: string } {
   if (total != null && total > shown) return { value: num(total), sub: `${num(shown)} shown below` };
+  // An explicit null total with nothing shown is UNKNOWN (the source could not state a count), never 0 (#3045).
+  if (total === null && shown === 0) return { value: 'Unknown' };
   return { value: num(shown) };
 }
 
@@ -393,7 +395,8 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     nw(esc(c.naics_code || '—')),
     nw(money(c.potential_total_value ?? c.total_obligation)),
     nw(esc(s(c.period_of_performance_current_end).slice(0, 10) || '—')),
-    esc(c.recompete_likelihood || '—'), // words: may wrap between words (break-word never splits one)
+    // words: may wrap between words (break-word never splits one); one-time construction reads "One-time project"
+    esc(c.recompete_likelihood === 'not_recurring' ? 'One-time project' : (c.recompete_likelihood || '—')),
   ]);
 
   // ---- Forecasts ----

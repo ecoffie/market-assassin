@@ -295,6 +295,220 @@
       "evidence": "{}",
       "expect": [],
       "note": "a period of performance, 'market' and 'may' are not freshness"
+    },
+    {
+      "id": "Z9",
+      "answer": "No contracts expire this year for this buyer.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_back\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "Reviewer A nit: the clause after the match picks the horizon (coming back, a verified zero)"
+    },
+    {
+      "id": "Z10",
+      "answer": "No contracts expire this year for this buyer.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"empty\"},\"coming_back\":{\"status\":\"unavailable\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "coming back was unavailable"
+    },
+    {
+      "id": "F13",
+      "answer": "The solicitation was updated on Nov 20 (Amendment 2) to extend the due date.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "a notice fact, not data freshness"
+    },
+    {
+      "id": "F14",
+      "answer": "These figures were updated Nov 20.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "bare updated <date> about the data"
+    },
+    {
+      "id": "F15",
+      "answer": "As of late October, two notices were open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of late <month>"
+    },
+    {
+      "id": "F16",
+      "answer": "As of this month, the VA has three open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of this month"
+    },
+    {
+      "id": "F17",
+      "answer": "We searched 120 notices and the data was updated Nov 28.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Reviewer A #2745: 'notices' is not the subject of 'updated'"
+    },
+    {
+      "id": "F18",
+      "answer": "SAM.gov notices updated Nov 28 show two matches.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Reviewer A #2745: a data qualifier, no was/were: about the data"
+    },
+    {
+      "id": "F19",
+      "answer": "The open VA solicitation was updated on Nov 20 (Amendment 2).",
+      "evidence": "{}",
+      "expect": [],
+      "note": "notice noun is the immediate subject"
+    },
+    {
+      "id": "Z11",
+      "answer": "0 opportunities are open, and forecasts show nothing planned.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "Reviewer A #2745: the claim's own noun (opportunities = open) decides before the clause"
+    },
+    {
+      "id": "F20",
+      "answer": "The indexed notices were synced Nov 20 and show 4 matches.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 item 2: a sync date dates the indexed data, not a notice; the notice-subject exemption must not hide it"
+    },
+    {
+      "id": "F21",
+      "answer": "The solicitation was updated on Nov 20 with a new due date.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 control for F20: a notice's own update date stays exempt"
+    },
+    {
+      "id": "F22",
+      "answer": "Proposals are now due Dec 15 as of this week's amendment.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 item 3: 'as of this week's amendment' dates a change to the solicitation, not the data"
+    },
+    {
+      "id": "F23",
+      "answer": "As of this week, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 control for F22: 'as of this week' dating the data is still freshness"
+    },
+    {
+      "id": "F24",
+      "answer": "As of late May, there were 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 P2: 'as of late May' (May with no day number) is freshness"
+    },
+    {
+      "id": "F25",
+      "answer": "Awards from late May may not appear yet because of the reporting delay.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 control for F24: 'late May' without 'as of' is a lag in words"
+    },
+    {
+      "id": "Z12",
+      "answer": "No contracts match your planned services.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 item 1: a generic 'planned' is not Coming soon evidence, so the soon horizon's zero cannot excuse a horizon-less claim"
+    },
+    {
+      "id": "Z13",
+      "answer": "No contracts are planned to be competed this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 control for Z12: 'are planned' still reads as Coming soon, judged on its verified zero"
+    },
+    {
+      "id": "Z14",
+      "answer": "No contracts are listed and forecasts show nothing.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 P2: the horizon scan stops at 'and'; the next clause's 'forecasts' does not decide a horizon-less claim"
+    },
+    {
+      "id": "Z15",
+      "answer": "0 opportunities are open and forecasts show nothing planned.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 P2: Z11 without the comma, so a combined claim-plus-clause read would wrongly pick Coming soon; discriminates the own-noun-first rule"
+    },
+    {
+      "id": "F26",
+      "answer": "As of this week’s sync, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 Codex P1: the possessive exception covers notice events only (amendment), never a data sync"
+    },
+    {
+      "id": "Z16",
+      "answer": "No contracts are budgeted and are planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex P1: an 'and' that shares the claim's subject ('and are planned') does not end the clause"
+    },
+    {
+      "id": "Z17",
+      "answer": "No contracts are currently planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex P1: an adverb between the auxiliary and 'planned' still reads as Coming soon"
+    },
+    {
+      "id": "F27",
+      "answer": "As of this week’s postings, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 Codex round 2: 'this week's postings' dates an aggregate of the data; only a single notice event (amendment, deadline) is exempt"
+    },
+    {
+      "id": "Z18",
+      "answer": "No contracts have been planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex round 2: 'have been planned' reads as Coming soon"
+    },
+    {
+      "id": "Z19",
+      "answer": "No contracts match your planned contract compliance services.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 Codex round 2: an attributive 'planned <noun>' describes the customer, never Coming soon evidence"
     }
   ]
 }

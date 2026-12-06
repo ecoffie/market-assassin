@@ -76,7 +76,7 @@ export const PUBLICATIONS: Publication[] = [
     audience: ['government', 'research', 'press'],
     edition: null, version: null, slug: null,
     url: null, publishedDate: null,
-    gate: 'Planned. Rests on OBS-008 (Procurement Health Score), which is still Research — the white paper can\'t make its central claim until the competition-depth component reaches at least Beta.',
+    gate: 'Planned. Blocked on two standards: OBS-008 (Procurement Health Score) is still at Research, and OBS-004 (attention concentration) cannot be computed until attention events carry the agency (Gate 2). The white paper can\'t make its central claim until both are publishable.',
   },
   {
     id: 'RES-002',
@@ -89,7 +89,7 @@ export const PUBLICATIONS: Publication[] = [
     audience: ['government', 'contractor', 'research', 'press'],
     edition: '2026', version: null, slug: null,
     url: null, publishedDate: null,
-    gate: 'Planned for January. Publishable sections (OBS-001/002) are ready now; the behavioral sections (OBS-003..007) are Collecting/Beta and accrue toward the edition — the report ships when enough of them are publishable.',
+    gate: 'Planned. Not ready: the supply-side standards (OBS-001/002) are in Production, but the behavioral standards (OBS-003..007) are not yet publishable. The report ships only when every standard it cites is.',
   },
   {
     id: 'RES-003',

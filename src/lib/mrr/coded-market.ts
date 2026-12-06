@@ -5,7 +5,7 @@
  * when one was given (else the agency, else national), over the last three complete fiscal years. One aggregate query:
  * total obligated, distinct awards, distinct recipients, and the four largest recipients' obligations (concentration).
  *
- * The exact-phrase keyword coverage stays as a labelled SUBSET (a lower bound) beside it; this never loosens it.
+ * The exact-phrase keyword coverage stays beside it as the earlier exact-phrase figure (a lower bound on spending for that exact phrase). This query never loosens that figure.
  * The award record carries no business-size or set-aside field, so the coded market cannot measure a small-business
  * share; §15 says so instead of estimating one.
  */

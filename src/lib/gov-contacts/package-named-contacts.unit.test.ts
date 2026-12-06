@@ -2,11 +2,11 @@
  * POTETO — Pursuit Dossier Truth: CONTACT.
  *
  * Measured on VA 36C24226Q0857 (demolition/asbestos, East Orange & Lyons NJ):
- * Michael.Spivack@va.gov is named 3x in the package and was named in NONE of
+ * Jane.Doe@agency.example is named 3x in the package and was named in NONE of
  * the 10 directory contacts the dossier returned. The package routes the actual
  * work to him:
- *   "all questions ... must be submitted in writing to Michael.Spivack@va.gov"
- *   "Quotes shall be emailed to Michael Spivack at Michael.Spivack@va.gov"
+ *   "all questions ... must be submitted in writing to Jane.Doe@agency.example"
+ *   "Quotes shall be emailed to Jane Doe at Jane.Doe@agency.example"
  * while Karmazyn/McIntosh appear only inside a past-performance questionnaire
  * TEMPLATE dated January 2024 — stale, yet both literally labelled
  * "Contracting Officer". Ranking on the printed title surfaced the stale
@@ -40,7 +40,7 @@ describe('POTETO CONTACT: the solicitation-named contact outranks the directory'
   });
 
   it('a STALE template contact labelled "Contracting Officer" does not outrank them', () => {
-    // THE EXACT REGRESSION. Spivack carries NO adjacent title (so roleRank=9)
+    // THE EXACT REGRESSION. the named CO carries NO adjacent title (so roleRank=9)
     // while McIntosh is literally labelled "Contracting Officer" (roleRank=0).
     // Under title-first ranking McIntosh wins; only submission-routing count
     // puts the real contact first. Asserting index 0 is what makes this bind.
@@ -52,7 +52,7 @@ describe('POTETO CONTACT: the solicitation-named contact outranks the directory'
     // The stale one carries the authoritative-looking title, which is exactly
     // why title-first ranking chose it.
     expect(got[stale].contact_title).toBe('Contracting Officer');
-    // Spivack wins on ROUTING, not on title.
+    // the named CO wins on ROUTING, not on title.
     expect(got[spiv].submission_mentions).toBeGreaterThan(got[stale].submission_mentions);
   });
 

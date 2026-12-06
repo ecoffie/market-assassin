@@ -5,9 +5,9 @@
  * session / prompts routes are skipped and the page renders signed-out directly (no failed
  * request in the console). With a token, the request still goes out with that token.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { hasMIAuth } from '@/components/app/authHeaders';
 import { GALLERY_ITEMS } from '@/lib/mcp/gallery';
 
@@ -15,6 +15,17 @@ vi.mock('@/components/public-site/MemberProof', () => ({ default: () => null }))
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let calls: Array<{ url: string; headers: Headers }> = [];
+let roots: Root[] = [];
+
+// Unmount everything a test mounted. The gallery composer runs a typing loop on setTimeout;
+// a root left mounted keeps scheduling React work after jsdom is torn down
+// ("window is not defined" as an unhandled error under parallel load).
+afterEach(async () => {
+  const mounted = roots;
+  roots = [];
+  await act(async () => { for (const r of mounted) r.unmount(); });
+  document.body.innerHTML = '';
+});
 
 beforeEach(() => {
   calls = [];
@@ -31,7 +42,9 @@ beforeEach(() => {
 async function render(node: React.ReactElement) {
   const el = document.createElement('div');
   document.body.appendChild(el);
-  await act(async () => { createRoot(el).render(node); });
+  const root = createRoot(el);
+  roots.push(root);
+  await act(async () => { root.render(node); });
   await act(async () => {});
   await act(async () => {});
   return el;

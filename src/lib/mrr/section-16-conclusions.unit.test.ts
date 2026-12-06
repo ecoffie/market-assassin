@@ -21,7 +21,7 @@ vi.mock('./mindy-client', async (orig) => {
 });
 
 import { buildSection16, firstSentence, KO_OWNED_ITEMS, vehicleRowsFrom } from './section-16-conclusions';
-import { evidence, unknown, value } from './grounding';
+import { evidence, measuredZero, unknown, value } from './grounding';
 
 const ev = evidence('fixture', {});
 const NOW = new Date('2026-11-30T00:00:00.000Z');
@@ -39,6 +39,49 @@ const S12 = (over: Record<string, unknown> = {}) => ({
 const S15 = { supplierConcentration: value('Largest NAICS share 60%', ev) } as never;
 
 beforeEach(() => { calls.impl = null; });
+
+describe('§16 vehicles from the live USASpending IDV shape', () => {
+  // spending_by_award for a base IDV: End Date null (mapped to ''), Award Amount 0, ordering end in Last Date to Order.
+  const liveIdv = (id: string, lastDateToOrder: string) => ({
+    awardId: id, recipientName: `Holder ${id}`, awardAmount: 0, endDate: '', lastDateToOrder,
+    agency: 'Department of Defense', subAgency: 'Department of the Army', usaSpendingUrl: `https://www.usaspending.gov/award/${id}`,
+  });
+  const REQ_PSC = { title: 'x', naics: '541330', psc: 'R425', agency: 'Department of the Army', keyword: 'x', description: 'x' } as never;
+
+  it('reads the ordering end from Last Date to Order, drops a vehicle whose ordering ended, and never reports $0', async () => {
+    calls.impl = () => ({ contracts: [liveIdv('L1', '2031-07-31'), liveIdv('L2', '2026-11-14'), liveIdv('L3', '2030-06-29')], has_next_page: true, _meta: { grounded: true, degraded: false, total: null } });
+    const s = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    expect(s.vehicleRows.map((v) => v.awardId)).toEqual(['L1', 'L3']);
+    const t = (s.vehicles as { value: string }).value;
+    expect(t).toMatch(/^2 active base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541330 and PSC R425 awarded by Department of the Army/);
+    expect(t).toMatch(/L1 held by Holder L1 \(Department of the Army \/ Department of Defense\), ordering period ends 2031-07-31, value not reported/);
+    expect(t).not.toMatch(/L2/);
+    expect(t).not.toMatch(/end date not reported/);
+    expect(t).not.toMatch(/\$0/);
+  });
+
+  it('passes the requirement PSC to the vehicle search', async () => {
+    calls.impl = () => ({ contracts: [liveIdv('L1', '2031-07-31')], _meta: { grounded: true, degraded: false, total: null } });
+    const s = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    expect(s.calls[0].args).toEqual({ naics: '541330', psc: 'R425', agency: 'Department of the Army', search_type: 'idv', limit: 10 });
+  });
+
+  it('does not call a vehicle with no reported ordering end active', async () => {
+    calls.impl = () => ({ contracts: [{ ...liveIdv('U1', ''), lastDateToOrder: '' }, liveIdv('L1', '2031-07-31')], has_next_page: false, _meta: { grounded: true, degraded: false, total: null } });
+    const mixed = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    const t = (mixed.vehicles as { value: string }).value;
+    expect(t).toMatch(/^2 base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541330 and PSC R425 awarded by Department of the Army not shown as ended \(1 with no reported ordering end date, so whether it is still open is not established\)/);
+    expect(t).toMatch(/U1 held by Holder U1 .*ordering end date not reported/);
+    expect((mixed.acquisitionStrategy as { value: string }).value).toMatch(/Existing vehicles \(above\): 1 active base vehicle may allow an order/);
+
+    calls.impl = () => ({ contracts: [{ ...liveIdv('U1', ''), lastDateToOrder: '' }], has_next_page: false, _meta: { grounded: true, degraded: false, total: null } });
+    const undated = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    expect((undated.vehicles as { value: string }).value).not.toMatch(/active/);
+    const strategy = (undated.acquisitionStrategy as { value: string }).value;
+    expect(strategy).toMatch(/1 base vehicle with no reported ordering end date may allow an order only if still open/);
+    expect(strategy).not.toMatch(/active/);
+  });
+});
 
 describe('§16 vehicles (built first)', () => {
   it('lists active base vehicles with id, holder, agency, end date and value; drops ended ones; caveats ordering eligibility', async () => {
@@ -62,6 +105,9 @@ describe('§16 vehicles (built first)', () => {
     const empty = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(empty.vehicles.state).toBe('true_zero');
     expect(JSON.stringify(empty.vehicles)).toMatch(/No base contract vehicles/);
+    const emptyLabel = 'No base contract vehicles (IDIQ/GWAC/BPA) were found for NAICS 541512 awarded by Department of Defense in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.';
+    expect(empty.vehicles).toEqual(measuredZero<string>(emptyLabel, empty.calls[0].evidence));
+    expect(empty.vehicles).toEqual({ state: 'true_zero', value: 0, label: emptyLabel, evidence: empty.calls[0].evidence });
     // a full page (10) of ended vehicles with more matching → not established
     calls.impl = () => ({ contracts: Array.from({ length: 10 }, (_, i) => vehicle(`E${i}`, '2020-01-01', 1)), _meta: { grounded: true, degraded: false, total: 40 } });
     const full = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
@@ -73,6 +119,9 @@ describe('§16 vehicles (built first)', () => {
     const ex = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(ex.vehicles.state).toBe('true_zero');
     expect(JSON.stringify(ex.vehicles)).toMatch(/all 3 returned have ended/);
+    const endedLabel = 'No active base contract vehicles (IDIQ/GWAC/BPA) were found for NAICS 541512 awarded by Department of Defense in USASpending: all 3 returned have ended. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.';
+    expect(ex.vehicles).toEqual(measuredZero<string>(endedLabel, ex.calls[0].evidence));
+    expect(ex.vehicles).toEqual({ state: 'true_zero', value: 0, label: endedLabel, evidence: ex.calls[0].evidence });
     // a full page whose _meta.total is just the page length, with another page, is not "all of them ended"
     calls.impl = () => ({
       contracts: Array.from({ length: 10 }, (_, i) => vehicle(`P${i}`, '2020-01-01', 1)),

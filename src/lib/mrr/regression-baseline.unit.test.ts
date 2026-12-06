@@ -144,6 +144,11 @@ describe('MRR regression baselines (MRR-09)', () => {
   for (const name of CASES) {
     it(`${name}: output matches the committed baseline`, async () => {
       const got = await runCase(name, outRoot);
+      const generatedLimitations = got.limitations.join('\n');
+      expect(generatedLimitations).toContain('the earlier exact-phrase figure');
+      expect(generatedLimitations).not.toContain('narrower than the coded market');
+      expect(got.appendixText).toContain('the earlier exact-phrase figure');
+      expect(got.appendixText).not.toContain('narrower than the coded market');
       const file = join(ROOT, name, 'baseline.json');
       const serialized = JSON.stringify(got, null, 2) + '\n';
       if (UPDATE || !existsSync(file)) {

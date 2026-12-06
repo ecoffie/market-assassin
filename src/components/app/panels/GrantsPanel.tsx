@@ -8,6 +8,8 @@ import { useAppTracker } from '../track';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { grantsAskAdapter, type GrantsAskParams } from '@/lib/app/tab-ask-adapters/grants';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface GrantsPanelProps {
   email: string | null;
@@ -321,7 +323,14 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
       {/* Grant List */}
       {!isLoading && grants.length > 0 && (
         <div className="space-y-3">
-          {grants.map((grant) => {
+          {(() => {
+          // Closed / past-close grants move to a collapsed list under the open ones (owner, 2026-12-03).
+          // Only the grants loaded so far are split (Load more pages the rest). The "Closed" status
+          // filter IS the archive the user asked for, so it is not split.
+          const { upcoming: openGrants, closed: closedGrants } = selectedStatus === 'closed'
+            ? { upcoming: grants, closed: [] as Grant[] }
+            : splitByDue(grants, (g) => g.closeDate, (g) => g.status);
+          const renderGrant = (grant: Grant) => {
             const daysLeft = getDaysUntilClose(grant.closeDate);
             const isUrgent = daysLeft !== null && daysLeft <= 7 && daysLeft >= 0;
             const isClosingSoon = daysLeft !== null && daysLeft <= 14 && daysLeft > 7;
@@ -408,7 +417,19 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
                 </div>
               </a>
             );
-          })}
+          };
+          return (
+            <>
+              {openGrants.map(renderGrant)}
+              {openGrants.length === 0 && closedGrants.length > 0 && (
+                <p className="text-center text-sm text-faint py-4">None of the grants loaded so far are still open.</p>
+              )}
+              <ClosedSection count={closedGrants.length} scopeNote={hasMore ? 'of those loaded' : undefined} bodyClassName="mt-3 space-y-3">
+                {closedGrants.map(renderGrant)}
+              </ClosedSection>
+            </>
+          );
+          })()}
 
           {/* Load more — pages through the full result set (e.g. all 1,209). */}
           {hasMore && (
