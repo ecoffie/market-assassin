@@ -63,7 +63,7 @@ function buildBody(): string {
       <p class="cl">The Mindy Institute publishes findings only when the supporting Observatory standards meet the Institute’s publication criteria. Three rules hold that line:</p>
       <ol>
         <li><b>Every published claim traces to one or more Observatory standards.</b> No finding rests on a number we can’t point back to a defined measure.</li>
-        <li><b>Every standard has a permanent OBS identifier and public methodology.</b> Its definition, how it’s computed, its sources, and its limits are on the record.</li>
+        <li><b>Every standard has a permanent OBS identifier and a written methodology.</b> Its definition, how it’s computed, its sources, and its limits are documented. A standard’s methodology is published when the standard is first cited in a publication.</li>
         <li><b>If the evidence isn’t mature enough, the Institute does not publish the conclusion.</b> The claim waits in the <a href="/institute">research backlog</a> until its standard is ready.</li>
       </ol>
     </section>

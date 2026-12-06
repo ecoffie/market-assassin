@@ -108,7 +108,7 @@ def normalize_token(token: str) -> str:
 
 FUNDING_BASES = {
     "request", "plan", "estimated_obligations", "appropriations",
-    "portfolio", "statutory_funding", "threshold",
+    "portfolio", "statutory_funding", "threshold", "payments", "awards",
 }
 
 
@@ -536,7 +536,7 @@ export interface DollarSource {
   sourceName: string;
   sourceUrl: string;
   fiscalYearOrBasis: string;
-  fundingBasis: 'request' | 'plan' | 'estimated_obligations' | 'appropriations' | 'portfolio' | 'statutory_funding' | 'threshold';
+  fundingBasis: 'request' | 'plan' | 'estimated_obligations' | 'appropriations' | 'portfolio' | 'statutory_funding' | 'threshold' | 'payments' | 'awards';
   verifiedAt: string;
 }
 

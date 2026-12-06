@@ -24,13 +24,13 @@ const AGENDA: { slug: string; title: string; claim: string; awaits: string | nul
   { slug: 'competition-gap', title: 'The Competition Gap', awaits: 'Awaiting OBS-008',
     claim: 'A shrinking supplier base is quietly reducing competition on federal awards.' },
   { slug: 'bidder-pool-shrinking', title: 'The Bidder Pool Is Shrinking', awaits: 'Awaiting OBS-009',
-    claim: 'Bidder outreach correlates with lower project cost, yet most states rarely do it.' },
+    claim: 'Wider advertising has been shown to draw more bidders and lower prices (Coviello & Mariniello, 2014). We are measuring how often states actually reach out to bidders.' },
   { slug: 'who-isnt-bidding', title: "Who Isn't Bidding on Your City's Contracts", awaits: 'Awaiting OBS-004',
-    claim: 'The top reason firms don’t bid is that they never knew the opportunity existed.' },
+    claim: 'We are testing how often firms miss a bid because they never saw the notice.' },
   { slug: 'mls-problem', title: 'The MLS Problem in Public Procurement', awaits: null,
     claim: 'Public notices are free by law, but the path to them runs through paid intermediaries.' },
   { slug: '90887-front-doors', title: '90,887 Front Doors', awaits: null,
-    claim: 'State and local buying is fragmented across 90,887 entities with no common front door.' },
+    claim: 'State and local buying is split across 90,887 governments (the U.S. Census Bureau’s 2022 Census of Governments counts 90,837 local governments, plus the 50 states), with no common front door.' },
 ];
 
 function esc(s: string): string {
@@ -144,7 +144,7 @@ function buildBody(): string {
   <div class="wrap">
     <span class="kicker">The Mindy Institute</span>
     <h1>How the federal procurement market actually behaves.</h1>
-    <p class="sub">Grounded research on the public procurement market — who buys, how competition really works, and where small business has room to win. Every figure is derived from live federal data, not estimated.</p>
+    <p class="sub">Grounded research on the public procurement market — who buys, how competition really works, and where small business has room to win. Every figure in a published benchmark is computed from federal records, not estimated. The research agenda below lists questions we are still testing, not findings.</p>
     <div class="cta-row">
       <a class="btn ghost" href="/research/about">Why the Institute exists →</a>
       <a class="btn ghost" href="/research/how-we-publish">Why some research isn’t published yet →</a>
@@ -170,7 +170,7 @@ const HTML = govPage({
   canonical: 'https://getmindy.ai/research',
   title: 'The Mindy Institute — Research on the Federal Procurement Market',
   description:
-    'The Mindy Institute publishes grounded research on how the public procurement market actually behaves — benchmarks, white papers, and an annual report, each derived from live federal data.',
+    'The Mindy Institute publishes grounded research on how the public procurement market actually behaves — benchmarks, white papers, and an annual report. Published figures are computed from federal records.',
   active: 'research',
   body: buildBody(),
 });
