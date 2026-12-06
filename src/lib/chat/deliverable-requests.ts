@@ -27,10 +27,11 @@ const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline)\b/i;
 // "in a PDF viewer" / "an Excel template link" name a tool or a thing, not the format to deliver in (Codex pre-check).
 const NOT_A_FORMAT_USE = '(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)';
 const FORMAT_WORD = `(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadsheet|powerpoint|pptx|slide\\s*deck)${NOT_A_FORMAT_USE}`;
-const FORMAT = new RegExp(`\\b(?:as|in|to|into)\\s+(?:an?\\s+)?${FORMAT_WORD}\\b|\\b(?:a|an)\\s+${FORMAT_WORD}(?:\\s+(?:file|version|copy))?\\b`, 'i');
-const DAY_PLAN_ALL = /\b(\d{2,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|timeline)\b/gi;
+// The OUTPUT format only: "as/in/to/into a PDF". A bare "a PDF" elsewhere is usually a SOURCE ("based on a PDF I
+// uploaded"); "a PDF" as the verb's own object is FORMAT_OBJECT below (Codex pre-check on #2114).
+const FORMAT = new RegExp(`\\b(?:as|in|to|into)\\s+(?:an?\\s+)?${FORMAT_WORD}\\b`, 'i');
+const FORMAT_WORD_RE = new RegExp(`\\b${FORMAT_WORD}\\b`, 'i');
 const CONCEPT_QUESTION = /^\s*(?:what|why|how)\s+(?:is|are|does|do|should)\s+(?:a|an|the)?\s*(?:\d{2,3}[\s-]?day\s+)?(?:plan|roadmap|report|checklist|capability\s+statement|strategy)\b/i;
-const DAY_PLAN = /\b(\d{2,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|timeline)\b/i;
 // The noun must be the verb's OBJECT: at most 4 words after the verb (plus an optional me/us), none of them a
 // preposition that hangs the noun off something else. "Give me the due date for the agency's acquisition plan"
 // asks for a date, not a plan (Codex pre-check on #2114).
@@ -43,6 +44,12 @@ const WEAK_OBJECT = new RegExp(`${PRODUCE_SRC}${OBJECT_GAP}${WEAK_SRC}\\b`, 'i')
 const EXPORT_OBJECT = new RegExp(`\\bexport${OBJECT_GAP}(?:${STRONG_SRC}|${WEAK_SRC})\\b`, 'i');
 // The format itself as the object: "Make me a PDF of the answer above" asks for content as a file.
 const FORMAT_OBJECT = new RegExp(`${PRODUCE_SRC}(?:\\s+(?:me|us))?\\s+(?:a|an)\\s+${FORMAT_WORD}\\b`, 'i');
+// The N-day plan that is the verb's OBJECT is the one wanted. A plan mentioned elsewhere ("compare it with our old
+// 90-day plan", "the due date for the agency's 90-day plan") never sets the duration. "Replace X with a 30-day
+// plan" names the new one after "with".
+const DAY_NOUN = '(\\d{2,3})[\\s-]?day\\s+(?:action\\s+)?(?:plan|road\\s*map|timeline)\\b';
+const DAY_OBJECT = new RegExp(`(?:${PRODUCE_SRC}|\\bexport)(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by)\\b)(?!\\d{2,3}[\\s-]?day\\b)[\\w'’-]+){0,3}?\\s+${DAY_NOUN}`, 'i');
+const REPLACE_WITH_DAY = new RegExp(`\\b(?:replace|swap|change)\\b[^.?!]*?\\b(?:with|to|for)\\s+(?:a|an)\\s+${DAY_NOUN}`, 'i');
 
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
@@ -51,21 +58,21 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   const t = String(text || '');
   // A question ABOUT a deliverable ("What is a 90-day plan?") is answered, not produced.
   if (CONCEPT_QUESTION.test(t)) return null;
-  // The LAST N-day plan named is the one wanted: "Replace the 90-day plan with a 30-day plan" is a 30-day plan.
-  const dayPlanMatches = [...t.matchAll(DAY_PLAN_ALL)];
-  const dayPlanMatch = dayPlanMatches.length ? dayPlanMatches[dayPlanMatches.length - 1] : null;
-  const fm = t.match(FORMAT);
+  const dayMatch = t.match(REPLACE_WITH_DAY) ?? t.match(DAY_OBJECT);
+  const dayPlan = dayMatch ? Number(dayMatch[dayMatch.length - 1]) : null;
+  const fmObj = t.match(FORMAT_OBJECT);
+  const fmOut = t.match(FORMAT);
+  const fmText = fmOut?.[0] ?? fmObj?.[0] ?? null;
   // "export" is a production verb ONLY with an explicit format ("Export this plan to Word"); bare "export"
   // ("export control", "export-controlled items") never is.
-  const exportFile = /\bexport\b/i.test(t) && !!fm;
+  const exportFile = /\bexport\b/i.test(t) && !!fmOut;
   if (!PRODUCE.test(t) && !exportFile) return null;
-  const formatObject = FORMAT_OBJECT.test(t);
-  const strong = STRONG_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && STRONG_NOUN.test(t)) || (!!dayPlanMatch && PRODUCE.test(t)) || formatObject;
-  const weak = (WEAK_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && WEAK_NOUN.test(t))) && (!!fm || !!dayPlanMatch);
+  const strong = STRONG_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && STRONG_NOUN.test(t)) || !!fmObj;
+  const weak = (WEAK_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && WEAK_NOUN.test(t))) && (!!fmText || dayPlan !== null);
   if (!strong && !weak) return null;
-  const word = fm ? (fm[1] ?? fm[2] ?? '') : '';
-  const format = fm ? (/^word/i.test(word) ? 'WORD' : word.toUpperCase().replace(/\s+/g, ' ')) : null;
-  return { wantsFile: !!fm, format, dayPlan: dayPlanMatch ? Number(dayPlanMatch[1]) : null };
+  const word = fmText ? (fmText.match(FORMAT_WORD_RE)?.[1] ?? '') : '';
+  const format = fmText ? (/^word/i.test(word) ? 'WORD' : word.toUpperCase().replace(/\s+/g, ' ')) : null;
+  return { wantsFile: !!fmText, format, dayPlan };
 }
 
 function addDays(isoDate: string, days: number): string {

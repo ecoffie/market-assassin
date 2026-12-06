@@ -36,10 +36,17 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
     expect(detectDeliverableRequest('Make me a PDF of the answer above')).toMatchObject({ wantsFile: true, format: 'PDF' });
     expect(detectDeliverableRequest('Can you create a Word doc with those contacts?')).toMatchObject({ wantsFile: true, format: 'WORD' });
   });
-  it('the LAST N-day plan named wins (Codex P0): "Replace the 90-day plan with a 30-day plan" is 30 days', () => {
+  it('the N-day plan that is the verb’s OBJECT wins (Codex P0), never first or last by position', () => {
     expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day plan')).toMatchObject({ dayPlan: 30 });
     expect(deliverableNote('Replace the 90-day plan with a 30-day plan', '2030-11-17')).toContain('It is a 30-day plan');
     expect(detectDeliverableRequest('Instead of the 90-day plan, write a 30-day plan')).toMatchObject({ dayPlan: 30 });
+    expect(detectDeliverableRequest('Write a 30-day plan and compare it with our old 90-day plan')).toMatchObject({ dayPlan: 30 });
+  });
+  it('a duration on a plan that is NOT the object never makes a plan (Codex): the due date for the agency\'s 90-day plan', () => {
+    expect(detectDeliverableRequest("Give me the due date for the agency's 90-day plan")).toBeNull();
+  });
+  it('a format that is the SOURCE is not the output (Codex): "based on a PDF I uploaded"', () => {
+    expect(detectDeliverableRequest('Write a checklist based on a PDF I uploaded')).toMatchObject({ wantsFile: false, format: null });
   });
   it('a format word naming a tool is not a file request (Codex): "in a PDF viewer"', () => {
     expect(detectDeliverableRequest('Write a checklist for reviewing bids in a PDF viewer')).toMatchObject({ wantsFile: false, format: null });
