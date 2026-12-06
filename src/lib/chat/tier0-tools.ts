@@ -333,11 +333,15 @@ export function makeTier0Tools(
       .filter((x) => x.hits > 0 && x.r.id)
       .sort((a, b) => b.hits - a.hits);
     if (scored.length === 0) return { kind: 'none' };
-    const top = scored.filter((x) => x.hits === scored[0].hits);
-    if (top.length === 1) return { kind: 'one', id: top[0].r.id! };
+    // Auto-read ONLY an unambiguous strong match: exactly one pursuit matching EVERY word of the reference. A partial
+    // match ("Fort Bragg custodial" vs the only "Fort Bragg roofing") is never answered from; the candidates are
+    // returned and the user is asked (an exact pursuit_id bypasses this entirely).
+    const full = scored.filter((x) => x.hits === words.length);
+    if (full.length === 1) return { kind: 'one', id: full[0].r.id! };
+    const pool = full.length > 1 ? full : scored;
     return {
       kind: 'ambiguous',
-      candidates: top.slice(0, 8).map((x) => ({ pursuit_id: x.r.id!, title: x.r.title ?? null, agency: x.r.agency ?? null })),
+      candidates: pool.slice(0, 8).map((x) => ({ pursuit_id: x.r.id!, title: x.r.title ?? null, agency: x.r.agency ?? null })),
     };
   }
 

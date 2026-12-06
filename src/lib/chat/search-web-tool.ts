@@ -75,7 +75,7 @@ export interface SearchWebUsage {
   call: number;
   queryLength: number;
   resultCount: number;
-  refusedBecause?: 'email' | 'uei' | 'document_text';
+  refusedBecause?: 'email' | 'uei' | 'document_text' | 'contact_detail';
   /** Non-PII caller key (callerKeyFor) for per-customer cost accounting. */
   callerKey?: string;
   sessionId?: string | null;
@@ -116,6 +116,9 @@ export function copiesDocumentText(query: string, documentText: string | null | 
   return false;
 }
 
+/** Any email address or phone-number shape (10 digits with optional separators, or a DSN number). */
+export const CONTACT_DETAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b|\bDSN[\s:().-]*\d{3}/i;
+
 /** Why a query must not leave the server, or null. */
 export function privacyRefusal(query: string, opts: { forbidden?: SearchWebOptions['forbidden']; documentText?: string | null }): SearchWebUsage['refusedBecause'] | null {
   const low = query.toLowerCase();
@@ -123,6 +126,9 @@ export function privacyRefusal(query: string, opts: { forbidden?: SearchWebOptio
   const upper = query.toUpperCase();
   for (const u of opts.forbidden?.ueis ?? []) if (u && u.trim().length >= 12 && upper.includes(u.trim().toUpperCase())) return 'uei';
   if (copiesDocumentText(query, opts.documentText)) return 'document_text';
+  // While private document text is in context, NO email address or phone number may leave in a query (a third
+  // party's contact from an excerpt is short enough to slip past the verbatim-run check).
+  if (opts.documentText && opts.documentText.trim() && CONTACT_DETAIL_RE.test(query)) return 'contact_detail';
   return null;
 }
 
@@ -164,6 +170,8 @@ export function makeSearchWebTool(opts: SearchWebOptions | SearchWebDeps = {}) {
             ok: false, grounded: false, available: true, refused: true, error: 'query_refused', count: 0, results: [],
             note: why === 'document_text'
               ? 'Query refused: it copies text from the user\'s uploaded documents, which must not be sent to an outside search engine. Search with a short general phrase instead.'
+              : why === 'contact_detail'
+              ? 'Query refused: it contains an email address or phone number while private documents are in context; contact details must not be sent to an outside search engine. Search with a short general phrase, without any contact details.'
               : 'Query refused: it contains the user\'s private identifier, which must not be sent to an outside search engine. Search without it.',
           };
         }

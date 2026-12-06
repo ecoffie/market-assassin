@@ -1284,7 +1284,9 @@ export async function POST(request: NextRequest) {
               return { data: kept, error, truncated };
             },
           };
-          const tier0Runtime = makeTier0Tools(getSupabase(), actingScope, undefined, { pursuitDocs, strongAuth: true });
+          // Private pursuit documents need a REAL session (Supabase or the Mindy sign-in session). An email-action link
+          // token authenticates other routes but never these reads: a forwarded alert link must not open private files.
+          const tier0Runtime = makeTier0Tools(getSupabase(), actingScope, undefined, { pursuitDocs, strongAuth: auth.method === 'session' });
           const turnSessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId) ? sessionId : null;
           // find_my_documents (Vault documents, metadata then excerpts) — behind VAULT_ASK_MINDY_UPLOADS.
           const myDocs = isVaultChatDocumentsEnabled(auth.email) ? makeMyDocumentsTool(getSupabase(), actingScope, { chatSessionId: body.sessionId === sessionId ? turnSessionId : null }) : null;

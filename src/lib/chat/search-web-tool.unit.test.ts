@@ -168,3 +168,34 @@ describe('chat route wiring for the search_web guard', () => {
     expect(route).toMatch(/return myDocs\.execute\(a\)\.then\(\(r\) => \{\n\s+try \{ turnDocumentTexts\.push\(JSON\.stringify\(r\)\); \}/);
   });
 });
+
+describe('no contact details leave while private excerpts are in context', () => {
+  const excerpt = 'Questions to the CO: j.sample@agency.example, 202-555-0147.';
+  it('a query carrying an email or phone from a SHORT excerpt is refused (contact_detail)', () => {
+    expect(privacyRefusal('j.sample@agency.example contract', { documentText: excerpt })).toBe('contact_detail');
+    expect(privacyRefusal('call 202 555 0147 about recompete', { documentText: excerpt })).toBe('contact_detail');
+    expect(privacyRefusal('DSN 312 roofing office', { documentText: excerpt })).toBe('contact_detail');
+  });
+  it('a general phrase still passes, and with no private text in context nothing changes', () => {
+    expect(privacyRefusal('Fort Bragg roofing recompete', { documentText: excerpt })).toBeNull();
+    expect(privacyRefusal('j.sample@agency.example contract', { documentText: '' })).toBeNull();
+  });
+  it('the tool refuses before any outside call', async () => {
+    const search = vi.fn();
+    const tool = makeSearchWebTool({ documentText: () => excerpt, search } as never);
+    const out = await tool.execute({ query: 'email j.sample@agency.example about the RFP' });
+    expect(out).toMatchObject({ ok: false, refused: true, error: 'query_refused' });
+    expect(search).not.toHaveBeenCalled();
+  });
+});
+
+describe('private pursuit documents need a real session', () => {
+  it('the chat route grants document reads only for a session, never an email-action token', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(route).toContain("{ pursuitDocs, strongAuth: auth.method === 'session' }");
+    expect(route).not.toContain('{ pursuitDocs, strongAuth: true }');
+    const authSrc = readFileSync(join(process.cwd(), 'src/lib/api-auth.ts'), 'utf8');
+    expect(authSrc).toMatch(/return \{ authenticated: true, email: email\.toLowerCase\(\), method: 'token' \};/);
+  });
+});
+
