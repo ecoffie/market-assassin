@@ -18,8 +18,8 @@ import type Stripe from 'stripe';
 import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/access';
 import { provisionTeamWorkspace } from '@/lib/app/workspace';
 import { enableBriefingsDelivery } from '@/lib/supabase/briefings-entitlement';
-import { isAdvocateAccount, getAdvocateName } from '@/lib/mindy/advocate-accounts';
-import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
+import { advocateStatus, getAdvocateName } from '@/lib/mindy/advocate-accounts';
+import { compStatus } from '@/lib/mindy/campaign-exclusions';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
 
 export type GrantTier = 'pro' | 'team';
@@ -66,8 +66,9 @@ export interface MemberVerdict {
  */
 export interface SpecialAccount {
   isSpecial: boolean;
-  kind: 'comp' | 'advocate' | 'partner' | null;
-  label: string | null;   // human label, e.g. "Advocate — Sue Kranes"
+  /** 'unknown' = the private comp/advocate registry is unavailable: the operator cannot tell, so it is never "not special". */
+  kind: 'comp' | 'advocate' | 'partner' | 'unknown' | null;
+  label: string | null;   // human label, e.g. "Advocate — <name>"
   name: string | null;
 }
 
@@ -75,15 +76,20 @@ export interface SpecialAccount {
 export function classifySpecialAccount(email: string | null | undefined): SpecialAccount {
   const normalized = (email || '').toLowerCase().trim();
   if (!normalized) return { isSpecial: false, kind: null, label: null, name: null };
-  if (COMP_TESTIMONIAL_EMAILS.has(normalized)) {
+  const comp = compStatus(normalized);
+  const advocate = advocateStatus(normalized);
+  if (comp === true) {
     return { isSpecial: true, kind: 'comp', label: 'Comp / testimonial', name: null };
   }
-  if (isAdvocateAccount(normalized)) {
+  if (advocate === true) {
     const name = getAdvocateName(normalized) || null;
     return { isSpecial: true, kind: 'advocate', label: name ? `Advocate — ${name}` : 'Advocate', name };
   }
   if (isPartnerContactEmail(normalized)) {
     return { isSpecial: true, kind: 'partner', label: 'Partner contact', name: null };
+  }
+  if (comp === null || advocate === null) {
+    return { isSpecial: false, kind: 'unknown', label: 'Comp/advocate registry unavailable: cannot tell whether this is a complimentary account', name: null };
   }
   return { isSpecial: false, kind: null, label: null, name: null };
 }

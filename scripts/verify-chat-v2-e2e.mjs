@@ -64,8 +64,12 @@ async function ask(email, message) {
   return { status: 200, answer };
 }
 
-const USER_A = 'c.jacksonbey@yahoo.com'; // Pro + real pursuits (VA software, DoD engineering, Air Force testing, Navy)
-const USER_B_EMPTY = 'tavinalford@gmail.com'; // Pro but ZERO pipeline rows — the isolation + empty-state subject
+const USER_A = (process.env.CHAT_V2_E2E_USER_A || env.CHAT_V2_E2E_USER_A)?.trim().toLowerCase();
+const USER_B_EMPTY = (process.env.CHAT_V2_E2E_USER_B_EMPTY || env.CHAT_V2_E2E_USER_B_EMPTY)?.trim().toLowerCase();
+if (!USER_A || !USER_B_EMPTY || USER_A === USER_B_EMPTY) {
+  console.error('Set distinct CHAT_V2_E2E_USER_A and CHAT_V2_E2E_USER_B_EMPTY test accounts.');
+  process.exit(1);
+}
 
 const checks = [];
 const record = (name, pass, detail) => { checks.push({ name, pass, detail }); console.log(`${pass ? '✅' : '❌'} ${name}\n   ${detail}\n`); };

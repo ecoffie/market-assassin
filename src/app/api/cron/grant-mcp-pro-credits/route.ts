@@ -39,7 +39,7 @@ import { listActivePrepaidEntitlements, catchUpPrepaidMonths, dueMonths, monthly
 import { collectCreditHealth, claimAlertOnce } from '@/lib/mcp/credit-health';
 import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS, INTERNAL_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 import { INTERNAL_TEAM_EMAILS } from '@/lib/api-auth';
-import { ADVOCATE_ACCOUNTS } from '@/lib/mindy/advocate-accounts';
+import { advocateAccountsOrNull } from '@/lib/mindy/advocate-accounts';
 import { proAllowanceDecision } from '@/lib/mcp/pro-allowance';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import {
@@ -60,8 +60,6 @@ const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);         // Team $499/mo Â
 const INTERNAL_TEAM = Array.from(new Set(
   [...INTERNAL_TEAM_EMAILS, 'branden@govcongiants.com', 'eric@govcongiants.com'].map((e) => e.toLowerCase().trim()),
 ));
-const ADVOCATES = Array.from(new Set(ADVOCATE_ACCOUNTS.map((a) => a.email.toLowerCase().trim())))
-  .filter((e) => !INTERNAL_TEAM.includes(e));
 
 type Group = 'internal' | 'advocate' | 'pro-sub' | 'team-sub' | 'sponsored' | 'prepaid';
 
@@ -159,7 +157,14 @@ async function buildTargets(month: string): Promise<{
     if (!prev || amount > prev.amount) byEmail.set(e, { email: e, amount, group, mode });
   };
   for (const email of INTERNAL_TEAM) consider(email, INTERNAL_MONTHLY_CREDITS, 'internal');
-  for (const email of ADVOCATES) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
+  // Registry unavailable: skip ONLY the advocate segment (logged); everyone else is still granted.
+  const advocates = advocateAccountsOrNull();
+  if (advocates === null) {
+    console.error('[grant-mcp-pro-credits] advocate registry unavailable: advocate segment SKIPPED this run (no advocate grants); other segments proceed');
+  }
+  for (const { email } of advocates ?? []) {
+    if (!INTERNAL_TEAM.includes(email)) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
+  }
   const { subs, activeIds, promoBySub, error } = await activeSubscribers();
   const { bySub, poolMode, poolError } = await pooledOrgs();
   const routed = routeSubscriptionGrants(

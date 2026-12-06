@@ -34,7 +34,7 @@ import { sendOpsAlert } from '@/lib/ops-alert';
 import { alertRevocationIncomplete } from '@/lib/billing/revocation-incomplete-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
+import { ADVOCATE_REGISTRY_UNAVAILABLE, advocateStatus } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
 
@@ -1161,7 +1161,7 @@ export async function POST(request: NextRequest) {
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
-        isAdvocate: (e) => isAdvocateAccount(e),
+        isAdvocate: (e) => advocateStatus(e), // null (registry unavailable) keeps access
         revokePro: async (e) => revokeBriefingsAccessBothSides(e),
         async revokeTeam(e) {
           if (!supabase) return { ok: false, failure: 'supabase not configured' };
@@ -1171,6 +1171,13 @@ export async function POST(request: NextRequest) {
         },
       });
       console.log(`[stripe-webhook] app subscription ${subscription.id} ended for ${appEmail}:`, result);
+      if (result.action === 'kept' && result.keep === 'check_failed' && result.detail === ADVOCATE_REGISTRY_UNAVAILABLE) {
+        // Registry outage ONLY (scoped: other event types and other check failures are untouched): non-2xx so Stripe
+        // redelivers once the registry is back (the revocation is idempotent). A 200 here would let a non-advocate who
+        // cancelled keep paid access forever. Forget the event id so this warm instance does not swallow the retry.
+        processedEvents.delete(event.id);
+        return NextResponse.json({ received: false, action: 'app_access_retry', reason: 'advocate_registry_unavailable' }, { status: 503 });
+      }
       if (result.action === 'kept' && result.keep === 'check_failed') await alertCheckFailed('Mindy app', appEmail, result.detail);
       if (result.revokedPro || result.revokedTeam) {
         await recordAccessGrant({
@@ -1339,7 +1346,7 @@ export async function POST(request: NextRequest) {
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
-        isAdvocate: (e) => isAdvocateAccount(e),
+        isAdvocate: (e) => advocateStatus(e), // null (registry unavailable) keeps access
         async lastAccessGrant(e) {
           if (!supabase) throw new Error('supabase not configured');
           const { data, error } = await supabase.from('mi_admin_grants')
@@ -1354,6 +1361,11 @@ export async function POST(request: NextRequest) {
         },
       });
       console.log(`[stripe-webhook] membership Pro end for ${email}:`, memPlan);
+      if (memPlan.action === 'kept' && memPlan.keep === 'check_failed' && memPlan.detail === ADVOCATE_REGISTRY_UNAVAILABLE) {
+        // Same scoped retry as the app path: unknown registry -> Stripe redelivers; never 200-and-forget.
+        processedEvents.delete(event.id);
+        return NextResponse.json({ received: false, action: 'membership_pro_retry', reason: 'advocate_registry_unavailable' }, { status: 503 });
+      }
       if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
       if (memPlan.action === 'revoke') {
         const { applyMemberGrant } = await import('@/lib/admin/member-grants');

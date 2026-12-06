@@ -10,11 +10,11 @@ billing can be proven on production without touching a customer's credits (Eric,
 | Stripe subscription | `sub_1ULJM4K5zyiZ50PBRFojExdX` — real Growth monthly price `price_1UG0qlK5zyiZ50PBQLTBrEAV`, $0 after discount |
 | Organization | `ef1a1e1b-8763-4c16-a785-cf8ee0a41548` — type team, `seat_limit` 2, `pool_plan_key` growth |
 | Pool | `3272a81f-e303-44aa-9e9b-8e4c2dcff9f9` — `pool_monthly_credits` 20, refilled by the monthly grant run |
-| Owner | `billing-canary-owner@getmindy.ai` (team_owner) |
-| Member | `billing-canary-member@getmindy.ai` (team_member) |
-| Non-member control | `billing-canary-outsider@getmindy.ai` (personal only) |
+| Owner | canary account (address in the private registry) (team_owner) |
+| Member | canary account (address in the private registry) (team_member) |
+| Non-member control | canary account (address in the private registry) (personal only) |
 
-All three addresses are in `INTERNAL_CANARY_EMAILS` (`src/lib/mindy/campaign-exclusions.ts`), so
+All three addresses are in the `internalCanaries` list of the private `MINDY_PRIVATE_ACCOUNT_REGISTRIES` setting (never in this public repo), so
 they are excluded from MRR, purchaser, activity and campaign metrics. The Stripe mirror row
 carries the $399 list price (the mirror has no discount column); without that registration the
 MRR goal chart would count $399 that does not exist.

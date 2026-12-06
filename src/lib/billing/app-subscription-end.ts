@@ -16,6 +16,7 @@
  * access lasts exactly as long as the trial they were given.
  */
 import type Stripe from 'stripe';
+import { ADVOCATE_REGISTRY_UNAVAILABLE } from '@/lib/mindy/advocate-accounts';
 
 /** The Stripe product behind every Mindy app plan (Pro and Team, monthly/annual, trial links). */
 export const MINDY_APP_PRODUCT = 'prod_UI5RXVGKsdywuf';
@@ -103,7 +104,8 @@ export interface EndAccessDeps {
   listSubscriptionsForEmail(email: string): Promise<Stripe.Subscription[]>;
   /** Rows from the purchases table for this email. */
   listPurchases(email: string): Promise<Array<{ product_id: string | null; product_name: string | null }>>;
-  isAdvocate(email: string): boolean;
+  /** true / false, or null when the advocate registry is unavailable (then access is KEPT: check_failed). */
+  isAdvocate(email: string): boolean | null;
   revokePro(email: string): Promise<{ ok: boolean; failures: string[] }>;
   revokeTeam(email: string): Promise<{ ok: boolean; failure?: string }>;
 }
@@ -129,7 +131,9 @@ export async function endAppAccessIfNoOtherSource(
     return { action: 'not_applicable', ...none };
   }
   const normalized = email.toLowerCase().trim();
-  if (deps.isAdvocate(normalized)) return { action: 'kept', ...none, keep: 'advocate' };
+  const advocate = deps.isAdvocate(normalized);
+  if (advocate === null) return { action: 'kept', ...none, keep: 'check_failed', detail: ADVOCATE_REGISTRY_UNAVAILABLE };
+  if (advocate) return { action: 'kept', ...none, keep: 'advocate' };
 
   let subs: Stripe.Subscription[];
   let purchases: Array<{ product_id: string | null; product_name: string | null }>;

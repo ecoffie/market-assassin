@@ -10,6 +10,7 @@ import { getReadClient } from '@/lib/supabase/server-clients';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { hasCustomNaics } from '@/lib/mindy/upgrade-intent';
 import { verifyAdminPassword } from '@/lib/admin-auth';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -296,6 +297,8 @@ export async function GET(request: NextRequest) {
   if (!verifyAdminPassword(password)) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   const supabase = getSupabase();
   if (!supabase) {

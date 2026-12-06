@@ -10,6 +10,7 @@ import { checkAdminRateLimit, getClientIP } from '@/lib/rate-limit';
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { classifyCustomer, QUIET_DAYS, sortForOutreach, summarize } from '@/lib/customer-health/health';
 import { loadCustomerHealthData } from '@/lib/customer-health/load';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,8 @@ export async function GET(request: NextRequest) {
   if (!verifyAdminPassword(request.nextUrl.searchParams.get('password'))) {
     return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   try {
     const now = new Date();
