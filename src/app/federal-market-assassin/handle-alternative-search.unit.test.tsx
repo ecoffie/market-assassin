@@ -324,7 +324,7 @@ describe('FederalMarketAssassinPage — handleAlternativeSearch removes null fil
     expect(retry.zipCode).toBeUndefined();
     expect(retry.businessType).toBeUndefined();
     expect(retry.veteranStatus).toBeUndefined();
-    expect(retry.pscCode).toBe('D302');
+    expect(retry.pscCode).toBeUndefined();
   });
 
   it('selecting an agency and generating reports after "Remove Business Type Filter" passes report validation', async () => {
@@ -414,9 +414,11 @@ describe('applyAlternativeSearchFilters, validateReportInputs & Similar Awards c
     expect(shouldShowBusinessTypeSetAsideClaim({ businessType: 'Women Owned' }, 5)).toBe(true);
     expect(shouldShowBusinessTypeSetAsideClaim({ businessType: 'Women Owned' }, 0)).toBe(false);
 
-    // Ensure ReportsDisplay actually gates the business-type match bullet and never defaults naicsRelevance to "medium".
+    // Ensure ReportsDisplay actually gates the business-type match bullet, drops the
+    // "match your business type" wording, scopes the Similar Awards NAICS heading, and never defaults naicsRelevance to "medium".
     const src = readFileSync(`${process.cwd()}/src/components/federal-market-assassin/reports/ReportsDisplay.tsx`, 'utf8');
     expect(src).toContain('shouldShowBusinessTypeSetAsideClaim(inputs, liveStats.setAsides)');
+    expect(src).not.toContain('opportunities match your business type');
     expect(src).toContain("sp.naicsRelevance || 'not assessed (no NAICS)'");
     expect(src).not.toContain("sp.naicsRelevance || 'medium'");
   });

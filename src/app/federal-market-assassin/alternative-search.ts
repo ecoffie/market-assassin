@@ -24,6 +24,12 @@ export function applyAlternativeSearchFilters(
         : coreInputs.naicsCode,
   };
 
+  // When an alternative explicitly clears NAICS ("Keep Business Type Only" or "Remove All Filters"),
+  // also clear pscCode so a previously secondary PSC filter does not suddenly restrict the search.
+  if (filters.naicsCode === null) {
+    delete next.pscCode;
+  }
+
   if (filters.zipCode === null) {
     delete next.zipCode;
   } else if (filters.zipCode !== undefined) {

@@ -1319,7 +1319,7 @@ export default function ReportsDisplay({ reports, onReset, tier = 'premium', onU
   </table>
 
   <!-- Similar Awards Report -->
-  <h2>📊 Similar Awards in Your NAICS</h2>
+  <h2>📊 ${inputs.naicsCode ? 'Similar Awards in Your NAICS' : 'Similar Awards'}</h2>
   <div class="section-intro">Historical contract awards matching your NAICS code - use these to identify buying offices and present your capabilities.</div>
   <div class="stats-grid">
     <div class="stat-card">
@@ -1689,7 +1689,7 @@ export default function ReportsDisplay({ reports, onReset, tier = 'premium', onU
 
             {!isSectionLocked('december') && (
               <div className="print:break-after-page">
-                <h2 className="text-2xl font-bold text-slate-100 mb-6 border-b-2 border-cyan-500 pb-2">Similar Awards in Your NAICS</h2>
+                <h2 className="text-2xl font-bold text-slate-100 mb-6 border-b-2 border-cyan-500 pb-2">{reports.metadata.inputs.naicsCode ? 'Similar Awards in Your NAICS' : 'Similar Awards'}</h2>
                 <DecemberSpendReport data={reports.decemberSpend} inputs={reports.metadata.inputs} />
               </div>
             )}
@@ -3592,7 +3592,7 @@ function DecemberSpendReport({ data, inputs }: { data: any; inputs: CoreInputs }
 
       {/* Similar Awards */}
       <div>
-        <h3 className="text-lg font-bold text-slate-100 mb-4">📊 Similar Awards in Your NAICS</h3>
+        <h3 className="text-lg font-bold text-slate-100 mb-4">📊 {inputs.naicsCode ? 'Similar Awards in Your NAICS' : 'Similar Awards'}</h3>
         <div className="space-y-3">
           {data.opportunities.map((opp: any, idx: number) => (
             <div key={idx} className="border border-slate-700 rounded-lg p-4 hover:bg-slate-700/50">
@@ -3665,7 +3665,7 @@ function DecemberSpendReport({ data, inputs }: { data: any; inputs: CoreInputs }
             <li className="flex items-start">
               <span className="text-emerald-400 mr-2">✓</span>
               <span className="text-slate-300">
-                <strong className="text-emerald-400">SET-ASIDES:</strong> {liveStats.setAsides} opportunities match your business type - higher win probability
+                <strong className="text-emerald-400">SET-ASIDES:</strong> {liveStats.setAsides} live opportunities include a set-aside designation — review eligibility on SAM.gov
               </span>
             </li>
           )}
