@@ -1396,7 +1396,9 @@ export async function POST(request: NextRequest) {
         membershipRegistryRetry = true;
         await alertRegistryRetry('Pro Member (Mindy Pro)', email);
       }
-      if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
+      // Registry case is alerted once a day above; the general check-failed alert has no cross-request dedupe and would
+      // fire again on every Stripe redelivery.
+      else if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
       if (memPlan.action === 'revoke') {
         const { applyMemberGrant } = await import('@/lib/admin/member-grants');
         const r = await applyMemberGrant({
@@ -1462,7 +1464,13 @@ export async function POST(request: NextRequest) {
         console.error('Error revoking access — asking Stripe to retry:', updateError);
       } else {
         console.log(`✅ Revoked Supabase access for: ${email} (${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'})`);
-        await recordAccessGrant({
+        // A Stripe redelivery (e.g. the registry-unknown 503) re-runs this idempotent revoke: record the audit row once
+        // per event. If the lookup fails, record it (a duplicate row beats a missing one).
+        const { data: priorAudit, error: priorAuditErr } = await supabase.from('access_grants')
+          .select('id').eq('capability', 'fhc_membership').eq('metadata->>event_id', event.id).limit(1);
+        if (!priorAuditErr && (priorAudit?.length ?? 0) > 0) {
+          console.log(`[stripe-webhook] FHC revoke audit already recorded for ${event.id}; not duplicated`);
+        } else await recordAccessGrant({
           email,
           capability: 'fhc_membership',
           action: 'revoke',

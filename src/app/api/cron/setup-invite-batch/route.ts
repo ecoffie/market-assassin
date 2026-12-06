@@ -18,7 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { sendSetupInvite } from '@/lib/mindy/account-setup';
-import { isCampaignExcludedEmail } from '@/lib/mindy/campaign-exclusions';
+import { isCampaignExcludedEmail, privateRegistriesAvailable } from '@/lib/mindy/campaign-exclusions';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
@@ -146,13 +146,16 @@ export async function GET(request: NextRequest) {
   const slice = queue.slice(0, limit);
 
   if (!execute) {
+    // Registry unavailable: the campaign exclusion drops every candidate, so the remaining count would read 0. Unknown.
+    const registryKnown = privateRegistriesAvailable();
     return NextResponse.json({
       success: true,
       mode: 'preview',
       entitledTotal: entitled.size,
       alreadyHaveLogin: [...entitled].filter((e) => authEmails.has(e)).length,
       alreadyInvited: [...entitled].filter((e) => invited.has(e)).length,
-      needsSetupRemaining: queue.length,
+      needsSetupRemaining: registryKnown ? queue.length : null,
+      ...(registryKnown ? {} : { remainingUnknownReason: 'exclusion_registry_unavailable' }),
       wouldSendThisRun: slice.length,
       limit,
       sampleRecipients: slice.slice(0, 15),

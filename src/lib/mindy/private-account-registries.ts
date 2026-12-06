@@ -1,3 +1,13 @@
+/**
+ * MINDY_PRIVATE_ACCOUNT_REGISTRIES (server env, Production + Preview): a JSON object with three lists. Values never
+ * live in this public repo. Rules, enforced by the parser (any violation = malformed = UNKNOWN, see callers):
+ *   - advocates:        [{ email, name? }]  NON-EMPTY. Entitling: complimentary Pro, monthly MCP credits, and kept on
+ *                       subscription end. Partner contacts are advocates (one class), so there is no separate list.
+ *   - compTestimonial:  [email]             NON-EMPTY. Complimentary/testimonial accounts: not paid, not customers.
+ *   - internalCanaries: [email]             NON-EMPTY. Internal billing canaries: never counted in MRR or metrics.
+ * Every email is validated and lower-cased. An empty list is rejected because a half-set value would silently stop
+ * excluding the canary from MRR or the advocates from campaigns.
+ */
 type AdvocateAccount = { email: string; name?: string };
 
 type AccountRegistries = {

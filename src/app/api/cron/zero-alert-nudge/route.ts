@@ -184,7 +184,8 @@ export async function GET(request: NextRequest) {
     mode: 'execute',
     sent,
     failed: failures.length,
-    remainingAfter: Math.max(0, queue.length - sent),
+    // Unknown (registry unavailable: every candidate was excluded), never a fabricated 0.
+    remainingAfter: privateRegistriesAvailable() ? Math.max(0, queue.length - sent) : null,
     failures: failures.slice(0, 20),
   });
 }

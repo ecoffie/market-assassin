@@ -164,3 +164,21 @@ describe('#3093 hardening', () => {
   });
 });
 
+describe('#3098 review round', () => {
+  it('setup-invite preview and nudge execute report UNKNOWN remaining counts on an outage, never 0', () => {
+    expect(read('src/app/api/cron/setup-invite-batch/route.ts')).toMatch(/needsSetupRemaining: registryKnown \? queue\.length : null,/);
+    expect(read('src/app/api/cron/zero-alert-nudge/route.ts')).toMatch(/remainingAfter: privateRegistriesAvailable\(\) \? Math\.max\(0, queue\.length - sent\) : null,/);
+  });
+  it('B1: the registry case does not ALSO fire the undeduplicated check-failed alert on each redelivery', () => {
+    expect(read('src/app/api/stripe-webhook/route.ts')).toMatch(/\n\s*else if \(memPlan\.action === 'kept' && memPlan\.keep === 'check_failed'\) await alertCheckFailed/);
+  });
+  it('B2: the FHC revoke audit row is recorded once per Stripe event (a replay does not duplicate it)', () => {
+    expect(read('src/app/api/stripe-webhook/route.ts')).toMatch(/\.select\('id'\)\.eq\('capability', 'fhc_membership'\)\.eq\('metadata->>event_id', event\.id\)/);
+  });
+  it('B3: every list rule is documented next to the env var', () => {
+    const src = read('src/lib/mindy/private-account-registries.ts');
+    for (const l of ['advocates:', 'compTestimonial:', 'internalCanaries:']) expect(src).toContain(l);
+    expect(src).toMatch(/NON-EMPTY/);
+  });
+});
+
