@@ -242,9 +242,14 @@ export function checkAwardRecord(i: RecordCheckInput): RecordChecks {
   const present = (v: string | null | undefined) => !!String(v ?? '').trim();
   // A field counts as checked only when the record gave the check something to compare. A missing value is unknown.
   const checkable: Record<(typeof CHECKED_FIELDS)[number], boolean> = {
-    naics: present(i.naicsCode) && (present(i.pscCode) || present(i.description)),
+    // Every NAICS check that compares codes needs the PSC (Reviewer A on #3071). The utility checks also run without a
+    // PSC and still report a conflict, but naics is listed as checked only when every NAICS check could run.
+    naics: present(i.naicsCode) && present(i.pscCode),
     psc: present(i.pscCode) && present(i.description),
-    place_of_performance: present(i.popCity) && (present(i.recipientCity) || present(i.recipientState)) && (present(i.description) || present(i.awardingOffice)),
+    // The vendor-town check compares the PoP to the recipient's city, or to the recipient's state against the PoP state,
+    // and needs a description or office naming a site. Without those, nothing was compared (Reviewer A, Codex on #3071).
+    place_of_performance: present(i.popCity) && (present(i.recipientCity) || (present(i.recipientState) && present(i.popState)))
+      && (present(i.description) || present(i.awardingOffice)),
     recipient: present(i.recipientName),
     number_of_offers: i.offersReceived != null,
   };
