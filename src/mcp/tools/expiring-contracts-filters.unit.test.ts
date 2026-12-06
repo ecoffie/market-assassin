@@ -216,6 +216,12 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
       if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
     }
   });
+  it('months_window=0 is unset (the query uses 18): the near-term default still applies', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110', months_window: 0 }, noLookup);
+    expect(queryMock.mock.calls.find((c) => c[0].monthsWindow !== 3)![0].minMonthsWindow).toBe(3);
+  });
   it('a fractional near-term window (3.5) is a near-term question: no default minimum, no empty window', async () => {
     queryMock.mockReset();
     queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });

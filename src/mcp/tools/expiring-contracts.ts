@@ -416,7 +416,8 @@ export async function expiringContracts(
   // The query floors a fractional months_window (3.5 → 3), so compare the floored value: a 3.5-month window is a
   // near-term question, not a list that would start 3 months out and end at 3 (empty).
   const nearTermDefault = input.months_min === undefined
-    && !(typeof input.months_window === 'number' && Math.floor(input.months_window) <= NEAR_TERM_DEFAULT_MONTHS);
+    // months_window <= 0 is unset (the query falls back to its 18-month default), never a near-term question.
+    && !(typeof input.months_window === 'number' && input.months_window > 0 && Math.floor(input.months_window) <= NEAR_TERM_DEFAULT_MONTHS);
   // ONE clock for both queries: two captures on opposite sides of midnight Eastern could list AND count a record.
   const now = new Date();
   const baseFilters = {
@@ -642,7 +643,9 @@ export async function expiringContracts(
           + 'A small firm asking "what can I win" wants the set-aside rows, not the biggest dollar rows — a $90M Full & Open recompete held by a top-10 prime is not a target, and listing it as one reads as noise.'
         : nearTermExcluded !== undefined && nearTermExcluded !== 0
         // Never "none matched" when matches were left out by default (or their count is unknown).
-        ? `Nothing is LISTED, but ${nearTermExcluded === null ? 'an unknown number of' : nearTermExcluded} matching record(s) end within ${NEAR_TERM_DEFAULT_MONTHS} months and are left out by default (_meta.near_term). Say so, and offer months_min=0 to list them; do not say none matched.`
+        ? (nearTermExcluded === null
+          ? `Nothing is LISTED. Records ending within ${NEAR_TERM_DEFAULT_MONTHS} months are left out by default and their count is unknown (_meta.near_term), so matches may exist there. Say so, and offer months_min=0 to check; do not say none matched.`
+          : `Nothing is LISTED, but ${nearTermExcluded} matching record(s) end within ${NEAR_TERM_DEFAULT_MONTHS} months and are left out by default (_meta.near_term). Say so, and offer months_min=0 to list them; do not say none matched.`)
         : 'No grounded contracts; say none matched rather than inventing one.',
       key_caveats: [
         'vehicles[] groups orders by the parent IDV recorded on each order. Holders of a multiple-award vehicle each hold their own IDV number, so sibling IDVs from one solicitation appear as separate vehicles; holders_in_result lists only holders seen in these rows.',

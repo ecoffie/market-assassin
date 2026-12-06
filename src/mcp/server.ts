@@ -747,7 +747,7 @@ server.registerTool(
       agency: z.string().optional().describe('Agency name, case-insensitive partial.'),
       state: z.string().optional().describe('Place-of-performance state: 2-letter code or name; several comma-separated (OR).'),
       months_window: z.number().int().min(1).max(60).optional().describe('Expiration window in months (default 18).'),
-      months_min: z.number().int().min(0).max(60).optional().describe('Skip contracts ending sooner than this many months. Capture window: months_min=6, months_window=18. Omit to start 3 months out; months_min=0 includes the soonest.'),
+      months_min: z.number().int().min(0).max(60).optional().describe('Skip contracts ending sooner than this many months. Capture window: months_min=6, months_window=18. Omit to start 3 months out (unless months_window is 3 or less); months_min=0 includes the soonest.'),
       min_value: z.number().optional().describe('Minimum obligated dollars.'),
       max_value: z.number().optional().describe('Maximum obligated dollars.'),
       likelihood: z.enum(['high', 'medium', 'low']).optional().describe('Recompete-likelihood filter.'),
