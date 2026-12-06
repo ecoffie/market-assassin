@@ -642,6 +642,9 @@ export async function expiringContracts(
         // An empty page with more rows left: page on, never "change the window".
         : incomplete
         ? `This page listed nothing new, but more matching rows remain: ${incomplete}.`
+        // The list's own count is unknown on an empty page (#3045): not a verified zero.
+        : listCountUnknown
+        ? 'No expiring contracts were returned, but the match count could not be confirmed, so this is not a verified zero. Retry, or narrow the filters.'
         : nearTermExcluded !== undefined && nearTermExcluded !== 0
         // Everything that matched may end within the near-term window, which is left out by default: say so.
         ? `None listed: contracts ending within ${NEAR_TERM_DEFAULT_MONTHS} months are left out by default (see _meta.near_term). Pass months_min=0 to include them, or drop filters.`
@@ -655,6 +658,8 @@ export async function expiringContracts(
           + 'A small firm asking "what can I win" wants the set-aside rows, not the biggest dollar rows — a $90M Full & Open recompete held by a top-10 prime is not a target, and listing it as one reads as noise.'
         : incomplete
         ? `Page on before concluding anything: ${incomplete}. Do not change the date window to find these rows.`
+        : listCountUnknown
+        ? 'Nothing came back, but the match count could not be confirmed (_meta.result_state not_reported, _meta.total null). Say the lookup could not confirm the count; do not say none matched.'
         : nearTermExcluded !== undefined && nearTermExcluded !== 0
         // Never "none matched" when matches were left out by default (or their count is unknown).
         ? (nearTermExcluded === null

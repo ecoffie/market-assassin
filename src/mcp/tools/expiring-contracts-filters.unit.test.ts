@@ -249,6 +249,25 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
       expect(annotated._meta.result_state, JSON.stringify(args)).toBe('not_reported');
     }
   });
+  it('#3045: with AI hints on, an empty page whose own count is unknown never tells the host "none matched"', async () => {
+    const prev = process.env.MCP_ENABLE_AI_HINT;
+    process.env.MCP_ENABLE_AI_HINT = 'true';
+    try {
+      for (const args of [{ naics: '561110', months_min: 0 }, { naics: '561110' }]) {
+        queryMock.mockReset();
+        queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+          o.monthsWindow === 3
+            ? { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+            : { contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+        const r = await expiringContracts(args, noLookup);
+        const hint = JSON.stringify(r._ai_hint);
+        expect(hint, JSON.stringify(args)).not.toMatch(/No expiring contracts matched|say none matched rather than inventing/);
+        expect(hint, JSON.stringify(args)).toMatch(/could not be confirmed|not a verified zero/);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
+    }
+  });
   it('#3045 item 4: the near-term count query asks for an EXCLUSIVE upper bound (the exact-3-month day is listed)', async () => {
     queryMock.mockReset();
     queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });

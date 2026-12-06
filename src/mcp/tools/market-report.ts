@@ -694,7 +694,10 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
    * the cross-listed copies removed above — so it is labelled "records", not listings.
    */
   const recompetesTotal: number | null =
-    recompetesR.status === 'ok' ? (recompetesR.value?._meta?.total ?? null) : recompetesR.status === 'empty' ? 0 : null;
+    recompetesR.status === 'ok' ? (recompetesR.value?._meta?.total ?? null)
+      // An empty list whose own count is unknown (total null, set only with result_state not_reported) is UNKNOWN, never 0 (#3045).
+      : recompetesR.status === 'empty' ? (recompetesR.value?._meta?.total === null ? null : 0)
+      : null;
   const forecastsTotal: number | null =
     forecastsR.status === 'ok' ? (forecastsR.value?._meta?.total ?? null) : forecastsR.status === 'empty' ? 0 : null;
 
