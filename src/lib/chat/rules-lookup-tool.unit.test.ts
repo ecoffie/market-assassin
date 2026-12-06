@@ -61,4 +61,29 @@ describe('lookup_govcon_rules', () => {
     expect(chatToolPolicy(LOOKUP_RULES, true).decision).toBe('allowed_read');
     expect(LOOKUP_RULES_TOOL_DEF.function.parameters.required).toEqual(['query']);
   });
+
+  it('Codex on #2683: verified:false is never usable as written, even when status is current', async () => {
+    const r = await makeRulesLookupTool({ db: db([RULE({ status: 'current', verified: false, caveats: ['[Not fully verified: x]'] })]), today: () => '2026-11-28' }).execute({ query: 'Rule of Two' });
+    expect((r.claims as Array<Record<string, unknown>>)[0]).toMatchObject({ use: 'not_currently_confirmed' });
+  });
+
+  it('a not-currently-confirmed claim is sent only as the wording last verified, never as a present-tense claim', async () => {
+    const r = await makeRulesLookupTool({ db: db([RULE({ status: 'unverified' })]), today: () => '2026-12-01' }).execute({ query: 'Rule of Two' });
+    const c = (r.claims as Array<Record<string, unknown>>)[0];
+    expect(c.claim).toBeUndefined();
+    expect(c.claim_as_last_verified).toBe('The Rule of Two still decides most set-asides.');
+    const ok = await makeRulesLookupTool({ db: db([RULE()]), today: () => '2026-11-28' }).execute({ query: 'Rule of Two' });
+    expect((ok.claims as Array<Record<string, unknown>>)[0].claim).toBe('The Rule of Two still decides most set-asides.');
+  });
+
+  it('the register\u2019s "change" line (e.g. a moved threshold) is passed through', async () => {
+    const r = await makeRulesLookupTool({ db: db([RULE({ change: 'Raised to $15,000 effective 2025-10-01.' })]), today: () => '2026-11-28' }).execute({ query: 'Rule of Two' });
+    expect((r.claims as Array<Record<string, unknown>>)[0].change).toBe('Raised to $15,000 effective 2025-10-01.');
+  });
+
+  it('card chat offers the lookup its OTA answer rule requires', async () => {
+    const { CARD_CHAT_TOOLS } = await import('./card-chat');
+    expect(CARD_CHAT_TOOLS.has('lookup_govcon_rules')).toBe(true);
+  });
 });
+

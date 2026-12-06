@@ -70,7 +70,11 @@ function shape(r: RegisterRow, use: Use, state: string) {
   return {
     claim_id: r.claim_id,
     kind: consortium ? 'consortium' as const : 'rule' as const,
-    claim: r.claim,
+    // A claim not usable as written today is NOT sent as a present-tense statement: it travels as the wording last
+    // verified, so the answer cannot repeat stale activity ("MTEC is issuing requests") as current (Codex on #2683).
+    ...(use === 'as_written' ? { claim: r.claim } : { claim_as_last_verified: r.claim }),
+    // The register's "change" line carries the current figure where a rule moved (e.g. a threshold). Never drop it.
+    ...(r.change ? { change: r.change } : {}),
     use,
     ...(use === 'not_currently_confirmed'
       ? {
@@ -109,7 +113,8 @@ export function makeRulesLookupTool(deps: Partial<RulesLookupDeps> = {}) {
       const checks = new Map(checkClaims(found.claims.map((c) => c.claim_id), found.claims, d.today()).map((c) => [c.claim_id, c]));
       const claims = found.claims.map((r) => {
         const c = checks.get(r.claim_id);
-        const state = c?.state ?? 'unknown_claim';
+        // An entry marked [Not fully verified] (verified:false) is never usable as written, even with status 'current'.
+        const state = r.verified === false ? 'unverified' : (c?.state ?? 'unknown_claim');
         return shape(r, state === 'ok' ? 'as_written' : 'not_currently_confirmed', state === 'stale' ? 'due for re-verification' : state.replace('_', ' '));
       });
       return {
