@@ -14,6 +14,8 @@ interface AgencySelectionTableProps {
   loading: boolean;
   alternativeSearches?: AlternativeSearchOption[];
   onAlternativeSearch?: (alternative: AlternativeSearchOption) => void;
+  /** False when a retry removed set-aside filters (spending includes unrestricted awards). */
+  hasSetAsideFilter?: boolean;
 }
 
 interface CategorizedPainPoints {
@@ -43,7 +45,9 @@ export default function AgencySelectionTable({
   loading,
   alternativeSearches,
   onAlternativeSearch,
+  hasSetAsideFilter = true,
 }: AgencySelectionTableProps) {
+  const spendingLabel = hasSetAsideFilter ? 'Set-Aside Spending' : 'Matching Award Spending';
   const [sortField, setSortField] = useState<SortField>('spending');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
@@ -521,7 +525,7 @@ export default function AgencySelectionTable({
                 className="px-4 py-3 text-left text-sm font-semibold text-slate-300 cursor-pointer hover:bg-slate-800"
               >
                 <div className="flex items-center">
-                  Set-Aside Spending
+                  {spendingLabel}
                   {sortField === 'spending' && (
                     <span className="ml-2 text-cyan-400">{sortDirection === 'asc' ? '↑' : '↓'}</span>
                   )}
@@ -667,7 +671,7 @@ export default function AgencySelectionTable({
               {/* Key Statistics */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
-                  <div className="text-sm text-slate-400 mb-1">Set-Aside Spending</div>
+                  <div className="text-sm text-slate-400 mb-1">{spendingLabel}</div>
                   <div className="text-2xl font-bold text-blue-400">{formatCurrency(modalAgency.setAsideSpending)}</div>
                 </div>
                 <div className="bg-slate-700/50 border border-slate-600 rounded-lg p-4">
