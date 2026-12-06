@@ -95,12 +95,35 @@ describe('#3074 — #2683 consortiumMatches whole-word + small synonym list', ()
   it('"cyber" matches "cybersecurity" via synonym without prefix-matching unrelated tokens', () => {
     expect(consortiumMatches('cyber prototype consortium', cyberRow)).toBe(true);
   });
+
+  it('Object.prototype keys like "constructor" or "toString" never throw during synonym lookup', () => {
+    expect(() => consortiumMatches('maritime constructor prototype', navyRow)).not.toThrow();
+    expect(() => consortiumMatches('naval toString prototype', navyRow)).not.toThrow();
+  });
+
+  it('end-to-end lookup_govcon_rules retrieves MSTIC (maritime) on a "naval sustainment OTA" query against the real register', async () => {
+    const { makeRulesLookupTool } = await import('@/lib/chat/rules-lookup-tool');
+    const { buildRegisterRows, buildVerificationRows, parseRulesKb, RULES_KB_CHECKED_ON, RULES_KB_DOC } = await import('@/lib/knowledge/rules-kb');
+    const rows = [
+      ...buildRegisterRows(parseRulesKb(readFileSync(RULES_KB_DOC, 'utf8')), JSON.parse(readFileSync('docs/knowledge/how-government-buys-now-2026-11-27.sources.json', 'utf8'))),
+      ...buildVerificationRows(JSON.parse(readFileSync('docs/knowledge/consortia-status-2026-11-27.json', 'utf8'))),
+    ];
+    const db = () => ({ from: () => ({ select: () => ({ order: async () => ({ data: rows, error: null }) }) }) }) as never;
+    const out = await makeRulesLookupTool({ db, today: () => RULES_KB_CHECKED_ON }).execute({ query: 'naval sustainment OTA' });
+    const ids = ((out.claims ?? []) as Array<Record<string, unknown>>).map((c) => c.claim_id);
+    expect(ids).toContain('KB-C20'); // MSTIC (Maritime Sustainment Technology and Innovation Consortium)
+    // Broad "naval OTA" recalls Navy + maritime consortia too (7 matches instead of dropping synonym rows).
+    const broad = await makeRulesLookupTool({ db, today: () => RULES_KB_CHECKED_ON }).execute({ query: 'naval OTA' });
+    expect(Number(String(broad.coverage).match(/^(\d+)/)?.[1])).toBeGreaterThanOrEqual(4);
+  });
 });
 
 describe('#3074 — Reviewer A fixture cleanup: no named DLA person mailbox in proposal-chat-solicitation-facts test', () => {
-  it('uses an obvious placeholder mailbox instead of a real government employee email', () => {
+  it('uses an obvious placeholder mailbox and phone instead of a real government employee contact', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/api/app/proposal/chat/proposal-chat-solicitation-facts.route.unit.test.ts'), 'utf8');
     expect(src).not.toMatch(/BARISH@DLA\.MIL/i);
+    expect(src).not.toContain('2157373861');
     expect(src).toContain('jane.doe@agency.gov');
+    expect(src).toContain('555-0100');
   });
 });
