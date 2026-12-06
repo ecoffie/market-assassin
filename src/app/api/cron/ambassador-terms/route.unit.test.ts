@@ -17,9 +17,28 @@ vi.mock('@/lib/ambassadors/store', async () => {
     endTermIfUnchanged: vi.fn(async () => ({})),
     setDecision: vi.fn(async () => ({})),
     markTermNoticeSent: vi.fn(async () => undefined),
-    recordPendingTermRevoke: vi.fn(async (email: string, selected_decided_at: string, run_id: string) => {
-      pendingRevokes.set(email, { email, selected_decided_at, run_id, started_at: new Date().toISOString(), phase: 'revoke' });
-    }),
+    recordPendingTermRevoke: vi.fn(
+      async (
+        email: string,
+        selected_decided_at: string,
+        run_id: string,
+        reclaim?: { runId: string; selectedDecidedAt: string },
+      ) => {
+        const cur = pendingRevokes.get(email);
+        if (cur) {
+          if (!reclaim) return false;
+          if (
+            cur.phase === 'restore_attempted' ||
+            cur.run_id !== reclaim.runId ||
+            cur.selected_decided_at !== reclaim.selectedDecidedAt
+          ) {
+            return false;
+          }
+        }
+        pendingRevokes.set(email, { email, selected_decided_at, run_id, started_at: new Date().toISOString(), phase: 'revoke' });
+        return true;
+      },
+    ),
     markPendingTermRevokeRestoreAttempted: vi.fn(async (email: string, expectedRunId: string) => {
       const cur = pendingRevokes.get(email);
       if (!cur || cur.run_id !== expectedRunId) return false;
@@ -450,6 +469,66 @@ describe('ambassador-terms cron', () => {
     expect(res.status).toBe(500);
     expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
     expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
+  });
+
+  // Reviewer B on #2084: two overlapping expiry runs must never overwrite an in-flight restore_attempted marker.
+  it('an overlapping run cannot overwrite a prior run’s restore_attempted phase; next tick still undoes leaked Pro on removed row', async () => {
+    const oldRow = row('a@x.com', 366);
+    const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
+    const removedRow = { ...renewedRow, status: 'removed' };
+    rows.push(oldRow);
+
+    // Run 1 starts, writes WAL (run-1), revokes Pro, sees renewal on CAS miss, flips WAL to restore_attempted,
+    // starts restore grant; while restore is in flight, admin removes the row AND Run 2 overlaps in the expiry loop.
+    let releaseRestore!: () => void;
+    const restoreStarted = new Promise<void>((resolve) => {
+      vi.mocked(grants.applyMemberGrant)
+        .mockResolvedValueOnce({ success: true } as never) // Run 1 initial revoke
+        .mockImplementationOnce(async () => {
+          resolve();
+          await new Promise<void>((r) => { releaseRestore = r; });
+          return { success: true } as never; // Run 1 renewal restore lands after admin removal
+        })
+        .mockResolvedValueOnce({ success: false, error: 'transient undo error' } as never) // Run 1 immediate undo fails
+        .mockResolvedValueOnce({ success: true } as never); // Tick 3 recovery undo succeeds
+    });
+
+    vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null); // CAS lost to renewal
+    let getCount = 0;
+    vi.mocked(store.getAmbassador).mockImplementation(async () => {
+      getCount += 1;
+      if (getCount === 1) return oldRow as never; // Run 1 pre-revoke re-read
+      if (getCount === 2) return renewedRow as never; // Run 1 restoreIfReapproved sees renewal -> enters restore_attempted
+      if (getCount === 3) return oldRow as never; // Overlapping Run 2 pre-revoke re-read (stale expired snapshot)
+      return removedRow as never; // Run 1 post-restore read + Tick 3 see removed row
+    });
+
+    // Run 1 starts first; once Run 1 has persisted restore_attempted and is mid-restore, Run 2 overlaps.
+    const run1Promise = call();
+    await restoreStarted;
+    const run1Marker = pendingRevokes.get('a@x.com');
+    expect(run1Marker?.phase).toBe('restore_attempted');
+
+    // Overlapping Run 2 reads listPendingTermRevokes AFTER Run 1 is mid-restore (or before, trying to revoke oldRow).
+    // Even if Run 2 enters the expiry loop with oldRow still in its list, recordPendingTermRevoke MUST refuse to
+    // overwrite Run 1's restore_attempted marker and must NOT call applyMemberGrant.
+    vi.mocked(store.listPendingTermRevokes).mockResolvedValueOnce([]); // Run 2 started its snapshot before Run 1 wrote WAL
+    const run2 = await call();
+    expect(run2.status).toBe(500);
+    expect(pendingRevokes.get('a@x.com')).toEqual(run1Marker); // Run 1's restore_attempted marker untouched!
+
+    // Now release Run 1's restore (which lands after admin removal), and its immediate undo fails.
+    releaseRestore();
+    const run1 = await run1Promise;
+    expect(run1.status).toBe(500);
+    expect(pendingRevokes.get('a@x.com')).toMatchObject({ run_id: run1Marker!.run_id, phase: 'restore_attempted' });
+
+    // Tick 3: sees Run 1's surviving restore_attempted marker on the removed row, undoes leaked Pro, clears marker.
+    rows.length = 0;
+    const tick3 = await call();
+    expect(tick3.status).toBe(200);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['revoke', 'grant', 'revoke', 'revoke']);
   });
 
   it('preview changes nothing', async () => {

@@ -19,6 +19,15 @@ vi.mock('@vercel/kv', () => ({
     // Emulates the Lua scripts in store.ts (END_TERM_IF_UNCHANGED_LUA, RECORD_PENDING_REVOKE_LUA, CLEAR_PENDING_REVOKE_LUA).
     eval: vi.fn(async (script: string, keys: string[], args: string[]) => {
       if (script.includes('SADD')) {
+        const cur = mem.get(keys[0]) as { run_id?: string; phase?: string; selected_decided_at?: string } | undefined;
+        if (cur) {
+          const expectedRunId = args[2] ?? '';
+          const expectedDecidedAt = args[3] ?? '';
+          if (!expectedRunId) return 0;
+          if (cur.phase === 'restore_attempted' || cur.run_id !== expectedRunId || cur.selected_decided_at !== expectedDecidedAt) {
+            return 0;
+          }
+        }
         mem.set(keys[0], JSON.parse(args[0]));
         if (!sets.has(keys[1])) sets.set(keys[1], new Set());
         sets.get(keys[1])!.add(args[1]);
@@ -249,20 +258,48 @@ describe('twelve-month term', () => {
 
   describe('pending term-revoke WAL markers (Reviewer B on #2084)', () => {
     it('records, lists, and atomically clears a pending revoke marker only for its own run_id', async () => {
-      await store.recordPendingTermRevoke('Ann@Example.com', '2025-11-15T00:00:00.000Z', 'run-b');
+      expect(await store.recordPendingTermRevoke('Ann@Example.com', '2025-11-15T00:00:00.000Z', 'run-b')).toBe(true);
       const list = await store.listPendingTermRevokes();
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'run-b' });
-      // An overlapping run holding a different run_id cannot advance phase or clear run-b's marker.
+      // An overlapping run holding a different run_id cannot overwrite, advance phase, or clear run-b's marker.
+      expect(await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-a')).toBe(false);
       expect(await store.markPendingTermRevokeRestoreAttempted('ann@example.com', 'run-a')).toBe(false);
-      expect((await store.listPendingTermRevokes())[0]?.phase).toBe('revoke');
+      expect((await store.listPendingTermRevokes())[0]).toMatchObject({ run_id: 'run-b', phase: 'revoke' });
       expect(await store.markPendingTermRevokeRestoreAttempted('ann@example.com', 'run-b')).toBe(true);
       expect((await store.listPendingTermRevokes())[0]?.phase).toBe('restore_attempted');
+      // Even a reclaim attempt naming run-b MUST fail once phase is restore_attempted.
+      expect(
+        await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-c', {
+          runId: 'run-b',
+          selectedDecidedAt: '2025-11-15T00:00:00.000Z',
+        }),
+      ).toBe(false);
+      expect((await store.listPendingTermRevokes())[0]).toMatchObject({ run_id: 'run-b', phase: 'restore_attempted' });
       expect(await store.clearPendingTermRevoke('ann@example.com', 'run-a')).toBe(false);
       expect(await store.listPendingTermRevokes()).toHaveLength(1);
       // The owning run clears both key and index atomically.
       expect(await store.clearPendingTermRevoke('ANN@example.com', 'run-b')).toBe(true);
       expect(await store.listPendingTermRevokes()).toEqual([]);
+    });
+
+    it('reclaims a stale same_term revoke marker only when prior run_id and selected_decided_at match', async () => {
+      expect(await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-1')).toBe(true);
+      // Wrong prior run_id is refused.
+      expect(
+        await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-2', {
+          runId: 'run-other',
+          selectedDecidedAt: '2025-11-15T00:00:00.000Z',
+        }),
+      ).toBe(false);
+      // Matching prior run_id + decided_at in phase 'revoke' transfers the claim atomically.
+      expect(
+        await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-2', {
+          runId: 'run-1',
+          selectedDecidedAt: '2025-11-15T00:00:00.000Z',
+        }),
+      ).toBe(true);
+      expect((await store.listPendingTermRevokes())[0]).toMatchObject({ run_id: 'run-2', phase: 'revoke' });
     });
 
     it('throws (unknown) when an indexed marker is missing or malformed instead of skipping it', async () => {

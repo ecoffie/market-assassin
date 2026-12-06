@@ -190,6 +190,10 @@ export async function GET(request: NextRequest) {
   // Reconcile any interrupted term-revoke WAL markers BEFORE the day-365 loop (Reviewer B on #2084):
   // if a prior tick's final CAS threw during a KV outage while an admin concurrently renewed the ambassador,
   // the renewed row is no longer due below, so recovery must run here regardless of `termStatus`.
+  // Any stale `phase: 'revoke'` marker whose expired term is still approved (`same_term`) is recorded here
+  // so this tick can atomically reclaim it below without ever overwriting an in-flight `restore_attempted`
+  // or another overlapping run's marker.
+  const reclaimableRevokes = new Map<string, { runId: string; selectedDecidedAt: string }>();
   if (!preview) {
     let pendingRevokes;
     try {
@@ -198,7 +202,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: (err as Error).message }, { status: 500 });
     }
     for (const pending of pendingRevokes) {
-      const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at, pending.run_id, pending.phase ?? 'revoke');
+      const phase = pending.phase ?? 'revoke';
+      const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at, pending.run_id, phase);
       if (outcome.status === 'restored') {
         restored.push(pending.email);
         await clearPendingOrRecordError(pending.email, pending.run_id, errors);
@@ -206,6 +211,11 @@ export async function GET(request: NextRequest) {
         await clearPendingOrRecordError(pending.email, pending.run_id, errors);
       } else if (outcome.status === 'error') {
         errors.push(outcome.error);
+      } else if (outcome.status === 'same_term' && phase === 'revoke') {
+        reclaimableRevokes.set(pending.email.trim().toLowerCase(), {
+          runId: pending.run_id,
+          selectedDecidedAt: pending.selected_decided_at,
+        });
       }
       // status === 'same_term': the expired term is still approved with the old decided_at; the loop below finishes it.
     }
@@ -236,7 +246,16 @@ export async function GET(request: NextRequest) {
         // concurrent renewal even though the renewed row is no longer at day 365, and an overlapping run
         // cannot clear this run's marker.
         try {
-          await recordPendingTermRevoke(row.email, selectedDecidedAt, runId);
+          const claimed = await recordPendingTermRevoke(
+            row.email,
+            selectedDecidedAt,
+            runId,
+            reclaimableRevokes.get(row.email.trim().toLowerCase()),
+          );
+          if (!claimed) {
+            errors.push(`${row.email}: pending term-revoke recovery already in progress; Pro not revoked`);
+            continue;
+          }
           pendingRecorded = true;
         } catch (err) {
           errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);

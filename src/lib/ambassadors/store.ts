@@ -83,7 +83,27 @@ export interface PendingTermRevoke {
   phase?: PendingTermRevokePhase;
 }
 
+/**
+ * Atomically claim the per-account pending-revoke marker before revoking Pro (Reviewer B on #2084).
+ * Never overwrites an existing marker from another overlapping run, and NEVER overwrites a marker
+ * already in `phase: 'restore_attempted'`. A subsequent tick may reclaim a stale `phase: 'revoke'`
+ * marker for the exact same expired term ONLY when it presents the prior `run_id` + `selected_decided_at`
+ * it just reconciled as `same_term`.
+ */
 const RECORD_PENDING_REVOKE_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if raw then
+  if ARGV[3] == '' then
+    return 0
+  end
+  local ok, cur = pcall(cjson.decode, raw)
+  if not ok or type(cur) ~= 'table' then
+    return 0
+  end
+  if cur.phase == 'restore_attempted' or cur.run_id ~= ARGV[3] or cur.selected_decided_at ~= ARGV[4] then
+    return 0
+  end
+end
 redis.call('SET', KEYS[1], ARGV[1])
 redis.call('SADD', KEYS[2], ARGV[2])
 return 1
@@ -114,11 +134,21 @@ redis.call('SREM', KEYS[2], ARGV[2])
 return 1
 `;
 
-export async function recordPendingTermRevoke(email: string, selectedDecidedAt: string, runId: string): Promise<void> {
+export async function recordPendingTermRevoke(
+  email: string,
+  selectedDecidedAt: string,
+  runId: string,
+  reclaim?: { runId: string; selectedDecidedAt: string },
+): Promise<boolean> {
   const e = norm(email);
   const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, run_id: runId, started_at: new Date().toISOString(), phase: 'revoke' };
   try {
-    await kv.eval(RECORD_PENDING_REVOKE_LUA, [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX], [JSON.stringify(rec), e]);
+    const claimed = await kv.eval(
+      RECORD_PENDING_REVOKE_LUA,
+      [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX],
+      [JSON.stringify(rec), e, reclaim?.runId ?? '', reclaim?.selectedDecidedAt ?? ''],
+    );
+    return Number(claimed) === 1;
   } catch (err) {
     throw new Error(`ambassadors pending-revoke write failed: ${(err as Error).message}`);
   }
