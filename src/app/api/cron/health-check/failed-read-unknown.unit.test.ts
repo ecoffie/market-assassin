@@ -38,3 +38,10 @@ describe('an UNKNOWN check is not counted as a failure', () => {
     expect(src).toMatch(/!r\.passed && !r\.unknown && tests\.find/);
   });
 });
+
+describe('overall HTML status is never green while a check is UNKNOWN', () => {
+  it('statusColor requires zero failures AND zero unknowns for green', async () => {
+    const src = (await import('fs')).readFileSync((await import('path')).join(process.cwd(), 'src/app/api/cron/health-check/route.ts'), 'utf8');
+    expect(src).toMatch(/failed > 0 \|\| unknown > 0 \? '#f59e0b' : '#10b981'/);
+  });
+});

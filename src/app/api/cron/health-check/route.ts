@@ -719,7 +719,11 @@ export const tests = [
         };
       }
 
-      const pendingCount = data?.length || 0;
+      // No error but no rows array either is UNKNOWN — never "no items" (unknown is never zero).
+      if (!Array.isArray(data)) {
+        return { passed: false, unknown: true, message: 'Dead letter queue read returned no data (unknown)' };
+      }
+      const pendingCount = data.length;
       if (pendingCount === 0) {
         return {
           passed: true,
@@ -853,7 +857,8 @@ export async function GET(request: NextRequest) {
 
   // Return response
   if (format === 'html') {
-    const statusColor = failed === 0 ? '#10b981' : criticalFailures.length > 0 ? '#ef4444' : '#f59e0b';
+    // Green only when every check was JUDGED and passed: any UNKNOWN keeps the overall status amber.
+    const statusColor = criticalFailures.length > 0 ? '#ef4444' : failed > 0 || unknown > 0 ? '#f59e0b' : '#10b981';
     const html = `
       <!DOCTYPE html>
       <html>
