@@ -1,7 +1,19 @@
 import { assertNoLegacyDestinations } from '@/lib/email/legacy-destination-guard';
+import { reservedDomainBlock } from '@/lib/email/reserved-domains';
+import { fillUnsubscribePlaceholder, fillUnsubscribePlaceholderText, listUnsubscribeHeaders, UNSUBSCRIBE_URL_PLACEHOLDER } from '@/lib/email/unsubscribe';
+
+// No signing secret: the signed-in-safe preferences page (never the token-only /alerts/preferences).
+const MINDY_UNSUB_FALLBACK = MINDY_PREFERENCES_URL;
 import { Resend } from 'resend';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { createSecureAccessUrl } from '@/lib/access-links';
+import { appendEmailUtm } from '@/lib/engagement';
+import { MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
+
+// Where a PAYING customer lands from a purchase email: the product (the Map). Not
+// /market-intelligence — that is an upgrade page (plan cards + trial links) whose email box
+// routes to legacy /briefings (src/lib/email/legacy-destination-guard.ts).
+const MINDY_PRODUCT_URL = 'https://getmindy.ai/opportunity-map';
 
 // Resend is the ONLY Mindy product-email provider. There is no fallback: the old
 // Office365 SMTP fallback authenticated as a govcongiants.com mailbox, so a Resend
@@ -165,7 +177,7 @@ const CAP_EXEMPT_TYPES = new Set([
   // to send earlier in the same 24h could push the daily alert over 3/day and get
   // it recorded as `send_guard_blocked` — the paid user silently loses the thing
   // they signed up for while still receiving the upsell.
-  // Real case (2026-07-31): marketresearch@xcelligen.com, a paying user with 12
+  // Real case (2026-07-31): <customer email>, a paying user with 12
   // NAICS and 40 keywords, was blocked out of his alert after an upgrade_drip_d1
   // and several 2FA codes filled his quota. He emailed support saying alerts had
   // stopped.
@@ -206,7 +218,7 @@ const PROMOTIONAL_TYPES = new Set([
 /**
  * Global send guard (#58) — checks BEFORE any provider call, across ALL ~15 email
  * streams. Returns a reason string to BLOCK, or null to allow. Transactional
- * emails always pass. Eric: krithi@datanetiix.com got 12 emails/day → churned;
+ * emails always pass. Eric: <customer email> got 12 emails/day → churned;
  * no single stream was at fault, there was just no global cap.
  */
 const DAILY_EMAIL_CAP = Number(process.env.EMAIL_DAILY_CAP || 3); // non-transactional / recipient / day
@@ -218,6 +230,10 @@ async function emailGuardBlock(to: string, emailType: string | undefined, transa
   // domain, damaging the sender reputation every real Mindy email depends on.
   // Unconditional: even "transactional" must not be delivered here.
   if (email.endsWith('@clients.getmindy.ai')) return 'synthetic_client_address';
+  // NEVER email a reserved test domain (example.com, .test, .invalid…) from a deployment: undeliverable by definition.
+  // Health checks use unique synthetic addresses there so they never send real mail.
+  const reserved = reservedDomainBlock(email);
+  if (reserved) return reserved;
   // email_suppressions is MAILBOX suppression (hard bounce, complaint, provider list,
   // repeated transient bounce — written by the Resend webhook, src/lib/email/suppression.ts).
   // It blocks every non-transactional stream below. User-initiated transactional mail
@@ -399,6 +415,23 @@ export async function sendEmail({
     throw new Error('Email provider unavailable: RESEND_API_KEY is not configured (Mindy has no fallback sender)');
   }
 
+  // ONE-CLICK UNSUBSCRIBE (Eric, 2026-11-27). Every non-transactional send carries RFC 8058 List-Unsubscribe headers
+  // (Gmail/Yahoo bulk-sender requirement) and the footer placeholder becomes this recipient's signed link
+  // (src/lib/email/unsubscribe.ts). Transactional mail (receipts, password, 2FA) carries no unsubscribe.
+  const isTransactional = !!transactional || isTransactionalType(emailType);
+  let unsubHeaders: Record<string, string> = {};
+  try {
+    if (!isTransactional) unsubHeaders = listUnsubscribeHeaders(to, emailType);
+    html = fillUnsubscribePlaceholder(html, to, emailType);
+    if (text) text = fillUnsubscribePlaceholderText(text, to, emailType);
+  } catch (e) {
+    // No signing secret: never ship a raw placeholder or an unsigned link. The footer falls back to the
+    // preferences page (sign-in), and the missing header is logged loudly.
+    console.error('[SendEmail] unsubscribe link could not be signed; footer falls back to preferences:', e instanceof Error ? e.message : e);
+    html = html.split(UNSUBSCRIBE_URL_PLACEHOLDER).join(`${MINDY_UNSUB_FALLBACK}`);
+    if (text) text = text.split(UNSUBSCRIBE_URL_PLACEHOLDER).join(MINDY_UNSUB_FALLBACK);
+  }
+
   const resendTags = toResendTags(tags);
   let sendResult: Awaited<ReturnType<typeof resend.emails.send>>;
   try {
@@ -413,6 +446,7 @@ export async function sendEmail({
       headers: {
         'X-GCG-Email-Type': sanitizeResendTagValue(emailType || 'general'),
         'X-GCG-Event-Source': sanitizeResendTagValue(eventSource || 'general'),
+        ...unsubHeaders,
       },
     });
   } catch (thrown) {
@@ -498,10 +532,9 @@ export async function sendDatabaseAccessEmail({
     <p>Your payment has been confirmed. You now have <strong>lifetime access</strong> to our Federal Contractor Database featuring:</p>
 
     <ul style="color: #4b5563;">
-      <li><strong>3,500+</strong> federal prime contractors</li>
-      <li><strong>$430B+</strong> in contract data</li>
-      <li><strong>800+</strong> SBLO contacts with emails</li>
-      <li><strong>115+</strong> supplier portal links</li>
+      <li><strong>Federal prime contractors</strong> with their contract history</li>
+      <li><strong>SBLO contacts</strong> with emails where published</li>
+      <li><strong>Supplier portal links</strong> for primes that run them</li>
       <li>Searchable and filterable by NAICS, agency, contract size</li>
     </ul>
 
@@ -561,10 +594,9 @@ Your payment has been confirmed. You now have lifetime access to our Federal Con
 Access your database here: ${accessLink}
 
 Features included:
-- 3,500+ federal prime contractors
-- $430B+ in contract data
-- 800+ SBLO contacts with emails
-- 115+ supplier portal links
+- Federal prime contractors with their contract history
+- SBLO contacts with emails where published
+- Supplier portal links for primes that run them
 - Searchable and filterable by NAICS, agency, contract size
 
 Pro Tips:
@@ -1197,7 +1229,7 @@ export async function sendRecompeteEmail({
     <div style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border: 2px solid #059669; border-radius: 12px; padding: 20px; margin: 25px 0;">
       <h3 style="color: #065f46; margin: 0 0 15px 0;">📋 What You Can Do:</h3>
       <ul style="color: #047857; margin: 0; padding-left: 20px;">
-        <li><strong>6,900+ expiring contracts</strong> ready to recompete</li>
+        <li><strong>Expiring contracts</strong> ready to recompete</li>
         <li><strong>Filter by NAICS, agency, state, value</strong></li>
         <li><strong>See incumbent contractors</strong> and contract history</li>
         <li><strong>Export to CSV</strong> for your BD pipeline</li>
@@ -1260,7 +1292,7 @@ Hi${customerName ? ` ${customerName}` : ''},
 Thank you for your purchase! Your Recompete Tracker access is now active.
 
 What You Can Do:
-- 6,900+ expiring contracts ready to recompete
+- Expiring contracts ready to recompete
 - Filter by NAICS, agency, state, value
 - See incumbent contractors and contract history
 - Export to CSV for your BD pipeline
@@ -1306,63 +1338,70 @@ export async function sendBundleEmail({
       name: 'GovCon Starter Bundle',
       tools: [
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
       ],
     },
     'govcon-starter-bundle': {
       name: 'GovCon Starter Bundle',
       tools: [
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
       ],
     },
     'pro': {
       name: 'Pro Giant Bundle',
       tools: [
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Standard', link: 'https://getmindy.ai/market-assassin', description: 'Strategic market intelligence reports' },
         { name: 'Content Reaper', link: 'https://getmindy.ai/content-generator', description: 'AI-powered LinkedIn content generator' },
-        { name: 'Mindy AI - 1 Year Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
+        { name: 'Mindy AI - 1 Year Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
       ],
     },
     'pro-giant-bundle': {
       name: 'Pro Giant Bundle',
       tools: [
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Standard', link: 'https://getmindy.ai/market-assassin', description: 'Strategic market intelligence reports' },
         { name: 'Content Reaper', link: 'https://getmindy.ai/content-generator', description: 'AI-powered LinkedIn content generator' },
-        { name: 'Mindy AI - 1 Year Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
+        { name: 'Mindy AI - 1 Year Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
       ],
     },
     'ultimate': {
       name: 'Ultimate GovCon Bundle',
       tools: [
         { name: 'Content Reaper Full Fix', link: 'https://getmindy.ai/content-generator', description: 'Advanced AI content with quote graphics' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Premium', link: 'https://getmindy.ai/market-assassin', description: 'All 8 strategic intelligence reports' },
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Mindy AI - Lifetime Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for life' },
+        { name: 'Mindy AI - Lifetime Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for life' },
       ],
     },
     'ultimate-govcon-bundle': {
       name: 'Ultimate GovCon Bundle',
       tools: [
         { name: 'Content Reaper Full Fix', link: 'https://getmindy.ai/content-generator', description: 'Advanced AI content with quote graphics' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Premium', link: 'https://getmindy.ai/market-assassin', description: 'All 8 strategic intelligence reports' },
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Mindy AI - Lifetime Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for life' },
+        { name: 'Mindy AI - Lifetime Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for life' },
       ],
     },
   };
 
-  const bundleInfo = bundleContents[bundle] || bundleContents['starter'];
+  const selected = bundleContents[bundle] || bundleContents['starter'];
+  // Tag our product link so the bundle email's effect on activation is measurable.
+  const bundleInfo = {
+    ...selected,
+    tools: selected.tools.map((t) => (t.link === MINDY_PRODUCT_URL
+      ? { ...t, link: appendEmailUtm(t.link, { campaign: 'bundle_welcome', content: bundle }) }
+      : t)),
+  };
 
   const toolsHtml = bundleInfo.tools.map(tool => `
     <tr>
@@ -1485,6 +1524,7 @@ export async function sendMarketIntelligenceWelcomeEmail({
   customerName?: string;
 }): Promise<boolean> {
   const setupLink = await createSecureAccessUrl(to, 'preferences');
+  const openMindyUrl = appendEmailUtm(MINDY_PRODUCT_URL, { campaign: 'paid_welcome', content: 'open_mindy' });
 
   return sendEmail({
     to,
@@ -1504,7 +1544,7 @@ export async function sendMarketIntelligenceWelcomeEmail({
         <p>Hi${customerName ? ` ${customerName}` : ''},</p>
         <p>Your GovCon Giants Mindy AI purchase is active. Use your purchase email, <strong>${to}</strong>, to access your dashboard and briefings.</p>
         <p style="margin: 28px 0;">
-          <a href="https://getmindy.ai/market-intelligence" style="background: #1e40af; color: white; padding: 14px 22px; border-radius: 8px; text-decoration: none; font-weight: 700;">Open Mindy AI</a>
+          <a href="${openMindyUrl}" style="background: #1e40af; color: white; padding: 14px 22px; border-radius: 8px; text-decoration: none; font-weight: 700;">Open Mindy AI</a>
         </p>
         <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 18px; margin: 24px 0;">
           <strong>Set up your briefing preferences</strong>
@@ -1521,7 +1561,7 @@ Hi${customerName ? ` ${customerName}` : ''},
 Your GovCon Giants Mindy AI purchase is active.
 
 Access Mindy AI:
-https://getmindy.ai/market-intelligence
+${openMindyUrl}
 
 Set up briefing preferences:
 ${setupLink}

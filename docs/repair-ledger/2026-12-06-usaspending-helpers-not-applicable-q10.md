@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-06 | Market Research Q10: `usaspending-helpers` treating `"Not Applicable"` as an active filter | Added `normalizeActiveFilter` in `src/lib/utils/usaspending-helpers.ts` and normalized `businessType` / `veteranStatus` in `generateAlternativeSearchOptions` so placeholder defaults (`"Not Applicable"`, `"N/A"`, `"None"`, blank strings) no longer trigger bogus `"Remove Business Type Filter"`, `"Keep NAICS Only"`, `"Keep Business Type Only"`, or `"Remove All Filters"` suggestions. | `export function normalizeActiveFilter(` → `src/lib/utils/usaspending-helpers.ts` | `usaspending-helpers.unit.test.ts` (3/4 red on main → 4/4 green); `tsc --noEmit` clean | Draft PR |

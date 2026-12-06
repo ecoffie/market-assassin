@@ -11,7 +11,18 @@
 import * as XLSX from 'xlsx';
 import { canonicalDhsApfsNumber } from './dhs-identity';
 
-/** Full public forecast dump (preferred). */
+/**
+ * Public JSON list on the new APFS host. Measured 2026-11-19: HTTP 200, 659
+ * records, components USCG/CBP/FEMA/ICE/TSA/USCIS/DHS HQ. The paged
+ * `/forecasts` route returned HTTP 500. DHS is not on the Acquisition Gateway
+ * yet (OFPP upload is a later phase). `era-apfs.dhs.gov` does not resolve;
+ * the live host is `apfs-era.dhs.gov`.
+ */
+export const DHS_ERA_FORECASTS_URL = 'https://apfs-era.dhs.gov/api/apfs-public/forecasts/all';
+
+export const DHS_ERA_SOURCE_TYPE = 'apfs_era_json';
+
+/** Full public forecast dump (preferred when Akamai serves it). */
 export const DHS_ALLRECORDS_CSV_URL =
   'https://www.dhs.gov/xlibrary/daily-contract-opportunities-report/APFS_forecast_allRecords.csv';
 
@@ -40,7 +51,9 @@ export function dhsParseDollarRange(v: unknown): [number | null, number | null] 
   if (!s) return [null, null];
   const mult = (u: string) => (u === 'b' ? 1e9 : u === 'm' ? 1e6 : u === 'k' ? 1e3 : 1);
   const nums = [...s.matchAll(/\$?\s*([\d.,]+)\s*([bmk])?/g)]
-    .map((m) => Number(m[1].replace(/,/g, '')) * mult(m[2] || ''))
+    // Whole dollars: estimated_value_min/max are BIGINT. Unrounded, "$1.9M" is 1899999.9999999998 and an exact
+    // "$2,053,499.20" is 2053499.2 — Postgres rejected the whole DHS batch (invalid input syntax for type bigint).
+    .map((m) => Math.round(Number(m[1].replace(/,/g, '')) * mult(m[2] || '')))
     .filter((n) => Number.isFinite(n) && n > 0);
   if (!nums.length) return [null, null];
   return [nums[0], nums.length > 1 ? nums[nums.length - 1] : null];
@@ -241,6 +254,56 @@ export function parseDhsAllrecordsAoa(aoa: unknown[][]): DhsAllrecordsParseResul
   }
 
   return { rows, skipped, headerRow, missingApfs };
+}
+
+/**
+ * One object from `GET /api/apfs-public/forecasts/all`.
+ * NAICS and dollar range are parsed with the CSV helpers. Fields the JSON
+ * does not carry (POC, place of performance) stay absent — not invented.
+ */
+/** The agency_forecasts row sync-forecasts upserts for one apfs-era JSON record. */
+export function dhsEraToStoredRow(raw: unknown, syncedAt: string): (Record<string, unknown> & { external_id: string }) | null {
+  const parsed = dhsEraRecordToParsed(raw);
+  if (!parsed) return null;
+  return {
+    ...dhsAllrecordsToDbRow(parsed, { sourceUrl: DHS_ERA_FORECASTS_URL }),
+    source_agency: 'DHS',
+    source_type: DHS_ERA_SOURCE_TYPE,
+    last_synced_at: syncedAt,
+  };
+}
+
+export function dhsEraRecordToParsed(raw: unknown): DhsAllrecordsParsedRow | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+  const apfs = canonicalDhsApfsNumber(row.apfsNumber);
+  const title = dhsCell(row.title);
+  if (!apfs || !title) return null;
+  const naics = dhsSplitNaics(row.naics);
+  const dollarRange = dhsCell(row.dollarRange);
+  const [vmin, vmax] = dhsParseDollarRange(dollarRange);
+  return {
+    apfsNumber: apfs,
+    forecastId: row.forecastId == null ? undefined : String(row.forecastId),
+    title,
+    description: dhsCell(row.description) || undefined,
+    component: dhsCell(row.component) || undefined,
+    requirementsOffice: dhsCell(row.requirementsOffice) || undefined,
+    naicsCode: naics.code || undefined,
+    naicsDescription: naics.description || undefined,
+    contractType: dhsCell(row.contractType) || undefined,
+    contractVehicle: dhsCell(row.contractVehicle) || undefined,
+    dollarRange: dollarRange || undefined,
+    estimatedValueMin: vmin,
+    estimatedValueMax: vmax,
+    setAside: dhsCell(row.smallBusinessSetAside) || undefined,
+    sbProgram: dhsCell(row.smallBusinessProgram) || undefined,
+    contractStatus: dhsCell(row.contractStatus) || undefined,
+    solicitationRelease: dhsIsoDate(row.estimatedSolicitationRelease) || undefined,
+    raw: Object.fromEntries(
+      Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]),
+    ),
+  };
 }
 
 /**

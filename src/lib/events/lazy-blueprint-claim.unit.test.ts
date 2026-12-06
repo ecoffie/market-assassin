@@ -6,10 +6,11 @@ describe('Lazy Blueprint live credit claim', () => {
     expect(EVENT.claimCredits).toBe(1000);
     expect(EVENT.claimTag).toBe('mindy-day-bonus-claimed');
   });
-  it('is open only during the live event (11 AM–3 PM ET, Nov 28)', () => {
+  it('is open from the live event (11 AM ET Nov 28) through the end of Monday Nov 30 ET', () => {
     expect(lazyBlueprintClaimState(new Date('2026-11-28T15:59:00Z'))).toBe('before');
     expect(lazyBlueprintClaimState(new Date('2026-11-28T16:00:00Z'))).toBe('open');
-    expect(lazyBlueprintClaimState(new Date('2026-11-28T19:59:00Z'))).toBe('open');
-    expect(lazyBlueprintClaimState(new Date('2026-11-28T20:00:00Z'))).toBe('after');
+    expect(lazyBlueprintClaimState(new Date('2026-11-28T20:00:00Z'))).toBe('open');
+    expect(lazyBlueprintClaimState(new Date('2026-12-01T04:59:00Z'))).toBe('open');
+    expect(lazyBlueprintClaimState(new Date('2026-12-01T05:00:00Z'))).toBe('after');
   });
 });

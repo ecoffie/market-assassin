@@ -6,7 +6,7 @@
 <title>Mindy Map</title>
 <link rel="icon" type="image/png" href="/brand/mindy-logo-icon.png"/>
 <link rel="apple-touch-icon" href="/brand/mindy-logo-icon.png"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="/vendor/leaflet/1.9.4/leaflet.css"/>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
   :root{
@@ -335,8 +335,8 @@
     letter-spacing:-.01em}
   .mapcount[hidden]{display:none!important}
 
-  /* tile load status */
-  .tilestatus{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:520;
+  /* tile load status: above the legend + attribution strip (at 16px it covered both) */
+  .tilestatus{position:absolute;bottom:44px;left:50%;transform:translateX(-50%);z-index:520;
     background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 14px;
     font-size:12.5px;font-weight:500;color:var(--sub);box-shadow:var(--sh2);max-width:78%;
     text-align:center;display:none}
@@ -531,7 +531,7 @@
 </div>
 <button class="railbtn" id="railBtn" title="Hide list" aria-label="Hide list">‹</button>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/vendor/leaflet/1.9.4/leaflet.js"></script>
 <script>
 
 // EVC Opportunity Map dataset — Jul 21, 2026
@@ -575,12 +575,14 @@ const AGENCY={VA:"Veterans Affairs",DoD:"Dept of Defense",GSA:"General Services 
  USAGM:"US Agency for Global Media","DoD/Army":"Dept of Defense — Army",SSA:"Social Security Admin",
  "DHS/USCG":"Homeland Security — Coast Guard","USDA/FS":"Agriculture — Forest Service",
  DoDEA:"DoD Education Activity","DOI/NPS":"Interior — National Park Service"};
-const SETFULL={SDVOSB:"Service-Disabled Veteran-Owned",SB:"Small Business",
+const SETFULL={SDVOSB:"Service-Disabled Veteran-Owned",VOSB:"Veteran-Owned (VA only: veteran-owned set-asides are used by the Department of Veterans Affairs)",VSB:"Very Small Business",SB:"Small Business",
  "8(a)":"8(a) Competed",EDWOSB:"Economically Disadv. WOSB",WOSB:"Women-Owned Small Business",
- "Veteran SA":"Veteran-Owned",ISBEE:"Indian Small Business",
+ "Veteran SA":"Veteran-Owned (VA Vets First only)",ISBEE:"Indian Small Business",
  "Buy Indian":"Buy Indian Set-Aside",None:"Not stated","":"—"};
 const SETGROUPS=[
- {key:"SDVOSB",label:"SDVOSB",col:"--grnd",match:s=>s==="SDVOSB"||s==="Veteran SA"},
+ {key:"SDVOSB",label:"SDVOSB",col:"--grnd",match:s=>s==="SDVOSB"},
+ {key:"VOSB",label:"VOSB (VA only)",col:"--it",match:s=>s==="VOSB"||s==="Veteran SA"},
+ {key:"VSB",label:"Very Small Business",col:"--sec",match:s=>s==="VSB"},
  {key:"SB",label:"Small Business",col:"--jan",match:s=>s==="SB"},
  {key:"8(a)",label:"8(a)",col:"--fac",match:s=>s==="8(a)"},
  {key:"EDWOSB",label:"WOSB / EDWOSB",col:"--con",match:s=>s==="EDWOSB"||s==="WOSB"},
@@ -897,7 +899,7 @@ function mountTiles(i){
   let idx=i;
   while(idx<PROVIDERS.length && !PROVIDERS[idx].keyless) idx++;
   if(idx>=PROVIDERS.length){
-    setTileStatus('Map tiles unavailable. Pins still work — try the basemap button.','err');
+    setTileStatus('Map tiles unavailable. Pins still work.','err');
     return;
   }
   if(idx!==i) provIdx=idx;
@@ -912,7 +914,7 @@ function mountTiles(i){
     errs++;
     if(errs>=6 && okTiles===0){
       if(idx+1<PROVIDERS.length){provIdx=idx+1;mountTiles(provIdx);}
-      else setTileStatus('Map tiles blocked by your network. Pins still work — try the basemap button.','err');
+      else setTileStatus('Map tiles blocked by your network. Pins still work.','err');
     }
   });
   tiles.addTo(map);

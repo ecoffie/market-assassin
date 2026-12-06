@@ -12,6 +12,7 @@
 
 import { kv } from '@vercel/kv';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { isKvQuotaError, signalKvFailure } from '@/lib/kv-ops-signal';
 
 // ============================================
 // LRU Cache Implementation
@@ -132,6 +133,7 @@ class CircuitBreaker {
       } else {
         // Circuit is open, use fallback
         cacheMetrics.circuitOpen = true;
+        signalKvFailure('circuit_open', `KV circuit open; last error: ${cacheMetrics.lastError ?? 'unknown'}`);
         return fallback();
       }
     }
@@ -166,6 +168,9 @@ class CircuitBreaker {
     this.lastFailureTime = Date.now();
     cacheMetrics.kvErrors++;
     cacheMetrics.lastError = error instanceof Error ? error.message : String(error);
+    if (isKvQuotaError(error)) {
+      signalKvFailure('quota_exceeded', cacheMetrics.lastError);
+    }
 
     if (this.state === 'half-open') {
       this.state = 'open';
@@ -175,6 +180,7 @@ class CircuitBreaker {
       this.state = 'open';
       cacheMetrics.circuitOpen = true;
       console.warn(`[CircuitBreaker] Circuit opened after ${this.failures} failures`);
+      signalKvFailure('circuit_open', `KV circuit opened after ${this.failures} failures: ${cacheMetrics.lastError}`);
     }
   }
 
