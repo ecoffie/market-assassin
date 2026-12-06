@@ -13,18 +13,33 @@ vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ subscriptions: { retrieve: 
 function db() {
   return {
     from: (table: string) => ({
-      upsert: async (row: { id: string; email: string }, opts: { ignoreDuplicates?: boolean }) => {
-        if (table === 'stripe_customers' && (!opts?.ignoreDuplicates || !h.rows.has(row.id))) h.rows.set(row.id, { email: row.email });
+      upsert: async (row: { id: string; email: string; metadata?: Record<string, unknown>; created_at?: string }, opts: { ignoreDuplicates?: boolean }) => {
+        if (table === 'stripe_customers' && (!opts?.ignoreDuplicates || !h.rows.has(row.id))) {
+          h.rows.set(row.id, { email: row.email, metadata: row.metadata ?? {} });
+        }
         return { error: null };
       },
-      update: (patch: { email: string; metadata: { email_source: string } }) => {
+      select: () => {
+        const f: Record<string, unknown> = {};
+        const q = {
+          eq: (c: string, v: unknown) => { f[c] = v; return q; },
+          maybeSingle: async () => {
+            const r = h.rows.get(String(f.id));
+            return { data: r ? { email: r.email, metadata: r.metadata ?? {} } : null, error: null };
+          },
+        };
+        return q;
+      },
+      update: (patch: { email: string; metadata: Record<string, unknown> }) => {
         const f: Record<string, unknown> = {};
         const q = {
           eq: (c: string, v: unknown) => { f[c] = v; return q; },
           then: (res: (v: unknown) => void) => {
             const r = h.rows.get(String(f.id));
             if (r && r.email === f.email) {
-              r.email = patch.email; h.updates.push({ id: String(f.id), email: patch.email, source: patch.metadata.email_source });
+              r.email = patch.email;
+              r.metadata = patch.metadata;
+              h.updates.push({ id: String(f.id), email: patch.email, source: patch.metadata.email_source });
               return res({ count: 1, error: null });
             }
             return res({ count: 0, error: null });
@@ -37,7 +52,7 @@ function db() {
 }
 vi.mock('@/lib/supabase/server-clients', () => ({ getWriteClient: () => db() }));
 
-import { mirrorSubscription, fillBlankCustomerEmail } from './subscription-mirror';
+import { customerMirrorRow, mirrorSubscription, fillBlankCustomerEmail } from './subscription-mirror';
 
 const sub = (customer: unknown, latest_invoice: unknown = null) => ({
   id: 'sub_1', status: 'canceled', livemode: true, created: 1_700_000_000, cancel_at_period_end: false,
@@ -81,12 +96,48 @@ describe('deleted customer → email recovered from the latest invoice', () => {
   });
 });
 
-describe('fillBlankCustomerEmail', () => {
+describe('fillBlankCustomerEmail & customerMirrorRow', () => {
   it('ignores blank / malformed emails and missing ids', async () => {
     h.rows.set('c', { email: '' });
     expect(await fillBlankCustomerEmail(db(), 'c', '', 'latest_invoice')).toEqual({ filled: false });
     expect(await fillBlankCustomerEmail(db(), 'c', 'not-an-email', 'latest_invoice')).toEqual({ filled: false });
+    expect(await fillBlankCustomerEmail(db(), 'c', '@bad', 'latest_invoice')).toEqual({ filled: false });
     expect(await fillBlankCustomerEmail(db(), '', 'a@b.co', 'latest_invoice')).toEqual({ filled: false });
     expect(h.rows.get('c')!.email).toBe('');
+  });
+
+  it('preserves existing metadata keys when adding email_source', async () => {
+    h.rows.set('c_meta', { email: '', metadata: { source: 'mcp_autorecharge', org_id: 'org_1' } });
+    const res = await fillBlankCustomerEmail(db(), 'c_meta', 'Owner@Corp.com', 'latest_invoice');
+    expect(res).toEqual({ filled: true });
+    expect(h.rows.get('c_meta')).toEqual({
+      email: 'owner@corp.com',
+      metadata: { source: 'mcp_autorecharge', org_id: 'org_1', email_source: 'latest_invoice' },
+    });
+  });
+
+  it('treats unknown update count (null) as an error, never filled', async () => {
+    const nullCountDb = {
+      from: () => ({
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: '', metadata: {} }, error: null }) }) }),
+        update: () => {
+          const q = { eq: () => q, then: (res: (v: unknown) => void) => res({ count: null, error: null }) };
+          return q;
+        },
+      }),
+    };
+    expect(await fillBlankCustomerEmail(nullCountDb, 'c', 'a@b.co', 'latest_invoice')).toEqual({
+      filled: false,
+      error: 'update count unknown',
+    });
+  });
+
+  it('customerMirrorRow includes NOT NULL created_at for bare and deleted customers', () => {
+    const bare = customerMirrorRow('cus_bare');
+    const deleted = customerMirrorRow({ id: 'cus_del', deleted: true } as never);
+    expect(typeof bare.created_at).toBe('string');
+    expect((bare.created_at as string).length).toBeGreaterThan(10);
+    expect(typeof deleted.created_at).toBe('string');
+    expect(deleted.deleted).toBe(true);
   });
 });

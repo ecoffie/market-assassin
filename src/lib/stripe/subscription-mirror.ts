@@ -51,13 +51,24 @@ export function subscriptionMirrorRow(sub: Stripe.Subscription): Record<string, 
 
 /** The minimal `stripe_customers` row that satisfies the mirror's foreign key. */
 export function customerMirrorRow(customer: Stripe.Customer | Stripe.DeletedCustomer | string): Record<string, unknown> {
-  if (typeof customer === 'string') return { id: customer, email: '', metadata: {}, livemode: true, deleted: false };
-  if ('deleted' in customer && customer.deleted) return { id: customer.id, email: '', metadata: {}, livemode: true, deleted: true };
+  if (typeof customer === 'string') {
+    return { id: customer, email: '', metadata: {}, created_at: new Date().toISOString(), livemode: true, deleted: false };
+  }
+  if ('deleted' in customer && customer.deleted) {
+    return { id: customer.id, email: '', metadata: {}, created_at: new Date().toISOString(), livemode: true, deleted: true };
+  }
   const c = customer as Stripe.Customer;
   return {
     id: c.id, email: c.email || '', name: c.name ?? null, phone: c.phone ?? null, metadata: c.metadata || {},
-    created_at: iso(c.created), livemode: c.livemode, deleted: false,
+    created_at: iso(c.created) ?? new Date().toISOString(), livemode: c.livemode, deleted: false,
   };
+}
+
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeRecoverableEmail(email: string | null | undefined): string | null {
+  const e = (email || '').trim().toLowerCase();
+  return e && EMAIL_SHAPE.test(e) ? e : null;
 }
 
 /**
@@ -67,8 +78,8 @@ export function customerMirrorRow(customer: Stripe.Customer | Stripe.DeletedCust
  * subscription's latest invoice (`customer_email`) and the charge (`billing_details.email` / `receipt_email`).
  *
  * fillBlankCustomerEmail writes that email ONLY into a row whose email is blank — it never overwrites a real
- * email — and records where it came from in metadata.email_source. A missing email stays blank (unknown), never
- * guessed.
+ * email — and preserves any existing metadata keys while recording metadata.email_source. A missing email stays
+ * blank (unknown), never guessed.
  */
 export async function fillBlankCustomerEmail(
   db: { from: (t: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -76,10 +87,26 @@ export async function fillBlankCustomerEmail(
   email: string | null | undefined,
   source: 'latest_invoice' | 'charge_billing_details' | 'charge_receipt_email',
 ): Promise<{ filled: boolean; error?: string }> {
-  const e = (email || '').trim().toLowerCase();
-  if (!customerId || !e || !e.includes('@')) return { filled: false };
+  const e = normalizeRecoverableEmail(email);
+  if (!customerId || !e) return { filled: false };
+  let existingMeta: Record<string, unknown> = {};
+  const table = db.from('stripe_customers');
+  if (typeof table.select === 'function') {
+    const { data: existing, error: readErr } = await table
+      .select('email, metadata')
+      .eq('id', customerId)
+      .maybeSingle();
+    if (readErr) return { filled: false, error: readErr.message };
+    if (!existing || existing.email !== '') return { filled: false };
+    if (existing.metadata && typeof existing.metadata === 'object' && !Array.isArray(existing.metadata)) {
+      existingMeta = existing.metadata as Record<string, unknown>;
+    }
+  }
   const { count, error } = await db.from('stripe_customers')
-    .update({ email: e, metadata: { email_source: source }, updated_at: new Date().toISOString() }, { count: 'exact' })
+    .update(
+      { email: e, metadata: { ...existingMeta, email_source: source }, updated_at: new Date().toISOString() },
+      { count: 'exact' },
+    )
     .eq('id', customerId).eq('email', '');
   if (error) return { filled: false, error: error.message };
   if (count == null) return { filled: false, error: 'update count unknown' }; // unknown is not "filled"

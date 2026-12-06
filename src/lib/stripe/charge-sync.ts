@@ -19,7 +19,7 @@
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe';
 import { getWriteClient } from '@/lib/supabase/server-clients';
-import { fillBlankCustomerEmail, customerMirrorRow } from './subscription-mirror';
+import { fillBlankCustomerEmail, customerMirrorRow, normalizeRecoverableEmail } from './subscription-mirror';
 
 export const CHARGE_OVERLAP_DAYS = 30;
 const PAGE_SIZE = 100;
@@ -206,9 +206,17 @@ export async function syncChargesIncremental(opts: {
         for (const c of chunk) {
           const id = typeof c.customer === 'string' ? c.customer : c.customer?.id;
           if (!id || !bare.has(id)) continue;
-          const billing = c.billing_details?.email;
-          const filled = await fillBlankCustomerEmail(db, id, billing || c.receipt_email, billing ? 'charge_billing_details' : 'charge_receipt_email');
-          if (filled.filled) bare.delete(id); // one fill per customer per chunk
+          const billing = normalizeRecoverableEmail(c.billing_details?.email);
+          const receipt = normalizeRecoverableEmail(c.receipt_email);
+          const recovered = billing ?? receipt;
+          if (!recovered) continue;
+          const filled = await fillBlankCustomerEmail(
+            db,
+            id,
+            recovered,
+            billing ? 'charge_billing_details' : 'charge_receipt_email',
+          );
+          if (filled.filled || !filled.error) bare.delete(id); // one check/fill per customer per chunk
           if (filled.error) console.error('[charge-sync] blank customer email fill failed (non-fatal):', filled.error);
         }
       }

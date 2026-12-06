@@ -33,6 +33,12 @@ vi.mock('@/lib/supabase/server-clients', () => ({
           data: state.table.filter((r) => ids.includes(r.id as string)),
           error: null,
         }),
+        eq: (_c: string, id: string) => ({
+          maybeSingle: async () => {
+            const found = state.customers.flatMap((c) => c.rows).find((r) => r.id === id);
+            return { data: found ? { email: found.email, metadata: found.metadata ?? {} } : null, error: null };
+          },
+        }),
       }),
       update: (patch: { email: string; metadata: { email_source: string } }) => {
         const f: Record<string, unknown> = {};
@@ -215,7 +221,7 @@ describe('syncChargesIncremental', () => {
     seed();
     servePages([
       charge(1, { customer: { id: 'cus_d1', deleted: true }, billing_details: { email: 'Bill@Corp.com' }, receipt_email: 'r@corp.com' }),
-      charge(2, { customer: { id: 'cus_d2', deleted: true }, receipt_email: 'only-receipt@corp.com' }),
+      charge(2, { customer: { id: 'cus_d2', deleted: true }, billing_details: { email: '   ' }, receipt_email: 'only-receipt@corp.com' }),
       charge(3, { customer: { id: 'cus_d3', deleted: true } }), // no email anywhere → stays blank
       charge(4, { customer: { id: 'cus_full', email: 'x@y.co', name: null, phone: null, metadata: {}, created: T0, livemode: true }, receipt_email: 'z@z.co' }),
     ]);
