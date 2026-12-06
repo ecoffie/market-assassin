@@ -44,6 +44,54 @@ export interface ResolvedCustomer {
 
 const LIVE_STATUSES: Stripe.Subscription.Status[] = ['active', 'trialing'];
 
+/**
+ * Statuses a customer can still manage or cancel in the billing portal. Wider than LIVE_STATUSES
+ * on purpose: a past-due, unpaid, or paused plan is non-terminal and the customer must be able
+ * to manage, resume, or cancel it.
+ */
+export const MANAGEABLE_SUB_STATUSES: readonly Stripe.Subscription.Status[] = [
+  'active',
+  'trialing',
+  'past_due',
+  'unpaid',
+  'paused',
+];
+
+/**
+ * Paginate every subscription for a Stripe customer (newest-first), stopping early when
+ * `stopWhen` matches. Prevents truncation at `limit: 10`/`20` when a customer has many
+ * older canceled/incomplete subscriptions ahead of a live/manageable plan.
+ */
+export async function listCustomerSubscriptions(
+  stripe: Stripe,
+  customerId: string,
+  opts: {
+    expand?: string[];
+    stopWhen?: (sub: Stripe.Subscription) => boolean;
+  } = {},
+): Promise<Stripe.Subscription[]> {
+  const out: Stripe.Subscription[] = [];
+  let startingAfter: string | undefined;
+  const maxPages = 20;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await stripe.subscriptions.list({
+      customer: customerId,
+      status: 'all',
+      limit: 100,
+      ...(opts.expand ? { expand: opts.expand } : {}),
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    const batch = res.data ?? [];
+    for (const sub of batch) {
+      out.push(sub);
+      if (opts.stopWhen?.(sub)) return out;
+    }
+    if (!res.has_more || batch.length === 0) break;
+    startingAfter = batch[batch.length - 1].id;
+  }
+  return out;
+}
+
 export async function resolveStripeCustomerByEmail(
   stripe: Stripe,
   email: string,
@@ -64,16 +112,24 @@ export async function resolveStripeCustomerByEmail(
   );
 
   // Look for a live subscription across ALL of the records, not just the newest.
+  // Preference order: LIVE (active/trialing) > other manageable (past_due/unpaid/paused) > any sub > oldest.
+  let manageableSubCustomer: Stripe.Customer | null = null;
   let anySubCustomer: Stripe.Customer | null = null;
   for (const c of all) {
-    const subs = await stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 10 });
-    if (!subs.data.length) continue;
-    if (subs.data.some((s) => LIVE_STATUSES.includes(s.status))) {
+    const subs = await listCustomerSubscriptions(stripe, c.id, {
+      stopWhen: (s) => LIVE_STATUSES.includes(s.status),
+    });
+    if (!subs.length) continue;
+    if (subs.some((s) => LIVE_STATUSES.includes(s.status))) {
       return { customer: c, all, reason: 'active-sub' };
     }
-    // Remember the first record with ANY subscription, but keep looking for a live one.
+    if (!manageableSubCustomer && subs.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status))) {
+      manageableSubCustomer = c;
+    }
+    // Remember the first record with ANY subscription, but keep looking for a live/manageable one.
     if (!anySubCustomer) anySubCustomer = c;
   }
+  if (manageableSubCustomer) return { customer: manageableSubCustomer, all, reason: 'any-sub' };
   if (anySubCustomer) return { customer: anySubCustomer, all, reason: 'any-sub' };
 
   // No subscriptions anywhere → the ORIGINAL record. Deterministic, unlike Stripe's
@@ -83,12 +139,6 @@ export async function resolveStripeCustomerByEmail(
 }
 
 /**
- * Statuses a customer can still manage or cancel in the billing portal. Wider than LIVE_STATUSES
- * on purpose: a past-due or unpaid plan is still billing them, and they must be able to cancel it.
- */
-export const MANAGEABLE_SUB_STATUSES: readonly Stripe.Subscription.Status[] = ['active', 'trialing', 'past_due', 'unpaid'];
-
-/**
  * Does this customer hold a subscription the user can manage or cancel?
  *
  * Used to pick WHICH linked email's customer to open. It used to check `status: 'active'` only,
@@ -96,8 +146,10 @@ export const MANAGEABLE_SUB_STATUSES: readonly Stripe.Subscription.Status[] = ['
  * signed-in address: the portal opened on a customer with no plan and no cancel option.
  */
 export async function hasManageableSubscription(stripe: Stripe, customerId: string): Promise<boolean> {
-  const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
-  return subs.data.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status));
+  const subs = await listCustomerSubscriptions(stripe, customerId, {
+    stopWhen: (s) => MANAGEABLE_SUB_STATUSES.includes(s.status),
+  });
+  return subs.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status));
 }
 
 /**

@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { hasManageableSubscription, resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
+import { hasManageableSubscription, listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES, resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
 import { getLinkedEmails } from '@/lib/mindy/linked-emails';
 
 export const runtime = 'nodejs';
@@ -79,16 +79,15 @@ export async function GET(request: NextRequest) {
     // NOTE: Stripe caps expand at 4 levels deep, so we can't expand
     // data.items.data.price.product here (5 levels). Expand the price only,
     // then fetch the product name separately below if needed.
-    const subs = await stripe.subscriptions.list({
-      customer: customer.id,
-      status: 'all',
-      limit: 10,
+    const subs = await listCustomerSubscriptions(stripe, customer.id, {
       expand: ['data.items.data.price'],
     });
 
-    // Prefer an active/trialing/past_due sub; else the newest.
-    const live = subs.data.find(s => ['active', 'trialing', 'past_due'].includes(s.status));
-    const sub = live || subs.data[0] || null;
+    // Prefer active/trialing, then any other manageable status (past_due/unpaid/paused), else newest.
+    const live =
+      subs.find(s => ['active', 'trialing'].includes(s.status)) ||
+      subs.find(s => MANAGEABLE_SUB_STATUSES.includes(s.status));
+    const sub = live || subs[0] || null;
 
     if (!sub) {
       return NextResponse.json({
