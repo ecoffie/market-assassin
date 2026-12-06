@@ -68,7 +68,7 @@ Found the dead-table class was wider than this doc first said: **5 LIVE user-pat
 - **`briefings/chat/engine.ts`** — chat briefing context always empty → repointed.
 - **`access-codes.ts` `grantBriefingAccess`** — default-profile seed upsert no-op'd → seeded users got generic briefings until they searched. Repointed with `ignoreDuplicates` so a re-grant never clobbers an existing richer profile.
 
-**Verified on prod DB:** `c.jacksonbey@yahoo.com` read now returns **52 real NAICS + 5 agencies** (VA/DHS/ARMY/DOD/NASA) — was `null`. Build + 43 tests green, pre-push gate passed, prod deploy Ready, `/app` 200, `/api/search-capture` alive.
+**Verified on prod DB:** `<customer>` read now returns **52 real NAICS + 5 agencies** (VA/DHS/ARMY/DOD/NASA) — was `null`. Build + 43 tests green, pre-push gate passed, prod deploy Ready, `/app` 200, `/api/search-capture` alive.
 
 ## ✅ DONE — admin sweep shipped (2026-07-11) — dead-table class FULLY CLOSED
 
@@ -108,7 +108,7 @@ Everything above was verified at the DB/API layer ("the plumbing is fixed"). Thi
 
 **Method:** picked a real prod user with a *distinctive, non-IT* profile so personalization would be unmistakable, then generated their live briefing via `GET /api/admin/test-briefing` (preview — does not send) and inspected the items.
 
-**User:** `andrellanos@hotmail.com`
+**User:** `<customer-2>`
 - NAICS: `541620` (environmental consulting), `541715` (R&D), `541330/541370/541380` (engineering / surveying / testing labs)
 - Agencies: **NOAA, DOI** — nowhere near the old hardcoded generic set (DOD/DHS/VA/GSA/HHS)
 
