@@ -33,7 +33,7 @@ describe('eval run history (Q14): one row per run, public data only', () => {
     expect(row.totals).toMatchObject({ cases: 2, passed: 1, failed: 1, ungraded: 0 });
     expect(row.axes).toEqual({ grounding: { passed: 1, total: 2 }, trajectory: { passed: 1, total: 1 } });
     // R2's cost is unknown for all 3 runs: counted as unmeasured runs, never $0.
-    expect(row.cost).toEqual({ total_usd: 0.01, unmeasured_runs: 3, run_spend_usd: null });
+    expect(row.cost).toEqual({ total_usd: 0.03, unmeasured_runs: 3, run_spend_usd: null }); // R1: $0.01 mean × 3 runs
     expect(row.ttft_ms).toEqual({ case_mean_p50: 900, case_mean_p95: 1500 });
   });
 
@@ -232,5 +232,20 @@ describe('pre-check @ a8858e06: the public guard checks object KEYS too', () => 
   it('a private value in an axis name (a key) is refused', () => {
     const row = historyRow(run);
     expect(() => assertPublic({ ...row, axes: { 'leak@example.com': { passed: 1, total: 1 } } })).toThrow(/email/);
+  });
+});
+
+describe('pre-check @ 4983becf: legacy totals and per-run axes', () => {
+  it('a case without cost_total_usd publishes mean × runs (3 runs averaging $0.01 → $0.03)', () => {
+    const legacy = { ...run.results[0], cost_total_usd: undefined, cost_unmeasured_runs: undefined, cost_usd: 0.01, runs: 3 };
+    expect(historyRow({ ...run, results: [legacy], fingerprint: null }).cost.total_usd).toBeCloseTo(0.03, 6);
+  });
+  it('an axis that failed in ANY run is failed (two runs failing different axes)', async () => {
+    const { aggregate } = await import('./harness');
+    const c = aggregate({ id: 'a' }, [
+      { id: 'a', pass: false, failures: ['x'], axes: { grounding: false, trajectory: true } },
+      { id: 'a', pass: false, failures: ['y'], axes: { grounding: true, trajectory: false } },
+    ], 2);
+    expect(c.axes).toEqual({ grounding: false, trajectory: false });
   });
 });

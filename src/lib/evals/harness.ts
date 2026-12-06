@@ -100,7 +100,8 @@ export function aggregate(c: EvalCase, outs: CaseOutcome[], plannedRuns: number)
     // The worst run's score: k-of-n is conservative.
     ...(scores.length ? { score: Math.min(...scores) } : {}),
     ...(typeof worst.max === 'number' ? { max: worst.max } : {}),
-    ...(worst.axes ? { axes: worst.axes } : {}),
+    // An axis passes only if it passed in EVERY run that reported it (not just the worst run's axes).
+    ...(outs.some((o) => o.axes) ? { axes: outs.reduce<Record<string, boolean>>((acc, o) => { for (const [k, v] of Object.entries(o.axes ?? {})) acc[k] = (acc[k] ?? true) && v === true; return acc; }, {}) } : {}),
     failures: [...new Set(outs.flatMap((o) => o.failures))],
     cost_usd: costs.length ? Number((mean(costs) as number).toFixed(6)) : null,
     cost_total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null,

@@ -104,7 +104,8 @@ export function historyRow(run: SuiteRun, opts: { runSpendUsd?: number | null } 
   const axes: HistoryRow['axes'] = {};
   for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v === true) axes[k].passed++; }
   // Per RUN: a case's total (cost_total_usd) when the harness aggregated it, else its single-run cost.
-  const caseTotal = (x: (typeof r)[number]) => (x.cost_total_usd !== undefined ? x.cost_total_usd : x.cost_usd);
+  // Without a harness total, cost_usd is the per-run MEAN: the total is mean × runs.
+  const caseTotal = (x: (typeof r)[number]) => (x.cost_total_usd !== undefined ? x.cost_total_usd : typeof x.cost_usd === 'number' ? x.cost_usd * Math.max(1, x.runs || 1) : null);
   const costs = r.map(caseTotal).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const unmeasuredRuns = r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : (typeof x.cost_usd === 'number' ? 0 : Math.max(1, x.runs || 1))), 0);
   const ttfts = r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
