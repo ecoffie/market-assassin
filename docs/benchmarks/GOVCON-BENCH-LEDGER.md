@@ -199,8 +199,30 @@ Opus, GPT-6.1 Terra and Gemini web runs stopped on credit; rerun with `run-find.
 Mindy's UEI-anchored finder sees 0 of the 37 losses by design; a web model names the winner of most of them.
 Outputs: `docs/benchmarks/runs/2026-12-06/incumbent-eval/`. Dashboard: `#incumbent` (page v16).
 
+### Mindy's follow-on finder on T4, and the fix (2026-12-06)
+
+`find-followon.ts` (UEI + NAICS, newest later award) on the 109 labels: losses right 0/37, **18 losses called "kept"**
+(the incumbent's award at ANOTHER site, e.g. a Job Corps operator that lost Penobscot "kept" it via a 2026 center), 15
+keeps missed (affiliate/JV/parent, changed NAICS), exact follow-on award 21%, winner right 52%.
+Fix on branch `claude/kind-lovelace-brbw9s` (`followon-match.ts`, `find-followon-any.ts`, wired into the recompete
+sync): any winner from the parent's own sub-agency in its NAICS/PSC, 9 months before to 18 after the end, matched on
+the distinctive description (rarity-weighted words, a site name only the two share, same state). Tuned on the 26
+pilot cases only; scored by `scripts/incumbent-eval/run-followon-any.mts`.
+
+| 109 cases (held-out 83 in brackets) | Old finder | New matcher |
+|---|---|---|
+| Kept/lost right | 52% (54%) | 61% (55%) |
+| On lost contracts | 0% (0%) | 70% (63%) |
+| Losses called kept | 18 (11) | 3 (3) |
+| Exact follow-on award | 21% (20%) | 55% (49%) |
+| Unknown | 34 (27) | 35 (31) |
+
+Next: the GAO incumbent-loss-reasons test (T5): 148 candidate award protests filed by the incumbent found in the
+pinned CC-BY dataset (126 denied, 15 sustained, 7 dismissed); to hand-check, then key on GAO's DIGEST.
+
 ## Log
 
+- 2026-12-06: Mindy follow-on finder scored on T4 (0/37 losses, 18 false keeps); any-winner fix built and pushed (`claude/kind-lovelace-brbw9s`). T5 GAO incumbent-loss candidates found (148).
 - 2026-12-06: T4 full set labelled (212 → 109 scored) and run on 11 models + baseline; web arm partial (2/5); posted to dashboard. BigQuery fixes handed to Builder 2 (`tasks/handoff-bigquery-unknown-not-zero-2026-12-06.md`). OpenRouter key at ~$8.67 of $100.
 - 2026-12-06: T4 pilot built and labelled (16 kept / 10 lost of 26 scored). AA vs Mindy table added to the dashboard.
 - 2026-12-06: T1 memory checks done (Terra 0.631, Luna 0.472). T2 Opus/Sonnet/Gemini added. T3 built, adjudicated
