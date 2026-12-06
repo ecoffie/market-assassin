@@ -7,14 +7,14 @@
  * `--strict`, which model-config comparisons use: #2970's "no regression on any scenario").
  */
 import type { Baseline, CaseOutcome, CaseResult, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
-import { buildRunFingerprint, type RunFingerprint } from './fingerprint';
+import { buildRunFingerprint, canonicalJson, type RunFingerprint } from './fingerprint';
 
 /**
  * Q13: the run fingerprint for one suite × config, built BEFORE any case runs from the frozen case list. Every case's
  * input is hashed (`case:<id>`, its canonical JSON); the suite adds system prompts, tools, models and staging config.
  */
 export function suiteRunFingerprint<C extends EvalCase>(
-  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number },
+  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number },
 ): RunFingerprint {
   const cases = suite.cases().filter((c) => !c.retired && (!opts.only || opts.only.has(c.id)));
   const extra = suite.fingerprintInputs?.(ctx) ?? {};
@@ -25,20 +25,18 @@ export function suiteRunFingerprint<C extends EvalCase>(
     staging: extra.staging ?? null, models: extra.models === undefined ? null : extra.models,
     prompts, tools: extra.tools === undefined ? null : extra.tools, cases: cases.map((c) => c.id),
     // Runs per case changes a k-of-n verdict; the suite adds its own (host, judge, …).
-    settings: { runs_per_case: Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1)), ...(extra.settings ?? {}) },
+    settings: {
+      runs_per_case: Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1)),
+      // A budget can stop a run early; a stopped run must not share an id with a completed one.
+      ...(suite.kind === 'model' && opts.budgetUsd !== undefined ? { budget_usd: opts.budgetUsd } : {}),
+      ...(extra.settings ?? {}),
+    },
   });
 }
 
+/** Canonical JSON of the case (every field, keys sorted at every depth; a repeated object is kept, never dropped). */
 function canonicalCase(c: EvalCase): string {
-  const seen = new WeakSet<object>();
-  return JSON.stringify(c, (_k, v) => {
-    if (v && typeof v === 'object') {
-      if (seen.has(v)) return undefined;
-      seen.add(v);
-      if (!Array.isArray(v)) return Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Record<string, unknown>)[k]]));
-    }
-    return v;
-  });
+  return canonicalJson(c);
 }
 
 export async function runSuite<C extends EvalCase>(

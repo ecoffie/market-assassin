@@ -78,7 +78,7 @@ const ctxFor = (config: string | null): SuiteContext => ({
 
 // Frozen manifest before any case runs, with one run fingerprint per config (Q13): git SHA + dirty, requested model
 // ids, a hash of each prompt, the tool-list hash and the staging config. Built from the same frozen case list.
-const fingerprints = Object.fromEntries((configs.length ? configs : [null]).map((c) => [c ?? 'default', suiteRunFingerprint(suite, ctxFor(c), { git: { sha, dirty }, only, runs })]));
+const fingerprints = Object.fromEntries((configs.length ? configs : [null]).map((c) => [c ?? 'default', suiteRunFingerprint(suite, ctxFor(c), { git: { sha, dirty }, only, runs, budgetUsd: budget })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, git_dirty: dirty, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: suite.cases().filter((c) => !c.retired && (!only || only.has(c.id))).map((c) => c.id), fingerprints }, null, 2));
 
 const results: SuiteRun[] = [];

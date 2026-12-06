@@ -35,6 +35,7 @@ import { allowedEvalHost as allowedHost } from '../hosts';
 import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
 import { listMcpTools } from '@/lib/mcp/tool-registry';
+import { safeHost } from '../fingerprint';
 
 /**
  * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
@@ -130,8 +131,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         tools: [...TIER0_TOOL_DEFS, ...listMcpTools()],
         // The preview serves its own commit (its prompts/tools/models), and the judge can flip a benchmark verdict.
         settings: {
-          host: ctx.args.host ?? null,
-          judge: ctx.args.judge === 'true' ? (process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
+          host: safeHost(ctx.args.host),
+          // Same condition runCase uses to judge (any --judge value), so the record matches what ran.
+          judge: ctx.args.judge ? (process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
           profile_trade: ctx.args['profile-trade'] ?? null,
         },
       };

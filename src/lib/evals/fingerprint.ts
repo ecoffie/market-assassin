@@ -62,6 +62,16 @@ export function toolListHash(tools: unknown[]): string {
   return sha256(JSON.stringify(tools.map(canonicalJson).sort()));
 }
 
+/**
+ * A host as it may be recorded: origin only (scheme, hostname, port). Never userinfo, path, query or fragment: a
+ * --host carrying credentials or a protection token must not reach a manifest, a summary or a public history log.
+ * null when it is not a URL.
+ */
+export function safeHost(host: string | null | undefined): string | null {
+  if (!host) return null;
+  try { const u = new URL(host); return `${u.protocol}//${u.host}`; } catch { return null; }
+}
+
 export function stagingConfigFingerprint(name: string, value: unknown): { name: string; hash: string } {
   return { name, hash: sha256(canonicalJson(value)) };
 }

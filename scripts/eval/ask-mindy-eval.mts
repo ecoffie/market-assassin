@@ -24,7 +24,7 @@ import { JUDGE_MODEL_DEFAULT } from '../../src/lib/chat/eval/benchmark-judge';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat/staging-model-config';
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
 import { execSync } from 'node:child_process';
-import { buildRunFingerprint } from '../../src/lib/evals/fingerprint';
+import { buildRunFingerprint, canonicalJson, safeHost } from '../../src/lib/evals/fingerprint';
 import { requestedModels } from '../../src/lib/evals/suites/ask-mindy';
 import { RESEARCH_SYSTEM_STATIC } from '../../src/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '../../src/lib/chat/tier0-tools';
@@ -69,10 +69,11 @@ const gitOut = (cmd: string): string | null => { try { return execSync(cmd, { st
 const gitSha = gitOut('git rev-parse HEAD');
 const gitStatus = gitOut('git status --porcelain --untracked-files=no');
 const casePrompts: Record<string, string> = {
-  ...(suites.includes('r10') ? Object.fromEntries(r10.map((x) => [`case:r10:${x.id}`, x.prompt])) : {}),
+  // The WHOLE case (prompt, surface, grading criteria…), canonical JSON, not only its prompt text.
+  ...(suites.includes('r10') ? Object.fromEntries(r10.map((x) => [`case:r10:${x.id}`, canonicalJson(x)])) : {}),
   // Every turn that RUNS (a follow-up's parent too) shapes the answers…
-  ...(suites.includes('competition') ? Object.fromEntries(comp.filter((x) => compNeed.has(x.id)).map((x) => [`case:comp:${x.id}`, x.prompt])) : {}),
-  ...(suites.includes('benchmark') ? Object.fromEntries(bench.map((x) => [`case:bench:${x.id}`, x.prompt])) : {}),
+  ...(suites.includes('competition') ? Object.fromEntries(comp.filter((x) => compNeed.has(x.id)).map((x) => [`case:comp:${x.id}`, canonicalJson(x)])) : {}),
+  ...(suites.includes('benchmark') ? Object.fromEntries(bench.map((x) => [`case:bench:${x.id}`, canonicalJson(x)])) : {}),
 };
 const tools = [...TIER0_TOOL_DEFS, ...listMcpTools()];
 const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerprint({
@@ -86,7 +87,7 @@ const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerpri
     ...(suites.includes('competition') ? compChosen.map((x) => `comp:${x.id}`) : []),
     ...(suites.includes('benchmark') ? bench.map((x) => `bench:${x.id}`) : []),
   ],
-  settings: { host: origin.origin, judge: judge ? judgeModel : null, profile_trade: arg('profile-trade') ?? null },
+  settings: { host: safeHost(origin.origin), judge: judge ? judgeModel : null, profile_trade: arg('profile-trade') ?? null, budget_usd: budget },
 })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
   at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null, fingerprints,

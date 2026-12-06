@@ -158,3 +158,46 @@ describe('settings that can change a verdict are in the fingerprint (Codex pre-c
     expect(summaryMarkdown(summarize(run), { ...fp, git_dirty: false })).not.toContain('dirty');
   });
 });
+
+describe('pre-check @ 33672dda: no secret in a fingerprint; judge/budget parity; repeated objects kept', () => {
+  const ctx = (args: Record<string, string | undefined> = {}, config: string | null = 'current'): SuiteContext => ({ config, outDir: '/tmp', args, spentUsd: () => 0, addSpend: () => {}, overBudget: () => false });
+  const git = { sha: 'f'.repeat(40), dirty: false };
+
+  it('P0: a --host with credentials or a token is recorded as its origin only', async () => {
+    const { safeHost } = await import('./fingerprint');
+    expect(safeHost('https://user:pass@x.vercel.app/path?x-vercel-protection-bypass=SECRET#f')).toBe('https://x.vercel.app');
+    expect(safeHost('http://localhost:3000/?token=abc')).toBe('http://localhost:3000');
+    expect(safeHost('not a url')).toBeNull();
+    expect(safeHost(undefined)).toBeNull();
+    const { suiteRunFingerprint } = await import('./harness');
+    const { askMindySuite } = await import('./suites/ask-mindy');
+    const fp = suiteRunFingerprint(askMindySuite() as unknown as Suite<EvalCase>, ctx({ host: 'https://u:p@x.vercel.app/?bypass=SECRET' }), { git });
+    expect(JSON.stringify(fp)).not.toMatch(/SECRET|u:p@/);
+    expect(fp.settings?.host).toBe('https://x.vercel.app');
+  });
+
+  it('P1: the judge is recorded exactly when the suite judges (any --judge value)', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const { askMindySuite } = await import('./suites/ask-mindy');
+    const s = askMindySuite() as unknown as Suite<EvalCase>;
+    expect(suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app', judge: 'false' }), { git }).settings?.judge).toEqual(expect.any(String));
+    expect(suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app' }), { git }).settings?.judge).toBeNull();
+  });
+
+  it('P1: a model run budget is in the fingerprint; deterministic suites carry none', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const model: Suite<EvalCase> = { name: 'm', kind: 'model', description: 'm', cases: () => [{ id: 'a' }], runCase: async (c) => ({ id: c.id, pass: true, failures: [] }) };
+    expect(suiteRunFingerprint(model, ctx(), { git, budgetUsd: 1 }).id).not.toBe(suiteRunFingerprint(model, ctx(), { git, budgetUsd: 10 }).id);
+    const det: Suite<EvalCase> = { ...model, kind: 'deterministic' };
+    expect(suiteRunFingerprint(det, ctx(), { git, budgetUsd: 1 }).settings).not.toHaveProperty('budget_usd');
+  });
+
+  it('P1: a case that reuses one object in two fields keeps both (never dropped)', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const shared = { k: 1 };
+    const mk = (c: EvalCase): Suite<EvalCase> => ({ name: 's', kind: 'deterministic', description: 's', cases: () => [c], runCase: async (x) => ({ id: x.id, pass: true, failures: [] }) });
+    const both = suiteRunFingerprint(mk({ id: 'a', x: shared, y: shared } as EvalCase), ctx(null), { git });
+    const onlyX = suiteRunFingerprint(mk({ id: 'a', x: shared } as EvalCase), ctx(null), { git });
+    expect(both.prompts['case:a']).not.toBe(onlyX.prompts['case:a']);
+  });
+});
