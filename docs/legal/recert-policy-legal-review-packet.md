@@ -6,7 +6,7 @@
 > The engine outputs review flags. It does not output legal determinations.
 
 - Policy version: `recert-policy/2026-10-07.1`
-- Generated: 2026-10-07T09:04:57.797Z from `src/lib/diligence/recert/policy.ts` and a review of the Halvik regression fixture (UEI VMRTJLWMQRH7, as of 2026-01-21, all deal facts unknown). **Do not hand-edit**: change the policy and regenerate.
+- Generated: 2026-12-06T21:39:09.098Z from `src/lib/diligence/recert/policy.ts` and a review of the Halvik regression fixture (UEI VMRTJLWMQRH7, as of 2026-01-21, all deal facts unknown). **Do not hand-edit**: change the policy and regenerate.
 - Code: PR #1861 (held for this review; not merged; no production use).
 
 **Primary sources:**
@@ -411,6 +411,7 @@ _Legal review status: NOT_REVIEWED_BY_COUNSEL_
 **Halvik impact** (as of 2026-01-21, all deal facts unknown; public federal values; overlaps other rules)
 
 - FLAG: 11 instruments (11 awards, 0 vehicles); awards: public obligated $205,184,703, public ceiling $227,201,502, ceiling not yet obligated $22,016,799
+- NEEDS_REVIEW: 12 instruments (0 awards, 12 vehicles); vehicles only: vehicle ceilings are program-wide, so no value is attributed
 
 **Halvik example: `H9240421F0077`** (Set-aside order under an unrestricted multiple-award contract)
 

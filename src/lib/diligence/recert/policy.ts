@@ -39,6 +39,8 @@ export type FactId =
   | 'T5a_8a_ownership_or_control_relinquished'
   | 'T5b_8a_waiver_status'
   | 'F_partial_set_aside_portion'
+  | 'F_unexercised_options_value'
+  | 'F_period_of_performance'
   | 'F_g2_option_conditions'
   | 'F_pending_offers'
   | 'I_options_on_existing_orders'

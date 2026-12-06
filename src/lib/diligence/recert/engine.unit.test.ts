@@ -60,6 +60,21 @@ describe('Halvik regression (all deal facts unknown, as of 2026-01-21)', () => {
     }
   });
 
+  it('keeps R7 and R11 visible when the federal applicability inputs are unknown', () => {
+    const order = ROWS.find((row) => row.piid === '1333BJ24F00000001')!;
+    const rows = ROWS.map((row) => row === order ? {
+      ...row, pop_potential_end: null,
+      base_and_all_options: { ...row.base_and_all_options, value: null },
+    } : row);
+    const review = reviewRecertification({ rows, facts: BASE, asOf: AS_OF });
+    for (const [id, fact] of [['R7', 'F_unexercised_options_value'], ['R11', 'F_period_of_performance']]) {
+      expect(rule(review, order.piid, id).review).toMatchObject({
+        status: 'NEEDS_REVIEW', facts_missing: expect.arrayContaining([fact]), possible_outcomes: [],
+      });
+      expect(review.diligence_requests.find((entry) => entry.fact === fact)?.instruments).toContain(order.piid);
+    }
+  });
+
   it('the only FLAG is R11 (a federal-fact-only rule); everything transaction-dependent is NEEDS_REVIEW', () => {
     const flags = r.summary.filter((s) => s.status === 'FLAG').map((s) => s.rule_id);
     expect(flags).toEqual(['R11']);
@@ -263,7 +278,7 @@ describe('policy integrity', () => {
       T3_acquirer_size_under_naics: ['small', 'other_than_small'], T4_recertification_outcome: ['qualifying', 'disqualifying'],
       T5a_8a_ownership_or_control_relinquished: ['yes', 'no'], T5b_8a_waiver_status: ['granted', 'denied', 'pending', 'not_requested'],
       F_partial_set_aside_portion: ['reserved_portion', 'unrestricted_portion'], F_g2_option_conditions: ['met', 'not_met'],
-      F_pending_offers: ['none', 'present'], I_options_on_existing_orders: ['resolved'], I_g1_scope_unrestricted_mac: ['resolved'],
+      F_unexercised_options_value: [], F_period_of_performance: [], F_pending_offers: ['none', 'present'], I_options_on_existing_orders: ['resolved'], I_g1_scope_unrestricted_mac: ['resolved'],
     };
     for (const r of RULES) {
       if (!r.branches.length) continue;

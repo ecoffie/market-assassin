@@ -274,11 +274,11 @@ function applies(rule: RuleDef, ff: FederalFact): boolean {
     case 'R2':
       return ff.kind === 'award';
     case 'R7':
-      return (ff.values.unexercised_options ?? 0) > 0.5;
+      return ff.values.unexercised_options === null || ff.values.unexercised_options > 0.5;
     case 'R9':
       return /PARTIAL/i.test(ff.set_aside_on_award ?? '');
     case 'R11':
-      return ff.long_term === true;
+      return ff.long_term !== false;
     case 'R13':
       return ff.eight_a_basis;
     case 'R15':
@@ -310,6 +310,18 @@ export function evaluateRule(rule: RuleDef, ff: FederalFact | null, d: DealFacts
     val.set(f, r ? r.value : null);
     if (r) established.push({ fact: f, value: r.value, source: r.source });
     else missing.push(f);
+  }
+
+  const missingApplicability = rule.id === 'R7' && ff?.values.unexercised_options === null
+    ? 'F_unexercised_options_value'
+    : rule.id === 'R11' && ff?.long_term === null ? 'F_period_of_performance' : null;
+  if (missingApplicability) {
+    missing.unshift(missingApplicability);
+    return { ...base, review: {
+      status: 'NEEDS_REVIEW', review_flag: null, citation: regulatory_fact.citations[0]?.cite ?? null,
+      possible_outcomes: [], depends_on: missing, facts_established: established, facts_missing: missing,
+      note: 'Applicability is not established from the available federal values.',
+    } };
   }
 
   if (rule.branches.length === 0) {
@@ -377,6 +389,14 @@ const REQUESTS: Record<FactId, { request: string; documents: string[] }> = {
   F_partial_set_aside_portion: {
     request: 'Establish which portion (reserved or unrestricted) of each listed partial set-aside MAC the holder occupies.',
     documents: ['MAC award document and pool/portion designation for the holder'],
+  },
+  F_unexercised_options_value: {
+    request: 'Establish whether the listed order has unexercised options.',
+    documents: ['Award ceiling and base-plus-exercised value, or the current option schedule'],
+  },
+  F_period_of_performance: {
+    request: 'Establish the period of performance including all options for the listed instrument.',
+    documents: ['Award start date and potential end date including all options'],
   },
   F_g2_option_conditions: {
     request: 'Establish, for each listed MAC, whether a disqualifying recertification occurred before the end of the fifth year of a long-term contract and which options were exercised before 2026-01-17 (125.12(g)(2)).',
