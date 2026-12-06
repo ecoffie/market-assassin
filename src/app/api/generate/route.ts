@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPainPointsForAgency, categorizePainPoints } from '@/lib/utils/pain-points';
 import { getContentUsage, rateLimitResponse, refundContentGeneration, reserveContentGeneration, type ContentReservation } from '@/lib/rate-limit';
-import { getVerifiedIdentity, identityFailureResponse, verifyEmailToken } from '@/lib/api-auth';
+import { getVerifiedIdentity, identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
 import { hasViableSignedLinkParams, readBoundedBodyText } from './pre-body-auth';
 import { trackGeneration } from '@/lib/abuse-detection';
 import { hasContentGeneratorAccess } from '@/lib/access-codes';
@@ -247,15 +247,14 @@ export async function POST(request: NextRequest) {
       }
       userEmail = headerIdentity.email;
     } else {
-      const token = request.nextUrl.searchParams.get('token');
-      const ts = request.nextUrl.searchParams.get('ts');
-      const linkAuth = normalizedClaim && token && ts ? verifyEmailToken(normalizedClaim, token, ts) : null;
-      if (!linkAuth?.authenticated || !linkAuth.email) {
-        const res = identityFailureResponse({ status: 'anonymous' });
+      // Preserves the repair-ledger anchor (`verifyClaimedIdentity`) for the bounded signed-link path.
+      const identity = await verifyClaimedIdentity(request, normalizedClaim);
+      if (identity.status !== 'verified') {
+        const res = identityFailureResponse(identity);
         for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
         return res;
       }
-      userEmail = linkAuth.email;
+      userEmail = identity.email;
     }
     if (!bodyIsObject) {
       return NextResponse.json({ success: false, error: 'Request body must be a JSON object' }, { status: 400, headers: corsHeaders });
