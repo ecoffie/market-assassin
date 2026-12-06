@@ -1,6 +1,6 @@
 /**
- * "Book a 30-min call" in the account menu: paid members only (Pro, Team, trial/staff via proFeatures).
- * Owner, 2026-11-19. Hidden until the plan is known; free and unknown never see it.
+ * "Talk to the team" in the account menu. Owner, 2026-11-19 (paid only) → 2026-12-03: it is one of the
+ * five fixed menu items, shown to every signed-in user whatever the plan (no plan-gated reveal).
  */
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
@@ -26,23 +26,22 @@ async function callLink(me: Record<string, unknown>) {
   return w.document.getElementById('mindyAcctCall') as HTMLAnchorElement | null;
 }
 
-describe('Book a call (account menu)', () => {
-  it('links to the Calendly page in a new tab', async () => {
+describe('Talk to the team (account menu)', () => {
+  it('links to the Calendly support-call page in a new tab, with no opener', async () => {
     const a = await callLink({ plan: 'pro', credits: 10, proFeatures: true });
     expect(a?.getAttribute('href')).toBe(BOOK_CALL_URL);
+    expect(BOOK_CALL_URL).toBe('https://calendly.com/admin-getmindy/mindy-support-call');
     expect(a?.getAttribute('target')).toBe('_blank');
-    expect(a?.style.display).toBe('flex');
+    expect(a?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(a?.textContent).toBe('Talk to the team');
   });
   it.each([
+    ['pro', { plan: 'pro', credits: 10, proFeatures: true }],
     ['team', { plan: 'team', credits: 10 }],
     ['trial (proFeatures)', { plan: 'free', credits: 0, proFeatures: true }],
-  ])('shows for %s', async (_l, me) => {
-    expect((await callLink(me))?.style.display).toBe('flex');
-  });
-  it.each([
     ['free', { plan: 'free', credits: 100, proFeatures: false }],
     ['unknown Pro verdict', { plan: 'free', credits: 100, proFeatures: null }],
-  ])('stays hidden for %s', async (_l, me) => {
-    expect((await callLink(me))?.style.display).toBe('none');
+  ])('is never hidden for %s', async (_l, me) => {
+    expect((await callLink(me))?.style.display).toBe('');
   });
 });

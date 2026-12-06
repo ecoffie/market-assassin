@@ -22,5 +22,6 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'cache-control': 'no-store' } });
 
   if (!cached || Date.now() - cached.at > TTL_MS) cached = { at: Date.now(), state: buildState(await gatherOrbital()) };
-  return NextResponse.json(cached.state, { headers: { 'cache-control': 'private, no-store' } });
+  // build: the deployment serving this response, so an Orbital tab left open across a release can offer a reload
+  return NextResponse.json({ ...cached.state, build: process.env.VERCEL_GIT_COMMIT_SHA || null }, { headers: { 'cache-control': 'private, no-store' } });
 }

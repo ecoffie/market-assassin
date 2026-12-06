@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Market research / buyer-history wording | Follow-up to #2813 (Reviewer A). Rows matching neither description nor code are split by whether a description exists, so an office search with no NAICS/PSC and blank descriptions no longer prints "0 of the N award descriptions". The evidence cards, the bucket summary and the decision-brief fallback say "scoped contracting office" only when the office code was queried. | `noneNoDescription` → `src/lib/mrr/award-relevance.ts` | `demo-readiness.unit.test.ts`, `market-scope.unit.test.ts` | ACTIVE |

@@ -57,11 +57,13 @@ export async function getSettled(url: string, method: 'GET' | 'HEAD' = 'GET'): P
 interface Deployment { id: number; sha: string; environment: string; created_at: string }
 interface DeploymentStatus { state: string; environment_url?: string }
 
-export type Serving = { sha: string; dpl: string; createdAt: string } | { sha: null; reason: string };
+export type Serving = { sha: string; dpl: string; createdAt: string } | { sha: null; reason: string; firewall?: boolean };
 
 /** The GitHub Production deployment getmindy.ai serves right now, or why it cannot be established. */
 export async function servingDeployment(): Promise<Serving> {
-  const live = extractDeploymentId((await getSettled(`${DEFAULT_BASE}/trust`)).body);
+  const liveRes = await getSettled(`${DEFAULT_BASE}/trust`);
+  if (isFirewallResponse(liveRes)) return { sha: null, reason: `Vercel firewall challenged ${DEFAULT_BASE}/trust (x-vercel-mitigated: ${liveRes.mitigated ?? 'set'})`, firewall: true };
+  const live = extractDeploymentId(liveRes.body);
   if (!live) return { sha: null, reason: 'getmindy.ai served no data-dpl-id' };
   const deps = await gh<Deployment[]>(`repos/${REPO}/deployments?environment=Production&per_page=15`);
   for (const d of deps) {

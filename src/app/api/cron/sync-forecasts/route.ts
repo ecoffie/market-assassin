@@ -59,6 +59,7 @@ import {
 } from '@/lib/forecasts/doe-forecast';
 import { parseMoneyRange, parseSetAside, parseNaics } from '@/lib/forecasts/usace-district-parse';
 import { normalizeForecastRow, type ForecastRowFields } from '@/lib/forecasts/normalize-row';
+import { stampForecastMapCoords } from '@/lib/forecasts/map-stamp';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -420,6 +421,22 @@ export async function GET(request: NextRequest) {
       if (Object.keys(patch).length) { Object.assign(r, patch); normalized++; }
     }
     if (normalized) console.log(`[${JOB_NAME}] normalized ${normalized} row(s) before upsert`);
+
+    // Stamp map coords AT WRITE TIME, for the same reason normalisation happens here.
+    // 20260731_forecast_map_latlng.sql said "new rows get stamped by the forecast
+    // sync/import going forward" — nothing actually did it, so every row this cron
+    // wrote landed with map_lat NULL and stayed off the Forecasts layer until someone
+    // remembered to run scripts/backfill-forecast-latlng.ts by hand. Measured 2026-08-06:
+    // 100% of DHS rows ingested Aug 3-5 (44/44) were unpinned while Jul 31 sat at 85%,
+    // i.e. the gap reopens every day the backfill isn't run. A daily source needs the
+    // fix at write time; a one-time drain is a treadmill.
+    //
+    // stampForecastMapCoords (src/lib/forecasts/map-stamp.ts) is the ONE definition the drain
+    // shares: same resolvePinCoord() chain as the SAM layer, Navy shorthand via the gazetteer, jitter
+    // seeded by external_id. An unresolvable row gets null coordinates and won't pin (never a fake
+    // coord). Every row gets all three keys, so an upsert batch never mixes key shapes.
+    const pinned = stampForecastMapCoords(deduped);
+    console.log(`[${JOB_NAME}] stamped map coords on ${pinned}/${deduped.length} row(s)`);
 
     // BACKFILL SAFETY: a daily run may not CREATE a bulk of new rows while the alert floor is active.
     // Updates to an existing (source_agency, external_id) still upsert — a Nov 16 DOE file must be

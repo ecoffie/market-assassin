@@ -1,0 +1,40 @@
+# Weekly deterministic open-PR triage. No model calls. Updates one report issue and uploads the report.
+name: open-pr-triage
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Write the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx tsx scripts/release/triage-open-prs.ts > /tmp/open-pr-triage.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-pr-triage
+          path: /tmp/open-pr-triage.md
+      - name: Update the report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Open PR triage'
+          body=$(cat /tmp/open-pr-triage.md)
+          n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi

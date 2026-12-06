@@ -27,8 +27,15 @@
  */
 import { createClient } from '@supabase/supabase-js';
 
-/** Only meaningful for jobs the dispatcher fire-and-forgets. */
-export type CronOutcome = 'success' | 'error' | 'partial';
+/**
+ * Only meaningful for jobs the dispatcher fire-and-forgets.
+ *
+ * `continuing` = a multi-window job HANDED OFF on purpose: this run made progress, work remains, and a later
+ * window of the same cycle picks it up. It is NOT an error (the watchdog and health readers key on
+ * error/timeout) and NOT a success (the work is not done). A run that made NO progress while work remains is
+ * still `partial` / `error`, so a stall is never disguised as a handoff.
+ */
+export type CronOutcome = 'success' | 'error' | 'partial' | 'continuing';
 
 /**
  * HTTP status written onto cron_job_runs when the route finishes after the
@@ -38,6 +45,7 @@ export type CronOutcome = 'success' | 'error' | 'partial';
  */
 export function cronOutcomeHttpStatus(outcome: CronOutcome): number {
   if (outcome === 'success') return 200;
+  if (outcome === 'continuing') return 202; // accepted, still in progress: never a failure, never "done".
   if (outcome === 'partial') return 503;
   return 500;
 }
