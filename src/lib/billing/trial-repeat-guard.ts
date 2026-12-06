@@ -109,15 +109,23 @@ export async function confirmSessionPlan(
         signal: timeoutCtrl.signal,
       });
       if (!r.ok) return null;
-      const d = (await r.json()) as { email?: unknown; plan?: unknown; proFeatures?: unknown } | null;
+      const d = (await r.json()) as {
+        email?: unknown;
+        plan?: unknown;
+        proFeatures?: unknown;
+        trialCheckoutEligible?: unknown;
+      } | null;
       if (!d || typeof d.email !== 'string' || !d.email.trim()) return null;
-      // proFeatures is the same verdict requirePro enforces (Pro, Team, trial, staff). If true, never
-      // let the click reach a second trial checkout even if plan degraded to "free".
-      if (d.proFeatures === true) return typeof d.plan === 'string' && d.plan.trim() && d.plan.trim() !== 'free' ? d.plan.trim() : 'pro';
       const plan = typeof d.plan === 'string' ? d.plan.trim() : '';
+      // proFeatures=true OR trialCheckoutEligible=false means the server positively confirmed paid/trial/team
+      // access — route to Billing even if plan degraded to "free".
+      if (d.proFeatures === true || d.trialCheckoutEligible === false) {
+        return plan && plan !== 'free' ? plan : 'pro';
+      }
       if (!plan) return null;
-      // Unknown proFeatures (null/absent) cannot confirm "free" — fail closed to unknown.
-      if (plan === 'free' && d.proFeatures !== false) return null;
+      // Confirming "free" requires BOTH proFeatures===false AND trialCheckoutEligible===true (every
+      // server entitlement and trial source read cleanly with zero errors). Unknown/null fails closed.
+      if (plan === 'free' && (d.proFeatures !== false || d.trialCheckoutEligible !== true)) return null;
       return plan;
     })();
     return await Promise.race([lookup, timedOut]);
