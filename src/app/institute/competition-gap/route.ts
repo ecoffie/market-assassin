@@ -190,7 +190,7 @@ const BODY = `
   <section class="page" id="s1">
     <div class="snum">Section 1</div>
     <h2 class="paper-h2">The problem: a shrinking, concentrating supplier base</h2>
-    <p class="first">Federal small-business contracting is usually judged by a single number: the share of eligible dollars awarded to small firms against the 23% government-wide goal. By that measure the last several years look excellent &mdash; the goal has been met or exceeded, reaching 28.4% in FY2023.${c('1')} But a dollar share answers only one question: <em>how much money went to small business?</em> It says nothing about <em>how many firms shared it.</em></p>
+    <p class="first">Federal small-business contracting is usually judged by a single number: the share of eligible dollars awarded to small firms against the 23% government-wide goal. By that measure the last several years look excellent &mdash; the goal has been met or exceeded, reaching 28.78% in FY2024.${c('1')} But a dollar share answers only one question: <em>how much money went to small business?</em> It says nothing about <em>how many firms shared it.</em></p>
     <p>When you count firms instead of dollars, the picture inverts. Analysis compiled by the Bipartisan Policy Center found a <b>38% decline</b> in the number of small businesses providing common products and services to the federal government between 2010 and 2019, and a <b>79% decline</b> in new small-business entrants between 2005 and 2019.${c('2')} The Government Accountability Office documented the same dynamic at the Department of Defense: small-business vendors fell from <b>42,723 in 2011 to 24,296 in 2020</b>, even while DoD's small-business obligations increased.${c('3')}</p>
 
     <div class="exhibit">
