@@ -145,6 +145,7 @@ export async function grantsSearch(input: GrantsToolInput): Promise<GrantsToolRe
     },
   };
   if (mcpFlags.aiHint) {
+    const incompleteEmpty = !grounded && (res.degraded || res.total === null);
     result._ai_hint = {
       summary: res.degraded
         ? (grounded
@@ -152,9 +153,13 @@ export async function grantsSearch(input: GrantsToolInput): Promise<GrantsToolRe
           : 'Grants.gov could not be reached — retry; do not state there are no grants.')
         : grounded
         ? `${res.grants.length} ${status} grant(s)${res.agencyFiltered ? ' (agency-filtered)' : res.total !== null ? ` of ~${res.total} matching` : ''}. Top: ${res.grants[0].title} (${res.grants[0].agency}).`
+        : incompleteEmpty
+        ? `No ${status} grants were returned in the fetched window, and full coverage is incomplete (total unknown) — do not state no grants exist.`
         : `No ${status} grants matched. Broaden the keyword or drop the agency/category.`,
       how_to_use: grounded
         ? 'Grants are ranked by what the keyword names (match: title first, then assistance listing, then synopsis only). A grant with status forecasted is a PLAN, not an open opportunity: say so. Cite closeDate for the deadline and awardCeiling for size. These are grants (assistance), not contracts — different application path than SAM.gov.'
+        : incompleteEmpty
+        ? 'No grants were returned and coverage is incomplete (upstream failure or truncated agency window); say the result is incomplete rather than stating none exist.'
         : 'No grounded grants; say none matched rather than inventing one.',
       key_caveats: [
         'Agency is a client-side prefix filter (a hit\'s agencyCode is like "DOD-AMRAA").',
