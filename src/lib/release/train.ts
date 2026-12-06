@@ -292,14 +292,16 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     // tested. Skip it: merge main into the branch, re-run verify, and re-check the verdict (patch-id).
     // main's tip as the checks below see it; the merge must land on THIS tip (see mainBefore), or the checks are stale
     const tipAtChecks = await deps.mainTip();
-    const prFiles = new Set((await deps.changedFiles(p.pr)).map((f) => (typeof f === 'string' ? f : f.filename)));
+    // A rename counts under BOTH paths: main editing the OLD path is drift too (Codex on #3061).
+    const prFiles = new Set((await deps.changedFiles(p.pr)).flatMap((f) => (typeof f === 'string' ? [f] : [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])])));
     // A drift read that fails is UNKNOWN: skip this PR (never treat it as "no drift"), and keep the train's report.
     let mainChanged: string[];
     try { mainChanged = await deps.mainFilesSince(fresh.headSha); } catch (e) { report.skipped.push({ pr: p.pr, reason: `trunk drift could not be read (unknown): ${(e as Error).message}` }); continue; }
     const drift = mainChanged.filter((f) => prFiles.has(f));
     if (drift.length) { report.skipped.push({ pr: p.pr, reason: `main changed ${drift.slice(0, 5).join(', ')}${drift.length > 5 ? ', …' : ''} since this head: merge main in and re-verify` }); continue; }
     // Self-merge: re-read the switch at the exact main SHA this merge lands on (never a cached copy). If it went off,
-    // stop: every remaining PR needs Eric's approval.
+    // stop: every remaining PR needs Eric's approval. This is the last read before the merge request; GitHub cannot
+    // recall a request once accepted, so switching self-merge off stops every LATER PR, never one already in flight.
     if (approvedBy === 'reviewer') {
       let now: SelfMergeState;
       try {
@@ -433,6 +435,8 @@ export function summary(r: TrainReport): string {
   if (r.outcome === 'dry_run') lines.push(`Dry run. ${r.preflight.filter((p) => p.ok).length} of ${r.preflight.length} PRs would ride the train.`);
   else if (r.outcome === 'aborted') lines.push(`Train did not start: ${r.aborted_reason}.`);
   else if (r.outcome === 'nothing_merged') lines.push('Nothing was merged.');
+  // An unknown outcome is never folded into the count: "1 merged + 1 UNKNOWN (stopped)", never "Merged 0" (Codex on #3061).
+  else if (r.merged_unconfirmed.length) lines.push(`${r.merged.length} merged${r.merged.length ? ` (${r.merged.map((m) => `#${m.pr}`).join(', ')})` : ''} + ${r.merged_unconfirmed.length} UNKNOWN (stopped): ${r.merged_unconfirmed.map((m) => `#${m.pr}`).join(', ')} may be on main.`);
   else lines.push(`Merged ${r.merged.length} PR${r.merged.length === 1 ? '' : 's'}: ${r.merged.map((m) => `#${m.pr}`).join(', ')}. Production serves ${r.live_stamp ? r.live_stamp.slice(0, 9) : 'unknown'}.`);
   if (r.outcome === 'verified') lines.push(`All ${r.checks.length} production checks passed.`);
   if (r.outcome === 'unverified') lines.push(r.aborted_reason ? `Not verified: ${r.aborted_reason}.` : `No check failed, but ${r.checks.filter((c) => c.state === 'unverified').length} could not be verified (Vercel firewall or network). Not a pass.`);

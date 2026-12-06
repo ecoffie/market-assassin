@@ -25,6 +25,8 @@ export interface ChangedFile {
   status?: string;
   /** The unified diff for this file, when GitHub returns one (it omits it for very large or binary files). */
   patch?: string;
+  /** For a rename: the path the file had before (GitHub's previous_filename). Drift compares both paths. */
+  previous_filename?: string;
 }
 
 export interface RiskResult { tier: RiskTier; reasons: string[]; files: Array<{ filename: string; tier: RiskTier; reason: string }> }

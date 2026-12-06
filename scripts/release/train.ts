@@ -69,8 +69,8 @@ async function verifyState(sha: string): Promise<'success' | 'failure' | 'pendin
 async function changedFiles(n: number): Promise<ChangedFile[]> {
   const out: ChangedFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const files = await gh<Array<{ filename: string; status: string; patch?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
-    out.push(...files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })));
+    const files = await gh<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
     if (files.length < 100) break;
   }
   return out;

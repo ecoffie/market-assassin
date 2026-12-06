@@ -389,6 +389,28 @@ describe('trunk drift and merge read-back', () => {
     expect(r.skipped.some((s) => s.pr === 2)).toBe(false);
   });
 
+  it('summary after an UNKNOWN outcome says "N merged + 1 UNKNOWN (stopped)", never "Merged 0"', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    const realMerge = w.deps.merge;
+    w.deps.merge = async (n, sha) => (n === 2 ? { ok: false, reason: 'still pending (unknown)', unknown: true } : realMerge(n, sha));
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    const text = summary(r);
+    expect(text).toMatch(/1 merged \(#1\) \+ 1 UNKNOWN \(stopped\): #2 may be on main/);
+    expect(text).not.toMatch(/Merged 0/);
+    const w0 = world({ prs: [pr(1)] });
+    w0.deps.merge = async () => ({ ok: false, reason: 'x', unknown: true });
+    const r0 = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w0.deps, { dry: false, approvedBy: 'eric' });
+    expect(summary(r0)).toMatch(/^0 merged \+ 1 UNKNOWN \(stopped\)/);
+  });
+
+  it('drift counts a rename under BOTH paths: main editing the OLD path skips the PR', async () => {
+    const w = world({ prs: [pr(1)], mainFiles: { [SHA(1)]: ['src/old-name.ts'] } });
+    w.deps.changedFiles = async () => [{ filename: 'src/new-name.ts', status: 'renamed', previous_filename: 'src/old-name.ts' }];
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([]);
+    expect(r.skipped[0]!.reason).toMatch(/main changed src\/old-name\.ts/);
+  });
+
   it('read-back must show the PINNED head: a "merged" PR whose head moved (someone else merged newer work) STOPS', async () => {
     const w = world({ prs: [pr(1), pr(2)] });
     const realGet = w.deps.getPr;
