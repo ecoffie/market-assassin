@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const rows: Array<Record<string, unknown>> = [];
-const pendingRevokes = new Map<string, { email: string; selected_decided_at: string; started_at: string }>();
+const pendingRevokes = new Map<string, { email: string; selected_decided_at: string; run_id: string; started_at: string }>();
 vi.mock('@/lib/ambassadors/store', async () => {
   const real = await vi.importActual<typeof import('@/lib/ambassadors/store')>('@/lib/ambassadors/store');
   return {
@@ -17,13 +17,13 @@ vi.mock('@/lib/ambassadors/store', async () => {
     endTermIfUnchanged: vi.fn(async () => ({})),
     setDecision: vi.fn(async () => ({})),
     markTermNoticeSent: vi.fn(async () => undefined),
-    recordPendingTermRevoke: vi.fn(async (email: string, selected_decided_at: string) => {
-      pendingRevokes.set(email, { email, selected_decided_at, started_at: new Date().toISOString() });
+    recordPendingTermRevoke: vi.fn(async (email: string, selected_decided_at: string, run_id: string) => {
+      pendingRevokes.set(email, { email, selected_decided_at, run_id, started_at: new Date().toISOString() });
     }),
     listPendingTermRevokes: vi.fn(async () => [...pendingRevokes.values()]),
-    clearPendingTermRevoke: vi.fn(async (email: string, expectedSelectedDecidedAt: string) => {
+    clearPendingTermRevoke: vi.fn(async (email: string, expectedRunId: string) => {
       const cur = pendingRevokes.get(email);
-      if (cur && cur.selected_decided_at !== expectedSelectedDecidedAt) return false;
+      if (cur && cur.run_id !== expectedRunId) return false;
       pendingRevokes.delete(email);
       return true;
     }),
@@ -291,12 +291,13 @@ describe('ambassador-terms cron', () => {
     expect(pendingRevokes.has('a@x.com')).toBe(false);
   });
 
-  // Codex pre-check on #2084: if an admin removes the ambassador between recovery's read and restore grant, undo Pro.
-  it('an admin removal landing during renewal recovery undoes the restore so a removed ambassador never keeps Pro', async () => {
+  // Codex pre-check on #2084: if an admin removes the ambassador between recovery's read and restore grant, undo Pro
+  // ONLY when no external paid/staff Pro grant is held.
+  it('an admin removal landing during renewal recovery undoes the restore when no external Pro source exists', async () => {
     const oldRow = row('a@x.com', 366);
     const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
     const removedRow = { ...renewedRow, status: 'removed' };
-    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, started_at: new Date().toISOString() });
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-1', started_at: new Date().toISOString() });
     vi.mocked(store.getAmbassador)
       .mockResolvedValueOnce(renewedRow as never) // initial read sees renewal
       .mockResolvedValueOnce(removedRow as never); // post-grant re-read sees admin removal
@@ -305,6 +306,23 @@ describe('ambassador-terms cron', () => {
     const calls = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0]);
     expect(calls.map((c) => c.action)).toEqual(['grant', 'revoke']);
     expect(calls[1]).toMatchObject({ targetEmail: 'a@x.com', tier: 'pro', action: 'revoke', note: 'Ambassador removed during renewal recovery' });
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+  });
+
+  it('renewal recovery undo never revokes Pro if the removed ambassador holds a separate staff/paid Pro grant', async () => {
+    const oldRow = row('a@x.com', 366);
+    const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
+    const removedRow = { ...renewedRow, status: 'removed' };
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-2', started_at: new Date().toISOString() });
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(renewedRow as never)
+      .mockResolvedValueOnce(removedRow as never);
+    vi.mocked(grants.liveNonAmbassadorGrants).mockResolvedValueOnce([
+      { action: 'grant', tier: 'pro', created_at: daysAgo(1), note: 'Staff comp', grant_source: 'comp', actor_email: 'staff@govcongiants.com' },
+    ] as never);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['grant']);
     expect(pendingRevokes.has('a@x.com')).toBe(false);
   });
 

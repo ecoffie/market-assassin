@@ -26,6 +26,7 @@
  * Registered as a `cron_jobs` row (dispatcher), not vercel.json:
  * supabase/migrations/20261116_ambassador_terms_cron.sql.
  */
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   clearPendingTermRevoke,
@@ -67,6 +68,24 @@ type ReconcileOutcome =
   | { status: 'same_term'; error: null }
   | { status: 'error'; error: string };
 
+async function checkExternalProSources(email: string): Promise<{ ok: true; keepReasons: string[] } | { ok: false; error: string }> {
+  const paid = await resolvePaidStatus(email);
+  if (paid.kind === 'unknown') {
+    return { ok: false, error: `${email}: paid status unknown (${paid.failures.join(', ') || 'unreadable'}), Pro not revoked` };
+  }
+  let otherGrants;
+  try { otherGrants = await liveNonAmbassadorGrants(email); } catch (err) {
+    return { ok: false, error: `${email}: ${(err as Error).message}, Pro not revoked` };
+  }
+  return {
+    ok: true,
+    keepReasons: [
+      ...(proFromAnotherSource(paid) ? [`${paid.kind}: ${paid.sources.join(', ')}`] : []),
+      ...otherGrants.map((g) => `${g.tier} grant ${g.grant_source || 'manual'} by ${g.actor_email || 'unknown'}`),
+    ],
+  };
+}
+
 /**
  * After this run revoked Pro (or on a subsequent tick reconciling a write-ahead pending revoke), give the ambassador
  * grant back ONLY if the row now holds a NEWER approval (`status === 'approved'` and `decided_at !== selectedDecidedAt`).
@@ -85,12 +104,15 @@ async function restoreIfReapproved(email: string, selectedDecidedAt: string): Pr
     return { status: 'error', error: `${email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}` };
   }
   // Re-read after restoring (Codex on #2084): if an admin removed the ambassador while our restore grant was in
-  // flight, undo the restore immediately so a removed ambassador is never left with Pro.
+  // flight, undo the restore ONLY after verifying no paid/staff Pro source is live (fail closed on unknown).
   let after;
   try { after = await getAmbassador(email); } catch (err) {
     return { status: 'error', error: `${email}: restored Pro after renewal, but post-restore read failed: ${(err as Error).message}` };
   }
   if (!after || after.status !== 'approved') {
+    const ext = await checkExternalProSources(email);
+    if (!ext.ok) return { status: 'error', error: ext.error };
+    if (ext.keepReasons.length > 0) return { status: 'not_approved', error: null };
     const undo = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador removed during renewal recovery' });
     if (!undo.success) {
       return { status: 'error', error: `${email}: removed during renewal recovery and undo-revoke FAILED: ${undo.error || undo.message}` };
@@ -100,9 +122,9 @@ async function restoreIfReapproved(email: string, selectedDecidedAt: string): Pr
   return { status: 'restored', error: null };
 }
 
-async function clearPendingOrRecordError(email: string, selectedDecidedAt: string, errors: string[]): Promise<void> {
+async function clearPendingOrRecordError(email: string, expectedRunId: string, errors: string[]): Promise<void> {
   try {
-    await clearPendingTermRevoke(email, selectedDecidedAt);
+    await clearPendingTermRevoke(email, expectedRunId);
   } catch (err) {
     errors.push(`${email}: pending-revoke clear failed (will retry next tick): ${(err as Error).message}`);
   }
@@ -143,9 +165,9 @@ export async function GET(request: NextRequest) {
       const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at);
       if (outcome.status === 'restored') {
         restored.push(pending.email);
-        await clearPendingOrRecordError(pending.email, pending.selected_decided_at, errors);
+        await clearPendingOrRecordError(pending.email, pending.run_id, errors);
       } else if (outcome.status === 'not_approved') {
-        await clearPendingOrRecordError(pending.email, pending.selected_decided_at, errors);
+        await clearPendingOrRecordError(pending.email, pending.run_id, errors);
       } else if (outcome.status === 'error') {
         errors.push(outcome.error);
       }
@@ -165,29 +187,20 @@ export async function GET(request: NextRequest) {
       try { fresh = await getAmbassador(row.email); } catch (err) { errors.push(`${row.email}: ${(err as Error).message}`); continue; }
       if (!fresh || fresh.status !== 'approved' || fresh.decided_at !== selectedDecidedAt) { superseded.push(row.email); continue; }
 
-      const paid = await resolvePaidStatus(row.email);
-      if (paid.kind === 'unknown') {
-        errors.push(`${row.email}: paid status unknown (${paid.failures.join(', ') || 'unreadable'}), Pro not revoked`);
-        continue;
-      }
-      let otherGrants;
-      try { otherGrants = await liveNonAmbassadorGrants(row.email); } catch (err) {
-        errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
-        continue;
-      }
-      const keepReasons = [
-        ...(proFromAnotherSource(paid) ? [`${paid.kind}: ${paid.sources.join(', ')}`] : []),
-        ...otherGrants.map((g) => `${g.tier} grant ${g.grant_source || 'manual'} by ${g.actor_email || 'unknown'}`),
-      ];
+      const ext = await checkExternalProSources(row.email);
+      if (!ext.ok) { errors.push(ext.error); continue; }
+      const keepReasons = ext.keepReasons;
       const keepsPro = keepReasons.length > 0;
       let revoked = false;
+      const runId = randomUUID();
       let pendingRecorded = false;
       if (!keepsPro) {
-        // Persist a write-ahead recovery marker BEFORE revoking Pro. If KV fails on the final CAS after revoke,
-        // this durable marker ensures the next tick reconciles a concurrent renewal even though the renewed row
-        // is no longer at day 365.
+        // Persist a write-ahead recovery marker keyed by this run's unique runId BEFORE revoking Pro.
+        // If KV fails on the final CAS after revoke, this durable marker ensures the next tick reconciles a
+        // concurrent renewal even though the renewed row is no longer at day 365, and an overlapping run
+        // cannot clear this run's marker.
         try {
-          await recordPendingTermRevoke(row.email, selectedDecidedAt);
+          await recordPendingTermRevoke(row.email, selectedDecidedAt, runId);
           pendingRecorded = true;
         } catch (err) {
           errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
@@ -200,9 +213,9 @@ export async function GET(request: NextRequest) {
           const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
           if (outcome.status === 'restored') {
             restored.push(row.email);
-            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+            await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'not_approved') {
-            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+            await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
           }
@@ -221,9 +234,9 @@ export async function GET(request: NextRequest) {
           const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
           if (outcome.status === 'restored') {
             restored.push(row.email);
-            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+            await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'not_approved') {
-            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+            await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
           }
@@ -238,16 +251,16 @@ export async function GET(request: NextRequest) {
             const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
             if (outcome.status === 'restored') {
               restored.push(row.email);
-              await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+              await clearPendingOrRecordError(row.email, runId, errors);
             } else if (outcome.status === 'not_approved') {
-              await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+              await clearPendingOrRecordError(row.email, runId, errors);
             } else if (outcome.status === 'error') {
               errors.push(outcome.error);
             }
           }
           continue;
         }
-        if (pendingRecorded) await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+        if (pendingRecorded) await clearPendingOrRecordError(row.email, runId, errors);
         ended.push(row.email);
         if (keepsPro) keptPro.push(row.email);
       } catch (err) {
@@ -259,9 +272,9 @@ export async function GET(request: NextRequest) {
           if (outcome.status === 'restored') {
             restored.push(row.email);
             superseded.push(row.email);
-            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+            await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'not_approved') {
-            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
+            await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
           }

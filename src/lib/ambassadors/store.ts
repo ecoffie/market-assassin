@@ -75,6 +75,7 @@ const PENDING_REVOKES_INDEX = 'ambassador:pending-revokes';
 export interface PendingTermRevoke {
   email: string;
   selected_decided_at: string;
+  run_id: string;
   started_at: string;
 }
 
@@ -88,7 +89,7 @@ const CLEAR_PENDING_REVOKE_LUA = `
 local raw = redis.call('GET', KEYS[1])
 if raw then
   local ok, rec = pcall(cjson.decode, raw)
-  if ok and type(rec) == 'table' and rec.selected_decided_at ~= ARGV[1] then
+  if ok and type(rec) == 'table' and rec.run_id ~= ARGV[1] then
     return 0
   end
 end
@@ -97,9 +98,9 @@ redis.call('SREM', KEYS[2], ARGV[2])
 return 1
 `;
 
-export async function recordPendingTermRevoke(email: string, selectedDecidedAt: string): Promise<void> {
+export async function recordPendingTermRevoke(email: string, selectedDecidedAt: string, runId: string): Promise<void> {
   const e = norm(email);
-  const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, started_at: new Date().toISOString() };
+  const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, run_id: runId, started_at: new Date().toISOString() };
   try {
     await kv.eval(RECORD_PENDING_REVOKE_LUA, [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX], [JSON.stringify(rec), e]);
   } catch (err) {
@@ -125,7 +126,7 @@ export async function listPendingTermRevokes(): Promise<PendingTermRevoke[]> {
     }
     for (let j = 0; j < chunk.length; j++) {
       const r = got[j];
-      if (!r || typeof r !== 'object' || !r.email || !r.selected_decided_at) {
+      if (!r || typeof r !== 'object' || !r.email || !r.selected_decided_at || !r.run_id) {
         throw new Error(`ambassadors pending-revokes inconsistent: missing or malformed marker for ${chunk[j]}`);
       }
       rows.push(r);
@@ -134,10 +135,10 @@ export async function listPendingTermRevokes(): Promise<PendingTermRevoke[]> {
   return rows;
 }
 
-export async function clearPendingTermRevoke(email: string, expectedSelectedDecidedAt: string): Promise<boolean> {
+export async function clearPendingTermRevoke(email: string, expectedRunId: string): Promise<boolean> {
   const e = norm(email);
   try {
-    const cleared = await kv.eval(CLEAR_PENDING_REVOKE_LUA, [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX], [expectedSelectedDecidedAt, e]);
+    const cleared = await kv.eval(CLEAR_PENDING_REVOKE_LUA, [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX], [expectedRunId, e]);
     return Number(cleared) === 1;
   } catch (err) {
     throw new Error(`ambassadors pending-revoke clear failed: ${(err as Error).message}`);

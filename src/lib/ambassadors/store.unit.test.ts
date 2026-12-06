@@ -25,8 +25,8 @@ vi.mock('@vercel/kv', () => ({
         return 1;
       }
       if (script.includes('SREM')) {
-        const cur = mem.get(keys[0]) as { selected_decided_at?: string } | undefined;
-        if (cur && cur.selected_decided_at !== args[0]) return 0;
+        const cur = mem.get(keys[0]) as { run_id?: string } | undefined;
+        if (cur && cur.run_id !== args[0]) return 0;
         mem.delete(keys[0]);
         sets.get(keys[1])?.delete(args[1]);
         return 1;
@@ -242,16 +242,16 @@ describe('twelve-month term', () => {
   });
 
   describe('pending term-revoke WAL markers (Reviewer B on #2084)', () => {
-    it('records, lists, and atomically clears a pending revoke marker only for its own selected_decided_at', async () => {
-      await store.recordPendingTermRevoke('Ann@Example.com', '2025-11-15T00:00:00.000Z');
+    it('records, lists, and atomically clears a pending revoke marker only for its own run_id', async () => {
+      await store.recordPendingTermRevoke('Ann@Example.com', '2025-11-15T00:00:00.000Z', 'run-b');
       const list = await store.listPendingTermRevokes();
       expect(list).toHaveLength(1);
-      expect(list[0]).toMatchObject({ email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z' });
-      // A stale run holding a different selected_decided_at cannot delete or unindex a newer run's marker.
-      expect(await store.clearPendingTermRevoke('ann@example.com', '2024-01-01T00:00:00.000Z')).toBe(false);
+      expect(list[0]).toMatchObject({ email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'run-b' });
+      // An overlapping run holding a different run_id cannot delete or unindex run-b's marker even for the same term.
+      expect(await store.clearPendingTermRevoke('ann@example.com', 'run-a')).toBe(false);
       expect(await store.listPendingTermRevokes()).toHaveLength(1);
       // The owning run clears both key and index atomically.
-      expect(await store.clearPendingTermRevoke('ANN@example.com', '2025-11-15T00:00:00.000Z')).toBe(true);
+      expect(await store.clearPendingTermRevoke('ANN@example.com', 'run-b')).toBe(true);
       expect(await store.listPendingTermRevokes()).toEqual([]);
     });
 
