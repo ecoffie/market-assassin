@@ -1,158 +1,211 @@
-# Runbook: timed transcripts for every GovCon Giants podcast episode
+# Runbook: timed transcripts for the GovCon Giants podcast archive
 
-**Run this in Codex** from the worktree `~/Market Assasin/wt-podcast-segments` (branch `feat/podcast-transcript-segments`). Start Codex with the model your plan supports:
+Worktree `~/Market Assasin/wt-podcast-segments`, branch `feat/podcast-transcript-segments`.
 
-```bash
-cd ~/Market\ Assasin/wt-podcast-segments
-codex -m gpt-6.2-sol
-```
-
-Then tell Codex: **"Read docs/runbooks/PODCAST-SEGMENTS-BACKFILL.md and execute it step by step. Stop at every STOP line and show me the output before continuing."**
-
----
-
-## Purpose
-
-Production needs exact guest quotes WITH timestamps from the podcast archive (guest clips for every video, see GOS `02_production/guest-clips/LEDGER.md`). Supabase `podcast_transcription_jobs` holds 343 transcripts as plain text with no timecodes, and the live Libsyn feed had 935 items on 2026-12-06. This runbook:
-
-1. adds a `podcast_transcript_segments` table (start/end/text per segment), segment status columns, and a `search_podcast_segments(q, max_rows)` search function;
-2. queues the 589 episodes not yet in the table (and retries 2 stuck ones);
-3. transcribes them with Groq `whisper-large-v3-turbo` (`verbose_json`, timestamps);
-4. adds timed segments to the 343 already-transcribed episodes **without** changing their `transcript_text` or Mindy's RAG chunks (`--segments-only`).
-
-**Expected cost:** about 466 hours of audio × $0.04/hr ≈ **$19** on Groq.
-**Success:** every row in `podcast_transcription_jobs` with `status='completed'` has `segment_status='done'`, and `search_podcast_segments('"mentor protege" joint venture')` returns rows with timestamps.
-
-## What is already done (by Claude, 2026-12-06)
-
-- Groq verified: HTTP 200, an 8-minute test episode returned 97 timed segments.
-- Code written, syntax-checked, NOT yet applied:
-  - `supabase/migrations/20261206_podcast_transcript_segments.sql` (additive, idempotent)
-  - `scripts/transcribe-govcon-podcast.js` (verbose_json, `saveSegments`, `--segments-only`, segment claim)
-  - `scripts/queue-podcast-transcriptions.js` (`--min-seconds`, `--include-tagged`, `--dry-run`, stores `episode_published_at`)
-- Queue dry run (writes nothing): 934 candidates, **589 new**, 2 to refresh, rest already completed.
-- `node_modules` is a real install made with Node 24 (`export PATH="/opt/homebrew/opt/node@24/bin:$PATH"`; the repo requires 24.x and the pre-push gate refuses a symlink). Use that PATH for every command. `.env.local` is copied in. Never print keys.
-
-## Hard rules
-
-- **Never** print or log `.env.local` values.
-- **Never** drop, truncate or bulk-delete existing data. The only deletes allowed are the per-episode `podcast_transcript_segments` replacement inside `saveSegments`.
-- **Never** change `transcript_text` or `mindy_rag_chunks` for the 343 existing completed rows. Use `--segments-only` for those.
-- Do **not** add a `vercel.json` cron. Do **not** deploy. This is scripts + one migration.
-- If any step's numbers differ from the expected ones by more than 5%, STOP and report.
-
----
-
-## Step 0 · Fix the review findings FIRST
-
-A Codex review already ran (read-only, 2026-12-06) and said **hold the rollout**: 5 blockers, 3 majors, 2 minors. Full report: `docs/runbooks/PODCAST-SEGMENTS-REVIEW-2026-12-06.md`. Fix every blocker and major in place:
-
-1. **RAG overwrite:** keep `--include-tagged`. The live Libsyn feed had **114 of 935** items with a transcript tag on 2026-12-06. The replacement RPC fills a RAG document only when its text is blank and it has zero chunks. Existing feed notes, transcripts and chunks are protected. A chunk insert error rolls back the replacement and job completion.
-2. **Atomic segment write:** replace segments + mark the job `done` in ONE transaction. Do it in a `SECURITY DEFINER` (or service-role) Postgres function, e.g. `replace_podcast_segments(job_id, expected_attempts, segments jsonb)`, that checks claim ownership, deletes, inserts, updates the job, and rolls back on any error. Add it to the migration.
-3. **Parent-table RLS (resolved):** a read-only production catalog query on 2026-12-06 verified that `public.podcast_transcription_jobs` had RLS enabled and forced, one policy, no `PUBLIC` table privileges, and no effective `anon` or `authenticated` table or column privileges. `service_role` retained access. Eric directed us to leave the parent table's RLS, policies and grants as they are.
-4. **Explicit grants:** revoke client privileges on the new table and sequence; grant `service_role` what the worker needs.
-6. **Stranded claims:** both modes can reclaim `in_progress` rows after 30 minutes using `claim_started_at`, with a fallback to `updated_at` for older rows. The claim update rechecks eligibility and increments the mode's attempt counter. Completion and failure writes require that counter and the matching status. The retry cap still applies to ordinary pending and failed jobs. Expired claims are recoverable even if their worker stopped on its last attempt.
-7. **Errors:** check every Supabase result; exit non-zero on unrecovered DB errors; do not count failed updates.
-8. **Validation:** accept short non-empty transcripts that have segments; reject non-numeric, negative or reversed timestamps.
-9. **Search limit:** `search_podcast_segments` matches individual segments and returns the matching segment's exact stored start and end times. Neighbor text is available as context. A phrase spanning a boundary requires a shorter query that fits within one segment.
-10. **Queue projections:** use the same feed eligibility and write decisions for dry-run and live mode. Report new jobs, metadata refreshes and publication-date-only updates separately. Live counters reflect successful writes, with concurrent row changes reported separately.
-11. **Pre-push gate:** the local `node scripts/audit-unranged-selects.mjs` run initially flagged the segment claim update's `select('*').maybeSingle()` receipt. The worker now reads a won claim by ID and attempt with `limit(1)`. Claim and queue writes request exact affected-row counts. The audit passes, and the baseline and hooks remain intact. The gate's two oracle failures (players, events) were pre-existing and non-blocking. Never use `--no-verify`.
-
-**Note:** keep the worktree until the branch is verified on GitHub.
-
-Local verification on Node 24 passed syntax checks on both scripts, `git diff --check`, the un-ranged select audit and the Supabase error audit. PGlite applied the checked-in jobs and RAG migrations and applied the segments migration twice. Tests covered role access, stale claims, timestamp validation, segment and RAG rollback, and search timestamps. Mocked CLI checks covered both claim modes, database error exits and dry-run projections against synthetic jobs and feed items.
-
-**STOP:** show the fix list with file:line for each, and the production RLS/grants finding from item 3.
-
-## Step 1 · Commit the code (before touching the database)
+**Eric runs the production rollout in his own terminal.** Codex may prepare the PR, run dry-runs and read-only checks, and report the results. Each **ERIC RUNS** block is a handoff. Codex stops before that block and waits for Eric's output.
 
 ```bash
-git branch --show-current   # must be feat/podcast-transcript-segments
-git add supabase/migrations/20261206_podcast_transcript_segments.sql scripts/transcribe-govcon-podcast.js scripts/queue-podcast-transcriptions.js docs/runbooks/PODCAST-SEGMENTS-BACKFILL.md
-git commit -m "podcast: timed transcript segments, search function, segments-only backfill mode, queue flags"
-git push -u origin feat/podcast-transcript-segments
+export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
 ```
 
-Do not commit `node_modules` or `.env.local`. The pre-push gate runs checks; if it fails, fix and re-push.
+Use Node 24 and this checkout's own `node_modules`. Keep `.env.local`, snapshots and worker logs private.
 
-## Step 2 · Merge, then apply the migration through the runner
+## Goal and scope
 
-The runner (`scripts/migrate.ts`) only applies a migration that is byte-identical on `origin/main` and in the serving production build. So:
-1. Open the PR to `main` with the fixes and the review findings resolved. **STOP: Eric approves and merges the PR** (Codex does not merge).
-2. Wait for the production deploy of that merge to finish (the guard checks the serving build).
-3. Then apply from an up-to-date checkout of `main`:
+Add searchable timed segments to the podcast archive. Queue about 589 new jobs, retry 2 existing jobs, and add segments to 343 completed episodes. The existing transcripts are preserved in `--segments-only` mode. Use the segment text and timestamps for quotes because the second transcription can differ from the stored transcript.
+
+`search_podcast_segments` matches within an individual segment and returns adjacent text as context. Use a shorter query when a phrase crosses a boundary. Success means all completed jobs have `segment_status='done'` and the search returns useful timestamps. Estimated Groq spend is about $19 for 466 hours of audio.
+
+On December 6, 2026 the live feed had 935 items, including 114 with transcript tags, and 934 unique sources met the queue's link and audio rules. A read-only production query joined those sources to the jobs and RAG tables.
+
+| Cohort | Sources | With a RAG doc | Without a doc | Blank | Metadata or empty headings only | With other text | With chunks | Eligible for the prior fill |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| New jobs | 589 | 397 | 192 | 0 | 1 | 396 | 397 | 0 |
+| Existing noncompleted jobs | 2 | 2 | 0 | 0 | 0 | 2 | 2 | 0 |
+| Existing completed jobs | 343 | 343 | 0 | 0 | 0 | 343 | 343 | 0 |
+
+Metadata-only means the document contains only the title, episode metadata, source and permalink, and any empty Show Notes or Transcript headings. The one metadata-only document already had chunks. **RAG writes are out of scope.** The worker and replacement RPC write only podcast jobs and segments, so `--include-tagged` can remain enabled without changing Ask Mindy retrieval.
+
+## Steps 0–1 · Review and publish the branch
+
+The production catalog check on December 6, 2026 found RLS enabled and forced on `public.podcast_transcription_jobs`, one policy, no `PUBLIC` table privileges, no effective `anon` or `authenticated` table or column privileges, and service-role access. The migration preserves that posture. The new table, sequence, and RPCs have explicit grants, and segment replacement and completion share one transaction.
+
+Run syntax checks, the unranged-select audit and the CI-tracked regression tests. Push through the repository gate. See [initial review](PODCAST-SEGMENTS-REVIEW-2026-12-06.md) and [PR review](https://github.com/ecoffie/market-assassin/pull/3128#pullrequestreview-6211950857).
+
+```bash
+node --check scripts/queue-podcast-transcriptions.js
+node --check scripts/transcribe-govcon-podcast.js
+node --check scripts/podcast-backfill-preflight.js
+node scripts/audit-unranged-selects.mjs
+npx vitest run tests/unit/podcast-segments-migration.test.ts tests/unit/podcast-backfill-cli.test.ts
+```
+
+**STOP — ERIC RUNS**. Eric approves the reviewed HIGH-A head and merges the PR after both independent reviews and the required checks pass. The merge starts the normal `main` deployment.
+
+## Step 2 · Dry-run, snapshot and apply
+
+Wait until production serves the merge. From an up-to-date `main` checkout, with the same production database connection the migration runner uses, collect the read-only output.
 
 ```bash
 npm run migrate:status
-npm run migrate            # dry run: must list ONLY 20261206_podcast_transcript_segments.sql as pending
+npm run migrate
+node --env-file=.env.local scripts/podcast-backfill-preflight.js --check-migration-role
 ```
 
-**STOP:** show the dry-run output. If anything else is pending, do not continue.
+**STOP.** Show the output. Only `20261206_podcast_transcript_segments.sql` should be pending, and the migration role check must pass.
+
+**ERIC RUNS — preflight and private snapshot.** Use the same terminal for the later commands so `podcast_run_dir` persists. The preflight checks that the migration role can bypass forced RLS. The snapshot is captured in one read-only transaction before apply or any live worker, and contains existing job rows and Libsyn RAG document IDs and SHA-256 hashes. Keep its directory and files private.
+
+```bash
+umask 077
+podcast_run_dir=$(mktemp -d "${TMPDIR:-/tmp}/podcast-backfill.XXXXXXXX")
+node --env-file=.env.local scripts/podcast-backfill-preflight.js --snapshot "$podcast_run_dir/pre-run.json"
+```
+
+**STOP.** Confirm the snapshot exists and the read-only preflight passed before applying.
+
+**ERIC RUNS — apply.**
 
 ```bash
 npm run migrate -- --go --only 20261206_podcast_transcript_segments.sql
-npm run migrate:status     # 20261206 now applied
 ```
 
-Verify the columns and table exist (write a tiny node script using the service-role client, or run SQL in the runner's style):
-- `podcast_transcription_jobs` has `segment_status, segment_attempts, segment_error, segment_count, segments_provider, segmented_at, claim_started_at, episode_published_at`
-- `podcast_transcript_segments` exists and is empty
-- `search_podcast_segments` exists
-
-## Step 3 · One-episode live test (segments-only)
+Then verify read-only status and the created RPC owner.
 
 ```bash
-PROVIDER=groq node scripts/transcribe-govcon-podcast.js --segments-only --dry-run   # expect ~343
-PROVIDER=groq node scripts/transcribe-govcon-podcast.js --segments-only --limit=1
+npm run migrate:status
+node --env-file=.env.local scripts/podcast-backfill-preflight.js --check-rpc
 ```
 
-Verify: that job now has `segment_status='done'` and `segment_count > 0`; `podcast_transcript_segments` has that many rows; its `transcript_text` is unchanged (compare `transcript_chars` before/after); calling `search_podcast_segments` with a phrase from it returns that episode with a `start_s`.
+**STOP.** Show both results. The replacement must be a `SECURITY DEFINER` function whose owner has `BYPASSRLS` or superuser privileges, and `service_role` must be able to use it. The check reads `pg_proc.proowner` and `pg_roles`. If it cannot confirm bypass, pause for explicit review of the owner's effective jobs-table policies before running a worker.
 
-**STOP:** show the evidence.
-
-## Step 4 · Queue the missing episodes (live)
+## Step 3 · One-episode canary
 
 ```bash
-node scripts/queue-podcast-transcriptions.js --min-seconds=0 --include-tagged --dry-run   # expect 589 new, 2 refresh
+PROVIDER=groq node scripts/transcribe-govcon-podcast.js --segments-only --dry-run
+```
+
+**STOP.** Show the dry-run count. Expect approximately 343 jobs. Investigate a difference greater than 5% before any paid run.
+
+**ERIC RUNS — canary.** Run this before starting other workers. Check its exit status. The command exits nonzero for any lost save, a failed job, or zero completed jobs.
+
+```bash
+PROVIDER=groq node scripts/transcribe-govcon-podcast.js --segments-only --canary
+```
+
+**STOP.** Require exit status 0, `Completed: 1`, `Failed: 0`, and `Claims lost: 0`. If any save is lost, stop the rollout even if the worker logged other successful work.
+
+Run the read-only canary verification against the snapshot. It checks the saved row count and the SHA-256 hash of the original transcript.
+
+```bash
+node --env-file=.env.local scripts/podcast-backfill-preflight.js --verify-canary "$podcast_run_dir/pre-run.json"
+```
+
+Query `search_podcast_segments` with a short phrase found in those segments. Confirm the canary episode and its `start_s`.
+
+**STOP.** Show the evidence before queueing.
+
+## Step 4 · Queue the missing episodes
+
+```bash
+node scripts/queue-podcast-transcriptions.js --min-seconds=0 --include-tagged --dry-run
+```
+
+**STOP.** Show the projected insert, metadata refresh, and publication-date-only counts. Expect about 589 inserts and 2 metadata refreshes. Investigate a difference greater than 5% before writing.
+
+**ERIC RUNS — queue.**
+
+```bash
 node scripts/queue-podcast-transcriptions.js --min-seconds=0 --include-tagged
 ```
 
-Expect about 589 new jobs and 2 metadata refreshes. Compare publication-date-only updates with their separate dry-run count. Then retry the 2 oversized YouTube Live episodes with `--retry-failed` in Step 5.
+**STOP.** Show the actual counts and compare with the dry run. Investigate a difference greater than 5% before the workers.
 
-**STOP:** show the counts.
+## Steps 5–6 · Run workers
 
-## Step 5 · Transcribe the new episodes (4 workers)
-
-```bash
-for i in 1 2 3 4; do WORKER_ID=$i PROVIDER=groq node scripts/transcribe-govcon-podcast.js --retry-failed > /tmp/podcast-w$i.log 2>&1 & done; wait
-grep -h -E "Completed|Failed|Total audio|Total spend" /tmp/podcast-w*.log
-```
-
-These write `transcript_text` and timed segments for the new episodes and fill any blank RAG document that has zero chunks. If Groq rate-limits heavily, drop to 2 workers. Re-run the same command to resume.
-
-## Step 6 · Add segments to the 343 existing episodes (4 workers)
+**ERIC RUNS — foreground worker supervisor.** Save this Bash supervisor in the private run directory. It saves separate logs and terminates the remaining workers on interruption or a worker failure. Each worker stops on its first lost save.
 
 ```bash
-for i in 1 2 3 4; do WORKER_ID=$i PROVIDER=groq node scripts/transcribe-govcon-podcast.js --segments-only --retry-failed > /tmp/podcast-seg-w$i.log 2>&1 & done; wait
-grep -h -E "Completed|Failed|Total audio|Total spend" /tmp/podcast-seg-w*.log
+cat > "$podcast_run_dir/run-workers.bash" <<'BASH'
+podcast_workers() (
+  worker_logs=$1
+  shift
+  mkdir -m 700 "$worker_logs" || exit 1
+  stop_podcast_workers() {
+    for worker in $(jobs -pr); do kill -TERM "$worker" 2>/dev/null || true; done
+    wait
+  }
+  trap 'stop_podcast_workers; exit 130' INT TERM
+  worker_pids=()
+  for worker in 1 2 3 4; do
+    WORKER_ID=$worker PROVIDER=groq node scripts/transcribe-govcon-podcast.js "$@" >"$worker_logs/$worker.log" 2>&1 &
+    worker_pids+=("$!")
+  done
+  while ((${#worker_pids[@]})); do
+    running=()
+    for worker_pid in "${worker_pids[@]}"; do
+      if kill -0 "$worker_pid" 2>/dev/null; then
+        running+=("$worker_pid")
+      else
+        wait "$worker_pid" || { stop_podcast_workers; exit 1; }
+      fi
+    done
+    worker_pids=("${running[@]}")
+    if ((${#worker_pids[@]})); then sleep 1; fi
+  done
+)
+podcast_workers "$@"
+BASH
 ```
 
-## Step 7 · Verify the whole set
+**ERIC RUNS — Step 5, new or incomplete jobs.** This writes regular transcripts and timed segments. Use a new log directory on each restart.
 
-Report:
-- count of `podcast_transcription_jobs` by `status` and by `segment_status`
-- total rows in `podcast_transcript_segments`
-- any rows with `segment_status='failed'` or `status='failed'` and their errors
-- total Groq spend from the logs
-- `search_podcast_segments('"mentor protege" joint venture', 10)`: show episode titles + `start_s` (expect Schoonover Ep 221, Ep 88 and Koprince Ep 81 among the results)
+```bash
+bash "$podcast_run_dir/run-workers.bash" "$podcast_run_dir/new" --retry-failed
+```
+
+**STOP.** Show exit status, completions, failures, lost claims, and estimated spend. Investigate any lost save or nonzero exit before proceeding.
+
+**ERIC RUNS — Step 6, remaining completed jobs.**
+
+```bash
+bash "$podcast_run_dir/run-workers.bash" "$podcast_run_dir/segments" --segments-only --retry-failed
+```
+
+**STOP.** Show the same worker evidence.
+
+## Step 7 · Verify
+
+Report job counts by `status` and `segment_status`, total timed segment rows, failed or stranded jobs, and estimated Groq spend from the logs. Show episode titles and start times for `search_podcast_segments('"mentor protege" joint venture', 10)`. Expect Schoonover Ep 221, Ep 88 and Koprince Ep 81 among the results.
 
 ## Step 8 · Record and hand back
 
-1. Append a What / Why / Proof entry to `docs/MARKETING-FEATURE-LITERATURE.md` only if this becomes user-facing (it is not yet; skip unless it is).
-2. Commit any later fixes on a new branch and open a follow-up PR with the verification numbers. Do **not** merge.
-3. In GOS (`~/govcon-giants-os/.claude/worktrees/guest-clips`), add a log row to `02_production/guest-clips/LEDGER.md` with the final counts and spend, commit, push.
+**ERIC RUNS — ledger update and push.** In `~/govcon-giants-os/.claude/worktrees/guest-clips`, add the final counts and spend to `02_production/guest-clips/LEDGER.md`, commit and push.
 
-## Not in this runbook (next)
+## Stop and rollback
 
-- **Daily pickup of new episodes:** needs an API route deployed first, a 200 on prod, then a `cron_jobs` row (never `vercel.json`). Separate task.
-- **Guest-clip queue (GC-01 … GC-11):** once segments exist, each video's clip search becomes a `search_podcast_segments` query. Runbook to follow in GOS.
+**Kill switch.** Press Ctrl-C in the foreground canary or supervisor terminal. The supervisor sends `SIGTERM` to all of its remaining workers. Confirm the worker processes exited before any rollback. A provider request already accepted may still be billed. An abandoned claim becomes recoverable after 30 minutes. Use fresh log directories when resuming.
+
+**ERIC RUNS — data rollback only if needed.** Use the private `pre-run.json` and the run logs to review the affected jobs. Cross-check newly inserted rows by ID, source path, creation time and the queue run before deleting only those approved rows. Export their segments first because the foreign key cascades on job deletion. Restore any changed pre-existing job fields from the saved row by ID, with a guard on the reviewed live `updated_at` value. Confirm the affected IDs inside the transaction before committing. The RAG hashes are comparison evidence, since this rollout writes no RAG data.
+
+**ERIC RUNS — schema rollback only if needed.** Stop all workers and take a private export of any timed segments to retain. Run the following in a reviewed transaction. Keep the original migration ledger entry for audit. Reintroduce the schema with a reviewed forward migration if work resumes after schema rollback.
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+DROP FUNCTION IF EXISTS public.search_podcast_segments(TEXT, INT);
+DROP FUNCTION IF EXISTS public.replace_podcast_segments(UUID, INT, JSONB, TEXT, TEXT, NUMERIC);
+DROP TABLE IF EXISTS public.podcast_transcript_segments;
+DROP INDEX IF EXISTS public.podcast_transcription_jobs_segment_status_idx;
+ALTER TABLE public.podcast_transcription_jobs
+  DROP COLUMN IF EXISTS segment_status,
+  DROP COLUMN IF EXISTS segment_attempts,
+  DROP COLUMN IF EXISTS segment_error,
+  DROP COLUMN IF EXISTS segment_count,
+  DROP COLUMN IF EXISTS segments_provider,
+  DROP COLUMN IF EXISTS segmented_at,
+  DROP COLUMN IF EXISTS claim_started_at,
+  DROP COLUMN IF EXISTS episode_published_at;
+NOTIFY pgrst, 'reload schema';
+COMMIT;
+```

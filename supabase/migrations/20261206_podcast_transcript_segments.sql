@@ -59,21 +59,16 @@ CREATE OR REPLACE FUNCTION public.replace_podcast_segments(
   p_segments JSONB,
   p_provider TEXT,
   p_transcript_text TEXT DEFAULT NULL,
-  p_provider_cost_usd NUMERIC DEFAULT NULL,
-  p_rag_text TEXT DEFAULT NULL,
-  p_rag_chunks TEXT[] DEFAULT NULL
+  p_provider_cost_usd NUMERIC DEFAULT NULL
 )
-RETURNS TABLE (segment_count INT, rag_chunk_count INT)
+RETURNS TABLE (segment_count INT)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_job public.podcast_transcription_jobs%ROWTYPE;
-  v_document_id UUID;
   v_segment_count INT;
-  v_rag_chunk_count INT := 0;
 BEGIN
-  SELECT j.* INTO v_job
+  PERFORM 1
   FROM public.podcast_transcription_jobs j
   WHERE j.id = p_job_id
     AND CASE WHEN p_transcript_text IS NULL THEN
@@ -123,38 +118,6 @@ BEGIN
         segments_provider = p_provider, segmented_at = NOW(), claim_started_at = NULL, updated_at = NOW()
     WHERE id = p_job_id;
   ELSE
-    -- Keep feed notes, transcripts and existing chunks, including chunks on an empty document.
-    SELECT d.id INTO v_document_id
-    FROM public.mindy_rag_documents d
-    WHERE d.source_path = v_job.source_path
-      AND NOT COALESCE(d.full_text ~ '[^[:space:]]', FALSE)
-    FOR UPDATE;
-
-    IF v_document_id IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM public.mindy_rag_chunks c WHERE c.document_id = v_document_id
-    ) THEN
-      IF p_rag_text IS NULL OR COALESCE(cardinality(p_rag_chunks), 0) = 0 THEN
-        RAISE EXCEPTION 'Missing podcast RAG text or chunks' USING ERRCODE = '22023';
-      END IF;
-
-      INSERT INTO public.mindy_rag_chunks (
-        document_id, chunk_index, chunk_text, doc_type, doc_title, doc_top_level_folder,
-        source_path, word_count, char_count
-      )
-      SELECT v_document_id, c.ordinality - 1, c.text, 'podcast_interview', v_job.episode_title,
-             'govcon-giants-podcast', v_job.source_path, cardinality(regexp_split_to_array(c.text, '\s+')),
-             char_length(c.text)
-      FROM unnest(p_rag_chunks) WITH ORDINALITY AS c(text, ordinality);
-      GET DIAGNOSTICS v_rag_chunk_count = ROW_COUNT;
-
-      UPDATE public.mindy_rag_documents
-      SET full_text = p_rag_text, text_length = char_length(p_rag_text),
-          word_count = cardinality(regexp_split_to_array(p_rag_text, '\s+')),
-          file_sha256 = encode(sha256(convert_to(p_rag_text, 'UTF8')), 'hex'),
-          ingestion_status = 'extracted', updated_at = NOW()
-      WHERE id = v_document_id;
-    END IF;
-
     UPDATE public.podcast_transcription_jobs
     SET segment_status = 'done', segment_count = v_segment_count, segment_error = NULL,
         segments_provider = p_provider, segmented_at = NOW(),
@@ -165,13 +128,13 @@ BEGIN
     WHERE id = p_job_id;
   END IF;
 
-  RETURN QUERY SELECT v_segment_count, v_rag_chunk_count;
+  RETURN QUERY SELECT v_segment_count;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.replace_podcast_segments(UUID, INT, JSONB, TEXT, TEXT, NUMERIC, TEXT, TEXT[])
+REVOKE ALL ON FUNCTION public.replace_podcast_segments(UUID, INT, JSONB, TEXT, TEXT, NUMERIC)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.replace_podcast_segments(UUID, INT, JSONB, TEXT, TEXT, NUMERIC, TEXT, TEXT[])
+GRANT EXECUTE ON FUNCTION public.replace_podcast_segments(UUID, INT, JSONB, TEXT, TEXT, NUMERIC)
   TO service_role;
 
 -- Search matches one segment at a time and returns its exact stored interval

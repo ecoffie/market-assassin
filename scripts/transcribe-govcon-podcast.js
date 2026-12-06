@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 
 /**
- * Transcribe queued podcast episodes via Groq Whisper Large-v3 Turbo,
- * and fill empty Mindy RAG documents with their transcripts and chunks.
+ * Transcribe queued podcast episodes and save searchable timed segments.
  *
  * Pipeline per episode:
  *   1. Resolve Libsyn 302 redirect → CDN URL
  *   2. Download the audio and downsample large files with ffmpeg.
  *   3. Upload the file to the selected transcription provider for timed JSON.
- *   4. Atomically save the timed segments, complete the job, and fill any
- *      empty RAG document for a new transcript.
+ *   4. Atomically save the timed segments and complete the job.
  *
  * Resumable: processes pending jobs, optionally retries failed jobs,
  * and reclaims jobs whose workers have held them for 30 minutes.
@@ -19,6 +17,7 @@
  *   node scripts/transcribe-govcon-podcast.js --limit=5       # first 5
  *   node scripts/transcribe-govcon-podcast.js --retry-failed  # also retry failed (under attempt cap)
  *   node scripts/transcribe-govcon-podcast.js --dry-run       # don't call Groq
+ *   node scripts/transcribe-govcon-podcast.js --segments-only --canary
  */
 
 const fs = require('fs');
@@ -64,8 +63,9 @@ const retryFailed = args.includes('--retry-failed');
 // (May 2026 run stored text only). Does NOT touch transcript_text or the
 // Mindy RAG chunks; only writes podcast_transcript_segments + segment_* columns.
 const segmentsOnly = args.includes('--segments-only');
-const limitArg = (args.find(a => a.startsWith('--limit=')) || '').split('=')[1];
-const LIMIT = limitArg ? parseInt(limitArg, 10) : Infinity;
+const isCanary = args.includes('--canary');
+const limitArg = args.find(a => a.startsWith('--limit='));
+const LIMIT = isCanary ? 1 : limitArg ? Number(limitArg.slice('--limit='.length)) : Infinity;
 
 const MAX_ATTEMPTS = 3;
 const CLAIM_TIMEOUT_MS = 30 * 60 * 1000;
@@ -99,23 +99,6 @@ const PROVIDER_CFG = {
 }[PROVIDER];
 
 const COST_PER_HOUR = PROVIDER_CFG.costPerHour;
-const WORDS_PER_CHUNK = 500;
-const OVERLAP_WORDS = 50;
-
-function chunkText(text) {
-  const cleaned = text.replace(/\s+/g, ' ').trim();
-  if (!cleaned) return [];
-  const words = cleaned.split(' ');
-  if (words.length <= WORDS_PER_CHUNK) return [cleaned];
-  const chunks = [];
-  let i = 0;
-  while (i < words.length) {
-    chunks.push(words.slice(i, i + WORDS_PER_CHUNK).join(' '));
-    if (i + WORDS_PER_CHUNK >= words.length) break;
-    i += WORDS_PER_CHUNK - OVERLAP_WORDS;
-  }
-  return chunks;
-}
 
 // ---- redirect resolver -----------------------------------------
 
@@ -281,19 +264,17 @@ async function saveSegments(job, segments, transcript, costUsd) {
     p_provider: PROVIDER_CFG.providerTag,
   };
   if (!segmentsOnly) {
-    const header = `# ${job.episode_title}\n\nSource: GovCon Giants Podcast — federal contracting interview.\nEpisode permalink: ${job.episode_url}\n\n`;
-    const narrative = header + `## Transcript\n\n${transcript}`;
     Object.assign(params, {
       p_transcript_text: transcript,
       p_provider_cost_usd: costUsd.toFixed(5),
-      p_rag_text: narrative,
-      p_rag_chunks: chunkText(narrative),
     });
   }
   const { data, error } = await supabase.rpc('replace_podcast_segments', params).single();
-  if (error?.code === 'PPC01') return null; // A newer claim owns this job.
+  if (error?.code === 'PPC01') {
+    throw new Error('Claims lost: 1. Stopping after a lost segment save. Check RPC-owner RLS access and claim ownership before resuming.');
+  }
   if (error) throw new Error(`transcript save: ${error.message}`);
-  if (!data) throw new Error('transcript save: missing completion receipt');
+  if (data?.segment_count !== segments.length) throw new Error('transcript save: missing or incorrect segment count');
   return data;
 }
 
@@ -343,7 +324,7 @@ async function claimNextJob() {
       if (count !== 1) throw new Error(`job claim: expected one affected row, received ${count}`);
 
       let readClaim = supabase.from('podcast_transcription_jobs')
-        .select(`id, ${attemptsColumn}, episode_title, episode_url, audio_url, duration_seconds, audio_bytes`)
+        .select(`id, ${attemptsColumn}, episode_title, audio_url, duration_seconds, audio_bytes`)
         .eq('id', candidate.id)
         .eq(statusColumn, 'in_progress')
         .eq(attemptsColumn, attempts)
@@ -380,6 +361,12 @@ async function failJob(job, message) {
 const WORKER_ID = process.env.WORKER_ID || String(process.pid);
 
 async function main() {
+  if (isCanary && (!segmentsOnly || isDryRun || limitArg)) {
+    throw new Error('--canary requires --segments-only and runs exactly one live job');
+  }
+  if (limitArg && (!Number.isSafeInteger(LIMIT) || LIMIT < 1)) {
+    throw new Error('--limit requires a positive integer');
+  }
   console.log(`[transcribe w${WORKER_ID}] Provider: ${PROVIDER} (${PROVIDER_CFG.label}) · $${COST_PER_HOUR}/hr · Mode: ${isDryRun ? 'DRY RUN' : 'LIVE'}${retryFailed ? ' (+ retry failed)' : ''}`);
 
   if (isDryRun) {
@@ -394,12 +381,11 @@ async function main() {
     return;
   }
 
-  let done = 0, failed = 0, lostClaims = 0, totalCost = 0, totalSeconds = 0;
+  let done = 0, failed = 0, totalCost = 0, totalSeconds = 0;
   let processedCount = 0;
   const startedAt = Date.now();
-  const startLimit = LIMIT === Infinity ? Infinity : LIMIT;
 
-  while (processedCount < startLimit) {
+  while (processedCount < LIMIT) {
     const job = await claimNextJob();
     if (!job) break;
     processedCount++;
@@ -451,19 +437,13 @@ async function main() {
       totalSeconds += job.duration_seconds;
 
       saving = true;
-      const saved = await saveSegments(job, segments, transcript, costUsd);
-      if (saved === null) {
-        lostClaims++;
-        console.log('  Claim lost before saving segments');
-        continue;
-      }
-      const { segment_count: segCount, rag_chunk_count: chunkCount } = saved;
+      const { segment_count: segCount } = await saveSegments(job, segments, transcript, costUsd);
 
       done++;
       if (segmentsOnly) {
         console.log(`  ✓ ${segCount} segments · $${costUsd.toFixed(4)} (segments-only)`);
       } else {
-        console.log(`  ✓ ${transcript.length} chars · ${segCount} segments · ${chunkCount} new RAG chunks · $${costUsd.toFixed(4)}`);
+        console.log(`  ✓ ${transcript.length} chars · ${segCount} segments · $${costUsd.toFixed(4)}`);
       }
     } catch (e) {
       if (saving) throw e; // Retain the claim for recovery after an uncertain DB write.
@@ -471,8 +451,7 @@ async function main() {
       console.error(`  ✗ ${errMsg}`);
       if (await failJob(job, errMsg)) failed++;
       else {
-        lostClaims++;
-        console.log('  Claim lost before recording failure');
+        throw new Error('Claims lost: 1. Stopping after a lost failure update. Check claim ownership before resuming.');
       }
     } finally {
       for (const t of tempFiles) try { fs.unlinkSync(t); } catch {}
@@ -483,10 +462,13 @@ async function main() {
   console.log(`\n[transcribe w${WORKER_ID}] ✅ Run complete`);
   console.log(`  Completed:    ${done}`);
   console.log(`  Failed:       ${failed}`);
-  console.log(`  Claims lost:  ${lostClaims}`);
+  console.log('  Claims lost:  0');
   console.log(`  Total audio:  ${(totalSeconds / 3600).toFixed(1)} hrs`);
   console.log(`  Total spend:  $${totalCost.toFixed(2)}`);
   console.log(`  Elapsed:      ${elapsed} min`);
+  if (isCanary && (done !== 1 || failed !== 0)) {
+    throw new Error('Canary requires exactly one successful save, zero failures, and zero lost claims');
+  }
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
