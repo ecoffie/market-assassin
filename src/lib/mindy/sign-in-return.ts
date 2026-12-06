@@ -3,7 +3,7 @@
  *
  * Google/Microsoft already honoured `next` (via /app/onboarding). Password and email-code sign-in
  * did not: they finished on /app no matter where the user started, so "Sign in" from a Learn
- * tutorial dropped them on the dashboard instead of the tutorial (Joseph Boyd, 2026-10-25).
+ * tutorial dropped them on the dashboard instead of the tutorial (a customer report, 2026-10-25).
  *
  * Returns the destination only when `next` passes `safeNext` (internal path, no protocol-relative
  * or backslash tricks, never /app) and is not a legacy surface. Anything else → null, meaning

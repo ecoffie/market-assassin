@@ -81,19 +81,10 @@ describe('top bar streak + ranking chips', () => {
   });
 });
 
-describe('credits first in the account menu', () => {
-  it('shows the balance right under the name, linking to billing', async () => {
+describe('credits are not in the account menu (owner, 2026-12-03: five items only)', () => {
+  it('paints no credits row, whatever the balance', async () => {
     const { d } = await mount({ streak: okStreak, ranking: okRank });
-    const row = d.getElementById('mindyAcctCredRow');
-    expect(row?.style.display).toBe('flex');
-    expect(d.getElementById('mindyAcctCredN')?.textContent).toBe('109,150');
-    expect(row?.getAttribute('href')).toBe('/app?panel=settings&section=credits&tab=billing');
-    const items = Array.from(d.getElementById('mindyAcctMenu')!.children).map((e) => e.id);
-    expect(items.indexOf('mindyAcctCredRow')).toBe(items.indexOf('mindyAcctHd') + 1);
-  });
-
-  it('stays hidden when the balance is unknown', async () => {
-    const { d } = await mount({ me: { credits: null }, streak: okStreak, ranking: okRank });
-    expect(d.getElementById('mindyAcctCredRow')?.style.display).toBe('none');
+    expect(d.getElementById('mindyAcctCredRow')).toBeNull();
+    expect(d.getElementById('mindyAcctMenu')?.textContent).not.toContain('109,150');
   });
 });

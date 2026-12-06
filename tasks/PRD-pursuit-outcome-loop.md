@@ -79,10 +79,26 @@ A customer saves a pursuit (`user_pipeline`), moves it through Tracking → Purs
 
 ### 5.1 Evidence classes (mirror Family v1's vocabulary)
 
-- `CONFIRMED`: the award's `solicitation_identifier` equals the pursuit's confirmed solicitation number or a confirmed family alias, after normalization.
-- `SUPPORTED`: a SAM Award Notice under the same solicitation number agrees on the awardee UEI with an USAspending award.
-- `CANDIDATE`: a near match (for example the solicitation number with an amendment suffix, or a PIID prefix match). **Shown only as "possible award, please confirm"**, never classified won or lost.
+**Step 1 (SAM-primary, per §9.1; confirmed with Agent 2, 2026-11-29):**
+
+- `CONFIRMED`: a **SAM Award Notice** whose solicitation number equals the pursuit's confirmed solicitation number, or a confirmed family alias, after normalization. That's identifier equality on an official award record.
+  - If a warehouse award (`awards.solicitation_identifier`) agrees on the same awardee UEI, it's recorded as corroboration (`corroborated_by: 'usaspending_awards'`), not as a separate class.
+  - The warehouse check is optional: behind its own flag, off by default, cache-first and byte-capped. Step 1 works without it.
+- `CANDIDATE`: a near match only (for example a prefix match after normalization, or a PIID prefix match). **Shown only as "possible award, please confirm"**, and never classified won or lost.
+- `SUPPORTED` is unused in step 1.
 - A `CANDIDATE` link never sets `won` / `lost` / `awarded_other`.
+- `won` additionally requires UEI equality (profile UEI = `awardee_uei`).
+  - SAM fills `awardee_uei` on 43.4% of notices. A notice without it never yields `won`: it shows the awardee name as `awarded_other`, or `lost` if Submitted.
+  - Name similarity never decides.
+
+**Normalization:**
+- Trim, upper-case, strip dashes and spaces.
+- Strip the suffixes `-P<digits>` and `-PR<6+ digits>` before matching.
+- A value isn't a solicitation number when it fails `isSolicitationIdentifier`, or when the raw value contains a lowercase letter or an underscore. It stays `not_established`, and the excluded count is reported.
+
+**Cancellation basis:** `notice_type` containing "cancel", or a title stating the solicitation is cancelled. Never the description, which often mentions an earlier cancelled solicitation. A later award outranks a cancellation.
+
+*Original warehouse-primary definitions (superseded for step 1):* `CONFIRMED` = warehouse `solicitation_identifier` equality; `SUPPORTED` = a SAM Award Notice agreeing on the UEI with a warehouse award.
 
 ### 5.2 Provenance stored with every outcome
 
@@ -178,9 +194,9 @@ If (2) is low, step 1 ships SAM award notices plus an explicit "not established"
 | 4 | Normalization misses | Strip suffixes (`-P2`, `-PR16144890`). Exclude values that aren't solicitation numbers (`DetentionFacility…`, `FY27_Maxwell_…`, `RFICode300-01`). |
 | 5 | Pursuit owners with a profile UEI | **81 of 674 (12%).** This is why §5.5 is approved. |
 
-**Why (2) is low:** `awards.solicitation_identifier` is empty before 2026, and in May–mid-June 2026. It's an IDV identity column added on 2026-10-04, and only some windows were re-loaded since. It isn't missing at the source. See `tasks/awards-solicitation-identifier-gap-2026-11-29.md`: the backfill path exists (`repull_window`) and needs Eric's approval per window.
+**Why (2) is low:** `awards.solicitation_identifier` is empty before 2026, and in May–mid-June 2026. It's an IDV identity column added on 2026-10-04, and only some windows were re-loaded since. It isn't missing at the source. See `tasks/awards-solicitation-identifier-gap-2026-11-29.md`: the backfill path exists (`repull_window`) and needs Eric's approval per window. (planned)
 
-DoD is further depressed by USAspending's current ~4-month DoD publication delay (`tasks/awards-dod-publication-lag-2026-11-29.md`).
+DoD is further depressed by USAspending's current ~4-month DoD publication delay (`tasks/awards-dod-publication-lag-2026-11-29.md`). (planned)
 
 **Decision applied (per the rule above and §0.1):**
 - **Step 1 = the SAM Award Notice join as the primary link.** The solicitation number is 100% filled. The awardee UEI is 43.4% filled, and when it's missing the outcome stays `awarded_other` / `not_established` with the awardee name, never `won`.

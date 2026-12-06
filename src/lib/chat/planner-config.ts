@@ -150,7 +150,14 @@ export function isReasoningFamily(model: string): boolean {
   return /^(gpt-5|gpt-6|o\d)/i.test(model);
 }
 
-export function openAiChatParams(model: string, opts: { temperature: number; maxTokens: number }): Record<string, unknown> {
-  if (isReasoningFamily(model)) return { max_completion_tokens: opts.maxTokens, reasoning_effort: 'none' };
+export type ReasoningEffort = 'none' | 'low' | 'medium';
+
+/**
+ * `reasoningEffort` defaults to 'none' (every production call). Only the ANSWER step may pass another value, and only
+ * through a preview staging config (#2970): the answer call sends no tools, so the gpt-6-luna function-calling limit
+ * above does not apply to it. The planner always sends 'none'.
+ */
+export function openAiChatParams(model: string, opts: { temperature: number; maxTokens: number; reasoningEffort?: ReasoningEffort }): Record<string, unknown> {
+  if (isReasoningFamily(model)) return { max_completion_tokens: opts.maxTokens, reasoning_effort: opts.reasoningEffort ?? 'none' };
   return { temperature: opts.temperature, max_tokens: opts.maxTokens };
 }

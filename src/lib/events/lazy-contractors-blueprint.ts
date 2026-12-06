@@ -58,10 +58,12 @@ export function lazyBlueprintZoomEvent(): { kind: 'webinar' | 'meeting'; id: str
   return { kind: process.env.LCB_ZOOM_EVENT_TYPE === 'meeting' ? 'meeting' : 'webinar', id };
 }
 
+/** Midnight ET at the end of Nov 28 = 2026-11-29T05:00Z (EST, UTC-5): the event day is over. */
+export const LAZY_BLUEPRINT_OVER_AT = '2026-11-29T05:00:00Z';
+
 /** True once the event day is over (ET). The banner hides itself after this. */
 export function lazyBlueprintIsOver(now: Date = new Date()): boolean {
-  // Midnight ET at the end of Nov 28 = 2026-11-29T05:00Z (EST, UTC-5).
-  return now.getTime() >= Date.parse('2026-11-29T05:00:00Z');
+  return now.getTime() >= Date.parse(LAZY_BLUEPRINT_OVER_AT);
 }
 
 /** 'before' | 'open' | 'after' for the live credit claim. */

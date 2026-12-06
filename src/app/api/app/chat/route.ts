@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -40,6 +41,7 @@ import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwar
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
+import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES } from '@/lib/chat/tier0-tools';
 import { makeMyDocumentsTool, MY_DOCUMENTS_TOOL_DEF, FIND_MY_DOCUMENTS } from '@/lib/chat/my-documents-tool';
@@ -131,7 +133,7 @@ import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answe
 import Anthropic from '@anthropic-ai/sdk';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
-  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, billedInputTokens, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
+  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
 import { toolLabel } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
@@ -539,6 +541,9 @@ export async function POST(request: NextRequest) {
   // Auth without re-reading the body. Still validates Supabase session,
   // MI 2FA token, signed query token, and legacy cookie via the helper.
   const auth = await verifyUserOwnsEmail(request, email);
+  // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
+  // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
+  const traceTurn = TRACE_EVENTS || traceAccountEnabled(auth.authenticated ? auth.email : null);
   if (!auth.authenticated || !auth.email) {
     return new Response(JSON.stringify({ error: auth.error || 'Unauthorized' }), {
       status: 401,
@@ -1160,7 +1165,7 @@ export async function POST(request: NextRequest) {
         // tool executor (src/lib/chat/chat-tool-executor.ts); the planner is chosen by
         // resolvePlannerChain (gpt-4o default, no untested fallbacks); failures are recorded.
         let toolProvider = ''; let toolModel = '';
-        let toolUsageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let toolUsageForCost: TokenUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -1318,7 +1323,7 @@ export async function POST(request: NextRequest) {
           // at least one registered action. The model's call is validated against the registry before anything is sent.
           const actionSurface = parseActionSurface(body);
           const actions: AppActionProposer | null = !cardCtx && appActionsEnabledFor(auth.email) && actionNamesFor(actionSurface).length
-            ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, emit: (evt) => send(evt) })
+            ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, actingScope: actingScope.kind, emit: (evt) => send(evt) })
             : null;
           const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
           const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
@@ -1429,6 +1434,11 @@ export async function POST(request: NextRequest) {
             const execOne = async (c: ResearchCall) => {
               const [r] = await executor.executeRound([{ id: c.id, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }], planner, { deadlineAt: rmStarted + RESEARCH_DEADLINE_MS });
               callLog.push({ tool: c.name, status: r.record.status, ms: r.record.latency_ms ?? 0, args: r.argsRedacted });
+              // Same evidence event as the standard path (preview, or an exact ASK_MINDY_TRACE_ACCOUNTS account): the benchmark and
+              // regression runners grade research answers against these tool results.
+              if (traceTurn) {
+                send({ type: 'trace', engine: 'research_mode', tools: [{ ...r.record, args: r.argsRedacted, result_excerpt: r.content.slice(0, TRACE_RESULT_CHARS), result_chars: r.content.length }] });
+              }
               if (r.record.tool === CREATE_DOCUMENT && r.record.status === 'success') {
                 const d = parseCreateDocumentDeliverables(r.content);
                 if (d) rmDeliverables.push(...d.files.map((f) => ({ format: f.format, document_id: f.document_id, ...(f.file_name ? { file_name: f.file_name } : {}), ...(f.version != null ? { version: f.version } : {}) })));
@@ -1436,11 +1446,11 @@ export async function POST(request: NextRequest) {
               let content = r.content;
               if (r.record.tool === MARKET_REPORT_TOOL && r.record.status === 'success') {
                 try {
-                  const parsed = JSON.parse(r.content) as { client_name?: string; market?: { keyword?: string; naics?: string }; deliverable?: { html?: string; url?: string | null; report_id?: string | null } };
+                  const parsed = JSON.parse(r.content) as { client_name?: string; market?: { keyword?: string; naics?: string }; deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null } };
                   const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                   if (html) {
                     rmReport = { report_id: parsed.deliverable?.report_id ?? null, url: parsed.deliverable?.url ?? null, title: String([parsed.client_name, parsed.market?.keyword || parsed.market?.naics, 'Market report'].filter(Boolean)[0]), html };
-                    content = JSON.stringify({ ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, html: '[delivered to report pane]' } });
+                    content = JSON.stringify({ ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } });
                   }
                 } catch { /* leave raw content */ }
               }
@@ -1477,7 +1487,7 @@ export async function POST(request: NextRequest) {
                 },
               });
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: { prompt_tokens: billedInputTokens(loop.usage), completion_tokens: loop.usage.output } });
+              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
@@ -1538,7 +1548,7 @@ export async function POST(request: NextRequest) {
               console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
               if (failure.progress) {
                 const u = failure.progress.usage;
-                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: { prompt_tokens: billedInputTokens(u), completion_tokens: u.output } });
+                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
                 rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
               }
               Object.assign(rmTrace, {
@@ -1568,12 +1578,17 @@ export async function POST(request: NextRequest) {
           if (toolOffer.marketResearch) turnTrace.notices.push('intent:market_research');
           // Industry codes the CUSTOMER typed (a planner-chosen code is not passed to find_opportunities).
           const customerTypedCodes = interpretCapabilityNaics(customerAskForContract).typedCodes;
-          const notOfferedThisTurn = new Set(toolOffer.removed);
-          for (const n of toolOffer.removed) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          // Eval only (#2970 step 2D, preview staging config): the full offered list in its fixed order, so the
+          // planner's prompt prefix is identical across turns. Intent metadata (FMP, open-only, find args) is kept.
+          const fixedToolOrder = staging?.config.fixedToolOrder === true;
+          if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
+          const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
+          const notOfferedThisTurn = new Set(removedThisTurn);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
-          let ALL_TOOL_DEFS = toolOffer.defs;
+          let ALL_TOOL_DEFS = fixedToolOrder ? executor.offeredToolDefs() : toolOffer.defs;
           if (plannerDocumentText || revision) {
             const restricted = restrictWritesWhenDocumentText(ALL_TOOL_DEFS, executor.policyFor);
             ALL_TOOL_DEFS = restricted.defs;
@@ -1778,7 +1793,7 @@ export async function POST(request: NextRequest) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const u = (first.json as any)?.usage;
             toolProvider = first.provider; toolModel = first.model;
-            if (u) toolUsageForCost = { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens };
+            if (u) toolUsageForCost = normalizeUsage(u) ?? null;
             if (Array.isArray(rawCalls) && rawCalls.length > 0) {
               // Every call gets a stable id so each result pairs with its call.
               const displayOffsets = new Map<string, number>();
@@ -1973,7 +1988,7 @@ export async function POST(request: NextRequest) {
                       grounded?: boolean;
                       client_name?: string;
                       market?: { keyword?: string; naics?: string };
-                      deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                      deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                     };
                     const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                     if (html) {
@@ -1984,7 +1999,7 @@ export async function POST(request: NextRequest) {
                         title: String(titleBits[0] || 'Market report'),
                         html,
                       };
-                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, html: '[delivered to report pane]' } };
+                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } };
                       r.content = JSON.stringify(forModel);
                       const idxMr = toolMessageIdx.get(r.tool_call_id);
                       if (idxMr != null) {
@@ -2011,7 +2026,7 @@ export async function POST(request: NextRequest) {
                   toolOriginals.set(r.tool_call_id, stub);
                 }
               }
-              if (TRACE_EVENTS) {
+              if (traceTurn) {
                 send({
                   type: 'trace',
                   planner: turnTrace.planner,
@@ -2194,10 +2209,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const uf = (rf.json as any)?.usage;
                   if (uf) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (uf.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (uf.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(uf)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choiceF = (rf.json as any)?.choices?.[0]?.message;
@@ -2481,7 +2493,7 @@ export async function POST(request: NextRequest) {
                         const parsed = JSON.parse(r.content) as {
                           client_name?: string;
                           market?: { keyword?: string; naics?: string };
-                          deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                          deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                         };
                         const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                         if (html) {
@@ -2583,10 +2595,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const u2 = (r2.json as any)?.usage;
                   if (u2) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (u2.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (u2.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(u2)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choice2 = (r2.json as any)?.choices?.[0]?.message;
@@ -2769,7 +2778,8 @@ export async function POST(request: NextRequest) {
           // chunk after the deltas. Without it, a streaming call returns NO usage
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
-          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS }), stream: true, stream_options: { include_usage: true } }),
+          // reasoningEffort: undefined ('none') unless a preview staging config names one (#2970). Answer step only.
+          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: staging?.config.answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked
@@ -2865,7 +2875,7 @@ export async function POST(request: NextRequest) {
         if (!groqRes || !groqRes.body) {
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
-          if (TRACE_EVENTS) {
+          if (traceTurn) {
             // Preview-only: which answer models failed and how (status + provider error code), so a staging
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
@@ -2908,7 +2918,7 @@ export async function POST(request: NextRequest) {
         const modelTextStart = assistantContent.length;
         let tokensUsed: number | null = null;
         // Full usage object (prompt/completion split) for cost attribution.
-        let usageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let usageForCost: TokenUsage | null = null;
         let answerUsageRecorded = false;
         const recordAnswerUsage = () => {
           if (answerUsageRecorded) return;
@@ -2968,10 +2978,7 @@ export async function POST(request: NextRequest) {
                 tokensUsed = parsed.usage.total_tokens;
               }
               if (parsed?.usage && (parsed.usage.prompt_tokens || parsed.usage.completion_tokens)) {
-                usageForCost = {
-                  prompt_tokens: parsed.usage.prompt_tokens,
-                  completion_tokens: parsed.usage.completion_tokens,
-                };
+                usageForCost = normalizeUsage(parsed.usage) ?? null;
               }
             } catch {
               // Ignore unparseable lines — Groq occasionally sends keep-alives
@@ -3083,8 +3090,8 @@ export async function POST(request: NextRequest) {
           if (toSend) send({ type: 'token', content: toSend });
         }
         turnTrace.answer = { provider: usedProvider, model: usedModel, finish_reason: finishReason, fallback: answerFallback };
-        if (TRACE_EVENTS) {
-          // Verification aid (never on production, see TRACE_EVENTS): token usage per step so a staging run
+        if (traceTurn) {
+          // Verification aid (preview, or the trace account; see traceTurn): token usage per step so a staging run
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
