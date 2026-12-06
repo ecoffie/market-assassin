@@ -337,7 +337,14 @@ async function handleRecompeteGet(request: NextRequest) {
   // The Recompetes panel opts in by sending monthsMin=3 (parity with get_expiring_contracts #2305 and Coming back
   // alerts). Whenever a positive monthsMin leaves a near-term window out, the response carries the exact count of the
   // excluded records under the same filters (null on failure, never a fabricated 0).
-  const effectiveMonthsMin = Math.min(explicitMonthsMin ?? 0, monthsAhead);
+  // monthsMin must leave a window: monthsMin >= months would list (today+monthsMin, today+months] = nothing.
+  if (explicitMonthsMin !== undefined && explicitMonthsMin > 0 && explicitMonthsMin >= monthsAhead) {
+    return NextResponse.json(
+      { success: false, error: 'monthsMin must be less than months (it hides contracts ending within monthsMin months of today)' },
+      { status: 400 },
+    );
+  }
+  const effectiveMonthsMin = explicitMonthsMin ?? 0;
   const nearTermDefault = effectiveMonthsMin > 0 && effectiveMonthsMin < monthsAhead;
 
   // One Eastern-day clock and calendar-month math shared with src/lib/recompete/query.ts.

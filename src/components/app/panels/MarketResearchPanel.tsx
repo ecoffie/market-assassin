@@ -815,6 +815,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // when the donut is still 'Calculating small-business share...'.
   const [parentSbShareLoading, setParentSbShareLoading] = useState(false);
   const [marketFocuses, setMarketFocuses] = useState<MarketFocus[]>([]);
+  // The server says when its bounded scan stopped early: show it, so a capped list never reads as complete.
+  const [marketFocusesPartial, setMarketFocusesPartial] = useState<string | null>(null);
   const [activeFocusId, setActiveFocusId] = useState<string>('saved-profile');
   const [showSaveFocus, setShowSaveFocus] = useState(false);
   const [newFocusName, setNewFocusName] = useState('');
@@ -886,7 +888,10 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
     try {
       const res = await authedFetch(`/api/app/market-focus?email=${encodeURIComponent(email)}`, email);
       const data = await res.json();
-      if (data.success) setMarketFocuses(data.focuses || []);
+      if (data.success) {
+        setMarketFocuses(data.focuses || []);
+        setMarketFocusesPartial(data.partial ? String(data.partial_reason || 'Some older saved focuses may not be listed.') : null);
+      }
     } catch (err) {
       console.error('Failed to load market focuses:', err);
     }
@@ -2004,6 +2009,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
         </div>
         <div className="flex items-center gap-3">
           {/* Market Focus Pills (Pro only, inline) */}
+          {tier !== 'free' && marketFocusesPartial && (
+            <span className="text-xs text-gray-500" data-testid="market-focus-partial">{marketFocusesPartial}</span>
+          )}
           {tier !== 'free' && marketFocuses.length > 0 && (
             <div className="flex flex-wrap items-center gap-1">
               {marketFocuses.slice(0, 3).map((focus) => (
