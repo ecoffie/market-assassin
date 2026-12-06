@@ -125,6 +125,11 @@ export async function persistChatExchange(
   }
 
   let duplicateCreate = false;
+  if (existing && typeof existing.user_email === 'string' && existing.user_email.trim().toLowerCase() !== params.email.trim().toLowerCase()) {
+    console.error('[chat] existing session owned by another account; refusing message insert');
+    const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
+    return { messagesPersisted: false, privateDocsMarkerDurable: fallbackOk };
+  }
   if (!existing && !sessionLookupFailed) {
     try {
       const { error: createErr } = await deps.createSession({
