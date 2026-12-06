@@ -27,10 +27,11 @@
  * to email an address that is not an address. Alerts turn on only when a real
  * email is attached, which is also the moment the watch becomes a habit loop.
  */
-import { alertableScope } from '@/lib/saved-searches/alert-scope';
 import type { SavedSearchMode } from '@/lib/saved-searches/constants';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { valueShapeError, savedSearchNaicsError } from '@/lib/saved-searches/validate-filters';
+import { validateSavedSearchFilters } from '@/lib/saved-searches/validate-filters';
+import { alertActivationPlan, profileHasNaics } from '@/lib/saved-searches/alert-activation';
+import type { SavedSearchFilters } from '@/lib/saved-searches/types';
 
 /** `anon:` + a uuid, as emitted by the map's telemetry identity. */
 const ANON_RE = /^anon:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -122,54 +123,81 @@ export async function saveMapWatch(
 }
 
 /**
- * Attach a VERIFIED account to an anonymous watch — the upgrade moment.
+ * Attach this browser's anonymous watches to a VERIFIED account.
  *
- * ⚠️ SECURITY: `verifiedEmail` MUST come from a validated MI session, never from
- * a request body. The first version of this function accepted an arbitrary email
- * and enabled alerts on it, which let any holder of an anon uuid point alert
- * email at a victim's address. That is an email-abuse path, and the fix is that
- * the caller cannot supply the address at all — the server derives it from the
- * signed session.
+ * ⚠️ SECURITY: `verifiedEmail` MUST come from a validated MI session, never from a request body
+ * (the first version enabled alerts on an arbitrary body email — an email-abuse path).
  *
- * This is still the ONLY path that turns alerts on, so a watch cannot start
- * emailing anyone who did not verify that they own the mailbox. Scoped to the
- * anon id that owns the row, so one visitor cannot claim another's watch.
+ * OWNERSHIP PROOF = the browser's `anon:<uuid>` (localStorage `mindy_anon_id`, mirrored to the
+ * first-party `mindy_anon` cookie). It is minted with crypto.randomUUID and never shown in a URL
+ * another person sees. A WATCH ID ALONE CANNOT CLAIM ANYTHING: rows move only where
+ * `user_email = <that anon id>`.
+ *
+ * Rules (option A, Eric 2026-10-10):
+ *   · Claiming NEVER subscribes anyone. Watches move with `alerts_enabled = false`, filters untouched.
+ *   · Alerts turn on only for `enableAlertsFor` — the ONE watch the user explicitly opted into — and
+ *     only when that watch is now owned by `verifiedEmail` (an owner settings change, like PATCH).
+ *     Its scope is narrowed to what email can deliver (alertableScope); recompete-only stays off.
+ *   · IDEMPOTENT: a moved row is no longer anonymous, so a repeat claim (another sign-in, a retry)
+ *     finds nothing to move. A watch already OWNED by any account can never be transferred, because
+ *     only `anon:` rows are ever matched — switching accounts cannot move it.
+ *   · NO DUPLICATES: an anonymous watch identical (mode + filters) to one the account already holds
+ *     is left where it is and counted as `alreadyOnAccount`.
+ *   · Never bulk-claims history: only the caller's own anon id is ever read.
  */
 export interface ClaimResult {
   ok: boolean;
-  /** Watches moved onto the account (all of them, emailable or not). */
+  /** Watches moved onto the account in THIS call. Always with alerts OFF (option A). */
   claimed: number;
-  /** Of those, how many now send email alerts. */
+  /** Anonymous watches skipped because the account already holds an identical one (left on the anon id). */
+  alreadyOnAccount: number;
+  /** Watches whose alerts this call turned on: 0 or 1, and only for an explicit opt-in. */
   alertsOn: number;
-  /** Claimed with alerts OFF because nothing in them can be emailed (recompete only). */
+  /** The opted-in watch cannot be emailed (Coming Back only), so its alerts stay off. */
   notEmailable: number;
-  /** Alerting watches whose recompete horizon was removed — recompetes are not emailed. */
+  /** The opted-in watch had Coming Back removed from its alert scope (recompetes are not emailed). */
   comingBackExcluded: number;
+  /**
+   * The opted-in watch's saved filters cannot be honored by the alert engine (map-only keys, no
+   * narrowing filter, a bad value, or a profile-scoped watch with no profile NAICS), so its alerts stay
+   * off. It is kept as a bookmark; never broadened to fit.
+   */
+  filtersNotHonored: number;
   error?: string;
 }
 
+function watchKey(mode: unknown, filters: unknown, bbox: unknown = null): string {
+  const sortDeep = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sortDeep);
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.keys(v as Record<string, unknown>).sort().map((k) => [k, sortDeep((v as Record<string, unknown>)[k])]));
+    }
+    return v;
+  };
+  // The saved map AREA is part of the watch: same filters over a different area is a different watch.
+  return JSON.stringify([String(mode || 'open'), sortDeep(filters ?? {}), sortDeep(bbox ?? null)]);
+}
+
 /**
- * F3 (2026-10-10): claiming used to set `alerts_enabled = true` on EVERY anon
- * watch, including ones whose scope the alert cron cannot deliver. A watch kept
- * with Recompetes on became an alerting watch that silently never emails
- * recompetes; a Recompete-only watch became "alerts on" and never emails at all.
- * The signed-in Save path refuses both shapes (unsupported_alert_scope), so this
- * was also the one route around that rule.
+ * Move an anonymous identity's watches onto a VERIFIED account.
  *
- * Now each watch is classified by alertableScope():
- *   full    → alerts on, filters untouched
- *   partial → alerts on, horizons.recompete set false (the client disclosed this
- *             BEFORE sign-in); every other filter untouched
- *   none    → claimed with alerts OFF, filters untouched
- * Nothing is broadened: no horizon is ever turned on, and recompete is never emailed.
+ * Option A (Eric, 2026-10-10): a claim NEVER turns alerts on. Signing in, a retry or a page load moves
+ * the watches with `alerts_enabled: false`. Alerts turn on only for an explicit opt-in that names ONE
+ * watch (`enableAlertsFor`, the visitor's "Get alerts" answer), only for a watch this account now owns,
+ * and only when the SAME activation rule the signed-in path applies (`alertActivationPlan`) accepts it.
+ *
+ * F3 (#1870) still holds for that opt-in: alertActivationPlan classifies it with alertableScope, so an
+ * emailable watch alerts with recompete=false and a Recompete-only watch stays off. Nothing is broadened.
  */
 export async function claimAnonWatch(
   db: SupabaseClient,
   anonId: string,
   verifiedEmail: string,
+  opts: { enableAlertsFor?: string | null } = {},
 ): Promise<ClaimResult> {
-  const fail = (error: string): ClaimResult =>
-    ({ ok: false, claimed: 0, alertsOn: 0, notEmailable: 0, comingBackExcluded: 0, error });
+  const zero = { claimed: 0, alreadyOnAccount: 0, alertsOn: 0, notEmailable: 0, comingBackExcluded: 0, filtersNotHonored: 0 };
+  const fail = (error: string, partial: Partial<typeof zero> = {}): ClaimResult =>
+    ({ ok: false, ...zero, ...partial, error });
   if (!isAnonId(anonId)) return fail('invalid anon id');
   const e = verifiedEmail.trim().toLowerCase();
   if (!e.includes('@')) return fail('invalid email');
@@ -177,57 +205,76 @@ export async function claimAnonWatch(
   if (isAnonId(e)) return fail('anon id is not an account');
   const owner = anonId.trim().toLowerCase();
 
-  const { data: rows, error: readErr } = await db
-    .from('saved_searches')
-    .select('id,mode,filters')
-    .eq('user_email', owner);
-  if (readErr) return fail(readErr.message);
-  const list = (rows || []) as Array<{ id: string; mode: string; filters: Record<string, unknown> | null }>;
-  if (list.length === 0) return { ok: true, claimed: 0, alertsOn: 0, notEmailable: 0, comingBackExcluded: 0 };
-
-  const alerting: string[] = [];
-  const silent: string[] = [];
-  let comingBackExcluded = 0;
-  for (const r of list) {
-    const plan = alertableScope((r.mode || 'open') as SavedSearchMode, r.filters || {});
-    if (plan.kind === 'none') { silent.push(r.id); continue; }
-    alerting.push(r.id);
-    if (plan.kind === 'partial') {
-      // Narrow BEFORE alerts turn on, while the row is still anon-owned and silent: a failure
-      // here leaves nothing alerting on an unsupported scope.
-      const { error } = await db
+  // 1. Move this anon id's watches, alerts OFF — skipping any the account already holds (#1880 dedupe;
+  // those stay on the anon id). Only rows where user_email = this anon id are ever touched.
+  const { data: anonRows, error: readAnonErr } = await db
+    .from('saved_searches').select('id,mode,filters,bbox').eq('user_email', owner);
+  if (readAnonErr) return fail(readAnonErr.message);
+  const pending = (anonRows || []) as Array<{ id: string; mode: string; filters: Record<string, unknown> | null; bbox?: unknown }>;
+  let claimed = 0;
+  let alreadyOnAccount = 0;
+  let optInTarget = typeof opts.enableAlertsFor === 'string' ? opts.enableAlertsFor.trim() : '';
+  if (pending.length) {
+    // Read EVERY watch the account holds — paged, because PostgREST caps a response at 1,000 rows and a
+    // truncated list would let a duplicate through while reporting alreadyOnAccount: 0.
+    const held = new Map<string, string>(); // watchKey -> the account's id for that watch
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data: mine, error: mineErr } = await db
+        .from('saved_searches').select('id,mode,filters,bbox').eq('user_email', e)
+        .order('id', { ascending: true }).range(from, from + PAGE - 1);
+      if (mineErr) return fail(mineErr.message);
+      const page = (mine || []) as Array<{ id: string; mode: string; filters: unknown; bbox?: unknown }>;
+      for (const x of page) { const k = watchKey(x.mode, x.filters, x.bbox); if (!held.has(k)) held.set(k, x.id); }
+      if (page.length < PAGE) break;
+    }
+    const move = pending.filter((x) => !held.has(watchKey(x.mode, x.filters, x.bbox))).map((x) => x.id);
+    alreadyOnAccount = pending.length - move.length;
+    // A repeat save is skipped as a duplicate; if the visitor's "Get alerts" names THAT anon row, the
+    // opt-in applies to the account's identical watch (the one they already own), not to nothing.
+    for (const x of pending) {
+      const twin = held.get(watchKey(x.mode, x.filters, x.bbox));
+      if (twin && optInTarget === x.id) optInTarget = twin;
+    }
+    if (move.length) {
+      // ⚠️ Never count a RETURNING payload as the write total (`.select()` returns at most 1,000 rows);
+      // `{ count: 'exact' }` reports the real number and a NULL count is UNKNOWN, never 0 (Rule #11).
+      const { count, error: moveErr } = await db
         .from('saved_searches')
-        .update({ filters: plan.filters, updated_at: new Date().toISOString() })
-        .eq('id', r.id)
-        .eq('user_email', owner);
-      if (error) return fail(error.message);
-      comingBackExcluded++;
+        .update({ user_email: e, alerts_enabled: false, updated_at: new Date().toISOString() }, { count: 'exact' })
+        .eq('user_email', owner)
+        .in('id', move);
+      if (moveErr) return fail(moveErr.message, { alreadyOnAccount });
+      if (count == null) return fail('claim count returned NULL — unknown, not zero', { alreadyOnAccount });
+      claimed = count;
     }
   }
+  const base = { ...zero, claimed, alreadyOnAccount };
 
-  // ⚠️ Never count a RETURNING payload as the write total. `UPDATE … .select()`
-  // updates every matching row but RETURNS at most 1,000, so `data.length` would
-  // silently under-report. `{ count: 'exact' }` reports the real number, and a
-  // NULL count is UNKNOWN — never coerced to 0 (Bug Prevention Rule #11).
-  const move = async (ids: string[], alerts: boolean): Promise<number | string> => {
-    if (ids.length === 0) return 0;
-    const { count, error } = await db
-      .from('saved_searches')
-      .update(
-        { user_email: e, alerts_enabled: alerts, updated_at: new Date().toISOString() },
-        { count: 'exact' },
-      )
-      .eq('user_email', owner)
-      .in('id', ids);
-    if (error) return error.message;
-    if (count == null) return 'claim count returned NULL — unknown, not zero';
-    return count;
-  };
-  const on = await move(alerting, true);
-  if (typeof on === 'string') return fail(on);
-  const off = await move(silent, false);
-  if (typeof off === 'string') return { ...fail(off), claimed: on, alertsOn: on };
-  return { ok: true, claimed: on + off, alertsOn: on, notEmailable: off, comingBackExcluded };
+  // 2. The explicit opt-in — the only way alerts turn on.
+  const optIn = optInTarget;
+  if (!optIn) return { ok: true, ...base };
+  const { data: row, error: readErr } = await db
+    .from('saved_searches').select('id,mode,filters').eq('id', optIn).eq('user_email', e).maybeSingle();
+  if (readErr) return fail(readErr.message, { claimed, alreadyOnAccount });
+  if (!row) return { ok: true, ...base };
+  const r = row as { id: string; mode: string | null; filters: Record<string, unknown> | null };
+  const plan = alertActivationPlan((r.mode || 'open') as SavedSearchMode, (r.filters || {}) as SavedSearchFilters);
+  if (!plan.ok) {
+    return plan.refusal.code === 'unsupported_alert_scope'
+      ? { ok: true, ...base, notEmailable: 1 }
+      : { ok: true, ...base, filtersNotHonored: 1 };
+  }
+  // A profile-scoped watch needs profile NAICS; null (read failed) is UNKNOWN → cannot activate.
+  if (plan.profileScoped && (await profileHasNaics(db, e)) !== true) {
+    return { ok: true, ...base, filtersNotHonored: 1 };
+  }
+  const patch: Record<string, unknown> = { alerts_enabled: true, updated_at: new Date().toISOString() };
+  const comingBackExcluded = plan.kind === 'partial' ? 1 : 0;
+  if (plan.kind === 'partial') patch.filters = plan.filters;
+  const { error: upErr } = await db.from('saved_searches').update(patch).eq('id', r.id).eq('user_email', e);
+  if (upErr) return fail(upErr.message, { claimed, alreadyOnAccount });
+  return { ok: true, ...base, alertsOn: 1, comingBackExcluded };
 }
 
 /** Most watches one anonymous identity may hold. Bounds unauthenticated writes. */
@@ -236,7 +283,15 @@ export const MAX_ANON_WATCHES = 25;
 /** Largest accepted serialized filter payload, in bytes. */
 export const MAX_FILTER_BYTES = 4096;
 
-export interface PayloadCheck { ok: boolean; error?: string }
+export interface PayloadCheck {
+  ok: boolean;
+  error?: string;
+  /** Set when the filters failed the shared validator (same reasons as the signed-in path). */
+  code?: 'invalid_filters';
+  reason?: string;
+  /** Refused filter key NAMES, never values. */
+  refusedKeys?: string[];
+}
 
 /**
  * Validate an anonymous watch payload before it reaches the database.
@@ -253,13 +308,15 @@ export function checkWatchPayload(
   if (filters != null && (typeof filters !== 'object' || Array.isArray(filters))) {
     return { ok: false, error: 'filters must be an object' };
   }
-  // Every value the alert cron will parse must be a shape it can read. A verified owner's watch alerts
-  // immediately, and claimAnonWatch turns an anon row into an alerting one without re-reading it — so the
-  // check belongs here, at the only insert. (2026-10-01: `sapBuyer: true` broke a search for 4 days.)
-  if (filters != null) {
-    const valueErr = valueShapeError(filters as Record<string, unknown>)
-      ?? savedSearchNaicsError(filters as Record<string, unknown>);
-    if (valueErr) return { ok: false, error: valueErr };
+  // ONE validator for every watch, anonymous or signed in (P0 release fix, 2026-11-14). This used to check
+  // value shapes and NAICS only, so an anonymous watch could store map-only keys (valueRange, office, …) or
+  // a whole-market scope, and claiming it at sign-in turned it into an alerting watch the alert engine could
+  // not honor. The Map now plans the payload with __watchFilterPlan (translate the two multi-selects, ask
+  // before leaving map-only filters out), so a current client never sends a refused key.
+  // (2026-10-01: `sapBuyer: true` broke a search for 4 days — value shapes are still checked here.)
+  {
+    const v = validateSavedSearchFilters(filters ?? {});
+    if (!v.ok) return { ok: false, error: v.error, code: 'invalid_filters', reason: v.reason, refusedKeys: v.keys };
   }
   if (bbox != null && (typeof bbox !== 'object' || Array.isArray(bbox))) {
     return { ok: false, error: 'bbox must be an object' };

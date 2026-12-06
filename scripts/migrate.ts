@@ -53,6 +53,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Client } from 'pg';
+import { execFileSync } from 'node:child_process';
+import { checkApplyGuard, parseBuildStamp } from '../src/lib/db/apply-guard';
+import { formatReport, tablesInMigration, verifyMigration, type QueryFn } from '../src/lib/db/verify-migration';
 
 const MIGRATIONS_DIR = join(process.cwd(), 'supabase', 'migrations');
 const GO = process.argv.includes('--go');
@@ -379,6 +382,16 @@ async function cmdApply(client: Client, pooled: boolean) {
     return;
   }
 
+  // APPLY GUARD (2026-11-29): every file about to run must be on a freshly fetched origin/main, byte-identical
+  // locally, and contained in the production deploy. Unknown = refuse. See src/lib/db/apply-guard.ts.
+  const guard = await checkApplyGuard(pending.map((m) => join('supabase', 'migrations', m.version)), realGuardDeps());
+  console.log('\n  apply guard:');
+  for (const l of guard.lines) console.log(`  ${l}`);
+  if (!guard.ok) {
+    console.error(`\n✗ Apply guard refused. Nothing was applied.\n`);
+    process.exit(1);
+  }
+
   // Serialize runners. Two concurrent applies would race on the ledger and could
   // run the same DDL twice. Session-scoped, so it releases if this process dies.
   // Unavailable through the transaction pooler (see connString) -- say so out
@@ -452,6 +465,46 @@ async function cmdApply(client: Client, pooled: boolean) {
     }
   }
   console.log(`\n  ✓ Applied ${pending.length} migration(s).\n`);
+
+  // POST-APPLY VERIFY (2026-11-29): read the live catalog for every table each file created (strict) or altered
+  // (--allow-rls-only). A runner "ok" is not proof. A failure here does not undo the apply — it exits 1 and says so.
+  let verifyFailed = false;
+  const q: QueryFn = async (sql, params) => (await client.query(sql, params as unknown[])).rows;
+  for (const m of pending) {
+    const { created, altered } = tablesInMigration(m.sql);
+    for (const t of [...created, ...altered]) {
+      const report = await verifyMigration(q, { table: t, allowRlsOnly: altered.includes(t), migrations: [{ version: m.version, checksum: m.checksum }] });
+      console.log(formatReport(report));
+      if (!report.ok) verifyFailed = true;
+    }
+  }
+  if (verifyFailed) {
+    console.error(`\n✗ Post-apply verification FAILED (the migration IS applied). Inspect the report above before anything reads these tables.\n`);
+    process.exit(1);
+  }
+}
+
+/** Real git + production probes for the apply guard. */
+function realGuardDeps() {
+  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try { git(['fetch', '-q', 'origin', 'main']); } catch { /* mainContent reads origin/main as last fetched; a stale ref is caught by the content compare */ }
+  return {
+    mainContent: (path: string) => { try { return git(['show', `origin/main:${path}`]); } catch { return null; } },
+    localContent: (path: string) => readFileSync(join(process.cwd(), path), 'utf8'),
+    lastMainCommit: (path: string) => { try { return git(['log', '-1', '--format=%H', 'origin/main', '--', path]).trim() || null; } catch { return null; } },
+    servingSha: async () => {
+      try {
+        const r = await fetch('https://getmindy.ai/opportunity-map', { headers: { 'User-Agent': 'mindy-migrate-apply-guard' } });
+        return r.ok ? parseBuildStamp(await r.text()) : null;
+      } catch { return null; }
+    },
+    isAncestor: (commit: string, of: string) => {
+      try { git(['cat-file', '-e', `${of}^{commit}`]); } catch { try { git(['fetch', '-q', 'origin', of]); } catch { return null; } }
+      try { git(['merge-base', '--is-ancestor', commit, of]); return true; } catch (e) {
+        return (e as { status?: number }).status === 1 ? false : null;
+      }
+    },
+  };
 }
 
 async function main() {

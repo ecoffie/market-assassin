@@ -5,6 +5,7 @@ import { mpFontPreloadHrefs } from '@/lib/public-site/fonts';
 import PublicHeader from './PublicHeader';
 import PublicFooter from './PublicFooter';
 import SwipeDots from './SwipeDots';
+import LiveTourHost from './LiveTourHost';
 
 /**
  * The frame for every public, indexable React page: cream canvas, homepage header and footer,
@@ -47,6 +48,7 @@ export default function PublicShell({
         {chrome && <PublicFooter />}
       </div>
       <SwipeDots />
+      <LiveTourHost />
     </>
   );
 }

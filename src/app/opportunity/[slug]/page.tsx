@@ -16,6 +16,7 @@
  * Data discipline (rule #1): every field from sam_opportunities. No fabrication.
  */
 import type { Metadata } from 'next';
+import { opportunityShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import MemberAwareCta from '@/components/MemberAwareCta';
@@ -25,6 +26,8 @@ import {
   getRelatedOpenOpportunities,
   type SeoOpportunity,
 } from '@/lib/seo/opportunities';
+import { opportunityCta } from '@/lib/seo/opportunity-cta';
+import { buildOpportunityTitles } from '@/lib/seo/opportunity-title';
 
 /** The row facts the status banner is built from (shared by metadata and the page). */
 function statusOf(opp: SeoOpportunity) {
@@ -86,15 +89,13 @@ export async function generateMetadata({
       statusSentence,
   );
   const url = `${SITE_URL}/opportunity/${slug}`;
-  const kind = status === 'closed' ? 'Closed Federal Solicitation' : 'Federal Contract Opportunity';
-  const titleStr = `${opp.title} — ${kind} | Mindy`;
+  // Titles repeat across notices ("53--GASKET"), so the solicitation number (else agency) is in the title.
+  const { title, ogTitle } = buildOpportunityTitles({ ...opp, status });
   return {
-    title: titleStr.length > 65
-      ? `${opp.title.slice(0, 50)}… — ${status === 'closed' ? 'Closed' : 'Federal Opportunity'} | Mindy`
-      : titleStr,
+    title,
     description: desc,
     alternates: { canonical: url },
-    openGraph: { title: titleStr, description: desc, type: 'article', url },
+    openGraph: { title: ogTitle, description: desc, type: 'article', url, images: opportunityShareImages(opp.noticeId, opp.title) },
     keywords: [
       `${opp.title.toLowerCase()} government contract`,
       opp.solicitationNumber ? `${opp.solicitationNumber} solicitation` : 'federal solicitation',
@@ -147,6 +148,7 @@ export default async function OpportunityPage({
   const agency = opp.department || opp.subTier || null;
   const { status, label: statusLabel } = statusOf(opp);
   const isOpen = status === 'open';
+  const cta = opportunityCta(opp, isOpen);
   const body = (opp.sowText && opp.sowText.length > opp.description.length ? opp.sowText : opp.description) || '';
 
   return (
@@ -243,15 +245,15 @@ export default async function OpportunityPage({
           </h2>
           <p className="text-sm text-(--mp-muted) mt-1">
             Mindy watches SAM.gov every day and emails you new notices that match what you sell
-            {opp.naicsCode ? ` — like NAICS ${opp.naicsCode}` : ''}. Free daily alerts.
+            {opp.naicsCode ? ` — like NAICS ${opp.naicsCode}` : ''}. {cta.offerLine}
           </p>
           <div className="mt-4">
             <MemberAwareCta appearance="public" memberHref="/app?panel=alerts" memberLabel="Set up alerts in Mindy →">
               <Link
-                href="/app/signup"
+                href={cta.primaryHref}
                 className="inline-block bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white font-semibold rounded-lg px-5 py-2.5 text-sm"
               >
-                Get free alerts →
+                {cta.primaryLabel}
               </Link>
             </MemberAwareCta>
           </div>
@@ -270,12 +272,19 @@ export default async function OpportunityPage({
           </p>
           <div className="mt-4">
             <MemberAwareCta appearance="public" memberHref="/app" memberLabel="Open in Mindy →">
-              <Link
-                href="/app"
-                className="inline-block bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white font-semibold rounded-lg px-5 py-2.5 text-sm"
-              >
-                Track this free in Mindy →
-              </Link>
+              <>
+                <Link
+                  href={cta.primaryHref}
+                  className="inline-block bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white font-semibold rounded-lg px-5 py-2.5 text-sm"
+                >
+                  {cta.primaryLabel}
+                </Link>
+                {cta.secondaryHref && (
+                  <Link href={cta.secondaryHref} className="block text-sm text-(--mp-navy) hover:underline mt-3">
+                    {cta.secondaryLabel}
+                  </Link>
+                )}
+              </>
             </MemberAwareCta>
           </div>
           {opp.uiLink && (

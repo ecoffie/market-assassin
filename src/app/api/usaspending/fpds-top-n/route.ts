@@ -30,9 +30,9 @@ import { type MarketFilter } from '@/lib/market/keyword-coverage';
 import {
   resolveMarketScope,
   buildSpendingFilters,
-  fetchSpendingCategory,
   type SpendRow,
 } from '@/lib/market/spend-query';
+import { fetchLeaderboardCategories } from '@/lib/market/fpds-leaderboards';
 import { MARKET_SPEND_WINDOW_LABEL } from '@/lib/utils/usaspending-helpers';
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
@@ -164,12 +164,19 @@ export async function GET(request: NextRequest) {
     state: state || undefined,
   });
 
-  const [departments, contracting, vendors, funding] = await Promise.all([
-    fetchSpendingCategory('awarding_agency', filters, DEFAULT_LIMIT * 2, 'fpds-top-n'), // pull 20 so post-DOD-exclusion still has 10
-    fetchSpendingCategory('awarding_subagency', filters, DEFAULT_LIMIT, 'fpds-top-n'),
-    fetchSpendingCategory('recipient', filters, DEFAULT_LIMIT, 'fpds-top-n'),
-    fetchSpendingCategory('funding_agency', filters, DEFAULT_LIMIT, 'fpds-top-n'),
-  ]);
+  // A failed category is reported in `failed_categories`, never folded into [] — an
+  // upstream socket reset used to render "No data for this NAICS" under a $320M market
+  // (see src/lib/market/fpds-leaderboards.ts).
+  const { rows: byCategory, failed: failedCategories } = await fetchLeaderboardCategories(
+    filters,
+    { awarding_agency: DEFAULT_LIMIT * 2 }, // pull 20 so post-DOD-exclusion still has 10
+    DEFAULT_LIMIT,
+    'fpds-top-n',
+  );
+  const departments = byCategory.awarding_agency;
+  const contracting = byCategory.awarding_subagency;
+  const vendors = byCategory.recipient;
+  const funding = byCategory.funding_agency;
 
   // Post-filter: drop DOD from departments + contracting if excludeDOD.
   // USAspending doesn't accept negation filters, so we filter results
@@ -187,8 +194,9 @@ export async function GET(request: NextRequest) {
 
   const totalObligation = finalDepartments.reduce((s, r) => s + (r.amount || 0), 0);
 
-  // 3) Write-through cache (best effort)
-  try {
+  // 3) Write-through cache (best effort). Never cache a result with a failed
+  // category: that would serve the outage as "no data" for 24h.
+  if (failedCategories.length === 0) try {
     const supabase = getSupabase();
     await supabase
       .from('fpds_top_n_cache')
@@ -220,7 +228,9 @@ export async function GET(request: NextRequest) {
     top_contracting: finalContracting,
     top_vendors: vendors,
     top_funding_agencies: funding,
-    total_obligation: totalObligation,
+    failed_categories: failedCategories,
+    // When the departments call failed this sum is unknown, not 0.
+    total_obligation: failedCategories.includes('awarding_agency') ? null : totalObligation,
     generated_at: new Date().toISOString(),
   });
 }

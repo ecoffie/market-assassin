@@ -17,6 +17,7 @@ import { createClient } from '@supabase/supabase-js';
 import { probeEpaReachability, EPA_SOURCE_KEY, EPA_DISCOVERY_URL } from '@/lib/forecasts/epa-reachability';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { shouldSendAlert, fingerprint } from '@/lib/ops-alert-dedup';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,7 +26,7 @@ export const maxDuration = 120;
 export async function GET(request: NextRequest) {
   const auth = request.headers.get('authorization');
   const pw = request.nextUrl.searchParams.get('password');
-  if (auth !== `Bearer ${process.env.CRON_SECRET}` && pw !== process.env.ADMIN_PASSWORD) {
+  if (!hasValidCronSecret(request) && pw !== process.env.ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   const apply = request.nextUrl.searchParams.get('dry') !== '1';
@@ -88,6 +89,7 @@ export async function GET(request: NextRequest) {
             ? 'ACTION REQUIRED — EPA Acquisition Forecast source is unreachable'
             : 'EPA source is reachable again — controlled audit required before ingest',
           html: body.map((l) => `<p>${l}</p>`).join(''),
+          dedupe: { key: alertKey, fingerprint: fp },
         });
         alerted = true;
       }
@@ -104,6 +106,9 @@ export async function GET(request: NextRequest) {
         finalUrl: probe.finalUrl, finalStatus: probe.finalStatus,
         attempts: probe.attempts, detail: probe.detail, markersFound: probe.markersFound,
       },
+      // exhausted=true: EPA hung past the probe's deadline. Still a completed watch reporting an
+      // unavailable source; the deadline keeps it inside the dispatcher's 50s wait.
+      probeBudget: probe.probeBudget,
       sourceState, interventionState, ingestMode: inst.ingest_mode,
       preserved: {
         heldPopulation: inst.held_population,

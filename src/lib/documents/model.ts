@@ -84,6 +84,8 @@ export interface BulletsBlock {
   id: string;
   items: BulletItem[];
   ordered?: boolean;
+  /** Rendering hint only: 'checklist' draws an empty checkbox per item (next steps, readiness). Ignored when ordered. */
+  style?: 'checklist';
 }
 
 export type ColumnFormat = 'text' | 'usd' | 'int' | 'pct' | 'date';
@@ -119,7 +121,7 @@ export interface ChartBlock extends Labeled {
   yLabel?: string;
   /** Label for the category axis, e.g. "Fiscal quarter" or "Department". */
   xLabel?: string;
-  /** How values read: 'usd' ($412.5M), 'int' (1,234), 'pct' (fractions → 28.4%). Omitted: plain numbers with separators. */
+  /** How values read: 'usd' ($412.5M), 'int' (1,234), 'pct' (≤1 = fraction, 0.284 → 28.4%; >1 = percent points, 40.93 → 40.9%). Omitted: plain numbers with separators. */
   valueFormat?: 'usd' | 'int' | 'pct';
   series: { name: string; points: ChartPoint[] }[];
 }
@@ -152,6 +154,11 @@ export interface DocSection {
 
 export interface DocModel {
   schema: typeof DOC_SCHEMA;
+  /**
+   * Document type, for layout only. 'capability_statement' renders the one-page capability statement layout
+   * (capability-statement.ts); anything else (or absent) is the report layout. Never changes validation.
+   */
+  kind?: 'report' | 'capability_statement';
   title: string;
   subtitle?: string;
   /** Who the document is for. Never auto-filled from the Vault. */
@@ -171,6 +178,11 @@ export interface DocModel {
     generatedBy?: string;
     version?: number;
     parentVersion?: number;
+    /**
+     * Client Package v1 (tasks/client-package-v1-design.md): which versioned recipe produced this document, for which
+     * package and client. Stored only; never printed.
+     */
+    recipe?: { id: string; version: number; packageId?: string; clientWorkspaceId?: string; uei?: string };
   };
 }
 

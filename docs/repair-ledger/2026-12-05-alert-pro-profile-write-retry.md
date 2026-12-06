@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-05 | Billing / Alert Pro + FHC cancellation (review follow-up on #2981) | A failed user_profiles write during revocation (Alert Pro's access_hunter_pro, FHC's flags) was logged and the webhook still returned 200, so Stripe never retried and the person kept the flag. Both now return 500 (with kvFailed / profileFailed) and forget the event id so Stripe's retry is processed, the same as a KV delete failure. | `profileFailed: !wroteProfile }, { status: 500 }` → `src/app/api/stripe-webhook/route.ts` | `fhc-subscription-end.unit.test.ts`: before (main) 31/33, after 33/33 | Draft PR |

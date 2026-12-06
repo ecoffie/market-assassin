@@ -21,6 +21,7 @@
 // API (dead): https://myit-api.cio.gov/v1
 
 import { AgencyIntelligence, ITDashboardInvestment, FetcherOptions } from '../types';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 
 const IT_DASHBOARD_API = 'https://myit-api.cio.gov/v1';
 
@@ -111,7 +112,7 @@ export async function fetchITInvestments(
           title: inv.InvestmentName,
           description: inv.Description || `${inv.InvestmentName} - ${inv.RiskLevel} risk, $${(inv.TotalLifecycleCost / 1_000_000).toFixed(1)}M lifecycle cost`,
           keywords: extractITKeywords(inv.InvestmentName, inv.Description),
-          fiscal_year: new Date().getFullYear(),
+          fiscal_year: currentFederalFiscalYear(), // label: the federal FY these current investments belong to
           source_name: 'IT Dashboard API',
           source_url: `https://itdashboard.gov/drupal/summary/${inv.InvestmentID}`,
         });
@@ -174,7 +175,7 @@ export async function fetchCIOPriorities(
           title: 'Cloud Migration and Data Center Optimization',
           description: `${agencyInfo.abbr} IT spend: $${(item.TotalSpend / 1_000_000_000).toFixed(1)}B total, ${((item.CloudSpend / item.TotalSpend) * 100).toFixed(0)}% cloud, ${((item.DataCenterSpend / item.TotalSpend) * 100).toFixed(0)}% data center`,
           keywords: ['cloud', 'data center', 'IT modernization', 'infrastructure'],
-          fiscal_year: new Date().getFullYear(),
+          fiscal_year: currentFederalFiscalYear(), // label: the federal FY these current investments belong to
           source_name: 'IT Dashboard API',
           source_url: `https://itdashboard.gov/drupal/Agency/${agencyInfo.abbr}`,
         });

@@ -21,7 +21,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getAllDistinctSAMKeys } from '@/lib/sam/utils';
+import { SamKeyWalker, isKeyUnusableStatus } from '@/lib/sam/key-health';
 // Opportunity DNA — compute + persist the genome on ingest so NEW opps carry their strand keys the
 // moment they land (the backfill covers the existing corpus; this keeps every new row fresh). Uses
 // the SAME computeGenome() + genomeKeys() as the map decorate + backfill — one source of truth, no
@@ -33,7 +33,12 @@ import { isRepeatBuyer } from '@/lib/opportunities/repeat-buyer';
 import { dodaacFromSolicitation } from '@/lib/opportunities/early-signal-pins';
 import { loadDodaacEarlySignal } from '@/lib/gov-contacts/dodaac-directory';
 import { upsertInChunks, staleCleanupOrFilters, staleCleanupMode } from '@/lib/sam/sync-upsert';
+import {
+  samActiveFlag, statusReconcileMode, coveredWindow, planStatusReconcile, summarizePlan, executeStatusReconcile,
+  type ActiveRow, type ReturnedNotice, type ReconcileOutcome,
+} from '@/lib/sam/status-reconcile';
 import { reportCronOutcome, type CronOutcome } from '@/lib/cron-self-report';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 /**
  * The dispatcher records `dispatched` with a null http_status at 12s and then
@@ -83,21 +88,11 @@ export const maxDuration = 300;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const SAM_API_BASE = 'https://api.sam.gov/opportunities/v2';
 
-// All distinct SAM keys for 429 fail-over. SAM.gov throttles at 1,000/day PER
-// KEY; with N keys we try the next one when the current is "Message throttled
-// out", turning a daily outage into a non-event. `samKeyIndex` advances on 429.
-const SAM_KEYS = getAllDistinctSAMKeys();
-let samKeyIndex = 0;
-function currentSamKey(): string {
-  return SAM_KEYS[samKeyIndex] || '';
-}
-/** Advance to the next key after a 429. Returns false if no keys remain to try. */
-function advanceSamKey(): boolean {
-  if (samKeyIndex >= SAM_KEYS.length - 1) return false;
-  samKeyIndex++;
-  console.warn(`[SAM sync] key ${samKeyIndex} throttled → failing over to key ${samKeyIndex + 1}/${SAM_KEYS.length}`);
-  return true;
-}
+// Key fail-over. SAM.gov throttles at 1,000/day PER KEY (429), and REJECTS an expired/invalid key (401/403).
+// 2026-11-25: production SAM_API_KEY and SAM_API_KEY_2 returned 401; fail-over ran only on 429, so the sync died on
+// _2 and never reached the live _3 — no opportunity was written for ~21 hours. Now ANY unusable status moves to the
+// next key; a rejected key is remembered for the process (key-health.ts), and logs name the slot, never the value.
+const samKeys = new SamKeyWalker();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -240,7 +235,7 @@ async function fetchOpportunitiesPage(
 
   const buildUrl = () => {
     const params = new URLSearchParams({
-      api_key: currentSamKey(),
+      api_key: samKeys.current(),
       limit: String(limit),
       offset: String(page), // SAM reads this as a page index — see the note above
 
@@ -250,40 +245,32 @@ async function fetchOpportunitiesPage(
     return `${SAM_API_BASE}/search?${params.toString()}`;
   };
 
-  // Use retry wrapper with 90-second timeout per request. On a 429 (quota
-  // throttle) we fail over to the NEXT key before retrying — a throttled key
-  // never recovers same-day, so retrying it is pointless; the next key may have
-  // quota left. If all keys are throttled, the error propagates (resumable).
+  // Use retry wrapper with 90-second timeout per request. On an unusable key (429 throttled, 401/403 rejected) we
+  // fail over to the NEXT key before retrying. If every key is unusable, the error propagates (resumable) and names
+  // the slots.
   return fetchWithRetry(async () => {
-    const response = await fetch(buildUrl(), {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(90000), // 90 seconds
-    });
-
-    if (!response.ok) {
+    if (!samKeys.current()) throw new Error(samKeys.message(0));
+    // Walk the keys while SAM says the KEY is unusable (401/403 rejected, 429 throttled); any other error is the
+    // request's, not the key's, and goes to the retry/backoff wrapper.
+    for (;;) {
+      const response = await fetch(buildUrl(), {
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(90000), // 90 seconds
+      });
+      if (response.ok) {
+        const data = await response.json();
+        return {
+          opportunities: data.opportunitiesData || [],
+          total: data.totalRecords || 0,
+        };
+      }
       const errorText = await response.text().catch(() => 'Unknown error');
-      if (response.status === 429 && advanceSamKey()) {
-        // Retry immediately with the next key (don't count the throttle as a
-        // backoff-worthy transient — it's a hard per-key daily cap).
-        const retry = await fetch(buildUrl(), {
-          headers: { 'Accept': 'application/json' },
-          signal: AbortSignal.timeout(90000),
-        });
-        if (retry.ok) {
-          const d = await retry.json();
-          return { opportunities: d.opportunitiesData || [], total: d.totalRecords || 0 };
-        }
-        const retryErr = await retry.text().catch(() => 'Unknown error');
-        throw new Error(`SAM.gov API error: ${retry.status} - ${retryErr.substring(0, 200)}`);
+      if (isKeyUnusableStatus(response.status)) {
+        if (samKeys.fail(response.status, errorText)) continue;
+        throw new Error(samKeys.message(response.status));
       }
       throw new Error(`SAM.gov API error: ${response.status} - ${errorText.substring(0, 200)}`);
     }
-
-    const data = await response.json();
-    return {
-      opportunities: data.opportunitiesData || [],
-      total: data.totalRecords || 0,
-    };
   }, 3, 5000); // 3 retries, starting at 5 second delay
 }
 
@@ -316,7 +303,7 @@ function mapToDbRecord(opp: SamOpportunity) {
     set_aside_code: opp.typeOfSetAside || null,
     set_aside_description: opp.typeOfSetAsideDescription || null,
     notice_type: opp.type || null,
-    active: opp.active === true || opp.active === 'Yes',
+    active: samActiveFlag(opp.active), // R1 of status reconciliation: SAM's own active=No deactivates
     pop_city: opp.placeOfPerformance?.city?.name || null,
     pop_state: opp.placeOfPerformance?.state?.code || null,
     pop_zip: opp.placeOfPerformance?.zip || null,
@@ -440,19 +427,20 @@ export async function GET(request: NextRequest) {
 
   // Auth: password or cron secret
   const isAuthorized = password === ADMIN_PASSWORD ||
-    cronSecret === process.env.CRON_SECRET;
+    hasValidCronSecret(request);
 
   if (!isAuthorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  if (SAM_KEYS.length === 0) {
+  if (samKeys.size === 0) {
     if (!dryRun) await reportSam(syncTypeParam, 'error', 'No SAM API keys configured');
     return NextResponse.json({ error: 'No SAM API keys configured (SAM_API_KEY / SAM_API_KEY_1..N / SAM_API_KEY_BACKUP)' }, { status: 500 });
   }
   // Start each run from the first key so keys whose quota has reset get re-tried
   // (the module-level index can otherwise stay advanced across warm invocations).
-  samKeyIndex = 0;
+  // A key SAM rejected (401/403) stays skipped (key-health.ts); a throttled one is re-tried next run.
+  samKeys.reset();
 
   const startTime = Date.now();
   const maxRecords = limitParam ? parseInt(limitParam) : 50000;
@@ -519,6 +507,19 @@ export async function GET(request: NextRequest) {
   const newFailedOffsets: number[] = [...failedOffsets];
   let upsertStatements = 0;
   let upsertSplits = 0;
+  // Every notice SAM returned in THIS run — the evidence base for "absent" (status reconciliation).
+  // ~19k small entries on a 30-day full sync.
+  const runStartIso = new Date(startTime).toISOString();
+  const returned = new Map<string, ReturnedNotice>();
+  const trackReturned = (rows: Array<Record<string, unknown>>) => {
+    for (const r of rows) {
+      const id = r.notice_id as string | undefined;
+      if (id) returned.set(id, {
+        notice_id: id, solicitation_number: (r.solicitation_number as string | null) ?? null,
+        posted_date: (r.posted_date as string | null) ?? null, active: r.active === true,
+      });
+    }
+  };
 
   try {
     console.log(`[sync-sam] Starting ${syncType} sync, page: ${page}, max: ${maxRecords}, dry: ${dryRun}`);
@@ -553,6 +554,7 @@ export async function GET(request: NextRequest) {
     // Process first page
     const firstBatch = firstPage.opportunities.map(mapToDbRecord);
     totalFetched += firstBatch.length;
+    trackReturned(firstBatch);
 
     if (!dryRun && firstBatch.length > 0) {
       // Bounded statements — see src/lib/sam/sync-upsert.ts (one 1,000-row upsert exceeded the
@@ -620,6 +622,7 @@ export async function GET(request: NextRequest) {
 
         const batch = pageResult.opportunities.map(mapToDbRecord);
         totalFetched += batch.length;
+        trackReturned(batch);
 
         if (!dryRun && batch.length > 0) {
           const res = await upsertInChunks(batch, (rows) => getSupabase()
@@ -774,6 +777,68 @@ export async function GET(request: NextRequest) {
       console.log('[sync-sam] Skipping stale cleanup due to incomplete sync');
     }
 
+    // ── STATUS RECONCILIATION (src/lib/sam/status-reconcile.ts) ─────────────────────────────────────
+    // Deactivate only on authoritative SAM evidence: R2 absent from this COMPLETE covering run + archive
+    // passed; R3 absent + a newer version of the same confirmed solicitation returned this run.
+    // Everything else is held and reported. Default SAM_STATUS_RECONCILE unset = report only.
+    const reconcileMode = statusReconcileMode(process.env.SAM_STATUS_RECONCILE);
+    let reconcileSummary: ReturnType<typeof summarizePlan> | null = null;
+    let reconcileOutcome: ReconcileOutcome | null = null;
+    if (!dryRun && reconcileMode !== 'off' && syncType === 'full') {
+      try {
+        const window = coveredWindow(new Date(startTime), lookbackDays);
+        const complete = isFullSuccess && !limitParam && totalAvailable > 0 && totalFetched >= totalAvailable;
+        const rows: ActiveRow[] = [];
+        let loadError: string | null = null;
+        if (complete) {
+          // Keyset over the primary key: active rows posted inside the covered window.
+          const toExclusive = new Date(Date.parse(window.to + 'T00:00:00Z') + 86_400_000).toISOString();
+          let cursor: string | null = null;
+          for (let guard = 0; guard < 200; guard++) {
+            let q = getSupabase().from('sam_opportunities')
+              .select('id, notice_id, solicitation_number, posted_date, archive_date, response_deadline')
+              .eq('active', true).gte('posted_date', window.from + 'T00:00:00Z').lt('posted_date', toExclusive)
+              .order('id', { ascending: true }).limit(1000);
+            if (cursor) q = q.gt('id', cursor);
+            const { data, error } = await q;
+            if (error) { loadError = error.message; break; }
+            if (!data || data.length === 0) break;
+            rows.push(...(data as ActiveRow[]));
+            cursor = data[data.length - 1].id;
+            if (data.length < 1000) break;
+          }
+        }
+        const plan = loadError
+          ? { skipped: `could not load active rows: ${loadError}`, deactivate: [], held: [], samInactiveReturned: 0, capExceeded: false }
+          : planStatusReconcile(rows, { runId: syncRunId, syncType, complete, window, returned }, new Date());
+        reconcileSummary = summarizePlan(plan, reconcileMode);
+        reconcileOutcome = await executeStatusReconcile(plan, reconcileMode, syncRunId, runStartIso, {
+          writeAudit: (auditRows) => getSupabase().from('sam_status_decisions').insert(auditRows),
+          flipChunk: async (ids, since) => {
+            // count:'exact' is the write total; the returned ids (<= STATUS_FLIP_CHUNK=500 per call, under
+            // the 1,000-row payload cap) only mark the rollback record.
+            const { data, count, error } = await getSupabase().from('sam_opportunities')
+              .update({ active: false }, { count: 'exact' })
+              .in('id', ids).eq('active', true).lt('synced_at', since) // CAS: never a row this run re-synced
+              .select('id'); // truncation-ok: ids is one 500-row chunk
+            return { flipped: error ? null : (data ?? []).map((r: { id: string }) => r.id), count: error ? null : (count ?? null), error };
+          },
+          markApplied: (runId, ids) => getSupabase().from('sam_status_decisions')
+            .update({ applied: true }).eq('run_id', runId).in('opp_id', ids),
+        });
+        if (reconcileOutcome.errors.length) errors.push(...reconcileOutcome.errors.map((e) => `status reconcile: ${e}`));
+        console.log(`[sync-sam] Status reconcile ${reconcileMode.toUpperCase()}: ${reconcileSummary.skipped ? 'skipped — ' + reconcileSummary.skipped
+          : `${reconcileSummary.wouldDeactivate} eligible (${Object.entries(reconcileSummary.byRule).map(([k, v]) => `${k}=${v.count}`).join(', ') || 'none'}), ${reconcileSummary.held} held, deactivated=${reconcileOutcome.deactivated ?? 'unknown'}${reconcileOutcome.applyBlocked ? ' — ' + reconcileOutcome.applyBlocked : ''}`}`);
+        if (syncRunId) {
+          const { error: sumErr } = await getSupabase().from('sam_sync_runs')
+            .update({ status_reconcile: { ...reconcileSummary, outcome: reconcileOutcome } }).eq('id', syncRunId);
+          if (sumErr) console.warn('[sync-sam] status_reconcile summary not persisted:', sumErr.message);
+        }
+      } catch (e) {
+        errors.push(`status reconcile crashed: ${(e as Error)?.message}`);
+      }
+    }
+
     // CHAINED: kick the SB-ENTITY half of the gov-buyer sync only (`pull=entities`).
     //
     // ⚠️ This used to send `pull=both`, which made an UNAWAITED fetch the only production
@@ -820,6 +885,7 @@ export async function GET(request: NextRequest) {
         staleCleanupMode: staleMode,
         staleEligible,
       },
+      statusReconcile: reconcileSummary ? { ...reconcileSummary, outcome: reconcileOutcome } : { mode: reconcileMode, skipped: dryRun ? 'dry run' : `sync type ${syncType}` },
       errors: errors.slice(0, 10),
       syncRunId,
       resumable: !isFullSuccess && totalFetched > 0,

@@ -11,6 +11,7 @@ import { SOURCE_KIND_VALUES, BLOCK_TYPE_VALUES, CLAIM_VALUES } from '@/lib/docum
 import { CARD_CHAT_TOOLS } from './card-chat';
 import { chatToolPolicy } from './chat-tool-policy';
 import { VAULT_GROUNDED_TOOLS } from './chat-tool-executor';
+import { requestedDocSections } from './requested-doc-sections';
 
 const ME = 'erika@example.com';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -62,7 +63,16 @@ const model = (over: R = {}) => ({
   ...over,
 });
 
-function setup(opts: { scope?: R; rows?: R[]; pdfDegraded?: boolean } = {}) {
+function setup(opts: {
+  scope?: R;
+  rows?: R[];
+  pdfDegraded?: boolean;
+  federalMarketProfile?: boolean;
+  defenseBuyersAppear?: boolean;
+  requestedSections?: ReturnType<typeof requestedDocSections>;
+  provenance?: Array<{ retrievedAt: string; asOf?: string | null; url?: string | null; recordIds?: string[] }>;
+  retryForHeading?: boolean;
+} = {}) {
   const tables: Record<string, R[]> = { user_boilerplate_docs: opts.rows ?? [], mindy_chat_sessions: [] };
   const storage = fakeStorage();
   const renders: Array<{ format: string; model: R }> = [];
@@ -74,6 +84,15 @@ function setup(opts: { scope?: R; rows?: R[]; pdfDegraded?: boolean } = {}) {
     request: { headers: { get: () => null } },
     chatSessionId: null,
     today: () => '2026-11-17',
+    ...(opts.requestedSections ? { requestedSections: opts.requestedSections } : {}),
+    ...(opts.provenance ? { provenance: () => opts.provenance! } : {}),
+    ...(opts.retryForHeading ? { retryForHeading: true } : {}),
+    ...(opts.federalMarketProfile
+      ? {
+        federalMarketProfile: true,
+        fmpWriteupContext: { defenseBuyersAppear: opts.defenseBuyersAppear ?? true },
+      }
+      : {}),
     render: (async (m: R, format: string) => {
       renders.push({ format, model: m });
       if (format === 'pdf' && opts.pdfDegraded) return { ok: true, format: 'html', bytes: Buffer.from('<html>'), mime: 'text/html', filename: 'x.html', degraded: { requested: 'pdf', reason: 'no browser' } };
@@ -82,6 +101,50 @@ function setup(opts: { scope?: R; rows?: R[]; pdfDegraded?: boolean } = {}) {
   });
   const docs = () => tables.user_boilerplate_docs;
   return { tool, tables, storage, renders, docs };
+}
+
+function fmpDocModel(): R {
+  return {
+    title: 'RBA Federal Market Profile',
+    sources: [{ id: 's1', kind: 'usaspending', label: 'USAspending' }],
+    sections: [
+      {
+        id: 'sec-path',
+        heading: 'Six pathways, in priority order',
+        blocks: [{ type: 'paragraph', id: 'p1', text: 'Vehicles then sources sought. Market $470M.', claim: 'fact', cites: ['s1'] }],
+      },
+      {
+        id: 'sec-pae',
+        heading: 'Who owns defense construction now: the PAE shift',
+        blocks: [{ type: 'paragraph', id: 'p2', text: 'PAE oversight.', claim: 'fact', cites: ['s1'] }],
+      },
+      {
+        id: 'sec-pain',
+        heading: 'What buyers are under pressure to fix',
+        blocks: [{ type: 'paragraph', id: 'p3', text: 'Deferred maintenance.', claim: 'fact', cites: ['s1'] }],
+      },
+      {
+        id: 'sec-who',
+        heading: 'Who to talk to and what to say',
+        blocks: [{
+          type: 'table',
+          id: 't1',
+          columns: [{ key: 'contact', label: 'Contact' }, { key: 'question', label: 'Question to ask' }],
+          rows: [{ contact: 'Helson Roman', question: 'Ask about MATOC seats.' }],
+        }],
+      },
+      {
+        id: 'sec-ready',
+        heading: 'Readiness checklist',
+        blocks: [{
+          type: 'bullets',
+          id: 'b1',
+          ordered: false,
+          items: [{ text: 'Update DSBS keywords for bridge work.', claim: 'recommendation' }],
+        }],
+      },
+    ],
+  };
 }
 
 beforeEach(() => { vi.stubEnv('VAULT_GENERATED_FILES', 'allowlist'); vi.stubEnv('VAULT_DOC_ALLOWLIST', ME); });
@@ -128,8 +191,36 @@ describe('create_document', () => {
     expect(r).toMatchObject({ ok: true, unverified_count: 1, omitted_count: 1 });
     const blocks = s.docs()[0].doc_model.sections[0].blocks;
     expect(blocks.map((b: R) => [b.id, b.claim])).toEqual([['p1', 'fact'], ['p2', 'unverified']]); // critical p3 omitted
-    expect(String(r.note)).toMatch(/Unverified — no source/);
+    expect(String(r.note)).toMatch(/Unverified: no source/);
     expect(String(r.note)).toMatch(/left out/);
+  });
+
+  it('structure repair: duplicate ids + empty table columns still save on the first call (live 2026-11-19)', async () => {
+    const s = setup();
+    const messy = model({
+      sections: [
+        { id: 'sec', heading: 'Buyers', blocks: [{ type: 'paragraph', id: 'p', text: 'NAVFAC Hawaii leads HI building construction.', claim: 'fact', cites: ['s1'] }] },
+        {
+          id: 'sec',
+          heading: 'Awards',
+          blocks: [{
+            type: 'table',
+            id: 'p',
+            claim: 'fact',
+            cites: ['s1'],
+            columns: [],
+            rows: [{ office: 'Navfacsyscom Hawaii', dollars: 1_190_000_000 }],
+          }],
+        },
+      ],
+    });
+    const r = await s.tool.execute({ doc_model: messy });
+    expect(r).toMatchObject({ ok: true, saved_to: 'vault' });
+    // Table → Word/PDF plus Excel/CSV (modelHasTables).
+    expect((r.files as R[]).map((f) => f.format).sort()).toEqual(['csv', 'docx', 'pdf', 'xlsx']);
+    const saved = s.docs().find((d) => d.mime_type === DOCX_MIME)!.doc_model;
+    expect(saved.sections.map((sec: R) => sec.id)).toEqual(['sec', 'sec-2']);
+    expect(saved.sections[1].blocks[0].columns.length).toBeGreaterThan(0);
   });
 
   it('repeated method boilerplate is reported, never a reason to refuse', async () => {
@@ -351,6 +442,29 @@ describe('create_document', () => {
   });
 });
 
+describe('create_document FMP write-up gate', () => {
+  it('FMP flag on + incomplete profile → fmp_writeup_invalid, nothing saved', async () => {
+    const s = setup({ federalMarketProfile: true, defenseBuyersAppear: true });
+    const r = await s.tool.execute({ doc_model: model() });
+    expect(r).toMatchObject({ ok: false, error: 'fmp_writeup_invalid' });
+    expect(s.docs()).toEqual([]);
+    expect(s.renders).toEqual([]);
+  });
+
+  it('FMP flag on + valid pathway profile → saves', async () => {
+    const s = setup({ federalMarketProfile: true, defenseBuyersAppear: true });
+    const r = await s.tool.execute({ doc_model: fmpDocModel() });
+    expect(r).toMatchObject({ ok: true, saved_to: 'vault' });
+    expect(s.docs().length).toBeGreaterThan(0);
+  });
+
+  it('non-FMP create_document is unchanged (short brief still saves)', async () => {
+    const s = setup();
+    const r = await s.tool.execute({ doc_model: model() });
+    expect(r).toMatchObject({ ok: true, saved_to: 'vault' });
+  });
+});
+
 describe('parseCreateDocumentDeliverables', () => {
   it('extracts files and pdf_note from a successful save', () => {
     const parsed = parseCreateDocumentDeliverables(JSON.stringify({
@@ -371,5 +485,168 @@ describe('parseCreateDocumentDeliverables', () => {
     expect(parseCreateDocumentDeliverables(JSON.stringify({ ok: false, error: 'prohibited_marking' }))).toBeNull();
     expect(parseCreateDocumentDeliverables(JSON.stringify({ ok: true, files: [] }))).toBeNull();
     expect(parseCreateDocumentDeliverables('not-json')).toBeNull();
+  });
+});
+
+describe('create_document: the sections the customer asked for are in the saved DocModel (Claude Local 2026-11-22)', () => {
+  const ASK = 'Turn this into a PDF report with an executive summary, risks, actions and sources';
+  // A planner doc_model that left the requested sections out (the production defect): body only.
+  const bodyOnly = () => model({
+    sources: [
+      { id: 's1', kind: 'usaspending', label: 'USAspending award data', url: 'https://www.usaspending.gov/award/CONT_AWD_36C24825C0020' },
+      { id: 's2', kind: 'sam_notice', label: 'SAM.gov notice', url: 'https://sam.gov/opp/abc/view' },
+    ],
+    sections: [
+      { id: 'sec-demand', heading: 'Where demand is', blocks: [
+        { type: 'paragraph', id: 'p1', text: 'VA obligated $412.5M for janitorial services in FY2025.', claim: 'fact', cites: ['s1'] },
+        { type: 'paragraph', id: 'p2', text: 'The current contract expires in March 2027.', claim: 'fact', cites: ['s1'] },
+      ] },
+      { id: 'sec-fit', heading: 'How you fit', blocks: [
+        { type: 'paragraph', id: 'p3', text: 'An open notice at the Augusta VA asks for the same services.', claim: 'fact', cites: ['s2'] },
+        { type: 'paragraph', id: 'p4', text: 'Staffing costs at the Augusta site could rise faster than planned.', claim: 'assumption', origin: 'Planning premise for pricing; not confirmed with the buyer.' },
+        { type: 'paragraph', id: 'p5', text: 'Request a capability briefing with the Augusta VA contracting office this month.', claim: 'recommendation', cites: ['s2'] },
+      ] },
+    ],
+  });
+
+  it('a request for executive summary, risks, actions and sources produces them in the saved DocModel, with sources', async () => {
+    const s = setup({ requestedSections: requestedDocSections(ASK) });
+    const r = await s.tool.execute({ doc_model: bodyOnly() });
+    expect(r).toMatchObject({ ok: true, requested_sections: { requested: ['executive_summary', 'risks', 'actions', 'sources'], added: ['executive_summary', 'risks', 'actions'], missing: [] } });
+    const saved = s.docs()[0].doc_model;
+    const headings = saved.sections.map((x: R) => x.heading);
+    expect(headings[0]).toBe('Executive summary');
+    // level 1: the renderer's contents page counts level-1 sections
+    for (const h of ['Executive summary', 'Risks', 'Recommended actions']) expect(saved.sections.find((x: R) => x.heading === h).level).toBe(1);
+    expect(headings).toContain('Risks');
+    expect(headings).toContain('Recommended actions');
+    // every format renders the completed model
+    for (const x of s.renders) expect(x.model.sections.map((y: R) => y.heading)).toEqual(headings);
+    const items = (h: string) => saved.sections.find((x: R) => x.heading === h).blocks[0].items as R[];
+    // built from the document's own statements, labels and cites copied: no new fact, no new source
+    const bodyTexts = new Set(bodyOnly().sections.flatMap((x: R) => x.blocks.map((b: R) => b.text)));
+    for (const h of ['Executive summary', 'Risks', 'Recommended actions']) for (const it of items(h)) expect(bodyTexts.has(it.text)).toBe(true);
+    expect(items('Executive summary')[0]).toMatchObject({ text: 'VA obligated $412.5M for janitorial services in FY2025.', claim: 'fact', cites: ['s1'] });
+    expect(items('Recommended actions')).toEqual([{ text: 'Request a capability briefing with the Augusta VA contracting office this month.', claim: 'recommendation', cites: ['s2'] }]);
+    expect(items('Risks')[0]).toMatchObject({ claim: 'assumption', origin: expect.stringContaining('not confirmed') });
+    expect(saved.sources.map((x: R) => x.id)).toEqual(['s1', 's2']);
+    // Sources: every declared source is cited, so the rendered Sources list carries both
+    const cited = new Set(saved.sections.flatMap((x: R) => x.blocks.flatMap((b: R) => [...(b.cites ?? []), ...((b.items ?? []) as R[]).flatMap((i) => i.cites ?? [])])));
+    expect([...cited].sort()).toEqual(['s1', 's2']);
+    expect(String(r.note)).not.toMatch(/NOT in the saved file/);
+  });
+
+  it('a doc_model that already carries the requested sections is saved unchanged', async () => {
+    const s = setup({ requestedSections: requestedDocSections(ASK) });
+    const full = bodyOnly();
+    full.sections = [
+      { id: 'x', heading: 'Executive summary', blocks: [{ type: 'paragraph', id: 'e', text: 'VA spends on janitorial services.', claim: 'fact', cites: ['s1'] }] },
+      ...full.sections,
+      { id: 'r', heading: 'Key risks', blocks: [{ type: 'paragraph', id: 'r1', text: 'Staffing costs could rise faster than planned.', claim: 'assumption', origin: 'Planning premise; not verified.' }] },
+      { id: 'n', heading: 'Next steps', blocks: [{ type: 'paragraph', id: 'n1', text: 'Call the office.', claim: 'recommendation' }] },
+    ];
+    const r = await s.tool.execute({ doc_model: full });
+    expect(r).toMatchObject({ ok: true, requested_sections: { added: [], missing: [] } });
+    expect(s.docs()[0].doc_model.sections.map((x: R) => x.heading)).toEqual(['Executive summary', 'Where demand is', 'How you fit', 'Key risks', 'Next steps']);
+  });
+
+  it('nothing to build from: the file is saved without padding and the answer is told to say so plainly', async () => {
+    const s = setup({ requestedSections: requestedDocSections('Make a Word doc with risks, action items and citations') });
+    const r = await s.tool.execute({ doc_model: model({ sources: [], sections: [{ id: 'a', heading: 'Overview', blocks: [{ type: 'paragraph', id: 'p', text: 'The firm cleans federal offices.', claim: 'recommendation' }] }] }) });
+    expect(r).toMatchObject({ ok: true, requested_sections: { added: ['actions'], missing: ['risks', 'sources'] } });
+    expect(s.docs()[0].doc_model.sections.map((x: R) => x.heading)).toEqual(['Overview', 'Recommended actions']);
+    expect(String(r.note)).toMatch(/asked for Risks, Sources in the document, but they are NOT in the saved file/);
+  });
+
+  it('no sections named: the tool is unchanged (no requested_sections field, model untouched)', async () => {
+    const s = setup({ requestedSections: requestedDocSections('Make this a PDF') });
+    const r = await s.tool.execute({ doc_model: bodyOnly() });
+    expect(r).not.toHaveProperty('requested_sections');
+    expect(s.docs()[0].doc_model.sections.map((x: R) => x.heading)).toEqual(['Where demand is', 'How you fit']);
+  });
+});
+
+describe('create_document: source provenance from tool results (read dates, links, data-date subtitle)', () => {
+  it('fills DocSource read date and link from a matching tool result; no "Data as of" subtitle (Eric, 2026-11-27)', async () => {
+    const s = setup({ provenance: [{ retrievedAt: '2026-11-22T15:04:00Z', asOf: '2026-11-20', url: 'https://www.usaspending.gov/award/CONT_AWD_W9124D26D0005', recordIds: ['W9124D26D0005'] }] });
+    const r = await s.tool.execute({ doc_model: model({ sources: [{ id: 's1', kind: 'usaspending', label: 'USAspending award', recordId: 'W9124D26D0005' }] }) });
+    expect(r).toMatchObject({ ok: true, source_provenance: { filledRetrievedAt: 1, filledUrl: 1, unmatched: 0, subtitleSet: false } });
+    const saved = s.docs()[0].doc_model;
+    expect(saved.sources[0]).toMatchObject({ retrievedAt: '2026-11-22', url: 'https://www.usaspending.gov/award/CONT_AWD_W9124D26D0005', recordId: 'W9124D26D0005' });
+    expect(saved.subtitle).toBeUndefined();
+    // statements untouched
+    expect(saved.sections[0].blocks[0].text).toBe('VA obligated $412.5M for janitorial services.');
+  });
+
+  it('no matching tool result: the source is saved without the model\'s unverified link or date (never shown as verified)', async () => {
+    const s = setup({ provenance: [{ retrievedAt: '2026-11-22T15:04:00Z', url: 'https://sam.gov/opp/zzz/view', recordIds: ['zzz'] }] });
+    const r = await s.tool.execute({ doc_model: model({ sources: [{ id: 's1', kind: 'usaspending', label: 'USAspending award data', url: 'https://www.usaspending.gov/search', retrievedAt: '2025-06-01' }] }) });
+    expect(r).toMatchObject({ ok: true, source_provenance: { unmatched: 1, filledRetrievedAt: 0, removedUnverified: 2, subtitleSet: false } });
+    expect(s.docs()[0].doc_model.sources[0]).toEqual({ id: 's1', kind: 'usaspending', label: 'USAspending award data' });
+    // what the customer sees: the rendered Word/PDF model carries no unverified date
+    expect(s.renders.every((x) => x.model.sources[0].retrievedAt === undefined)).toBe(true);
+  });
+});
+
+describe('a market or company report carries a section titled exactly "How They Buy Now" (production retest 2026-11-27)', () => {
+  const sec = (id: string, heading: string) => ({ id, heading, blocks: [{ type: 'paragraph', id: `p-${id}`, text: `VA obligated $412.5M for janitorial services (${heading}).`, claim: 'fact', cites: ['s1'] }] });
+  const reportWithout = () => model({ title: 'Acme Clean market report', sections: [sec('a', 'Summary'), sec('b', 'Where the money is moving'), sec('c', 'Pathways'), sec('d', 'Action plan')] });
+  const reportWith = () => model({ title: 'Acme Clean market report', sections: [sec('a', 'Summary'), sec('h', 'How They Buy Now'), sec('b', 'Where the money is moving'), sec('c', 'Pathways'), sec('d', 'Action plan')] });
+
+  beforeEach(() => { vi.stubEnv('VAULT_GENERATED_FILES', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('research mode: the first report without the heading is refused with the fix and nothing is saved; the corrected one is saved with it', async () => {
+    const { tool, docs, renders } = setup({ retryForHeading: true });
+    const r1 = await tool.execute({ doc_model: reportWithout() });
+    expect(r1).toMatchObject({ ok: false, error: 'missing_how_they_buy_now' });
+    expect(String(r1.note)).toContain('titled exactly "How They Buy Now" right after the Summary');
+    expect(docs()).toHaveLength(0);
+    const r2 = await tool.execute({ doc_model: reportWith() });
+    expect(r2.ok).toBe(true);
+    expect(r2).not.toHaveProperty('missing_section');
+    const headings = (renders[0].model.sections as Array<{ heading: string }>).map((x) => x.heading);
+    expect(headings.slice(0, 2)).toEqual(['Summary', 'How They Buy Now']);
+  });
+
+  it('a report is never lost: a second attempt still without the heading is saved, with a warning', async () => {
+    const { tool, docs } = setup({ retryForHeading: true });
+    await tool.execute({ doc_model: reportWithout() });
+    const r2 = await tool.execute({ doc_model: reportWithout() });
+    expect(r2).toMatchObject({ ok: true, missing_section: 'How They Buy Now' });
+    expect(String(r2.note)).toMatch(/no section titled "How They Buy Now"/);
+    expect(docs().length).toBeGreaterThan(0);
+  });
+
+  it('standard path (one tool round): saved with the warning, never refused', async () => {
+    const { tool } = setup();
+    const r = await tool.execute({ doc_model: reportWithout() });
+    expect(r).toMatchObject({ ok: true, missing_section: 'How They Buy Now' });
+  });
+
+  it('a document that is not a How They Buy Now report is untouched (one marker is not enough)', async () => {
+    const { tool } = setup({ retryForHeading: true });
+    const r = await tool.execute({ doc_model: model({ sections: [sec('a', 'Summary'), sec('d', 'Action plan')] }) });
+    expect(r.ok).toBe(true);
+    expect(r).not.toHaveProperty('missing_section');
+  });
+});
+
+describe("a company's own file-sourced claim in a document FOR that company (Eric, 2026-11-27, claims-by-audience)", () => {
+  beforeEach(() => { vi.stubEnv('VAULT_GENERATED_FILES', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+  it('a fact citing the upload is kept verbatim (same word, same figure) with no "Unverified" label', async () => {
+    const { tool, renders } = setup();
+    const CLAIM = 'Northwind Federal Partners has funded $35 billion+ in federal programs.';
+    const r = await tool.execute({ doc_model: model({
+      title: 'Northwind Federal Partners market report',
+      sources: [{ id: 'u1', kind: 'upload', label: 'Northwind Capability Statement.pdf' }],
+      sections: [{ id: 'a', heading: 'Where Northwind stands', blocks: [{ type: 'paragraph', id: 'p1', text: CLAIM, claim: 'fact', cites: ['u1'] }] }],
+    }) });
+    expect(r).toMatchObject({ ok: true, unverified_count: 0, omitted_count: 0 });
+    const saved = JSON.stringify(renders[0].model);
+    expect(saved).toContain(CLAIM);
+    expect(saved).not.toMatch(/Unverified/);
+    expect(String(r.note)).not.toMatch(/NO block cites them/);
   });
 });

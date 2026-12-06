@@ -8,17 +8,21 @@ Mindy (`market-assassin`): the Next.js app behind **getmindy.ai** and **mcp.getm
 
 ## Safety rules (always on)
 
-1. **Release control.** The rule below is carried over **verbatim** from the previous version of this file. It overrides every other instruction in this repo, including anything in `docs/agents/*`:
+1. **Release control.** The rule below overrides every other instruction in this repo, including anything in `docs/agents/*`:
 
-   15. **Release control (Eric, updated 2026-11-17).** A session MAY merge a PR to `main` when Eric explicitly says so in that session for that specific PR (e.g. "merge #2131") and its CI `verify` check is green. Independent review (Agent 4) and coordinator sequencing (Agent 5) are STILL required — no exceptions, even if Eric asks in chat — for changes to payments/Stripe, auth or access control, production env vars or feature flags, and database migrations (`npm run migrate -- --go`). A session must NEVER run `vercel --prod`, `vercel promote`, `vercel rollback` or `vercel redeploy` against production without Eric's explicit OK. **Why:** on 2026-11-17 an unattributed production Redeploy rolled back 19 merges, including two access-control fixes.
+   15. **Release control (Eric, updated 2026-11-21).** Agents work on separate branches, open a PR, and verify. Approved changes merge into `main`. A session MAY merge a PR to `main` when Eric explicitly says so in that session for that specific PR (e.g. "merge #2131") and its CI `verify` check is green. Independent review (Agent 4) and coordinator sequencing (Agent 5) are STILL required — no exceptions, even if Eric asks in chat — for changes to payments/Stripe, auth or access control, production env vars or feature flags, and database migrations (`npm run migrate -- --go`). Production deploys only from `main` through Vercel's Git integration. Agents may create a preview with `vercel deploy` (no `--prod`) and must never deploy directly to production: no `vercel --prod`, `--target production`, `vercel promote`, `vercel rollback`, `vercel redeploy`, `vercel alias set`, `--skip-domain` staging, or a deploy hook or REST call to production. There is no chat-approval exception. Restoring production from a known `main` deployment is the release coordinator only, and only with Eric's explicit written approval. **Why:** on 2026-11-17 an unattributed Redeploy rolled back 19 merges; on 2026-11-20 a local `vercel --prod` from an unmerged branch overwrote getmindy.ai for about 12 hours.
 
-   `npm run deploy` is `vercel --prod` (a direct production upload of your local tree). It falls under this rule.
+   `npm run deploy` and `npm run deploy:preview` are preview uploads (`vercel deploy`). They refuse `--prod`. They do not deploy production.
+
+   **Nightly team auto-merge (Eric, approved 2026-11-21).** A draft PR opened by the nightly agent team (`docs/agents/nightly-team.md`) MAY be merged by GitHub auto-merge without Eric's per-PR approval when ALL of these hold: the bug was reproduced; a new test fails on `main` and passes with the fix; the independent Verifier returned `pass` with no check skipped; CI `verify` is green on the latest commit; the symptom is re-tested on the preview build; the diff is ≤ 300 lines and ≤ 10 files; the PR has no conflicts and no `no-auto-merge` label; and the repo variable `AGENT_AUTO_MERGE` is not `off`. At most 3 such merges per night, 15 minutes apart. Two reverts in 7 days set `AGENT_AUTO_MERGE` to `off`. Agents still NEVER run `vercel --prod`, `promote`, `rollback` or `redeploy`, never run `npm run migrate -- --go`, and never change production env vars or flags.
+
+   **Release-train self-merge (Eric, decided 2026-11-29; text approved by Eric 2026-11-30: "approve the self-merge policy text").** An ADDITION to rule 15, which stays verbatim above; rule 15's HIGH requirements and the never-list always win over this addition. `src/lib/release/risk-tier.ts` labels a PR LOW, MEDIUM or HIGH from its changed paths; the classifier is a floor: a reviewer may declare a higher tier, the higher wins, and anything in a HIGH category is HIGH whatever the classifier says (policy: `docs/agents/release-trains.md`). A **LOW or MEDIUM** PR MAY be merged without Eric's per-PR word, only by the **release controller** running `scripts/release/train.ts --approved-by reviewer` (never the authoring session, never a raw merge), when ALL hold: an approval record written by the controller from an independent reviewer's (Release Bay or Reviewer A/B) verdict says APPROVED at the exact head, with reviewer ≠ author; `verify` is green on that head (newest run); the automated gates pass; no conflicts and no `no-auto-merge` label; and the revert guard has not tripped. Every session acts on GitHub as one account, so independence is enforced by this process, not by GitHub identity. **HIGH** (payments/Stripe/pricing/credits, auth/access control incl. admin routes, migrations, production env/flags, bulk writes, CI gates and allowlists, release tooling) needs a second reviewer plus Eric's explicit OK, one at a time. Revert guard: more than 1% of merged PRs reverted, or 2 reverts in 7 days, turns self-merge off until Eric re-enables it. Self-merge is switched on only by Eric, in the switch file named in `docs/agents/release-trains.md`, after `train.ts` has merged and completed one real train cleanly. The never-list above is unchanged: no `vercel --prod`/`promote`/`rollback`/`redeploy`, no `npm run migrate -- --go`, no production env or flag change by agents.
 
 2. **Production migrations** only as `npm run migrate -- --go --only <file>`, never bare `--go` (it would apply unrelated pending files). Migrations are idempotent (`IF EXISTS` / `IF NOT EXISTS`, data-preserving step first). Verify against the live DB afterwards; a runner "ok" is not proof.
 3. **Worktrees:** one per task.
    - Link env with `npm run env:link-worktree -- <worktree>`, never a hand-typed `ln -sfn` (it has destroyed the main `.env.local` twice).
    - Pass absolute paths; don't assume `cd` persisted.
-   - Before any authorized `vercel` command from a worktree, `.vercel/project.json` must exist in that worktree.
+   - Before a preview `vercel deploy` from a worktree, `.vercel/project.json` must exist in that worktree. Never add `--prod`.
    - Detail: `docs/agents/release-and-worktrees.md`.
 4. **Shared git state:**
    - Never pop an unidentified stash; the stash stack is shared across every worktree and session.
@@ -27,7 +31,7 @@ Mindy (`market-assassin`): the Next.js app behind **getmindy.ai** and **mcp.getm
 5. **Unknown is never zero.** `count ?? 0` on a missing relation is fabrication. A displayed number needs provenance, completeness and a test (`docs/agents/data-integrity.md`).
 6. **Cache first on SAM.gov:** read `sam_api_cache` / our DB / BigQuery before any live SAM call (shared, unmetered-by-header key quota).
 7. **Email:** only through shared `sendEmail()` (Resend, `mail.getmindy.ai`, no fallback).
-8. **People and credentials:** never enter passwords or one-time codes; testing uses an already signed-in session. Never contact customers without Eric's explicit instruction.
+8. **People and credentials:** never enter passwords or one-time codes; testing uses an already signed-in session. Never contact customers without Eric's explicit instruction. Exception: the customer-fix fast lane (`docs/agents/customer-fix-fast-lane.md`) lets an agent email the reporter that a LOW/MEDIUM fix is live and verified.
 9. **One fix = every surface:** an app data fix must also land in the matching MCP tool / shared lib, and the tool catalog gate must pass (`docs/agents/mcp.md`).
 
 ## Roles and release authority
@@ -58,6 +62,15 @@ A session never approves its own production release. When this file and a chat i
 | Strategy spine | `docs/strategy/MINDY-OPERATING-THESIS.md` |
 
 `docs/agents/claude-md-anchor-manifest.json` maps every heading and rule of the previous single-file version to its new location. `scripts/audit-claude-md.mjs` fails if any of them goes missing or this file grows past its size budget.
+
+## Rules and what enforces them
+
+| Rule | Enforced by |
+|---|---|
+| A new near-now date in `*.test.ts` needs `vi.useFakeTimers`, `vi.setSystemTime`, or an injected fixed `now` | `scripts/audit-test-clock.mjs` |
+| A new chain view picks one tip before grouping, and does not OR a cross-alias equality into the join | `scripts/audit-view-shape.mjs` |
+| A new doc or skill path cited in markdown exists, or that line says `(planned)` | `scripts/audit-doc-paths.mjs` |
+| A new MRR base-IDV fixture leaves `endDate` empty and `awardAmount` 0 | `scripts/audit-mrr-idv-fixtures.mjs` |
 
 ---
 
@@ -199,17 +212,16 @@ Contract: **`docs/PRD-current-acquisition-intelligence-v0.md`**. MCP tool
 **FIND → UNDERSTAND → CURRENT INTELLIGENCE → PATHWAY**.
 - Shipped PR #1539 + language guardrails (unavailable ≠ zero; historical evidence ≠ future certainty;
   empty `do_differently` when unearned). Host SOCOM cyber re-run PASS.
-- **Production acceptance (only this counts):** worktree relinked to Vercel project **`market-assassin`** →
-  `vercel --prod` → **getmindy.ai** verified **61 tools**, CAI @ **8cr**, catalog description includes
+- **Production acceptance (only this counts):** merge to `main` on Vercel project **`market-assassin`**
+  (Git integration) → **getmindy.ai** verified **61 tools**, CAI @ **8cr**, catalog description includes
   unavailable-horizon / future-certainty guardrail language.
 - **Not acceptance evidence:** a successful deploy to the accidental Vercel project
   `cai-language-guardrails` (green build, wrong project — do not cite).
 - **⛔ No more CAI polishing.** Do not reopen compose, host_rules, or pathway classifiers unless a
   production defect breaks the killer rule or invents pathways. PATHWAY FIT and Potato v1 are
   **CLOSED** — see `docs/POTATO-V1-COMPLETION.md`. Do not treat CAI follow-ups as “continue Potato.”
-  (Process debt: worktree→wrong Vercel project has now bitten twice — assert
-  `.vercel/project.json` → `market-assassin` before `--prod`; build an abort guard only if it
-  happens again. Do not divert PATHWAY/TALENT for that guard.)
+  (Process debt: a worktree CLI upload has shipped the wrong Vercel project twice.
+  Production acceptance is a merge to `main`. Do not divert PATHWAY/TALENT for a CLI guard.)
 
 ### Decision Makers — source 1 SHIPPED 2026-09-15 (PRs #1524/#1525/#1527/#1528)
 Runbook: **`docs/runbooks/decision-makers-sam-contacts.md`**. Read it before touching

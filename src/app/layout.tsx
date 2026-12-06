@@ -5,6 +5,7 @@ import AttributionTracker from "@/components/AttributionTracker";
 import PartnerReferralClaimer from "@/components/mindy/PartnerReferralClaimer";
 import RefCapture from "@/components/RefCapture";
 import ChunkReloadGuard from "@/components/ChunkReloadGuard";
+import TrialRepeatGuard from "@/components/TrialRepeatGuard";
 import "./globals.css";
 // Self-hosted fonts (formerly next/font/google, whose build-time download failed production builds).
 import "./self-hosted-fonts.css";
@@ -52,10 +53,10 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   title: "Mindy — Your 24/7 Federal Market Intelligence Analyst",
-  description: "Mindy scans 24,000+ federal opportunities daily, scores your fit, and tells you which to pursue. The big contractors have armies. You have Mindy.",
+  description: "Mindy scans federal opportunities daily, scores your fit, and tells you which to pursue. The big contractors have armies. You have Mindy.",
   openGraph: {
     title: "Meet Mindy.",
-    description: "Your 24/7 Federal Market Intelligence Analyst. While you sleep, Mindy scans 24,000+ opportunities, scores your fit, and tells you what to bid on.",
+    description: "Your 24/7 Federal Market Intelligence Analyst. While you sleep, Mindy scans federal opportunities, scores your fit, and tells you what to bid on.",
     siteName: "Mindy",
     type: "website",
     // og:image is auto-wired from src/app/opengraph-image.tsx — the
@@ -106,6 +107,8 @@ export default function RootLayout({
             product's numbers out of the marketing site's). */}
         {/* One-time pop-up for the Nov 28 live event (src/lib/events/event-popup.ts). */}
         <Script src="/event-popup.js" strategy="lazyOnload" />
+        {/* "Get help" button on every page (src/lib/support/help-widget.ts). */}
+        <Script src="/help-widget.js" strategy="lazyOnload" />
         {GTAG_LOADER_ID && (
           <>
             <Script
@@ -127,6 +130,7 @@ export default function RootLayout({
         <AttributionTracker />
         <PartnerReferralClaimer />
         <RefCapture />
+        <TrialRepeatGuard />
         {children}
         <SpeedInsights />
       </body>

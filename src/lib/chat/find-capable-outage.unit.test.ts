@@ -14,6 +14,7 @@ vi.mock('@/lib/awards-ingest/read-warehouse-coverage', () => ({ loadAwardsWareho
 vi.mock('@/lib/contractor/name-resolution', () => ({ resolveAwardCorpusByName: vi.fn(async () => ({ status: 'none', searched: '' })) }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true, remaining: 5, limit: 12, resetAt: 0 })) }));
 vi.mock('@/lib/bigquery/recipients', () => ({
+  capableTotalsBasis: () => ({ total_obligated_basis: 'net, contract awards only', cutoff_note: 'firms under $25M' }),
   recipientSlug: (n: string) => n,
   findCapableSmallBusinesses: vi.fn(async () => {
     if (mode === 'ok') return { rows: [{ recipient_name: 'Acme', recipient_uei: 'U1', recipient_state: 'VA', total_obligated: 1e6, award_count: 3, won_set_aside: true, match_reason: 'naics' }], total: 1, unavailable: false };
@@ -48,7 +49,8 @@ describe('find_capable_contractors: an outage is never "none found"', () => {
     mode = 'unavailable';
     const r = await run({ naics: '541512' });
     expect(r).toMatchObject({ count: 1, degraded: true, served_from: 'last_good', snapshot_at: '2026-11-10T12:00:00.000Z' });
-    expect(String(r.note)).toMatch(/saved answer from 2026-11-10/);
+    expect(String(r.note)).toMatch(/saved answer from an earlier lookup; they may be out of date/); // snapshot_at stays in the data; no date in the note (2026-11-27)
+    expect(String(r.note)).not.toMatch(/2026-11-10/);
     const { classifyBillingOutcome } = await import('@/lib/mcp/credit-integrity');
     expect(classifyBillingOutcome(r)).toBe('nonbillable_system_failure');
   });
@@ -60,4 +62,15 @@ describe('find_capable_contractors: an outage is never "none found"', () => {
     expect(String(r.note)).toMatch(/No contractors found/);
     expect(setCachedCalls).toHaveLength(0);
   });
+  it('every answer states what the totals cover and that the list is firms UNDER the cutoff (2026-11-28)', async () => {
+    const r = await run({ naics: '541512' }) as Record<string, unknown> & { items: Array<Record<string, unknown>> };
+    expect(r.total_obligated_basis).toBeTruthy();
+    expect(r.cutoff_note).toBeTruthy();
+    expect(r.items[0].total_obligated_basis).toBe(r.total_obligated_basis);
+    expect(r.items[0]).toHaveProperty('idv_direct_obligated');
+    mode = 'empty';
+    const e = await run({ naics: '999999' });
+    expect(e.cutoff_note).toBeTruthy();
+  });
 });
+
