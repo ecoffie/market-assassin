@@ -9,7 +9,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Row = { event_type: string; status?: string | null; error_type?: string | null; step?: string | null; created_at: string };
+type Row = { event_type: string; status?: string | null; error_type?: string | null; step?: string | null; created_at: string; user_email?: string | null };
 let readResult: { data: Row[] | null; error: { message: string } | null } = { data: [], error: null };
 let funnelResult: { data: Row[] | null; error: { message: string } | null } = { data: [], error: null };
 const orderCalls: Record<string, string[]> = {};
@@ -86,6 +86,25 @@ describe('signup-health: unknown is never zero', () => {
     expect(body.healthStatus).toBe('healthy');
     expect(body.dataStatus).toBe('ok');
     expect(body.errorsByType).toEqual({ auth_failed: 1 });
+  });
+
+  it('synthetic health-check signups (reserved test domain) never dilute the real rate', async () => {
+    const { syntheticHealthCheckEmail } = await import('@/lib/email/reserved-domains');
+    const bot = syntheticHealthCheckEmail('signup', Date.parse(at), 0.5);
+    readResult = {
+      data: [
+        ...Array.from({ length: 4 }, () => ev('signup_started', { user_email: 'owner@acme-federal.co' })),
+        ...Array.from({ length: 4 }, () => ev('signup_completed', { user_email: 'owner@acme-federal.co' })),
+        // the health check's own synthetic run, written after its cleanup (async event write)
+        ...Array.from({ length: 6 }, () => ev('signup_started', { user_email: bot })),
+        ...Array.from({ length: 6 }, () => ev('signup_failed', { status: 'failed', error_type: 'synthetic', user_email: bot })),
+      ],
+      error: null,
+    };
+    const body = await (await call()).json();
+    expect(body.signupsAttempted).toBe(4);
+    expect(body.signupsFailed).toBe(0);
+    expect(body.successRate).toBe(100);
   });
 
   it('the HTML view says unavailable instead of printing 0 and 100%', async () => {

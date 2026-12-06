@@ -259,14 +259,10 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
       .select(shape.columns, shape.count ? { count: 'exact' } : undefined)
       .lte('period_of_performance_current_end', maxStr);
     if (shape.ids) q = q.in('contract_id', shape.ids);
-    const minMonths = Number(input.minMonthsWindow);
-    if (Number.isFinite(minMonths) && minMonths > 0) {
-      const minDate = new Date(today);
-      minDate.setMonth(minDate.getMonth() + Math.min(minMonths, months));
-      q = q.gt('period_of_performance_current_end', minDate.toISOString().split('T')[0]);
-    } else {
-      q = q.gt('period_of_performance_current_end', todayStr);
-    }
+    // The lower bound uses the SAME date math as the reported window (afterStr, addMonthsIso) and as the upper bound.
+    // JS setMonth overflowed (Jan 31 + 3 months = May 1) while addMonthsIso clamps (Apr 30), so a list starting
+    // "3 months out" and a count "within 3 months" left a day that was neither listed nor counted.
+    q = q.gt('period_of_performance_current_end', afterStr);
     if (withQuality) q = q.is('quality_flag', null);
 
     // NAICS: a sanitized `naicsCodes` list wins (OR across codes); otherwise the

@@ -23,7 +23,7 @@
  *    It is a hardcoded default. Using it as an activity test would "prove" every row
  *    is an active user.
  *
- * 2. jagomez55@aol.com is inside the never-engaged set with $835 spend, 5 charges and
+ * 2. A paying customer was inside the never-engaged set, with spend, charges and
  *    an ACTIVE SUBSCRIPTION. A filter keyed only on activity would deactivate a live
  *    paying customer. Money is checked independently of engagement, in both this
  *    table and customer_classifications.
@@ -111,7 +111,7 @@ function hasEngaged(u: Row): boolean {
 }
 
 /** Any sign of money. Checked separately: a customer who never opened an alert is
- *  still a customer. jagomez55@aol.com is exactly this case. */
+ *  still a customer (trap 2 above). */
 function hasCommercialTies(u: Row, paidEmails: Set<string>): boolean {
   return !!u.stripe_customer_id
     || (!!u.paid_status && u.paid_status !== 'free')
