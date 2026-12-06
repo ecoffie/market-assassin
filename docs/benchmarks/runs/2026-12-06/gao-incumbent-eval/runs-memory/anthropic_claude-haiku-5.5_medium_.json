@@ -1,0 +1,1435 @@
+{
+  "model": {
+    "id": "anthropic/claude-haiku-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "prompt_version": "gao-incumbent-v1",
+  "mode": "memory",
+  "baseline": {
+    "issue": "OWN_PROPOSAL",
+    "score": 0.43
+  },
+  "summary": {
+    "model": "anthropic/claude-haiku-5.5 (medium)",
+    "cases": 100,
+    "answered": 100,
+    "issue_score": 0.435,
+    "issue_exact": 0.38,
+    "outcome_accuracy": 0.82,
+    "sustained_found": 0.09090909090909091,
+    "cost_usd_total": 0.029212700000000008
+  },
+  "rows": [
+    {
+      "id": "017e858ad1d75f9e686c9d8feb03301a",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recalled holding: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00025560000000000003,
+      "ms": 2427
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I don't reliably recall the decision: GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0002413,
+      "ms": 2843
+    },
+    {
+      "id": "0306808e6717c0e489f7292b3935b16f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "This is a low-confidence guess: I don't specifically recall this decision, and I'm inferring that GAO found the agency's evaluation of the awardee's technical proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003189,
+      "ms": 3096
+    },
+    {
+      "id": "05ed51dfcd220b056cdbfa997a8124b2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I do not reliably recall this decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002719,
+      "ms": 2686
+    },
+    {
+      "id": "0666e40b4273fc8b4080ec2d5ccf68f2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "I don't recall this decision's details, so this is a best guess: GAO likely found the agency's evaluation of Equifax's own proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003261,
+      "ms": 3132
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "I don't recall this decision's specifics, so this is a best guess: GAO likely found the agency reasonably evaluated the incumbent's own technical and staffing proposal, and the protester's disagreement with the weaknesses assigned did not show the evaluation was unreasonable or inconsistent with the solicitation."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002638,
+      "ms": 2948
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "Best guess: GAO found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester showed no basis to disturb the award."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002674,
+      "ms": 2561
+    },
+    {
+      "id": "0cf7943c298c6e72c6628322399af524",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess, since I don't recall the LOGC2, Inc. decision specifically; GAO most likely found the agency's evaluation of the incumbent's own proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00025580000000000004,
+      "ms": 2902
+    },
+    {
+      "id": "0e36868bd4c98ccece9bd5c1e7f9c27f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I don't reliably recall the decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002297,
+      "ms": 2252
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: I don't reliably recall the decision, and the incumbent's challenge most likely failed because GAO found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00030310000000000005,
+      "ms": 2675
+    },
+    {
+      "id": "10f61d371a8759f6da0abd621f18c98f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence best guess; I don't reliably recall B-413112, but incumbent protests like this typically challenge the agency's evaluation of the incumbent's own proposal, and GAO usually finds such evaluations reasonable and consistent with the solicitation."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00028960000000000005,
+      "ms": 2857
+    },
+    {
+      "id": "119c52e2765a18bf117bea1871146b02",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "Best guess: GAO found the agency reasonably evaluated the incumbent's own technical and staffing approach, including the weaknesses assigned, and the protester's disagreement with those judgments did not show the evaluation was unreasonable or inconsistent with the solicitation."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0004193,
+      "ms": 3735
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00033160000000000004,
+      "ms": 2970
+    },
+    {
+      "id": "1686f469cd2696b66d369d4b5785f4e4",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence best guess: GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal unreasonable or inadequately documented, which undercut the award decision."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0003052,
+      "ms": 2936
+    },
+    {
+      "id": "180cbd515b86bb9480b7c200d9cd7e7a",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: I don't specifically recall this decision, so I am assuming GAO found the agency's evaluation of the incumbent's own proposal (its weaknesses and risk ratings) reasonable and consistent with the solicitation criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002934,
+      "ms": 2726
+    },
+    {
+      "id": "19510242ca14e6171ace5c3169d15f90",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't reliably recall B-419265, so I am relying on the base rate that GAO usually denies incumbent protests and on the likelihood that the incumbent's challenge centers on the agency's evaluation of its own technical or staffing proposal, which the agency found reasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00029330000000000003,
+      "ms": 2732
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best recollection is that GAO found the agency's evaluation of the incumbent's own technical and staffing proposal unreasonable, so the protest was sustained. I am not certain of the specific reasoning, so this is a low-confidence guess."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003398,
+      "ms": 3107
+    },
+    {
+      "id": "1de80d9220ab35966763e82721a5d108",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of Sigmatech's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed on the merits."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00036280000000000004,
+      "ms": 3298
+    },
+    {
+      "id": "1ff8ca3daf28fb8fef45432e9cc80dac",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester failed to show the weaknesses assigned were unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002938,
+      "ms": 3080
+    },
+    {
+      "id": "20d8a9dc39e63e0852d151d6411504be",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "I don't reliably recall this decision, so this is a best guess: GAO likely found the agency's evaluation of ManTech's own proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002908,
+      "ms": 2490
+    },
+    {
+      "id": "21a5a9c341c3abe42d772aa1a387f0b2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess, since I don't specifically recall the decision; the likely reasoning is that the agency's evaluation of the incumbent's own proposal was reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002993,
+      "ms": 2726
+    },
+    {
+      "id": "2345cf863807e366fdb744f1f5623721",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I don't specifically recall the decision: GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal, including its assigned weaknesses, reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002835,
+      "ms": 2732
+    },
+    {
+      "id": "25c82664b9f981b0c0f6596096b235df",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "Best guess: GAO found the agency's evaluation of the protester's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester's challenge to its weaknesses failed. I do not reliably recall this specific decision."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002625,
+      "ms": 2708
+    },
+    {
+      "id": "27c1dd039695abf60d1ffb1c0cfcc548",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I don't reliably recall the decision: the incumbent's challenge to the agency's evaluation of its own proposal likely failed because GAO found the evaluation reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00033939999999999996,
+      "ms": 3107
+    },
+    {
+      "id": "2c922f467016885d472fdfc921b95480",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best guess is that GAO found the agency's evaluation of Avaya's own technical and staffing proposal, including the weaknesses assigned, was reasonable and consistent with the solicitation's criteria, so the protest was denied. I do not reliably recall this decision's specific reasoning."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002938,
+      "ms": 2839
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recalled holding: GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed on the merits."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002288,
+      "ms": 2735
+    },
+    {
+      "id": "2e420b7eeabba2684c1de2dca74956bc",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "This is a low-confidence guess: I don't specifically recall this decision, so I'm predicting from the usual outcome of incumbent protests, which GAO typically denies when the agency's evaluation of the awardee's technical proposal is reasonable and consistent with the solicitation."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00043160000000000003,
+      "ms": 4034
+    },
+    {
+      "id": "340a7ba9950b254da0e04bf4e0177586",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: the incumbent's challenge to the agency's evaluation of its own technical and staffing proposal likely failed because the evaluation was reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00027110000000000003,
+      "ms": 2559
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of Peraton's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003351,
+      "ms": 3062
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "Best guess, since I don't reliably recall this decision: the incumbent's challenge to the agency's evaluation of its own proposal (weaknesses or staffing) likely failed because the evaluation was reasonable and consistent with the solicitation criteria."
+      },
+      "issue_score": 0.5,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00034439999999999997,
+      "ms": 2985
+    },
+    {
+      "id": "39c0a4f781b5372a8cc863670ad1c931",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I do not specifically recall the decision: GAO likely found the agency's evaluation of the incumbent's own proposal (its weaknesses or ratings) reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00030589999999999995,
+      "ms": 3352
+    },
+    {
+      "id": "3a35f926d9625696c0528a0057a4f2cf",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: the incumbent's challenge to the agency's evaluation of its own proposal (weaknesses and related findings) likely failed because the evaluation was reasonable and consistent with the solicitation's stated criteria. I do not specifically recall this decision's reasoning."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003066,
+      "ms": 2798
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best guess is that GAO found the agency's evaluation of MAXIMUS's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed. I do not specifically recall this decision, so this is an estimate."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.000314,
+      "ms": 2653
+    },
+    {
+      "id": "3db85a9185a183061f07257748290a1e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recalled holding: GAO likely found the agency's evaluation of Bannum's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00035210000000000005,
+      "ms": 3312
+    },
+    {
+      "id": "3de6600d08a26873338fa8e6bfa9f2db",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of the awardee's technical proposal against the solicitation's requirements unreasonable or inadequately documented."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0003964,
+      "ms": 3665
+    },
+    {
+      "id": "41781b96c5032dcbc7c1f403ec955d29",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't recall the specific MSN Services decision, so I am relying on base rates, under which GAO usually denies incumbent protests and such protests often challenge the evaluation of the incumbent's own proposal."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003269,
+      "ms": 3117
+    },
+    {
+      "id": "499a001780b21ab0d76807453e7f5891",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, and the protester's disagreement with the assigned weaknesses did not show the evaluation was unreasonable. This is a best guess; I do not reliably recall the decision's details."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003114,
+      "ms": 2988
+    },
+    {
+      "id": "501007d14bf33db37017d55bc8fc274f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation criteria, so the protest failed."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002399,
+      "ms": 2696
+    },
+    {
+      "id": "50d868071ce8af7efc692641e148267b",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: the incumbent's challenge to the agency's evaluation of its own technical and staffing proposal likely failed because the agency's weaknesses and ratings were reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.000281,
+      "ms": 2648
+    },
+    {
+      "id": "51624728f8b93f4342b36c5366871601",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own proposal, including its assessed weaknesses, reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002195,
+      "ms": 2526
+    },
+    {
+      "id": "526b114eb400143082732034ceb3dbdd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "I don't clearly recall this decision, so this is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00023119999999999998,
+      "ms": 2750
+    },
+    {
+      "id": "53c5639bf9e5f314dfc8710d7fc2070a",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal, including its assigned weaknesses, reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002391,
+      "ms": 2784
+    },
+    {
+      "id": "542fd7b0be3029f763e9996a5eec26f6",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't reliably recall the SimVentions decision, so I am inferring that GAO found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.000271,
+      "ms": 2386
+    },
+    {
+      "id": "5a652b9c844e381ec74bec168db7eb94",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, as I don't reliably recall the decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing approach reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00030439999999999997,
+      "ms": 2870
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal, including its assigned weaknesses, reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0004364,
+      "ms": 4083
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recollection of the decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0002433,
+      "ms": 2783
+    },
+    {
+      "id": "63fbcb904df22672339e04ef639d256c",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "This is a best guess, since I don't specifically recall the decision: GAO likely found the agency's evaluation of the awardee's technical proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00029110000000000003,
+      "ms": 2832
+    },
+    {
+      "id": "64fca34104c26adef646a64fe179a847",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recalled holding: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed on the merits."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002809,
+      "ms": 2766
+    },
+    {
+      "id": "6f2655ecadf2ef7c8a4bc15cab52a34d",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best guess is that GAO found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester's disagreement with the assigned weaknesses did not show the evaluation was unreasonable. I do not reliably recall this specific decision, so this is a low-confidence prediction."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003297,
+      "ms": 3081
+    },
+    {
+      "id": "72e7f5392abf8e54060ccba78abb287e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal, including the weaknesses assigned, reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003133,
+      "ms": 3188
+    },
+    {
+      "id": "764182e0a0af2f38e3d508af8d24916b",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I don't reliably recall the decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002921,
+      "ms": 2893
+    },
+    {
+      "id": "78f77c34e46e8ab0301950b2958f0660",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't specifically recall the decision, so I am inferring from the typical outcome of incumbent protests, which GAO usually denies when the agency's reasonable evaluation of the incumbent's own technical and staffing proposal is challenged as merely disagreeing with the agency's judgment."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002653,
+      "ms": 2808
+    },
+    {
+      "id": "7a48288458fdd02bf9182f409d974730",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't reliably recall the decision, and GAO most often denies incumbent protests that challenge the agency's evaluation of the protester's own proposal as reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002697,
+      "ms": 2533
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester's disagreement did not show the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00022280000000000002,
+      "ms": 2422
+    },
+    {
+      "id": "7e0bc1bbc291283b88d7670aeabee9a1",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best guess is that GAO found the agency's evaluation of the incumbent's own technical and staffing proposal, including its assigned weaknesses, reasonable and consistent with the solicitation criteria, so the protest failed on the merits. I do not reliably recall this specific decision."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002667,
+      "ms": 2562
+    },
+    {
+      "id": "7f2a4ef7e48d9d40aeaca9c433e4b689",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester's disagreement with the weaknesses assigned did not show an unreasonable evaluation. This is a best guess; I don't reliably recall the decision's details."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002957,
+      "ms": 3314
+    },
+    {
+      "id": "7fe6883051ba3230bc787918cacab0cb",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best guess is that GAO found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge to its weaknesses failed. I do not specifically recall this decision."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002549,
+      "ms": 2615
+    },
+    {
+      "id": "80dcd3fecf5b82f0ff9ab43094862f5f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't reliably recall this decision, and GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002653,
+      "ms": 2714
+    },
+    {
+      "id": "866979a43d17355755f7f3ec40d72b98",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: the incumbent most likely challenged the agency's evaluation of its own technical and staffing proposal, and GAO found the evaluation reasonable and consistent with the solicitation's criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00026189999999999997,
+      "ms": 2490
+    },
+    {
+      "id": "87fa679d374dd0395fe190f62b0dc5dd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO likely found the agency's evaluation of SunGard's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's disagreement with the assigned weaknesses did not show the award was improper (best guess; I do not reliably recall this decision)."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003207,
+      "ms": 2925
+    },
+    {
+      "id": "87fbdbe53101c8ea4cc967c69d8739f7",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent failed to show the evaluation was unreasonable. This is a best guess; I do not reliably recall the specific decision."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00026589999999999996,
+      "ms": 3090
+    },
+    {
+      "id": "8c8437b5d81d5104c2f22d61615ae685",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recollection of the decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00023490000000000002,
+      "ms": 2648
+    },
+    {
+      "id": "8ca5360e84f94da7b13d5b4c9297a952",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't recall the decision's specifics, and GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.000261,
+      "ms": 2421
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00029539999999999997,
+      "ms": 2811
+    },
+    {
+      "id": "9c902deabf274e73b8aa98a4497cf317",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recalled holding: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002796,
+      "ms": 2610
+    },
+    {
+      "id": "9d4d9dddebe4efb5bafaf7e0e31eae69",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency's evaluation of the incumbent's own technical and staffing proposal, including the weaknesses assigned, reasonable and consistent with the solicitation's stated evaluation criteria. This is a low-confidence guess; I don't reliably recall this decision."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002568,
+      "ms": 2537
+    },
+    {
+      "id": "9de2f383979fe24d2e3c1ab4d5362031",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "Best guess: I do not reliably recall this decision, so I am inferring that GAO found the agency's evaluation of the awardee's technical proposal reasonable and consistent with the solicitation's criteria, leaving the incumbent's challenge without merit."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002948,
+      "ms": 3042
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed on the merits."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0003146,
+      "ms": 2901
+    },
+    {
+      "id": "a2fcb02dbd7cd17b2159c4c069b47386",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "Best guess: GAO found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation criteria, so the protest failed on the merits."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003078,
+      "ms": 2918
+    },
+    {
+      "id": "a856ec74801cbb9c4982f0a14aa5eec1",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO likely found the agency's evaluation of Bowhead's own technical and staffing proposal reasonable and consistent with the solicitation's criteria, so the incumbent's disagreement with the assigned weaknesses did not show the award was improper. This is a low-confidence guess, as I do not reliably recall the specific decision."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002914,
+      "ms": 2670
+    },
+    {
+      "id": "ac6905b268f8c5f882e53285a45e7369",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best guess is that GAO found the agency's evaluation of Devis's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester's disagreement with the weaknesses assigned did not show the evaluation was flawed. I do not specifically recall this decision."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003037,
+      "ms": 2774
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "I don't recall this decision specifically, so this is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0003045,
+      "ms": 3208
+    },
+    {
+      "id": "b5e9f8c873047d1f46c29055d3862141",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester did not show the rating was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002988,
+      "ms": 2999
+    },
+    {
+      "id": "b874e617c7f039894dd8e69c8d500dd6",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the awardee's technical proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed. I do not specifically recall this decision."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00031860000000000005,
+      "ms": 2758
+    },
+    {
+      "id": "baef96c59b2f3540c829d04c8c48af1f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protester did not show the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002268,
+      "ms": 2380
+    },
+    {
+      "id": "c32f780a0f2be9ca53f04c66ef024520",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of INNOVIM's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002996,
+      "ms": 2917
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the awardee's technical proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0003479,
+      "ms": 3312
+    },
+    {
+      "id": "c72890fb1fe1249dada40b8631e50148",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "The agency's evaluation of the incumbent's own technical and staffing proposal, including its assigned weaknesses, was found reasonable and consistent with the solicitation's stated criteria, so the protester failed to show the evaluation was unreasonable. This is a best guess; I do not reliably recall the decision."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002718,
+      "ms": 2722
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best-guess prediction, not a recalled holding: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00027110000000000003,
+      "ms": 2544
+    },
+    {
+      "id": "cd6d80ebe577eb24bed42ead957b9bcd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I don't reliably recall the decision: GAO most likely found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002551,
+      "ms": 2376
+    },
+    {
+      "id": "cf8c7cd60db11e0d8795314bccf0fa04",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess without recall of the specific decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002783,
+      "ms": 2916
+    },
+    {
+      "id": "d04e04adf2ce34ae5618875c715d61b7",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed on the merits."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002695,
+      "ms": 2668
+    },
+    {
+      "id": "d11fb64221a0bcb4f28cdf5d0e868647",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "Best guess, since I do not specifically recall this decision: GAO found the agency's evaluation of the awardee's technical proposal reasonable and consistent with the solicitation's criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002604,
+      "ms": 2661
+    },
+    {
+      "id": "d90c075b921cdca84943dc5557a6750c",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recalled ruling: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003499,
+      "ms": 3637
+    },
+    {
+      "id": "db39596cc3da29e492ada770ffd7cc3e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, since I don't specifically recall the decision: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.000248,
+      "ms": 2785
+    },
+    {
+      "id": "e021d7b364efc9c06c00011bd103e940",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "Best guess, as I do not reliably recall this decision: GAO found the agency's evaluation of Phoenix's own proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.000261,
+      "ms": 2855
+    },
+    {
+      "id": "e0d55b52a1897caa9a386d6b50933b77",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of the incumbent's own proposal (its weaknesses and resulting rating) reasonable and consistent with the solicitation's stated criteria, so the protest failed on the merits."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002845,
+      "ms": 2708
+    },
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "Best guess: I don't reliably recall this decision, so this is an inference. GAO likely found the agency's best-value source selection decision reasonable and consistent with the solicitation's evaluation scheme, so the incumbent's challenge failed."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00031989999999999997,
+      "ms": 3170
+    },
+    {
+      "id": "e376ba8b67acf56e0dd855a8ccdf1403",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "My best recollection is that GAO found the agency's evaluation of the incumbent's own technical or staffing proposal unreasonable or inadequately documented, so the award decision could not stand; I am not certain of the specific ruling."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00031739999999999996,
+      "ms": 3369
+    },
+    {
+      "id": "e462b57609702cc13b9f99be9936b821",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the protest failed."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00028710000000000004,
+      "ms": 2526
+    },
+    {
+      "id": "e98df4d528f47c651741d3e869c41158",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency's evaluation of the incumbent's own technical and staffing proposal, including the weaknesses assigned, reasonable and consistent with the solicitation's stated criteria, so the protester was not prejudiced. This is a low-confidence guess; I do not reliably recall this decision's specifics."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00026789999999999995,
+      "ms": 2464
+    },
+    {
+      "id": "ed09b5b1892a84c3123a16cafd403496",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recalled ruling: the incumbent's challenge to the agency's evaluation of its own proposal weaknesses likely failed because the evaluation was reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00033360000000000003,
+      "ms": 3386
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a low-confidence guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's stated evaluation criteria, so the protester was not prejudiced."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002575,
+      "ms": 2807
+    },
+    {
+      "id": "f51730d4f7ab1ac5e5c62aed1501c283",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of Epsilon's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge failed."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002962,
+      "ms": 2749
+    },
+    {
+      "id": "f875e15cbace1454a7984e50fbcb82e0",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "I don't recall this decision's specifics, so this is a best guess: GAO likely found the agency's evaluation of the incumbent's own technical and staffing proposal reasonable and consistent with the solicitation's criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.000248,
+      "ms": 2818
+    },
+    {
+      "id": "f9114cc58d5622221a3a1c8945059bcf",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "Best guess: GAO found the agency reasonably evaluated the incumbent's own technical and staffing proposal, including the weaknesses assigned, so the protester's challenge to its loss of the follow-on award failed. I do not specifically recall this decision, so this prediction is uncertain."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00030960000000000004,
+      "ms": 2844
+    },
+    {
+      "id": "fa2eb9417fb8174ac9fd0123b6ad83f2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: I don't reliably recall the decision, so I am inferring that GAO found the agency reasonably evaluated the incumbent's own technical and staffing proposal, which is the usual focus of incumbent protests of follow-on awards."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002695,
+      "ms": 2413
+    },
+    {
+      "id": "fe0bee935618306b11b3a869fe67bba2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess: GAO likely found the agency's evaluation of RELI's own technical and staffing proposal reasonable and consistent with the solicitation's stated criteria, so the incumbent's challenge to its loss failed."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002768,
+      "ms": 2619
+    },
+    {
+      "id": "ff59e0b1657fff6a18ecd5b07fb3d324",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "Best guess: GAO found the agency's evaluation of the incumbent's own past performance, including its treatment of incumbent experience, unreasonable or inadequately documented, so the protest was sustained. I am not certain of this decision's details."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.00037339999999999997,
+      "ms": 3336
+    },
+    {
+      "id": "ff8cacd3d8b4fd617253058c91055765",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "This is a best guess, not a recollection of the decision: GAO likely found the agency's evaluation of the incumbent's own technical or staffing proposal reasonable and consistent with the solicitation's stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0002522,
+      "ms": 2697
+    }
+  ],
+  "ran_at": "2026-12-06T20:53:03.878Z"
+}

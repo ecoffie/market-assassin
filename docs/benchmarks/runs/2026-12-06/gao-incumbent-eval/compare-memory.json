@@ -1,0 +1,91 @@
+{
+  "prompt_version": "gao-incumbent-v1",
+  "mode": "memory",
+  "baseline": {
+    "issue": "OWN_PROPOSAL",
+    "score": 0.43
+  },
+  "runs": [
+    {
+      "model": "baseline/openai-gpt-4o-mini",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.2,
+      "issue_exact": 0.12,
+      "outcome_accuracy": 0.82,
+      "sustained_found": 0,
+      "cost_usd_total": 0.008901899999999996
+    },
+    {
+      "model": "openai/gpt-6.1-terra (low)",
+      "cases": 100,
+      "answered": 95,
+      "issue_score": 0.39,
+      "issue_exact": 0.36,
+      "outcome_accuracy": 0.83,
+      "sustained_found": 0,
+      "cost_usd_total": 0.11949199999999999
+    },
+    {
+      "model": "openai/gpt-6-luna (xhigh)",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.385,
+      "issue_exact": 0.34,
+      "outcome_accuracy": 0.85,
+      "sustained_found": 0,
+      "cost_usd_total": 0.3801891999999999
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5 (medium)",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.435,
+      "issue_exact": 0.38,
+      "outcome_accuracy": 0.82,
+      "sustained_found": 0.09090909090909091,
+      "cost_usd_total": 0.029212700000000008
+    },
+    {
+      "model": "meta/muse-glimmer-30b (high)",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.205,
+      "issue_exact": 0.14,
+      "outcome_accuracy": 0.83,
+      "sustained_found": 0.18181818181818182,
+      "cost_usd_total": 0.16148729999999994
+    },
+    {
+      "model": "anthropic/claude-sonnet-5.5 (medium)",
+      "cases": 100,
+      "answered": 96,
+      "issue_score": 0.45,
+      "issue_exact": 0.41,
+      "outcome_accuracy": 0.77,
+      "sustained_found": 0.18181818181818182,
+      "cost_usd_total": 0.40738199999999997
+    },
+    {
+      "model": "anthropic/claude-opus-5.5 (medium)",
+      "cases": 100,
+      "answered": 98,
+      "issue_score": 0.385,
+      "issue_exact": 0.35,
+      "outcome_accuracy": 0.78,
+      "sustained_found": 0.09090909090909091,
+      "cost_usd_total": 0.9176
+    },
+    {
+      "model": "google/gemini-4-neon",
+      "cases": 100,
+      "answered": 96,
+      "issue_score": 0.44,
+      "issue_exact": 0.39,
+      "outcome_accuracy": 0.83,
+      "sustained_found": 0,
+      "cost_usd_total": 3.6273180000000003
+    }
+  ],
+  "updated_at": "2026-12-06T21:13:33.933Z"
+}

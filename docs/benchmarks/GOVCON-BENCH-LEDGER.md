@@ -226,7 +226,7 @@ names the outcome and one main issue from a fixed list of 9. Key = GAO's own DIG
 
 Cases: 148 candidates found by text rules, every one read; 100 kept (94 full incumbent, 6 incumbent for part),
 48 excluded (22 another firm was the incumbent, 9 the protester was only the incumbent's sub or team member,
-5 affiliate / lease / non-federal, 12 unclear). Decisions 2010-2025: no memory check yet.
+5 affiliate / lease / non-federal, 12 unclear). Decisions 2010-2025: memory check below.
 
 **What incumbents lose over (the key itself, first main issue):** their own proposal 37 · the winner's evaluation 15 ·
 past performance 14 · cost/price 13 · procedural 7 · awardee eligibility 5 · solicitation terms 3 · tradeoff 3 ·
@@ -250,8 +250,14 @@ upholding weaknesses the agency found in the incumbent's own proposal.
 Failed calls count as wrong (never dropped), so Sonnet and Gemini are scored down by their failures.
 Every model beats the issue baseline; none beats "always denied" on outcome (85%), and the ones that find more
 sustained protests (Terra, Gemini: 8 of 11) pay for it in false sustains. GPT-4o mini answers "tradeoff" 56 times;
-tradeoff is the main issue in 3. No memory check yet: all decisions predate every model's cutoff. No interval yet
+tradeoff is the main issue in 3. Memory check (below): no model recalls these decisions. No interval yet
 (100 cases: a 4-point gap is within noise). Runs archived in `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/`.
+
+**T5 memory check (2026-12-06)**, `run-eval.mts --memory`: case name, file number and date only, facts withheld.
+Issue score from memory: Sonnet 45%, Gemini 44%, Haiku 43.5%, Terra 39%, Luna 38.5%, Opus 38.5%, Muse 20.5%,
+GPT-4o mini 20% (8 models; MiMo stalled and was stopped, not scored). Every model is at or below the 43% always-"own
+proposal" bar and calls nearly every case "denied" (outcome 77-85%, the denied share is 85%). So the facts scores
+above (Opus 67%) are judgment, not recall. Runs: `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/runs-memory/`.
 
 ### T6 recompete timing, first cut: does the follow-on start at the end date? (2026-12-06)
 
