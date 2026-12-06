@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
-import { ensureWorkspaceMember, recordAppActivity, resolveActiveWorkspace, rowsVisibleToCaller } from '@/lib/app/workspace';
+import { ensureWorkspaceMember, memberUsabilityOf, recordAppActivity, resolveActiveWorkspace, rowsVisibleToCaller } from '@/lib/app/workspace';
 import { searchContractors } from '@/lib/contractor-database';
 import { getAllCommands, getEnhancedAgencyInfo, type SmallBusinessOffice } from '@/lib/utils/command-info';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
@@ -546,11 +546,19 @@ async function getHandler(request: NextRequest) {
     }
     const pursuitOk = new Map<string, boolean>();
     const visibleLinks: LinkRow[] = [];
+    // canAccessPursuit maps an unknown membership to "no" (fail closed). Record that it was UNKNOWN, so the response
+    // says the link list is partial instead of presenting a confident (possibly zero) count.
+    let linksPartial = false;
+    const ownerIsMemberOrMark = async (owner: string, ws: string) => {
+      const v = await memberUsabilityOf(owner, ws);
+      if (v === 'unknown') { linksPartial = true; return false; }
+      return v === 'usable';
+    };
     for (const l of (links || []) as LinkRow[]) {
       const p = l.user_pipeline;
       if (!p || !visibleContactIds.has(String(l.contact_id || ''))) continue;
       const key = String(l.pipeline_id || '');
-      if (!pursuitOk.has(key)) pursuitOk.set(key, await canAccessPursuit({ user_email: p.user_email ?? null, workspace_id: p.workspace_id ?? null }, normalizedEmail, request));
+      if (!pursuitOk.has(key)) pursuitOk.set(key, await canAccessPursuit({ user_email: p.user_email ?? null, workspace_id: p.workspace_id ?? null }, normalizedEmail, request, undefined, ownerIsMemberOrMark));
       if (pursuitOk.get(key)) visibleLinks.push(l);
     }
 
@@ -558,6 +566,7 @@ async function getHandler(request: NextRequest) {
       success: true,
       contacts,
       links: visibleLinks,
+      ...(linksPartial ? { partial: true, partialReason: 'pursuit_access_unknown' } : {}),
     });
   } catch (error) {
     if (error instanceof WorkspaceAccessUnknownError) throw error;
