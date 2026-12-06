@@ -13,7 +13,7 @@ Then tell Codex: **"Read docs/runbooks/PODCAST-SEGMENTS-BACKFILL.md and execute 
 
 ## Purpose
 
-Production needs exact guest quotes WITH timestamps from the podcast archive (guest clips for every video, see GOS `02_production/guest-clips/LEDGER.md`). Supabase `podcast_transcription_jobs` holds 343 transcripts as plain text with no timecodes, and the Libsyn feed now has 934 episodes. This runbook:
+Production needs exact guest quotes WITH timestamps from the podcast archive (guest clips for every video, see GOS `02_production/guest-clips/LEDGER.md`). Supabase `podcast_transcription_jobs` holds 343 transcripts as plain text with no timecodes, and the live Libsyn feed had 935 items on 2026-12-06. This runbook:
 
 1. adds a `podcast_transcript_segments` table (start/end/text per segment), segment status columns, and a `search_podcast_segments(q, max_rows)` search function;
 2. queues the 589 episodes not yet in the table (and retries 2 stuck ones);
@@ -47,20 +47,20 @@ Production needs exact guest quotes WITH timestamps from the podcast archive (gu
 
 A Codex review already ran (read-only, 2026-12-06) and said **hold the rollout**: 5 blockers, 3 majors, 2 minors. Full report: `docs/runbooks/PODCAST-SEGMENTS-REVIEW-2026-12-06.md`. Fix every blocker and major in place:
 
-1. **RAG overwrite:** new episodes must never wipe an existing `mindy_rag_documents`/`mindy_rag_chunks` row. Insert new chunks before deleting old ones (or skip the refold when the doc already has real content), and fail loudly if chunk insert fails. Consider dropping `--include-tagged` if it adds risk; report how many tagged episodes there are.
+1. **RAG overwrite:** keep `--include-tagged`. The live Libsyn feed had **114 of 935** items with a transcript tag on 2026-12-06. The replacement RPC fills a RAG document only when its text is blank and it has zero chunks. Existing feed notes, transcripts and chunks are protected. A chunk insert error rolls back the replacement and job completion.
 2. **Atomic segment write:** replace segments + mark the job `done` in ONE transaction. Do it in a `SECURITY DEFINER` (or service-role) Postgres function, e.g. `replace_podcast_segments(job_id, expected_attempts, segments jsonb)`, that checks claim ownership, deletes, inserts, updates the job, and rolls back on any error. Add it to the migration.
-3. **Parent-table RLS:** check production's actual RLS and grants on `podcast_transcription_jobs` (read-only query first). Enable RLS and revoke `anon`/`authenticated` on it if they are open, in the same migration. **STOP and report** what production shows before changing it.
+3. **Parent-table RLS (resolved):** a read-only production catalog query on 2026-12-06 verified that `public.podcast_transcription_jobs` had RLS enabled and forced, one policy, no `PUBLIC` table privileges, and no effective `anon` or `authenticated` table or column privileges. `service_role` retained access. Eric directed us to leave the parent table's RLS, policies and grants as they are.
 4. **Explicit grants:** revoke client privileges on the new table and sequence; grant `service_role` what the worker needs.
-6. **Stranded claims:** reclaim `in_progress` rows older than a timeout (e.g. 30 min); recheck `status='completed'` in the segment claim update.
+6. **Stranded claims:** both modes can reclaim `in_progress` rows after 30 minutes using `claim_started_at`, with a fallback to `updated_at` for older rows. The claim update rechecks eligibility and increments the mode's attempt counter. Completion and failure writes require that counter and the matching status. The retry cap still applies to ordinary pending and failed jobs. Expired claims are recoverable even if their worker stopped on its last attempt.
 7. **Errors:** check every Supabase result; exit non-zero on unrecovered DB errors; do not count failed updates.
 8. **Validation:** accept short non-empty transcripts that have segments; reject non-numeric, negative or reversed timestamps.
-9. (minor) Search across segment boundaries: index a 2-segment window or document the limit.
-10. (minor) Make the queue dry-run report match live behaviour.
-11. **Pre-push gate blocker (found 2026-12-06):** `git push` is blocked by the repo gate: "new un-ranged select in a writing script — 1 NEW un-ranged list select(s) under scripts/". Find the new list `.select()` without `.range()`/`.limit()` in the two scripts and bound it. The gate's two oracle FAILs (players, events) are pre-existing and non-blocking; do not touch them. Never use `--no-verify`.
+9. **Search limit:** `search_podcast_segments` matches individual segments and returns the matching segment's exact stored start and end times. Neighbor text is available as context. A phrase spanning a boundary requires a shorter query that fits within one segment.
+10. **Queue projections:** use the same feed eligibility and write decisions for dry-run and live mode. Report new jobs, metadata refreshes and publication-date-only updates separately. Live counters reflect successful writes, with concurrent row changes reported separately.
+11. **Pre-push gate:** the local `node scripts/audit-unranged-selects.mjs` run initially flagged the segment claim update's `select('*').maybeSingle()` receipt. The worker now reads a won claim by ID and attempt with `limit(1)`. Claim and queue writes request exact affected-row counts. The audit passes, and the baseline and hooks remain intact. The gate's two oracle failures (players, events) were pre-existing and non-blocking. Never use `--no-verify`.
 
-**Note:** the branch is NOT on GitHub yet (every push so far was blocked by the gate). The local commits are the only copy: do not reset or delete the worktree.
+**Note:** keep the worktree until the branch is verified on GitHub.
 
-Run `node --check` on both scripts and re-test the migration locally if you can (Codex used PGlite before). Then re-review your own diff against the list above.
+Local verification on Node 24 passed syntax checks on both scripts, `git diff --check`, the un-ranged select audit and the Supabase error audit. PGlite applied the checked-in jobs and RAG migrations and applied the segments migration twice. Tests covered role access, stale claims, timestamp validation, segment and RAG rollback, and search timestamps. Mocked CLI checks covered both claim modes, database error exits and dry-run projections against synthetic jobs and feed items.
 
 **STOP:** show the fix list with file:line for each, and the production RLS/grants finding from item 3.
 
@@ -90,12 +90,12 @@ npm run migrate            # dry run: must list ONLY 20261206_podcast_transcript
 **STOP:** show the dry-run output. If anything else is pending, do not continue.
 
 ```bash
-npm run migrate -- --go
+npm run migrate -- --go --only 20261206_podcast_transcript_segments.sql
 npm run migrate:status     # 20261206 now applied
 ```
 
 Verify the columns and table exist (write a tiny node script using the service-role client, or run SQL in the runner's style):
-- `podcast_transcription_jobs` has `segment_status, segment_attempts, segment_error, segment_count, segments_provider, segmented_at, episode_published_at`
+- `podcast_transcription_jobs` has `segment_status, segment_attempts, segment_error, segment_count, segments_provider, segmented_at, claim_started_at, episode_published_at`
 - `podcast_transcript_segments` exists and is empty
 - `search_podcast_segments` exists
 
@@ -117,7 +117,7 @@ node scripts/queue-podcast-transcriptions.js --min-seconds=0 --include-tagged --
 node scripts/queue-podcast-transcriptions.js --min-seconds=0 --include-tagged
 ```
 
-Expect about 589 inserted and 2 updated. Then retry the 2 oversized YouTube Live episodes with `--retry-failed` in Step 5.
+Expect about 589 new jobs and 2 metadata refreshes. Compare publication-date-only updates with their separate dry-run count. Then retry the 2 oversized YouTube Live episodes with `--retry-failed` in Step 5.
 
 **STOP:** show the counts.
 
@@ -128,7 +128,7 @@ for i in 1 2 3 4; do WORKER_ID=$i PROVIDER=groq node scripts/transcribe-govcon-p
 grep -h -E "Completed|Failed|Total audio|Total spend" /tmp/podcast-w*.log
 ```
 
-These write `transcript_text`, timed segments and refresh Mindy's RAG chunks for the NEW episodes (same path as May). If Groq rate-limits heavily, drop to 2 workers. Re-run the same command to resume; it is idempotent.
+These write `transcript_text` and timed segments for the new episodes and fill any blank RAG document that has zero chunks. If Groq rate-limits heavily, drop to 2 workers. Re-run the same command to resume.
 
 ## Step 6 · Add segments to the 343 existing episodes (4 workers)
 

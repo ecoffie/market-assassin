@@ -3,13 +3,11 @@
 /**
  * Queue podcast episodes for Groq Whisper transcription.
  *
- * Reads the Libsyn RSS feed, filters to episodes that are:
- *   - >= 15 minutes (skip FHC short-form daily content)
- *   - NOT already transcribed (no <podcast:transcript> in feed)
+ * By default queues episodes at least 15 minutes long without a feed
+ * transcript. Use --min-seconds and --include-tagged to widen that set.
  *
- * Inserts one podcast_transcription_jobs row per qualifying episode.
- * Idempotent — re-running merges new episodes without disturbing
- * existing jobs.
+ * Inserts one job per qualifying episode and refreshes existing metadata.
+ * Use --dry-run to project the writes from the same eligibility rules.
  *
  * Run before scripts/transcribe-govcon-podcast.js.
  */
@@ -64,14 +62,18 @@ function parseDuration(d) {
 async function main() {
   console.log(`[queue] Fetching RSS: ${RSS_URL}`);
   const res = await fetch(RSS_URL);
+  if (!res.ok) throw new Error(`Libsyn RSS fetch failed (HTTP ${res.status})`);
   const xml = await res.text();
   const items = [];
   const re = /<item>([\s\S]*?)<\/item>/g;
   let m;
   while ((m = re.exec(xml))) items.push(m[1]);
+  if (!items.length) throw new Error('Libsyn RSS returned no episode items');
   console.log(`[queue] Feed items: ${items.length}`);
 
-  let candidates = 0, skippedShort = 0, skippedTranscribed = 0, inserted = 0, updated = 0;
+  let tagged = 0, skippedShort = 0, skippedTagged = 0;
+  let inserted = 0, refreshed = 0, dated = 0, unchanged = 0, changedDuringRun = 0;
+  const candidates = new Set();
   for (const item of items) {
     const title = extractTag(item, 'title') || '';
     const link = extractTag(item, 'link') || '';
@@ -79,64 +81,80 @@ async function main() {
     const audioBytes = parseInt(extractAttr(item, 'enclosure', 'length') || '0', 10);
     const durationStr = extractTag(item, 'itunes:duration');
     const seconds = parseDuration(durationStr);
-    const hasTranscript = /<podcast:transcript/i.test(item);
+    const hasTranscript = /<podcast:transcript(?=[\s/>])/i.test(item);
     const pub = extractTag(item, 'pubDate');
     const publishedAt = pub && !isNaN(Date.parse(pub)) ? new Date(pub).toISOString() : null;
 
+    if (hasTranscript) tagged++;
     if (!audioUrl || !link) continue;
     if (seconds < MIN_SECONDS) { skippedShort++; continue; }
-    if (hasTranscript && !INCLUDE_TAGGED) { skippedTranscribed++; continue; }
+    if (hasTranscript && !INCLUDE_TAGGED) { skippedTagged++; continue; }
 
-    candidates++;
     const sourcePath = link.replace(/^https?:\/\//, 'libsyn:');
-
-    const { data: existing } = await supabase
-      .from('podcast_transcription_jobs')
-      .select('id, status')
-      .eq('source_path', sourcePath)
-      .maybeSingle();
-
-    if (existing?.id) {
-      if (DRY) { if (existing.status !== 'completed') updated++; continue; }
-      if (publishedAt) {
-        await supabase.from('podcast_transcription_jobs')
-          .update({ episode_published_at: publishedAt }).eq('id', existing.id);
-      }
-      if (existing.status === 'completed') continue;
-      // refresh metadata in case the audio URL changed
-      await supabase.from('podcast_transcription_jobs').update({
-        episode_title: title.replace(/^<!\[CDATA\[|\]\]>$/g, ''),
-        episode_url: link,
-        audio_url: audioUrl,
-        audio_bytes: audioBytes,
-        duration_seconds: seconds,
-        updated_at: new Date().toISOString(),
-      }).eq('id', existing.id);
-      updated++;
-      continue;
-    }
-
-    if (DRY) { inserted++; continue; }
-    const { error } = await supabase.from('podcast_transcription_jobs').insert({
-      episode_published_at: publishedAt,
-      source_path: sourcePath,
+    if (candidates.has(sourcePath)) continue;
+    candidates.add(sourcePath);
+    const metadata = {
       episode_title: title.replace(/^<!\[CDATA\[|\]\]>$/g, ''),
       episode_url: link,
       audio_url: audioUrl,
-      duration_seconds: seconds,
       audio_bytes: audioBytes,
-      status: 'pending',
-    });
-    if (error) console.error(`  insert failed (${title.slice(0, 60)}): ${error.message}`);
-    else inserted++;
+      duration_seconds: seconds,
+    };
+
+    const { data: matches, error: lookupError } = await supabase
+      .from('podcast_transcription_jobs')
+      .select('id, status, episode_published_at')
+      .eq('source_path', sourcePath)
+      .limit(1);
+    if (lookupError) throw new Error(`job lookup (${title.slice(0, 60)}): ${lookupError.message}`);
+    const [existing] = matches;
+
+    if (!existing) {
+      if (!DRY) {
+        const { count, error } = await supabase.from('podcast_transcription_jobs').insert({
+          ...metadata, episode_published_at: publishedAt, source_path: sourcePath, status: 'pending',
+        }, { count: 'exact' });
+        if (error) throw new Error(`job insert (${title.slice(0, 60)}): ${error.message}`);
+        if (count !== 1) throw new Error(`job insert (${title.slice(0, 60)}): expected one affected row, received ${count}`);
+      }
+      inserted++;
+      continue;
+    }
+
+    const refresh = existing.status !== 'completed' && existing.status !== 'in_progress';
+    const changeDate = publishedAt && Date.parse(publishedAt) !== Date.parse(existing.episode_published_at);
+    if (!refresh && !changeDate) { unchanged++; continue; }
+
+    if (!DRY) {
+      const patch = refresh ? { ...metadata, updated_at: new Date().toISOString() } : {};
+      if (changeDate) patch.episode_published_at = publishedAt;
+      let query = supabase.from('podcast_transcription_jobs').update(patch, { count: 'exact' })
+        .eq('id', existing.id).eq('status', existing.status);
+      if (changeDate) {
+        query = existing.episode_published_at === null
+          ? query.is('episode_published_at', null)
+          : query.eq('episode_published_at', existing.episode_published_at);
+      }
+      const { count, error } = await query;
+      if (error) throw new Error(`job update (${title.slice(0, 60)}): ${error.message}`);
+      if (count === 0) { changedDuringRun++; continue; }
+      if (count !== 1) throw new Error(`job update (${title.slice(0, 60)}): expected one affected row, received ${count}`);
+    }
+    if (refresh) refreshed++;
+    else dated++;
   }
 
   console.log(`\n[queue] ✅ Done${DRY ? ' (DRY RUN: nothing written)' : ''} · min seconds ${MIN_SECONDS} · include tagged ${INCLUDE_TAGGED}`);
-  console.log(`  Candidates (>=15min, no transcript): ${candidates}`);
+  console.log(`  Feed items with a transcript tag: ${tagged} of ${items.length}`);
+  console.log(`  Candidates (unique sources): ${candidates.size}`);
   console.log(`  Skipped — too short: ${skippedShort}`);
-  console.log(`  Skipped — already transcribed: ${skippedTranscribed}`);
-  console.log(`  Inserted (new pending jobs): ${inserted}`);
-  console.log(`  Updated (refreshed metadata): ${updated}`);
+  console.log(`  Skipped — transcript tag: ${skippedTagged}`);
+  const label = DRY ? 'Projected ' : '';
+  console.log(`  ${label}new pending jobs: ${inserted}`);
+  console.log(`  ${label}metadata refreshes: ${refreshed}`);
+  console.log(`  ${label}publication-date-only updates: ${dated}`);
+  console.log(`  Already up to date: ${unchanged}`);
+  if (!DRY) console.log(`  Skipped after a concurrent row change: ${changedDuringRun}`);
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

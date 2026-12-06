@@ -2,20 +2,17 @@
 
 /**
  * Transcribe queued podcast episodes via Groq Whisper Large-v3 Turbo,
- * fold the transcripts back into mindy_rag_documents, and re-chunk
- * into mindy_rag_chunks so downstream RAG consumers pick them up.
+ * and fill empty Mindy RAG documents with their transcripts and chunks.
  *
  * Pipeline per episode:
  *   1. Resolve Libsyn 302 redirect → CDN URL
- *   2. Send URL to Groq /audio/transcriptions (passes by URL — zero
- *      bandwidth cost to us). Model: whisper-large-v3-turbo, $0.04/hr.
- *   3. For files > 95MB: download → ffmpeg downsample to mono 16kHz
- *      MP3 → POST as multipart upload.
- *   4. Save transcript to podcast_transcription_jobs.transcript_text.
- *   5. Rebuild mindy_rag_documents.full_text + word_count + chunks.
+ *   2. Download the audio and downsample large files with ffmpeg.
+ *   3. Upload the file to the selected transcription provider for timed JSON.
+ *   4. Atomically save the timed segments, complete the job, and fill any
+ *      empty RAG document for a new transcript.
  *
- * Resumable: works off podcast_transcription_jobs in 'pending' or
- * 'failed' (attempts < MAX_ATTEMPTS). Safe to kill + restart.
+ * Resumable: processes pending jobs, optionally retries failed jobs,
+ * and reclaims jobs whose workers have held them for 30 minutes.
  *
  * Usage:
  *   node scripts/transcribe-govcon-podcast.js                 # process all pending
@@ -71,6 +68,10 @@ const limitArg = (args.find(a => a.startsWith('--limit=')) || '').split('=')[1];
 const LIMIT = limitArg ? parseInt(limitArg, 10) : Infinity;
 
 const MAX_ATTEMPTS = 3;
+const CLAIM_TIMEOUT_MS = 30 * 60 * 1000;
+const MAX_TIMESTAMP_SECONDS = 9_999_999.99; // NUMERIC(9, 2) in Postgres
+const statusColumn = segmentsOnly ? 'segment_status' : 'status';
+const attemptsColumn = segmentsOnly ? 'segment_attempts' : 'attempts';
 // Both providers cap at 25MB file size. Both lack reliable URL-fetch
 // behind redirects. So we ALWAYS download + (if needed) downsample
 // before uploading. Threshold below which we skip the downsample
@@ -250,154 +251,130 @@ async function transcribeFile(filePath) {
   const raw = await callProvider(fd, 'file transcribe');
   let parsed;
   try { parsed = JSON.parse(raw); } catch { throw new Error(`verbose_json parse failed: ${String(raw).slice(0, 200)}`); }
-  const segments = (parsed.segments || [])
-    .map(sg => ({ start: Number(sg.start), end: Number(sg.end), text: String(sg.text || '').trim() }))
-    .filter(sg => sg.text && Number.isFinite(sg.start) && Number.isFinite(sg.end));
-  return { text: String(parsed.text || '').trim(), segments };
+  return validateTimedTranscript(parsed);
 }
 
-// Replace an episode's timed segments (delete then insert in batches).
-async function saveSegments(jobId, segments) {
-  const del = await supabase.from('podcast_transcript_segments').delete().eq('job_id', jobId);
-  if (del.error) throw new Error(`segments delete: ${del.error.message}`);
-  const rows = segments.map((sg, i) => ({
-    job_id: jobId, seg_index: i,
-    start_s: sg.start.toFixed(2), end_s: sg.end.toFixed(2), text: sg.text,
-  }));
-  for (let i = 0; i < rows.length; i += 500) {
-    const ins = await supabase.from('podcast_transcript_segments').insert(rows.slice(i, i + 500));
-    if (ins.error) throw new Error(`segments insert: ${ins.error.message}`);
+function validateTimedTranscript(parsed) {
+  const text = typeof parsed?.text === 'string' ? parsed.text.trim() : '';
+  if (!text) throw new Error('verbose_json returned an empty transcript');
+  if (!Array.isArray(parsed.segments)) throw new Error('verbose_json returned no segments');
+
+  const segments = [];
+  for (const [index, segment] of parsed.segments.entries()) {
+    const { start, end, text: segmentText } = segment ?? {};
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || end > MAX_TIMESTAMP_SECONDS) {
+      throw new Error(`verbose_json returned invalid timestamps for segment ${index}`);
+    }
+    if (typeof segmentText === 'string' && segmentText.trim()) {
+      segments.push({ start, end, text: segmentText.trim() });
+    }
   }
-  return rows.length;
+  if (!segments.length) throw new Error('verbose_json returned no nonempty segments');
+  return { text, segments };
 }
 
-// ---- doc/chunk update ------------------------------------------
-
-async function refoldDocument(job, transcriptText) {
-  // Find the existing rag doc by source_path (created during the metadata-first ingest)
-  const { data: doc } = await supabase
-    .from('mindy_rag_documents')
-    .select('id, title, full_text')
-    .eq('source_path', job.source_path)
-    .maybeSingle();
-  if (!doc) {
-    console.warn(`  refold: no rag_documents row for ${job.source_path} — skipping fold`);
-    return;
+async function saveSegments(job, segments, transcript, costUsd) {
+  const params = {
+    p_job_id: job.id,
+    p_expected_attempts: job[attemptsColumn],
+    p_segments: segments,
+    p_provider: PROVIDER_CFG.providerTag,
+  };
+  if (!segmentsOnly) {
+    const header = `# ${job.episode_title}\n\nSource: GovCon Giants Podcast — federal contracting interview.\nEpisode permalink: ${job.episode_url}\n\n`;
+    const narrative = header + `## Transcript\n\n${transcript}`;
+    Object.assign(params, {
+      p_transcript_text: transcript,
+      p_provider_cost_usd: costUsd.toFixed(5),
+      p_rag_text: narrative,
+      p_rag_chunks: chunkText(narrative),
+    });
   }
-
-  // Replace the placeholder narrative with title + transcript.
-  // Keep the original header for context but drop the empty "Show Notes"
-  // / "Transcript" headers we wrote with no body.
-  const header = `# ${job.episode_title}\n\nSource: GovCon Giants Podcast — federal contracting interview.\nEpisode permalink: ${job.episode_url}\n\n`;
-  const narrative = header + `## Transcript\n\n${transcriptText}`;
-  const wordCount = narrative.split(/\s+/).filter(Boolean).length;
-  const sha = crypto.createHash('sha256').update(narrative).digest('hex');
-
-  await supabase.from('mindy_rag_documents')
-    .update({
-      full_text: narrative,
-      text_length: narrative.length,
-      word_count: wordCount,
-      file_sha256: sha,
-      ingestion_status: 'extracted',
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', doc.id);
-
-  // Replace chunks
-  await supabase.from('mindy_rag_chunks').delete().eq('document_id', doc.id);
-  const chunks = chunkText(narrative);
-  if (chunks.length) {
-    const rows = chunks.map((text, ci) => ({
-      document_id: doc.id,
-      chunk_index: ci,
-      chunk_text: text,
-      doc_type: 'podcast_interview',
-      doc_title: job.episode_title,
-      doc_top_level_folder: 'govcon-giants-podcast',
-      source_path: job.source_path,
-      word_count: text.split(/\s+/).filter(Boolean).length,
-      char_count: text.length,
-    }));
-    await supabase.from('mindy_rag_chunks').insert(rows);
-  }
-  return chunks.length;
+  const { data, error } = await supabase.rpc('replace_podcast_segments', params).single();
+  if (error?.code === 'PPC01') return null; // A newer claim owns this job.
+  if (error) throw new Error(`transcript save: ${error.message}`);
+  if (!data) throw new Error('transcript save: missing completion receipt');
+  return data;
 }
 
 // ---- main loop -------------------------------------------------
 
-// Atomic claim: pick the next pending job AND flip it to in_progress.
-// Multiple workers may target the same row — the conditional UPDATE
-// (eq attempts, in status) ensures only one wins. Losers loop to the
-// NEXT candidate. Only returns null when the table is empty of
-// claimable rows.
-async function claimNextJob() {
-  const statusFilter = retryFailed ? ['pending', 'failed'] : ['pending'];
-  const FETCH_BATCH = 10; // pull a small candidate window so concurrent workers don't all collide on row 1
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: candidates } = await supabase
-      .from('podcast_transcription_jobs')
-      .select('id, attempts')
-      .in('status', statusFilter)
-      .lt('attempts', MAX_ATTEMPTS)
-      .order('duration_seconds', { ascending: true })
-      .limit(FETCH_BATCH);
-    if (!candidates || candidates.length === 0) return null;
-
-    // Randomize order so 4 workers picking the same top-N batch
-    // don't all stampede the smallest-duration row first.
-    const shuffled = candidates.slice().sort(() => Math.random() - 0.5);
-
-    for (const candidate of shuffled) {
-      const { data: claimed } = await supabase
-        .from('podcast_transcription_jobs')
-        .update({
-          status: 'in_progress',
-          attempts: candidate.attempts + 1,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', candidate.id)
-        .eq('attempts', candidate.attempts)
-        .in('status', statusFilter)
-        .select('*')
-        .maybeSingle();
-      if (claimed) return claimed;
-    }
-    // All candidates in this batch were stolen by sibling workers; tiny backoff and refetch.
-    await new Promise(r => setTimeout(r, 200 + Math.random() * 300));
-  }
-  // Couldn't claim anything after 5 rounds — probably truly empty.
-  return null;
+function eligibleJobs(query, staleBefore) {
+  const ready = [segmentsOnly ? 'segment_status.is.null' : 'status.eq.pending'];
+  if (retryFailed) ready.push(`${statusColumn}.eq.failed`);
+  const stale = `or(claim_started_at.lt.${staleBefore},and(claim_started_at.is.null,updated_at.lt.${staleBefore}))`;
+  // The attempt cap applies to ordinary retries. Recover an expired claim
+  // even if its worker died on the last attempt, and advance its claim token.
+  query = query.or(`and(${attemptsColumn}.lt.${MAX_ATTEMPTS},or(${ready.join(',')})),and(${statusColumn}.eq.in_progress,${stale})`);
+  return segmentsOnly ? query.eq('status', 'completed') : query;
 }
 
-// Claim a completed job that has no segments yet (segments-only mode).
-async function claimNextSegmentJob() {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    let q = supabase
+async function claimNextJob() {
+  while (true) {
+    const staleBefore = new Date(Date.now() - CLAIM_TIMEOUT_MS).toISOString();
+    const list = supabase
       .from('podcast_transcription_jobs')
-      .select('id, segment_attempts, segment_status')
-      .eq('status', 'completed')
-      .lt('segment_attempts', MAX_ATTEMPTS)
+      .select(`id, ${attemptsColumn}`)
       .order('duration_seconds', { ascending: true })
+      .order('id')
       .limit(10);
-    q = retryFailed ? q.or('segment_status.is.null,segment_status.eq.failed') : q.is('segment_status', null);
-    const { data: candidates } = await q;
-    if (!candidates || candidates.length === 0) return null;
-    const shuffled = candidates.slice().sort(() => Math.random() - 0.5);
-    for (const c of shuffled) {
-      let u = supabase
+    const { data: candidates, error: listError } = await eligibleJobs(list, staleBefore);
+    if (listError) throw new Error(`job candidates: ${listError.message}`);
+    if (!candidates.length) return null;
+
+    for (const candidate of candidates) {
+      const now = new Date().toISOString();
+      const attempts = candidate[attemptsColumn] + 1;
+      const update = supabase
         .from('podcast_transcription_jobs')
-        .update({ segment_status: 'in_progress', segment_attempts: c.segment_attempts + 1, updated_at: new Date().toISOString() })
-        .eq('id', c.id)
-        .eq('segment_attempts', c.segment_attempts);
-      u = c.segment_status === null ? u.is('segment_status', null) : u.eq('segment_status', c.segment_status);
-      const { data: claimed } = await u.select('*').maybeSingle();
+        .update({
+          [statusColumn]: 'in_progress',
+          [attemptsColumn]: attempts,
+          claim_started_at: now,
+          updated_at: now,
+        }, { count: 'exact' })
+        .eq('id', candidate.id)
+        .eq(attemptsColumn, candidate[attemptsColumn]);
+      // Let the conditional UPDATE recheck ownership under the row lock.
+      // Read the winner separately, with a bound on the returned job.
+      const { count, error: claimError } = await eligibleJobs(update, staleBefore);
+      if (claimError) throw new Error(`job claim: ${claimError.message}`);
+      if (count === 0) continue;
+      if (count !== 1) throw new Error(`job claim: expected one affected row, received ${count}`);
+
+      let readClaim = supabase.from('podcast_transcription_jobs')
+        .select(`id, ${attemptsColumn}, episode_title, episode_url, audio_url, duration_seconds, audio_bytes`)
+        .eq('id', candidate.id)
+        .eq(statusColumn, 'in_progress')
+        .eq(attemptsColumn, attempts)
+        .eq('claim_started_at', now)
+        .limit(1);
+      if (segmentsOnly) readClaim = readClaim.eq('status', 'completed');
+      const { data: claimed, error: readError } = await readClaim.maybeSingle();
+      if (readError) throw new Error(`claimed job read: ${readError.message}`);
       if (claimed) return claimed;
     }
+    // Every candidate changed before we could claim it. Read the next batch.
     await new Promise(r => setTimeout(r, 200 + Math.random() * 300));
   }
-  return null;
+}
+
+async function failJob(job, message) {
+  let query = supabase.from('podcast_transcription_jobs')
+    .update({
+      [statusColumn]: 'failed',
+      [segmentsOnly ? 'segment_error' : 'last_error']: message,
+      claim_started_at: null,
+      updated_at: new Date().toISOString(),
+    }, { count: 'exact' })
+    .eq('id', job.id)
+    .eq(statusColumn, 'in_progress')
+    .eq(attemptsColumn, job[attemptsColumn]);
+  if (segmentsOnly) query = query.eq('status', 'completed');
+  const { count, error } = await query;
+  if (error) throw new Error(`job failure update: ${error.message}`);
+  if (count !== 0 && count !== 1) throw new Error(`job failure update: unexpected affected row count ${count}`);
+  return count === 1;
 }
 
 const WORKER_ID = process.env.WORKER_ID || String(process.pid);
@@ -405,32 +382,25 @@ const WORKER_ID = process.env.WORKER_ID || String(process.pid);
 async function main() {
   console.log(`[transcribe w${WORKER_ID}] Provider: ${PROVIDER} (${PROVIDER_CFG.label}) · $${COST_PER_HOUR}/hr · Mode: ${isDryRun ? 'DRY RUN' : 'LIVE'}${retryFailed ? ' (+ retry failed)' : ''}`);
 
-  if (isDryRun && segmentsOnly) {
-    let q = supabase.from('podcast_transcription_jobs').select('id', { count: 'exact', head: true })
-      .eq('status', 'completed').lt('segment_attempts', MAX_ATTEMPTS);
-    q = retryFailed ? q.or('segment_status.is.null,segment_status.eq.failed') : q.is('segment_status', null);
-    const { count } = await q;
-    console.log(`[transcribe w${WORKER_ID}] DRY (segments-only): ${count} completed jobs would get timed segments`);
-    return;
-  }
   if (isDryRun) {
-    const statusFilter = retryFailed ? ['pending', 'failed'] : ['pending'];
-    const { count } = await supabase
+    const staleBefore = new Date(Date.now() - CLAIM_TIMEOUT_MS).toISOString();
+    const query = supabase
       .from('podcast_transcription_jobs')
-      .select('id', { count: 'exact', head: true })
-      .in('status', statusFilter)
-      .lt('attempts', MAX_ATTEMPTS);
-    console.log(`[transcribe w${WORKER_ID}] DRY: ${count} jobs would be processed`);
+      .select('id', { count: 'exact', head: true });
+    const { count, error } = await eligibleJobs(query, staleBefore);
+    if (error) throw new Error(`job count: ${error.message}`);
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error('job count: missing exact count');
+    console.log(`[transcribe w${WORKER_ID}] DRY${segmentsOnly ? ' (segments-only)' : ''}: ${Math.min(count, LIMIT)} jobs would be processed`);
     return;
   }
 
-  let done = 0, failed = 0, totalCost = 0, totalSeconds = 0;
+  let done = 0, failed = 0, lostClaims = 0, totalCost = 0, totalSeconds = 0;
   let processedCount = 0;
   const startedAt = Date.now();
   const startLimit = LIMIT === Infinity ? Infinity : LIMIT;
 
   while (processedCount < startLimit) {
-    const job = segmentsOnly ? await claimNextSegmentJob() : await claimNextJob();
+    const job = await claimNextJob();
     if (!job) break;
     processedCount++;
 
@@ -439,8 +409,8 @@ async function main() {
 
     // job is already claimed (in_progress, attempts bumped) by claimNextJob
 
-    let transcript = '';
-    let tempFiles = [];
+    const tempFiles = [];
+    let saving = false;
     try {
       const sizeBytes = job.audio_bytes || 0;
 
@@ -474,61 +444,36 @@ async function main() {
           uploadPath = lower;
         }
       }
-      const result = await transcribeFile(uploadPath);
-      transcript = result.text;
-
-      if (!transcript || transcript.length < 100) {
-        throw new Error(`Empty or too-short transcript (${transcript.length} chars)`);
-      }
+      const { text: transcript, segments } = await transcribeFile(uploadPath);
 
       const costUsd = (job.duration_seconds / 3600) * COST_PER_HOUR;
       totalCost += costUsd;
       totalSeconds += job.duration_seconds;
 
-      if (!result.segments.length) throw new Error('verbose_json returned no segments');
-      const segCount = await saveSegments(job.id, result.segments);
-      const segFields = {
-        segment_status: 'done', segment_count: segCount, segment_error: null,
-        segments_provider: PROVIDER_CFG.providerTag, segmented_at: new Date().toISOString(),
-      };
-
-      if (segmentsOnly) {
-        const up = await supabase.from('podcast_transcription_jobs')
-          .update({ ...segFields, updated_at: new Date().toISOString() }).eq('id', job.id);
-        if (up.error) throw new Error(`segment status update: ${up.error.message}`);
-        done++;
-        console.log(`  ✓ ${segCount} segments · $${costUsd.toFixed(4)} (segments-only)`);
+      saving = true;
+      const saved = await saveSegments(job, segments, transcript, costUsd);
+      if (saved === null) {
+        lostClaims++;
+        console.log('  Claim lost before saving segments');
         continue;
       }
+      const { segment_count: segCount, rag_chunk_count: chunkCount } = saved;
 
-      await supabase.from('podcast_transcription_jobs').update({
-        ...segFields,
-        status: 'completed',
-        transcript_text: transcript,
-        transcript_chars: transcript.length,
-        transcribed_at: new Date().toISOString(),
-        provider: PROVIDER_CFG.providerTag,
-        provider_cost_usd: costUsd.toFixed(5),
-        last_error: null,
-        updated_at: new Date().toISOString(),
-      }).eq('id', job.id);
-
-      const chunkCount = await refoldDocument(job, transcript);
       done++;
-      console.log(`  ✓ ${transcript.length} chars · ${chunkCount} chunks · $${costUsd.toFixed(4)}`);
+      if (segmentsOnly) {
+        console.log(`  ✓ ${segCount} segments · $${costUsd.toFixed(4)} (segments-only)`);
+      } else {
+        console.log(`  ✓ ${transcript.length} chars · ${segCount} segments · ${chunkCount} new RAG chunks · $${costUsd.toFixed(4)}`);
+      }
     } catch (e) {
-      failed++;
+      if (saving) throw e; // Retain the claim for recovery after an uncertain DB write.
       const errMsg = String(e?.message || e).slice(0, 800);
       console.error(`  ✗ ${errMsg}`);
-      await supabase.from('podcast_transcription_jobs').update(segmentsOnly ? {
-        segment_status: 'failed',
-        segment_error: errMsg,
-        updated_at: new Date().toISOString(),
-      } : {
-        status: 'failed',
-        last_error: errMsg,
-        updated_at: new Date().toISOString(),
-      }).eq('id', job.id);
+      if (await failJob(job, errMsg)) failed++;
+      else {
+        lostClaims++;
+        console.log('  Claim lost before recording failure');
+      }
     } finally {
       for (const t of tempFiles) try { fs.unlinkSync(t); } catch {}
     }
@@ -538,6 +483,7 @@ async function main() {
   console.log(`\n[transcribe w${WORKER_ID}] ✅ Run complete`);
   console.log(`  Completed:    ${done}`);
   console.log(`  Failed:       ${failed}`);
+  console.log(`  Claims lost:  ${lostClaims}`);
   console.log(`  Total audio:  ${(totalSeconds / 3600).toFixed(1)} hrs`);
   console.log(`  Total spend:  $${totalCost.toFixed(2)}`);
   console.log(`  Elapsed:      ${elapsed} min`);
