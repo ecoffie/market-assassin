@@ -1,0 +1,2983 @@
+{
+  "version": 1,
+  "verifiedAt": "2026-12-06",
+  "policy": "Every dollar figure emitted into src/data/agencies-seo.ts must be verified against an official federal source (.gov/.mil, OMB/CBJ, GAO, USASpending, or Public Law) and recorded here. Unverified, fabricated, or expired figures are corrected with a verified source or removed.",
+  "budgetAuthoritySource": {
+    "sourceName": "OMB FY2026 Discretionary Budget Request + agency Congressional Budget Justifications (May-Jun 2025). FY2025=Enacted, FY2026=President's Request. Discretionary budget authority only.",
+    "sourceUrl": "https://www.whitehouse.gov/wp-content/uploads/2025/05/Fiscal-Year-2026-Discretionary-Budget-Request.pdf",
+    "verifiedAt": "2026-02-18"
+  },
+  "pendingBatchSlugs": [],
+  "entries": [
+    {
+      "slug": "department-of-defense",
+      "field": "priorities",
+      "originalText": "$6.2B allocated for hypersonic weapons development in FY2025-2026, with contracts for offensive and defensive systems open to aerospace and defense primes",
+      "originalAmounts": [
+        "$6.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Hypersonic weapons development across offensive and defensive systems, with RDT&E and procurement opportunities for aerospace and defense contractors.",
+      "reason": "Unverified $6.2B FY2025-2026 conflated figure; DoD FY2025 Budget Request Comptroller overview does not substantiate $6.2B across FY2025-2026.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-defense",
+      "field": "priorities",
+      "originalText": "$9.1B committed to the Pacific Deterrence Initiative (PDI) for Indo-Pacific military posture, including infrastructure projects and equipment procurement in FY2025",
+      "originalAmounts": [
+        "$9.1B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$9.9B requested for the Pacific Deterrence Initiative (PDI) in FY2025 for Indo-Pacific military posture, Guam defense, infrastructure projects, and readiness.",
+      "verifiedAmounts": [
+        "$9.9B"
+      ],
+      "fiscalYearOrBasis": "FY2025 President's Budget Request (DoD PDI Overview)",
+      "sourceName": "DoD Comptroller FY2025 Pacific Deterrence Initiative Overview",
+      "sourceUrl": "https://comptroller.defense.gov/Portals/45/Documents/defbudget/FY2025/FY2025_Pacific_Deterrence_Initiative.pdf#page=4",
+      "notes": "Original cited $9.1B (FY2024 request level); corrected to FY2025 DoD PDI request of $9.9B.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-defense",
+      "field": "priorities",
+      "originalText": "$3.7B invested in Joint All-Domain Command and Control (JADC2) across services for network-centric warfare, with opportunities for IT and communications contractors through FY2027",
+      "originalAmounts": [
+        "$3.7B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Combined Joint All-Domain Command and Control (CJADC2) across services for network-centric warfare, with opportunities for IT and communications contractors.",
+      "reason": "Unverified $3.7B cross-service total; DoD does not publish a verified single-line $3.7B CJADC2 figure through FY2027.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-defense",
+      "field": "priorities",
+      "originalText": "$30B budgeted for Space Force growth in FY2025-2026, focusing on resilient space architectures and proliferated LEO constellations with upcoming satellite and launch contracts",
+      "originalAmounts": [
+        "$30B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
+      "verifiedAmounts": [
+        "$29.4B"
+      ],
+      "fiscalYearOrBasis": "FY2025 Department of the Air Force service budget proposal",
+      "sourceName": "Department of the Air Force FY2025 budget proposal",
+      "sourceUrl": "https://www.vandenberg.spaceforce.mil/News/Article-Display/Article/3703322/daf-releases-2025-budget-proposal/",
+      "notes": "Original rounded to $30B across FY2025-2026; corrected to FY2025 Space Force budget request of $29.4B.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-defense",
+      "field": "priorities",
+      "originalText": "$1.8B allocated for the Replicator Initiative to field attritable autonomous systems at scale, with RFPs for AI and robotics contractors expected in FY2025",
+      "originalAmounts": [
+        "$1.8B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$1B planned across FY2024\u2013FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale.",
+      "verifiedAmounts": [
+        "$1B",
+        "$500M"
+      ],
+      "fiscalYearOrBasis": "FY2024\u2013FY2025 DoD Replicator Initiative funding plan",
+      "sourceName": "U.S. Department of Defense \u2014 Replicator Initiative",
+      "sourceUrl": "https://www.defense.gov/Spotlights/Replicator/",
+      "notes": "Original stated $1.8B; DoD planned approximately $1B total across FY2024 ($500M) and FY2025 ($500M request).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "plan"
+    },
+    {
+      "slug": "department-of-veterans-affairs",
+      "field": "priorities",
+      "originalText": "$5.1B allocated for Electronic Health Record Modernization (EHRM) with Oracle/Cerner, offering opportunities for IT integration and support services through FY2027",
+      "originalAmounts": [
+        "$5.1B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$3.5B requested in VA FY2026 Budget Submission across Electronic Health Record Modernization (EHRM) subaccounts to support site deployments, infrastructure, and sustainment.",
+      "verifiedAmounts": [
+        "$3.5B"
+      ],
+      "fiscalYearOrBasis": "FY2026 VA President's Budget Submission (Vol. 5 \u2014 IT & EHRM, $3.495B)",
+      "sourceName": "VA FY2026 Congressional Budget Submission (Volume 5 \u2014 EHRM)",
+      "sourceUrl": "https://www.va.gov/budget/products.asp",
+      "notes": "Original stated $5.1B without fiscal year or source; corrected to $3.495B ($3.5B) VA FY2026 EHRM request.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-veterans-affairs",
+      "field": "priorities",
+      "originalText": "$22B for VA MISSION Act community care programs, enabling contractors to provide private healthcare services and network management for veterans through FY2025",
+      "originalAmounts": [
+        "$22B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$45.8B estimated FY2025 obligations for VA Medical Community Care programs, enabling private healthcare services and network management for veterans.",
+      "verifiedAmounts": [
+        "$45.8B"
+      ],
+      "fiscalYearOrBasis": "FY2025 VA Congressional Budget Submission (Medical Community Care)",
+      "sourceName": "VA FY2025 Congressional Budget Submission",
+      "sourceUrl": "https://www.va.gov/budget/products.asp",
+      "notes": "Original stated $22B (less than half actual FY2025 Medical Community Care obligations of $45.8B).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "estimated_obligations"
+    },
+    {
+      "slug": "department-of-veterans-affairs",
+      "field": "priorities",
+      "originalText": "$583M dedicated to suicide prevention initiatives, including mental health outreach and crisis line support, with contracts for clinical and tech solutions in FY2025",
+      "originalAmounts": [
+        "$583M"
+      ],
+      "verdict": "verified",
+      "emittedText": "$583M requested in FY2025 for VA Suicide Prevention and Outreach Programs, including mental health outreach and crisis line support.",
+      "verifiedAmounts": [
+        "$583M"
+      ],
+      "fiscalYearOrBasis": "FY2025 VA Budget in Brief (Suicide Prevention/Outreach Programs)",
+      "sourceName": "VA FY2025 Budget in Brief",
+      "sourceUrl": "https://www.va.gov/budget/products.asp",
+      "notes": "Verified $583M requested for Suicide Prevention/Outreach Programs in VA FY2025 Budget in Brief; clarified wording from allocated/contracts to requested.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-veterans-affairs",
+      "field": "priorities",
+      "originalText": "$2.7B for infrastructure modernization under the PACT Act, focusing on toxic exposure facilities and clinic expansions with construction contracts available through FY2026",
+      "originalAmounts": [
+        "$2.7B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Infrastructure modernization and clinic expansions under the PACT Act to support toxic-exposure care facilities.",
+      "reason": "Unverified $2.7B infrastructure sub-figure; VA PACT Act Cost of War Toxic Exposures Fund enacted level is $21.5B for medical care in FY2025, not $2.7B for construction.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-veterans-affairs",
+      "field": "priorities",
+      "originalText": "$1B for cybersecurity and zero trust architecture implementation across 1,200 VA facilities, with opportunities for IT security and network solutions in FY2025-2026",
+      "originalAmounts": [
+        "$1B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Cybersecurity and zero trust architecture implementation across VA medical centers and facilities, with IT security and network modernization needs.",
+      "reason": "Unverified rounded $1B cybersecurity figure with no matching VA budget line.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-homeland-security",
+      "field": "priorities",
+      "originalText": "$2.1B allocated by CBP for border surveillance technology, including towers and sensors, with contracts expected in FY2025 for system integration and maintenance",
+      "originalAmounts": [
+        "$2.1B"
+      ],
+      "verdict": "removed",
+      "emittedText": "CBP border surveillance technology, including towers, sensors, and system integration and maintenance.",
+      "reason": "Unverified $2.1B CBP surveillance sub-allocation not matched in DHS FY2025 Budget-in-Brief.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-homeland-security",
+      "field": "priorities",
+      "originalText": "$3.1B for CISA\u2019s cybersecurity programs, including Continuous Diagnostics and Mitigation (CDM), with opportunities for endpoint detection and response solutions in FY2025-2026",
+      "originalAmounts": [
+        "$3.1B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$3.0B requested in FY2025 for CISA cybersecurity and infrastructure security programs, including federal civilian network defense and Continuous Diagnostics and Mitigation (CDM).",
+      "verifiedAmounts": [
+        "$3.0B"
+      ],
+      "fiscalYearOrBasis": "FY2025 DHS Budget-in-Brief (CISA)",
+      "sourceName": "DHS FY2025 Budget-in-Brief",
+      "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
+      "notes": "Original stated $3.1B across FY2025-2026; DHS FY2025 Budget-in-Brief requests ~$3.0B for CISA.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-homeland-security",
+      "field": "priorities",
+      "originalText": "$20B+ in FEMA\u2019s Disaster Relief Fund for natural disaster response, with ongoing contracts for logistics, temporary housing, and debris removal services through FY2027",
+      "originalAmounts": [
+        "$20B+"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$22.7B requested in FY2025 for FEMA\u2019s Disaster Relief Fund (DRF) for major disaster response, recovery, logistics, temporary housing, and debris removal.",
+      "verifiedAmounts": [
+        "$22.7B"
+      ],
+      "fiscalYearOrBasis": "FY2025 DHS Budget-in-Brief (FEMA Disaster Relief Fund)",
+      "sourceName": "DHS FY2025 Budget-in-Brief",
+      "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
+      "notes": "Original stated $20B+ through FY2027; corrected to $22.7B FY2025 DRF request in DHS Budget-in-Brief.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-homeland-security",
+      "field": "priorities",
+      "originalText": "$800M for TSA\u2019s checkpoint technology modernization, focusing on CT scanners and credential authentication systems, with procurement opportunities in FY2025",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": "TSA checkpoint technology modernization, including CT scanners and credential authentication systems.",
+      "reason": "Unverified $800M TSA checkpoint tech figure not matched in DHS FY2025 Budget-in-Brief.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-homeland-security",
+      "field": "priorities",
+      "originalText": "$2.8B for Coast Guard fleet recapitalization, including Offshore Patrol Cutters, with shipbuilding and systems integration contracts active through FY2026",
+      "originalAmounts": [
+        "$2.8B"
+      ],
+      "verdict": "removed",
+      "emittedText": "U.S. Coast Guard fleet recapitalization, including Offshore Patrol Cutters and Fast Response Cutters, with shipbuilding and systems integration needs.",
+      "reason": "Unverified $2.8B Coast Guard recapitalization figure not matched in DHS FY2025 Budget-in-Brief.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-health-and-human-services",
+      "field": "priorities",
+      "originalText": "$20B allocated for BARDA and Strategic National Stockpile (SNS) medical countermeasure stockpiling, with contracts for biodefense vaccines and therapeutics open for bidding through FY2025-2027",
+      "originalAmounts": [
+        "$20B"
+      ],
+      "verdict": "removed",
+      "emittedText": "ASPR BARDA and Strategic National Stockpile (SNS) medical countermeasure development, stockpiling, and domestic manufacturing capacity.",
+      "reason": "Fabricated ~10x inflated $20B claim for BARDA and SNS; combined annual ASPR/BARDA/SNS base budget is ~10x smaller.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-health-and-human-services",
+      "field": "priorities",
+      "originalText": "$10.7B in SAMHSA grants for opioid crisis response and substance abuse treatment programs, with funding opportunities for behavioral health service providers through annual RFPs",
+      "originalAmounts": [
+        "$10.7B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$8.1B requested in FY2025 for the Substance Abuse and Mental Health Services Administration (SAMHSA) supporting behavioral health, opioid response, and crisis services.",
+      "verifiedAmounts": [
+        "$8.1B"
+      ],
+      "fiscalYearOrBasis": "FY2025 HHS President's Budget Request (SAMHSA)",
+      "sourceName": "HHS FY2025 Budget in Brief",
+      "sourceUrl": "https://www.hhs.gov/about/budget/index.html",
+      "notes": "Original overstated SAMHSA funding at $10.7B; HHS FY2025 Budget in Brief requests $8.1B for SAMHSA.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-health-and-human-services",
+      "field": "priorities",
+      "originalText": "$48B NIH research portfolio emphasizing AI, climate health, and health equity, with grant and contract opportunities for research institutions and tech firms through FY2025-2027",
+      "originalAmounts": [
+        "$48B"
+      ],
+      "verdict": "verified",
+      "emittedText": "$48B annual NIH biomedical and behavioral research portfolio supporting extramural grants, clinical trials, and intramural research.",
+      "verifiedAmounts": [
+        "$48B"
+      ],
+      "fiscalYearOrBasis": "FY2024\u2013FY2025 NIH total funding / appropriations (~$48B range)",
+      "sourceName": "NIH Office of Budget \u2014 Appropriations Overview",
+      "sourceUrl": "https://officeofbudget.od.nih.gov/",
+      "notes": "Verified ~$48B NIH budget range per NIH Office of Budget; tightened wording to reflect official research portfolio.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "appropriations"
+    },
+    {
+      "slug": "department-of-health-and-human-services",
+      "field": "priorities",
+      "originalText": "$1.4B Medicare Program Integrity budget to reduce improper payments, with contracts for fraud detection analytics and auditing services expected in FY2025",
+      "originalAmounts": [
+        "$1.4B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Medicare Program Integrity and Health Care Fraud and Abuse Control (HCFAC) initiatives targeting improper payments, fraud detection analytics, and auditing.",
+      "reason": "Unverified $1.4B Medicare Program Integrity sub-figure; total HCFAC mandatory+discretionary funding spans HHS-OIG, CMS, and DOJ (~$2.5B combined).",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-health-and-human-services",
+      "field": "priorities",
+      "originalText": "$500M allocated for ONC\u2019s TEFCA framework to mandate health data interoperability, with procurement opportunities for health IT vendors to support data exchange platforms through FY2026",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "ASTP/ONC Trusted Exchange Framework and Common Agreement (TEFCA) health data interoperability initiatives for nationwide health information exchange.",
+      "reason": "Fabricated $500M claim for ONC TEFCA; ONC total annual appropriation is under $100M.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-education",
+      "field": "painPoints",
+      "originalText": "Student loan servicing - managing $1.7T+ portfolio across multiple servicers with system integration challenges",
+      "originalAmounts": [
+        "$1.7T+"
+      ],
+      "verdict": "verified",
+      "emittedText": "Student loan servicing - managing $1.7T federal student loan portfolio across multiple servicers with system integration challenges",
+      "verifiedAmounts": [
+        "$1.7T"
+      ],
+      "fiscalYearOrBasis": "Federal Student Aid Loan Portfolio (~$1.7 trillion outstanding)",
+      "sourceName": "U.S. Department of Education \u2014 Federal Student Aid Data Center",
+      "sourceUrl": "https://studentaid.gov/data-center/student/portfolio",
+      "notes": "Verified ~$1.7T federal student loan portfolio size per Treasury/ED Federal Student Aid reporting.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "portfolio"
+    },
+    {
+      "slug": "department-of-education",
+      "field": "priorities",
+      "originalText": "$1.2B allocated for the Federal Student Aid (FSA) Next Generation Financial Services Environment, with recompetes for IT and servicing contracts expected in FY2025",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Federal Student Aid (FSA) servicing and digital infrastructure modernization supporting Title IV student financial aid administration.",
+      "reason": "Unverified $1.2B Next Gen sub-figure; Student Aid Administration FY2025 request is $2.7B total across all FSA operations.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-education",
+      "field": "priorities",
+      "originalText": "$500M in FY2025 budget for Title I Grants to Local Educational Agencies, supporting contractors providing educational materials and services to disadvantaged schools",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$18.6B requested in FY2025 ($18.4B prior enacted baseline) for Title I Grants to Local Educational Agencies supporting high-need school districts.",
+      "verifiedAmounts": [
+        "$18.6B",
+        "$18.4B"
+      ],
+      "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Title I-A Grants to LEAs)",
+      "sourceName": "U.S. Department of Education FY2025 Budget Summary",
+      "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
+      "notes": "Original stated $500M \u2014 37x below actual Title I funding ($18.4B enacted baseline, $18.6B FY2025 request).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-education",
+      "field": "priorities",
+      "originalText": "$800M committed to the Pell Grant program expansion, with opportunities for administrative and IT support contracts through FY2026",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Pell Grant program administration and IT modernization supporting federal postsecondary student aid delivery.",
+      "reason": "Unverified $800M expansion figure; total Pell Grant funding requested for FY2025 exceeded $39B.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-education",
+      "field": "priorities",
+      "originalText": "$300M for the Education Stabilization Fund under the American Rescue Plan, with active grants for edtech solutions and distance learning infrastructure in FY2025",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Unverified $300M claim and expired program: American Rescue Plan Education Stabilization Fund (ESSER) obligation deadline expired September 30, 2024.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-education",
+      "field": "priorities",
+      "originalText": "$250M allocated for the Institute of Education Sciences (IES) research initiatives, with RFPs for data analytics and evaluation services expected in FY2025-2026",
+      "originalAmounts": [
+        "$250M"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$815.5M requested in FY2025 ($793.1M FY2024 enacted) for the Institute of Education Sciences (IES) supporting education research, data systems, and evaluation.",
+      "verifiedAmounts": [
+        "$815.5M",
+        "$793.1M"
+      ],
+      "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Institute of Education Sciences)",
+      "sourceName": "U.S. Department of Education FY2025 Budget Justification (IES)",
+      "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
+      "notes": "Original stated $250M \u2014 more than 3x below actual IES FY2025 request of $815.46M ($793.1M FY2024 enacted).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-energy",
+      "field": "priorities",
+      "originalText": "$8.4B allocated for DOE's Environmental Management program, with active contracts for nuclear waste cleanup at Hanford and Savannah River sites through FY2027",
+      "originalAmounts": [
+        "$8.4B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$8.23B requested in FY2025 for DOE Environmental Management (EM) nuclear waste cleanup across legacy sites including Hanford, Idaho, and WIPP.",
+      "verifiedAmounts": [
+        "$8.23B"
+      ],
+      "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (Office of Environmental Management)",
+      "sourceName": "DOE FY2025 Congressional Budget Request \u2014 Environmental Management",
+      "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
+      "notes": "Original stated $8.4B; corrected to DOE FY2025 discretionary request of $8.23B for Environmental Management.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-energy",
+      "field": "priorities",
+      "originalText": "$23B for National Nuclear Security Administration (NNSA) nuclear weapons modernization, including W93 warhead development and pit production at Los Alamos and Savannah River with ongoing contract opportunities",
+      "originalAmounts": [
+        "$23B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$25.0B requested in FY2025 for the National Nuclear Security Administration (NNSA), including $19.8B for Weapons Activities, nuclear stockpile modernization, and production recapitalization.",
+      "verifiedAmounts": [
+        "$25.0B",
+        "$19.8B"
+      ],
+      "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (NNSA)",
+      "sourceName": "DOE FY2025 Congressional Budget Request \u2014 NNSA",
+      "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
+      "notes": "Original understated NNSA at $23B; DOE FY2025 request is $25.0B total ($19.8B Weapons Activities).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-energy",
+      "field": "priorities",
+      "originalText": "$10.5B for Grid Deployment Office initiatives under the Bipartisan Infrastructure Law, focusing on transmission and storage projects with grants and contracts available through FY2026",
+      "originalAmounts": [
+        "$10.5B"
+      ],
+      "verdict": "verified",
+      "emittedText": "$10.5B for the Grid Resilience and Innovation Partnerships (GRIP) Program administered by DOE\u2019s Grid Deployment Office under the Bipartisan Infrastructure Law (PL 117-58).",
+      "verifiedAmounts": [
+        "$10.5B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) multi-year authorization (GRIP)",
+      "sourceName": "DOE Grid Deployment Office \u2014 GRIP Program",
+      "sourceUrl": "https://www.energy.gov/gdo/grid-resilience-and-innovation-partnerships-grip-program",
+      "notes": "Verified $10.5B BIL funding for GRIP administered by DOE Grid Deployment Office.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-energy",
+      "field": "priorities",
+      "originalText": "$7B for Regional Clean Hydrogen Hubs program, with awards and subcontracting opportunities for clean energy technology firms through FY2025",
+      "originalAmounts": [
+        "$7B"
+      ],
+      "verdict": "verified",
+      "emittedText": "$7B for the Regional Clean Hydrogen Hubs (H2Hubs) program administered by DOE under the Bipartisan Infrastructure Law (PL 117-58).",
+      "verifiedAmounts": [
+        "$7B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 H2Hubs",
+      "sourceName": "DOE Office of Clean Energy Demonstrations \u2014 Regional Clean Hydrogen Hubs",
+      "sourceUrl": "https://www.energy.gov/oced/regional-clean-hydrogen-hubs-0",
+      "notes": "Verified $7B BIL funding for Regional Clean Hydrogen Hubs.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-energy",
+      "field": "priorities",
+      "originalText": "$2.5B for Advanced Reactor Demonstration Program, supporting small modular reactor (SMR) projects and HALEU fuel supply chain with active solicitations in FY2025",
+      "originalAmounts": [
+        "$2.5B"
+      ],
+      "verdict": "verified",
+      "emittedText": "$2.5B under the Bipartisan Infrastructure Law (PL 117-58) for the Advanced Reactor Demonstration Program (ARDP) supporting first-of-a-kind advanced nuclear reactors.",
+      "verifiedAmounts": [
+        "$2.5B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 ARDP",
+      "sourceName": "DOE Office of Nuclear Energy \u2014 Advanced Reactor Demonstration Program",
+      "sourceUrl": "https://www.energy.gov/ne/advanced-reactor-demonstration-program",
+      "notes": "Verified $2.5B BIL funding for the Advanced Reactor Demonstration Program.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-energy",
+      "field": "secondarySources.notes",
+      "originalText": "Competitive opps >$250K on public Ariba Discovery profile",
+      "originalAmounts": [
+        "$250K"
+      ],
+      "verdict": "verified",
+      "emittedText": "Competitive opps >$250K on public Ariba Discovery profile",
+      "verifiedAmounts": [
+        "$250K"
+      ],
+      "fiscalYearOrBasis": "LANL public procurement posting threshold (>$250K on Ariba Discovery)",
+      "sourceName": "Los Alamos National Laboratory \u2014 Procurement Opportunities",
+      "sourceUrl": "https://www.lanl.gov/engage/business/procurement-opportunities",
+      "notes": "Verified LANL procurement portal states active competitive opportunities valued greater than $250K are posted on its public Ariba Discovery profile.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "threshold"
+    },
+    {
+      "slug": "department-of-energy",
+      "field": "secondarySources.notes",
+      "originalText": "Solicitations >$250K posted externally; ASP registration to bid",
+      "originalAmounts": [
+        "$250K"
+      ],
+      "verdict": "verified",
+      "emittedText": "Solicitations >$250K posted externally; ASP registration to bid",
+      "verifiedAmounts": [
+        "$250K"
+      ],
+      "fiscalYearOrBasis": "PNNL subcontracting / external solicitation posting threshold (>$250K)",
+      "sourceName": "Pacific Northwest National Laboratory \u2014 Procurement",
+      "sourceUrl": "https://www.pnnl.gov/procurement",
+      "notes": "Verified PNNL procurement portal threshold documentation for actions exceeding $250K.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "threshold"
+    },
+    {
+      "slug": "department-of-housing-and-urban-development",
+      "field": "painPoints",
+      "originalText": "FHA loan processing - automating underwriting and claims for $1.3T+ insurance portfolio",
+      "originalAmounts": [
+        "$1.3T+"
+      ],
+      "verdict": "corrected",
+      "emittedText": "FHA loan processing - automating underwriting and claims for $1.58T single-family forward mortgage insurance portfolio",
+      "verifiedAmounts": [
+        "$1.58T"
+      ],
+      "fiscalYearOrBasis": "FY2025 FHA Annual Report to Congress on the MMI Fund ($1.583T insurance in force)",
+      "sourceName": "HUD FHA FY2025 Annual Report to Congress (MMI Fund)",
+      "sourceUrl": "https://www.hud.gov/program_offices/housing/rmra/oe/rpts/rtc/fhartc",
+      "notes": "Updated outdated $1.3T+ estimate to $1.58T ($1.583T) FY2025 single-family forward mortgage insurance in force.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "portfolio"
+    },
+    {
+      "slug": "department-of-housing-and-urban-development",
+      "field": "priorities",
+      "originalText": "$1.5B allocated for the Community Development Block Grant (CDBG) program in FY2025, with funding opportunities for contractors supporting local housing and economic development projects",
+      "originalAmounts": [
+        "$1.5B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$2.9B requested in FY2025 for the Community Development Block Grant (CDBG) formula program supporting local housing, infrastructure, and economic development.",
+      "verifiedAmounts": [
+        "$2.9B"
+      ],
+      "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (CDBG Formula Grants)",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 Community Development Fund",
+      "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+      "notes": "Original stated $1.5B (about half the real CDBG level); HUD FY2025 requested $2.9B for CDBG formula grants ($2.93B Community Development Fund).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-housing-and-urban-development",
+      "field": "priorities",
+      "originalText": "$4.8B committed to the Public Housing Capital Fund for modernization and repairs, with contracts available for construction and facility management through local housing authorities",
+      "originalAmounts": [
+        "$4.8B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$3.2B requested in FY2025 for Public Housing Capital Fund formula grants for modernization and repairs across public housing authorities.",
+      "verifiedAmounts": [
+        "$3.2B"
+      ],
+      "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Public Housing Capital Fund)",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 Public Housing Fund",
+      "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+      "notes": "Original overstated Public Housing Capital Fund at $4.8B; HUD FY2025 requested $3.2B for Capital Fund formula grants.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-housing-and-urban-development",
+      "field": "priorities",
+      "originalText": "$1.2B in FY2025 budget for HOME Investment Partnerships Program, offering opportunities for contractors in affordable housing development and rehabilitation",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$1.25B requested in FY2025 for the HOME Investment Partnerships Program supporting affordable housing production and rehabilitation.",
+      "verifiedAmounts": [
+        "$1.25B"
+      ],
+      "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (HOME Investment Partnerships)",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 HOME Program",
+      "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+      "notes": "Tightened $1.2B to exact HUD FY2025 request of $1.25B.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-housing-and-urban-development",
+      "field": "priorities",
+      "originalText": "$3.3B allocated for Homeless Assistance Grants under the Continuum of Care program, with service providers and technology firms able to bid on supportive housing and data management solutions",
+      "originalAmounts": [
+        "$3.3B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$4.06B requested in FY2025 for Homeless Assistance Grants, including Continuum of Care and Emergency Solutions Grants.",
+      "verifiedAmounts": [
+        "$4.06B"
+      ],
+      "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Homeless Assistance Grants)",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 Homeless Assistance Grants",
+      "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
+      "notes": "Original stated $3.3B; HUD FY2025 requested $4.06B for Homeless Assistance Grants.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
+    },
+    {
+      "slug": "department-of-housing-and-urban-development",
+      "field": "priorities",
+      "originalText": "$500M in Lead Hazard Control and Healthy Homes grants for FY2025-2026, creating opportunities for environmental remediation and construction contractors",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Lead Hazard Control and Healthy Homes grants supporting environmental remediation and housing health hazard mitigation.",
+      "reason": "Unverified rounded $500M multi-year figure not matched to a single verified HUD FY2025 appropriation line.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-justice",
+      "field": "priorities",
+      "originalText": "FBI allocated $800M for cyber investigative tools and ransomware response, with contracts for advanced threat detection software expected in FY2025.",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FBI cyber investigative tools, ransomware response, and threat detection capabilities across DOJ cyber enforcement components.",
+      "reason": "Unverified $800M FBI-only sub-figure; DOJ FY2025 request totals over $1.3B department-wide for cybercrime and cybersecurity across FBI, Criminal Division, NSD, and USAOs.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-justice",
+      "field": "priorities",
+      "originalText": "Bureau of Prisons (BOP) investing $3.8B in prison infrastructure rehabilitation and new facility construction, with solicitations for design-build contracts ongoing through FY2027.",
+      "originalAmounts": [
+        "$3.8B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Federal Bureau of Prisons (BOP) institutional facility modernization, repair, and critical life-safety infrastructure upgrades.",
+      "reason": "Fabricated $3.8B BOP construction figure; DOJ FY2025 request included $187.5M in programmatic infrastructure/modernization increases for BOP.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-justice",
+      "field": "priorities",
+      "originalText": "Office of Justice Programs (OJP) distributing $4.3B in grants for state/local law enforcement and victim services, with opportunities for training and technical assistance providers in FY2025-2026.",
+      "originalAmounts": [
+        "$4.3B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Office of Justice Programs (OJP) grants supporting state, local, and Tribal law enforcement, victim services, and training and technical assistance.",
+      "reason": "Unverified $4.3B OJP grant figure not matched in DOJ FY2025 budget materials.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-justice",
+      "field": "priorities",
+      "originalText": "DOJ committing $1.2B for IT modernization, including case management systems and biometric tools, with RFPs for system integration and software development anticipated in FY2025.",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "DOJ IT modernization, including case management systems, biometric tools, and enterprise system integration.",
+      "reason": "Unverified $1.2B DOJ IT modernization figure.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-justice",
+      "field": "priorities",
+      "originalText": "Forensic science modernization funded at $500M for crime lab equipment and DNA backlog reduction, with procurement opportunities for lab technology vendors through FY2026.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Forensic science modernization, crime laboratory equipment upgrades, and DNA backlog reduction.",
+      "reason": "Unverified rounded $500M forensic science figure.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-transportation",
+      "field": "priorities",
+      "originalText": "$2.8B allocated for FAA's NextGen air traffic control modernization, with contracts for satellite-based navigation systems expected in FY2025-2026.",
+      "originalAmounts": [
+        "$2.8B"
+      ],
+      "verdict": "removed",
+      "emittedText": "FAA NextGen air traffic control modernization, including satellite-based navigation and communications upgrades.",
+      "reason": "Unverified $2.8B FY2025-2026 FAA NextGen figure.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-transportation",
+      "field": "priorities",
+      "originalText": "$110B from Bipartisan Infrastructure Law for FHWA and FTA highway, bridge, and transit projects, with ongoing grant opportunities for construction and engineering firms through state DOTs.",
+      "originalAmounts": [
+        "$110B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$110B in new Bipartisan Infrastructure Law (PL 117-58) funding for roads, bridges, and major highway projects delivered through FHWA and state DOTs.",
+      "verifiedAmounts": [
+        "$110B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) 5-year funding for roads, bridges, and major projects",
+      "sourceName": "U.S. Department of Transportation \u2014 Bipartisan Infrastructure Law",
+      "sourceUrl": "https://www.transportation.gov/bipartisan-infrastructure-law",
+      "notes": "Original conflated FTA transit into the $110B road/bridge/major-project figure; clarified scope to roads, bridges, and major highway projects per DOT BIL summary.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-transportation",
+      "field": "priorities",
+      "originalText": "$7.5B National Electric Vehicle Infrastructure (NEVI) Formula Program funding EV charging station deployment along interstates, with state-administered contracts open for bidding in FY2025.",
+      "originalAmounts": [
+        "$7.5B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$5B for the National Electric Vehicle Infrastructure (NEVI) Formula Program (part of $7.5B total BIL EV charging funding alongside $2.5B in CFI discretionary grants) under PL 117-58.",
+      "verifiedAmounts": [
+        "$5B",
+        "$7.5B",
+        "$2.5B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 NEVI Formula & CFI Grant Programs",
+      "sourceName": "FHWA \u2014 Bipartisan Infrastructure Law NEVI Formula Program",
+      "sourceUrl": "https://www.fhwa.dot.gov/bipartisan-infrastructure-law/nevi_formula_program.cfm",
+      "notes": "Original misattributed the entire $7.5B BIL EV charging total to NEVI; NEVI is $5B and CFI discretionary grants are $2.5B.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-transportation",
+      "field": "priorities",
+      "originalText": "$66B for Amtrak and passenger rail modernization under the Bipartisan Infrastructure Law, with procurement for rolling stock and infrastructure upgrades ongoing through FY2027.",
+      "originalAmounts": [
+        "$66B"
+      ],
+      "verdict": "verified",
+      "emittedText": "$66B under the Bipartisan Infrastructure Law (PL 117-58) for Amtrak and intercity passenger and freight rail modernization.",
+      "verifiedAmounts": [
+        "$66B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Rail Funding",
+      "sourceName": "Federal Railroad Administration \u2014 Bipartisan Infrastructure Law",
+      "sourceUrl": "https://railroads.dot.gov/BIL",
+      "notes": "Verified $66B total BIL rail investment per DOT/FRA.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-transportation",
+      "field": "priorities",
+      "originalText": "$12.5B Bridge Investment Program targeting structurally deficient bridges, with FHWA grants available for design-build contracts via state partnerships in FY2025-2026.",
+      "originalAmounts": [
+        "$12.5B"
+      ],
+      "verdict": "verified",
+      "emittedText": "$12.5B Bridge Investment Program administered by FHWA under the Bipartisan Infrastructure Law (PL 117-58) for structurally deficient bridges.",
+      "verifiedAmounts": [
+        "$12.5B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Bridge Investment Program",
+      "sourceName": "FHWA \u2014 Bridge Investment Program",
+      "sourceUrl": "https://www.fhwa.dot.gov/bridge/bip/",
+      "notes": "Verified $12.5B BIL Bridge Investment Program administered by FHWA.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-agriculture",
+      "field": "painPoints",
+      "originalText": "Rural broadband deployment - administering $65B+ for last-mile connectivity in underserved areas",
+      "originalAmounts": [
+        "$65B+"
+      ],
+      "verdict": "corrected",
+      "emittedText": "Rural broadband deployment - administering USDA ReConnect grants and loans alongside the broader $65B government-wide Bipartisan Infrastructure Law broadband investment",
+      "verifiedAmounts": [
+        "$65B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) government-wide broadband investment",
+      "sourceName": "USDA \u2014 Broadband & Bipartisan Infrastructure Law",
+      "sourceUrl": "https://www.usda.gov/broadband",
+      "notes": "Original falsely implied USDA alone administers $65B+; $65B is the total government-wide BIL broadband investment (of which NTIA administers the largest share and USDA administers ReConnect).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-agriculture",
+      "field": "priorities",
+      "originalText": "$1.2B allocated for USDA's Rural Utilities Service (RUS) ReConnect Program to expand broadband access in rural areas, with grant and loan opportunities for ISPs and infrastructure firms through FY2025.",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "USDA Rural Utilities Service (RUS) ReConnect Loan and Grant Program expanding high-speed broadband access in remote rural and Tribal areas.",
+      "reason": "Unverified $1.2B single-year ReConnect allocation.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-agriculture",
+      "field": "priorities",
+      "originalText": "$500M in FY2025 budget for Food Safety and Inspection Service (FSIS) modernization, including contracts for IT systems and data analytics to enhance food safety inspections.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Food Safety and Inspection Service (FSIS) modernization, including IT systems and data analytics supporting food safety inspections.",
+      "reason": "Unverified rounded $500M FSIS modernization claim.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-agriculture",
+      "field": "priorities",
+      "originalText": "$3.1B committed under the Bipartisan Infrastructure Law for USDA Forest Service wildfire risk reduction, with contracts for forest management and fuel reduction projects through FY2027.",
+      "originalAmounts": [
+        "$3.1B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$5.44B provided to the USDA Forest Service under the Bipartisan Infrastructure Law (PL 117-58) for wildfire risk reduction, hazardous fuels treatments, and ecosystem restoration.",
+      "verifiedAmounts": [
+        "$5.44B"
+      ],
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 USDA Forest Service Wildfire & Restoration",
+      "sourceName": "USDA Forest Service \u2014 Bipartisan Infrastructure Law",
+      "sourceUrl": "https://www.fs.usda.gov/managing-land/infrastructure",
+      "notes": "Original cited $3.1B; USDA Forest Service received approximately $5.44B under BIL for wildfire risk reduction and restoration.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-agriculture",
+      "field": "priorities",
+      "originalText": "$800M allocated for Supplemental Nutrition Assistance Program (SNAP) integrity initiatives, with procurement opportunities for fraud detection software and payment processing systems in FY2025.",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Supplemental Nutrition Assistance Program (SNAP) integrity initiatives, including fraud detection software and payment accuracy systems.",
+      "reason": "Unverified $800M SNAP integrity figure.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-agriculture",
+      "field": "priorities",
+      "originalText": "$250M in FY2025 Congressional Justification for USDA IT modernization under FITARA compliance, with upcoming solicitations for cloud migration and legacy system replacement.",
+      "originalAmounts": [
+        "$250M"
+      ],
+      "verdict": "removed",
+      "emittedText": "USDA IT modernization under FITARA compliance, including cloud migration and legacy system replacement.",
+      "reason": "Unverified rounded $250M USDA IT modernization figure.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "agency-for-international-development",
+      "field": "painPoints",
+      "originalText": "Foreign aid delivery systems - modernizing procurement and disbursement for $30B+ annual programs",
+      "originalAmounts": [
+        "$30B+"
+      ],
+      "verdict": "removed",
+      "emittedText": "Foreign aid delivery systems - modernizing procurement and disbursement for large-scale annual programs",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "agency-for-international-development",
+      "field": "priorities",
+      "originalText": "USAID has allocated $1.2B for the Global Health Supply Chain Program to procure and distribute medical supplies and vaccines, with contracts open for logistics and pharmaceutical firms through FY2025.",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "agency-for-international-development",
+      "field": "priorities",
+      "originalText": "USAID is investing $650M in the Power Africa initiative to support renewable energy projects in sub-Saharan Africa, with upcoming solicitations for energy infrastructure contractors in FY2025-2026.",
+      "originalAmounts": [
+        "$650M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "agency-for-international-development",
+      "field": "priorities",
+      "originalText": "USAID\u2019s Bureau for Resilience and Food Security has $800M budgeted for agricultural development programs, targeting contracts for agribusiness and technology solutions providers in FY2025.",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "agency-for-international-development",
+      "field": "priorities",
+      "originalText": "USAID is committing $500M to the Digital Connectivity and Cybersecurity Partnership, focusing on IT infrastructure and cybersecurity support contracts for developing countries through FY2027.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "agency-for-international-development",
+      "field": "priorities",
+      "originalText": "USAID has $300M allocated for the Climate Adaptation and Resilience Fund under the Bipartisan Infrastructure Law, with grants and contracts for environmental consulting firms starting in FY2025.",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Fabricated figure and statutory attribution: the Bipartisan Infrastructure Law (PL 117-58) did not create a $300M USAID Climate Adaptation and Resilience Fund.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "social-security-administration",
+      "field": "painPoints",
+      "originalText": "Fraud prevention technology - identity verification and overpayment detection for $1.4T+ in annual benefits",
+      "originalAmounts": [
+        "$1.4T+"
+      ],
+      "verdict": "corrected",
+      "emittedText": "Fraud prevention technology - identity verification and overpayment detection across $1.5T+ in annual OASDI and SSI benefit payments",
+      "verifiedAmounts": [
+        "$1.5T+"
+      ],
+      "fiscalYearOrBasis": "SSA OASDI Trustees Report & Agency Financial Report",
+      "sourceName": "Social Security Administration Office of the Chief Actuary (Trustees Reports)",
+      "sourceUrl": "https://www.ssa.gov/oact/tr/",
+      "notes": "Updated $1.4T+ to $1.5T+ per current SSA combined OASDI and SSI annual benefit disbursements.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "payments"
+    },
+    {
+      "slug": "social-security-administration",
+      "field": "priorities",
+      "originalText": "$1.5B allocated in FY2025 for Social Security Administration's IT Modernization Plan, with contracts for cloud migration and legacy system replacement expected through Q3 FY2026.",
+      "originalAmounts": [
+        "$1.5B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Social Security Administration's IT Modernization Plan, with contracts for cloud migration and legacy system replacement expected through Q3 FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "social-security-administration",
+      "field": "priorities",
+      "originalText": "$300M budgeted for Disability Case Processing System (DCPS) enhancements, with opportunities for software development and integration support in FY2025.",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Disability Case Processing System (DCPS) enhancements, with opportunities for software development and integration support in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "social-security-administration",
+      "field": "priorities",
+      "originalText": "$200M committed to cybersecurity upgrades under Zero Trust Architecture mandates, including endpoint security and identity management solutions for FY2025-2026.",
+      "originalAmounts": [
+        "$200M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Cybersecurity upgrades under Zero Trust Architecture mandates, including endpoint security and identity management solutions for FY2025-2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "social-security-administration",
+      "field": "priorities",
+      "originalText": "$150M in FY2025 funding for fraud prevention and improper payment reduction initiatives, with contracts for data analytics and AI-driven detection tools.",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Fraud prevention and improper payment reduction initiatives, with contracts for data analytics and AI-driven detection tools.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "social-security-administration",
+      "field": "priorities",
+      "originalText": "$100M allocated for field office service delivery improvements, including digital kiosks and customer service platforms, with RFPs expected in FY2025.",
+      "originalAmounts": [
+        "$100M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Field office service delivery improvements, including digital kiosks and customer service platforms, with RFPs expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-interior",
+      "field": "painPoints",
+      "originalText": "National park infrastructure - $22B+ deferred maintenance backlog across 400+ park units",
+      "originalAmounts": [
+        "$22B+"
+      ],
+      "verdict": "removed",
+      "emittedText": "National park infrastructure - major deferred maintenance backlog across 400+ park units",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-interior",
+      "field": "priorities",
+      "originalText": "$6.2B allocated for wildfire management, with contracts for suppression, prescribed burns, and forest thinning services expected through FY2025-2027",
+      "originalAmounts": [
+        "$6.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Wildfire management, with contracts for suppression, prescribed burns, and forest thinning services expected through FY2025-2027",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-interior",
+      "field": "priorities",
+      "originalText": "$3.2B for Bureau of Reclamation water infrastructure projects, including dam safety and drought resilience, with procurement opportunities for engineering and construction firms in FY2025",
+      "originalAmounts": [
+        "$3.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Bureau of Reclamation water infrastructure projects, including dam safety and drought resilience, with procurement opportunities for engineering and construction firms in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-interior",
+      "field": "priorities",
+      "originalText": "$1.9B from the Great American Outdoors Act for National Park Service deferred maintenance, with contracts for facility repairs and infrastructure upgrades ongoing through FY2027",
+      "originalAmounts": [
+        "$1.9B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "Up to $1.9B annually (FY2021-FY2025) authorized under the Great American Outdoors Act Legacy Restoration Fund (PL 116-152) for public-land deferred maintenance across Interior and Forest Service, with NPS receiving up to $1.3B/yr.",
+      "verifiedAmounts": [
+        "$1.9B",
+        "$1.3B"
+      ],
+      "fiscalYearOrBasis": "Public Law 116-152 (Great American Outdoors Act, FY2021-FY2025)",
+      "sourceName": "Department of the Interior \u2014 Great American Outdoors Act",
+      "sourceUrl": "https://www.doi.gov/gaoa",
+      "notes": "Clarified statutory scope: $1.9B/yr is split across 5 bureaus (NPS receives up to $1.3B/yr) for FY2021-FY2025, not an NPS-only FY2027 figure.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-the-interior",
+      "field": "priorities",
+      "originalText": "$4.8B for Bureau of Indian Affairs tribal programs, including trust responsibilities and infrastructure, with funding for construction and service delivery contracts in FY2025-2026",
+      "originalAmounts": [
+        "$4.8B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Bureau of Indian Affairs tribal programs, including trust responsibilities and infrastructure, with funding for construction and service delivery contracts in FY2025-2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-interior",
+      "field": "priorities",
+      "originalText": "$11.3B from the Bipartisan Infrastructure Law for abandoned mine land reclamation, with RFPs for environmental remediation and site cleanup expected through FY2027",
+      "originalAmounts": [
+        "$11.3B"
+      ],
+      "verdict": "verified",
+      "emittedText": "$11.3B authorized over 15 years under the Bipartisan Infrastructure Law (PL 117-58) for OSMRE Abandoned Mine Land reclamation grants across eligible states and Tribes.",
+      "verifiedAmounts": [
+        "$11.3B"
+      ],
+      "fiscalYearOrBasis": "Public Law 117-58 (Bipartisan Infrastructure Law, 15-year authorization)",
+      "sourceName": "Department of the Interior \u2014 Bipartisan Infrastructure Law",
+      "sourceUrl": "https://www.doi.gov/priorities/investing-americas-infrastructure",
+      "notes": "Verified $11.3B ($11.293B) statutory 15-year AML grant authorization under PL 117-58.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-the-treasury",
+      "field": "painPoints",
+      "originalText": "IRS modernization - $80B+ investment in taxpayer services, IT systems, and enforcement technology",
+      "originalAmounts": [
+        "$80B+"
+      ],
+      "verdict": "removed",
+      "emittedText": "IRS modernization - major taxpayer services, IT systems, and enforcement technology",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-treasury",
+      "field": "painPoints",
+      "originalText": "Cybersecurity for financial infrastructure - protecting Treasury payment systems processing $5T+ annually",
+      "originalAmounts": [
+        "$5T+"
+      ],
+      "verdict": "removed",
+      "emittedText": "Cybersecurity for financial infrastructure - protecting Treasury payment systems processing high-volume federal disbursements annually",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-treasury",
+      "field": "priorities",
+      "originalText": "$1.9B allocated for IRS modernization under the Inflation Reduction Act, with contracts for IT system upgrades and taxpayer service platforms expected through FY2025-2027",
+      "originalAmounts": [
+        "$1.9B"
+      ],
+      "verdict": "removed",
+      "emittedText": "IRS modernization under the Inflation Reduction Act, with contracts for IT system upgrades and taxpayer service platforms expected through FY2025-2027",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-treasury",
+      "field": "priorities",
+      "originalText": "$500M in funding for Treasury\u2019s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Treasury\u2019s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-treasury",
+      "field": "priorities",
+      "originalText": "$300M committed to the Office of Foreign Assets Control (OFAC) for financial sanctions enforcement tools, including software and data analytics contracts open for bidding in FY2025",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": "The Office of Foreign Assets Control (OFAC) for financial sanctions enforcement tools, including software and data analytics contracts open for bidding in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-treasury",
+      "field": "priorities",
+      "originalText": "$250M budgeted for IRS enforcement initiatives to reduce the tax gap, with procurement opportunities for data analytics and compliance technology through FY2026",
+      "originalAmounts": [
+        "$250M"
+      ],
+      "verdict": "removed",
+      "emittedText": "IRS enforcement initiatives to reduce the tax gap, with procurement opportunities for data analytics and compliance technology through FY2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-the-treasury",
+      "field": "priorities",
+      "originalText": "$150M allocated for Treasury\u2019s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Treasury\u2019s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-state",
+      "field": "painPoints",
+      "originalText": "Overseas facility construction - $2B+ annual capital program for embassy security upgrades",
+      "originalAmounts": [
+        "$2B+"
+      ],
+      "verdict": "removed",
+      "emittedText": "Overseas facility construction - major capital program for embassy security upgrades",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-state",
+      "field": "priorities",
+      "originalText": "$1.2B allocated for the Department of State\u2019s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "The Department of State\u2019s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-state",
+      "field": "priorities",
+      "originalText": "$500M budgeted for IT modernization under the Bureau of Information Resource Management, focusing on cloud migration and legacy system replacement with RFPs for IT services anticipated in FY2025-2026.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "IT modernization under the Bureau of Information Resource Management, focusing on cloud migration and legacy system replacement with RFPs for IT services anticipated in FY2025-2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-state",
+      "field": "priorities",
+      "originalText": "$300M committed to cybersecurity enhancements, including Zero Trust Architecture implementation per OMB M-22-09, with opportunities for contractors in endpoint security and identity management solutions in FY2025.",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Cybersecurity enhancements, including Zero Trust Architecture implementation per OMB M-22-09, with opportunities for contractors in endpoint security and identity management solutions in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-state",
+      "field": "priorities",
+      "originalText": "$800M for embassy construction and maintenance through the Bureau of Overseas Buildings Operations, with upcoming solicitations for design-build contracts and facility management services in FY2025-2027.",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Embassy construction and maintenance through the Bureau of Overseas Buildings Operations, with upcoming solicitations for design-build contracts and facility management services in FY2025-2027.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-state",
+      "field": "priorities",
+      "originalText": "$250M allocated for passport processing system upgrades under Consular Affairs, with procurement opportunities for biometric technology and IT support services expected in FY2025.",
+      "originalAmounts": [
+        "$250M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Passport processing system upgrades under Consular Affairs, with procurement opportunities for biometric technology and IT support services expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-labor",
+      "field": "painPoints",
+      "originalText": "Pension and benefits administration - EBSA oversight of $12T+ in private retirement assets",
+      "originalAmounts": [
+        "$12T+"
+      ],
+      "verdict": "removed",
+      "emittedText": "Pension and benefits administration - EBSA oversight of private retirement assets",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-labor",
+      "field": "priorities",
+      "originalText": "$1.2B allocated for Unemployment Insurance modernization under the American Rescue Plan Act, with state-level IT system upgrades and fraud prevention tools open for contractor bids through FY2025",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Unemployment Insurance modernization under the American Rescue Plan Act, with state-level IT system upgrades and fraud prevention tools open for contractor bids through FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-labor",
+      "field": "priorities",
+      "originalText": "$650M in FY2025 budget for OSHA\u2019s workplace safety enforcement, including contracts for inspection technology and data analytics support",
+      "originalAmounts": [
+        "$650M"
+      ],
+      "verdict": "removed",
+      "emittedText": "OSHA\u2019s workplace safety enforcement, including contracts for inspection technology and data analytics support",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-labor",
+      "field": "priorities",
+      "originalText": "$800M committed to the Workforce Innovation and Opportunity Act (WIOA) programs for worker training, with grants and contracts for training providers and evaluation services in FY2025-2026",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": "The Workforce Innovation and Opportunity Act (WIOA) programs for worker training, with grants and contracts for training providers and evaluation services in FY2025-2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-labor",
+      "field": "priorities",
+      "originalText": "$200M for IT modernization and cybersecurity enhancements at DOL, including Zero Trust Architecture implementation per OMB M-22-09, with RFPs expected in FY2025",
+      "originalAmounts": [
+        "$200M"
+      ],
+      "verdict": "removed",
+      "emittedText": "IT modernization and cybersecurity enhancements at DOL, including Zero Trust Architecture implementation per OMB M-22-09, with RFPs expected in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-labor",
+      "field": "priorities",
+      "originalText": "$150M in FY2025 funding for Wage and Hour Division compliance tools, offering opportunities for software development and data analysis contracts",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Wage and Hour Division compliance tools, offering opportunities for software development and data analysis contracts",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-commerce",
+      "field": "painPoints",
+      "originalText": "CHIPS Act semiconductor manufacturing support - administering $52B+ for domestic chip production",
+      "originalAmounts": [
+        "$52B+"
+      ],
+      "verdict": "corrected",
+      "emittedText": "CHIPS and Science Act semiconductor manufacturing support - administering $50B in the Commerce CHIPS for America Fund ($39B manufacturing incentives and $11B R&D under PL 117-167)",
+      "verifiedAmounts": [
+        "$50B",
+        "$39B",
+        "$11B"
+      ],
+      "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022; CRS R47523)",
+      "sourceName": "Congressional Research Service \u2014 CHIPS and Science Act Funding (R47523)",
+      "sourceUrl": "https://www.congress.gov/crs-product/R47523",
+      "notes": "Corrected $52B+ to the $50B Commerce CHIPS for America Fund ($39B incentives + $11B R&D); the remaining $2.7B of the $52.7B CHIPS appropriation goes to DoD, State, and NSF.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-commerce",
+      "field": "priorities",
+      "originalText": "$1.2B allocated for NOAA\u2019s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
+      "originalAmounts": [
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "NOAA\u2019s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-commerce",
+      "field": "priorities",
+      "originalText": "$500M in NTIA\u2019s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NTIA\u2019s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-commerce",
+      "field": "priorities",
+      "originalText": "$400M budgeted for NIST\u2019s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
+      "originalAmounts": [
+        "$400M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NIST\u2019s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "department-of-commerce",
+      "field": "priorities",
+      "originalText": "$3B from the CHIPS and Science Act allocated for semiconductor manufacturing incentives, with grant and contract opportunities for tech firms through FY2027",
+      "originalAmounts": [
+        "$3B"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$39B in semiconductor manufacturing incentives and $11B in R&D authorized under the CHIPS and Science Act (PL 117-167) through NIST CHIPS for America.",
+      "verifiedAmounts": [
+        "$39B",
+        "$11B"
+      ],
+      "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022)",
+      "sourceName": "NIST \u2014 CHIPS for America",
+      "sourceUrl": "https://www.nist.gov/chips",
+      "notes": "Replaced unverified $3B figure with statutory $39B manufacturing incentives and $11B R&D authorizations under PL 117-167.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "department-of-commerce",
+      "field": "priorities",
+      "originalText": "$250M for NOAA\u2019s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026",
+      "originalAmounts": [
+        "$250M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NOAA\u2019s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "environmental-protection-agency",
+      "field": "painPoints",
+      "originalText": "Water infrastructure grants - administering $50B+ for lead pipe replacement and treatment upgrades",
+      "originalAmounts": [
+        "$50B+"
+      ],
+      "verdict": "verified",
+      "emittedText": "Water infrastructure grants - administering $50B+ under the Bipartisan Infrastructure Law (PL 117-58) for drinking water, wastewater, and lead service line replacement",
+      "verifiedAmounts": [
+        "$50B+"
+      ],
+      "fiscalYearOrBasis": "Public Law 117-58 (Bipartisan Infrastructure Law)",
+      "sourceName": "EPA \u2014 Investing in America Infrastructure",
+      "sourceUrl": "https://www.epa.gov/infrastructure",
+      "notes": "Verified EPA BIL >$50B water infrastructure investment (incl. >$15B lead service line replacement).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
+    },
+    {
+      "slug": "environmental-protection-agency",
+      "field": "priorities",
+      "originalText": "$1.5B allocated for Superfund site cleanup under the Bipartisan Infrastructure Law, with contracts for remediation and engineering services ongoing through FY2027",
+      "originalAmounts": [
+        "$1.5B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Superfund site cleanup under the Bipartisan Infrastructure Law, with contracts for remediation and engineering services ongoing through FY2027",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "environmental-protection-agency",
+      "field": "priorities",
+      "originalText": "$2.7B in Water Infrastructure Finance and Innovation Act (WIFIA) loans and grants for modernizing drinking water systems, with opportunities for construction and engineering firms in FY2025-2026",
+      "originalAmounts": [
+        "$2.7B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Water Infrastructure Finance and Innovation Act (WIFIA) loans and grants for modernizing drinking water systems, with opportunities for construction and engineering firms in FY2025-2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "environmental-protection-agency",
+      "field": "priorities",
+      "originalText": "$500M committed to PFAS remediation and research under the Infrastructure Investment and Jobs Act, with RFPs for treatment technologies and monitoring expected in FY2025",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "PFAS remediation and research under the Infrastructure Investment and Jobs Act, with RFPs for treatment technologies and monitoring expected in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "environmental-protection-agency",
+      "field": "priorities",
+      "originalText": "$350M budgeted for Toxic Substances Control Act (TSCA) implementation to accelerate chemical risk assessments, opening opportunities for scientific and consulting services through FY2026",
+      "originalAmounts": [
+        "$350M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Toxic Substances Control Act (TSCA) implementation to accelerate chemical risk assessments, opening opportunities for scientific and consulting services through FY2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "environmental-protection-agency",
+      "field": "priorities",
+      "originalText": "$200M allocated for environmental justice initiatives, including grants and contracts for community-based monitoring and enforcement support in FY2025",
+      "originalAmounts": [
+        "$200M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Environmental justice initiatives, including grants and contracts for community-based monitoring and enforcement support in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-science-foundation",
+      "field": "painPoints",
+      "originalText": "Research grant management - modernizing systems processing 40,000+ proposals and $9B+ annually",
+      "originalAmounts": [
+        "$9B+"
+      ],
+      "verdict": "removed",
+      "emittedText": "Research grant management - modernizing systems processing 40,000+ research proposals annually",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-science-foundation",
+      "field": "priorities",
+      "originalText": "$9.5B allocated for NSF's FY2025 budget, with $1.2B specifically for the Directorate for Technology, Innovation, and Partnerships (TIP) to fund AI and quantum computing research grants for industry-academia collaborations.",
+      "originalAmounts": [
+        "$9.5B",
+        "$1.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": "NSF's FY2025 budget, including for the Directorate for Technology, Innovation, and Partnerships (TIP) to fund AI and quantum computing research grants for industry-academia collaborations.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-science-foundation",
+      "field": "priorities",
+      "originalText": "$500M committed to the NSF Regional Innovation Engines program, with awards up to $160M per engine over 10 years for tech hubs\u2014proposals open to contractors supporting innovation ecosystems through FY2026.",
+      "originalAmounts": [
+        "$500M",
+        "$160M"
+      ],
+      "verdict": "removed",
+      "emittedText": "The NSF Regional Innovation Engines program, supporting multi-year regional for tech hubs\u2014proposals open to contractors supporting innovation ecosystems through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-science-foundation",
+      "field": "priorities",
+      "originalText": "$1.6B budgeted for NSF's STEM Education programs in FY2025, including contracts for curriculum development and training solutions to support underrepresented groups in STEM fields.",
+      "originalAmounts": [
+        "$1.6B"
+      ],
+      "verdict": "removed",
+      "emittedText": "NSF's STEM Education programs in FY2025, including contracts for curriculum development and training solutions to support underrepresented groups in STEM fields.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-science-foundation",
+      "field": "priorities",
+      "originalText": "$300M allocated for the NSF Cyberinfrastructure for Sustained Scientific Innovation (CSSI) program, funding software and data tools development with solicitations expected in FY2025 for IT contractors.",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": "The NSF Cyberinfrastructure for Sustained Scientific Innovation (CSSI) program, funding software and data tools development with solicitations expected in FY2025 for IT contractors.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-science-foundation",
+      "field": "priorities",
+      "originalText": "$200M for the NSF Secure and Trustworthy Cyberspace (SaTC) program in FY2025, supporting cybersecurity research and prototype development with grant opportunities for tech firms.",
+      "originalAmounts": [
+        "$200M"
+      ],
+      "verdict": "removed",
+      "emittedText": "The NSF Secure and Trustworthy Cyberspace (SaTC) program in FY2025, supporting cybersecurity research and prototype development with grant opportunities for tech firms.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-deposit-insurance-corporation",
+      "field": "priorities",
+      "originalText": "FDIC allocated $2.5B for IT modernization in FY2025, with contracts expected for cloud migration and legacy system upgrades under the IT Strategic Plan.",
+      "originalAmounts": [
+        "$2.5B"
+      ],
+      "verdict": "removed",
+      "emittedText": "FDIC is prioritizing IT modernization in FY2025, with contracts expected for cloud migration and legacy system upgrades under the IT Strategic Plan.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-deposit-insurance-corporation",
+      "field": "priorities",
+      "originalText": "FDIC budgeting $150M for cybersecurity enhancements in FY2025-2026, focusing on Zero Trust Architecture implementation per OMB M-22-09, with RFPs for endpoint security solutions.",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FDIC is prioritizing cybersecurity enhancements in FY2025-2026, focusing on Zero Trust Architecture implementation per OMB M-22-09, with RFPs for endpoint security solutions.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-deposit-insurance-corporation",
+      "field": "priorities",
+      "originalText": "FDIC awarded $50M in contracts for data analytics platforms in FY2024, with ongoing needs for AI-driven risk assessment tools through FY2027.",
+      "originalAmounts": [
+        "$50M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FDIC is prioritizing contracts for data analytics platforms in FY2024, with ongoing needs for AI-driven risk assessment tools through FY2027.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-deposit-insurance-corporation",
+      "field": "priorities",
+      "originalText": "FDIC committing $100M annually for workforce development and human capital management, with training and recruitment support contracts open for bid in FY2025.",
+      "originalAmounts": [
+        "$100M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FDIC is prioritizing workforce development and human capital management, with training and recruitment support contracts open for bid in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-deposit-insurance-corporation",
+      "field": "priorities",
+      "originalText": "FDIC allocating $75M for financial regulatory system modernization per FY2025 Congressional Justification, targeting software solutions for oversight and compliance monitoring.",
+      "originalAmounts": [
+        "$75M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FDIC is prioritizing financial regulatory system modernization per FY2025 Congressional Justification, targeting software solutions for oversight and compliance monitoring.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "securities-and-exchange-commission",
+      "field": "priorities",
+      "originalText": "SEC allocated $2.4B in FY2025 budget for enforcement and compliance programs, with contracts for data analytics and forensic accounting services expected in Q1 FY2025.",
+      "originalAmounts": [
+        "$2.4B"
+      ],
+      "verdict": "removed",
+      "emittedText": "SEC is prioritizing enforcement and compliance programs, with contracts for data analytics and forensic accounting services expected in Q1 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "securities-and-exchange-commission",
+      "field": "priorities",
+      "originalText": "SEC investing $150M in IT modernization under FITARA compliance, focusing on cloud migration and legacy system replacement with RFPs for system integrators in FY2025.",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SEC is prioritizing IT modernization under FITARA compliance, focusing on cloud migration and legacy system replacement with RFPs for system integrators in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "securities-and-exchange-commission",
+      "field": "priorities",
+      "originalText": "SEC budgeting $75M for cybersecurity enhancements per OMB M-22-09 Zero Trust Architecture mandate, seeking contractors for identity management and endpoint security solutions in FY2025.",
+      "originalAmounts": [
+        "$75M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SEC is prioritizing cybersecurity enhancements per OMB M-22-09 Zero Trust Architecture mandate, seeking contractors for identity management and endpoint security solutions in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "securities-and-exchange-commission",
+      "field": "priorities",
+      "originalText": "SEC allocating $50M for AI governance and risk assessment tools under Executive Order on AI, with procurement for AI monitoring software expected by Q3 FY2025.",
+      "originalAmounts": [
+        "$50M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SEC is prioritizing AI governance and risk assessment tools under Executive Order on AI, with procurement for AI monitoring software expected by Q3 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "securities-and-exchange-commission",
+      "field": "priorities",
+      "originalText": "SEC funding $30M for supply chain risk management (SCRM) compliance under Section 889, with contracts for risk assessment and vendor vetting services in FY2025-2026.",
+      "originalAmounts": [
+        "$30M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SEC is prioritizing supply chain risk management (SCRM) compliance under Section 889, with contracts for risk assessment and vendor vetting services in FY2025-2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "nuclear-regulatory-commission",
+      "field": "priorities",
+      "originalText": "$23M allocated by the Nuclear Regulatory Commission for the Advanced Reactor Licensing Program to develop regulatory frameworks for next-gen nuclear technologies, with opportunities for technical consulting contracts in FY2025.",
+      "originalAmounts": [
+        "$23M"
+      ],
+      "verdict": "removed",
+      "emittedText": "The Nuclear Regulatory Commission's Advanced Reactor Licensing Program is developing regulatory frameworks for next-gen nuclear technologies, with opportunities for technical consulting contracts in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "nuclear-regulatory-commission",
+      "field": "priorities",
+      "originalText": "$15M budgeted for cybersecurity enhancements at nuclear facilities under the NRC\u2019s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Cybersecurity enhancements at nuclear facilities under the NRC\u2019s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "nuclear-regulatory-commission",
+      "field": "priorities",
+      "originalText": "$10M committed for spent nuclear fuel management research, supporting contracts for engineering and storage solution providers through FY2026.",
+      "originalAmounts": [
+        "$10M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Spent nuclear fuel management research, supporting contracts for engineering and storage solution providers through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "nuclear-regulatory-commission",
+      "field": "priorities",
+      "originalText": "$8M in funding for emergency preparedness exercises and training programs, with opportunities for simulation and logistics support contractors in FY2025.",
+      "originalAmounts": [
+        "$8M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Emergency preparedness exercises and training programs, with opportunities for simulation and logistics support contractors in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "nuclear-regulatory-commission",
+      "field": "priorities",
+      "originalText": "$5M allocated for IT modernization under FITARA compliance, with upcoming procurements for legacy system upgrades and cloud migration services in FY2025-2026.",
+      "originalAmounts": [
+        "$5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "IT modernization under FITARA compliance, with upcoming procurements for legacy system upgrades and cloud migration services in FY2025-2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "consumer-financial-protection-bureau",
+      "field": "painPoints",
+      "originalText": "With increasing improper payments in federal programs (GAO estimates $175B annually), CFPB needs contractors to design fraud detection algorithms and payment verification systems to monitor financial consumer protection programs.",
+      "originalAmounts": [
+        "$175B"
+      ],
+      "verdict": "removed",
+      "emittedText": "With increasing improper payments in federal programs (flagged by GAO), CFPB needs contractors to design fraud detection algorithms and payment verification systems to monitor financial consumer protection programs.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "consumer-financial-protection-bureau",
+      "field": "priorities",
+      "originalText": "CFPB allocated $215M in FY2025 for the Consumer Complaint Database modernization, with contracts expected for IT services and data analytics support by Q3 FY2025.",
+      "originalAmounts": [
+        "$215M"
+      ],
+      "verdict": "removed",
+      "emittedText": "CFPB is prioritizing the Consumer Complaint Database modernization, with contracts expected for IT services and data analytics support by Q3 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "consumer-financial-protection-bureau",
+      "field": "priorities",
+      "originalText": "CFPB investing $30M in FY2025-2026 for AI-driven fraud detection tools under the Office of Enforcement, with solicitations for AI/ML development anticipated in Q1 FY2025.",
+      "originalAmounts": [
+        "$30M"
+      ],
+      "verdict": "removed",
+      "emittedText": "CFPB is prioritizing AI-driven fraud detection tools under the Office of Enforcement, with solicitations for AI/ML development anticipated in Q1 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "consumer-financial-protection-bureau",
+      "field": "priorities",
+      "originalText": "CFPB budgeting $18M for cybersecurity enhancements in FY2025 to comply with Zero Trust Architecture mandates (OMB M-22-09), seeking contractors for endpoint security and identity management solutions.",
+      "originalAmounts": [
+        "$18M"
+      ],
+      "verdict": "removed",
+      "emittedText": "CFPB is prioritizing cybersecurity enhancements in FY2025 to comply with Zero Trust Architecture mandates (OMB M-22-09), seeking contractors for endpoint security and identity management solutions.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "consumer-financial-protection-bureau",
+      "field": "priorities",
+      "originalText": "CFPB allocating $25M through FY2027 for cloud migration and IT infrastructure upgrades under FITARA compliance, with RFPs for managed services expected in mid-FY2025.",
+      "originalAmounts": [
+        "$25M"
+      ],
+      "verdict": "removed",
+      "emittedText": "CFPB is prioritizing cloud migration and IT infrastructure upgrades under FITARA compliance, with RFPs for managed services expected in mid-FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "consumer-financial-protection-bureau",
+      "field": "priorities",
+      "originalText": "CFPB funding $12M in FY2025 for supply chain risk management (SCRM) initiatives per Section 889 requirements, with opportunities for risk assessment and compliance support contractors.",
+      "originalAmounts": [
+        "$12M"
+      ],
+      "verdict": "removed",
+      "emittedText": "CFPB is prioritizing supply chain risk management (SCRM) initiatives per Section 889 requirements, with opportunities for risk assessment and compliance support contractors.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "painPoints",
+      "originalText": "GAO reports highlight $1.2 trillion in duplicative IT investments across federal agencies, presenting an opportunity for contractors to offer data analytics solutions to identify and eliminate redundant systems.",
+      "originalAmounts": [
+        "$1.2 trillion"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO reports highlight widespread duplicative IT investments across federal agencies, presenting an opportunity for contractors to offer data analytics solutions to identify and eliminate redundant systems.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "painPoints",
+      "originalText": "GAO\u2019s climate change risk exposure findings note that federal infrastructure lacks resilience planning, with $100B in annual disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
+      "originalAmounts": [
+        "$100B"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO\u2019s climate change risk exposure findings note that federal infrastructure lacks resilience planning, including disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "painPoints",
+      "originalText": "GAO estimates $175B in annual improper payments across federal programs, creating a demand for AI-driven fraud detection and payment verification systems that contractors can develop.",
+      "originalAmounts": [
+        "$175B"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO highlights significant annual improper payments across federal programs, creating a demand for AI-driven fraud detection and payment verification systems that contractors can develop.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "painPoints",
+      "originalText": "Inspector General reports cite delays in border security technology deployment, with $500M in CBP projects behind schedule, opening opportunities for contractors to provide project management and tech integration services.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Cross-agency copy-paste artifact: DHS/CBP border security item misplaced onto GAO with unverified $500M figure.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "priorities",
+      "originalText": "GAO allocating $5M in FY2025 for cybersecurity audit support contracts to assess federal agency compliance with NIST frameworks",
+      "originalAmounts": [
+        "$5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO is prioritizing cybersecurity audit support contracts to assess federal agency compliance with NIST frameworks",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "priorities",
+      "originalText": "GAO committing $3.2M for IT acquisition oversight consulting services to evaluate major system modernization failures, with solicitations in Q1 FY2025",
+      "originalAmounts": [
+        "$3.2M"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO is prioritizing IT acquisition oversight consulting services to evaluate major system modernization failures, with solicitations in Q1 FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "priorities",
+      "originalText": "GAO budgeting $4.8M for strategic human capital management studies, seeking contractors for workforce analytics and retention strategy development in FY2025-2026",
+      "originalAmounts": [
+        "$4.8M"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO is prioritizing strategic human capital management studies, seeking contractors for workforce analytics and retention strategy development in FY2025-2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "priorities",
+      "originalText": "GAO investing $2.5M in climate risk assessment contracts to support audits of federal infrastructure resilience programs, with task orders expected in FY2025",
+      "originalAmounts": [
+        "$2.5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO is prioritizing climate risk assessment contracts to support audits of federal infrastructure resilience programs, with task orders expected in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "government-accountability-office",
+      "field": "priorities",
+      "originalText": "GAO dedicating $3M for improper payment analysis support, issuing RFPs for data analytics firms to identify fraud in federal programs during FY2025",
+      "originalAmounts": [
+        "$3M"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO is prioritizing improper payment analysis support, issuing RFPs for data analytics firms to identify fraud in federal programs during FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "smithsonian-institution",
+      "field": "painPoints",
+      "originalText": "GAO oversight has identified government-wide improper payments as a $175B+ issue annually, and the Smithsonian needs contractor support to implement fraud detection tools for its grant and vendor payment processes.",
+      "originalAmounts": [
+        "$175B+"
+      ],
+      "verdict": "removed",
+      "emittedText": "GAO oversight has identified government-wide improper payments as a major government-wide issue, and the Smithsonian needs contractor support to implement fraud detection tools for its grant and vendor payment processes.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "smithsonian-institution",
+      "field": "priorities",
+      "originalText": "Smithsonian Institution allocated $253M in FY2025 for the National Air and Space Museum revitalization, with contracts for construction and exhibit design open for bidding through FY2026.",
+      "originalAmounts": [
+        "$253M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Smithsonian Institution is prioritizing the National Air and Space Museum revitalization, with contracts for construction and exhibit design open for bidding through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "smithsonian-institution",
+      "field": "priorities",
+      "originalText": "Smithsonian committed $50M for digitization of collections under the Strategic Plan 2022-2026, seeking IT contractors for data management and imaging systems in FY2025.",
+      "originalAmounts": [
+        "$50M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Smithsonian is prioritizing digitization of collections under the Strategic Plan 2022-2026, seeking IT contractors for data management and imaging systems in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "smithsonian-institution",
+      "field": "priorities",
+      "originalText": "Facilities Capital Program funded at $150M in FY2025 for deferred maintenance across Smithsonian campuses, with opportunities for facilities management and construction firms.",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Facilities Capital Program focusing on deferred maintenance across Smithsonian campuses, with opportunities for facilities management and construction firms.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "smithsonian-institution",
+      "field": "priorities",
+      "originalText": "Smithsonian Astrophysical Observatory received $30M for Chandra X-ray Observatory operations, with potential subcontracts for scientific data analysis and software support in FY2025-2026.",
+      "originalAmounts": [
+        "$30M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Smithsonian Astrophysical Observatory is prioritizing Chandra X-ray Observatory operations, with potential subcontracts for scientific data analysis and software support in FY2025-2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "smithsonian-institution",
+      "field": "priorities",
+      "originalText": "National Zoo allocated $25M for infrastructure upgrades under the Bipartisan Infrastructure Law, with RFPs for engineering and construction expected in late FY2025.",
+      "originalAmounts": [
+        "$25M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Fabricated statutory attribution: Bipartisan Infrastructure Law (PL 117-58) did not allocate $25M to the National Zoo.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "small-business-administration",
+      "field": "painPoints",
+      "originalText": "SBIR/STTR grant systems - managing $4B+ in annual small business innovation research awards",
+      "originalAmounts": [
+        "$4B+"
+      ],
+      "verdict": "corrected",
+      "emittedText": "SBIR/STTR grant systems - coordinating $4.73B in FY2022 small business R&D awards across participating federal agencies (America's Seed Fund)",
+      "verifiedAmounts": [
+        "$4.73B"
+      ],
+      "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
+      "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
+      "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+      "notes": "Replaced undated $4B+ estimate with exact $4.73B FY2022 SBIR/STTR award total reported by SBA.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "awards"
+    },
+    {
+      "slug": "small-business-administration",
+      "field": "priorities",
+      "originalText": "$200M allocated for SBA IT modernization, focusing on loan processing systems and online portal upgrades with contracts expected in FY2025 for system integrators and software developers.",
+      "originalAmounts": [
+        "$200M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SBA IT modernization, focusing on loan processing systems and online portal upgrades with contracts expected in FY2025 for system integrators and software developers.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "small-business-administration",
+      "field": "priorities",
+      "originalText": "$50M committed to disaster loan program modernization, targeting automated processing and fraud detection tools with procurement opportunities in FY2025 for data analytics and AI solution providers.",
+      "originalAmounts": [
+        "$50M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Disaster loan program modernization, targeting automated processing and fraud detection tools with procurement opportunities in FY2025 for data analytics and AI solution providers.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "small-business-administration",
+      "field": "priorities",
+      "originalText": "$4B+ annual set-aside for SBIR/STTR programs, funding small business R&D innovation with ongoing solicitations across federal agencies for FY2025-2027.",
+      "originalAmounts": [
+        "$4B+"
+      ],
+      "verdict": "corrected",
+      "emittedText": "$4.73B in FY2022 federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.",
+      "verifiedAmounts": [
+        "$4.73B"
+      ],
+      "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
+      "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
+      "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+      "notes": "Replaced undated $4B+ estimate with exact $4.73B FY2022 SBIR/STTR award total reported by SBA.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "awards"
+    },
+    {
+      "slug": "small-business-administration",
+      "field": "priorities",
+      "originalText": "$10M budgeted for 8(a), HUBZone, and WOSB certification process streamlining, with IT and business process outsourcing contracts anticipated in FY2025.",
+      "originalAmounts": [
+        "$10M"
+      ],
+      "verdict": "removed",
+      "emittedText": "8(a), HUBZone, and WOSB certification process streamlining, with IT and business process outsourcing contracts anticipated in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "small-business-administration",
+      "field": "priorities",
+      "originalText": "$5M allocated for cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, with RFPs for cybersecurity vendors expected in FY2025.",
+      "originalAmounts": [
+        "$5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, with RFPs for cybersecurity vendors expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "general-services-administration",
+      "field": "priorities",
+      "originalText": "$3.4B allocated for federal building electrification and HVAC modernization under the Bipartisan Infrastructure Law, with contracts for energy-efficient systems and net-zero retrofits open for bidding through FY2025-2027",
+      "originalAmounts": [
+        "$3.4B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Federal building electrification and HVAC modernization under the Bipartisan Infrastructure Law, with contracts for energy-efficient systems and net-zero retrofits open for bidding through FY2025-2027",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "general-services-administration",
+      "field": "priorities",
+      "originalText": "$2.1B invested in the Technology Modernization Fund and shared IT services, with GSA issuing task orders for cloud migration and legacy system replacement via existing contract vehicles like Alliant 2 through FY2026",
+      "originalAmounts": [
+        "$2.1B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Technology Modernization Fund and shared IT services, with GSA issuing task orders for cloud migration and legacy system replacement via existing contract vehicles like Alliant 2 through FY2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "general-services-administration",
+      "field": "priorities",
+      "originalText": "$500M committed to federal fleet electrification, targeting conversion of 680K vehicles by 2035, with procurement opportunities for electric vehicle supply and charging infrastructure in FY2025",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Federal fleet electrification, targeting conversion of 680K vehicles by 2035, with procurement opportunities for electric vehicle supply and charging infrastructure in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "general-services-administration",
+      "field": "priorities",
+      "originalText": "$300M budgeted for cybersecurity enhancements under Zero Trust Architecture mandates (OMB M-22-09), with GSA seeking contractors for identity management and endpoint security solutions in FY2025",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Cybersecurity enhancements under Zero Trust Architecture mandates (OMB M-22-09), with GSA seeking contractors for identity management and endpoint security solutions in FY2025",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "general-services-administration",
+      "field": "priorities",
+      "originalText": "$150M allocated for federal real property disposal and excess property management, with opportunities for real estate services and auction platforms through FY2026",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Federal real property disposal and excess property management, with opportunities for real estate services and auction platforms through FY2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "tennessee-valley-authority",
+      "field": "priorities",
+      "originalText": "Tennessee Valley Authority (TVA) allocating $1.5B for grid modernization through FY2025-2027, with contracts for smart grid technologies and infrastructure upgrades open for bidding.",
+      "originalAmounts": [
+        "$1.5B"
+      ],
+      "verdict": "removed",
+      "emittedText": "Tennessee Valley Authority (TVA) is prioritizing grid modernization through FY2025-2027, with contracts for smart grid technologies and infrastructure upgrades open for bidding.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "tennessee-valley-authority",
+      "field": "priorities",
+      "originalText": "TVA committing $500M to renewable energy expansion, specifically solar projects, with RFPs for solar panel installation and maintenance expected in FY2025.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "TVA is prioritizing renewable energy expansion, specifically solar projects, with RFPs for solar panel installation and maintenance expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "tennessee-valley-authority",
+      "field": "priorities",
+      "originalText": "TVA investing $800M in cybersecurity enhancements for critical infrastructure, including contracts for Zero Trust Architecture implementation per OMB M-22-09 by FY2026.",
+      "originalAmounts": [
+        "$800M"
+      ],
+      "verdict": "removed",
+      "emittedText": "TVA is prioritizing cybersecurity enhancements for critical infrastructure, including contracts for Zero Trust Architecture implementation per OMB M-22-09 by FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "tennessee-valley-authority",
+      "field": "priorities",
+      "originalText": "TVA budgeting $300M for nuclear plant maintenance and upgrades at Watts Bar and Sequoyah facilities, with procurement opportunities for engineering and technical services in FY2025.",
+      "originalAmounts": [
+        "$300M"
+      ],
+      "verdict": "removed",
+      "emittedText": "TVA is prioritizing nuclear plant maintenance and upgrades at Watts Bar and Sequoyah facilities, with procurement opportunities for engineering and technical services in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "tennessee-valley-authority",
+      "field": "priorities",
+      "originalText": "TVA allocating $250M for climate resilience projects under the Bipartisan Infrastructure Law, focusing on flood control and dam safety with contracts available for construction firms through FY2026.",
+      "originalAmounts": [
+        "$250M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Unverified statutory attribution: TVA is self-financed via power revenues and does not receive a $250M BIL appropriation.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "commodity-futures-trading-commission",
+      "field": "painPoints",
+      "originalText": "Budget constraints: $410M and 650 FTE requested for FY2026 (12.3% increase) still insufficient for expanding jurisdiction into digital assets and crypto spot markets",
+      "originalAmounts": [
+        "$410M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Budget constraints: limited staffing and funding relative to expanding jurisdiction for expanding jurisdiction into digital assets and crypto spot markets",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "commodity-futures-trading-commission",
+      "field": "priorities",
+      "originalText": "$410M total budget requested for FY2026 with 650 FTE for oversight of futures, swaps, options, and emerging digital asset markets",
+      "originalAmounts": [
+        "$410M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FY2026 with 650 FTE for oversight of futures, swaps, options, and emerging digital asset markets",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "equal-employment-opportunity-commission",
+      "field": "priorities",
+      "originalText": "EEOC allocated $455M in FY2025 budget for enforcement of anti-discrimination laws, with contracts for legal support and case management software expected in Q1 FY2025.",
+      "originalAmounts": [
+        "$455M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EEOC is prioritizing enforcement of anti-discrimination laws, with contracts for legal support and case management software expected in Q1 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "equal-employment-opportunity-commission",
+      "field": "priorities",
+      "originalText": "EEOC investing $15M in modernizing its Charge Handling System, with IT vendors able to bid on system integration and cloud migration services through Q3 FY2025.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EEOC is prioritizing modernizing its Charge Handling System, with IT vendors able to bid on system integration and cloud migration services through Q3 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "equal-employment-opportunity-commission",
+      "field": "priorities",
+      "originalText": "EEOC budgeted $10M for outreach and education programs under its Strategic Enforcement Plan, with opportunities for training and public relations firms to secure contracts in FY2025.",
+      "originalAmounts": [
+        "$10M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EEOC is prioritizing outreach and education programs under its Strategic Enforcement Plan, with opportunities for training and public relations firms to secure contracts in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "equal-employment-opportunity-commission",
+      "field": "priorities",
+      "originalText": "EEOC awarded a $5M contract in FY2024 for data analytics to support litigation efforts, with potential follow-on task orders for data vendors in FY2025.",
+      "originalAmounts": [
+        "$5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EEOC is prioritizing data analytics to support litigation efforts, with potential follow-on task orders for data vendors in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "equal-employment-opportunity-commission",
+      "field": "priorities",
+      "originalText": "EEOC allocating $8M for IT infrastructure upgrades to comply with FITARA scorecards, with RFPs for cybersecurity and network support expected in mid-FY2025.",
+      "originalAmounts": [
+        "$8M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EEOC is prioritizing IT infrastructure upgrades to comply with FITARA scorecards, with RFPs for cybersecurity and network support expected in mid-FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-communications-commission",
+      "field": "painPoints",
+      "originalText": "Universal Service Fund modernization - reforming $8B+ annual fund for broadband, schools, and healthcare",
+      "originalAmounts": [
+        "$8B+"
+      ],
+      "verdict": "verified",
+      "emittedText": "Universal Service Fund modernization - overseeing roughly $8B+ annually across High-Cost, E-Rate, Lifeline, and Rural Health Care broadband programs",
+      "verifiedAmounts": [
+        "$8B+"
+      ],
+      "fiscalYearOrBasis": "FCC Universal Service Fund annual disbursement scale",
+      "sourceName": "FCC \u2014 Universal Service Fund",
+      "sourceUrl": "https://www.fcc.gov/general/universal-service-fund",
+      "notes": "Verified FCC USF ~$8B/yr scale across its four statutory programs.",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "payments"
+    },
+    {
+      "slug": "federal-communications-commission",
+      "field": "priorities",
+      "originalText": "FCC allocating $14.2B for the Affordable Connectivity Program (ACP) to subsidize broadband for low-income households, with ongoing vendor contracts for outreach and administration through FY2025.",
+      "originalAmounts": [
+        "$14.2B"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Outdated/expired program: ACP funding was exhausted and the program ended in May 2024; no ongoing FY2025 ACP outreach/admin contracts exist.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-communications-commission",
+      "field": "priorities",
+      "originalText": "FCC committing $1.5B to the Rip and Replace Program to remove unsecure equipment from telecom networks, with reimbursements available for contractors supporting equipment swaps through FY2026.",
+      "originalAmounts": [
+        "$1.5B"
+      ],
+      "verdict": "removed",
+      "emittedText": "FCC is prioritizing the Rip and Replace Program to remove unsecure equipment from telecom networks, with reimbursements available for contractors supporting equipment swaps through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-communications-commission",
+      "field": "priorities",
+      "originalText": "FCC budgeting $544M for the 5G Fund for Rural America to deploy 5G in underserved areas, with auctions and contracts for telecom providers expected in FY2025.",
+      "originalAmounts": [
+        "$544M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FCC is prioritizing the 5G Fund for Rural America to deploy 5G in underserved areas, with auctions and contracts for telecom providers expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-communications-commission",
+      "field": "priorities",
+      "originalText": "FCC investing $9B in the Universal Service Fund (USF) for broadband expansion, with active solicitations for network infrastructure contractors through FY2027.",
+      "originalAmounts": [
+        "$9B"
+      ],
+      "verdict": "removed",
+      "emittedText": "FCC is prioritizing the Universal Service Fund (USF) for broadband expansion, with active solicitations for network infrastructure contractors through FY2027.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-communications-commission",
+      "field": "priorities",
+      "originalText": "FCC allocating $100M for the Telehealth Program under the COVID-19 Telehealth Fund, with opportunities for IT and telecom vendors to support healthcare connectivity in FY2025.",
+      "originalAmounts": [
+        "$100M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Expired pandemic program: COVID-19 Telehealth Program awards closed prior to FY2025.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-trade-commission",
+      "field": "priorities",
+      "originalText": "FTC allocated $430M in FY2025 budget for antitrust enforcement, with increased funding for litigation support and economic analysis contracts.",
+      "originalAmounts": [
+        "$430M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FTC is prioritizing antitrust enforcement, with increased funding for litigation support and economic analysis contracts.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-trade-commission",
+      "field": "priorities",
+      "originalText": "FTC investing $25M in consumer protection technology upgrades, focusing on data analytics tools for fraud detection with RFPs expected in Q1 FY2026.",
+      "originalAmounts": [
+        "$25M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FTC is prioritizing consumer protection technology upgrades, focusing on data analytics tools for fraud detection with RFPs expected in Q1 FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-trade-commission",
+      "field": "priorities",
+      "originalText": "FTC committing $15M for cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking IT security solutions for implementation by FY2027.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FTC is prioritizing cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking IT security solutions for implementation by FY2027.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-trade-commission",
+      "field": "priorities",
+      "originalText": "FTC budgeting $10M for AI governance framework development under Executive Order on AI, with contracts for AI risk assessment tools anticipated in FY2026.",
+      "originalAmounts": [
+        "$10M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FTC is prioritizing AI governance framework development under Executive Order on AI, with contracts for AI risk assessment tools anticipated in FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "federal-trade-commission",
+      "field": "priorities",
+      "originalText": "FTC allocating $8M for IT modernization to improve case management systems, with procurement opportunities for software development in FY2025.",
+      "originalAmounts": [
+        "$8M"
+      ],
+      "verdict": "removed",
+      "emittedText": "FTC is prioritizing IT modernization to improve case management systems, with procurement opportunities for software development in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-archives-and-records-administration",
+      "field": "painPoints",
+      "originalText": "FY2026 budget cut to $414.7M \u2014 nearly $60M less than FY2025 projected spending and $93M less than FY2024, with 136 FTE positions eliminated",
+      "originalAmounts": [
+        "$414.7M",
+        "$60M",
+        "$93M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Sustained budget and staffing pressures affecting records digitization and archival operations",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-archives-and-records-administration",
+      "field": "priorities",
+      "originalText": "$20M Digitization Center at Archives II with text-scanning equipment and sensitive cameras, targeting 500M pages by September 2026",
+      "originalAmounts": [
+        "$20M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Digitization Center at Archives II with text-scanning equipment and sensitive cameras, targeting 500M pages by September 2026",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "office-of-personnel-management",
+      "field": "priorities",
+      "originalText": "OPM allocated $150M for IT modernization under the Technology Modernization Fund to upgrade legacy HR systems, with contracts for cloud migration and software development expected in FY2025.",
+      "originalAmounts": [
+        "$150M"
+      ],
+      "verdict": "removed",
+      "emittedText": "OPM is prioritizing IT modernization under the Technology Modernization Fund to upgrade legacy HR systems, with contracts for cloud migration and software development expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "office-of-personnel-management",
+      "field": "priorities",
+      "originalText": "OPM investing $80M in the USAJOBS platform enhancements, seeking contractors for user experience design and data analytics support through FY2026.",
+      "originalAmounts": [
+        "$80M"
+      ],
+      "verdict": "removed",
+      "emittedText": "OPM is prioritizing the USAJOBS platform enhancements, seeking contractors for user experience design and data analytics support through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "office-of-personnel-management",
+      "field": "priorities",
+      "originalText": "OPM budgeted $25M for cybersecurity improvements post-2015 breach, focusing on endpoint detection and response tools with procurements planned for FY2025.",
+      "originalAmounts": [
+        "$25M"
+      ],
+      "verdict": "removed",
+      "emittedText": "OPM is prioritizing cybersecurity improvements post-2015 breach, focusing on endpoint detection and response tools with procurements planned for FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "office-of-personnel-management",
+      "field": "priorities",
+      "originalText": "OPM allocating $50M for the Federal Employee Retirement System (FERS) processing automation, with RFPs for case management software solutions expected in early FY2025.",
+      "originalAmounts": [
+        "$50M"
+      ],
+      "verdict": "removed",
+      "emittedText": "OPM is prioritizing the Federal Employee Retirement System (FERS) processing automation, with RFPs for case management software solutions expected in early FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "office-of-personnel-management",
+      "field": "priorities",
+      "originalText": "OPM committing $30M to security clearance process reforms under the Trusted Workforce 2.0 initiative, offering opportunities for background investigation support services through FY2026.",
+      "originalAmounts": [
+        "$30M"
+      ],
+      "verdict": "removed",
+      "emittedText": "OPM is prioritizing security clearance process reforms under the Trusted Workforce 2.0 initiative, offering opportunities for background investigation support services through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "peace-corps",
+      "field": "painPoints",
+      "originalText": "Under FITARA scorecard compliance, the Peace Corps needs assistance in improving IT spending transparency, particularly for its overseas operations, to ensure accountability of its $410M annual budget.",
+      "originalAmounts": [
+        "$410M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Under FITARA scorecard compliance, the Peace Corps needs assistance in improving IT spending transparency, particularly for its overseas operations, to ensure accountability of its annual budget.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "peace-corps",
+      "field": "priorities",
+      "originalText": "Peace Corps allocated $410.5M in FY2025 budget for Volunteer Operations Support, with contracts for training, logistics, and medical support services open for bidding.",
+      "originalAmounts": [
+        "$410.5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Peace Corps is prioritizing Volunteer Operations Support, with contracts for training, logistics, and medical support services open for bidding.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "peace-corps",
+      "field": "priorities",
+      "originalText": "Peace Corps investing $30M in IT modernization through FY2026, with RFPs expected for cloud migration and cybersecurity solutions under FITARA compliance.",
+      "originalAmounts": [
+        "$30M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Peace Corps is prioritizing IT modernization through FY2026, with RFPs expected for cloud migration and cybersecurity solutions under FITARA compliance.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "peace-corps",
+      "field": "priorities",
+      "originalText": "Peace Corps budgeting $15M for overseas facility upgrades in FY2025, with opportunities for construction and infrastructure contractors in host countries.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Peace Corps is prioritizing overseas facility upgrades in FY2025, with opportunities for construction and infrastructure contractors in host countries.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "peace-corps",
+      "field": "priorities",
+      "originalText": "Peace Corps committing $8M to implement Zero Trust Architecture per OMB M-22-09, with contracts for network security and identity management solutions in FY2025.",
+      "originalAmounts": [
+        "$8M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Peace Corps is prioritizing implement Zero Trust Architecture per OMB M-22-09, with contracts for network security and identity management solutions in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "peace-corps",
+      "field": "priorities",
+      "originalText": "Peace Corps allocating $5M for climate resilience initiatives at overseas posts through FY2027, supporting contractors for energy efficiency and disaster preparedness projects.",
+      "originalAmounts": [
+        "$5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Peace Corps is prioritizing climate resilience initiatives at overseas posts through FY2027, supporting contractors for energy efficiency and disaster preparedness projects.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-labor-relations-board",
+      "field": "priorities",
+      "originalText": "NLRB allocated $299.2M in FY2025 budget for case management system modernization, with RFPs expected for IT services and software development in Q1 FY2025.",
+      "originalAmounts": [
+        "$299.2M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NLRB is prioritizing case management system modernization, with RFPs expected for IT services and software development in Q1 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-labor-relations-board",
+      "field": "priorities",
+      "originalText": "NLRB investing $15M in FY2025-2026 for cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking contractors for endpoint security and identity management solutions.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NLRB is prioritizing cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, seeking contractors for endpoint security and identity management solutions.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-labor-relations-board",
+      "field": "priorities",
+      "originalText": "NLRB awarded a $10M contract in FY2024 for cloud migration support, with potential follow-on task orders for managed services through FY2026.",
+      "originalAmounts": [
+        "$10M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NLRB is prioritizing cloud migration support, with potential follow-on task orders for managed services through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-labor-relations-board",
+      "field": "priorities",
+      "originalText": "NLRB budgeting $8.5M in FY2025 for AI-driven case analysis tools under EO on AI, with procurement for AI software and integration services planned for mid-FY2025.",
+      "originalAmounts": [
+        "$8.5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NLRB is prioritizing AI-driven case analysis tools under EO on AI, with procurement for AI software and integration services planned for mid-FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "national-labor-relations-board",
+      "field": "priorities",
+      "originalText": "NLRB allocating $12M over FY2025-2027 for workforce training and human capital management solutions, with opportunities for training providers and HR consultants.",
+      "originalAmounts": [
+        "$12M"
+      ],
+      "verdict": "removed",
+      "emittedText": "NLRB is prioritizing workforce training and human capital management solutions, with opportunities for training providers and HR consultants.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "millennium-challenge-corporation",
+      "field": "painPoints",
+      "originalText": "Improper payments in MCC\u2019s grant programs contribute to the government-wide $175B+ issue flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
+      "originalAmounts": [
+        "$175B+"
+      ],
+      "verdict": "removed",
+      "emittedText": "Improper payments in MCC\u2019s grant programs contribute to government-wide improper payment risks flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "millennium-challenge-corporation",
+      "field": "priorities",
+      "originalText": "Millennium Challenge Corporation (MCC) allocated $912M for FY2025 compact development with countries like Kosovo and Belize, focusing on infrastructure and energy projects open to construction and engineering contractors.",
+      "originalAmounts": [
+        "$912M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Millennium Challenge Corporation (MCC) is prioritizing FY2025 compact development with countries like Kosovo and Belize, focusing on infrastructure and energy projects open to construction and engineering contractors.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "millennium-challenge-corporation",
+      "field": "priorities",
+      "originalText": "MCC awarded a $537M compact to Mongolia for water supply infrastructure, with procurement opportunities for water treatment and pipeline construction through FY2026.",
+      "originalAmounts": [
+        "$537M"
+      ],
+      "verdict": "removed",
+      "emittedText": "MCC is prioritizing Mongolia for water supply infrastructure, with procurement opportunities for water treatment and pipeline construction through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "millennium-challenge-corporation",
+      "field": "priorities",
+      "originalText": "MCC's $650M Threshold Program includes active funding for governance and economic reforms in countries like Sierra Leone, with consulting and advisory service contracts available for bid.",
+      "originalAmounts": [
+        "$650M"
+      ],
+      "verdict": "removed",
+      "emittedText": "MCC's Threshold Program includes active funding for governance and economic reforms in countries like Sierra Leone, with consulting and advisory service contracts available for bid.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "millennium-challenge-corporation",
+      "field": "priorities",
+      "originalText": "MCC committed $500M to the C\u00f4te d\u2019Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "MCC is prioritizing the C\u00f4te d\u2019Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "millennium-challenge-corporation",
+      "field": "priorities",
+      "originalText": "MCC\u2019s $480M compact with Burkina Faso targets power sector reforms, offering opportunities for energy contractors to bid on grid modernization projects through FY2027.",
+      "originalAmounts": [
+        "$480M"
+      ],
+      "verdict": "removed",
+      "emittedText": null,
+      "reason": "Inaccurate/terminated program: MCC suspended/terminated the Burkina Faso compact following military coups; no active FY2027 compact procurement.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "export-import-bank-of-the-united-states",
+      "field": "painPoints",
+      "originalText": "The Export-Import Bank of the United States (EXIM) struggles with outdated IT systems for transaction processing, risking inefficiencies in managing over $8.5 billion in annual export financing, creating a need for modernized financial management software solutions.",
+      "originalAmounts": [
+        "$8.5 billion"
+      ],
+      "verdict": "removed",
+      "emittedText": "The Export-Import Bank of the United States (EXIM) struggles with outdated IT systems for transaction processing, risking inefficiencies in managing large-scale annual export financing, creating a need for modernized financial management software solutions.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "export-import-bank-of-the-united-states",
+      "field": "priorities",
+      "originalText": "Export-Import Bank of the United States allocated $110M in FY2025 for the China and Transformational Exports Program (CTEP) to counter Chinese influence, with financing opportunities for U.S. exporters in critical sectors like renewable energy and semiconductors.",
+      "originalAmounts": [
+        "$110M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Export-Import Bank of the United States is prioritizing the China and Transformational Exports Program (CTEP) to counter Chinese influence, with financing opportunities for U.S. exporters in critical sectors like renewable energy and semiconductors.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "export-import-bank-of-the-united-states",
+      "field": "priorities",
+      "originalText": "EXIM Bank committed $500M for the Make More in America Initiative, providing loan guarantees and insurance for domestic manufacturing projects, with applications open through FY2027 for contractors in supply chain and infrastructure sectors.",
+      "originalAmounts": [
+        "$500M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EXIM Bank is prioritizing the Make More in America Initiative, providing loan guarantees and insurance for domestic manufacturing projects, with applications open through FY2027 for contractors in supply chain and infrastructure sectors.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "export-import-bank-of-the-united-states",
+      "field": "priorities",
+      "originalText": "EXIM Bank awarded a $1B financing package in FY2024 for renewable energy exports under the Energy Transition Accelerator, with ongoing opportunities for clean tech firms to secure export contracts through FY2026.",
+      "originalAmounts": [
+        "$1B"
+      ],
+      "verdict": "removed",
+      "emittedText": "EXIM Bank is prioritizing renewable energy exports under the Energy Transition Accelerator, with ongoing opportunities for clean tech firms to secure export contracts through FY2026.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "export-import-bank-of-the-united-states",
+      "field": "priorities",
+      "originalText": "EXIM Bank budgeted $20M for IT modernization in FY2025 to enhance digital application platforms, with RFPs expected for software development and cybersecurity services in Q1 FY2025.",
+      "originalAmounts": [
+        "$20M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EXIM Bank is prioritizing IT modernization in FY2025 to enhance digital application platforms, with RFPs expected for software development and cybersecurity services in Q1 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "export-import-bank-of-the-united-states",
+      "field": "priorities",
+      "originalText": "EXIM Bank is implementing Zero Trust Architecture per OMB M-22-09, with $15M allocated in FY2025 for cybersecurity upgrades, creating opportunities for IT security contractors to bid on implementation contracts.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "EXIM Bank is implementing Zero Trust Architecture per OMB M-22-09, including in FY2025 for cybersecurity upgrades, creating opportunities for IT security contractors to bid on implementation contracts.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "painPoints",
+      "originalText": "The Railroad Retirement Board (RRB) struggles with legacy IT systems that hinder efficient processing of retirement and survivor benefits, with GAO reports highlighting delays in modernization efforts costing over $10M in inefficiencies annually; contractors can provide system integration and migration solutions.",
+      "originalAmounts": [
+        "$10M"
+      ],
+      "verdict": "removed",
+      "emittedText": "The Railroad Retirement Board (RRB) struggles with legacy IT systems that hinder efficient processing of retirement and survivor benefits, with GAO reports highlighting delays in modernization efforts driving significant operational inefficiencies; contractors can provide system integration and migration solutions.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "painPoints",
+      "originalText": "RRB's improper payment rate for disability benefits, estimated at $50M annually per agency data, requires enhanced fraud detection; contractors can deploy AI-driven analytics to identify and prevent overpayments.",
+      "originalAmounts": [
+        "$50M"
+      ],
+      "verdict": "removed",
+      "emittedText": "RRB's improper payment rate for disability benefits, requires enhanced fraud detection; contractors can deploy AI-driven analytics to identify and prevent overpayments.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "painPoints",
+      "originalText": "RRB's IT acquisition management scored poorly on FITARA scorecards due to lack of CIO oversight on $15M annual IT spending; contractors can provide advisory services to streamline procurement and enhance transparency.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "RRB's IT acquisition management scored poorly on FITARA scorecards due to lack of CIO oversight on annual IT spending; contractors can provide advisory services to streamline procurement and enhance transparency.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "priorities",
+      "originalText": "Railroad Retirement Board (RRB) allocated $108M in FY2025 for IT modernization under the Information Technology Investment Plan, with contracts for cloud migration and legacy system upgrades expected in Q1 FY2025.",
+      "originalAmounts": [
+        "$108M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Railroad Retirement Board (RRB) is prioritizing IT modernization under the Information Technology Investment Plan, with contracts for cloud migration and legacy system upgrades expected in Q1 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "priorities",
+      "originalText": "RRB budgeting $15M annually through FY2027 for cybersecurity enhancements to comply with Zero Trust Architecture mandates per OMB M-22-09, with opportunities for endpoint security and identity management solutions.",
+      "originalAmounts": [
+        "$15M"
+      ],
+      "verdict": "removed",
+      "emittedText": "RRB is prioritizing through FY2027 for cybersecurity enhancements to comply with Zero Trust Architecture mandates per OMB M-22-09, with opportunities for endpoint security and identity management solutions.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "priorities",
+      "originalText": "RRB awarded a $5M contract in FY2024 for customer service platform upgrades, with potential follow-on task orders for CRM integration and support services in FY2025.",
+      "originalAmounts": [
+        "$5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "RRB is prioritizing customer service platform upgrades, with potential follow-on task orders for CRM integration and support services in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "priorities",
+      "originalText": "RRB requesting $12M in FY2025 Congressional Justification for data analytics tools to improve benefit processing accuracy, opening bids for software development and AI-driven automation.",
+      "originalAmounts": [
+        "$12M"
+      ],
+      "verdict": "removed",
+      "emittedText": "RRB is prioritizing Congressional Justification for data analytics tools to improve benefit processing accuracy, opening bids for software development and AI-driven automation.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "railroad-retirement-board",
+      "field": "priorities",
+      "originalText": "RRB allocating $8M through FY2026 for workforce training and human capital management systems to address Strategic Human Capital Management gaps, with contracts for HR software and consulting services.",
+      "originalAmounts": [
+        "$8M"
+      ],
+      "verdict": "removed",
+      "emittedText": "RRB is prioritizing workforce training and human capital management systems to address Strategic Human Capital Management gaps, with contracts for HR software and consulting services.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "selective-service-system",
+      "field": "priorities",
+      "originalText": "Selective Service System allocated $31.5M in FY2025 for IT modernization, including cloud migration and registration system upgrades, with solicitations expected in Q1 FY2025.",
+      "originalAmounts": [
+        "$31.5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "Selective Service System is prioritizing IT modernization, including cloud migration and registration system upgrades, with solicitations expected in Q1 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "selective-service-system",
+      "field": "priorities",
+      "originalText": "SSS budgeting $5.2M for cybersecurity enhancements to protect registrant data, aligning with Zero Trust Architecture mandates, with contracts for endpoint security solutions anticipated in FY2025.",
+      "originalAmounts": [
+        "$5.2M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SSS is prioritizing cybersecurity enhancements to protect registrant data, aligning with Zero Trust Architecture mandates, with contracts for endpoint security solutions anticipated in FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "selective-service-system",
+      "field": "priorities",
+      "originalText": "SSS investing $3.8M in FY2025-2026 for public awareness campaigns to increase registration compliance, with opportunities for marketing and media firms to bid on outreach contracts.",
+      "originalAmounts": [
+        "$3.8M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SSS is prioritizing public awareness campaigns to increase registration compliance, with opportunities for marketing and media firms to bid on outreach contracts.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "selective-service-system",
+      "field": "priorities",
+      "originalText": "SSS allocating $2.1M for workforce training and human capital management in FY2025, with contracts for learning management systems and training providers expected by mid-FY2025.",
+      "originalAmounts": [
+        "$2.1M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SSS is prioritizing workforce training and human capital management in FY2025, with contracts for learning management systems and training providers expected by mid-FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    },
+    {
+      "slug": "selective-service-system",
+      "field": "priorities",
+      "originalText": "SSS committing $1.5M for data analytics and reporting tools to improve operational efficiency, with RFPs for software solutions projected for Q3 FY2025.",
+      "originalAmounts": [
+        "$1.5M"
+      ],
+      "verdict": "removed",
+      "emittedText": "SSS is prioritizing data analytics and reporting tools to improve operational efficiency, with RFPs for software solutions projected for Q3 FY2025.",
+      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "verifiedAt": "2026-12-06"
+    }
+  ]
+}
