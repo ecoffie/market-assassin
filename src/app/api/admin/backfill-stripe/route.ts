@@ -478,27 +478,36 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
 }
 
 async function computeAllClassifications(supabase: any, stats: any, errors: string[]) {
-  // Get all customers with email
-  const { data: customers, error: customersErr } = await supabase
-    .from('stripe_customers')
-    .select('id, email')
-    .eq('livemode', true)
-    .eq('deleted', false)
-    .not('email', 'is', null)
-    .not('email', 'eq', '');
+  // Paginate all customers with email so PostgREST's 1,000-row default never silently truncates.
+  const PAGE = 1000;
+  const customers: Array<{ id: string; email: string }> = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data: page, error: customersErr } = await supabase
+      .from('stripe_customers')
+      .select('id, email')
+      .eq('livemode', true)
+      .eq('deleted', false)
+      .not('email', 'is', null)
+      .not('email', 'eq', '')
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
 
-  if (customersErr) {
-    errors.push(`Classification customers read: ${customersErr.message}`);
-    return;
+    if (customersErr || !page) {
+      stats.classifications.errors++;
+      errors.push(`Classification customers read (offset ${from}): ${customersErr?.message ?? 'null data'}`);
+      return;
+    }
+    customers.push(...page);
+    if (page.length < PAGE) break;
   }
-  if (!customers) return;
 
   for (const customer of customers) {
     try {
       stats.classifications.computed++;
 
-      // Get charges
-      const { data: charges } = await supabase
+      // Get charges — never coerce a failed/null read to [] (unknown is never zero; doing so
+      // would overwrite a paying customer's classification with $0 spend and briefings_access='none').
+      const { data: charges, error: chargesErr } = await supabase
         .from('stripe_charges')
         // truncation-ok: scoped to ONE customer_id — measured 2026-08-23 at a max of 140 charges for
         // any single customer (stripe_charges is 1,448 rows total).
@@ -507,26 +516,38 @@ async function computeAllClassifications(supabase: any, stats: any, errors: stri
         .eq('livemode', true)
         .order('created_at', { ascending: false });
 
-      // Get subscriptions
-      const { data: subscriptions } = await supabase
+      if (chargesErr || !charges) {
+        stats.classifications.errors++;
+        errors.push(`Classification ${customer.email}: charges read failed (${chargesErr?.message ?? 'null data'})`);
+        continue;
+      }
+
+      // Get subscriptions — preserve existing classification on read failure.
+      const { data: subscriptions, error: subsErr } = await supabase
         .from('stripe_subscriptions')
         // truncation-ok: scoped to ONE customer_id — stripe_subscriptions is 406 rows total.
         .select('*')
         .eq('customer_id', customer.id)
         .eq('livemode', true);
 
+      if (subsErr || !subscriptions) {
+        stats.classifications.errors++;
+        errors.push(`Classification ${customer.email}: subscriptions read failed (${subsErr?.message ?? 'null data'})`);
+        continue;
+      }
+
       // Compute classification
-      const classification = classifyCustomer(charges || [], subscriptions || []);
+      const classification = classifyCustomer(charges, subscriptions);
 
       // Calculate stats
-      const validCharges = (charges || []).filter((c: any) =>
+      const validCharges = charges.filter((c: any) =>
         c.status === 'succeeded' && c.amount > c.amount_refunded
       );
       const totalSpend = validCharges.reduce((sum: number, c: any) =>
         sum + c.amount - c.amount_refunded, 0
       );
 
-      const activeSubscriptions = (subscriptions || []).filter((s: any) =>
+      const activeSubscriptions = subscriptions.filter((s: any) =>
         s.status === 'active' || s.status === 'trialing'
       );
 
@@ -543,7 +564,7 @@ async function computeAllClassifications(supabase: any, stats: any, errors: stri
         last_charge_at: validCharges[0]?.created_at,
         has_active_subscription: activeSubscriptions.length > 0,
         subscription_type: classification.subscriptionType,
-        products_purchased: extractProductNames(charges || []),
+        products_purchased: extractProductNames(charges),
         classified_at: new Date().toISOString(),
         classification_version: 2,
       });
