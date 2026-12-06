@@ -102,8 +102,7 @@ export function withRefreshOutageGuard(
 ): typeof fetch {
   const maxWaitMs = opts?.maxWaitMs ?? MAX_REFRESH_RETRY_AFTER_WAIT_MS;
   let retryAfterUntil = 0;
-  let retryAfterSeq = 0;
-  let seq = 0;
+  let cooldownGen = 0;
 
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const isRefresh = isRefreshTokenRequest(urlOf(input));
@@ -118,7 +117,7 @@ export function withRefreshOutageGuard(
       await sleepAbortable(remaining, signal);
     }
 
-    const reqId = ++seq;
+    const observedGen = cooldownGen;
     const res = await (base ?? fetch)(input, init);
     if (isRefresh && isRefreshOutageStatus(res.status)) {
       let retryAfterMs: number | undefined;
@@ -129,16 +128,15 @@ export function withRefreshOutageGuard(
           const until = Date.now() + parsed;
           if (until > retryAfterUntil) {
             retryAfterUntil = until;
-            retryAfterSeq = Math.max(retryAfterSeq, reqId);
           }
+          cooldownGen += 1;
         }
       }
       if (retryAfterMs !== undefined) throw new SupabaseRefreshUnavailableError(res.status, retryAfterMs);
       throw new SupabaseRefreshUnavailableError(res.status);
     }
-    // Only clear a Retry-After deadline if this request was issued AFTER the 429 that set it,
-    // using a monotonic sequence number so same-millisecond requests cannot erase a newer cooldown (#3082).
-    if (isRefresh && reqId > retryAfterSeq) {
+    // Only clear a Retry-After deadline if no newer cooldown was established while this request was in flight (#3082).
+    if (isRefresh && cooldownGen === observedGen) {
       retryAfterUntil = 0;
     }
     return res;

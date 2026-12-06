@@ -221,6 +221,38 @@ describe('#3082 part 2 — item 3: refresh-outage guard honours 429 Retry-After'
     await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
     expect(base).toHaveBeenCalledTimes(2);
   });
+
+  it('a second already-in-flight 200 (started before the first request 429) does not erase the 429 Retry-After cooldown', async () => {
+    vi.useFakeTimers();
+    let resolveFirst!: (r: Response) => void;
+    let resolveSecond!: (r: Response) => void;
+    let call = 0;
+    const base = vi.fn(async () => {
+      call++;
+      if (call === 1) return new Promise<Response>((r) => { resolveFirst = r; });
+      if (call === 2) return new Promise<Response>((r) => { resolveSecond = r; });
+      return new Response('{}', { status: 200 });
+    });
+    const guarded = outageMod.withRefreshOutageGuard(base);
+    const refreshUrl = `${MINDY_URL}/auth/v1/token?grant_type=refresh_token`;
+
+    // Two concurrent refresh requests are already in flight before any 429 arrives.
+    const firstReq = guarded(refreshUrl, { method: 'POST' });
+    const secondReq = guarded(refreshUrl, { method: 'POST' });
+    expect(base).toHaveBeenCalledTimes(2);
+
+    // First request returns 429 with Retry-After: 120.
+    resolveFirst(new Response('{}', { status: 429, headers: { 'retry-after': '120' } }));
+    await expect(firstReq).rejects.toMatchObject({ status: 429 });
+
+    // Second request (dispatched before the 429) later returns 200.
+    resolveSecond(new Response('{}', { status: 200 }));
+    expect((await secondReq).status).toBe(200);
+
+    // Immediate third refresh must still honour the 120s Retry-After cooldown (fail fast, 0 extra network calls).
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
+    expect(base).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('#3082 part 2 — item 4: pre-2022 browsers without Web Locks get a storage-backed auth lock', () => {
