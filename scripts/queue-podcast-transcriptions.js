@@ -31,7 +31,14 @@ fs.readFileSync(envPath, 'utf8').split('\n').forEach(line => {
 const supabase = createClient(envVars.NEXT_PUBLIC_SUPABASE_URL, envVars.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
 const RSS_URL = 'https://feeds.libsyn.com/govcongiants';
-const MIN_SECONDS = 15 * 60; // skip <15 min
+// --min-seconds=N overrides the 15-minute floor (2026-12-06: 0 queues the
+// short daily episodes too, so every episode gets timed segments).
+// --include-tagged also queues episodes that carry a Libsyn <podcast:transcript>.
+const cliArgs = process.argv.slice(2);
+const minArg = (cliArgs.find(a => a.startsWith('--min-seconds=')) || '').split('=')[1];
+const MIN_SECONDS = minArg !== undefined && minArg !== '' ? parseInt(minArg, 10) : 15 * 60;
+const INCLUDE_TAGGED = cliArgs.includes('--include-tagged');
+const DRY = cliArgs.includes('--dry-run');
 
 function extractTag(xml, tag) {
   const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i');
@@ -73,10 +80,12 @@ async function main() {
     const durationStr = extractTag(item, 'itunes:duration');
     const seconds = parseDuration(durationStr);
     const hasTranscript = /<podcast:transcript/i.test(item);
+    const pub = extractTag(item, 'pubDate');
+    const publishedAt = pub && !isNaN(Date.parse(pub)) ? new Date(pub).toISOString() : null;
 
     if (!audioUrl || !link) continue;
     if (seconds < MIN_SECONDS) { skippedShort++; continue; }
-    if (hasTranscript) { skippedTranscribed++; continue; }
+    if (hasTranscript && !INCLUDE_TAGGED) { skippedTranscribed++; continue; }
 
     candidates++;
     const sourcePath = link.replace(/^https?:\/\//, 'libsyn:');
@@ -88,6 +97,11 @@ async function main() {
       .maybeSingle();
 
     if (existing?.id) {
+      if (DRY) { if (existing.status !== 'completed') updated++; continue; }
+      if (publishedAt) {
+        await supabase.from('podcast_transcription_jobs')
+          .update({ episode_published_at: publishedAt }).eq('id', existing.id);
+      }
       if (existing.status === 'completed') continue;
       // refresh metadata in case the audio URL changed
       await supabase.from('podcast_transcription_jobs').update({
@@ -102,7 +116,9 @@ async function main() {
       continue;
     }
 
+    if (DRY) { inserted++; continue; }
     const { error } = await supabase.from('podcast_transcription_jobs').insert({
+      episode_published_at: publishedAt,
       source_path: sourcePath,
       episode_title: title.replace(/^<!\[CDATA\[|\]\]>$/g, ''),
       episode_url: link,
@@ -115,7 +131,7 @@ async function main() {
     else inserted++;
   }
 
-  console.log('\n[queue] ✅ Done');
+  console.log(`\n[queue] ✅ Done${DRY ? ' (DRY RUN: nothing written)' : ''} · min seconds ${MIN_SECONDS} · include tagged ${INCLUDE_TAGGED}`);
   console.log(`  Candidates (>=15min, no transcript): ${candidates}`);
   console.log(`  Skipped — too short: ${skippedShort}`);
   console.log(`  Skipped — already transcribed: ${skippedTranscribed}`);

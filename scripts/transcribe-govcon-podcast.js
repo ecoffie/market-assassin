@@ -63,6 +63,10 @@ if (PROVIDER === 'groq' && !GROQ_API_KEY) { console.error('GROQ_API_KEY missing 
 const args = process.argv.slice(2);
 const isDryRun = args.includes('--dry-run');
 const retryFailed = args.includes('--retry-failed');
+// --segments-only: add timed segments to jobs that are already 'completed'
+// (May 2026 run stored text only). Does NOT touch transcript_text or the
+// Mindy RAG chunks; only writes podcast_transcript_segments + segment_* columns.
+const segmentsOnly = args.includes('--segments-only');
 const limitArg = (args.find(a => a.startsWith('--limit=')) || '').split('=')[1];
 const LIMIT = limitArg ? parseInt(limitArg, 10) : Infinity;
 
@@ -242,8 +246,29 @@ async function transcribeFile(filePath) {
   const blob = new Blob([buf], { type: 'audio/mpeg' });
   fd.append('file', blob, path.basename(filePath));
   fd.append('model', PROVIDER_CFG.model);
-  fd.append('response_format', 'text');
-  return callProvider(fd, 'file transcribe');
+  fd.append('response_format', 'verbose_json');
+  const raw = await callProvider(fd, 'file transcribe');
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { throw new Error(`verbose_json parse failed: ${String(raw).slice(0, 200)}`); }
+  const segments = (parsed.segments || [])
+    .map(sg => ({ start: Number(sg.start), end: Number(sg.end), text: String(sg.text || '').trim() }))
+    .filter(sg => sg.text && Number.isFinite(sg.start) && Number.isFinite(sg.end));
+  return { text: String(parsed.text || '').trim(), segments };
+}
+
+// Replace an episode's timed segments (delete then insert in batches).
+async function saveSegments(jobId, segments) {
+  const del = await supabase.from('podcast_transcript_segments').delete().eq('job_id', jobId);
+  if (del.error) throw new Error(`segments delete: ${del.error.message}`);
+  const rows = segments.map((sg, i) => ({
+    job_id: jobId, seg_index: i,
+    start_s: sg.start.toFixed(2), end_s: sg.end.toFixed(2), text: sg.text,
+  }));
+  for (let i = 0; i < rows.length; i += 500) {
+    const ins = await supabase.from('podcast_transcript_segments').insert(rows.slice(i, i + 500));
+    if (ins.error) throw new Error(`segments insert: ${ins.error.message}`);
+  }
+  return rows.length;
 }
 
 // ---- doc/chunk update ------------------------------------------
@@ -346,11 +371,48 @@ async function claimNextJob() {
   return null;
 }
 
+// Claim a completed job that has no segments yet (segments-only mode).
+async function claimNextSegmentJob() {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let q = supabase
+      .from('podcast_transcription_jobs')
+      .select('id, segment_attempts, segment_status')
+      .eq('status', 'completed')
+      .lt('segment_attempts', MAX_ATTEMPTS)
+      .order('duration_seconds', { ascending: true })
+      .limit(10);
+    q = retryFailed ? q.or('segment_status.is.null,segment_status.eq.failed') : q.is('segment_status', null);
+    const { data: candidates } = await q;
+    if (!candidates || candidates.length === 0) return null;
+    const shuffled = candidates.slice().sort(() => Math.random() - 0.5);
+    for (const c of shuffled) {
+      let u = supabase
+        .from('podcast_transcription_jobs')
+        .update({ segment_status: 'in_progress', segment_attempts: c.segment_attempts + 1, updated_at: new Date().toISOString() })
+        .eq('id', c.id)
+        .eq('segment_attempts', c.segment_attempts);
+      u = c.segment_status === null ? u.is('segment_status', null) : u.eq('segment_status', c.segment_status);
+      const { data: claimed } = await u.select('*').maybeSingle();
+      if (claimed) return claimed;
+    }
+    await new Promise(r => setTimeout(r, 200 + Math.random() * 300));
+  }
+  return null;
+}
+
 const WORKER_ID = process.env.WORKER_ID || String(process.pid);
 
 async function main() {
   console.log(`[transcribe w${WORKER_ID}] Provider: ${PROVIDER} (${PROVIDER_CFG.label}) · $${COST_PER_HOUR}/hr · Mode: ${isDryRun ? 'DRY RUN' : 'LIVE'}${retryFailed ? ' (+ retry failed)' : ''}`);
 
+  if (isDryRun && segmentsOnly) {
+    let q = supabase.from('podcast_transcription_jobs').select('id', { count: 'exact', head: true })
+      .eq('status', 'completed').lt('segment_attempts', MAX_ATTEMPTS);
+    q = retryFailed ? q.or('segment_status.is.null,segment_status.eq.failed') : q.is('segment_status', null);
+    const { count } = await q;
+    console.log(`[transcribe w${WORKER_ID}] DRY (segments-only): ${count} completed jobs would get timed segments`);
+    return;
+  }
   if (isDryRun) {
     const statusFilter = retryFailed ? ['pending', 'failed'] : ['pending'];
     const { count } = await supabase
@@ -368,7 +430,7 @@ async function main() {
   const startLimit = LIMIT === Infinity ? Infinity : LIMIT;
 
   while (processedCount < startLimit) {
-    const job = await claimNextJob();
+    const job = segmentsOnly ? await claimNextSegmentJob() : await claimNextJob();
     if (!job) break;
     processedCount++;
 
@@ -412,7 +474,8 @@ async function main() {
           uploadPath = lower;
         }
       }
-      transcript = await transcribeFile(uploadPath);
+      const result = await transcribeFile(uploadPath);
+      transcript = result.text;
 
       if (!transcript || transcript.length < 100) {
         throw new Error(`Empty or too-short transcript (${transcript.length} chars)`);
@@ -422,7 +485,24 @@ async function main() {
       totalCost += costUsd;
       totalSeconds += job.duration_seconds;
 
+      if (!result.segments.length) throw new Error('verbose_json returned no segments');
+      const segCount = await saveSegments(job.id, result.segments);
+      const segFields = {
+        segment_status: 'done', segment_count: segCount, segment_error: null,
+        segments_provider: PROVIDER_CFG.providerTag, segmented_at: new Date().toISOString(),
+      };
+
+      if (segmentsOnly) {
+        const up = await supabase.from('podcast_transcription_jobs')
+          .update({ ...segFields, updated_at: new Date().toISOString() }).eq('id', job.id);
+        if (up.error) throw new Error(`segment status update: ${up.error.message}`);
+        done++;
+        console.log(`  ✓ ${segCount} segments · $${costUsd.toFixed(4)} (segments-only)`);
+        continue;
+      }
+
       await supabase.from('podcast_transcription_jobs').update({
+        ...segFields,
         status: 'completed',
         transcript_text: transcript,
         transcript_chars: transcript.length,
@@ -440,7 +520,11 @@ async function main() {
       failed++;
       const errMsg = String(e?.message || e).slice(0, 800);
       console.error(`  ✗ ${errMsg}`);
-      await supabase.from('podcast_transcription_jobs').update({
+      await supabase.from('podcast_transcription_jobs').update(segmentsOnly ? {
+        segment_status: 'failed',
+        segment_error: errMsg,
+        updated_at: new Date().toISOString(),
+      } : {
         status: 'failed',
         last_error: errMsg,
         updated_at: new Date().toISOString(),
