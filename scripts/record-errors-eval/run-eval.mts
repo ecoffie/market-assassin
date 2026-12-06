@@ -14,7 +14,10 @@ import { openAiCompatibleCaller, type ModelSpec } from '../../src/lib/evals/extr
 import { grade, parseAnswer, PROMPT_VERSION, promptFor, summarize, type LabelledCase, type Summary } from '../../src/lib/evals/record-errors/score';
 import { arg, OUT_DIR, ROOT, writeJson } from './common.mjs';
 
-const labels = JSON.parse(readFileSync(join(ROOT, 'labels.json'), 'utf8')) as { cases: LabelledCase[] };
+// --labels heldout-labels.json scores the held-out FY2026 sample and writes to out/heldout/ instead of out/.
+const labelsFile = arg('labels') ?? 'labels.json';
+const labels = JSON.parse(readFileSync(join(ROOT, labelsFile), 'utf8')) as { cases: LabelledCase[] };
+const RUN_DIR = labelsFile === 'labels.json' ? OUT_DIR : join(OUT_DIR, labelsFile.replace(/-labels\.json$|\.json$/, ''));
 const cases = labels.cases;
 const concurrency = Number(arg('concurrency') ?? 3);
 const systems = (JSON.parse(readFileSync(join(ROOT, '..', 'recompete-eval', 'systems.json'), 'utf8')) as { systems: Array<{ id: string; kind: 'raw' | 'mindy'; model: ModelSpec }> }).systems
@@ -93,11 +96,11 @@ for (const s of systems) {
     const c = cases.find((x) => x.id === r.id)!;
     adjudicate.push(`- **${s.id}** · ${c.record.piid} · "${c.record.description.slice(0, 80)}" → ${r.answer!.errors.map((e) => `${e.field}/${e.wrong_field}: ${e.evidence ?? ''} (should be: ${e.correct ?? '?'})`).join(' | ')}`);
   }
-  writeJson(join(OUT_DIR, 'runs', `${slug(s.id)}.json`), { system: s, prompt_version: PROMPT_VERSION, fingerprint, summary, rows, ran_at: new Date().toISOString() });
+  writeJson(join(RUN_DIR, 'runs', `${slug(s.id)}.json`), { system: s, prompt_version: PROMPT_VERSION, fingerprint, summary, rows, ran_at: new Date().toISOString() });
   console.log(`\n  caught ${summary.caught}/${summary.positives} (right part ${summary.right_part})  false alarms ${summary.false_alarms}/${summary.negatives}  failed ${rows.filter((r) => !r.ok).length}`);
 }
 
-const comparePath = join(OUT_DIR, 'compare.json');
+const comparePath = join(RUN_DIR, 'compare.json');
 const earlier: Array<Summary & { fingerprint: string }> = existsSync(comparePath) ? JSON.parse(readFileSync(comparePath, 'utf8')).runs : [];
 const runs = [...earlier.filter((e) => e.fingerprint === fingerprint && !summaries.some((x) => x.system === e.system)), ...summaries];
 writeJson(comparePath, { runs, fingerprint, updated_at: new Date().toISOString() });
@@ -107,7 +110,7 @@ const md = [
   '| System | Errors caught | Named the wrong code | False alarms on clean records | No answer | Cost | p50 time |', '|---|---|---|---|---|---|---|',
   ...runs.map((r) => `| ${r.system} | ${r.caught}/${r.positives} (${pct(r.recall)}) | ${r.right_part} | ${r.false_alarms}/${r.negatives} (${pct(r.false_alarm_rate)}) | ${r.no_answer} | ${r.cost_usd_total == null ? 'unknown' : '$' + r.cost_usd_total.toFixed(2)} | ${(r.ms_p50 / 1000).toFixed(1)}s |`),
 ].join('\n');
-writeFileSync(join(OUT_DIR, 'compare.md'), md + '\n');
-const adjPath = join(OUT_DIR, 'adjudicate.md');
+writeFileSync(join(RUN_DIR, 'compare.md'), md + '\n');
+const adjPath = join(RUN_DIR, 'adjudicate.md');
 writeFileSync(adjPath, (existsSync(adjPath) ? readFileSync(adjPath, 'utf8') : '# Flags on records labelled clean (review each)\n\n') + adjudicate.join('\n') + '\n');
 console.log('\n' + md);
