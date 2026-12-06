@@ -21,6 +21,7 @@ import { classifySearchFailure } from './search-failure';
 import { recompeteRowAnnotations } from '@/lib/recompete/annotate';
 import { parseAwardLineage, NOT_ORDER_UNDER_VEHICLE_OR } from '@/lib/recompete/award-lineage';
 import { dedupeRecompeteRows, recompeteNaturalKey, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
+import { evidenceMarket, evidenceGroupsEnabled, openEvidenceSummary, type EvidenceCountsScope, type EvidenceTotals } from './evidence-group-map';
 import {
   interpretMarket,
   evidenceWhy,
@@ -226,6 +227,13 @@ export interface HorizonResult {
   page?: { offset: number; limit: number; returned: number; window_size: number; has_more: boolean; next_offset: number | null };
   /** Internal: fetch positions one page advances (when not the returned count). Removed before output. */
   page_advance?: number;
+  /**
+   * matched_count is a LOWER BOUND, not an exact total: a company-anchored union holds rows outside the anchored
+   * count, so the true union total is unknown. Rendered "N+" (never a confident exact number).
+   */
+  matched_count_floor?: true;
+  /** Internal: the count find_shape classifies on (the anchored count, unchanged by the floor). Removed before output. */
+  shape_count?: number | null;
   items: HorizonItem[];
   source: string;
   as_of: string | null;
@@ -236,6 +244,17 @@ export interface HorizonResult {
   allowed_handoffs: HandoffKey[];
   semantics_note: string | null;
   evidence_counts?: EvidenceCounts | null;
+  /**
+   * Open now only (C2, 2026-11-14). What evidence_counts covers: the classified candidate window (rows, deadline order,
+   * DIRECT and RELATED only). `covers_full_result` is true only when that window is the whole matched result.
+   */
+  evidence_counts_scope?: EvidenceCountsScope | null;
+  /**
+   * Open now only (C2). Full-result groups (rows): direct + related + other === total when complete. When the window is
+   * not the whole result the groups are null with a reason (never 0). Computed from rows already classified; no extra
+   * query. Groups come from labelOpenRow: DIRECT_MATCH → direct, RELATED_MARKET_CANDIDATE → related, else other.
+   */
+  evidence_totals?: EvidenceTotals | null;
   /** Coming Soon only: forecast publisher coverage when it is not complete (canonical plan). */
   coverage?: { state: 'partial' | 'unestablished'; gaps: ForecastCoverageGap[] };
   /** Coming Soon only: cross-listed copies of the same forecast listing removed from the window (forecast-identity.ts). */
@@ -332,7 +351,7 @@ export interface FindOpportunitiesResult {
   company?: FindCompanySummary;
   horizons: Record<HorizonKey, HorizonResult>;
   summary: {
-    open_now: { status: HorizonStatus; matched_count: number | null };
+    open_now: { status: HorizonStatus; matched_count: number | null; matched_count_floor?: true };
     coming_back: {
       status: HorizonStatus;
       matched_count: number | null;
@@ -723,10 +742,9 @@ function interpretQuery(input: FindOpportunitiesInput, company: CompanyAnchorRes
   const policy = mcpDiscoveryPolicy(input);
   const plan = buildDiscoveryPlan(mcpDiscoveryInput(input, company?.anchor), policy);
   const basePlan = plan.company ? buildDiscoveryPlan(mcpDiscoveryInput(input, null), policy) : null;
-  const keywordText = plan.intent.residualKind === 'keyword' ? plan.intent.residual.replace(/^"|"$/g, '') : '';
-  const primaryAgency = String(input.agency || '').trim() || plan.buyers[0]?.requested || null;
   // Presentation + evidence labelling: the SAME capability the plan retrieved with, plus the buyer.
-  const market = interpretMarket(keywordText, primaryAgency);
+  // ONE derivation (evidence-group-map.ts evidenceMarket): the same keyword residual + primary buyer C2 uses.
+  const market = evidenceMarket(plan, input.agency);
   const recompeteMonths = policy.recompete.windowMonths ?? 18;
   const elig = eligibilityLabel(plan);
   return {
@@ -1043,6 +1061,17 @@ async function queryOpenNow(
         || a.i - b.i);
     const evidence_counts: EvidenceCounts = openEvidenceCounts(ranked);
     if (p.company) evidence_counts.COMPANY_REGISTERED_CODE = ranked.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
+    // C2: full-result groups ONLY when the classified window is the whole result (no extra query, never 0 for unknown).
+    // Under a company anchor the rows are a UNION (anchored + base). The anchored count is normally a superset, but a
+    // statement-timeout retry narrows only the anchored query's text columns while the base query still searches every
+    // column, so base rows can exceed it ("0 open now (… 2 related-market)"; Release Bay 2026-12-06). The total then
+    // covers at least every row shown (a floor), never fewer than the split it heads.
+    // When the union holds rows the anchored window did not return, the true total is unknown: flag it as a floor
+    // so it is rendered "N+", never as an exact number (Codex on #3084).
+    const anchoredIds = new Set(((data || []) as Array<Record<string, unknown>>).map((r) => String(r.notice_id)));
+    const unionExceedsAnchored = !!p.basePlan && rows.some((r) => !anchoredIds.has(String(r.notice_id)));
+    const openMatched = count == null ? null : p.basePlan ? Math.max(count, rows.length) : count;
+    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
     const sliced = ranked.slice(offset, offset + limit);
     const phrase = p.searchText || 'this work';
 
@@ -1088,7 +1117,10 @@ async function queryOpenNow(
 
     return {
       status: 'grounded',
-      matched_count: count ?? null,
+      matched_count: openMatched,
+      ...(unionExceedsAnchored && openMatched != null ? { matched_count_floor: true as const } : {}),
+      // find_shape keeps classifying on the anchored count it always used (the floor must not flip broad/specific).
+      ...(p.basePlan ? { shape_count: count ?? null } : {}),
       returned_count: items.length,
       window_size: ranked.length,
       items,
@@ -1103,6 +1135,8 @@ async function queryOpenNow(
         'Canonical discovery eligibility (word-bounded). Ranked DIRECT_MATCH → RELATED_MARKET_CANDIDATE → other, then by how many of the query’s concepts a notice carries, then deadline. Geography: place-of-performance state when SAM records one; the buying-office state only when it does not (work performed in another state or territory is never shown).'
         + (p.company ? ' Company-anchored: rows recalled only by the company’s registered PSC/NAICS rank after related-market rows and are never DIRECT_MATCH. eligibility is a separate screen.' : ''),
       evidence_counts,
+      // Release control: OPEN_EVIDENCE_GROUPS (literal 'true'). Off = output byte-identical to before C2.
+      ...(evidenceGroupsEnabled() ? { evidence_counts_scope: evidence.scope, evidence_totals: evidence.totals } : {}),
       ...(p.company ? { eligibility_counts: eligibilityCounts(items, p.company) } : {}),
       ...(stageInfo ? { stage: { ...stageInfo, returned_by_signal: stageSignalCounts(items) } } : {}),
     };
@@ -1612,7 +1646,7 @@ export function classifyFindShape(horizons: Record<HorizonKey, HorizonResult>): 
   const open = horizons.open_now;
   if (open.status === 'grounded' && open.items.length > 0) {
     const top = open.items[0];
-    const matched = open.matched_count;
+    const matched = open.shape_count !== undefined ? open.shape_count : open.matched_count;
     // Narrow open set or imminent deadline → UNDERSTAND journey.
     if (closesWithinDays(top.relevant_date, 30)) return 'specific';
     if (typeof matched === 'number' && matched > 0 && matched <= 8) return 'specific';
@@ -1718,12 +1752,13 @@ export function headlineFor(horizons: Record<HorizonKey, HorizonResult>): string
     if (h.status === 'empty') return `0 ${label}`;
     const n = h.matched_count;
     const ev = h.evidence_counts;
+    const plus = h.matched_count_floor ? '+' : ''; // a lower bound, never shown as an exact total
     if (ev && (ev.DIRECT_MATCH + ev.RELATED_MARKET_CANDIDATE + (ev.HOLDER_SIGNAL ?? 0)) > 0) {
-      return `${n == null ? '?' : n.toLocaleString()} ${label} (${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market${ev.HOLDER_SIGNAL ? ` · ${ev.HOLDER_SIGNAL} holder-name only` : ''})`;
+      return `${n == null ? '?' : `${n.toLocaleString()}${plus}`} ${label} (${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market${ev.HOLDER_SIGNAL ? ` · ${ev.HOLDER_SIGNAL} holder-name only` : ''})`;
     }
     if (n == null) return `${label} count unknown`;
     if (h.status === 'partial' && h.coverage) return `${n.toLocaleString()} ${label} (partial — not measured: ${h.coverage.gaps.map((g) => g.requested).join(', ')})`;
-    return `${n.toLocaleString()} ${label}`;
+    return `${n.toLocaleString()}${plus} ${label}`;
   };
   return [
     part('open_now', 'open now'),
@@ -1871,6 +1906,7 @@ export async function findOpportunities(
 
   const horizons = { open_now, coming_back, coming_soon };
   const shape = classifyFindShape(horizons);
+  for (const h of Object.values(horizons)) delete h.shape_count; // internal: classification only
   const grounded = Object.values(horizons).some((h) => h.status === 'grounded');
   const degraded = Object.values(horizons).some((h) => h.status === 'unavailable' || h.status === 'partial');
   const mi = interpreted.market;
@@ -1911,7 +1947,7 @@ export async function findOpportunities(
         .join(' '),
     horizons,
     summary: {
-      open_now: { status: open_now.status, matched_count: open_now.matched_count },
+      open_now: { status: open_now.status, matched_count: open_now.matched_count, ...(open_now.matched_count_floor ? { matched_count_floor: true as const } : {}) },
       coming_back: comingBackSummary(coming_back),
       coming_soon: { status: coming_soon.status, matched_count: coming_soon.matched_count },
       respond_early: respondEarly,

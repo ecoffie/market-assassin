@@ -374,7 +374,7 @@ Tool-use rules:
 - Buying-office lists show 10 offices at a time. When the user asks for more (for example "show offices 11 to 20" or "the next 10"), call get_buying_offices again with exactly the same filters plus display_offset = the first requested office number minus 1.
 - Only pass search filters the user stated or clearly implied. A city, metro or installation the user named implies its state ("Memphis" means TN): pass that state. Never add a state, agency, NAICS or date range they did not name or imply; the server removes a state the conversation does not imply.
 - Is a contract still active / who replaced it: call search_past_contracts ONCE with include_status=true plus a keyword from the description in formal wording ("identification card", not "ID card"), the agency and the state implied by the place (or piid_prefix / the number the user gave). Report each status_checks entry: status, the end date and the successor result: name each candidate with its evidence, or say "checked, none found" and what was checked. Do not ask the user for a contract number first.
-- If a result has _meta.lag_note, say in words, without a date, that recent awards may not be published yet (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). Never say no award was made.
+- If a result has _meta.lag with applies true or 'unknown' and the recent months look thin or empty (a _meta.lag_note alone, such as a warehouse freshness note, is not the Defense delay), say in words, without a date, that recent awards may not be published yet, using _meta.lag.text (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). applies true means this window is inside the delay; 'unknown' means the rule still holds if the latest months look thin. When applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay: report what the data shows. Never say no award was made.
 - Incumbents: name one only when _meta.incumbent_finding is "identified". Otherwise follow _meta.absence_note: say you could not identify (or confirm) an incumbent and what was searched. Never say "there is no incumbent", "no one holds it", "it appears there is no incumbent" or "this is a new requirement" unless a record says so; not finding a prior award is not proof that none exists.
 - Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
 - Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
@@ -1578,12 +1578,17 @@ export async function POST(request: NextRequest) {
           if (toolOffer.marketResearch) turnTrace.notices.push('intent:market_research');
           // Industry codes the CUSTOMER typed (a planner-chosen code is not passed to find_opportunities).
           const customerTypedCodes = interpretCapabilityNaics(customerAskForContract).typedCodes;
-          const notOfferedThisTurn = new Set(toolOffer.removed);
-          for (const n of toolOffer.removed) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          // Eval only (#2970 step 2D, preview staging config): the full offered list in its fixed order, so the
+          // planner's prompt prefix is identical across turns. Intent metadata (FMP, open-only, find args) is kept.
+          const fixedToolOrder = staging?.config.fixedToolOrder === true;
+          if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
+          const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
+          const notOfferedThisTurn = new Set(removedThisTurn);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
-          let ALL_TOOL_DEFS = toolOffer.defs;
+          let ALL_TOOL_DEFS = fixedToolOrder ? executor.offeredToolDefs() : toolOffer.defs;
           if (plannerDocumentText || revision) {
             const restricted = restrictWritesWhenDocumentText(ALL_TOOL_DEFS, executor.policyFor);
             ALL_TOOL_DEFS = restricted.defs;
@@ -2773,7 +2778,8 @@ export async function POST(request: NextRequest) {
           // chunk after the deltas. Without it, a streaming call returns NO usage
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
-          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS }), stream: true, stream_options: { include_usage: true } }),
+          // reasoningEffort: undefined ('none') unless a preview staging config names one (#2970). Answer step only.
+          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: staging?.config.answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked

@@ -636,6 +636,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
         naics: subjectNaics.length ? undefined : primaryNaics,
         agency: agency || undefined,
         state,
+        // The report's Recompetes section counts the WHOLE market, near-term included (as before #2305's default).
+        months_min: 0,
         limit: 15,
       }), (v) => (v.contracts?.length ?? 0) > 0);
     })(),

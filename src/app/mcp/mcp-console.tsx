@@ -13,7 +13,7 @@
  * to their account; everyone else gets the sign-in CTA. The marketing content is
  * shared.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MemberProof from '@/components/public-site/MemberProof';
 import Link from 'next/link';
 import { getMIApiHeaders, hasMIAuth } from '@/components/app/authHeaders';
@@ -136,10 +136,14 @@ export default function McpConsole() {
     })();
   }, []);
 
+  // The "Copied" reset timer is cleared on unmount so it never fires after the page is gone.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
   const copy = useCallback((text: string, tag: string) => {
     navigator.clipboard.writeText(text);
     setCopied(tag);
-    setTimeout(() => setCopied((c) => (c === tag ? null : c)), 1600);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied((c) => (c === tag ? null : c)), 1600);
   }, []);
 
   const conn = useMemo(() => connectFor(client), [client]);

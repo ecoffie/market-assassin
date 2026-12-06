@@ -34,7 +34,8 @@ describe('freshness disclosure', () => {
     searchMock.mockResolvedValue({ ...empty, textFilters: { keyword: { value: 'business management support', applied: 'server_keyword' } } });
     const r = await searchPastContracts({ keyword: 'business management support', agency: 'Navy', date_from: '2026-10-01', date_to: '2026-10-31', state_scope: 'pop' });
     expect(r._meta.as_of).toBe('2026-11-13');
-    expect(r._meta.lag_note).toContain('not yet published');
+    expect(r._meta.lag_note).toContain('may not be published yet');
+    expect(r._meta.lag_note).not.toMatch(/as "not yet published"/);
     expect(r._meta.lag_note).toContain('2026-08-15');
     expect(r._meta.result_state).toBe('partial');
     expect(r._meta.applied_filters).toEqual({

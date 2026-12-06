@@ -177,7 +177,7 @@ const CAP_EXEMPT_TYPES = new Set([
   // to send earlier in the same 24h could push the daily alert over 3/day and get
   // it recorded as `send_guard_blocked` — the paid user silently loses the thing
   // they signed up for while still receiving the upsell.
-  // Real case (2026-07-31): marketresearch@xcelligen.com, a paying user with 12
+  // Real case (2026-07-31): <customer email>, a paying user with 12
   // NAICS and 40 keywords, was blocked out of his alert after an upgrade_drip_d1
   // and several 2FA codes filled his quota. He emailed support saying alerts had
   // stopped.
@@ -218,7 +218,7 @@ const PROMOTIONAL_TYPES = new Set([
 /**
  * Global send guard (#58) — checks BEFORE any provider call, across ALL ~15 email
  * streams. Returns a reason string to BLOCK, or null to allow. Transactional
- * emails always pass. Eric: krithi@datanetiix.com got 12 emails/day → churned;
+ * emails always pass. Eric: <customer email> got 12 emails/day → churned;
  * no single stream was at fault, there was just no global cap.
  */
 const DAILY_EMAIL_CAP = Number(process.env.EMAIL_DAILY_CAP || 3); // non-transactional / recipient / day

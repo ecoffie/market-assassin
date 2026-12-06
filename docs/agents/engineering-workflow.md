@@ -8,6 +8,7 @@ How an assignment becomes a pull request. This page names the loop. The rules st
 - Who may merge, and the tier policy: `docs/agents/release-trains.md`.
 - The tier floor, from the files a PR changes: `src/lib/release/risk-tier.ts`.
 - How to prove a surface: `docs/agents/verification.md`.
+- Prompt, model, tool or routing changes need an eval before/after: `docs/agents/evals-first.md` (`npm run eval`).
 - Nightly team (draft PRs, an independent verifier, auto-merge gates): `docs/agents/nightly-team.md`.
 - Branch, push, preview, and stopping at the PR: `.cursor/rules/ship-after-fix.mdc`.
 - A repeated mistake becomes a test, lint, or rule: `.cursor/skills/encode-post-fix-lesson`.

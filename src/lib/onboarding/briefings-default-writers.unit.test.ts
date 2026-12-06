@@ -59,6 +59,16 @@ describe('paid provisioning never relies on the briefings_enabled column default
     expect(sql).not.toMatch(/\bUPDATE\b/i);
   });
 
+  it('the rollback removes only its own schema_migrations row, guarded, inside one transaction', () => {
+    const sql = read('supabase/rollbacks/20261003_briefings_enabled_default_false.down.sql')
+      .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+    expect(sql).toMatch(/^\s*BEGIN;/m);
+    expect(sql).toMatch(/COMMIT;\s*$/);
+    expect(sql).toMatch(/IF to_regclass\('public\.schema_migrations'\) IS NOT NULL THEN\s*DELETE FROM public\.schema_migrations WHERE version = '20261003_briefings_enabled_default_false\.sql';/);
+    expect(sql.match(/DELETE FROM/g)).toHaveLength(1);
+    expect(sql.indexOf('SET DEFAULT true')).toBeLessThan(sql.indexOf('DELETE FROM'));
+  });
+
   it('the migration only changes the default, never existing rows', () => {
     const sql = read('supabase/migrations/20261003_briefings_enabled_default_false.sql')
       .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');

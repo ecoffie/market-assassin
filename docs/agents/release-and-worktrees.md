@@ -2,6 +2,8 @@
 
 > Moved verbatim from the root `CLAUDE.md` on 2026-11-17 (instruction cleanup). Nothing was removed; wording changed only where marked **[Release control 2026-11-17]**. Root `CLAUDE.md` rule 15 overrides anything here.
 
+> **Pre-push gate scope (2026-12-05):** the gate runs CHANGED-SCOPE unit tests, a never-cached secret/PII scan of added lines, every audit and incremental tsc; `GATE_FULL=1 git push` runs the full suite. See `docs/agents/prepush-gate.md`.
+
 ## ⚠️ Sharing `.env.local` into a worktree — use the helper, never raw `ln -sfn`
 
 ```bash
@@ -56,6 +58,28 @@ conflicted pop does not drop it.
 - **Prefer no stash at all.** To test old code, use a WIP commit, or `git show origin/main:<file>`
   into place and `git checkout HEAD -- <file>` back.
 - An entry you did not create is someone else's work. Leave it; report it.
+
+---
+
+## ⚠️ Node 24 is required — a wrong Node reports itself as a LOCKFILE error
+
+`engines.node` is `24.x`; CI (`.github/workflows/*`) and Vercel both build on 24. Measured
+2026-09-21 against an **unmodified** `package-lock.json`:
+
+| toolchain | `npm ci` |
+|---|---|
+| node 24.13.0 / npm 11.6.2 | **exit 0** |
+| node 22.14.0 / npm 10.9.2 | **EUSAGE** — `Missing: proxy-agent@8.0.2 from lock file` |
+
+**The lockfile was correct both times.** npm 10 resolves puppeteer's `@puppeteer/browsers`
+peer range differently and demands a nested `proxy-agent` that the npm 11 lockfile has no
+reason to contain — so a **toolchain** mismatch is reported as **lockfile corruption**. That
+misdiagnosis cost a real investigation and nearly shipped a needless 97-line lockfile rewrite
+as a "fix".
+
+`.npmrc` sets `engine-strict=true`, so npm now refuses with `EBADENGINE … Required:
+{"node":"24.x"}` instead. **Do not "fix" the lockfile when you see a Missing-from-lock error
+— check `node -v` first.** Pinned by `src/lib/deploy/npm-engine-strict.unit.test.ts`.
 
 ---
 
