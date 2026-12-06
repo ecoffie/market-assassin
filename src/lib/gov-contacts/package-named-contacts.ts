@@ -6,7 +6,7 @@
  * national agency directory. Measured on VA `36C24226Q0857` (demolition /
  * asbestos abatement, East Orange & Lyons NJ):
  *
- *   Michael.Spivack@va.gov is named 8x IN THE PACKAGE and appeared in NONE of
+ *   Jane.Doe@agency.example is named 8x IN THE PACKAGE and appeared in NONE of
  *   the 10 returned contacts, which instead listed unrelated VA staff.
  *
  * The contracting officer written on the customer's own solicitation is the
@@ -61,7 +61,7 @@ const ROLE_PATTERNS: { title: string; re: RegExp }[] = [
   { title: 'Point of Contact', re: /\bpoint\s+of\s+contact\b|\bPOC\b/i },
 ];
 
-/** "Michael.Spivack@va.gov" → "Michael Spivack". Never invent beyond the local part. */
+/** "jane.doe@agency.example" → "Jane Doe". Never invent beyond the local part. */
 function nameFromEmail(email: string): string | null {
   const local = email.split('@')[0];
   if (!/[._]/.test(local)) return null; // a single token is not a confident full name
@@ -74,12 +74,12 @@ function nameFromEmail(email: string): string | null {
  * Is this address the one the customer must ACT on for this buy?
  *
  * Measured on 36C24226Q0857: ranking by stated role put Karmazyn and McIntosh
- * (both literally labelled "Contracting Officer") above Michael Spivack — but
+ * (both literally labelled "Contracting Officer") above the named CO — but
  * they appear only inside a past-performance questionnaire TEMPLATE dated
- * January 2024, a stale attachment carried along with the package. Spivack is
+ * January 2024, a stale attachment carried along with the package. the named CO is
  * the person quotes and questions actually go to:
- *   "all questions ... must be submitted in writing to Michael.Spivack@va.gov"
- *   "Quotes shall be emailed to Michael Spivack at Michael.Spivack@va.gov"
+ *   "all questions ... must be submitted in writing to Jane.Doe@agency.example"
+ *   "Quotes shall be emailed to Jane Doe at Jane.Doe@agency.example"
  * So the signal that matters is SUBMISSION CONTEXT, not the job title printed
  * nearest the address. A title makes someone plausible; being the address the
  * solicitation routes offers to makes them correct.
@@ -153,7 +153,7 @@ export function extractPackageNamedContacts(packageText: string, limit = 5): Pac
   }
 
   // Rank by HOW OFTEN the package routes submissions to the address, not by the
-  // job title printed nearest it. Measured on 36C24226Q0857: Spivack is routed
+  // job title printed nearest it. Measured on 36C24226Q0857: the named CO is routed
   // TWICE ("all questions must be submitted in writing to…", "Quotes shall be
   // emailed to…") and carries no adjacent title, while McIntosh is routed once
   // inside a January-2024 questionnaire template and IS labelled "Contracting

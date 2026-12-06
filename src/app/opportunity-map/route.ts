@@ -10004,8 +10004,12 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     // Saved-search "Updates N" badge — unseen new matches across the user's saved searches.
     fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:H})
       .then(function(r){return r.json();}).then(function(d){
-        var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-        if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+        // Same rule as watchBadgeLabel (#3038): a total when every search is known, "N+" (a labelled floor) when some
+        // are unknown, nothing otherwise. An unknown count is never shown as 0 or as a confident total.
+        // VERBATIM copy of WATCH_BADGE_LABEL_JS (this template is checked without template interpolation; drift-tested)
+        var lbl=(function(d){if(!d||!d.success)return null;if(typeof d.count==='number')return d.count>0?(d.count>99?'99+':String(d.count)):null;var k=typeof d.knownCount==='number'?d.knownCount:0;return k>0?(k>99?'99':String(k))+'+':null;})(d);
+        var b=document.getElementById('savedBadge');
+        if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
       }).catch(function(){});
   };
   window.__mapBootView();
@@ -11016,7 +11020,10 @@ const SEARCH_PANEL_JS = `<script>(function(){
       if(!list.length){ box.innerHTML=''; maybeHint(); return; }
       var h='<div class="zsp-sep"></div><div class="zsp-h">Saved searches</div>';
       // A search with no confirmed count (badge call failed, or the search is missing from it) is UNKNOWN too, never 0.
-      list.slice(0,6).forEach(function(s,i){ var n=Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:null;
+      // The badge route evaluates OPEN-mode searches only, so a recompete/forecast-mode search is never counted:
+      // it draws nothing (a "?" there would be permanent and false).
+      list.slice(0,6).forEach(function(s,i){ var isOpen=!s.mode||s.mode==='open';
+        var n=!isOpen?0:(Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:null);
         var bdg=n===null?'<b class="badge unk" title="Couldn&#39;t check this search for new matches">?</b>'
           :(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'');
         h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+bdg+'</button>'; });

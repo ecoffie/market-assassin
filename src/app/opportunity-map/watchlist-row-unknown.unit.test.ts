@@ -12,8 +12,8 @@ const end = SRC.indexOf('box.innerHTML=h;', start);
 const BLOCK = SRC.slice(start, end).replace(/^\s*if\(!list\.length\)[^\n]*\n/m, '');
 
 const esc = (x: string) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
-function render(perSearch: Array<{ id: string; count: number | null }>, opts: { ids?: string[]; badge?: unknown } = {}) {
-  const list = (opts.ids ?? perSearch.map((p) => p.id)).map((id) => ({ id, name: `S-${id}` }));
+function render(perSearch: Array<{ id: string; count: number | null }>, opts: { ids?: string[]; badge?: unknown; modes?: Record<string, string> } = {}) {
+  const list = (opts.ids ?? perSearch.map((p) => p.id)).map((id) => ({ id, name: `S-${id}`, mode: opts.modes?.[id] }));
   // eslint-disable-next-line no-new-func
   const fn = new Function('bd', 'list', 'ICON', 'esc', `${BLOCK}; return h;`);
   const bd = 'badge' in opts ? opts.badge : { success: true, perSearch };
@@ -35,6 +35,14 @@ describe('Map watchlist rows: unknown is never "nothing new"', () => {
     expect(missing[1]).toMatch(/class="badge unk"/);
     const failed = render([], { ids: ['a', 'b'], badge: null }).split('<button').slice(1);
     expect(failed.every((r) => /class="badge unk"/.test(r))).toBe(true);
+  });
+
+  it('a non-open (recompete) search is never counted by the badge route, so it draws nothing \u2014 never a permanent "?"', () => {
+    const rows = render([{ id: 'o', count: 2 }], { ids: ['o', 'rc'], modes: { o: 'open', rc: 'recompete' } }).split('<button').slice(1);
+    expect(rows[0]).toMatch(/class="badge"[^>]*>2<\/b>/);
+    expect(rows[1]).not.toMatch(/badge/);
+    const failed = render([], { ids: ['rc'], badge: null, modes: { rc: 'recompete' } }).split('<button').slice(1);
+    expect(failed[0]).not.toMatch(/badge/);
   });
 
   it('saved-search names are still escaped', () => {

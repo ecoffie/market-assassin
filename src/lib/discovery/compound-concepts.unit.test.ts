@@ -16,6 +16,9 @@ import { join } from 'node:path';
 import { buildDiscoveryPlan, type DiscoveryInput, type PlanContext } from './plan';
 import { MCP_POLICY } from './policy';
 import { buildTextMatcher, matchesText, textPredicate, classifyWord } from './matcher';
+import { rankRecords } from './rank';
+import { opsSql, SqlParams, type ColumnTypes } from './sql';
+import { openMatchLocation, labelOpenRow } from '@/lib/opportunities/find-opportunities';
 import { interpretCapability, classifyRecord, namesRoadBridgeWork } from '@/lib/opportunities/market-interpretation';
 import { RBA_FEDERAL_MARKET_PROFILE_PROMPT } from '@/lib/chat/__fixtures__/rba-federal-market-profile';
 
@@ -66,9 +69,100 @@ describe('RBA: "bridge and highway heavy civil construction" (VA, MD, DC)', () =
       'Highway widening, lane addition',
       'Road repaving at Joint Base Andrews',
       'Roadway resurfacing and striping',
-      'Airfield pavement repair',
       'Asphalt paving of service roads',
     ]) expect(matchesText(p.matcher, [t]), t).toBe(true);
+  });
+
+  // #3039 (Codex on #2377): the generic pavement words (pavement repair, paving, resurfacing) also describe runways.
+  // Coming back leaves airfield work out on purpose (Y1BD is excluded from the road/bridge preset), so Open must too.
+  it('airfield-only pavement work is never admitted by a generic pavement word (#3039)', () => {
+    const rows: Array<[string, string | null]> = [
+      ['Airfield pavement repair', null],
+      ['Runway 4/22 pavement rehabilitation', 'Mill and overlay of the primary runway.'],
+      ['Taxiway Alpha repaving', null],
+      ['Apron resurfacing, Building 1200 ramp', 'Resurface the parking apron at the airfield.'],
+      ['Y1BD--Repair airfield pavements', 'Pavement repair on taxiways and the flightline.'],
+      ['Pavement maintenance', 'Crack sealing on the runway and taxiways.'],
+      ['Pavement preservation', 'Joint sealing along flight lines and aircraft hardstands.'],
+      ['Resurfacing project', 'Repair helipads and gravel airstrips.'],
+      ['Aircraft apron resurfacing', 'Mill and overlay of the north aircraft apron.'],
+    ];
+    for (const [t, d] of rows) expect(matchesText(p.matcher, [t, d]), t).toBe(false);
+  });
+
+  it('airfield words never veto real road/bridge work in the same record (#3039)', () => {
+    for (const [t, d] of [
+      ['Airfield and access road repair', 'Road repair on the perimeter access road; runway lighting excluded.'],
+      ['Bridge replacement near the airfield', null],
+      ['Highway widening to the airport terminal', 'Runway access via Route 28.'],
+      ['Roadway resurfacing, airfield perimeter', null],
+    ]) expect(matchesText(p.matcher, [t, d]), String(t)).toBe(true);
+  });
+
+  it('a generic pavement word with no airfield context is still road work (#3039 control)', () => {
+    for (const [t, d] of [
+      ['Asphalt paving, parking lots and drives', null],
+      ['Pavement repair, Building 12 lot', null],
+      ['Resurfacing of base streets', null],
+      // Live audit 2026-12-06: concrete entrance/driveway aprons in paving SOWs are civil paving, not airfields.
+      ['SEPA PARKING LOT REPAVING AND REPAIRS', 'Between waterline damage and concrete aprons at southeast entrance, 1,000 sf.'],
+    ]) {
+      expect(matchesText(p.matcher, [t, d]), String(t)).toBe(true);
+    }
+  });
+
+  it('the database predicate carries the NULL-safe airfield veto, parses in sql.ts, and stays under the 8 KB URL budget (#3039)', () => {
+    const pred = textPredicate(p.matcher, ['title', 'description']) || '';
+    expect(pred).toMatch(/runway/);
+    expect(pred).toMatch(/title\.is\.null/);
+    expect(pred).toContain('flight[-\\\\s]+lines?');
+
+    const openOr = p.horizons.open.ops.map((o) => (o.op === 'or' ? encodeURIComponent(o.expr).length : 0)).reduce((a, b) => a + b, 0);
+    const forecastOr = p.horizons.forecast.ops.map((o) => (o.op === 'or' ? encodeURIComponent(o.expr).length : 0)).reduce((a, b) => a + b, 0);
+    // Before #3039 on main: Open ~13,200 B encoded, Forecast ~11,011 B encoded; uncompacted veto crossed 16 KB (UND_ERR_HEADERS_OVERFLOW).
+    expect(openOr).toBeLessThan(8000);
+    expect(forecastOr).toBeLessThan(6500);
+
+    // Closed SQL translator parses the guarded predicate cleanly.
+    const types: ColumnTypes = {
+      title: 'text', description: 'text', sow_text: 'text', department: 'text', solicitation_number: 'text',
+      naics_code: 'text', psc_code: 'text',
+    };
+    const params = new SqlParams();
+    const sql = opsSql(p.horizons.open.ops, types, params);
+    expect(sql).toContain('NOT ("title" ~*');
+    expect(params.values.some((v) => v.includes('runway'))).toBe(true);
+  });
+
+  it('rankRecords and openMatchLocation honour the record-wide airfield veto across fields (#3039)', () => {
+    const airfieldByCode = {
+      title: 'Pavement maintenance',
+      description: 'Crack sealing on Runway 4/22 and taxiways.',
+      department: 'DEPT OF THE AIR FORCE',
+      naics_code: '237310',
+    };
+    const [scored] = rankRecords(p, [airfieldByCode], ['title', 'description', 'department']);
+    expect(scored.matched).not.toContain('highway and bridge');
+
+    const mixedRoadAndAirfield = {
+      title: 'Pavement maintenance',
+      description: 'Access road repair along the runway perimeter.',
+      department: 'DEPT OF THE AIR FORCE',
+      solicitation_number: 'FA0001',
+    };
+    const cap = interpretCapability(RBA.query);
+    const label = labelOpenRow(mixedRoadAndAirfield, p, cap);
+    expect(label.cls).toBe('DIRECT_MATCH');
+    expect(openMatchLocation(mixedRoadAndAirfield, p, label)).toBe('description');
+  });
+
+  it('multi-word veto phrases never match across column boundaries, and explicit exclusions still exclude guarded forms (Codex pre-check)', () => {
+    // Title ends with "aircraft", description starts with "Apron": separate columns do NOT form "aircraft apron".
+    expect(matchesText(p.matcher, ['Pavement repair for aircraft', 'Apron drainage upgrades'])).toBe(true);
+    // Explicit exclusion -"highway and bridge" still excludes pavement repair as before #3039.
+    const ex = buildTextMatcher('janitorial', ['highway and bridge']);
+    expect(matchesText(ex, ['Janitorial and pavement repair'])).toBe(false);
+    expect(matchesText(ex, ['Janitorial services'])).toBe(true);
   });
 
   it('a road word alone (place names, passing mentions) never admits — Claude Local live replay 2026-11-24', () => {
@@ -235,6 +329,9 @@ describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Rev
     expect(namesRoadBridgeWork('we do road repair, can you find it')).toBe(true);
     expect(namesRoadBridgeWork('road network maintenance')).toBe(true);
     expect(namesRoadBridgeWork('road network infrastructure repair')).toBe(true);
+    expect(namesRoadBridgeWork('It needs road repair near the bridge')).toBe(true);
+    // a sentence-initial pronoun followed by a verb that is ALSO an IT noun still pins (Codex on the follow-up)
+    expect(namesRoadBridgeWork('It contracts for road repair near the bridge')).toBe(true);
   });
   it('IT and IT networks still veto', async () => {
     const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
@@ -245,6 +342,8 @@ describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Rev
     // lowercase acronym beside an IT work noun (Reviewer A on #3044)
     expect(namesRoadBridgeWork('it maintenance for highway department')).toBe(false);
     expect(namesRoadBridgeWork('highway it maintenance')).toBe(false);
+    // sentence-initial capitalised "It" + IT work noun (Reviewer A's non-blocking note on #3044)
+    expect(namesRoadBridgeWork('It maintenance for the highway department')).toBe(false);
     expect(namesRoadBridgeWork('network security maintenance for highway offices')).toBe(false);
     expect(namesRoadBridgeWork('fiber network repair along the highway')).toBe(false);
   });

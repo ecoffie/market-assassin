@@ -78,10 +78,31 @@ describe('near-term split has no gap at month end (Codex pre-check on #2305)', (
   it('on Jan 31, the list lower bound (3 months out) equals the near-term count upper bound — no day in neither', async () => {
     const JAN31 = new Date('2027-01-31T15:00:00Z');
     await queryExpiringContracts({ naics: '561110', minMonthsWindow: 3, limit: 25, now: JAN31 });
-    const listGt = db.calls[0].calls.find(([m, a]) => m === 'gt' && a[0] === 'period_of_performance_current_end')![1][1];
+    const listGte = db.calls[0].calls.find(([m, a]) => m === 'gte' && a[0] === 'period_of_performance_current_end')![1][1];
     db.calls.length = 0;
-    await queryExpiringContracts({ naics: '561110', monthsWindow: 3, limit: 1, now: JAN31 });
-    const countLte = db.calls[0].calls.find(([m, a]) => m === 'lte' && a[0] === 'period_of_performance_current_end')![1][1];
-    expect(listGt).toBe(countLte); // list: end > X; count: end <= X — contiguous
+    await queryExpiringContracts({ naics: '561110', monthsWindow: 3, upperExclusive: true, limit: 1, now: JAN31 });
+    const countLt = db.calls[0].calls.find(([m, a]) => m === 'lt' && a[0] === 'period_of_performance_current_end')![1][1];
+    expect(listGte).toBe(countLt); // list: end >= X; count: end < X — contiguous, no overlap
+  });
+});
+
+describe('the exact-3-month day is LISTED, not counted near-term (#3045 item 4; alerts list lead >= 3 months)', () => {
+  it('with a positive minMonthsWindow the list lower bound is inclusive (gte), never gt', async () => {
+    await queryExpiringContracts({ naics: '561110', minMonthsWindow: 3, limit: 25, now: NOW });
+    const q = db.calls[0].calls.filter(([, a]) => a[0] === 'period_of_performance_current_end');
+    expect(q.find(([m]) => m === 'gte')?.[1][1]).toBe('2027-02-21');
+    expect(q.some(([m]) => m === 'gt')).toBe(false);
+  });
+  it('without a minimum, contracts ending today stay out (gt today), as before', async () => {
+    await queryExpiringContracts({ naics: '561110', limit: 25, now: NOW });
+    const q = db.calls[0].calls.filter(([, a]) => a[0] === 'period_of_performance_current_end');
+    expect(q.find(([m]) => m === 'gt')?.[1][1]).toBe('2026-11-21');
+    expect(q.some(([m]) => m === 'gte')).toBe(false);
+  });
+  it('the near-term count window is (today, today+3mo): upper bound exclusive', async () => {
+    await queryExpiringContracts({ naics: '561110', monthsWindow: 3, upperExclusive: true, limit: 1, now: NOW });
+    const q = db.calls[0].calls.filter(([, a]) => a[0] === 'period_of_performance_current_end');
+    expect(q.find(([m]) => m === 'lt')?.[1][1]).toBe('2027-02-21');
+    expect(q.some(([m]) => m === 'lte')).toBe(false);
   });
 });
