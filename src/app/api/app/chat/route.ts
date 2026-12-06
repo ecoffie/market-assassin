@@ -1386,8 +1386,8 @@ export async function POST(request: NextRequest) {
               const truncated = !!rows && rows.length > PURSUIT_DOC_LOAD_CAP;
               const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
               for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
+              if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
               if ((kept ?? []).length > 0) {
-                privateDocsReadFlag.read = true;
                 privateDocsReadThisTurn = true;
                 // Commit the KV session lock BEFORE any private text can stream to the client or be stored for
                 // card replay, closing concurrent-tab and replay races (Codex pre-check on #2091).
