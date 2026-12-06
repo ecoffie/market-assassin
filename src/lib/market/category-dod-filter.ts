@@ -23,6 +23,7 @@ export interface CategoryRowIdentity {
 }
 
 export function isDodCategoryRow(row: CategoryRowIdentity): boolean {
+  if (!row || typeof row !== 'object') return false;
   if ((row.agency_abbreviation || '').toUpperCase() === 'DOD') return true;
   if ((row.agency_slug || '').toLowerCase() === 'department-of-defense') return true;
   if (/department of defense/i.test(row.agency_name || '')) return true;

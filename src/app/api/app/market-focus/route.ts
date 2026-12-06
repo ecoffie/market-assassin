@@ -6,6 +6,7 @@ import {
   normalizeEmail,
   recordAppActivity,
   resolveActiveWorkspace,
+  rowsVisibleToCaller,
 } from '@/lib/app/workspace';
 
 export const dynamic = 'force-dynamic';
@@ -48,8 +49,8 @@ async function requireFocusContext(request: NextRequest, email: string) {
     };
   }
 
-  const { workspaceId } = await resolveActiveWorkspace(email, request);
-  return { workspaceId };
+  const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
+  return { workspaceId, asClient, email: normalizeEmail(email) };
 }
 
 export async function GET(request: NextRequest) {
@@ -59,16 +60,23 @@ export async function GET(request: NextRequest) {
   const context = await requireFocusContext(request, email);
   if ('error' in context) return context.error;
 
-  const { data, error } = await getAppSupabase()
-    .from('mi_beta_market_focuses')
-    .select('*')
-    .eq('workspace_id', context.workspaceId)
-    .order('updated_at', { ascending: false })
-    .limit(25);
-
+  // The caller's own focuses are read on their own (never crowded out of the limit by rows the access filter drops);
+  // the workspace's focuses are read separately and filtered to members who may share it (Coach Mode: the client's).
+  const supa = getAppSupabase();
+  const [own, ws] = await Promise.all([
+    context.asClient
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null })
+      : supa.from('mi_beta_market_focuses').select('*').eq('user_email', context.email).order('updated_at', { ascending: false }).limit(25),
+    supa.from('mi_beta_market_focuses').select('*').eq('workspace_id', context.workspaceId).order('updated_at', { ascending: false }).limit(100),
+  ]);
+  const error = own.error || ws.error;
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
 
-  return NextResponse.json({ success: true, focuses: data || [] });
+  const sharedVisible = await rowsVisibleToCaller((ws.data || []) as Array<{ user_email?: string | null; id?: unknown; updated_at?: unknown }>, context.email, context.workspaceId, { asClient: context.asClient });
+  const byId = new Map<unknown, Record<string, unknown>>();
+  for (const r of [...((own.data || []) as Array<Record<string, unknown>>), ...(sharedVisible as Array<Record<string, unknown>>)]) byId.set(r.id, r);
+  const focuses = [...byId.values()].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? ''))).slice(0, 25);
+  return NextResponse.json({ success: true, focuses });
 }
 
 export async function POST(request: NextRequest) {
@@ -126,10 +134,20 @@ export async function DELETE(request: NextRequest) {
   const context = await requireFocusContext(request, email);
   if ('error' in context) return context.error;
 
+  // Delete only a focus the caller may see (same rule as GET); anything else answers as not found.
+  const { data: row, error: readErr } = await getAppSupabase()
+    .from('mi_beta_market_focuses')
+    .select('id, user_email, workspace_id')
+    .eq('id', id)
+    .or(context.asClient ? `workspace_id.eq.${context.workspaceId}` : `workspace_id.eq.${context.workspaceId},user_email.eq.${context.email}`)
+    .maybeSingle();
+  if (readErr) return NextResponse.json({ success: false, error: readErr.message }, { status: 500 });
+  if (!row || !(await rowsVisibleToCaller([row as { user_email?: string | null }], context.email, context.workspaceId, { asClient: context.asClient })).length) {
+    return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+  }
   const { error } = await getAppSupabase()
     .from('mi_beta_market_focuses')
     .delete()
-    .eq('workspace_id', context.workspaceId)
     .eq('id', id);
 
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });

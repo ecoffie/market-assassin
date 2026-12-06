@@ -227,6 +227,13 @@ export interface HorizonResult {
   page?: { offset: number; limit: number; returned: number; window_size: number; has_more: boolean; next_offset: number | null };
   /** Internal: fetch positions one page advances (when not the returned count). Removed before output. */
   page_advance?: number;
+  /**
+   * matched_count is a LOWER BOUND, not an exact total: a company-anchored union holds rows outside the anchored
+   * count, so the true union total is unknown. Rendered "N+" (never a confident exact number).
+   */
+  matched_count_floor?: true;
+  /** Internal: the count find_shape classifies on (the anchored count, unchanged by the floor). Removed before output. */
+  shape_count?: number | null;
   items: HorizonItem[];
   source: string;
   as_of: string | null;
@@ -344,7 +351,7 @@ export interface FindOpportunitiesResult {
   company?: FindCompanySummary;
   horizons: Record<HorizonKey, HorizonResult>;
   summary: {
-    open_now: { status: HorizonStatus; matched_count: number | null };
+    open_now: { status: HorizonStatus; matched_count: number | null; matched_count_floor?: true };
     coming_back: {
       status: HorizonStatus;
       matched_count: number | null;
@@ -1055,7 +1062,16 @@ async function queryOpenNow(
     const evidence_counts: EvidenceCounts = openEvidenceCounts(ranked);
     if (p.company) evidence_counts.COMPANY_REGISTERED_CODE = ranked.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
     // C2: full-result groups ONLY when the classified window is the whole result (no extra query, never 0 for unknown).
-    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: count ?? null, windowLimit: fetchCap, companyUnion: !!p.basePlan });
+    // Under a company anchor the rows are a UNION (anchored + base). The anchored count is normally a superset, but a
+    // statement-timeout retry narrows only the anchored query's text columns while the base query still searches every
+    // column, so base rows can exceed it ("0 open now (… 2 related-market)"; Release Bay 2026-12-06). The total then
+    // covers at least every row shown (a floor), never fewer than the split it heads.
+    // When the union holds rows the anchored window did not return, the true total is unknown: flag it as a floor
+    // so it is rendered "N+", never as an exact number (Codex on #3084).
+    const anchoredIds = new Set(((data || []) as Array<Record<string, unknown>>).map((r) => String(r.notice_id)));
+    const unionExceedsAnchored = !!p.basePlan && rows.some((r) => !anchoredIds.has(String(r.notice_id)));
+    const openMatched = count == null ? null : p.basePlan ? Math.max(count, rows.length) : count;
+    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
     const sliced = ranked.slice(offset, offset + limit);
     const phrase = p.searchText || 'this work';
 
@@ -1101,7 +1117,10 @@ async function queryOpenNow(
 
     return {
       status: 'grounded',
-      matched_count: count ?? null,
+      matched_count: openMatched,
+      ...(unionExceedsAnchored && openMatched != null ? { matched_count_floor: true as const } : {}),
+      // find_shape keeps classifying on the anchored count it always used (the floor must not flip broad/specific).
+      ...(p.basePlan ? { shape_count: count ?? null } : {}),
       returned_count: items.length,
       window_size: ranked.length,
       items,
@@ -1627,7 +1646,7 @@ export function classifyFindShape(horizons: Record<HorizonKey, HorizonResult>): 
   const open = horizons.open_now;
   if (open.status === 'grounded' && open.items.length > 0) {
     const top = open.items[0];
-    const matched = open.matched_count;
+    const matched = open.shape_count !== undefined ? open.shape_count : open.matched_count;
     // Narrow open set or imminent deadline → UNDERSTAND journey.
     if (closesWithinDays(top.relevant_date, 30)) return 'specific';
     if (typeof matched === 'number' && matched > 0 && matched <= 8) return 'specific';
@@ -1733,12 +1752,13 @@ export function headlineFor(horizons: Record<HorizonKey, HorizonResult>): string
     if (h.status === 'empty') return `0 ${label}`;
     const n = h.matched_count;
     const ev = h.evidence_counts;
+    const plus = h.matched_count_floor ? '+' : ''; // a lower bound, never shown as an exact total
     if (ev && (ev.DIRECT_MATCH + ev.RELATED_MARKET_CANDIDATE + (ev.HOLDER_SIGNAL ?? 0)) > 0) {
-      return `${n == null ? '?' : n.toLocaleString()} ${label} (${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market${ev.HOLDER_SIGNAL ? ` · ${ev.HOLDER_SIGNAL} holder-name only` : ''})`;
+      return `${n == null ? '?' : `${n.toLocaleString()}${plus}`} ${label} (${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market${ev.HOLDER_SIGNAL ? ` · ${ev.HOLDER_SIGNAL} holder-name only` : ''})`;
     }
     if (n == null) return `${label} count unknown`;
     if (h.status === 'partial' && h.coverage) return `${n.toLocaleString()} ${label} (partial — not measured: ${h.coverage.gaps.map((g) => g.requested).join(', ')})`;
-    return `${n.toLocaleString()} ${label}`;
+    return `${n.toLocaleString()}${plus} ${label}`;
   };
   return [
     part('open_now', 'open now'),
@@ -1886,6 +1906,7 @@ export async function findOpportunities(
 
   const horizons = { open_now, coming_back, coming_soon };
   const shape = classifyFindShape(horizons);
+  for (const h of Object.values(horizons)) delete h.shape_count; // internal: classification only
   const grounded = Object.values(horizons).some((h) => h.status === 'grounded');
   const degraded = Object.values(horizons).some((h) => h.status === 'unavailable' || h.status === 'partial');
   const mi = interpreted.market;
@@ -1926,7 +1947,7 @@ export async function findOpportunities(
         .join(' '),
     horizons,
     summary: {
-      open_now: { status: open_now.status, matched_count: open_now.matched_count },
+      open_now: { status: open_now.status, matched_count: open_now.matched_count, ...(open_now.matched_count_floor ? { matched_count_floor: true as const } : {}) },
       coming_back: comingBackSummary(coming_back),
       coming_soon: { status: coming_soon.status, matched_count: coming_soon.matched_count },
       respond_early: respondEarly,
