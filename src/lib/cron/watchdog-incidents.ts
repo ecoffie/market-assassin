@@ -61,7 +61,7 @@
 
 export type Counts = Record<string, number>;
 
-export type IncidentKind = 'failing' | 'stuck' | 'overdue' | 'dispatcher_down' | 'unclosed';
+export type IncidentKind = 'failing' | 'stuck' | 'overdue' | 'dispatcher_down' | 'unclosed' | 'stuck_handoff' | 'missing_job' | 'stalled_sweep';
 
 export type WatchdogObservation = {
   key: string;
@@ -120,7 +120,7 @@ export const SUPPRESSION_CLASSES = new Set(['recipient_suppressed']);
  * invalid_saved_filters: that class means a value the write path should have refused reached the
  * cron, which is a defect for Mindy to investigate, not a customer choice.
  */
-export const CONFIG_ACTION_CLASSES = new Set(['invalid_saved_naics']);
+export const CONFIG_ACTION_CLASSES = new Set(['invalid_saved_naics', 'search_needs_refinement']);
 /** Volatile metrics carried in summaries but excluded from identity and impact. */
 const VOLATILE_CLASSES = new Set(['backlog']);
 /** UTC hour from which the first watchdog pass posts the daily summary. */
@@ -330,6 +330,9 @@ const KIND_LABEL: Record<string, string> = {
   stuck: 'stuck (lock never released)',
   overdue: 'overdue (scheduled run missed)',
   unclosed: 'unclosed run (still running/dispatched past timeout — likely killed)',
+  stuck_handoff: 'stuck handoff (handed off as continuing; no later window ran)',
+  missing_job: 'expected cron job missing from cron_jobs (or disabled)',
+  stalled_sweep: 'SAM entity sweep stalled (slices not advancing)',
   dispatcher_down: 'DISPATCHER LIKELY DOWN',
 };
 
@@ -484,8 +487,14 @@ export async function runWatchdogIncidents(opts: {
   /** Decide + render only; no writes, no send. */
   preview?: boolean;
   sendTimeoutMs?: number;
+  /**
+   * Incident keys whose check did not run (the read failed). Absence is not recovery:
+   * an open incident on one of these keys stays open until a successful check omits it.
+   */
+  holdKeys?: readonly string[];
 }): Promise<IncidentRunResult> {
   const { store, source, now, send, preview } = opts;
+  const holdUnknown = new Set(opts.holdKeys ?? []);
   const nowIso = now.toISOString();
   const result: IncidentRunResult = {
     storeAvailable: true, claimed: [], silentRepeats: [], lostRaces: [], sent: false, summarySent: false,
@@ -512,7 +521,9 @@ export async function runWatchdogIncidents(opts: {
 
   for (const key of keys) {
     const prev = byKey.get(key) ?? null;
-    let d = decideIncident(source, key, prev, obsByKey.get(key) ?? null, nowIso);
+    const obs = obsByKey.get(key) ?? null;
+    // A failed read has no observation. That is unknown, not "the problem cleared".
+    let d = !obs && holdUnknown.has(key) ? null : decideIncident(source, key, prev, obs, nowIso);
     if (!d && prev?.notify_pending) {
       const { version: _v, ...rest } = prev;
       d = { event: null, next: rest };

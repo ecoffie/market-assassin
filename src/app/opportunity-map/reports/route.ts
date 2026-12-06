@@ -23,6 +23,7 @@ import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-moda
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
 import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { WATCH_BADGE_LABEL_JS } from '@/lib/saved-searches/badge-label';
 
 export const dynamic = 'force-dynamic';
 
@@ -603,7 +604,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   // Also fetch the watchlist badge count for the rail (parity with the map/saved chrome).
   fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:hdrs()})
     .then(function(r){return r.json();}).then(function(d){
-      if(d&&d.success&&d.count>0){ var c=document.getElementById('wlCnt'); if(c){ c.textContent=(d.count>99?'99+':d.count); c.classList.add('show'); } }
+      var lbl=(${WATCH_BADGE_LABEL_JS})(d); if(lbl){ var c=document.getElementById('wlCnt'); if(c){ c.textContent=lbl; c.classList.add('show'); } }
     }).catch(function(){});
 
   fetch('/api/app/saved-searches?email='+encodeURIComponent(em),{headers:hdrs()})

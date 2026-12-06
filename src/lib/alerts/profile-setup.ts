@@ -133,7 +133,7 @@ export function shouldShowAlertSetupNudges(
   // they age out of the window the prompt disappears and the generic email just
   // keeps arriving, forever, with nothing telling them why.
   //
-  // pa.joof@pjaygroup.com enrolled in March, aged out, and took 99 fallback
+  // <customer email> enrolled in March, aged out, and took 99 fallback
   // alerts over four months with no prompt. 280 active users are in this state
   // right now. Suppressing the ONE message that would fix it is the opposite of
   // anti-nagging.

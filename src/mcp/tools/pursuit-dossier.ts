@@ -230,7 +230,7 @@ export async function buildPursuitDossier(input: PursuitDossierInput): Promise<P
   const degraded = [anchor, docs, depth, pricing, contacts, financials].some((s) => s.degraded);
 
   // ── CONTACT: the people named in THIS solicitation outrank the directory ──
-  // Measured on 36C24226Q0857: the CO (Michael.Spivack@va.gov) is named 8x in
+  // Measured on 36C24226Q0857: the CO (Jane.Doe@agency.example) is named 8x in
   // the package and appeared in NONE of the 10 directory contacts, which listed
   // unrelated national VA staff. The package was already fetched above for the
   // documents section, so this reads that text rather than adding a lookup.
