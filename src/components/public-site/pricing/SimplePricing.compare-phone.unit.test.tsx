@@ -12,7 +12,7 @@ import SimplePricing from './SimplePricing';
 const html = renderToStaticMarkup(<SimplePricing proCredits={1500} teamCredits={1000} forecastsLabel="33,000+" faqs={[]} />);
 const doc = new JSDOM(`<!doctype html><body>${html}</body>`).window.document;
 const css = doc.querySelector('style')?.textContent ?? '';
-const phoneBlock = css.match(/@media \(max-width:640px\)\{([\s\S]*?)\n\}/)?.[1] ?? '';
+const phoneBlock = css.match(/@media \(max-width:680px\)\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
 describe('/pricing: comparison table on a phone', () => {
   it('shows a swipe hint right above the scrolling table', () => {
@@ -47,5 +47,15 @@ describe('/pricing: comparison table on a phone', () => {
   it('still lists all three plans in the table header', () => {
     const heads = [...doc.querySelectorAll('section.cmp thead th[scope=col]')].map((t) => t.textContent);
     expect(heads.slice(1)).toEqual(['Pro', 'Team', 'Enterprise']);
+  });
+});
+
+describe('the phone layout turns on before the table overflows (Codex pre-check on the refresh)', () => {
+  it('breakpoint >= table min-width + page side padding + scroll-box border', () => {
+    const tableMin = Number(css.match(/\.sp \.cmp table\{[^}]*min-width:(\d+)px/)?.[1]);
+    const sidePad = Number(css.match(/\.sp\{[^}]*padding:\d+px (\d+)px/)?.[1]);
+    const bp = Number(css.match(/@media \(max-width:(\d+)px\)\{\n\.sp \.cmp-hint\{display:block\}/)?.[1]);
+    expect(tableMin).toBe(640);
+    expect(bp).toBeGreaterThanOrEqual(tableMin + 2 * sidePad + 2);
   });
 });
