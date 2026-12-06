@@ -13,6 +13,7 @@ import { kv } from '@vercel/kv';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { hasCustomNaics as hasCustomNaicsLib } from '@/lib/mindy/upgrade-intent';
 import { hasCustomProfile } from '@/lib/ghl/tag-sync';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -152,6 +153,8 @@ export async function GET(request: NextRequest) {
   if (password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   // Show today's stats only after the daily send windows should be complete.
   // Before then, keep the dashboard pinned to yesterday to avoid misleading zeros.

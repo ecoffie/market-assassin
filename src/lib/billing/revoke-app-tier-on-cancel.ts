@@ -24,7 +24,7 @@ import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { revokeBriefingsAccess } from '@/lib/briefings/access';
 import { briefingGrantForCustomer } from '@/lib/briefings/product-entitlement';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
+import { advocateStatus } from '@/lib/mindy/advocate-accounts';
 import { getStaffRole } from '@/lib/api-auth';
 import { PRO_AMOUNTS, TEAM_AMOUNTS } from '@/lib/mcp/app-tier-subscription';
 
@@ -108,7 +108,10 @@ export interface RevokeGuardFacts {
 /** Pure decision: returns why NOT to revoke, or null to proceed. */
 export function revokeBlockReason(f: RevokeGuardFacts): string | null {
   if (getStaffRole(f.email) !== 'none') return 'staff_account';
-  if (isAdvocateAccount(f.email)) return 'advocate_account';
+  // Registry unknown blocks the revoke: treating it as "not an advocate" would silently revoke an advocate's comp Pro.
+  const advocate = advocateStatus(f.email);
+  if (advocate === null) return 'guard_unknown:advocate_registry';
+  if (advocate) return 'advocate_account';
   if (f.otherLiveAppSub === null) return 'guard_unknown:other_subscriptions';
   if (f.otherLiveAppSub) return 'other_live_app_subscription';
   if (f.prepaidLive === null) return 'guard_unknown:prepaid';

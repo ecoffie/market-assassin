@@ -39,9 +39,11 @@ import { listActivePrepaidEntitlements, catchUpPrepaidMonths, dueMonths, monthly
 import { collectCreditHealth, claimAlertOnce } from '@/lib/mcp/credit-health';
 import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS, INTERNAL_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 import { INTERNAL_TEAM_EMAILS } from '@/lib/api-auth';
-import { ADVOCATE_ACCOUNTS } from '@/lib/mindy/advocate-accounts';
+import { advocateAccountsOrNull } from '@/lib/mindy/advocate-accounts';
 import { proAllowanceDecision } from '@/lib/mcp/pro-allowance';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { shouldSendAlert } from '@/lib/ops-alert-dedup';
+import { getWriteClient } from '@/lib/supabase/server-clients';
 import {
   listPooledOrgsBySubscription, replenishPool, routeSubscriptionGrants, isPoolSchemaMissing, promoPoolCeiling,
   type PooledOrg,
@@ -60,8 +62,6 @@ const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);         // Team $499/mo �
 const INTERNAL_TEAM = Array.from(new Set(
   [...INTERNAL_TEAM_EMAILS, 'branden@govcongiants.com', 'eric@govcongiants.com'].map((e) => e.toLowerCase().trim()),
 ));
-const ADVOCATES = Array.from(new Set(ADVOCATE_ACCOUNTS.map((a) => a.email.toLowerCase().trim())))
-  .filter((e) => !INTERNAL_TEAM.includes(e));
 
 type Group = 'internal' | 'advocate' | 'pro-sub' | 'team-sub' | 'sponsored' | 'prepaid';
 
@@ -146,6 +146,8 @@ async function buildTargets(month: string): Promise<{
   poolError: string | null; poolMode: 'active' | 'legacy';
   proSuppressed: { email: string; reason: string; detail: string }[];
   prepaid: PrepaidEntitlement[]; prepaidError: string | null;
+  /** The private registry was unavailable: the advocate segment got NO grants this run (partial, never "healthy"). */
+  advocateRegistryUnavailable: boolean;
 }> {
   const proSuppressed: { email: string; reason: string; detail: string }[] = [];
   const byEmail = new Map<string, Target>();
@@ -159,7 +161,14 @@ async function buildTargets(month: string): Promise<{
     if (!prev || amount > prev.amount) byEmail.set(e, { email: e, amount, group, mode });
   };
   for (const email of INTERNAL_TEAM) consider(email, INTERNAL_MONTHLY_CREDITS, 'internal');
-  for (const email of ADVOCATES) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
+  // Registry unavailable: skip ONLY the advocate segment (logged); everyone else is still granted.
+  const advocates = advocateAccountsOrNull();
+  if (advocates === null) {
+    console.error('[grant-mcp-pro-credits] advocate registry unavailable: advocate segment SKIPPED this run (no advocate grants); other segments proceed');
+  }
+  for (const { email } of advocates ?? []) {
+    if (!INTERNAL_TEAM.includes(email)) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
+  }
   const { subs, activeIds, promoBySub, error } = await activeSubscribers();
   const { bySub, poolMode, poolError } = await pooledOrgs();
   const routed = routeSubscriptionGrants(
@@ -196,7 +205,7 @@ async function buildTargets(month: string): Promise<{
     prepaid.push(ent);
     if (dueMonths(ent, month).includes(month) && accessIsLive(ent, accessDate())) consider(ent.userEmail, ent.monthlyCredits, 'prepaid');
   }
-  return { targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError };
+  return { targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError, advocateRegistryUnavailable: advocates === null };
 }
 
 export async function GET(request: NextRequest) {
@@ -214,7 +223,7 @@ export async function GET(request: NextRequest) {
   // granted). On any other day it is the DAILY SELF-HEAL pass: idempotent by the
   // same pro:<email>:<YYYY-MM> key, so it grants only whoever upstream missed.
   const isMonthStart = now.getUTCDate() === 1;
-  const { targets, pools, promoBySub, subError, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError } = await buildTargets(month);
+  const { targets, pools, promoBySub, subError, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError, advocateRegistryUnavailable } = await buildTargets(month);
   // An account whose billing context could not be established got NO Pro grant this run.
   // That is a deferral (the daily self-heal retries), but it must be loud, never silent.
   const proDeferred = proSuppressed.filter((p) => p.reason === 'payer_unresolved');
@@ -223,6 +232,7 @@ export async function GET(request: NextRequest) {
   if (preview) {
     return NextResponse.json({
       success: true, preview: true, month, audience: targets.length, byGroup, subError, sponsorError, poolError, poolMode,
+      ...(advocateRegistryUnavailable ? { partial: true, partialReason: 'advocate_registry_unavailable' } : {}),
       proSuppressed,
       pools: pools.map((p) => ({ orgId: p.orgId, name: p.name, seatLimit: p.seatLimit, monthlyCredits: p.monthlyCredits })),
       rates: { pro: PRO_MONTHLY_CREDITS, team: TEAM_MONTHLY_CREDITS, internal: INTERNAL_MONTHLY_CREDITS },
@@ -409,8 +419,32 @@ export async function GET(request: NextRequest) {
   // healAlertDelivered: true = Slack accepted it · false = dropped (see
   // healAlertError) · null = nothing to alert about. Distinguishing "no alert
   // needed" from "alert failed" is the whole point.
+  // Advocate segment skipped (registry unavailable): everyone else was granted, but this run is PARTIAL. Say so in the
+  // run log (non-2xx) and alert once a day; never report it as a healthy run. Grants are idempotent by month key, so a
+  // re-run is safe once the registry is back.
+  let registryAlertDelivered: boolean | null = null;
+  if (advocateRegistryUnavailable) {
+    const key = 'mcp_grant_advocate_registry_unavailable';
+    const fingerprint = month + ':' + new Date().toISOString().slice(0, 10);
+    try {
+      const gate = await shouldSendAlert(getWriteClient(), key, fingerprint);
+      if (gate.send) {
+        const r = await sendOpsAlert({
+          subject: 'MCP credit grant ran PARTIAL: advocate refills skipped (private account registry unavailable)',
+          html: '<p>The monthly MCP credit grant could not read the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES is missing or malformed), so advocates got no refill this run. Everyone else was granted. Restore the registry configuration (then a fresh build); the next run grants them (idempotent per month).</p>',
+          alertKey: key,
+          dedupe: { key, fingerprint },
+        });
+        registryAlertDelivered = r.ok;
+      }
+    } catch (e) {
+      console.error('[mcp-grant] registry alert failed:', e instanceof Error ? e.message : String(e));
+      registryAlertDelivered = false;
+    }
+  }
   return NextResponse.json({
-    success: true,
+    success: !advocateRegistryUnavailable,
+    ...(advocateRegistryUnavailable ? { partial: true, partialReason: 'advocate_registry_unavailable', registryAlertDelivered } : {}),
     ...summary,
     healAlertDelivered: healAlert?.ok ?? null,
     healAlertError: healAlert?.error ?? null,
@@ -422,5 +456,5 @@ export async function GET(request: NextRequest) {
       alertsDetected: wouldAlert,
       alertsSent: sentAlerts,
     },
-  });
+  }, advocateRegistryUnavailable ? { status: 503 } : undefined);
 }

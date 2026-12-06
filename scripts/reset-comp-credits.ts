@@ -25,8 +25,8 @@ const COMP_CAP = 500; // every comp/testimonial (incl. Ryan) → 500 one-time, n
 
 async function main() {
   const { getBalance, grantCredits, debitCredits } = await import('../src/lib/mcp/credits');
-  const { COMP_TESTIMONIAL_EMAILS } = await import('../src/lib/mindy/campaign-exclusions');
-  const emails = [...COMP_TESTIMONIAL_EMAILS].map((e) => e.toLowerCase().trim());
+  const { compTestimonialEmails } = await import('../src/lib/mindy/campaign-exclusions');
+  const emails = [...compTestimonialEmails()].map((e) => e.toLowerCase().trim());
   console.log(`Comp reset — ${GO ? 'EXECUTE' : 'DRY RUN'} — ${emails.length} comp/testimonial accounts\n`);
   let changed = 0;
   for (const email of emails) {

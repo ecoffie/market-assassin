@@ -49,6 +49,13 @@ describe('endAppAccessIfNoOtherSource', () => {
     expect(d.revokePro).not.toHaveBeenCalled();
   });
 
+  it('advocate registry unavailable (isAdvocate null) keeps access as check_failed, never revokes', async () => {
+    const d = deps({ isAdvocate: () => null });
+    const r = await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), d);
+    expect(r).toMatchObject({ action: 'kept', keep: 'check_failed', detail: 'advocate registry unavailable' });
+    expect(d.revokePro).not.toHaveBeenCalled();
+  });
+
   it('keeps access when a lookup fails (never locks out a payer on an error)', async () => {
     const d = deps({ listPurchases: vi.fn(async () => { throw new Error('db down'); }) });
     expect(await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), d)).toMatchObject({ action: 'kept', keep: 'check_failed' });

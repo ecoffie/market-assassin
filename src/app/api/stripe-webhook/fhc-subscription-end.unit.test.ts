@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   osproKv: null as unknown,
   kvGetFails: false,
   profileFails: false,
+  advocate: false as boolean | null, // null = the private registry is unavailable
 }));
 
 vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async (k: string) => { if (h.kvGetFails) throw new Error('kv down'); return k.startsWith('ospro:') ? h.osproKv : null; }), set: vi.fn(async () => 'OK') } }));
@@ -32,7 +33,7 @@ vi.mock('@/lib/briefings/access', () => ({
   grantBriefingsAccess: vi.fn(async () => true),
   revokeBriefingsAccessBothSides: vi.fn(async (e: string) => { h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] }; }),
 }));
-vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false }));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false, advocateStatus: () => h.advocate, ADVOCATE_REGISTRY_UNAVAILABLE: 'advocate registry unavailable' }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
 vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
 vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));
@@ -106,7 +107,7 @@ beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
   h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
-  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false; h.profileFails = false;
+  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false; h.profileFails = false; h.advocate = false;
 });
 
 describe('FHC subscription end (Stripe webhook)', () => {
@@ -142,6 +143,18 @@ describe('FHC subscription end (Stripe webhook)', () => {
     expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
     expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
     expect(h.audits).toHaveLength(1);
+  });
+
+  it('registry outage on an FHC/Pro Member cancel: the FHC revocation still runs, the answer is 503 (Stripe retries), ops is alerted; the replay succeeds', async () => {
+    h.advocate = null;
+    const first = await post(event('evt_c3_outage', 'customer.subscription.deleted', 'canceled'));
+    expect(first.status).toBe(503);
+    expect(await first.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], retry: 'membership_pro', reason: 'advocate_registry_unavailable' });
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
+    expect(h.opsAlerts.some((a) => /waiting on the private account registry/.test(String(a.subject)))).toBe(true);
+    h.advocate = false; // registry restored; Stripe redelivers the SAME event
+    const replay = await post(event('evt_c3_outage', 'customer.subscription.deleted', 'canceled'));
+    expect(replay.status).toBe(200);
   });
 
   it('a REFUNDED Hunter Pro purchase does not keep the flag (completed purchases only)', async () => {
@@ -221,6 +234,26 @@ describe('FHC subscription end (Stripe webhook)', () => {
 describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro', () => {
   const appItem = { price: { id: 'price_app', product: 'prod_UI5RXVGKsdywuf', metadata: {} } };
   const appEnd = (id: string) => event(id, 'customer.subscription.deleted', 'canceled', appItem, 'sub_app');
+
+  it('a cancel during a registry outage answers 503 (Stripe retries); the replay with the registry back revokes', async () => {
+    h.advocate = null; // outage
+    const first = await post(appEnd('evt_app_outage'));
+    expect(first.status).toBe(503);
+    expect((await first.json())).toMatchObject({ received: false, reason: 'advocate_registry_unavailable' });
+    expect(h.proRevoked).toEqual([]);
+    h.advocate = false; // registry restored; Stripe redelivers the SAME event
+    const replay = await post(appEnd('evt_app_outage'));
+    expect(replay.status).toBe(200);
+    expect((await replay.json()).result).toMatchObject({ revokedPro: true });
+    expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+
+  it('app cancel during a registry outage also alerts ops (Stripe only retries for about 3 days)', async () => {
+    h.advocate = null;
+    const r = await post(appEnd('evt_app_outage_alert'));
+    expect(r.status).toBe(503);
+    expect(h.opsAlerts.some((a) => /Mindy app subscription end is waiting on the private account registry/.test(String(a.subject)))).toBe(true);
+  });
 
   it('a completed lifetime bundle purchase keeps Pro', async () => {
     h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed' }];

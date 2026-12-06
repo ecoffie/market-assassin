@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { activationBaselineStart, buildActivationReport } from '@/lib/activation/framework';
 import { loadActivationData } from '@/lib/activation/load';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,8 @@ export async function GET(request: NextRequest) {
   if (!adminPassword || searchParams.get('password') !== adminPassword) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
   const days = Math.min(Math.max(parseInt(searchParams.get('days') || '120', 10) || 120, 7), 365);
   const now = new Date();
   const from = new Date(now.getTime() - days * 86_400_000);
