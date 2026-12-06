@@ -115,6 +115,9 @@ const AMENDMENT_PROMPT = `You are a federal proposal analyst reading an AMENDMEN
 Phrase each as the CURRENT requirement (e.g. "Submit offers by the revised closing date of June 30, 2026", "Q12: tile must be commercial-grade per the answer").
 Return ONLY JSON {"requirements":[{"id","requirement","category","section"}]} category in submission|evaluation|technical|past_performance|pricing|admin|other. Skip the SF30 boilerplate (copies, acknowledgment instructions). If the amendment makes no substantive change, return an empty array.`;
 
+/** The extraction prompts, for eval run fingerprints (src/lib/evals/suites/extraction.ts). Read-only. */
+export const EXTRACTION_PROMPTS: Readonly<Record<'system' | 'amendment', string>> = { system: SYSTEM_PROMPT, amendment: AMENDMENT_PROMPT };
+
 /** Run an async fn over items with bounded concurrency, preserving input order. */
 export async function mapPool<T, R>(items: T[], concurrency: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
