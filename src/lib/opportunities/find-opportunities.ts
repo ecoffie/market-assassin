@@ -884,7 +884,7 @@ export function openMatchLocation(row: Record<string, unknown>, plan: DiscoveryP
   const eligible = plan.matcher.alternatives.flatMap((a) => a.eligible);
   const blob = [row.title, row.description, row.department, row.solicitation_number]
     .map((v) => (typeof v === 'string' ? v : ''))
-    .join(' \n ');
+    .join(' | ');
   const hitIn = (v: unknown) => typeof v === 'string' && !!v && eligible.some((c) => conceptHit(c, v, blob));
   if (hitIn(row.title)) return 'title';
   if (hitIn(row.description)) return 'description';

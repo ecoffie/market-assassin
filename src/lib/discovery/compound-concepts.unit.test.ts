@@ -156,6 +156,15 @@ describe('RBA: "bridge and highway heavy civil construction" (VA, MD, DC)', () =
     expect(openMatchLocation(mixedRoadAndAirfield, p, label)).toBe('description');
   });
 
+  it('multi-word veto phrases never match across column boundaries, and explicit exclusions still exclude guarded forms (Codex pre-check)', () => {
+    // Title ends with "aircraft", description starts with "Apron": separate columns do NOT form "aircraft apron".
+    expect(matchesText(p.matcher, ['Pavement repair for aircraft', 'Apron drainage upgrades'])).toBe(true);
+    // Explicit exclusion -"highway and bridge" still excludes pavement repair as before #3039.
+    const ex = buildTextMatcher('janitorial', ['highway and bridge']);
+    expect(matchesText(ex, ['Janitorial and pavement repair'])).toBe(false);
+    expect(matchesText(ex, ['Janitorial services'])).toBe(true);
+  });
+
   it('a road word alone (place names, passing mentions) never admits — Claude Local live replay 2026-11-24', () => {
     // The exact Open rows the live replay DIRECT_MATCHed, titles verbatim from production SAM.
     for (const t of [

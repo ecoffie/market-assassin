@@ -41,7 +41,7 @@ export function rankRecords<T extends Record<string, unknown>>(plan: DiscoveryPl
     let score = 0;
     let breadth = 0;
     const matched: string[] = [];
-    const blob = fields.map((f) => (typeof row[f] === 'string' ? row[f] : '')).join(' \n ');
+    const blob = fields.map((f) => (typeof row[f] === 'string' ? row[f] : '')).join(' | ');
     for (const c of concepts) {
       let best = 0;
       for (const f of fields) {

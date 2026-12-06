@@ -446,8 +446,10 @@ function alternativeOfConcepts(concepts: Concept[]): Alternative | null {
  */
 export function buildTextMatcher(residual: string, exclusions: string[] = []): TextMatcher {
   const trimmed = String(residual || '').trim();
-  // An exclusion removes the NAMED forms only — never the co-occurrence of two ordinary words or guarded forms.
-  const excluded = exclusions.flatMap((e) => conceptsOf(e)).map(({ cooccur: _drop, guarded: _g, ...c }) => c);
+  // An exclusion removes every named form (including guarded forms, without the veto), never plain-word co-occurrence.
+  const excluded = exclusions.flatMap((e) => conceptsOf(e)).map(({ cooccur: _drop, guarded, ...c }) => (
+    guarded ? { ...c, forms: [...c.forms, ...guarded.forms] } : c
+  ));
   if (!trimmed) return { mode: 'none', normalized: '', phrase: null, alternatives: [], excluded };
 
   if (isCodeLike(trimmed)) return { mode: 'code', normalized: trimmed.toLowerCase(), phrase: trimmed, alternatives: [], excluded };
@@ -699,7 +701,8 @@ export function conceptHit(c: Concept, text: string, recordText: string = text):
 }
 
 export function matchesText(m: TextMatcher, texts: Array<string | null | undefined>): boolean {
-  const blob = texts.map((t) => String(t || '')).join(' \n ');
+  // Non-whitespace, non-hyphen separator so multi-word phrases and vetoes never span across separate fields (SQL parity).
+  const blob = texts.map((t) => String(t || '')).join(' | ');
   if (m.excluded.some((c) => conceptHit(c, blob))) return false;
   if (m.mode === 'code') return jsRegex(codeRegex(m.phrase || '')).test(blob);
   if (m.mode === 'exact_phrase') return jsRegex(phraseRegex(m.phrase || '')).test(blob);
