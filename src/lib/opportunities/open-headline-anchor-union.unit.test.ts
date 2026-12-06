@@ -23,7 +23,8 @@ const BASE_ROWS = [notice('FA480326B0006'), notice('W911KF-26-S-0023')];
 
 /** sam_opportunities: the FIRST primary (count:'exact', not head) query times out; the narrowed retry matches 0; the
  * base query (no count option) returns BASE_ROWS. Every other table/count is empty. */
-function client() {
+function client(opts: { timeout?: boolean; anchoredCount?: number; anchoredRows?: Row[]; baseRows?: Row[] } = {}) {
+  const { timeout = true, anchoredCount = 0, anchoredRows = [], baseRows = BASE_ROWS } = opts;
   let primaryCalls = 0;
   const make = (table: string) => {
     let head = false; let counted = false;
@@ -38,11 +39,11 @@ function client() {
       if (table !== 'sam_opportunities' || head) return resolve({ data: head ? null : [], count: 0, error: null });
       if (counted) {
         primaryCalls++;
-        return resolve(primaryCalls === 1
+        return resolve(timeout && primaryCalls === 1
           ? { data: null, count: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
-          : { data: [], count: 0, error: null });
+          : { data: anchoredRows, count: anchoredCount, error: null });
       }
-      return resolve({ data: BASE_ROWS, count: null, error: null });
+      return resolve({ data: baseRows, count: null, error: null });
     };
     return b;
   };
@@ -52,9 +53,11 @@ function client() {
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2015-11-22T12:00:00Z')); });
 afterAll(() => { vi.useRealTimers(); });
 
+const run = (c: never) => findOpportunities({ query: 'industrial steel fabrication, machining, piping, rigging', uei: UEI, limit_per_horizon: 25 } as never, { client: c, entityLookup: lookup, companyAwardsLookup: async () => ({ status: 'checked', awards: [], note: 'none' }) as never });
+
 describe('Open headline under a company anchor never shows a split larger than its total', () => {
   it('a narrowed (timed-out) primary + full-column base rows: matched_count covers every row shown', async () => {
-    const res = await findOpportunities({ query: 'industrial steel fabrication, machining, piping, rigging', uei: UEI, limit_per_horizon: 25 } as never, { client: client(), entityLookup: lookup, companyAwardsLookup: async () => ({ status: 'checked', awards: [], note: 'none' }) as never });
+    const res = await run(client());
     const open = res.horizons.open_now;
     expect(open.items.length).toBe(2); // the base rows are shown
     expect(open.matched_count).not.toBeNull();
@@ -63,4 +66,25 @@ describe('Open headline under a company anchor never shows a split larger than i
     expect(open.matched_count!).toBeGreaterThanOrEqual(ev.DIRECT_MATCH + ev.RELATED_MARKET_CANDIDATE + (ev.HOLDER_SIGNAL ?? 0));
     expect(res.summary.headline).not.toMatch(/^0 open now \(/);
   });
+  it('rows outside the anchored count make the total a FLOOR, rendered "N+" (never a confident exact number)', async () => {
+    const res = await run(client({ timeout: false, anchoredCount: 1000, anchoredRows: [], baseRows: BASE_ROWS }));
+    expect(res.horizons.open_now.matched_count).toBe(1000);
+    expect(res.horizons.open_now.matched_count_floor).toBe(true);
+    expect(res.summary.headline).toMatch(/^1,000\+ open now/);
+    expect(res.summary.open_now.matched_count_floor).toBe(true);
+    const timed = await run(client());
+    expect(timed.summary.headline).toMatch(/^2\+ open now/);
+  });
+  it('when every union row came from the anchored window the total stays exact (no "+")', async () => {
+    const res = await run(client({ timeout: false, anchoredCount: 2, anchoredRows: BASE_ROWS, baseRows: BASE_ROWS }));
+    expect(res.horizons.open_now.matched_count).toBe(2);
+    expect(res.horizons.open_now.matched_count_floor).toBeUndefined();
+    expect(res.summary.headline).toMatch(/^2 open now/);
+  });
+  it('the floor never changes find_shape (classified on the anchored count, as before)', async () => {
+    const res = await run(client()); // narrowed anchored count 0 + 2 distant-deadline base rows
+    expect(res._meta.find_shape).toBe('broad');
+    expect('shape_count' in res.horizons.open_now).toBe(false); // internal, removed before output
+  });
 });
+
