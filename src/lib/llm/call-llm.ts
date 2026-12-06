@@ -12,6 +12,7 @@
  * Use: const text = await callLLM({ system, user, json: true, maxTokens });
  */
 import { recordLlmUsage } from './usage-cost';
+import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
 
 // Per-JOB chains (Eric: Claude's limits hit fast + it's pricey — use it ONLY for
 // low-volume high-value calls, NEVER bulk extraction). The job determines which
@@ -40,7 +41,8 @@ export interface LlmOpts {
   // exactly which providers ever see their data. Default 'standard' = today's
   // behavior (non-PII: SAM notices, agency data, public RFP text).
   dataClass?: 'standard' | 'sensitive';
-  // Cost attribution (usage-cost.ts). Optional — when set, every successful call
+  // Cost attribution (usage-cost.ts). Every successful call is logged (unnamed → 'untagged'); name it so the call
+  // is attributable. Originally: when set, every successful call
   // is logged to llm_usage_log with its real token cost so per-user / per-tool
   // spend becomes MEASURED, not estimated. `tool` = the feature (e.g. 'chat',
   // 'proposal_draft', 'briefing'); `userEmail` = who to bill it to (null for
@@ -112,7 +114,8 @@ function hasKey(p: Provider): boolean {
   }
 }
 
-interface TokenUsage { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+/** Normalized usage (usage-cost.ts) + the total. prompt_tokens is the whole prompt, cache counts included. */
+type TokenUsage = NormalizedUsage & { total_tokens?: number };
 interface CallResult { text: string; provider: Provider; model?: string; usage?: TokenUsage }
 
 async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { retry: true } | null> {
@@ -140,8 +143,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
       if (res.status === 429 || res.status === 529 || res.status === 400) return { retry: true };
       if (!res.ok) return { retry: true };
       const j = await res.json();
-      // Anthropic usage shape → normalize to {prompt,completion,total}.
-      const u = j.usage ? { prompt_tokens: j.usage.input_tokens, completion_tokens: j.usage.output_tokens, total_tokens: (j.usage.input_tokens || 0) + (j.usage.output_tokens || 0) } : undefined;
+      // Anthropic usage shape → normalized (input_tokens excludes cache reads/writes; normalizeUsage adds them back).
+      const nu = normalizeUsage(j.usage);
+      const u = nu ? { ...nu, total_tokens: (nu.prompt_tokens || 0) + (nu.completion_tokens || 0) } : undefined;
       return { text: j.content?.[0]?.text || '', provider: p, model, usage: u };
     }
     // OpenAI-compatible providers (Groq, OpenAI, Grok all share the schema).
@@ -165,7 +169,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
     if ([429, 413, 400, 403, 401, 503].includes(res.status)) return { retry: true };
     if (!res.ok) return { retry: true };
     const j = await res.json();
-    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: j.usage };
+    // OpenAI-compatible usage → normalized (cached_tokens / reasoning_tokens kept; null when not reported).
+    const ou = normalizeUsage(j.usage);
+    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: ou ? { ...ou, total_tokens: j.usage?.total_tokens ?? (ou.prompt_tokens || 0) + (ou.completion_tokens || 0) } : undefined };
   } catch {
     return { retry: true };
   }
@@ -199,18 +205,17 @@ export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: 
   for (const p of chain) {
     const r = await callProvider(p, opts);
     if (r && 'text' in r && r.text) {
-      // Cost attribution — log the real token cost when a `tool` is provided.
+      // Cost attribution: EVERY successful call is logged (#2970). A caller that names no `tool` is logged as
+      // 'untagged' instead of not at all: 9 of 22 call sites passed none, so their spend was invisible.
       // Fire-and-forget: recordLlmUsage swallows its own errors and never blocks.
-      if (opts.tool) {
-        void recordLlmUsage({
-          userEmail: opts.userEmail ?? null,
-          tool: opts.tool,
-          job: opts.job,
-          provider: r.provider,
-          model: r.model,
-          usage: r.usage,
-        });
-      }
+      void recordLlmUsage({
+        userEmail: opts.userEmail ?? null,
+        tool: opts.tool || 'untagged',
+        job: opts.job ?? 'extraction',
+        provider: r.provider,
+        model: r.model,
+        usage: r.usage,
+      });
       return r;
     }
     lastErr = `${p} unavailable`;

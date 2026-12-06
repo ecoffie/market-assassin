@@ -17,6 +17,7 @@ import { createClient } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/access';
 import { provisionTeamWorkspace } from '@/lib/app/workspace';
+import { enableBriefingsDelivery } from '@/lib/supabase/briefings-entitlement';
 import { isAdvocateAccount, getAdvocateName } from '@/lib/mindy/advocate-accounts';
 import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
@@ -463,6 +464,19 @@ export async function applyMemberGrant(opts: {
         .eq('user_email', email);
     } catch (err) {
       console.error('[member-grants] paid_status stamp failed (non-fatal):', err);
+    }
+  }
+
+  // 3.6) Turn briefing DELIVERY on. Both Pro and Team grants set access_briefings, but the
+  // settings row may come from a writer that omits briefings_enabled, and since SEC-5b
+  // (20261003_briefings_enabled_default_false.sql) such rows start FALSE — entitled, never
+  // sent. enableBriefingsDelivery never creates a row and never overrides an opt-out.
+  if (granting) {
+    try {
+      const res = await enableBriefingsDelivery(supabase, email);
+      if (!res.ok) console.error('[member-grants] enable briefings delivery failed (non-fatal):', res.error);
+    } catch (err) {
+      console.error('[member-grants] enable briefings delivery failed (non-fatal):', err);
     }
   }
 

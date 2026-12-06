@@ -1,13 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getReportUsage, getContentUsage } from '@/lib/rate-limit';
-import { cookies } from 'next/headers';
-import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { corsHeaders, usageIdentity } from './usage-identity';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
 
 export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
@@ -18,38 +12,17 @@ export async function OPTIONS() {
  * Returns report and content generation limits
  */
 export async function GET(request: NextRequest) {
-  // Get email from cookie or query param
-  const cookieStore = await cookies();
-  const emailCookie = cookieStore.get('ma_access_email')?.value;
-  const emailParam = request.nextUrl.searchParams.get('email');
-  const email = emailCookie || emailParam;
-
-  if (!email) {
-    return NextResponse.json({
-      success: false,
-      error: 'Email required',
-      reports: { used: 0, limit: 50, remaining: 50 },
-      content: { used: 0, limit: 10, remaining: 10 },
-    }, { headers: corsHeaders });
-  }
-
-  // SECURITY: Verify user owns this email
-  const auth = await verifyUserOwnsEmail(request, email);
-  if (!auth.authenticated) {
-    return NextResponse.json({
-      success: false,
-      error: auth.error || 'Unauthorized',
-    }, { headers: corsHeaders, status: 401 });
-  }
+  const who = await usageIdentity(request, request.nextUrl.searchParams.get('email'));
+  if ('response' in who) return who.response;
 
   const [reportUsage, contentUsage] = await Promise.all([
-    getReportUsage(auth.email!),
-    getContentUsage(auth.email!),
+    getReportUsage(who.email),
+    getContentUsage(who.email),
   ]);
 
   return NextResponse.json({
     success: true,
-    email: auth.email,
+    email: who.email,
     reports: {
       used: reportUsage.used,
       limit: reportUsage.limit,
@@ -73,32 +46,13 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const { action, email: bodyEmail, type = 'reports' } = body;
-
-  // Get email from cookie or body
-  const cookieStore = await cookies();
-  const emailCookie = cookieStore.get('ma_access_email')?.value;
-  const email = emailCookie || bodyEmail;
-
-  if (!email) {
-    return NextResponse.json({
-      success: false,
-      error: 'Email required',
-    }, { headers: corsHeaders, status: 400 });
-  }
-
-  // SECURITY: Verify user owns this email
-  const auth = await verifyUserOwnsEmail(request, email);
-  if (!auth.authenticated) {
-    return NextResponse.json({
-      success: false,
-      error: auth.error || 'Unauthorized',
-    }, { headers: corsHeaders, status: 401 });
-  }
+  const who = await usageIdentity(request, bodyEmail);
+  if ('response' in who) return who.response;
 
   if (action === 'check') {
     const usage = type === 'content'
-      ? await getContentUsage(auth.email!)
-      : await getReportUsage(auth.email!);
+      ? await getContentUsage(who.email)
+      : await getReportUsage(who.email);
 
     return NextResponse.json({
       success: true,
@@ -112,7 +66,7 @@ export async function POST(request: NextRequest) {
 
   // For increment/reset actions, just return current usage
   // (actual incrementing is done by the generate endpoints)
-  const reportUsage = await getReportUsage(auth.email!);
+  const reportUsage = await getReportUsage(who.email);
   return NextResponse.json({
     success: true,
     used: reportUsage.used,

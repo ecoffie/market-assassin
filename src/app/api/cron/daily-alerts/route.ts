@@ -64,6 +64,7 @@ import { computeTodaysLens, type TodaysLens } from '@/lib/dashboard/todays-lens'
 import { renderTodaysLensEmailBlock } from '@/lib/alerts/todays-lens-email';
 import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 export const maxDuration = 300;
 
@@ -1529,6 +1530,8 @@ Return ONLY a JSON array of strings, each tip under 100 characters:
 ["tip 1", "tip 2", "tip 3"]`,
       }],
     });
+    // Cost attribution (#2970): this direct Claude call logged nothing.
+    void recordLlmUsage({ tool: 'daily_alerts', job: 'summary', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
 
     const text = message.content[0].type === 'text' ? message.content[0].text : '';
     const jsonMatch = text.match(/\[[\s\S]*\]/);
@@ -1921,7 +1924,9 @@ function mindyDayBannerHtml(): string {
     ? `<p style="color:#475569;font-size:14px;line-height:1.6;margin:9px 0 0 0;">${_leadBits.join(' &middot; ')}</p>`
     : '';
 
-  const todaysLensHtml = todaysLens ? renderTodaysLensEmailBlock(todaysLens, MINDY_SITE_URL, trackedUrl) : '';
+  const todaysLensHtml = todaysLens
+    ? renderTodaysLensEmailBlock(todaysLens, MINDY_SITE_URL, trackedUrl, { sentOn: new Date().toISOString().slice(0, 10) })
+    : '';
 
   const htmlContent = `
 <!DOCTYPE html>

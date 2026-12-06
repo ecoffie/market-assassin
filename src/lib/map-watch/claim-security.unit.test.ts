@@ -28,7 +28,7 @@ describe('an unauthenticated caller cannot name an alert recipient', () => {
     const claim = ROUTE.slice(ROUTE.indexOf("body.action === 'claim'"), ROUTE.indexOf('const { owner, refusal }'));
     expect(claim).toMatch(/const verifiedEmail = session\.session\.email/);
     expect(claim).toMatch(/claimAnonWatch\(db\(\), anonId, verifiedEmail, \{ enableAlertsFor \}\)/);
-    // alerts need an explicit opt-in naming one watch
+    // alerts need an explicit opt-in naming one watch (option A)
     expect(claim).toMatch(/body\.enableAlerts === true && typeof body\.watchId === 'string'/);
     // the body's email must not reach the claim
     expect(claim).not.toMatch(/claimAnonWatch\([^)]*\bemail\b\s*\)/);
@@ -106,6 +106,6 @@ describe('value still comes before sign-in', () => {
 
   it('only a verified claim emits watch_claimed', () => {
     const helper = MAP.slice(MAP.indexOf('window.__claimAnonWatches=function(optInWatchId)'), MAP.indexOf('window.toggleFav=function'));
-    expect(helper).toMatch(/c\.claimed>0\|\|c\.alertsOn>0\|\|c\.notEmailable>0[\s\S]{0,160}watch_claimed/);
+    expect(helper).toMatch(/c\.success&&\(c\.claimed>0\|\|c\.alertsOn>0[\s\S]{0,240}watch_claimed/);
   });
 });

@@ -22,6 +22,7 @@ import { fetchSamOpportunities, fetchSamOpportunitiesFromCache, SAMOpportunity }
 import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import agencySatData from '@/data/agency-sat-friendliness.json';
 import { MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 // Helper: Get SAT "Easy Entry" badge for an agency
 /**
@@ -527,6 +528,8 @@ Return ONLY valid JSON.`;
       max_tokens: 2000,
       messages: [{ role: 'user', content: prompt }],
     });
+    // Cost attribution (#2970): this direct Claude call logged nothing.
+    void recordLlmUsage({ tool: 'briefing_send', job: 'sam_daily_brief', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
 
     const text = message.content[0].type === 'text' ? message.content[0].text : '';
     const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -993,6 +996,8 @@ Return ONLY valid JSON with exactly 5 opportunities, 2 teaming plays, and 3 must
     max_tokens: 4000,
     messages: [{ role: 'user', content: prompt }],
   });
+  // Cost attribution (#2970): this direct Claude call logged nothing.
+  void recordLlmUsage({ tool: 'briefing_send', job: 'daily_brief', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
 
   const text = message.content[0].type === 'text' ? message.content[0].text : '';
   const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -1290,6 +1295,8 @@ Return ONLY valid JSON with ALL required fields populated.`;
     max_tokens: 6000,
     messages: [{ role: 'user', content: prompt }],
   });
+  // Cost attribution (#2970): this direct Claude call logged nothing.
+  void recordLlmUsage({ tool: 'briefing_send', job: 'weekly_deep_dive', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
 
   const text = message.content[0].type === 'text' ? message.content[0].text : '';
   const jsonMatch = text.match(/\{[\s\S]*\}/);

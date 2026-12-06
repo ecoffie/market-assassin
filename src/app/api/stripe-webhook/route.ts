@@ -31,6 +31,7 @@ import {
 } from '@/lib/billing/membership-pro';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { alertRevocationIncomplete } from '@/lib/billing/revocation-incomplete-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
@@ -661,6 +662,9 @@ export async function POST(request: NextRequest) {
             alert_frequency: 'daily',
             subscription_status: 'active',
             is_active: true,
+            // FHC grants access_briefings (user-profiles.ts fhc_membership). The column default is
+            // false since SEC-5b, so a new row must say true explicitly.
+            briefings_enabled: true,
             updated_at: new Date().toISOString(),
           }, {
             onConflict: 'user_email',
@@ -1217,40 +1221,93 @@ export async function POST(request: NextRequest) {
           console.log(`🚫 Alert Pro subscription canceled for: ${email}`);
 
           // FHC membership includes Alert Pro: a live FHC (or another Alert Pro) subscription keeps it.
-          const alertPlan = await planAlertProAccessEnd(email, subscription, { listSubscriptionsForEmail });
+          const alertPlan = await planAlertProAccessEnd(email, subscription, {
+            listSubscriptionsForEmail,
+            async listPurchases(e) {
+              if (!supabase) throw new Error('supabase not configured');
+              // Completed, non-superseded purchases only (access-end-sources.ts).
+              const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name, tier, bundle');
+              if (error) throw new Error(error.message);
+              return (data || []) as PurchaseRow[];
+            },
+            readHunterProKv: (e) => kv.get(`ospro:${e}`),
+          });
           console.log(`[stripe-webhook] Alert Pro subscription ${subscription.id} ended for ${email}:`, alertPlan);
           if (alertPlan.action === 'kept') {
             if (alertPlan.keep === 'check_failed') await alertCheckFailed('Alert Pro', email, alertPlan.detail);
             return NextResponse.json({ received: true, action: 'alert_pro_kept', plan: alertPlan });
           }
+          if (alertPlan.action !== 'revoke') {
+            return NextResponse.json({ received: true, action: 'subscription_not_ended' });
+          }
 
-          // Revert to weekly/free tier
+          // Mark the subscription ended. The alert frequency is the person's PREFERENCE (daily alerts are
+          // free for everyone), so cancelling never resets it.
           if (supabase) {
             await supabase
               .from('user_notification_settings')
               .update({
-                alert_frequency: 'weekly',
                 subscription_status: 'canceled',
                 updated_at: new Date().toISOString(),
               })
               .eq('user_email', email);
           }
 
-          // Remove KV access
+          // Checkout granted alertpro: + ospro: + access_hunter_pro (Alert Pro includes Opportunity Hunter Pro).
+          // Revoke all three unless a purchase or a non-checkout grant also gives Hunter Pro.
+          const kvKeys = [`alertpro:${email}`, ...(alertPlan.revokeHunterPro ? [`ospro:${email}`] : [])];
+          let kvFailed = false;
           try {
-            await kv.del(`alertpro:${email}`);
-            console.log(`✅ Revoked Alert Pro for: ${email}`);
+            for (const k of kvKeys) await kv.del(k);
+            console.log(`✅ Revoked Alert Pro for: ${email} (${kvKeys.map((k) => k.split(':')[0]).join(', ')})`);
           } catch (kvError) {
-            console.error('KV error:', kvError);
+            kvFailed = true;
+            console.error('[stripe-webhook] KV error revoking Alert Pro — asking Stripe to retry:', kvError);
           }
+
+          let wroteProfile = true;
+          if (alertPlan.revokeHunterPro && supabase) {
+            const { error: flagError } = await supabase
+              .from('user_profiles')
+              .update({ access_hunter_pro: false, updated_at: new Date().toISOString() })
+              .eq('email', email);
+            if (flagError) { wroteProfile = false; console.error('[stripe-webhook] access_hunter_pro revoke failed:', flagError); }
+          }
+
+          await recordAccessGrant({
+            email,
+            capability: 'alert_pro',
+            action: 'revoke',
+            source: 'stripe_webhook',
+            actor: 'stripe',
+            reason: `${event.type} — Alert Pro subscription ${subscription.id} ${subscription.status}; ${alertPlan.revokeHunterPro ? 'revoked Hunter Pro too' : `kept Hunter Pro (${alertPlan.hunterKeptBy})`}`,
+            wroteProfile,
+            wroteKv: !kvFailed,
+            metadata: { event_id: event.id, plan: alertPlan, kv_keys: kvKeys.map((k) => k.split(':')[0]) },
+          }).catch((e: unknown) => console.error('[stripe-webhook] Alert Pro revoke audit failed (non-fatal):', e));
+
+          if (kvFailed || !wroteProfile) {
+            // A KV delete OR the access_hunter_pro profile write failed: non-2xx so Stripe redelivers (the
+            // revocation is idempotent). Forget the event id, or this warm instance's in-memory dedup would
+            // swallow the retry.
+            processedEvents.delete(event.id);
+            await alertRevocationIncomplete({
+              sb: supabase, capability: 'alert_pro', subscriptionId: subscription.id, email, eventId: event.id,
+              eventCreated: event.created, kvFailed, profileFailed: !wroteProfile,
+            });
+            return NextResponse.json({ received: false, action: 'revocation_incomplete', kvFailed, profileFailed: !wroteProfile }, { status: 500 });
+          }
+          return NextResponse.json({
+            received: true,
+            action: 'alert_pro_revoked',
+            reason: subscription.status,
+            revokedHunterPro: alertPlan.revokeHunterPro,
+            ...(alertPlan.hunterKeptBy ? { hunterKeptBy: alertPlan.hunterKeptBy } : {}),
+          });
         }
       }
 
-      return NextResponse.json({
-        received: true,
-        action: 'alert_pro_revoked',
-        reason: subscription.status,
-      });
+      return NextResponse.json({ received: true, action: 'alert_pro_no_customer_email' });
     }
 
     // Get customer email
@@ -1349,6 +1406,7 @@ export async function POST(request: NextRequest) {
       console.error('KV error revoking access:', kvError);
     }
 
+    let profileFailed = false;
     if (supabase && plan.revoke.length) {
       const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
       for (const f of plan.revoke) updates[f] = false;
@@ -1358,7 +1416,8 @@ export async function POST(request: NextRequest) {
         .eq('email', email);
 
       if (updateError) {
-        console.error('Error revoking access:', updateError);
+        profileFailed = true;
+        console.error('Error revoking access — asking Stripe to retry:', updateError);
       } else {
         console.log(`✅ Revoked Supabase access for: ${email} (${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'})`);
         await recordAccessGrant({
@@ -1376,15 +1435,27 @@ export async function POST(request: NextRequest) {
     }
 
     if (supabase && !plan.keepAlertPro) {
-      // Revert alert frequency to weekly (not while their own Alert Pro subscription is live)
+      // Mark the membership ended (not while their own Alert Pro subscription is live). The alert frequency is
+      // the person's PREFERENCE (daily alerts are free for everyone), so cancelling never resets it.
       await supabase
         .from('user_notification_settings')
         .update({
-          alert_frequency: 'weekly',
           subscription_status: 'canceled',
           updated_at: new Date().toISOString(),
         })
         .eq('user_email', email);
+    }
+
+    if (!wroteKv || profileFailed) {
+      // A KV delete or the profile-flag write failed: return non-2xx so Stripe redelivers. Every step above is
+      // idempotent (flags set to false, KV deletes, audit row records what happened). Forget the event id so the
+      // warm-instance dedup lets the retry through.
+      processedEvents.delete(event.id);
+      await alertRevocationIncomplete({
+        sb: supabase, capability: 'fhc_membership', subscriptionId: subscription.id, email, eventId: event.id,
+        eventCreated: event.created, kvFailed: !wroteKv, profileFailed,
+      });
+      return NextResponse.json({ received: false, action: 'revocation_incomplete', revoked: plan.revoke, kvFailed: !wroteKv, profileFailed }, { status: 500 });
     }
 
     return NextResponse.json({

@@ -44,6 +44,14 @@ export function supabaseRegressionStore(db: Db, opts: { host: string; promptCoun
     async completeRun(runId, completedAt) {
       must(await db.from(RUNS).update({ status: 'completed', finished_at: completedAt }).eq('run_id', runId), 'complete run');
     },
+    async latestRun() {
+      const rows = must(await db.from(RUNS).select('*').order('started_at', { ascending: false }).limit(1), 'latest run') as Record<string, unknown>[] | null;
+      return rows?.[0] ? toRun(rows[0]) : null;
+    },
+    async abandonRun(runId, at) {
+      // 'failed' (the table's CHECK allows running / completed / failed): never resumed, never diffed.
+      must(await db.from(RUNS).update({ status: 'failed', finished_at: at }).eq('run_id', runId).eq('status', 'running'), 'abandon run');
+    },
     async lastCompletedRun(beforeRunId) {
       const rows = must(await db.from(RUNS).select('*').eq('status', 'completed').neq('run_id', beforeRunId).order('finished_at', { ascending: false }).limit(1), 'last run') as Record<string, unknown>[] | null;
       return rows?.[0] ? toRun(rows[0]) : null;

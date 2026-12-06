@@ -692,7 +692,11 @@ const FIND_OPPORTUNITIES_TOOL_DEF = {
         },
         limit_per_horizon: {
           type: 'number',
-          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge.',
+          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge. Keep it small and page with offset_per_horizon.',
+        },
+        offset_per_horizon: {
+          type: 'number',
+          description: 'Paging: first item to return in each horizon (0-based). Pass horizons.<h>.page.next_offset from the previous call with the same query.',
         },
         advanced: {
           type: 'object',
@@ -2578,6 +2582,7 @@ async function dispatchMcpTool(
           }
         : undefined,
       limit_per_horizon: typeof args.limit_per_horizon === 'number' ? args.limit_per_horizon : undefined,
+      offset_per_horizon: typeof args.offset_per_horizon === 'number' ? args.offset_per_horizon : undefined,
       advanced: advanced
         ? {
             naics: typeof advanced.naics === 'string' ? advanced.naics : undefined,
@@ -3140,6 +3145,10 @@ async function dispatchMcpTool(
     // balance alone told a funded team "0 credits". Same source as the app's Credits console.
     const account = await creditAccountFor(ctx.userEmail);
     if (!account.pool) {
+      // Unknown is never 0 (#1975): a failed balance read is an error, not "0 credits".
+      if (account.personalBalance === null) {
+        throw new Error('Your credit balance is temporarily unavailable. Please try again in a moment.');
+      }
       // Unchanged shape for everyone not on a Team pool.
       return { result: { balance: account.personalBalance }, credits };
     }

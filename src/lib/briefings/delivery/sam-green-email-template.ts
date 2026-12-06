@@ -15,6 +15,7 @@ import { generateTrackingPixel, generateTrackedLink } from '@/lib/engagement';
 import { MindyFeedbackSignals, scoreOpportunityWithMindyFeedback } from '@/lib/mindy/feedback-scoring';
 import { MINDY_APP_URL, MINDY_SITE_URL, MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
 import { getBuyerAgencyParts } from '@/lib/mindy/agency-display';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 // ============ INTERFACES ============
 
@@ -655,6 +656,8 @@ Return ONLY valid JSON.`;
         max_tokens: 2000,
         messages: [{ role: 'user', content: prompt }],
       });
+      // Cost attribution (#2970): this direct Claude call logged nothing.
+      void recordLlmUsage({ tool: 'briefing_email', job: 'sam_green', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
 
       const text = message.content[0].type === 'text' ? message.content[0].text : '';
       const jsonMatch = text.match(/\{[\s\S]*\}/);
