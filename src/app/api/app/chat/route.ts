@@ -200,7 +200,7 @@ import { isVaultChatDocumentsEnabled, loadChatDocumentTexts, loadVaultDocumentTe
 import { buildDocumentContext, buildPlannerDocumentContext, type DocumentBlock } from '@/lib/chat/document-context';
 import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } from '@/lib/chat/mentioned-notice';
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
-import { deliverableNote } from '@/lib/chat/deliverable-requests';
+import { deliverableNote, detectDeliverableRequest, isUnsupportedDocumentFormat } from '@/lib/chat/deliverable-requests';
 import { parseTurnId, claimCardTurn, completeCardTurn, failCardTurn, type ClaimResult } from '@/lib/chat/card-chat-turns';
 
 export const dynamic = 'force-dynamic';
@@ -1010,7 +1010,9 @@ export async function POST(request: NextRequest) {
         // (src/lib/chat/deliverable-requests.ts — Agent 4 S3 "offer, then nothing").
         // Only for callers who CANNOT create files here: with create_document available (VAULT_GENERATED_FILES, not
         // card chat) the document flow above owns the request, and "this chat cannot attach files" would be false.
-        const deliverable = !cardCtx && vaultDocEnabledFor('generate', auth.email) ? null : deliverableNote(customerWords, today);
+        // …except a format create_document cannot produce (PowerPoint): the note then still applies (Codex pre-check, 2026-12-06).
+        const docToolOwns = !cardCtx && vaultDocEnabledFor('generate', auth.email) && !isUnsupportedDocumentFormat(detectDeliverableRequest(customerWords));
+        const deliverable = docToolOwns ? null : deliverableNote(customerWords, today);
         if (deliverable) messages.push({ role: 'system', content: deliverable });
 
         // Trim history to last HISTORY_LIMIT messages for prompt-size budget.

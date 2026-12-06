@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectDeliverableRequest, deliverableNote } from './deliverable-requests';
+import { detectDeliverableRequest, deliverableNote, isUnsupportedDocumentFormat } from './deliverable-requests';
 
 describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   it('a plan asked for as a PDF is a file request with a day count', () => {
@@ -127,6 +127,21 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   it('a negated request produces nothing (Codex): "Do not write a 90-day plan. Just explain what it is."', () => {
     expect(detectDeliverableRequest('Do not write a 90-day plan. Just explain what it is.')).toBeNull();
     expect(detectDeliverableRequest("Don't make a PDF, just tell me the deadline")).toBeNull();
+  });
+  it('"in a PDF from SAM" is a source, not the output (Codex pre-check 2026-12-06)', () => {
+    expect(detectDeliverableRequest('Write a checklist based on the instructions in a PDF from SAM.')).toEqual({ wantsFile: false, format: null, dayPlan: null });
+  });
+  it('an explicit download wish with no format is a file request; bare "download the solicitation documents" is not (Codex pre-check 2026-12-06)', () => {
+    expect(detectDeliverableRequest('Give me a 90-day plan I can download')).toEqual({ wantsFile: true, format: null, dayPlan: 90 });
+    expect(detectDeliverableRequest('Download the solicitation documents for W912PL')).toBeNull();
+    expect(deliverableNote('Give me a 90-day plan I can download', '2030-11-17')).toMatch(/cannot create or attach files/);
+  });
+  it('PowerPoint is a format create_document cannot produce; PDF/Word/Excel are (Codex pre-check 2026-12-06)', () => {
+    expect(isUnsupportedDocumentFormat(detectDeliverableRequest('Give me a SAM registration checklist as PowerPoint'))).toBe(true);
+    expect(isUnsupportedDocumentFormat(detectDeliverableRequest('Give me a 90-day plan as a PDF'))).toBe(false);
+    expect(isUnsupportedDocumentFormat(detectDeliverableRequest('Export this plan to Word'))).toBe(false);
+    expect(isUnsupportedDocumentFormat(detectDeliverableRequest('Give me a 90-day plan I can download'))).toBe(false);
+    expect(isUnsupportedDocumentFormat(null)).toBe(false);
   });
   it('no request → no note', () => {
     expect(deliverableNote('Which agencies buy HVAC in Texas?', '2030-11-17')).toBeNull();

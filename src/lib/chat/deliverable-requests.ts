@@ -27,7 +27,8 @@ const PRODUCE = /\b(give\s+me|make|create|build|write|rewrite|redo|revise|replac
 const STRONG_NOUN = /\b(plan|roadmap|road\s*map|report|checklist|one[\s-]?pager|memo|capability\s+statement|playbook)\b/i;
 const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline|document)\b/i;
 // "in a PDF viewer" / "an Excel template link" name a tool or a thing, not the format to deliver in (Codex pre-check).
-const NOT_A_FORMAT_USE = '(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)(?!\\s+(?:that\\s+)?(?:i|we|you|they)\\s+(?:uploaded|attached|sent|shared|have|had)\\b)';
+// "in a PDF from SAM" names where something came from, so it's a SOURCE (Codex pre-check, 2026-12-06).
+const NOT_A_FORMAT_USE = '(?!\\s+from\\b)(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)(?!\\s+(?:that\\s+)?(?:i|we|you|they)\\s+(?:uploaded|attached|sent|shared|have|had)\\b)';
 const FORMAT_WORD = `(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadsheet|powerpoint|pptx|slide\\s*deck)${NOT_A_FORMAT_USE}`;
 // The OUTPUT format only: "as/in/to/into a PDF". A bare "a PDF" elsewhere is usually a SOURCE ("based on a PDF I
 // uploaded"); "a PDF" as the verb's own object is FORMAT_OBJECT below (Codex pre-check on #2114).
@@ -67,6 +68,18 @@ const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b(?:(?!\
 const MARKET_REPORT_ANY = /\bmarket\s+(?:research\s+)?(?:report|analysis|study)\b|\bmarket\s+research\b/i;
 const RETRIEVED_REPORT = /\bthe\s+(?:\w+\s+)?report\s+(?:for|on|from|of)\s+(?:solicitation\s+|notice\s+|contract\s+)?[A-Z0-9][A-Z0-9-]*\d[A-Z0-9-]*\b/i;
 
+// "a 90-day plan I can download" asks for a file without naming a format (Codex pre-check, 2026-12-06). Bare
+// "download the solicitation documents" stays a non-trigger: the wish must be the customer's own ("I can / to").
+const DOWNLOAD_WISH = /\b(?:(?:i|we)\s+can|to|so\s+(?:i|we)\s+can)\s+(?:download|print|save)\b|\bas\s+a\s+download\b|\bdownloadable\b/i;
+
+/** Output formats create_document can produce (src/lib/documents DocFormat: pdf, docx, xlsx, csv). */
+const CREATE_DOCUMENT_FORMATS = new Set(['PDF', 'DOC', 'DOCX', 'WORD', 'EXCEL', 'XLSX', 'SPREADSHEET', 'CSV']);
+
+/** True when the request names a format create_document cannot produce (e.g. PowerPoint). */
+export function isUnsupportedDocumentFormat(req: DeliverableRequest | null): boolean {
+  return !!req && req.wantsFile && !!req.format && !CREATE_DOCUMENT_FORMATS.has(req.format);
+}
+
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
 /** null when the message does not ask Mindy to PRODUCE a deliverable. */
@@ -103,11 +116,12 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   const exportFile = /\bexport\b/i.test(t) && !!fmOut;
   if (!PRODUCE.test(t) && !exportFile) return null;
   const strong = STRONG_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && STRONG_NOUN.test(t)) || !!fmObj;
-  const weak = (WEAK_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && WEAK_NOUN.test(t))) && (!!fmText || dayPlan !== null);
+  const download = DOWNLOAD_WISH.test(t);
+  const weak = (WEAK_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && WEAK_NOUN.test(t))) && (!!fmText || download || dayPlan !== null);
   if (!strong && !weak) return null;
   const word = fmText ? (fmText.match(FORMAT_WORD_RE)?.[1] ?? '') : '';
   const format = fmText ? (/^word/i.test(word) ? 'WORD' : word.toUpperCase().replace(/\s+/g, ' ')) : null;
-  return { wantsFile: !!fmText, format, dayPlan };
+  return { wantsFile: !!fmText || download, format, dayPlan };
 }
 
 /** The answer-step instruction for a deliverable request (null when none was asked for). */
