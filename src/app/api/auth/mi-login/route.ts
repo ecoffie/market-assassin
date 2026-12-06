@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import { qualifyReferralFromRequest } from '@/lib/mcp/referrals';
 import { scheduleAttributionClaim } from '@/lib/attribution/claim-from-request';
 import { scheduleRegistrationGrant } from '@/lib/mcp/registration-grant';
@@ -79,6 +80,10 @@ function normalizeEmail(email: string) {
 }
 
 export async function POST(request: NextRequest) {
+  // Sessions are signed with TWO_FACTOR_SECRET only; fail closed with a clean 503 (not a 500) if it is missing.
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   try {
     const body = await request.json();
     const email = normalizeEmail(String(body.email || ''));
