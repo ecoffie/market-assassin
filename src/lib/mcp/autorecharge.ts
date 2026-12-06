@@ -345,17 +345,25 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
     if (gate !== 'eligible') return { charged: false, reason: gate };
 
     // Atomic claim — the concurrency + debounce + daily-cap guard.
-    const { data: claimRows } = await getWriteClient().rpc('mcp_autorecharge_claim', {
+    const { data: claimRows, error: claimError } = await getWriteClient().rpc('mcp_autorecharge_claim', {
       p_user: user,
       p_debounce_seconds: DEBOUNCE_SECONDS,
       p_daily_cap: DAILY_CAP,
     });
+    if (claimError) {
+      console.error(`[mcp:autorecharge] claim RPC failed for ${user}:`, claimError.message);
+      return { charged: false, reason: 'claim_error' };
+    }
     const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
     if (!claim?.claimed) return { charged: false, reason: claim?.reason ?? 'not_claimed' };
 
     const pack = packFor(settings.refillPackage);
+
+    // Phase 1: Charge the saved card via Stripe. ONLY failures here are card declines
+    // that should increment consecutive_failures, pause auto-recharge, or email "card declined".
+    let pi: Stripe.PaymentIntent;
     try {
-      const pi = await getStripe().paymentIntents.create({
+      pi = await getStripe().paymentIntents.create({
         amount: Math.round(pack.usd * 100),
         currency: 'usd',
         customer: settings.stripeCustomerId,
@@ -370,16 +378,50 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
         },
         description: `Mindy MCP auto-recharge — ${pack.credits} credits`,
       });
-      if (pi.status !== 'succeeded') {
-        await markFailure(user, settings, `status=${pi.status}`);
-        return { charged: false, reason: pi.status };
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      await markFailure(user, settings, detail);
+      return { charged: false, reason: 'declined' };
+    }
+
+    if (pi.status !== 'succeeded') {
+      await markFailure(user, settings, `status=${pi.status}`);
+      return { charged: false, reason: pi.status };
+    }
+
+    // Phase 2: The card HAS been charged (pi.status === 'succeeded'). Never call markFailure()
+    // or send a "card declined" email if a post-charge DB/email step throws — the Stripe
+    // payment_intent.succeeded webhook backstop grants the same pi.id idempotently.
+    let applied = false;
+    let newBalance: number | undefined;
+    try {
+      const grant = await applyCreditOnce(pi.id, user, pack.credits, 'auto_recharge');
+      applied = grant.applied;
+      newBalance = grant.newBalance;
+    } catch (err) {
+      console.error(
+        `[mcp:autorecharge] charge SUCCEEDED (pi ${pi.id}) for ${user} but inline applyCreditOnce failed; webhook backstop will grant:`,
+        err instanceof Error ? err.message : String(err),
+      );
+      try {
+        await markSuccess(user);
+      } catch (msErr) {
+        console.error(`[mcp:autorecharge] markSuccess failed after pi ${pi.id}:`, msErr);
       }
-      const { applied, newBalance } = await applyCreditOnce(pi.id, user, pack.credits, 'auto_recharge');
+      return { charged: true, credits: pack.credits, reason: 'grant_pending_webhook' };
+    }
+
+    try {
       await markSuccess(user);
-      console.log(`[mcp:autorecharge] ${user} +${pack.credits} → ${newBalance} (pi ${pi.id})`);
-      // Receipt only on the real grant (the webhook backstop grants the SAME pi.id →
-      // applied=false there, so exactly one receipt fires). Never blocks the grant.
-      if (applied) {
+    } catch (err) {
+      console.error(`[mcp:autorecharge] markSuccess failed after pi ${pi.id}:`, err);
+    }
+
+    console.log(`[mcp:autorecharge] ${user} +${pack.credits} → ${newBalance} (pi ${pi.id})`);
+    // Receipt only on the real grant (the webhook backstop grants the SAME pi.id →
+    // applied=false there, so exactly one receipt fires). Never blocks or negates the grant.
+    if (applied && newBalance !== undefined) {
+      try {
         await sendCreditReceiptEmail({
           email: user,
           kind: 'auto_recharge',
@@ -388,13 +430,11 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
           amountUsd: pack.usd,
           reference: pi.id,
         });
+      } catch (err) {
+        console.error(`[mcp:autorecharge] receipt email failed after pi ${pi.id}:`, err);
       }
-      return { charged: true, credits: pack.credits, newBalance };
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      await markFailure(user, settings, detail);
-      return { charged: false, reason: 'declined' };
     }
+    return { charged: true, credits: pack.credits, newBalance };
   } catch (err) {
     console.error('[mcp:autorecharge] maybeAutoRecharge error', user, err);
     return { charged: false, reason: 'error' };
