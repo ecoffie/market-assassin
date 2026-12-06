@@ -77,6 +77,37 @@ describe('findFollowOnAnyWinner', () => {
     expect((await findFollowOnAnyWinner(parent, { fetchImpl: throws })).status).toBe('failed');
   });
 
+  it('reports an incomplete candidate search before ranking a partial pool', async () => {
+    const fetchImpl = vi.fn(async () => Response.json({
+      results: [],
+      page_metadata: { hasNext: true },
+    }));
+    expect(await findFollowOnAnyWinner(parent, { fetchImpl })).toEqual({
+      status: 'failed',
+      error: 'USAspending search: incomplete candidate pool',
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, '', 0])('keeps a reported award amount of %j distinct from an absent amount', async (amount) => {
+    const winner = pool.find(({ piid }) => piid === '1605JE24C0011')!;
+    const fetchImpl = vi.fn(async () => Response.json({
+      results: [{
+        'Award ID': winner.piid, 'Recipient Name': winner.recipient_name,
+        'Recipient UEI': winner.recipient_uei, 'Start Date': winner.start,
+        'End Date': winner.end, 'Award Amount': amount, Description: winner.description,
+        'Place of Performance State Code': winner.place_state,
+      }],
+      page_metadata: { hasNext: false },
+    }));
+    const result = await findFollowOnAnyWinner(parent, { fetchImpl });
+    expect(result).toMatchObject({ status: 'ok', award: { amount: amount === 0 ? 0 : null } });
+    expect(result.status === 'ok' && followOnRow(parent, result, '2024-06-01T00:00:00Z')).toMatchObject({
+      total_obligation: amount === 0 ? 0 : null,
+      potential_total_value: amount === 0 ? 0 : null,
+    });
+  });
+
   it('searches the parent\'s own sub-agency for any winner, then picks the same work', async () => {
     const bodies: any[] = [];
     const f = (async (url: string, init?: RequestInit) => {

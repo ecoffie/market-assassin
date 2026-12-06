@@ -8,9 +8,11 @@
 import { matchFollowOn, familyMatch, type FollowOnCandidate, type FollowOnMatch, type FollowOnParentRecord } from './followon-match';
 import { parseUsaspendingNaics, type CapturedFollowOn } from './find-followon';
 import { geocodeCity } from '@/lib/geo/city-geocode';
+import { reportedAmount } from '@/lib/usaspending/award-detail';
 
 const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const RECIPIENT = 'https://api.usaspending.gov/api/v2/recipient/';
+const SEARCH_LIMIT = 100;
 
 export interface FindAnyOptions { fetchImpl?: typeof fetch }
 export type FindAnyResult = (FollowOnMatch & { status: 'ok' }) | { status: 'failed'; error: string };
@@ -38,7 +40,7 @@ const toCandidate = (r: Row): FollowOnCandidate & { recipient_id: string | null 
   recipient_id: s(r['recipient_id']) || null,
   start: s(r['Start Date']) || null,
   end: s(r['End Date']) || null,
-  amount: Number.isFinite(Number(r['Award Amount'])) ? Number(r['Award Amount']) : null,
+  amount: reportedAmount(s(r['Award Amount'])),
   description: s(r['Description']) || null,
   awarding_office: s(r['Awarding Office']) || null,
   place_state: s(r['Place of Performance State Code']) || null,
@@ -65,13 +67,16 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
   for (const filters of queries) {
     let res: Response;
     try {
-      res = await f(SEARCH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: 100, page: 1 }) });
+      res = await f(SEARCH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: SEARCH_LIMIT, page: 1 }) });
     } catch (err) {
       return { status: 'failed', error: `USAspending search: ${(err as Error).message}` };
     }
     if (!res.ok) return { status: 'failed', error: `USAspending search: HTTP ${res.status}` };
-    const j = (await res.json().catch(() => null)) as { results?: Row[] } | null;
+    const j = (await res.json().catch(() => null)) as { results?: Row[]; page_metadata?: { hasNext?: boolean } } | null;
     if (!j || !Array.isArray(j.results)) return { status: 'failed', error: 'USAspending search: unreadable response' };
+    if (j.page_metadata?.hasNext === true || (j.results.length >= SEARCH_LIMIT && j.page_metadata?.hasNext !== false)) {
+      return { status: 'failed', error: 'USAspending search: incomplete candidate pool' };
+    }
     pool.push(...j.results.map(toCandidate));
   }
 
