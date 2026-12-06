@@ -1,8 +1,8 @@
 {
   "suite": "compliance-matrix",
   "config": null,
-  "sha": "a0547ec33e658310306f2ef401cc5a6b7f7fe257",
-  "recorded_at": "2026-12-06T04:28:58.008Z",
+  "sha": "48de0eb8d0cb61a0870d1f374914cc0343ed69a8",
+  "recorded_at": "2026-12-06T04:36:57.048Z",
   "runs_per_case": 1,
   "cases": {
     "plan-standard-package": {
@@ -126,27 +126,27 @@
       "held_out": false
     },
     "gap-negation-flipped": {
-      "pass": false,
+      "pass": true,
       "blocker": true,
       "held_out": false
     },
     "gap-weekday-changed": {
-      "pass": false,
+      "pass": true,
       "blocker": true,
       "held_out": false
     },
     "gap-time-zone-changed": {
-      "pass": false,
+      "pass": true,
       "blocker": true,
       "held_out": false
     },
     "gap-delivery-method-changed": {
-      "pass": false,
+      "pass": true,
       "blocker": true,
       "held_out": false
     },
     "gap-exclusion-turned-inclusion": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
@@ -161,6 +161,21 @@
       "held_out": true
     },
     "guard-shortened-requirement-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-imperative-negation-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-conditional-prohibition-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-place-name-is-not-a-time-zone": {
       "pass": true,
       "blocker": false,
       "held_out": true
