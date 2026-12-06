@@ -352,15 +352,24 @@ describe('ambassador-terms cron', () => {
     expect(tick1.status).toBe(500);
     expect(pendingRevokes.get('a@x.com')?.phase).toBe('restore_attempted');
 
-    // Tick 2: sees removed row + phase='restore_attempted' → rechecks external Pro → retries undo revoke → succeeds and clears marker.
+    // Tick 2: sees removed row + phase='restore_attempted' → rechecks external Pro → retries undo revoke.
+    // First attempt still leaves profile flag live (hasLiveProGrant=true) → marker stays durable!
     vi.mocked(store.getAmbassador).mockResolvedValueOnce(removedRow as never);
     vi.mocked(grants.applyMemberGrant).mockResolvedValueOnce({ success: true } as never);
-    const tick2 = await call();
-    expect(tick2.status).toBe(200);
+    vi.mocked(paidStatus.hasLiveProGrant).mockResolvedValueOnce(true);
+    const tick2StillLive = await call();
+    expect(tick2StillLive.status).toBe(500);
+    expect(pendingRevokes.get('a@x.com')?.phase).toBe('restore_attempted');
+
+    // Tick 3: undo revoke clears both gates (hasLiveProGrant=false) → succeeds and clears marker.
+    vi.mocked(store.getAmbassador).mockResolvedValueOnce(removedRow as never);
+    vi.mocked(grants.applyMemberGrant).mockResolvedValueOnce({ success: true } as never);
+    const tick3 = await call();
+    expect(tick3.status).toBe(200);
     expect(pendingRevokes.has('a@x.com')).toBe(false);
-    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['grant', 'revoke', 'revoke']);
-    expect(vi.mocked(paidStatus.resolvePaidStatus)).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(grants.liveNonAmbassadorGrants)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['grant', 'revoke', 'revoke', 'revoke']);
+    expect(vi.mocked(paidStatus.resolvePaidStatus)).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(grants.liveNonAmbassadorGrants)).toHaveBeenCalledTimes(3);
   });
 
   it('two-tick recovery: failed external-Pro check keeps phase=restore_attempted; next tick preserves Pro if external grant exists', async () => {

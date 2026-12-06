@@ -100,6 +100,13 @@ async function undoRestoreIfNoExternalPro(email: string): Promise<ReconcileOutco
   if (!undo.success) {
     return { status: 'error', error: `${email}: removed during renewal recovery and undo-revoke FAILED: ${undo.error || undo.message}` };
   }
+  // Read back BOTH gates (KV + profile flag), matching the main revoke path: applyMemberGrant can return success
+  // while a profile flag still grants Pro, so never clear the WAL marker until Pro is confirmed absent.
+  let stillLive: boolean;
+  try { stillLive = await hasLiveProGrant(email); } catch { stillLive = true; }
+  if (stillLive) {
+    return { status: 'error', error: `${email}: Pro still live after renewal-recovery undo-revoke (retrying next tick)` };
+  }
   return { status: 'not_approved', error: null };
 }
 
