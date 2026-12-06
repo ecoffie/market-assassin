@@ -62,7 +62,7 @@ async function getPr(n: number): Promise<PrInfo> {
 }
 
 async function verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
+  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number } | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
   return newestVerify(r.check_runs);
 }
 

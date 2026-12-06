@@ -82,9 +82,13 @@ export { HIGH_RISK_PATTERNS, highRiskHits } from './risk-tier';
  * The `verify` conclusion for a commit from its check runs: the NEWEST run decides (an older success does not make a
  * later failure green). Newest = latest started_at, then highest id. Skipped/neutral runs are ignored.
  */
-export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }>): 'success' | 'failure' | 'pending' | 'missing' {
-  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way
-  const v = runs.filter((r) => r.name === 'verify' && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
+/** GitHub Actions' app id: our `verify` is the Actions check of that name, never a same-named check from another app. */
+export const ACTIONS_APP_ID = 15368;
+
+export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number } | null }>): 'success' | 'failure' | 'pending' | 'missing' {
+  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way; and a
+  // check merely NAMED verify from another app never counts (parity with merge-guarded.sh; Codex on #3061)
+  const v = runs.filter((r) => r.name === 'verify' && r.app?.id === ACTIONS_APP_ID && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
   if (!v) return 'missing';
   if (v.status !== 'completed') return 'pending';
   return v.conclusion === 'success' ? 'success' : 'failure';

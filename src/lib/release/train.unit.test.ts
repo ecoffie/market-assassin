@@ -130,7 +130,7 @@ describe('declared tier at the exact head', () => {
 
 describe('newestVerify', () => {
   it('the newest run decides: an older success does not make a later failure green', () => {
-    const run = (id: number, at: string, status: string, conclusion: string | null) => ({ id, name: 'verify', status, conclusion, started_at: at });
+    const run = (id: number, at: string, status: string, conclusion: string | null, appId = 15368) => ({ id, name: 'verify', status, conclusion, started_at: at, app: { id: appId } });
     expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'success'), run(2, '2026-11-29T11:00:00Z', 'completed', 'failure')])).toBe('failure');
     expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'failure'), run(2, '2026-11-29T11:00:00Z', 'in_progress', null)])).toBe('pending');
     expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'success')])).toBe('success');
@@ -138,6 +138,14 @@ describe('newestVerify', () => {
     // a newer SKIPPED run (duplicate trigger) does not override the real verdict
     expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'success'), run(2, '2026-11-29T11:00:00Z', 'completed', 'skipped')])).toBe('success');
     expect(newestVerify([run(2, '2026-11-29T11:00:00Z', 'completed', 'skipped')])).toBe('missing');
+    // a newer NEUTRAL run is not a verdict either
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'success'), run(2, '2026-11-29T11:00:00Z', 'completed', 'neutral')])).toBe('success');
+  });
+  it('only the GitHub Actions verify (app 15368) counts: a same-named check from another app never decides', () => {
+    const run = (id: number, at: string, conclusion: string, appId?: number) => ({ id, name: 'verify', status: 'completed', conclusion, started_at: at, ...(appId === undefined ? {} : { app: { id: appId } }) });
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'failure', 15368), run(2, '2026-11-29T11:00:00Z', 'success', 999)])).toBe('failure');
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'success', 999)])).toBe('missing');
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'success')])).toBe('missing'); // no app = not provably ours
   });
 });
 
