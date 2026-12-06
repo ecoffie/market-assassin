@@ -13,9 +13,6 @@ const REVIEWED_OFFICE_EMAILS = new Set([
   'sblo@bnl.gov', 'selfservice.acq@pnnl.gov', 'small.business@pnnl.gov', 'smallbusiness@llnl.gov', 'supplier@sandia.gov',
   'supreg@sandia.gov', 'suppliers@slac.stanford.edu', 'vendormanagment@inl.gov',
 ]);
-// FFRDC role mailboxes, each printed on the FFRDC's or operator's own page (reviewed 2026-11-29). Kept in the data file
-// (src/data is the repo-hygiene allowlist for public reference contacts) so this test file carries no address list.
-const REVIEWED_FFRDC_EMAILS = new Set((labData as { ffrdc_reviewed_role_mailboxes: string[] }).ffrdc_reviewed_role_mailboxes);
 
 import RAW_DATA from '@/data/national-lab-suppliers.json';
 const RAW_ALL = [...(RAW_DATA as { labs: Array<{ id: string }> }).labs, ...(RAW_DATA as { ffrdcs: Array<{ id: string }> }).ffrdcs];
@@ -143,10 +140,17 @@ describe('non-DOE FFRDCs (NSF NCSES Master Government List, Feb 2026)', () => {
     expect(off).toEqual([]);
   });
 
-  it('only reviewed role mailboxes; no named people', () => {
+  it('carries NO email addresses at all; suppliers are pointed to each lab\u2019s cited contact page (Release Bay option a)', () => {
     const json = JSON.stringify(FFRDC_ENTRIES);
-    const found = [...json.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[a-z]{2,}/g)].map((m) => m[0].toLowerCase());
-    expect(found.filter((e) => !REVIEWED_FFRDC_EMAILS.has(e))).toEqual([]);
+    expect(json.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[a-z]{2,}/g)).toBeNull();
+    expect('ffrdc_reviewed_role_mailboxes' in (labData as Record<string, unknown>)).toBe(false);
+  });
+
+  it('every entry that names a contact office cites the page that holds its contact details', () => {
+    for (const f of FFRDC_ENTRIES) {
+      const sbo = f.small_business_office;
+      if (sbo?.value && /contact details on the cited page/.test(String(sbo.value))) expect(sbo.source_url, f.id).toMatch(/^https:\/\//);
+    }
   });
 
   it('operator UEI is never filled (none was published)', () => {

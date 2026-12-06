@@ -1013,7 +1013,6 @@
   }
  ],
  "_about_ffrdcs": "Non-DOE FFRDCs: the 25 non-DOE entries on NSF NCSES's Master Government List of FFRDCs (February 2026). Sources are NCSES (name, administrator, sponsor, administrator location as state) and the FFRDC's or its operator's own pages only (official_domains). A null field on an entry without `unchecked` was not published on the pages loaded; on an entry WITH `unchecked` it was not verified. Role mailboxes only; named people are left out. Retrieved 2026-11-29.",
- "ffrdc_reviewed_role_mailboxes": ["smallbusiness.programsoffice@jpl.nasa.gov", "procurement-inbox@andrew.cmu.edu", "subcontractor@ida.org", "procurement@cna.org", "contracts@cna.org", "lbrsbo@nih.gov", "procurement@ucar.edu", "cap@nrao.edu"],
  "ffrdcs": [
   {
    "id": "mit-lincoln-lab",
@@ -1137,7 +1136,7 @@
     "retrieved_on": "2026-11-29"
    },
    "small_business_office": {
-    "value": "Small Business Programs Office (SBPO), smallbusiness.programsoffice@jpl.nasa.gov",
+    "value": "Small Business Programs Office (SBPO); contact details on the cited page",
     "source_url": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
     "retrieved_on": "2026-11-29"
    },
@@ -1277,7 +1276,7 @@
     "retrieved_on": "2026-11-29"
    },
    "small_business_office": {
-    "value": "CMU Procurement Services (its Executive Director is the University Small Business Liaison Officer); procurement-inbox@andrew.cmu.edu",
+    "value": "CMU Procurement Services (its Executive Director is the University Small Business Liaison Officer); contact details on the cited page",
     "source_url": "https://www.cmu.edu/finance/procurementservices/doing-business/index.html",
     "retrieved_on": "2026-11-29"
    },
@@ -1345,7 +1344,7 @@
     "retrieved_on": "2026-11-29"
    },
    "small_business_office": {
-    "value": "Small Business Liaison Officer, subcontractor@ida.org",
+    "value": "Small Business Liaison Officer; contact details on the cited page",
     "source_url": "https://app.ida.org/subcontractors",
     "retrieved_on": "2026-11-29"
    },
@@ -1413,7 +1412,7 @@
     "retrieved_on": "2026-11-29"
    },
    "small_business_office": {
-    "value": "Small Business Liaison Officer, subcontractor@ida.org",
+    "value": "Small Business Liaison Officer; contact details on the cited page",
     "source_url": "https://app.ida.org/subcontractors",
     "retrieved_on": "2026-11-29"
    },
@@ -1481,7 +1480,7 @@
     "retrieved_on": "2026-11-29"
    },
    "small_business_office": {
-    "value": "Small Business Liaison Officer, subcontractor@ida.org",
+    "value": "Small Business Liaison Officer; contact details on the cited page",
     "source_url": "https://app.ida.org/subcontractors",
     "retrieved_on": "2026-11-29"
    },
@@ -1549,7 +1548,7 @@
     "retrieved_on": null
    },
    "small_business_office": {
-    "value": "No small business office published; vendor products and services go to procurement@cna.org (contracts questions: contracts@cna.org)",
+    "value": "No small business office published; vendor products and services go to CNA corporate procurement (contact details on the cited page)",
     "source_url": "https://cna.org/about/contact",
     "retrieved_on": "2026-11-29"
    },
@@ -1560,7 +1559,7 @@
    },
    "buying_rules": {
     "value": [
-     "Buying runs through CNA corporate procurement (procurement@cna.org). No supplier registration or small business statement on the page"
+     "Buying runs through CNA corporate procurement (contact details on the cited page). No supplier registration or small business statement on the page"
     ],
     "source_url": "https://cna.org/about/contact",
     "retrieved_on": "2026-11-29"
@@ -1619,7 +1618,7 @@
     "retrieved_on": "2026-11-29"
    },
    "small_business_office": {
-    "value": "Small Business Office, LBRSBO@nih.gov",
+    "value": "Small Business Office; contact details on the cited page",
     "source_url": "https://frederick.cancer.gov/work-us/vendors-subcontractors/contracts-and-acquisitions",
     "retrieved_on": "2026-11-29"
    },
@@ -1755,7 +1754,7 @@
     "retrieved_on": "2026-11-29"
    },
    "small_business_office": {
-    "value": "Small Business Liaison Officer within UCAR Contracts; procurement@ucar.edu",
+    "value": "Small Business Liaison Officer within UCAR Contracts; contact details on the cited page",
     "source_url": "https://www.ucar.edu/small-business-program",
     "retrieved_on": "2026-11-29"
    },
@@ -1824,7 +1823,7 @@
     "retrieved_on": null
    },
    "small_business_office": {
-    "value": "Contracts and Procurement (CAP), cap@nrao.edu",
+    "value": "Contracts and Procurement (CAP); contact details on the cited page",
     "source_url": "https://info.nrao.edu/oas/cap",
     "retrieved_on": "2026-11-29"
    },
