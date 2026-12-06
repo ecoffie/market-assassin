@@ -74,21 +74,62 @@ const PENDING_REVOKES_INDEX = 'ambassador:pending-revokes';
  */
 export type PendingTermRevokePhase = 'revoke' | 'restore_attempted';
 
+/**
+ * How long a live term-expiry runner holds exclusive ownership of a per-account pending-revoke WAL marker.
+ * Strictly greater than `/api/cron/ambassador-terms` `maxDuration = 120`s so an overlapping tick can never
+ * reclaim or clear a live runner's marker while it is still revoking Pro.
+ */
+export const PENDING_REVOKE_LEASE_MS = 5 * 60 * 1000;
+
+/**
+ * Minimum remaining lease required right before `applyMemberGrant('revoke')` runs. If a paused runner wakes up
+ * after its lease expired (or too close to expiry for revoke to settle safely), its pre-revoke fence aborts
+ * before touching Pro so no reclaimed/renewed grant can ever be revoked by a stale runner.
+ */
+export const PENDING_REVOKE_FENCE_MIN_REMAINING_MS = 60 * 1000;
+
 export interface PendingTermRevoke {
   email: string;
   selected_decided_at: string;
   run_id: string;
   started_at: string;
+  /** Epoch ms until which the owning run holds an active lease; 0 means explicitly released after a finished attempt. */
+  lease_expires_at_ms?: number;
   /** Durable recovery phase: `'restore_attempted'` means renewal recovery may have granted Pro and must recheck/undo if removed. */
   phase?: PendingTermRevokePhase;
 }
 
 /**
+ * True ONLY when a pending-revoke marker's lease is provably expired (or explicitly released with `0`).
+ * Legacy markers without `lease_expires_at_ms` fall back to canonical UTC `started_at + leaseMs` (matching
+ * the Redis Lua comparison). Malformed or non-UTC timestamps fail closed (`false`) so an overlapping runner
+ * never reclaims on an unknown lease state.
+ */
+const CANONICAL_UTC_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+export function isPendingTermRevokeLeaseExpired(
+  rec: PendingTermRevoke,
+  nowMs: number = Date.now(),
+  leaseMs: number = PENDING_REVOKE_LEASE_MS,
+): boolean {
+  if (rec.lease_expires_at_ms !== undefined) {
+    if (typeof rec.lease_expires_at_ms !== 'number' || !Number.isFinite(rec.lease_expires_at_ms)) {
+      return false;
+    }
+    return rec.lease_expires_at_ms <= nowMs;
+  }
+  if (typeof rec.started_at !== 'string' || !CANONICAL_UTC_ISO_RE.test(rec.started_at)) return false;
+  const startedMs = Date.parse(rec.started_at);
+  if (!Number.isFinite(startedMs)) return false;
+  return startedMs + leaseMs <= nowMs;
+}
+
+/**
  * Atomically claim the per-account pending-revoke marker before revoking Pro (Reviewer B on #2084).
- * Never overwrites an existing marker from another overlapping run, and NEVER overwrites a marker
- * already in `phase: 'restore_attempted'`. A subsequent tick may reclaim a stale `phase: 'revoke'`
- * marker for the exact same expired term ONLY when it presents the prior `run_id` + `selected_decided_at`
- * it just reconciled as `same_term`.
+ * Never overwrites a live owner's marker, never overwrites a marker from another overlapping run, and NEVER
+ * overwrites a marker already in `phase: 'restore_attempted'`. A subsequent tick may reclaim a stale
+ * `phase: 'revoke'` marker for the exact same expired term ONLY when its lease has expired (or was explicitly
+ * released) AND the caller presents the prior `run_id` + `selected_decided_at` it just reconciled as `same_term`.
  */
 const RECORD_PENDING_REVOKE_LUA = `
 local raw = redis.call('GET', KEYS[1])
@@ -103,9 +144,77 @@ if raw then
   if cur.phase == 'restore_attempted' or cur.run_id ~= ARGV[3] or cur.selected_decided_at ~= ARGV[4] then
     return 0
   end
+  local nowMs = tonumber(ARGV[5])
+  if not nowMs then
+    return 0
+  end
+  if cur.lease_expires_at_ms ~= nil then
+    if type(cur.lease_expires_at_ms) ~= 'number' or cur.lease_expires_at_ms > nowMs then
+      return 0
+    end
+  else
+    if type(cur.started_at) ~= 'string' or cur.started_at == '' or cur.started_at > ARGV[6] then
+      return 0
+    end
+  end
 end
-redis.call('SET', KEYS[1], ARGV[1])
 redis.call('SADD', KEYS[2], ARGV[2])
+redis.call('SET', KEYS[1], ARGV[1])
+return 1
+`;
+
+/**
+ * Atomic pre-revoke fence: verifies in a single KV evaluation that THIS run still owns the active `revoke`
+ * lease with enough budget remaining AND that the ambassador row is still `approved` for the exact same term
+ * (`selected_decided_at`). Blocks a paused/stale runner from revoking a renewed grant after another run
+ * reclaimed and closed the old term.
+ */
+const VERIFY_PENDING_REVOKE_FENCE_LUA = `
+local rawPending = redis.call('GET', KEYS[1])
+if not rawPending then return 0 end
+local okPending, pending = pcall(cjson.decode, rawPending)
+if not okPending or type(pending) ~= 'table' then return 0 end
+local minLeaseUntil = tonumber(ARGV[3])
+if not minLeaseUntil then return 0 end
+local pendingPhase = pending.phase or 'revoke'
+if pending.run_id ~= ARGV[1] or pending.selected_decided_at ~= ARGV[2] or pendingPhase ~= 'revoke' or type(pending.lease_expires_at_ms) ~= 'number' or pending.lease_expires_at_ms < minLeaseUntil then
+  return 0
+end
+local rawRow = redis.call('GET', KEYS[2])
+if not rawRow then return 0 end
+local okRow, row = pcall(cjson.decode, rawRow)
+if not okRow or type(row) ~= 'table' then return 0 end
+if row.status ~= 'approved' or row.decided_at ~= ARGV[2] then return 0 end
+return 1
+`;
+
+/**
+ * Atomically claim an expired/released pending-revoke WAL marker for recovery by rotating `run_id` to this
+ * tick's fresh UUID and acquiring a new active lease, while preserving its `phase` and `selected_decided_at`.
+ * Ensures two overlapping recovery ticks reading the same stale marker (in either `'revoke'` or
+ * `'restore_attempted'` phase) never share a `run_id` and can never clear or release each other's live lease.
+ */
+const CLAIM_PENDING_RECOVERY_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local ok, cur = pcall(cjson.decode, raw)
+if not ok or type(cur) ~= 'table' then return 0 end
+local curPhase = cur.phase or 'revoke'
+if cur.run_id ~= ARGV[1] or curPhase ~= ARGV[6] then return 0 end
+local nowMs = tonumber(ARGV[3])
+local nextLeaseUntil = tonumber(ARGV[4])
+if not nowMs or not nextLeaseUntil then return 0 end
+if cur.lease_expires_at_ms ~= nil then
+  if type(cur.lease_expires_at_ms) ~= 'number' or cur.lease_expires_at_ms > nowMs then return 0 end
+else
+  if type(cur.started_at) ~= 'string' or cur.started_at == '' or cur.started_at > ARGV[5] then
+    return 0
+  end
+end
+cur.run_id = ARGV[2]
+cur.phase = curPhase
+cur.lease_expires_at_ms = nextLeaseUntil
+redis.call('SET', KEYS[1], cjson.encode(cur))
 return 1
 `;
 
@@ -113,10 +222,25 @@ const MARK_PENDING_RESTORE_LUA = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local ok, rec = pcall(cjson.decode, raw)
+if not ok or type(rec) ~= 'table' or rec.run_id ~= ARGV[1] or rec.phase == 'restore_attempted' then
+  return 0
+end
+local leaseUntil = tonumber(ARGV[2])
+if not leaseUntil then return 0 end
+rec.phase = 'restore_attempted'
+rec.lease_expires_at_ms = leaseUntil
+redis.call('SET', KEYS[1], cjson.encode(rec))
+return 1
+`;
+
+const RELEASE_PENDING_REVOKE_LEASE_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local ok, rec = pcall(cjson.decode, raw)
 if not ok or type(rec) ~= 'table' or rec.run_id ~= ARGV[1] then
   return 0
 end
-rec.phase = 'restore_attempted'
+rec.lease_expires_at_ms = 0
 redis.call('SET', KEYS[1], cjson.encode(rec))
 return 1
 `;
@@ -139,14 +263,30 @@ export async function recordPendingTermRevoke(
   selectedDecidedAt: string,
   runId: string,
   reclaim?: { runId: string; selectedDecidedAt: string },
+  nowMs: number = Date.now(),
 ): Promise<boolean> {
   const e = norm(email);
-  const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, run_id: runId, started_at: new Date().toISOString(), phase: 'revoke' };
+  const rec: PendingTermRevoke = {
+    email: e,
+    selected_decided_at: selectedDecidedAt,
+    run_id: runId,
+    started_at: new Date(nowMs).toISOString(),
+    lease_expires_at_ms: nowMs + PENDING_REVOKE_LEASE_MS,
+    phase: 'revoke',
+  };
+  const staleBeforeIso = new Date(nowMs - PENDING_REVOKE_LEASE_MS).toISOString();
   try {
     const claimed = await kv.eval(
       RECORD_PENDING_REVOKE_LUA,
       [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX],
-      [JSON.stringify(rec), e, reclaim?.runId ?? '', reclaim?.selectedDecidedAt ?? ''],
+      [
+        JSON.stringify(rec),
+        e,
+        reclaim?.runId ?? '',
+        reclaim?.selectedDecidedAt ?? '',
+        String(nowMs),
+        staleBeforeIso,
+      ],
     );
     return Number(claimed) === 1;
   } catch (err) {
@@ -154,13 +294,79 @@ export async function recordPendingTermRevoke(
   }
 }
 
-export async function markPendingTermRevokeRestoreAttempted(email: string, expectedRunId: string): Promise<boolean> {
+export async function verifyPendingTermRevokeFence(
+  email: string,
+  expectedRunId: string,
+  expectedSelectedDecidedAt: string,
+  nowMs: number = Date.now(),
+  minRemainingMs: number = PENDING_REVOKE_FENCE_MIN_REMAINING_MS,
+): Promise<boolean> {
   const e = norm(email);
   try {
-    const updated = await kv.eval(MARK_PENDING_RESTORE_LUA, [PENDING_REVOKE_KEY(e)], [expectedRunId]);
+    const valid = await kv.eval(
+      VERIFY_PENDING_REVOKE_FENCE_LUA,
+      [PENDING_REVOKE_KEY(e), KEY(e)],
+      [expectedRunId, expectedSelectedDecidedAt, String(nowMs + minRemainingMs)],
+    );
+    return Number(valid) === 1;
+  } catch (err) {
+    throw new Error(`ambassadors pending-revoke fence check failed: ${(err as Error).message}`);
+  }
+}
+
+export async function claimPendingTermRevokeForRecovery(
+  email: string,
+  expectedRunId: string,
+  newRunId: string,
+  expectedPhase: PendingTermRevokePhase,
+  nowMs: number = Date.now(),
+): Promise<boolean> {
+  const e = norm(email);
+  const staleBeforeIso = new Date(nowMs - PENDING_REVOKE_LEASE_MS).toISOString();
+  try {
+    const claimed = await kv.eval(
+      CLAIM_PENDING_RECOVERY_LUA,
+      [PENDING_REVOKE_KEY(e)],
+      [
+        expectedRunId,
+        newRunId,
+        String(nowMs),
+        String(nowMs + PENDING_REVOKE_LEASE_MS),
+        staleBeforeIso,
+        expectedPhase,
+      ],
+    );
+    return Number(claimed) === 1;
+  } catch (err) {
+    throw new Error(`ambassadors pending-revoke recovery claim failed: ${(err as Error).message}`);
+  }
+}
+
+export async function markPendingTermRevokeRestoreAttempted(
+  email: string,
+  expectedRunId: string,
+  nowMs: number = Date.now(),
+): Promise<boolean> {
+  const e = norm(email);
+  try {
+    const updated = await kv.eval(
+      MARK_PENDING_RESTORE_LUA,
+      [PENDING_REVOKE_KEY(e)],
+      [expectedRunId, String(nowMs + PENDING_REVOKE_LEASE_MS)],
+    );
     return Number(updated) === 1;
   } catch (err) {
     throw new Error(`ambassadors pending-revoke phase update failed: ${(err as Error).message}`);
+  }
+}
+
+export async function releasePendingTermRevokeLease(email: string, expectedRunId: string): Promise<boolean> {
+  const e = norm(email);
+  try {
+    const released = await kv.eval(RELEASE_PENDING_REVOKE_LEASE_LUA, [PENDING_REVOKE_KEY(e)], [expectedRunId]);
+    return Number(released) === 1;
+  } catch (err) {
+    throw new Error(`ambassadors pending-revoke lease release failed: ${(err as Error).message}`);
   }
 }
 
@@ -183,7 +389,8 @@ export async function listPendingTermRevokes(): Promise<PendingTermRevoke[]> {
     for (let j = 0; j < chunk.length; j++) {
       const r = got[j];
       const validPhase = r?.phase === undefined || r.phase === 'revoke' || r.phase === 'restore_attempted';
-      if (!r || typeof r !== 'object' || !r.email || !r.selected_decided_at || !r.run_id || !validPhase) {
+      const validLease = r?.lease_expires_at_ms === undefined || (typeof r.lease_expires_at_ms === 'number' && Number.isFinite(r.lease_expires_at_ms));
+      if (!r || typeof r !== 'object' || !r.email || !r.selected_decided_at || !r.run_id || !validPhase || !validLease) {
         throw new Error(`ambassadors pending-revokes inconsistent: missing or malformed marker for ${chunk[j]}`);
       }
       rows.push(r);

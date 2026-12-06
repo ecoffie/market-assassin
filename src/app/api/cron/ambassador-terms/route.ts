@@ -29,15 +29,19 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  claimPendingTermRevokeForRecovery,
   clearPendingTermRevoke,
   endTermIfUnchanged,
   getAmbassador,
+  isPendingTermRevokeLeaseExpired,
   listAmbassadors,
   listPendingTermRevokes,
   markPendingTermRevokeRestoreAttempted,
   markTermNoticeSent,
   recordPendingTermRevoke,
+  releasePendingTermRevokeLease,
   termStatus,
+  verifyPendingTermRevokeFence,
   type PendingTermRevokePhase,
 } from '@/lib/ambassadors/store';
 import { sendTermEndingEmail } from '@/lib/ambassadors/emails';
@@ -96,6 +100,15 @@ async function undoRestoreIfNoExternalPro(email: string): Promise<ReconcileOutco
   const ext = await checkExternalProSources(email);
   if (!ext.ok) return { status: 'error', error: ext.error };
   if (ext.keepReasons.length > 0) return { status: 'not_approved', error: null };
+  // Re-check before revoking: if an admin re-approved while checking external Pro, abort without revoking
+  // and keep the WAL marker so the next tick reconciles the fresh approval cleanly.
+  let beforeUndo;
+  try { beforeUndo = await getAmbassador(email); } catch (err) {
+    return { status: 'error', error: `${email}: renewal-recovery undo pre-check failed: ${(err as Error).message}` };
+  }
+  if (beforeUndo?.status === 'approved') {
+    return { status: 'error', error: `${email}: re-approved before renewal-recovery undo; reconciliation deferred to next tick` };
+  }
   const undo = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador removed during renewal recovery' });
   if (!undo.success) {
     return { status: 'error', error: `${email}: removed during renewal recovery and undo-revoke FAILED: ${undo.error || undo.message}` };
@@ -106,6 +119,15 @@ async function undoRestoreIfNoExternalPro(email: string): Promise<ReconcileOutco
   try { stillLive = await hasLiveProGrant(email); } catch { stillLive = true; }
   if (stillLive) {
     return { status: 'error', error: `${email}: Pro still live after renewal-recovery undo-revoke (retrying next tick)` };
+  }
+  // Re-read after undo (Codex pre-check on #2084): if an admin re-approved while undo-revoke was in flight,
+  // keep the WAL marker durable (do not clear) so the next tick sees the approved row and restores Pro.
+  let afterUndo;
+  try { afterUndo = await getAmbassador(email); } catch (err) {
+    return { status: 'error', error: `${email}: renewal-recovery undo post-check failed: ${(err as Error).message}` };
+  }
+  if (afterUndo?.status === 'approved') {
+    return { status: 'error', error: `${email}: re-approved during renewal-recovery undo; Pro restore deferred to next tick` };
   }
   return { status: 'not_approved', error: null };
 }
@@ -166,6 +188,14 @@ async function clearPendingOrRecordError(email: string, expectedRunId: string, e
   }
 }
 
+async function releasePendingLeaseBestEffort(email: string, expectedRunId: string): Promise<void> {
+  try {
+    await releasePendingTermRevokeLease(email, expectedRunId);
+  } catch {
+    // Lease expires automatically after PENDING_REVOKE_LEASE_MS if KV is unavailable.
+  }
+}
+
 export async function GET(request: NextRequest) {
   if (!hasValidCronSecret(request)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -190,10 +220,13 @@ export async function GET(request: NextRequest) {
   // Reconcile any interrupted term-revoke WAL markers BEFORE the day-365 loop (Reviewer B on #2084):
   // if a prior tick's final CAS threw during a KV outage while an admin concurrently renewed the ambassador,
   // the renewed row is no longer due below, so recovery must run here regardless of `termStatus`.
-  // Any stale `phase: 'revoke'` marker whose expired term is still approved (`same_term`) is recorded here
-  // so this tick can atomically reclaim it below without ever overwriting an in-flight `restore_attempted`
-  // or another overlapping run's marker.
-  const reclaimableRevokes = new Map<string, { runId: string; selectedDecidedAt: string }>();
+  // A marker whose owner still holds an active lease is NEVER reconciled, reclaimed, or cleared by an
+  // overlapping run. Each expired/released marker is first atomically claimed with a fresh `recoveryRunId`
+  // and active lease so two overlapping recovery runs never share a `run_id` or clear each other's work.
+  // Any claimed `phase: 'revoke'` marker whose expired term is still approved (`same_term`) stays owned by
+  // this tick via `claimedSameTermRevokes` and flows straight into the day-365 loop below.
+  const claimedSameTermRevokes = new Map<string, { runId: string; selectedDecidedAt: string }>();
+  const activePendingRevokes = new Set<string>();
   if (!preview) {
     let pendingRevokes;
     try {
@@ -203,19 +236,39 @@ export async function GET(request: NextRequest) {
     }
     for (const pending of pendingRevokes) {
       const phase = pending.phase ?? 'revoke';
-      const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at, pending.run_id, phase);
+      const emailKey = pending.email.trim().toLowerCase();
+      if (!isPendingTermRevokeLeaseExpired(pending, Date.now())) {
+        activePendingRevokes.add(emailKey);
+        continue;
+      }
+      const recoveryRunId = randomUUID();
+      let claimedForRecovery: boolean;
+      try {
+        claimedForRecovery = await claimPendingTermRevokeForRecovery(pending.email, pending.run_id, recoveryRunId, phase);
+      } catch (err) {
+        errors.push(`${pending.email}: ${(err as Error).message}`);
+        continue;
+      }
+      if (!claimedForRecovery) {
+        activePendingRevokes.add(emailKey);
+        continue;
+      }
+      const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at, recoveryRunId, phase);
       if (outcome.status === 'restored') {
         restored.push(pending.email);
-        await clearPendingOrRecordError(pending.email, pending.run_id, errors);
+        await clearPendingOrRecordError(pending.email, recoveryRunId, errors);
       } else if (outcome.status === 'not_approved') {
-        await clearPendingOrRecordError(pending.email, pending.run_id, errors);
+        await clearPendingOrRecordError(pending.email, recoveryRunId, errors);
       } else if (outcome.status === 'error') {
         errors.push(outcome.error);
+        await releasePendingLeaseBestEffort(pending.email, recoveryRunId);
       } else if (outcome.status === 'same_term' && phase === 'revoke') {
-        reclaimableRevokes.set(pending.email.trim().toLowerCase(), {
-          runId: pending.run_id,
+        claimedSameTermRevokes.set(emailKey, {
+          runId: recoveryRunId,
           selectedDecidedAt: pending.selected_decided_at,
         });
+      } else {
+        await releasePendingLeaseBestEffort(pending.email, recoveryRunId);
       }
       // status === 'same_term': the expired term is still approved with the old decided_at; the loop below finishes it.
     }
@@ -228,37 +281,73 @@ export async function GET(request: NextRequest) {
     if (t.due === 'end') {
       if (preview) { ended.push(row.email); continue; }
       const selectedDecidedAt = row.decided_at as string;
+      const emailKey = row.email.trim().toLowerCase();
+      const ownedClaim = claimedSameTermRevokes.get(emailKey);
+      const ownsThisTermClaim = Boolean(ownedClaim && ownedClaim.selectedDecidedAt === selectedDecidedAt);
+      if (ownsThisTermClaim) claimedSameTermRevokes.delete(emailKey);
       // Re-read before touching access: a re-approval or removal since the list was read wins.
       let fresh;
-      try { fresh = await getAmbassador(row.email); } catch (err) { errors.push(`${row.email}: ${(err as Error).message}`); continue; }
-      if (!fresh || fresh.status !== 'approved' || fresh.decided_at !== selectedDecidedAt) { superseded.push(row.email); continue; }
+      try { fresh = await getAmbassador(row.email); } catch (err) {
+        errors.push(`${row.email}: ${(err as Error).message}`);
+        if (ownsThisTermClaim) await releasePendingLeaseBestEffort(row.email, ownedClaim!.runId);
+        continue;
+      }
+      if (!fresh || fresh.status !== 'approved' || fresh.decided_at !== selectedDecidedAt) {
+        superseded.push(row.email);
+        if (ownsThisTermClaim) await releasePendingLeaseBestEffort(row.email, ownedClaim!.runId);
+        continue;
+      }
 
+      if (activePendingRevokes.has(emailKey)) {
+        activePendingRevokes.delete(emailKey);
+        errors.push(`${row.email}: pending term-revoke recovery already in progress; term not ended`);
+        continue;
+      }
       const ext = await checkExternalProSources(row.email);
-      if (!ext.ok) { errors.push(ext.error); continue; }
+      if (!ext.ok) {
+        errors.push(ext.error);
+        if (ownsThisTermClaim) await releasePendingLeaseBestEffort(row.email, ownedClaim!.runId);
+        continue;
+      }
       const keepReasons = ext.keepReasons;
       const keepsPro = keepReasons.length > 0;
       let revoked = false;
-      const runId = randomUUID();
-      let pendingRecorded = false;
+      const runId = ownsThisTermClaim ? ownedClaim!.runId : randomUUID();
+      let pendingRecorded = ownsThisTermClaim;
       if (!keepsPro) {
-        // Persist a write-ahead recovery marker keyed by this run's unique runId BEFORE revoking Pro.
-        // If KV fails on the final CAS after revoke, this durable marker ensures the next tick reconciles a
-        // concurrent renewal even though the renewed row is no longer at day 365, and an overlapping run
-        // cannot clear this run's marker.
-        try {
-          const claimed = await recordPendingTermRevoke(
-            row.email,
-            selectedDecidedAt,
-            runId,
-            reclaimableRevokes.get(row.email.trim().toLowerCase()),
-          );
-          if (!claimed) {
-            errors.push(`${row.email}: pending term-revoke recovery already in progress; Pro not revoked`);
+        if (!pendingRecorded) {
+          // Persist a write-ahead recovery marker keyed by this run's unique runId BEFORE revoking Pro.
+          // If KV fails on the final CAS after revoke, this durable marker ensures the next tick reconciles a
+          // concurrent renewal even though the renewed row is no longer at day 365, and an overlapping run
+          // cannot reclaim or clear this run's marker while its lease is active.
+          try {
+            const claimed = await recordPendingTermRevoke(row.email, selectedDecidedAt, runId);
+            if (!claimed) {
+              activePendingRevokes.delete(emailKey);
+              errors.push(`${row.email}: pending term-revoke recovery already in progress; Pro not revoked`);
+              continue;
+            }
+            pendingRecorded = true;
+          } catch (err) {
+            errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
             continue;
           }
-          pendingRecorded = true;
+        }
+        // Atomic pre-revoke fence (Reviewer B on #2084): confirm THIS run still holds an active lease on the
+        // WAL marker with safe remaining budget AND the row is still approved for the exact same term right
+        // before mutating Pro. Prevents a paused runner whose lease expired and was reclaimed from revoking
+        // a subsequently renewed grant.
+        let fenceValid: boolean;
+        try {
+          fenceValid = await verifyPendingTermRevokeFence(row.email, runId, selectedDecidedAt);
         } catch (err) {
           errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
+          await releasePendingLeaseBestEffort(row.email, runId);
+          continue;
+        }
+        if (!fenceValid) {
+          errors.push(`${row.email}: pending term-revoke ownership or term changed before revoke; Pro not revoked`);
+          await releasePendingLeaseBestEffort(row.email, runId);
           continue;
         }
         const grant = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador twelve-month term ended' });
@@ -273,6 +362,9 @@ export async function GET(request: NextRequest) {
             await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
+            await releasePendingLeaseBestEffort(row.email, runId);
+          } else {
+            await releasePendingLeaseBestEffort(row.email, runId);
           }
           continue;
         }
@@ -294,6 +386,9 @@ export async function GET(request: NextRequest) {
             await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
+            await releasePendingLeaseBestEffort(row.email, runId);
+          } else {
+            await releasePendingLeaseBestEffort(row.email, runId);
           }
           continue;
         }
@@ -311,7 +406,12 @@ export async function GET(request: NextRequest) {
               await clearPendingOrRecordError(row.email, runId, errors);
             } else if (outcome.status === 'error') {
               errors.push(outcome.error);
+              await releasePendingLeaseBestEffort(row.email, runId);
+            } else {
+              await releasePendingLeaseBestEffort(row.email, runId);
             }
+          } else if (pendingRecorded) {
+            await releasePendingLeaseBestEffort(row.email, runId);
           }
           continue;
         }
@@ -332,7 +432,12 @@ export async function GET(request: NextRequest) {
             await clearPendingOrRecordError(row.email, runId, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
+            await releasePendingLeaseBestEffort(row.email, runId);
+          } else {
+            await releasePendingLeaseBestEffort(row.email, runId);
           }
+        } else if (pendingRecorded) {
+          await releasePendingLeaseBestEffort(row.email, runId);
         }
       }
       continue;
@@ -349,6 +454,13 @@ export async function GET(request: NextRequest) {
     } catch (err) {
       errors.push(`${row.email}: notice sent but not recorded: ${(err as Error).message}`);
     }
+  }
+
+  for (const [email, claim] of claimedSameTermRevokes) {
+    await releasePendingLeaseBestEffort(email, claim.runId);
+  }
+  for (const email of activePendingRevokes) {
+    errors.push(`${email}: pending term-revoke still held by active run; reconciliation deferred`);
   }
 
   const body = {

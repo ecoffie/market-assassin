@@ -16,21 +16,61 @@ vi.mock('@vercel/kv', () => ({
     incrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) + n; mem.set(k, v); return v; }),
     decrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) - n; mem.set(k, v); return v; }),
     expire: vi.fn(async () => 1),
-    // Emulates the Lua scripts in store.ts (END_TERM_IF_UNCHANGED_LUA, RECORD_PENDING_REVOKE_LUA, CLEAR_PENDING_REVOKE_LUA).
+    // Emulates the Lua scripts in store.ts (RECORD_PENDING_REVOKE_LUA, VERIFY_PENDING_REVOKE_FENCE_LUA,
+    // MARK_PENDING_RESTORE_LUA, RELEASE_PENDING_REVOKE_LEASE_LUA, CLEAR_PENDING_REVOKE_LUA, END_TERM_IF_UNCHANGED_LUA).
     eval: vi.fn(async (script: string, keys: string[], args: string[]) => {
       if (script.includes('SADD')) {
-        const cur = mem.get(keys[0]) as { run_id?: string; phase?: string; selected_decided_at?: string } | undefined;
+        const cur = mem.get(keys[0]) as {
+          run_id?: string;
+          phase?: string;
+          selected_decided_at?: string;
+          started_at?: string;
+          lease_expires_at_ms?: number;
+        } | undefined;
         if (cur) {
           const expectedRunId = args[2] ?? '';
           const expectedDecidedAt = args[3] ?? '';
-          if (!expectedRunId) return 0;
+          const nowMs = Number(args[4]);
+          const staleBeforeIso = args[5] ?? '';
+          if (!expectedRunId || !Number.isFinite(nowMs)) return 0;
           if (cur.phase === 'restore_attempted' || cur.run_id !== expectedRunId || cur.selected_decided_at !== expectedDecidedAt) {
             return 0;
           }
+          if (cur.lease_expires_at_ms !== undefined && cur.lease_expires_at_ms !== null) {
+            if (typeof cur.lease_expires_at_ms !== 'number' || !Number.isFinite(cur.lease_expires_at_ms) || cur.lease_expires_at_ms > nowMs) {
+              return 0;
+            }
+          } else if (typeof cur.started_at !== 'string' || !cur.started_at || cur.started_at > staleBeforeIso) {
+            return 0;
+          }
         }
-        mem.set(keys[0], JSON.parse(args[0]));
         if (!sets.has(keys[1])) sets.set(keys[1], new Set());
         sets.get(keys[1])!.add(args[1]);
+        mem.set(keys[0], JSON.parse(args[0]));
+        return 1;
+      }
+      if (script.includes('rawPending')) {
+        const pending = mem.get(keys[0]) as {
+          run_id?: string;
+          selected_decided_at?: string;
+          phase?: string;
+          lease_expires_at_ms?: number;
+        } | undefined;
+        const minLeaseUntil = Number(args[2]);
+        if (!pending || !Number.isFinite(minLeaseUntil)) return 0;
+        const pendingPhase = pending.phase ?? 'revoke';
+        if (
+          pending.run_id !== args[0] ||
+          pending.selected_decided_at !== args[1] ||
+          pendingPhase !== 'revoke' ||
+          typeof pending.lease_expires_at_ms !== 'number' ||
+          !Number.isFinite(pending.lease_expires_at_ms) ||
+          pending.lease_expires_at_ms < minLeaseUntil
+        ) {
+          return 0;
+        }
+        const row = mem.get(keys[1]) as { status?: string; decided_at?: string } | undefined;
+        if (!row || row.status !== 'approved' || row.decided_at !== args[1]) return 0;
         return 1;
       }
       if (script.includes('SREM')) {
@@ -40,10 +80,43 @@ vi.mock('@vercel/kv', () => ({
         sets.get(keys[1])?.delete(args[1]);
         return 1;
       }
-      if (script.includes('restore_attempted')) {
+      if (script.includes('local curPhase')) {
+        const cur = mem.get(keys[0]) as {
+          run_id?: string;
+          phase?: string;
+          started_at?: string;
+          lease_expires_at_ms?: number;
+        } | undefined;
+        const expectedRunId = args[0] ?? '';
+        const newRunId = args[1] ?? '';
+        const nowMs = Number(args[2]);
+        const nextLeaseUntil = Number(args[3]);
+        const staleBeforeIso = args[4] ?? '';
+        const expectedPhase = args[5] ?? 'revoke';
+        if (!cur || !Number.isFinite(nowMs) || !Number.isFinite(nextLeaseUntil)) return 0;
+        const curPhase = cur.phase ?? 'revoke';
+        if (cur.run_id !== expectedRunId || curPhase !== expectedPhase) return 0;
+        if (cur.lease_expires_at_ms !== undefined && cur.lease_expires_at_ms !== null) {
+          if (typeof cur.lease_expires_at_ms !== 'number' || !Number.isFinite(cur.lease_expires_at_ms) || cur.lease_expires_at_ms > nowMs) {
+            return 0;
+          }
+        } else if (typeof cur.started_at !== 'string' || !cur.started_at || cur.started_at > staleBeforeIso) {
+          return 0;
+        }
+        mem.set(keys[0], { ...cur, run_id: newRunId, phase: curPhase, lease_expires_at_ms: nextLeaseUntil });
+        return 1;
+      }
+      if (script.includes('lease_expires_at_ms = 0')) {
         const cur = mem.get(keys[0]) as Record<string, unknown> | undefined;
         if (!cur || cur.run_id !== args[0]) return 0;
-        mem.set(keys[0], { ...cur, phase: 'restore_attempted' });
+        mem.set(keys[0], { ...cur, lease_expires_at_ms: 0 });
+        return 1;
+      }
+      if (script.includes("rec.phase = 'restore_attempted'")) {
+        const cur = mem.get(keys[0]) as Record<string, unknown> | undefined;
+        const leaseUntil = Number(args[1]);
+        if (!cur || cur.run_id !== args[0] || cur.phase === 'restore_attempted' || !Number.isFinite(leaseUntil)) return 0;
+        mem.set(keys[0], { ...cur, phase: 'restore_attempted', lease_expires_at_ms: leaseUntil });
         return 1;
       }
       const cur = mem.get(keys[0]) as { status?: string; decided_at?: string } | undefined;
@@ -283,29 +356,143 @@ describe('twelve-month term', () => {
       expect(await store.listPendingTermRevokes()).toEqual([]);
     });
 
-    it('reclaims a stale same_term revoke marker only when prior run_id and selected_decided_at match', async () => {
-      expect(await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-1')).toBe(true);
-      // Wrong prior run_id is refused.
+    it('refuses to reclaim a live revoke marker until its lease expires or is released, and never reclaims restore_attempted', async () => {
+      const t0 = Date.parse('2026-11-16T12:00:00.000Z');
+      expect(await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-1', undefined, t0)).toBe(true);
+      const liveMarker = (await store.listPendingTermRevokes())[0];
+      expect(liveMarker.lease_expires_at_ms).toBe(t0 + store.PENDING_REVOKE_LEASE_MS);
+      expect(store.isPendingTermRevokeLeaseExpired(liveMarker, t0 + 10_000)).toBe(false);
+      // Even with matching prior run_id + decided_at, reclaiming while the owner's lease is live MUST fail.
       expect(
-        await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-2', {
-          runId: 'run-other',
-          selectedDecidedAt: '2025-11-15T00:00:00.000Z',
-        }),
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-2',
+          { runId: 'run-1', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          t0 + store.PENDING_REVOKE_LEASE_MS - 1,
+        ),
       ).toBe(false);
-      // Matching prior run_id + decided_at in phase 'revoke' transfers the claim atomically.
+      // Wrong prior run_id is still refused even after lease expiry.
+      const afterExpiry = t0 + store.PENDING_REVOKE_LEASE_MS + 1;
+      expect(store.isPendingTermRevokeLeaseExpired(liveMarker, afterExpiry)).toBe(true);
       expect(
-        await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-2', {
-          runId: 'run-1',
-          selectedDecidedAt: '2025-11-15T00:00:00.000Z',
-        }),
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-2',
+          { runId: 'run-other', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          afterExpiry,
+        ),
+      ).toBe(false);
+      // Once expired, matching prior run_id + decided_at in phase 'revoke' transfers the claim atomically.
+      expect(
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-2',
+          { runId: 'run-1', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          afterExpiry,
+        ),
       ).toBe(true);
       expect((await store.listPendingTermRevokes())[0]).toMatchObject({ run_id: 'run-2', phase: 'revoke' });
+      // Explicitly releasing a finished runner's lease makes it reclaimable without waiting for TTL.
+      expect(await store.releasePendingTermRevokeLease('ann@example.com', 'run-wrong')).toBe(false);
+      expect(await store.releasePendingTermRevokeLease('ann@example.com', 'run-2')).toBe(true);
+      expect(
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-3',
+          { runId: 'run-2', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          afterExpiry,
+        ),
+      ).toBe(true);
+      // Even after lease expiry, phase 'restore_attempted' is NEVER reclaimable.
+      expect(await store.markPendingTermRevokeRestoreAttempted('ann@example.com', 'run-3', afterExpiry)).toBe(true);
+      expect(
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-4',
+          { runId: 'run-3', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          afterExpiry + store.PENDING_REVOKE_LEASE_MS + 10_000,
+        ),
+      ).toBe(false);
+    });
+
+    it('verifyPendingTermRevokeFence requires current run ownership, remaining lease budget, and unchanged approved term', async () => {
+      const t0 = Date.parse('2026-11-16T12:00:00.000Z');
+      await store.saveApplication(app('ann@example.com'));
+      const approved = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      expect(await store.recordPendingTermRevoke('ann@example.com', approved.decided_at!, 'run-a', undefined, t0)).toBe(true);
+
+      // Valid ownership + healthy remaining lease + matching approved row → passes.
+      expect(await store.verifyPendingTermRevokeFence('ann@example.com', 'run-a', approved.decided_at!, t0 + 10_000)).toBe(true);
+      // Wrong run_id → blocked.
+      expect(await store.verifyPendingTermRevokeFence('ann@example.com', 'run-other', approved.decided_at!, t0 + 10_000)).toBe(false);
+      // Insufficient remaining lease budget → blocked.
+      expect(
+        await store.verifyPendingTermRevokeFence(
+          'ann@example.com',
+          'run-a',
+          approved.decided_at!,
+          t0 + store.PENDING_REVOKE_LEASE_MS - store.PENDING_REVOKE_FENCE_MIN_REMAINING_MS + 1,
+        ),
+      ).toBe(false);
+      // Renewed term (different decided_at) → blocked even while lease is still healthy.
+      mem.set('ambassador:app:ann@example.com', { ...approved, decided_at: '2026-11-16T12:01:00.000Z' });
+      expect(await store.verifyPendingTermRevokeFence('ann@example.com', 'run-a', approved.decided_at!, t0 + 10_000)).toBe(false);
+    });
+
+    it('claimPendingTermRevokeForRecovery atomically rotates run_id and lease once an expired marker is claimed', async () => {
+      const t0 = Date.parse('2026-11-16T12:00:00.000Z');
+      expect(await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-old', undefined, t0)).toBe(true);
+      // Active lease cannot be claimed for recovery.
+      expect(await store.claimPendingTermRevokeForRecovery('ann@example.com', 'run-old', 'run-rec-1', 'revoke', t0 + 10_000)).toBe(false);
+      // Once expired, exactly one recovery tick claims it and rotates run_id + active lease.
+      const afterExpiry = t0 + store.PENDING_REVOKE_LEASE_MS + 1;
+      expect(await store.claimPendingTermRevokeForRecovery('ann@example.com', 'run-old', 'run-rec-1', 'restore_attempted', afterExpiry)).toBe(false);
+      expect(await store.claimPendingTermRevokeForRecovery('ann@example.com', 'run-old', 'run-rec-1', 'revoke', afterExpiry)).toBe(true);
+      // An overlapping second recovery tick presenting the stale run_id MUST be refused.
+      expect(await store.claimPendingTermRevokeForRecovery('ann@example.com', 'run-old', 'run-rec-2', 'revoke', afterExpiry)).toBe(false);
+      expect((await store.listPendingTermRevokes())[0]).toMatchObject({
+        run_id: 'run-rec-1',
+        phase: 'revoke',
+        lease_expires_at_ms: afterExpiry + store.PENDING_REVOKE_LEASE_MS,
+      });
+    });
+
+    it('recovering a legacy marker without phase normalizes phase to revoke so the pre-revoke fence passes', async () => {
+      const t0 = Date.parse('2026-11-16T12:00:00.000Z');
+      await store.saveApplication(app('ann@example.com'));
+      const approved = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      mem.set('ambassador:pending-revoke:ann@example.com', {
+        email: 'ann@example.com',
+        selected_decided_at: approved.decided_at!,
+        run_id: 'run-legacy',
+        started_at: new Date(t0 - store.PENDING_REVOKE_LEASE_MS - 1_000).toISOString(),
+      });
+      sets.set('ambassador:pending-revokes', new Set(['ann@example.com']));
+      expect(await store.claimPendingTermRevokeForRecovery('ann@example.com', 'run-legacy', 'run-recovered', 'revoke', t0)).toBe(true);
+      expect(await store.verifyPendingTermRevokeFence('ann@example.com', 'run-recovered', approved.decided_at!, t0)).toBe(true);
+    });
+
+    it('isPendingTermRevokeLeaseExpired handles legacy markers and fails closed on malformed or non-UTC timestamps', () => {
+      const t0 = Date.parse('2026-11-16T12:00:00.000Z');
+      const legacy = { email: 'a@x.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'r1', started_at: '2026-11-16T12:00:00.000Z' };
+      expect(store.isPendingTermRevokeLeaseExpired(legacy, t0 + store.PENDING_REVOKE_LEASE_MS - 1)).toBe(false);
+      expect(store.isPendingTermRevokeLeaseExpired(legacy, t0 + store.PENDING_REVOKE_LEASE_MS)).toBe(true);
+      expect(store.isPendingTermRevokeLeaseExpired({ ...legacy, started_at: '2026-11-16T13:00:00+01:00' }, t0 + 999_999_999)).toBe(false);
+      expect(store.isPendingTermRevokeLeaseExpired({ ...legacy, started_at: 'not-a-date' }, t0 + 999_999_999)).toBe(false);
+      expect(store.isPendingTermRevokeLeaseExpired({ ...legacy, lease_expires_at_ms: Number.NaN }, t0 + 999_999_999)).toBe(false);
     });
 
     it('throws (unknown) when an indexed marker is missing or malformed instead of skipping it', async () => {
       sets.set('ambassador:pending-revokes', new Set(['ann@example.com']));
       await expect(store.listPendingTermRevokes()).rejects.toThrow(/inconsistent/i);
       mem.set('ambassador:pending-revoke:ann@example.com', { email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'r1', started_at: '2026-11-16T00:00:00.000Z', phase: 'bogus' });
+      await expect(store.listPendingTermRevokes()).rejects.toThrow(/inconsistent/i);
+      mem.set('ambassador:pending-revoke:ann@example.com', { email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'r1', started_at: '2026-11-16T00:00:00.000Z', lease_expires_at_ms: 'bad' });
       await expect(store.listPendingTermRevokes()).rejects.toThrow(/inconsistent/i);
     });
   });
