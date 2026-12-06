@@ -23,7 +23,10 @@ vi.mock('@/components/app/TabAskBox', async () => {
 const EMAIL = 'alerts-ask@example.com';
 const row = (id: string, title: string, popState: string) => ({
   id, title, popState, department: 'GENERAL SERVICES ADMINISTRATION', noticeType: 'Solicitation',
-  url: `https://sam.gov/opp/${id}/view`, postedDate: '2026-01-02', responseDeadline: '2026-02-02',
+  url: `https://sam.gov/opp/${id}/view`, postedDate: '2026-01-02',
+  // Far-future deadline: these rows are OPEN matches (a past deadline now moves a row into the
+  // collapsed "Closed or past due" list).
+  responseDeadline: '2099-02-02',
 });
 const PROFILE_ROWS = [row('p1', 'Profile feed: data center support', 'VA')];
 const ASK_ROWS = [

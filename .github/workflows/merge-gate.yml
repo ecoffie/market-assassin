@@ -24,7 +24,7 @@ name: merge-gate
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
   check_run:
     types: [completed]
   check_suite:

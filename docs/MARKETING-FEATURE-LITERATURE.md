@@ -6948,6 +6948,30 @@ surfaced the real 38-rejection exhaustion event. 5,060 unit tests pass.
 
 ---
 
+## DB health alerts report measured latency — not an unmeasured cause (2026-09-15)
+
+**What.** When the hourly `db-health-watch` probe crosses the warning threshold,
+Slack now says **Mindy data API latency elevated** and lists the measured fields:
+first PostgREST/reachability ms, subsequent check ms, connections current/max,
+active connections, longest query, and whether the DB is reachable. It does not
+blame ingest/backfill, memory pressure, or tell you to right-size the database.
+A true failed/critical reachability probe still alerts as **Mindy DB DOWN**.
+
+**Why.** A 2026-09-15 healthy→degraded flip was 3,970ms on the first PostgREST
+request while same-cycle DB checks were 137–144ms and connections were 31/160.
+The old alert copy diagnosed "heavy ingest/backfill" from a static template —
+that cause was never measured. Ops alerts must not invent a root cause.
+
+**SEO.** (Internal reliability — not a customer-facing surface.)
+
+**Proof.** `src/lib/ops/db-health-alert.ts` + `db-health-alert.unit.test.ts`
+(banned phrases fail the build). Every run persists
+`reachability_ms | alert_count_ms | pg_stats_ms | overall_ms` to KV
+`dbhealth:probeSamples` so future P50/P90 use real probe timings, not
+`cron_job_runs.duration_ms` as a proxy.
+
+---
+
 ## find_opportunities — Unified Opportunity Map FIND (MCP)
 
 **What:** One MCP tool answers "find opportunities in my market" across three horizons the Opportunity Map already shows: Open now (live SAM), Coming back (recompetes), Coming soon (forecasts). Customers do not need to know SAM / recompete / forecast vocabulary.
@@ -7879,3 +7903,15 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **SEO:** how to sell to national labs, Sandia small business, Los Alamos supplier registration Ariba, Oak Ridge National Laboratory small business, DOE national laboratory subcontracting, FFRDC supplier portal.
 
 **Proof:** Sources are official lab pages and DOE's Small Business Program Manager Directory (energy.gov). Coverage: 17 of 17 DOE national labs, with unpublished fields left blank (no operator publishes its UEI). Sandia's operator, NTESS, reports no subawards in federal subaward data for its prime contract, which is why the portal route matters. A unit test fails on any fact without a source (`src/lib/labs/lab-directory.unit.test.ts`). Ask Mindy only for now; not yet on the MCP connector.
+
+## Save search keeps your filters honest, 2026-12-04
+
+**What:** Saving a search on the Opportunity Map now works with the filters people actually use. Multi-select set-asides and notice types carry straight into the alert. Filters that alerts can't apply, like contract value or buying office, are named before you save, and you choose whether to save without them. On the default map, Mindy offers to watch your own market instead of refusing. If your sign-in has expired, Mindy asks you to sign in again and finishes the same save, rather than failing.
+
+**Why:** Some people pressed Save and got a refusal they couldn't act on, so they left without the watch they wanted. Now every refusal says what to change, in plain words.
+
+**Honest scope:** Alerts still cover Open Now and Coming Soon only. Filters that only narrow Coming Back contracts, the Buyers view or DLA supply bids are not part of an alert, and Mindy says so rather than quietly dropping them. A watch saved with alerts Off follows the same rules.
+
+**SEO:** Save government contract searches / federal opportunity alerts by set-aside / SAM.gov saved search alerts.
+
+**Proof:** 12 signed-in users hit a failed save in the 35 days to 2026-11-14 (`user_engagement`, `watch_save_failed`); 7 never saved a search afterward (`saved_searches`). End-to-end tests run the real map save handler against the real saved-search service (`src/app/opportunity-map/save-search-errors.unit.test.ts`).

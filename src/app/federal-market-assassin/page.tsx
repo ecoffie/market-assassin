@@ -48,6 +48,7 @@ import KittLoader from '@/components/federal-market-assassin/ui/KittLoader';
 import { MarketAssassinTier } from '@/lib/access-codes';
 import { captureMarketAssassinSearch } from '@/lib/briefings/capture-search';
 import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { applyAlternativeSearchFilters } from './alternative-search';
 
 export default function FederalMarketAssassinPage() {
   return (
@@ -92,6 +93,7 @@ function FederalMarketAssassinContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alternativeSearches, setAlternativeSearches] = useState<AlternativeSearchOption[] | undefined>(undefined);
+  const [setAsideFilterApplied, setSetAsideFilterApplied] = useState<boolean>(true);
   const [naicsError, setNaicsError] = useState<string | null>(null);
   const [suggestedNaicsCodes, setSuggestedNaicsCodes] = useState<Array<{ code: string; name: string }>>([]);
 
@@ -222,6 +224,14 @@ function FederalMarketAssassinContent() {
       setCoreInputs(inputs);
       setAgencies(data.agencies || []);
       setAlternativeSearches(data.alternativeSearches);
+      setSetAsideFilterApplied(
+        typeof data.setAsideFilterApplied === 'boolean'
+          ? data.setAsideFilterApplied
+          : Boolean(
+              inputs.businessType
+              || (inputs.veteranStatus && inputs.veteranStatus !== 'Not Applicable'),
+            ),
+      );
       setStep('agencies');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
@@ -238,19 +248,9 @@ function FederalMarketAssassinContent() {
     setAlternativeSearches(undefined);
 
     try {
-      // Merge alternative filters with original inputs
-      // Handle null filters by removing them (using original values)
-      const searchInputs: CoreInputs = {
-        ...coreInputs,
-        naicsCode: alternative.filters.naicsCode ?? coreInputs.naicsCode,
-        zipCode: alternative.filters.zipCode ?? coreInputs.zipCode,
-        businessType: alternative.filters.businessType !== null && alternative.filters.businessType !== undefined
-          ? (alternative.filters.businessType as CoreInputs['businessType'])
-          : coreInputs.businessType,
-        veteranStatus: alternative.filters.veteranStatus !== null && alternative.filters.veteranStatus !== undefined
-          ? (alternative.filters.veteranStatus as CoreInputs['veteranStatus'])
-          : coreInputs.veteranStatus,
-      };
+      // Apply alternative search overrides: explicit `null` clears that filter while
+      // omitted (`undefined`) keys keep the original CoreInputs value.
+      const searchInputs = applyAlternativeSearchFilters(coreInputs, alternative);
 
       const response = await fetch('/api/usaspending/find-agencies', {
         method: 'POST',
@@ -266,6 +266,14 @@ function FederalMarketAssassinContent() {
       setCoreInputs(searchInputs);
       setAgencies(data.agencies || []);
       setAlternativeSearches(data.alternativeSearches);
+      setSetAsideFilterApplied(
+        typeof data.setAsideFilterApplied === 'boolean'
+          ? data.setAsideFilterApplied
+          : Boolean(
+              searchInputs.businessType
+              || (searchInputs.veteranStatus && searchInputs.veteranStatus !== 'Not Applicable'),
+            ),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -348,6 +356,7 @@ function FederalMarketAssassinContent() {
     setSelectedAgencies([]);
     setReports(null);
     setError(null);
+    setSetAsideFilterApplied(true);
   };
 
   // Show loading screen while checking access
@@ -863,6 +872,7 @@ function FederalMarketAssassinContent() {
               loading={loading}
               alternativeSearches={alternativeSearches}
               onAlternativeSearch={handleAlternativeSearch}
+              hasSetAsideFilter={setAsideFilterApplied}
             />
           )}
 

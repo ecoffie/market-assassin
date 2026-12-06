@@ -2,6 +2,7 @@
 
 **Ask (Release Bay, Eric's priorities):** "Pilot-outcome table, design only, with a migration file not applied. Pilots must feed standards."
 **Eric, 2026-11-30:** pilots are government-only (ACC, VA, Navy to start); the store is keyed by agency, then pilot, and the evidence view buckets per standard AND agency.
+**MRR fields (agreed with Agent 2, 2026-11-30):** `report_version`, `preset_id` (demo presets are excluded from the evidence view), `reviewed_by` (a staff-entered buyer decision counts as unknown until a second person reviews it), and an idempotent import key. The acceptance runner stays read-only: it writes a local JSON and a separate dry-by-default importer writes rows (`--go --expect-count`), each run needing Eric's OK.
 **Status:** the migration `supabase/migrations/20261130_pilot_outcomes.sql` is written and **NOT applied**. Apply only after Eric's go, with `--only`. No writer is built.
 
 ## Why

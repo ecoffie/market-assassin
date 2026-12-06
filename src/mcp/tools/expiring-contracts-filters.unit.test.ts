@@ -101,7 +101,7 @@ describe('in-window orders are listed at top level', () => {
   it('flags a row-limited result as incomplete (partial), never as the full list', async () => {
     queryMock.mockResolvedValue({ contracts: [standalone('S1')], total: 37, count: 37, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     const r = await expiringContracts({ naics: '5611', limit: 1 }, noLookup);
-    expect(r._meta.incomplete_reason).toMatch(/returned 1 of 37/);
+    expect(r._meta.incomplete_reason).toMatch(/returned records 1-1 of 37 matching; call again with offset=1/);
     annotateResultContract(r, { naics: '5611', limit: 1 }, toolParameters('get_expiring_contracts'));
     expect(r._meta.result_state).toBe('partial');
   });
@@ -119,5 +119,208 @@ describe('through the registry (what chat and MCP actually call)', () => {
     expect(queryMock).toHaveBeenCalledWith(expect.objectContaining({ naicsCodes: ['5613', '5611', '4931'], states: ['TN', 'MS', 'AR'] }));
     expect((result._meta as { ignored_args: unknown[] }).ignored_args).toEqual([]);
     expect((result._meta as { result_state: string }).result_state).toBe('none_found');
+  });
+});
+
+describe('result size: summary plus a page of 25, page the rest (Ask Mindy Backend Spec)', () => {
+  const many = (n: number, from = 0) => Array.from({ length: n }, (_, i) => standalone(`S${from + i}`));
+
+  it('no limit → asks the query for 25 records, not 50', async () => {
+    queryMock.mockResolvedValue({ contracts: many(25), total: 4000, count: 4000, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561320' }, noLookup);
+    expect(queryMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 25, offset: 0 }));
+    expect(r.contracts).toHaveLength(25);
+    expect(r._meta.page).toEqual({ offset: 0, limit: 25, returned: 25, total: 4000, has_more: true, next_offset: 25 });
+    expect(r._meta.incomplete_reason).toMatch(/records 1-25 of 4000 matching; call again with offset=25/);
+  });
+
+  it('offset pages through the matched set; the last page says so', async () => {
+    queryMock.mockResolvedValue({ contracts: many(10, 25), total: 35, count: 35, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561320', offset: 25 }, noLookup);
+    expect(queryMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 25, offset: 25 }));
+    expect(r._meta.page).toEqual({ offset: 25, limit: 25, returned: 10, total: 35, has_more: false, next_offset: null });
+    expect(r._meta.incomplete_reason).toBeUndefined();
+  });
+
+  it('an explicit limit is still honoured (Ask Mindy chat fetches the whole set on purpose)', async () => {
+    queryMock.mockResolvedValue({ contracts: many(200), total: 200, count: 200, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561320', limit: 200 }, noLookup);
+    expect(queryMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 200, offset: 0 }));
+    expect(r._meta.page).toMatchObject({ returned: 200, has_more: false, next_offset: null });
+  });
+
+  it('a degraded query carries no page (unknown is not a last page)', async () => {
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: true, window: WINDOW });
+    const r = await expiringContracts({ naics: '561320', offset: 25 }, noLookup);
+    expect(r._meta.page).toBeUndefined();
+  });
+
+  it('offset reaches the query through the registry (hosted MCP and chat)', async () => {
+    await runMcpTool('get_expiring_contracts', { naics: '561320', offset: 50 }, { userEmail: 't@example.com' } as never);
+    expect(queryMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 25, offset: 50 }));
+  });
+});
+
+describe('near-term contracts are counted, not listed first (reported: renewals led by contracts ending tomorrow)', () => {
+  it('with no months_min the list starts 3 months out and the near-term count is reported', async () => {
+    queryMock.mockImplementation(async (o: { monthsWindow?: number; minMonthsWindow?: number }) =>
+      o.monthsWindow === 3
+        ? { contracts: [], total: 41, count: 41, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+        : { contracts: [standalone('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561110' }, noLookup);
+    const listCall = queryMock.mock.calls.find((c) => c[0].monthsWindow !== 3)![0];
+    expect(listCall.minMonthsWindow).toBe(3);
+    expect(r._meta.near_term).toMatchObject({ months: 3, excluded_count: 41, excluded_count_basis: 'records', include_with: 'months_min=0' });
+    expect(r._meta.applied_filters.months_min).toBe(3);
+  });
+  it('a near-term count Supabase did not return is unknown (null), never the page length or 0', async () => {
+    queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+      o.monthsWindow === 3
+        ? { contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+        : { contracts: [standalone('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561110' }, noLookup);
+    expect(r._meta.near_term?.excluded_count).toBeNull();
+  });
+  it('an EMPTY list is a verified zero only when the near-term count is 0 (partial / not_reported otherwise)', async () => {
+    const run = async (near: { count: number | null; degraded: boolean }) => {
+      queryMock.mockReset();
+      queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+        o.monthsWindow === 3
+          ? { contracts: [], total: near.count ?? 0, count: near.count, duplicates_collapsed: 0, degraded: near.degraded, window: WINDOW }
+          : { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+      return expiringContracts({ naics: '561110' }, noLookup);
+    };
+    const positive = await run({ count: 5, degraded: false });
+    expect(positive._meta.result_state).toBe('partial');
+    expect(positive._meta.incomplete_reason).toMatch(/5 matching record\(s\) end within 3 months/);
+    expect((await run({ count: null, degraded: false }))._meta.result_state).toBe('not_reported');
+    expect((await run({ count: 0, degraded: true }))._meta.result_state).toBe('not_reported');
+    expect((await run({ count: 0, degraded: false }))._meta.result_state).toBeUndefined(); // derived: none_found
+  });
+  it('with AI hints on, an empty default list with near-term matches never tells the host "none matched"', async () => {
+    const prev = process.env.MCP_ENABLE_AI_HINT;
+    process.env.MCP_ENABLE_AI_HINT = 'true';
+    try {
+      for (const count of [5, null]) {
+        queryMock.mockReset();
+        queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+          o.monthsWindow === 3
+            ? { contracts: [], total: count ?? 0, count, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+            : { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+        const r = await expiringContracts({ naics: '561110' }, noLookup);
+        const hint = JSON.stringify(r._ai_hint);
+        expect(hint).not.toMatch(/say none matched rather than inventing/);
+        expect(hint).toMatch(/months_min=0/);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
+    }
+  });
+  it('a page of duplicates with more rows left keeps the paging guidance (the near-term note never overrides it)', async () => {
+    queryMock.mockReset();
+    queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+      o.monthsWindow === 3
+        ? { contracts: [], total: 5, count: 5, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+        : { contracts: [], total: 60, count: 60, duplicates_collapsed: 25, degraded: false, window: WINDOW, page_returned: 0, page_consumed: 25 });
+    const prev = process.env.MCP_ENABLE_AI_HINT;
+    process.env.MCP_ENABLE_AI_HINT = 'true';
+    try {
+      const r = await expiringContracts({ naics: '561110' }, noLookup);
+      expect(r._meta.incomplete_reason ?? '').not.toMatch(/end within 3 months/);
+      expect(r._meta.result_state).not.toBe('partial');
+      // The hint pages on; it never tells the host to change the date window.
+      expect(JSON.stringify(r._ai_hint)).toMatch(/offset=/);
+      expect(JSON.stringify(r._ai_hint)).not.toMatch(/months_min=0 to (list|include)/);
+    } finally {
+      if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
+    }
+  });
+  it('#3045 item 1: an EMPTY list page whose own count Supabase did not return is not_reported, never a verified zero', async () => {
+    for (const args of [{ naics: '561110', months_min: 0 }, { naics: '561110', months_min: 6 }, { naics: '561110' }, { naics: '561110', months_min: 0, offset: 50 }]) {
+      queryMock.mockReset();
+      queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+        o.monthsWindow === 3
+          ? { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+          : { contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+      const r = await expiringContracts(args, noLookup);
+      expect(r._meta.result_state, JSON.stringify(args)).toBe('not_reported');
+      expect(r._meta.total, JSON.stringify(args)).toBeNull();
+      const annotated = annotateResultContract(r, args, toolParameters('get_expiring_contracts')) as { _meta: { result_state: string } };
+      expect(annotated._meta.result_state, JSON.stringify(args)).toBe('not_reported');
+    }
+  });
+  it('#3045: with AI hints on, an empty page whose own count is unknown never tells the host "none matched"', async () => {
+    const prev = process.env.MCP_ENABLE_AI_HINT;
+    process.env.MCP_ENABLE_AI_HINT = 'true';
+    try {
+      for (const args of [{ naics: '561110', months_min: 0 }, { naics: '561110' }]) {
+        queryMock.mockReset();
+        queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+          o.monthsWindow === 3
+            ? { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+            : { contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+        const r = await expiringContracts(args, noLookup);
+        const hint = JSON.stringify(r._ai_hint);
+        expect(hint, JSON.stringify(args)).not.toMatch(/No expiring contracts matched|say none matched rather than inventing/);
+        expect(hint, JSON.stringify(args)).toMatch(/could not be confirmed|not a verified zero/);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
+    }
+  });
+  it('#3045 item 4: the near-term count query asks for an EXCLUSIVE upper bound (the exact-3-month day is listed)', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110' }, noLookup);
+    const countCall = queryMock.mock.calls.find((c) => c[0].monthsWindow === 3)![0];
+    expect(countCall.upperExclusive).toBe(true);
+    const listCall = queryMock.mock.calls.find((c) => c[0].monthsWindow !== 3)![0];
+    expect(listCall.upperExclusive).toBeUndefined();
+  });
+  it('months_window=0 is unset (the query uses 18): the near-term default still applies', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110', months_window: 0 }, noLookup);
+    expect(queryMock.mock.calls.find((c) => c[0].monthsWindow !== 3)![0].minMonthsWindow).toBe(3);
+  });
+  it('a fractional near-term window (3.5) is a near-term question: no default minimum, no empty window', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110', months_window: 3.5 }, noLookup);
+    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(queryMock.mock.calls[0][0].minMonthsWindow).toBeUndefined();
+  });
+  it('the list and the near-term count use ONE clock (no record listed and counted across midnight)', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110' }, noLookup);
+    const [a, b] = queryMock.mock.calls.map((c) => c[0].now);
+    expect(a).toBeInstanceOf(Date);
+    expect(a).toBe(b);
+  });
+  it('under a competition intent (max_offers) the near-term count is null: the count cannot apply that filter', async () => {
+    queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+      o.monthsWindow === 3
+        ? { contracts: [], total: 41, count: 41, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+        : { contracts: [standalone('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561110', max_offers: 2 }, { ...noLookup, competition: { lookup: async () => null } });
+    expect(r._meta.near_term?.excluded_count).toBeNull();
+  });
+  it('a failed near-term count is unknown (null), never 0', async () => {
+    queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+      o.monthsWindow === 3
+        ? { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: true, window: WINDOW }
+        : { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561110' }, noLookup);
+    expect(r._meta.near_term?.excluded_count).toBeNull();
+  });
+  it('months_min (0 included) or a near-term-only window is obeyed with no default', async () => {
+    for (const input of [{ months_min: 0 }, { months_window: 2 }]) {
+      queryMock.mockClear();
+      const r = await expiringContracts({ naics: '561110', ...input }, noLookup);
+      expect(queryMock).toHaveBeenCalledTimes(1);
+      expect(queryMock.mock.calls[0][0].minMonthsWindow).toBe(input.months_min);
+      expect(r._meta.near_term).toBeUndefined();
+    }
   });
 });

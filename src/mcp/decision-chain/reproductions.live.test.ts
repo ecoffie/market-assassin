@@ -1,17 +1,28 @@
 /**
  * The three PRD reproductions, as behavioural tests against the DEPLOYED MCP.
  *
- * RED-FIRST: these are expected to FAIL against current production. That failure is the
- * point — it proves the harness can detect the defects the old source-text tests could not.
- * Do not "fix" a test to make it pass. Fix the product until the SAME test goes red → green.
+ * Written RED-FIRST on 2026-08-23: each test reproduces a defect seen in production then. Do not
+ * "fix" a test to make it pass; fix the product until the SAME test goes red → green. Whether they
+ * pass on today's production is confirmed by one manual dispatch before the daily schedule is
+ * turned on (repo variable LIVE_SMOKE_SCHEDULE=on), not assumed here.
  *
  * No mocks. This layer IS the PRD's "confirmed live signal".
  *
  *   npm run test:chain:live
  *
- * Skips (does not fail) when MCP_LIVE_URL is unset, so PR CI stays deterministic.
+ * Skips (does not fail) when MCP_LIVE_URL is unset, so PR CI stays deterministic. The scheduled
+ * job sets MCP_LIVE_REQUIRED=1, and then a missing URL or token FAILS the run (liveEnvProblem).
+ *
+ * Cost per run, at tool-registry.ts prices, billed to the account that owns MCP_LIVE_TOKEN:
+ * P0-1 50 + P0-2 10 + P0-3 15 = 75 credits. P1-1 (generate_market_report 100 + up to 5 profiles
+ * at 10) writes a market_reports row and a public /reports link, so it runs only with
+ * MCP_LIVE_ALLOW_WRITES=1 (a manual dispatch with allow_writes), never on the schedule.
  */
 import { describe, it, expect } from 'vitest';
+import { liveEnvProblem, liveWritesAllowed } from '@/lib/release/live-env';
+
+const problem = liveEnvProblem(process.env);
+if (problem) throw new Error(problem);
 
 const LIVE = process.env.MCP_LIVE_URL;
 const d = LIVE ? describe : describe.skip;
@@ -98,7 +109,7 @@ d('PRD reproductions — live', () => {
 
   // ── P1-1 ────────────────────────────────────────────────────────────────────
   // Observed: generate_market_report emits "…TOOL &amp; DESIGN"; feeding that back → found:false.
-  it('P1-1 · a name emitted by one tool resolves in the next', async () => {
+  it.skipIf(!liveWritesAllowed(process.env))('P1-1 · a name emitted by one tool resolves in the next (writes a report; opt-in)', async () => {
     const report = await callTool('generate_market_report', { naics: '332710' });
     const names: string[] = (report?.sections?.competition?.contractors ?? [])
       .map((c: any) => c.recipient_name).filter(Boolean).slice(0, 5);

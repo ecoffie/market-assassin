@@ -52,7 +52,7 @@ describe('registry metadata for the server tool (Agent 1)', () => {
   it('toolInputSchema offers one branch per registered action for the surface', () => {
     const s = toolInputSchema(['map']) as { oneOf: Array<{ properties: { name: { const: string } } }> };
     expect(s.oneOf.map((b) => b.properties.name.const).sort()).toEqual(Object.keys(ACTIONS).filter((n) => ACTIONS[n].surfaces.includes('map')).sort());
-    expect((toolInputSchema(['app']) as { oneOf: Array<{ properties: { name: { const: string } } }> }).oneOf.map((b) => b.properties.name.const)).toEqual(['app.navigate']);
+    expect((toolInputSchema(['app']) as { oneOf: Array<{ properties: { name: { const: string } } }> }).oneOf.map((b) => b.properties.name.const)).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails', 'pursuits.add', 'pursuits.set_stage', 'pursuits.remove', 'opportunities.save']);
   });
 });
 

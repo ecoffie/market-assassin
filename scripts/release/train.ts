@@ -7,13 +7,12 @@
  *   npx tsx scripts/release/train.ts 2722:c35751110:MEDIUM 2725:745bd953e:LOW --approved-by eric       # the release
  *
  * The batch is an explicit per-PR list (rule 15): each PR:SHA pin plus the TIER the independent reviewer declared at
- * that exact head. A missing tier is refused. HIGH and Eric-only release one at a time only when `merge-gate` is
- * success on that head (owner approval, and Codex for HIGH). A chat approval record is not evidence for those.
+ * that exact head. A missing or HIGH tier is refused, and so are high-risk paths, whatever the declared tier.
  *   options: --approved-by eric|reviewer   REQUIRED for a live run. eric = his "merge batch" (LOW + MEDIUM ride);
  *                                          reviewer = self-merge on a recorded independent APPROVED at each pinned head
  *                                          (approvals/<pr>.json on release-approvals: verdict APPROVED, same head,
  *                                          reviewer != author; LOW + MEDIUM; docs/agents/self-merge.json enabled; no
- *                                          revert-guard trip since). HIGH and Eric-only need merge-gate, not that record.
+ *                                          revert-guard trip since). HIGH never rides a train.
  *            Run it ONLY from the release controller's session, never the authoring session: every session acts on
  *            GitHub as one account, so independence is enforced by who runs this, not by GitHub identity.
  *            --json <file>  write the machine-readable report
@@ -26,11 +25,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { actionsCheckRuns, appCheckRuns } from '../../src/lib/release/merge-gate';
-import { newestCheck, runTrain, summary, type ApprovalRecord, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
+import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
+import { commitParentsVia, mainTipVia, mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
 
 const UA = 'mindy-release-train/1';
 
@@ -45,32 +44,33 @@ function ghWrite(args: string[]): string {
   }
 }
 
+/** gh api with the HTTP status (parser + rationale: parseGhInclude in src/lib/release/merge-async.ts). */
+function ghStatus(args: string[]): AsyncMergeHttpResult {
+  let out = '';
+  try {
+    out = execFileSync('gh', ['api', '-i', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024, timeout: 60_000 });
+  } catch (e) {
+    out = String((e as { stdout?: string }).stdout || '');
+    if (!out) throw new Error(String((e as { stderr?: string }).stderr || (e as Error).message).split('\n')[0]);
+  }
+  return parseGhInclude(out);
+}
+
 async function getPr(n: number): Promise<PrInfo> {
   const p = await gh<{ number: number; head: { sha: string; ref: string }; base: { ref: string }; mergeable: boolean | null; merged: boolean; body: string | null; labels: Array<{ name: string }>; merge_commit_sha: string | null }>(`repos/${REPO}/pulls/${n}`);
   return { number: p.number, headSha: p.head.sha, headRef: p.head.ref, baseRef: p.base.ref, mergeable: p.mergeable, merged: p.merged, body: p.body, labels: p.labels.map((l) => l.name), mergeCommitSha: p.merge_commit_sha };
 }
 
-async function listedChecks(sha: string, name: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app: { id: number; slug: string } | null }>> {
-  const out: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app: { id: number; slug: string } | null }> = [];
-  for (let page = 1; page <= 10; page++) {
-    const r = await gh<{ check_runs: typeof out }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=${encodeURIComponent(name)}&per_page=100&page=${page}`);
-    out.push(...r.check_runs);
-    if (r.check_runs.length < 100) break;
-  }
-  return out;
-}
 async function verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  return newestCheck(actionsCheckRuns(await listedChecks(sha, 'verify')), 'verify');
-}
-async function mergeGateState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  return newestCheck(appCheckRuns(await listedChecks(sha, 'merge-gate'), { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null }), 'merge-gate');
+  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number } | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
+  return newestVerify(r.check_runs);
 }
 
 async function changedFiles(n: number): Promise<ChangedFile[]> {
   const out: ChangedFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const files = await gh<Array<{ filename: string; status: string; patch?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
-    out.push(...files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })));
+    const files = await gh<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
     if (files.length < 100) break;
   }
   return out;
@@ -91,10 +91,14 @@ async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
   });
 }
 
-/** Files main changed since its merge-base with the head (trunk drift). */
+/**
+ * Files main changed since its merge-base with the head (trunk drift), from LOCAL git. The compare API returned the
+ * whole diff (commits + patches) through a 1 MB child-process buffer (ENOBUFS on a branch far behind main) and caps
+ * its file list at 300, so it could also UNDER-report drift silently. git diff --name-only is complete. Any failure
+ * throws; the train treats a throw as "drift unknown" and skips the PR, never as "no drift".
+ */
 async function mainFilesSince(headSha: string): Promise<string[]> {
-  const c = await gh<{ files?: Array<{ filename: string }> }>(`repos/${REPO}/compare/${headSha}...main`);
-  return (c.files ?? []).map((f) => f.filename);
+  return trunkDriftFiles((a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 120_000 }), REPO, headSha);
 }
 
 /** approvals/<pr>.json on the release-approvals branch (written only by the release controller), or null. */
@@ -198,17 +202,26 @@ async function main(): Promise<number> {
   const approvedBy: ApprovedBy = (approvedRaw as ApprovedBy | undefined) ?? 'reviewer';
 
   const deps: TrainDeps = {
-    getPr, verifyState, mergeGateState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
+    getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
-    mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
+    mainTip: async () => mainTipVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024, timeout: 60_000 }), REPO),
+    // Async merge API (REST 2026-03-10): the sync PUT .../merge refuses stacked PRs and merge-queue branches. Pinned to
+    // the SHA; direct_merge only; polled to merged|failed. The read-back in runTrain stays the final authority.
     merge: async (n, sha) => {
       try {
-        const r = JSON.parse(ghWrite([`repos/${REPO}/pulls/${n}/merge`, '-X', 'PUT', '-f', 'merge_method=merge', '-f', `sha=${sha}`])) as { merged?: boolean; sha?: string; message?: string };
-        return r.merged && r.sha ? { ok: true, mergeSha: r.sha } : { ok: false, reason: r.message || 'not merged' };
+        return await mergeAsync(n, sha, {
+          put: async (pr, fields) => ghStatus([`repos/${REPO}/pulls/${pr}/merge-async`, '-X', 'PUT', ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`])]),
+          get: async (pr, uuid) => ghStatus([`repos/${REPO}/pulls/${pr}/merge-async/${uuid}`]),
+          readMerge: async (pr) => { const p = await getPr(pr); return { merged: p.merged, mergeCommitSha: p.mergeCommitSha ?? null }; },
+          sleep: async (ms) => { await sleep(ms); },
+          now: () => Date.now(),
+        });
       } catch (e) {
-        return { ok: false, reason: (e as Error).message };
+        // the write may already have been accepted: unknown, so the train STOPS rather than starting another merge
+        return { ok: false, unknown: true, reason: `merge adapter threw: ${(e as Error).message}` };
       }
     },
+    commitParents: async (sha) => commitParentsVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024, timeout: 60_000 }), REPO, sha),
     retargetToMain: async (n) => { ghWrite([`repos/${REPO}/pulls/${n}`, '-X', 'PATCH', '-f', 'base=main']); },
     now: () => Date.now(),
     log: (l) => console.log(`  ${l}`),

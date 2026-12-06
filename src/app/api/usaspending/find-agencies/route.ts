@@ -89,6 +89,11 @@ export async function POST(request: NextRequest) {
     setAsideTypeCodes.length = 0;
     setAsideTypeCodes.push(...dedupedSetAside);
 
+    // Track whether the returned agency spending figures reflect a set-aside filter.
+    // Becomes false when no set-aside filter was requested, when a sparse search
+    // broadens to unrestricted awards, or when unrestricted FPDS DoD rows are merged.
+    let setAsideFilterApplied = setAsideTypeCodes.length > 0;
+
     console.log('🎯 Target set-aside codes:', setAsideTypeCodes);
 
     // Build USAspending API request
@@ -442,6 +447,14 @@ export async function POST(request: NextRequest) {
       return 0;
     }
 
+    // Every USAspending page request that ERRORED (non-2xx or threw). The helpers
+    // below stop paging on a failure and carry on, so an outage used to come back as
+    // `success: true, agencies: []`, indistinguishable from a market with no awards;
+    // TMR then said "No matching agencies" and the panel showed a confident 0.
+    // Reported as `upstream_failed` so an empty result is only CONFIRMED empty when
+    // every request answered.
+    let upstreamFetchFailures = 0;
+
     // Helper to fetch a batch of contracts with a specific sort
     async function fetchBatch(
       sortField: string,
@@ -466,21 +479,21 @@ export async function POST(request: NextRequest) {
             signal: AbortSignal.timeout(30000)
           });
 
-          if (!response.ok) break;
+          if (!response.ok) { upstreamFetchFailures += 1; break; }
           const data = await response.json();
 
-          if (data?.results) {
-            results.push(...data.results);
-            if (data.results.length < limit) break;
-          } else {
-            break;
-          }
+          // A 200 without a results ARRAY is not an answer: count it as a failure so
+          // an empty outcome is never reported as confirmed. A real [] is valid empty.
+          if (!Array.isArray(data?.results)) { upstreamFetchFailures += 1; break; }
+          results.push(...data.results);
+          if (data.results.length < limit) break;
 
           if (page < maxPgs) {
             await new Promise(resolve => setTimeout(resolve, 50));
           }
         } catch (error) {
           console.error(`Error fetching page ${page} (${sortField}):`, error);
+          upstreamFetchFailures += 1;
           break;
         }
       }
@@ -638,21 +651,21 @@ export async function POST(request: NextRequest) {
             signal: AbortSignal.timeout(30000)
           });
 
-          if (!response.ok) break;
+          if (!response.ok) { upstreamFetchFailures += 1; break; }
           const data = await response.json();
 
-          if (data && data.results) {
-            results.push(...data.results);
-            if (data.results.length < fetchLimit) break;
-          } else {
-            break;
-          }
+          // A 200 without a results ARRAY is not an answer: count it as a failure so
+          // an empty outcome is never reported as confirmed. A real [] is valid empty.
+          if (!Array.isArray(data?.results)) { upstreamFetchFailures += 1; break; }
+          results.push(...data.results);
+          if (data.results.length < fetchLimit) break;
 
           if (page < maxPagesToFetch) {
             await new Promise(resolve => setTimeout(resolve, 100));
           }
         } catch (error) {
           console.error(`Error fetching page ${page}:`, error);
+          upstreamFetchFailures += 1;
           break;
         }
       }
@@ -846,6 +859,7 @@ export async function POST(request: NextRequest) {
           allAwards.push(...noSetAsideResults);
           currentAgencyCount = countUniqueAgencies(allAwards);
           wasAutoAdjusted = true;
+          setAsideFilterApplied = false;
           fallbackMessage = `Showing all contracts in this NAICS (${currentAgencyCount} agencies found).`;
           console.log(`✅ All business types: ${noSetAsideResults.length} contracts, ${currentAgencyCount} agencies`);
         }
@@ -1078,6 +1092,8 @@ export async function POST(request: NextRequest) {
             // commands we have + keep generic DoD rows FPDS didn't cover, then
             // let the static expander fill the rest below.)
             if (dodFpdsAgencies.length > 0) {
+              // FPDS DoD command rows carry raw obligatedAmount (unrestricted, not set-aside filtered).
+              setAsideFilterApplied = false;
               // Remove the generic DoD entries and replace with FPDS data
               const genericDoDIds = new Set(dodAgenciesNeedingDetail.map(a => a.id));
               const nonDoDAgencies = agencies.filter(a => !genericDoDIds.has(a.id));
@@ -1312,8 +1328,12 @@ export async function POST(request: NextRequest) {
       naicsCorrectionMessage,
       alternativeSearches,
       wasAutoAdjusted, // Let frontend know if search was auto-broadened
+      setAsideFilterApplied, // Whether returned spending reflects an active set-aside filter
       locationTier: currentLocationTier, // 1=state only, 2=+bordering, 3=+extended, 4=nationwide
-      searchedState: userState
+      searchedState: userState,
+      // true = at least one USAspending request errored; an empty `agencies` is then
+      // UNCONFIRMED, not "no market".
+      upstream_failed: upstreamFetchFailures > 0,
     });
 
   } catch (error) {

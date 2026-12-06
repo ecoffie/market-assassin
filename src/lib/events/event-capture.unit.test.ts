@@ -63,6 +63,7 @@ describe('insert cap', () => {
   it('only new SBA calendar rows are limited per run; SAM notices are not capped', () => {
     expect(NEW_CALENDAR_EVENTS_PER_RUN).toBe(15);
   });
+
 });
 
 describe('SBA calendar parser', () => {

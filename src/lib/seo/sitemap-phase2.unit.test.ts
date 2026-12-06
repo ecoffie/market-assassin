@@ -55,6 +55,7 @@ import {
 import { contractorSections, staticEntries, SITEMAP_CHILDREN, HELD_SITEMAP_CHILDREN } from './sitemap-sections';
 import { servableAwardIds, isLinkableAwardId, awardHref } from './award-links';
 import { resolveHubTargets } from './hub-links';
+import { FEATURE_PAGES } from '@/lib/public-site/features';
 
 const NOW = new Date('2026-11-12T12:00:00Z');
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
@@ -117,6 +118,38 @@ describe('the sitemap is split by page family', () => {
     const xml = renderSitemapIndex(SITEMAP_CHILDREN.map((c) => ({ loc: `https://getmindy.ai/${c}` })));
     expect(xml.match(/<sitemap>/g)).toHaveLength(SITEMAP_CHILDREN.length);
     expect(xml).not.toContain('<lastmod>');
+  });
+});
+
+describe('static sitemap lists the MCP, map and feature pages', () => {
+  // Each of these served 200 with a self canonical but was missing from sitemap-static.xml.
+  const MCP_AND_MAP = ['/mcp', '/mcp/setup', '/mcp/gallery', '/mcp/pricing', '/opportunity-map'];
+  it('lists /mcp, its public subpages and /opportunity-map', () => {
+    const urls = new Set(staticEntries().map((e) => e.url));
+    for (const path of MCP_AND_MAP) expect(urls).toContain(`https://getmindy.ai${path}`);
+  });
+  it('lists every /features/<slug> page from FEATURE_PAGES, once', () => {
+    expect(FEATURE_PAGES.length).toBeGreaterThan(0);
+    const urls = staticEntries().map((e) => e.url);
+    for (const f of FEATURE_PAGES) {
+      expect(urls.filter((u) => u === `https://getmindy.ai/features/${f.slug}`)).toHaveLength(1);
+    }
+    expect(new Set(urls).size).toBe(urls.length);
+  });
+  it('every listed page is self-canonical and not noindexed in its source', () => {
+    const pages: Array<[string, RegExp]> = [
+      ['src/app/mcp/page.tsx', /canonical:\s*'\/mcp'/],
+      ['src/app/mcp/setup/page.tsx', /canonical:\s*'https:\/\/getmindy\.ai\/mcp\/setup'/],
+      ['src/app/mcp/gallery/page.tsx', /canonical:\s*'\/mcp\/gallery'/],
+      ['src/app/mcp/pricing/page.tsx', /canonical:\s*'https:\/\/getmindy\.ai\/mcp\/pricing'/],
+      ['src/app/features/[slug]/page.tsx', /canonical:\s*url\b/],
+      ['src/lib/opportunities/share-metadata.ts', /rel="canonical" href="\$\{url\}"/],
+    ];
+    for (const [file, canonical] of pages) {
+      const src = read(file);
+      expect(src, file).toMatch(canonical);
+      expect(src, file).not.toMatch(/noindex|index:\s*false/);
+    }
   });
 });
 

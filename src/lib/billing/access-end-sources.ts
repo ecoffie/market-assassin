@@ -12,6 +12,11 @@ import type Stripe from 'stripe';
  * NEVER turn the email into a LIKE/ILIKE pattern: PostgREST treats `*` as `%`, so a profile email such as
  * `*@gmail.com` would match every Gmail buyer and inherit their access. Candidates are fetched by exact equality on
  * the spellings we know (as given and lowercased), then filtered in JS on an exact trimmed, case-insensitive match.
+ *
+ * Known residual: a row stored in a THIRD casing (neither the spelling passed in nor its lowercase) is not fetched.
+ * Both writers in this repo store user_email lowercased and trimmed (the stripe-webhook checkout insert and
+ * scripts/backfill-purchases-from-stripe.ts); 0 mixed-case rows existed when this was written (2026-11-29). If a
+ * writer ever stores another casing, normalise the row, never widen this lookup into a pattern.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function fetchActivePurchases<T = Record<string, unknown>>(supabase: any, email: string, columns: string): Promise<{ data: T[] | null; error: { message: string } | null }> {

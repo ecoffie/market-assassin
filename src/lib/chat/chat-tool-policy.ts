@@ -92,7 +92,11 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
   // ── Chat-local static directory (not an MCP tool yet; catalog change deferred) ──
   get_lab_supplier_info: {
     decision: 'allowed_read',
-    reason: 'National-lab supplier directory: static curated file (src/data/national-lab-suppliers.json), official lab/DOE sources only.',
+    reason: 'National-lab and FFRDC supplier directory: static curated file (src/data/national-lab-suppliers.json), official lab/DOE/NSF/operator sources only.',
+  },
+  lookup_govcon_rules: {
+    decision: 'allowed_read',
+    reason: 'Read-only lookup of the rules register (kb_rule_claims): rule entries plus OTA consortium status rows, each with today\'s checkClaims use (as_written / not_currently_confirmed) and source URLs; no verification dates.',
   },
   search_dibbs_rfqs: {
     decision: 'allowed_read',

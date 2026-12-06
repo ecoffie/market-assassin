@@ -7,12 +7,15 @@
  */
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
+import { commitListQuery, detailPullNumbers, isCloudIssue, isCloudPull, issueMentions, lastPagePath, linksFromTimeline, newestCommentQuery, nextPageIsLast, pageIsComplete, reviewCommentListQuery, reviewListQuery, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
+
+/** Bounds on the Codex gather. A number past the cap is not read, so that lane stays unknown rather than working. */
+export const CODEX_GATHER_CAPS = { cloudIssues: 5, localIssues: 5, commentThreads: 6, detailPulls: 3, reactionReads: 4, timelines: 3 } as const;
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
 import { classifyMerge } from '@/lib/release/merge-tier';
 import { readCodexThread } from '@/lib/release/codex-thread';
-import { actionsCheckRuns, codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck } from '@/lib/release/merge-gate';
+import { GITHUB_ACTIONS_APP_ID, codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck } from '@/lib/release/merge-gate';
 import { decisionBucket } from './buckets';
-import { newestVerify } from '@/lib/release/train';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
@@ -20,7 +23,7 @@ const REPO = 'ecoffie/market-assassin';
 export const ALERT_FIRES_TIME_COLUMN = 'sent_at';
 const DAY = 86_400_000;
 
-async function gh<T>(path: string): Promise<T> {
+async function ghResponse(path: string): Promise<{ json: unknown; link: string | null }> {
   const token = process.env.GITHUB_TOKEN;
   const res = await fetch(`https://api.github.com/${path}`, {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'mindy-orbital', ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -28,7 +31,10 @@ async function gh<T>(path: string): Promise<T> {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`GitHub HTTP ${res.status}`);
-  return (await res.json()) as T;
+  return { json: await res.json(), link: res.headers.get('link') };
+}
+async function gh<T>(path: string): Promise<T> {
+  return (await ghResponse(path)).json as T;
 }
 
 /** A PostgREST/Postgres "relation does not exist" error means the table is not there yet: unavailable, not empty. */
@@ -46,48 +52,84 @@ async function prFiles(n: number): Promise<Array<{ filename: string; status: str
   return out;
 }
 
-async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
+interface GhPull {
+  number: number; title?: string; body?: string | null; draft?: boolean; html_url?: string; created_at?: string; updated_at?: string;
+  closed_at?: string | null; merged_at?: string | null; merge_commit_sha?: string | null; state?: string;
+  user?: { login?: string; type?: string } | null; head?: { ref?: string; sha?: string };
+}
+
+function toPull(p: GhPull, verify: CodexPull['verify'], verifyRun: CodexPull['verifyRun']): CodexPull {
+  const closed = p.state === 'closed' || !!p.closed_at || !!p.merged_at;
+  return {
+    number: p.number, title: p.title ?? '', body: typeof p.body === 'string' ? p.body : null, htmlUrl: p.html_url ?? null,
+    headRef: p.head?.ref ?? '', headSha: p.head?.sha ?? p.merge_commit_sha ?? '',
+    createdAt: p.created_at ?? p.updated_at ?? new Date(0).toISOString(), updatedAt: p.updated_at ?? p.created_at ?? new Date(0).toISOString(),
+    closedAt: p.closed_at ?? p.merged_at ?? null, merged: !!p.merged_at, authorLogin: p.user?.login ?? '', authorType: p.user?.type ?? '',
+    state: closed ? 'closed' : 'open', verify, verifyRun,
+  };
+}
+
+/** The newest non-skipped `verify` run. A failed request is unknown, never a guessed green or red. */
+async function readVerify(sha: string): Promise<{ verify: CodexPull['verify']; run: CodexPull['verifyRun'] }> {
+  if (!sha) return { verify: 'unknown', run: null };
   try {
-    const list = await gh<Array<{ number: number; title: string; draft: boolean; updated_at: string; head: { sha: string } }>>(`repos/${REPO}/pulls?state=open&sort=updated&direction=desc&per_page=40`);
-    return await Promise.all(list.map(async (p, i) => {
-      let verify: OpenPr['verify'] = 'unknown';
-      let owner_approval: OpenPr['owner_approval'] = 'unknown';
-      if (withVerify && i < 20) try {
-        const runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null }> = [];
-        for (let page = 1; page <= 10; page++) {
-          const batch = (await gh<{ check_runs: typeof runs }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?per_page=100&page=${page}`)).check_runs;
-          runs.push(...batch);
-          if (batch.length < 100) break;
-        }
-        verify = newestVerify(actionsCheckRuns(runs));
-        const owner: OwnerCheck[] = runs.filter((r) => r.name === 'orbital/owner-approval').map((r) => ({ name: r.name, sha: r.head_sha, conclusion: r.conclusion, status: r.status, appId: r.app?.id ?? null, appSlug: r.app?.slug ?? null, startedAt: r.started_at, id: r.id }));
-        owner_approval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
-        const [files, mapped, pull] = await Promise.all([
-          prFiles(p.number),
-          readCodexThread(process.env.GITHUB_TOKEN ?? null, REPO, p.number),
-          gh<{ mergeable: boolean | null; mergeable_state: string | null; user?: { login?: string }; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
-        ]);
-        const merge = classifyMerge(files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })), (pull.labels ?? []).map((l) => l.name));
-        const author = pull.user?.login ?? '';
-        const decided = decisionBucket({
-          verify, draft: p.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',
-          changesRequested: unresolvedChangesRequested(mapped, p.head.sha) !== null,
-          independentReview: mapped.some((r) => r.state === 'APPROVED' && r.commitId === p.head.sha && r.login.toLowerCase() !== author.toLowerCase()),
-          codexApproved: codexApproved(mapped, null, p.head.sha).ok,
-          tier: merge.tier, needsCodex: merge.needsCodex, needsOwner: merge.needsOwner, ownerApproval: owner_approval,
-        });
-        return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, owner_approval, bucket: decided.bucket, outstanding: decided.outstanding, tier_reason: decided.tierReason, updated_at: p.updated_at };
-      } catch { verify = 'unknown'; owner_approval = 'unknown'; }
-      return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, owner_approval, updated_at: p.updated_at };
+    const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; html_url?: string | null; app?: { id: number } | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=20`)).check_runs
+      .filter((c) => c.app?.id === GITHUB_ACTIONS_APP_ID && c.name === 'verify' && c.conclusion !== 'skipped' && c.conclusion !== 'neutral')
+      .sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id);
+    const v = runs[0];
+    if (!v) return { verify: 'missing', run: null };
+    return { verify: v.status !== 'completed' ? 'pending' : v.conclusion === 'success' ? 'success' : 'failure', run: { id: v.id, htmlUrl: v.html_url ?? null, at: v.started_at ?? new Date(0).toISOString() } };
+  } catch { return { verify: 'unknown', run: null }; }
+}
+
+async function openPrs(withVerify: boolean): Promise<{ open: OpenPr[] | Unavailable; pulls: CodexPull[] | null }> {
+  try {
+    const list = await gh<GhPull[]>(`repos/${REPO}/pulls?state=open&sort=updated&direction=desc&per_page=40`);
+    const pulls = await Promise.all(list.map(async (p, i) => {
+      const got = withVerify && i < 20 && p.head?.sha ? await readVerify(p.head.sha) : { verify: 'unread' as const, run: null };
+      return toPull(p, got.verify, got.run);
     }));
+    return {
+      pulls,
+      open: await Promise.all(pulls.map(async (p, i): Promise<OpenPr> => {
+        const open: OpenPr = { number: p.number, title: p.title, draft: list[i]?.draft === true, head_sha: p.headSha, verify: p.verify === 'unread' ? 'unknown' : p.verify, updated_at: p.updatedAt };
+        if (!withVerify || i >= 20 || !p.headSha) return open;
+        try {
+          const [files, reviews, pull, checks] = await Promise.all([
+            prFiles(p.number),
+            readCodexThread(process.env.GITHUB_TOKEN ?? null, REPO, p.number),
+            gh<{ head?: { sha: string }; mergeable: boolean | null; mergeable_state: string | null; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
+            gh<{ check_runs: Array<{ name: string; head_sha: string; conclusion: string | null; status: string; app: { id: number; slug: string } | null; started_at: string | null; id: number }> }>(`repos/${REPO}/commits/${p.headSha}/check-runs?check_name=orbital%2Fowner-approval&per_page=100`),
+          ]);
+          if (pull.head?.sha !== p.headSha) return { ...open, verify: 'unknown' };
+          const owner: OwnerCheck[] = checks.check_runs.map((check) => ({
+            name: check.name, sha: check.head_sha, conclusion: check.conclusion, status: check.status,
+            appId: check.app?.id ?? null, appSlug: check.app?.slug ?? null, startedAt: check.started_at, id: check.id,
+          }));
+          const ownerApproval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
+          const merge = classifyMerge(files.map(({ filename, status, patch }) => ({ filename, status, patch })), (pull.labels ?? []).map((label) => label.name));
+          const decision = decisionBucket({
+            verify: open.verify, draft: open.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',
+            changesRequested: unresolvedChangesRequested(reviews, p.headSha) !== null,
+            independentReview: reviews.some((r) => r.state === 'APPROVED' && r.commitId === p.headSha && r.login.toLowerCase() !== p.authorLogin.toLowerCase()),
+            codexApproved: codexApproved(reviews, null, p.headSha).ok,
+            tier: merge.tier, needsCodex: merge.needsCodex, needsOwner: merge.needsOwner, ownerApproval,
+          });
+          return { ...open, owner_approval: ownerApproval, bucket: decision.bucket, outstanding: decision.outstanding, tier_reason: decision.tierReason };
+        } catch {
+          return { ...open, owner_approval: 'unknown' };
+        }
+      })),
+    };
   } catch (e) {
-    return unavailable(`GitHub open PRs: ${(e as Error).message}`);
+    return { open: unavailable(`GitHub open PRs: ${(e as Error).message}`), pulls: null };
   }
 }
 
-async function mergedPrs(prodSha: string | null, nowMs: number): Promise<MergedPr[] | Unavailable> {
+async function mergedPrs(prodSha: string | null, nowMs: number): Promise<{ merged: MergedPr[] | Unavailable; pulls: CodexPull[] | null }> {
   try {
-    const list = await gh<Array<{ number: number; title: string; merged_at: string | null; merge_commit_sha: string | null }>>(`repos/${REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=60`);
+    const list = await gh<GhPull[]>(`repos/${REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=60`);
+    const pulls = list.map((p) => toPull(p, 'unread', null));
     const recent = list.filter((p) => p.merged_at && p.merge_commit_sha && nowMs - Date.parse(p.merged_at) <= DAY);
     // ONE compare prod...main: the commits main has that production does not. A merge among them is not live yet;
     // any other merge is an ancestor of prod (in_prod). A failed compare is unknown for all, never false.
@@ -100,11 +142,12 @@ async function mergedPrs(prodSha: string | null, nowMs: number): Promise<MergedP
         if (c.total_commits <= c.commits.length) notLive = new Set(c.commits.map((x) => x.sha));
       } catch { status = null; }
     }
-    return recent.map((p) => {
-      return { number: p.number, title: p.title, merged_at: p.merged_at!, merge_sha: p.merge_commit_sha!, in_prod: inProdFromProdCompare(status, notLive, p.merge_commit_sha!) };
-    });
+    return {
+      pulls,
+      merged: recent.map((p) => ({ number: p.number, title: p.title ?? '', merged_at: p.merged_at!, merge_sha: p.merge_commit_sha!, in_prod: inProdFromProdCompare(status, notLive, p.merge_commit_sha!) })),
+    };
   } catch (e) {
-    return unavailable(`GitHub merged PRs: ${(e as Error).message}`);
+    return { merged: unavailable(`GitHub merged PRs: ${(e as Error).message}`), pulls: null };
   }
 }
 
@@ -164,7 +207,141 @@ async function statusRows(): Promise<StatusRow[] | Unavailable> {
   return (data ?? []) as StatusRow[];
 }
 
-let ghCache: { at: number; prodSha: string | null; open: OpenPr[] | Unavailable; merged: MergedPr[] | Unavailable; shipped: Shipped | Unavailable; stations: { stations: Record<string, DerivedStation>; prStation: Record<number, string> } | Unavailable } | null = null;
+let ghCache: { at: number; prodSha: string | null; open: OpenPr[] | Unavailable; merged: MergedPr[] | Unavailable; shipped: Shipped | Unavailable; stations: { stations: Record<string, DerivedStation>; prStation: Record<number, string> } | Unavailable; codex: CodexSnapshot | Unavailable } | null = null;
+
+/**
+ * Codex facts for the three lanes. Anonymous mode adds no GitHub calls: pull requests already fetched are passed
+ * through and every comment, reaction, review, and issue read stays unread (unknown, never working). With a token,
+ * two issue searches (Codex Cloud, then Local Codex owner text) plus the caps in CODEX_GATHER_CAPS. No Codex or OpenAI API.
+ */
+function toCodexIssue(i: { number: number; title?: string; state?: string; body?: string | null; html_url?: string; created_at?: string; labels?: Array<{ name?: string }> }, nowIso: string): CodexIssue {
+  return {
+    number: i.number, title: i.title ?? '', labels: (i.labels ?? []).map((l) => l.name ?? '').filter(Boolean),
+    state: i.state === 'closed' ? 'closed' : 'open', htmlUrl: i.html_url ?? null, createdAt: i.created_at ?? nowIso, body: typeof i.body === 'string' ? i.body : null,
+  };
+}
+
+async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[] | null, withToken: boolean, nowIso: string): Promise<CodexSnapshot> {
+  const prs = openPulls === null && closedPulls === null ? null : [...(openPulls ?? []), ...(closedPulls ?? [])];
+  const base = (): CodexSnapshot => ({ now: nowIso, issues: null, prs, comments: null, reactions: null, reviews: null, reviewComments: null, commits: null, links: null, localIssues: null, incomplete: { comments: [], commits: [] } });
+  if (!withToken) return base();
+  const pulls = (prs ?? []).map((p) => ({ ...p }));
+  let issues: CodexIssue[] | null = null;
+  try {
+    const q = `repo:${REPO} is:issue "[Codex Cloud]" in:title OR repo:${REPO} is:issue label:codex-cloud`;
+    const found = await gh<{ items?: Array<{ number: number; title?: string; state?: string; body?: string | null; html_url?: string; created_at?: string; labels?: Array<{ name?: string }>; pull_request?: unknown }> }>(`search/issues?q=${encodeURIComponent(q)}&per_page=${CODEX_GATHER_CAPS.cloudIssues}&sort=updated`);
+    issues = (found.items ?? []).filter((i) => !i.pull_request).slice(0, CODEX_GATHER_CAPS.cloudIssues).map((i) => toCodexIssue(i, nowIso));
+  } catch { issues = null; }
+  let localIssues: CodexIssue[] | null = null;
+  try {
+    const q = `repo:${REPO} is:issue "Owner: Local Codex" in:body OR repo:${REPO} is:issue "assigned to local Codex" in:body`;
+    const found = await gh<{ items?: Array<{ number: number; title?: string; state?: string; body?: string | null; html_url?: string; created_at?: string; labels?: Array<{ name?: string }>; pull_request?: unknown }> }>(`search/issues?q=${encodeURIComponent(q)}&per_page=${CODEX_GATHER_CAPS.localIssues}&sort=updated`);
+    localIssues = (found.items ?? []).filter((i) => !i.pull_request).slice(0, CODEX_GATHER_CAPS.localIssues).map((i) => toCodexIssue(i, nowIso));
+  } catch { localIssues = null; }
+  const cloudNums = new Set((issues ?? []).filter(isCloudIssue).map((i) => i.number));
+  for (const p of pulls.filter((p) => p.verify === 'unread' && (p.merged || p.state === 'closed') && (isCloudPull(p) || issueMentions(`${p.title}\n${p.body ?? ''}`).some((n) => cloudNums.has(n)) || /local codex/i.test(p.body ?? ''))).slice(0, CODEX_GATHER_CAPS.detailPulls)) {
+    const got = await readVerify(p.headSha);
+    p.verify = got.verify;
+    p.verifyRun = got.run;
+  }
+  const commentNums: number[] = [];
+  const pushNum = (n: number) => { if (!commentNums.includes(n) && commentNums.length < CODEX_GATHER_CAPS.commentThreads) commentNums.push(n); };
+  for (const n of cloudNums) pushNum(n);
+  for (const i of localIssues ?? []) pushNum(i.number);
+  const ranked = [...pulls].sort((a, b) => Number(isCloudPull(b)) - Number(isCloudPull(a)) || b.updatedAt.localeCompare(a.updatedAt));
+  for (const p of ranked) pushNum(p.number);
+  const comments: Record<number, CodexComment[]> = {};
+  const incomplete = { comments: [] as number[], commits: [] as number[], reviews: [] as number[], reviewComments: [] as number[] };
+  for (const n of commentNums) {
+    try {
+      const res = await ghResponse(`repos/${REPO}/issues/${n}/comments?${newestCommentQuery()}`);
+      if (!pageIsComplete(res.link)) { incomplete.comments.push(n); continue; }
+      const list = res.json as Array<{ id: number; created_at: string; body?: string; html_url?: string; user?: { login?: string; type?: string } | null; reactions?: { eyes?: number } }>;
+      comments[n] = list.map((c) => ({ id: c.id, at: c.created_at, userLogin: c.user?.login ?? '', userType: c.user?.type ?? '', body: c.body ?? '', htmlUrl: c.html_url ?? null, eyes: c.reactions && typeof c.reactions.eyes === 'number' ? c.reactions.eyes : null }));
+    } catch { /* this number stays unread */ }
+  }
+  const linkMap: Record<number, ReturnType<typeof linksFromTimeline>> = {};
+  for (const n of [...cloudNums].slice(0, CODEX_GATHER_CAPS.timelines)) {
+    try { linkMap[n] = linksFromTimeline(await gh<unknown[]>(`repos/${REPO}/issues/${n}/timeline?per_page=40`)); } catch { /* unread */ }
+  }
+  const detail = detailPullNumbers(ranked, comments, cloudNums, CODEX_GATHER_CAPS.detailPulls);
+  const reviews: Record<number, CodexReview[]> = {};
+  const reviewComments: Record<number, CodexReviewComment[]> = {};
+  const commits: Record<number, CodexCommit[]> = {};
+  for (const n of detail) {
+    try {
+      type ReviewRow = { id: number; submitted_at?: string | null; commit_id?: string; body?: string; state?: string; html_url?: string; user?: { login?: string; type?: string } | null };
+      const res = await ghResponse(`repos/${REPO}/pulls/${n}/reviews?${reviewListQuery()}`);
+      let rows = res.json as ReviewRow[];
+      let cut = false;
+      if (!pageIsComplete(res.link)) {
+        const last = nextPageIsLast(res.link) ? lastPagePath(res.link) : null;
+        if (!last) cut = true;
+        else {
+          try {
+            const more = await ghResponse(last);
+            if (!pageIsComplete(more.link)) cut = true;
+            else rows = rows.concat(more.json as ReviewRow[]);
+          } catch { cut = true; }
+        }
+      }
+      if (cut) incomplete.reviews.push(n);
+      else reviews[n] = rows.map((r) => ({ id: r.id, at: r.submitted_at ?? nowIso, userLogin: r.user?.login ?? '', userType: r.user?.type ?? '', commitSha: r.commit_id ?? '', body: r.body ?? '', state: r.state ?? '', htmlUrl: r.html_url ?? null }));
+    } catch { /* unread */ }
+    try {
+      type InlineRow = { id: number; pull_request_review_id?: number | null; created_at: string; commit_id?: string; body?: string; html_url?: string; user?: { login?: string; type?: string } | null };
+      const res = await ghResponse(`repos/${REPO}/pulls/${n}/comments?${reviewCommentListQuery()}`);
+      let rows = res.json as InlineRow[];
+      let cut = false;
+      if (!pageIsComplete(res.link)) {
+        const last = nextPageIsLast(res.link) ? lastPagePath(res.link) : null;
+        if (!last) cut = true;
+        else {
+          try {
+            const more = await ghResponse(last);
+            if (!pageIsComplete(more.link)) cut = true;
+            else rows = rows.concat(more.json as InlineRow[]);
+          } catch { cut = true; }
+        }
+      }
+      if (cut) incomplete.reviewComments.push(n);
+      else reviewComments[n] = rows.map((c) => ({ id: c.id, reviewId: c.pull_request_review_id ?? null, at: c.created_at, userLogin: c.user?.login ?? '', userType: c.user?.type ?? '', body: c.body ?? '', commitSha: c.commit_id ?? '', htmlUrl: c.html_url ?? null, resolved: null }));
+    } catch { /* unread */ }
+    try {
+      const res = await ghResponse(`repos/${REPO}/pulls/${n}/commits?${commitListQuery()}`);
+      if (!pageIsComplete(res.link)) {
+        const last = lastPagePath(res.link);
+        if (last) { try { await ghResponse(last); } catch { /* newest page unread; the list stays incomplete */ } }
+        incomplete.commits.push(n);
+        continue;
+      }
+      const list = res.json as Array<{ sha: string; html_url?: string; commit?: { message?: string; committer?: { date?: string }; author?: { date?: string } }; author?: { login?: string } | null }>;
+      commits[n] = list.map((c) => ({ sha: c.sha, at: c.commit?.committer?.date ?? c.commit?.author?.date ?? nowIso, message: c.commit?.message ?? '', authorLogin: c.author?.login ?? null, htmlUrl: c.html_url ?? null }));
+    } catch { /* unread */ }
+  }
+  const reactions: CodexReaction[] = [];
+  let reactionsFailed = false;
+  let reactionReads = 0;
+  for (const list of Object.values(comments)) for (const c of list) {
+    if (c.eyes == null || c.eyes <= 0 || reactionReads >= CODEX_GATHER_CAPS.reactionReads) continue;
+    reactionReads++;
+    try {
+      const rows = await gh<Array<{ created_at?: string; content?: string; user?: { login?: string; type?: string } | null }>>(`repos/${REPO}/issues/comments/${c.id}/reactions?per_page=20`);
+      for (const r of rows) reactions.push({ commentId: c.id, at: r.created_at ?? nowIso, userLogin: r.user?.login ?? '', userType: r.user?.type ?? '', content: r.content ?? '' });
+    } catch { reactionsFailed = true; }
+  }
+  return {
+    now: nowIso, issues, prs: prs === null ? null : pulls,
+    comments: commentNums.length === 0 ? {} : Object.keys(comments).length ? comments : null,
+    reactions: reactionsFailed ? null : reactions,
+    reviews: detail.length === 0 ? {} : Object.keys(reviews).length ? reviews : null,
+    reviewComments: detail.length === 0 ? {} : Object.keys(reviewComments).length ? reviewComments : null,
+    commits: detail.length === 0 ? {} : Object.keys(commits).length ? commits : null,
+    links: issues === null ? null : linkMap,
+    localIssues,
+    incomplete,
+  };
+}
 
 /** head SHA → its commit's session trailer and date. A commit never changes, so this cache never goes stale. */
 const headCommitCache = new Map<string, { session: string | null; committedAt: string }>();
@@ -211,9 +388,10 @@ export async function gatherOrbital(nowMs = Date.now()): Promise<Gathered> {
   const withToken = !!process.env.GITHUB_TOKEN;
   const ghTtl = withToken ? 2 * 60_000 : 10 * 60_000;
   if (!ghCache || nowMs - ghCache.at > ghTtl || ghCache.prodSha !== prodSha) {
-    const [open, merged, ship] = await Promise.all([openPrs(withToken), mergedPrs(prodSha, nowMs), shipped(nowMs)]);
-    const stations = await githubStations(open, nowMs);
-    ghCache = { at: nowMs, prodSha, open, merged, shipped: ship, stations };
+    const [openPack, mergedPack, ship] = await Promise.all([openPrs(withToken), mergedPrs(prodSha, nowMs), shipped(nowMs)]);
+    const stations = await githubStations(openPack.open, nowMs);
+    const codex = await loadCodex(openPack.pulls, mergedPack.pulls, withToken, new Date(nowMs).toISOString()).catch((e) => unavailable(`Codex lanes: ${(e as Error).message}`));
+    ghCache = { at: nowMs, prodSha, open: openPack.open, merged: mergedPack.merged, shipped: ship, stations, codex };
   }
   const [cron, cred, incidents, fires, status] = await Promise.all([
     cronSummary(since).catch((e) => unavailable(`cron: ${(e as Error).message}`)),
@@ -228,5 +406,6 @@ export async function gatherOrbital(nowMs = Date.now()): Promise<Gathered> {
     releaseChatUrl: chat && /^https:\/\/claude\.ai\//.test(chat) ? chat : null,
     shipped: ghCache.shipped, githubMode: withToken ? 'token' : 'anonymous', githubStations: isUnavailableList(ghCache.stations) ? ghCache.stations : ghCache.stations.stations,
     prStation: isUnavailableList(ghCache.stations) ? {} : ghCache.stations.prStation,
+    codex: ghCache.codex,
   };
 }

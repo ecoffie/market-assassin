@@ -2,6 +2,9 @@
  * Run a merged PR's declared production checks (the fenced `prod-check` block in its body).
  *
  *   npx tsx scripts/release/prod-check.ts <pr-number> [--timeout-min 20] [--no-wait] [--checks-file <path>]
+ *   npx tsx scripts/release/prod-check.ts --serves-main
+ *
+ * --serves-main does not read a PR. It fails when getmindy.ai is not serving a build that contains main's latest commit.
  *
  * --checks-file reads the checks from a file (fenced block or bare lines) instead of the PR body; for trying checks
  * against an already-merged PR.
@@ -25,7 +28,10 @@ import {
   evaluateStep, isFirewallResponse, parseProdChecks, resolveTarget,
   type Check, type ObservedResponse,
 } from '../../src/lib/release/prod-check';
+import { serveVerdict } from '../../src/lib/release/serves-main';
 import { FIREWALL_BACKOFF_MS, REPO, containsCommit, getSettled, gh, servingDeployment, sleep } from './lib/production';
+import { execFileSync } from 'node:child_process';
+import { mainTipWithDateVia } from '../../src/lib/release/merge-async';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -55,7 +61,55 @@ async function runCheck(c: Check): Promise<{ fails: string[]; unverified: string
   return { fails: [], unverified: null };
 }
 
+/**
+ * Confirm getmindy.ai is serving a build that contains main's latest commit.
+ * Exit 0 match. Exit 3 deferred (main is younger than 20 minutes and a deploy may still be building; the
+ * workflow treats 3 as green). Exit 1 mismatch. Exit 2 unknown (the serving commit could not be read). Exit 4 firewall.
+ * Unknown and firewall are not a mismatch.
+ */
+async function servesMain(): Promise<number> {
+  // Only the SHA and committer date (a large merge at main's tip cannot overflow the CLI buffer). Without the gh CLI,
+  // keep the shared REST fallback (fetch has no child-process buffer).
+  let tip: { sha: string; commit: { committer: { date: string } | null } };
+  try {
+    tip = mainTipWithDateVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024, timeout: 60_000 }), REPO);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    tip = await gh<{ sha: string; commit: { committer: { date: string } | null } }>(`repos/${REPO}/commits/main`);
+  }
+  let servingSha: string | null = null;
+  let firewall = false;
+  try {
+    const serving = await servingDeployment();
+    servingSha = serving.sha;
+    if (serving.sha === null) {
+      if (serving.firewall) {
+        firewall = true;
+        console.error(`? firewall: ${serving.reason}`);
+      } else console.error(`? production serving commit unreadable: ${serving.reason}`);
+    }
+  } catch (e) {
+    console.error(`? production serving commit unreadable: ${(e as Error).message}`);
+  }
+  const age = Date.now() - Date.parse(tip.commit.committer?.date ?? '');
+  const contains = servingSha ? await containsCommit(servingSha, tip.sha) : false;
+  const verdict = serveVerdict(servingSha, contains, age, firewall);
+  if (verdict === 'firewall') return 4;
+  if (verdict === 'unknown') return 2;
+  if (verdict === 'deferred') {
+    console.log(`… main ${tip.sha.slice(0, 9)} is under 20 minutes old and production does not contain it yet. Not a mismatch.`);
+    return 3;
+  }
+  if (verdict === 'mismatch') {
+    console.error(`✗ getmindy.ai serves ${servingSha} which does not contain main ${tip.sha}`);
+    return 1;
+  }
+  console.log(`✓ getmindy.ai serves ${servingSha!.slice(0, 9)}, which contains main ${tip.sha.slice(0, 9)}`);
+  return 0;
+}
+
 async function main(): Promise<number> {
+  if (process.argv.includes('--serves-main')) return servesMain();
   const pr = Number(process.argv[2]);
   if (!Number.isInteger(pr) || pr <= 0) {
     console.error('usage: npx tsx scripts/release/prod-check.ts <pr-number> [--timeout-min 20] [--no-wait] [--checks-file <path>]');

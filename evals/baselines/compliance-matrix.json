@@ -1,0 +1,184 @@
+{
+  "suite": "compliance-matrix",
+  "config": null,
+  "sha": "48de0eb8d0cb61a0870d1f374914cc0343ed69a8",
+  "recorded_at": "2026-12-06T04:36:57.048Z",
+  "runs_per_case": 1,
+  "cases": {
+    "plan-standard-package": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "plan-wage-determination-is-reference-data": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "plan-duplicate-upload-read-once": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "plan-empty-document-stated": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "plan-misfiled-other-contract": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "guard-attachment-naming-both-instruments-is-read": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-amendment-with-other-number-is-read": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-no-solicitation-number-no-foreign-call": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "verify-exact-quote-with-proven-section": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-normalized-quote": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-fabricated-quote-withheld": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-fabricated-quote-with-unreadable-documents": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "verify-paraphrase-is-interpretation-not-quote": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-figure-not-in-source-withheld": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-real-quote-unrelated-requirement-withheld": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-wrong-document-claimed": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-no-quote-withheld": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "verify-fragment-quote-proves-nothing": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "verify-wrong-section-label-withheld-row-kept": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "verify-table-of-contents-is-not-the-section": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "verify-body-heading-after-toc-proves-section": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "verify-placeholder-section-not-claimed": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "verify-notice-and-attachment-both-carry-it": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "verify-mixed-matrix-sorted-correctly": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "gap-negation-flipped": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "gap-weekday-changed": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "gap-time-zone-changed": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "gap-delivery-method-changed": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "gap-exclusion-turned-inclusion": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "guard-reordered-wording-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-imperative-rewording-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-shortened-requirement-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-imperative-negation-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-conditional-prohibition-verified": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-place-name-is-not-a-time-zone": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    }
+  }
+}

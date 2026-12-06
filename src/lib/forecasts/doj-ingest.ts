@@ -5,6 +5,7 @@
  * the identity guards can all be inspected before anything mutates.
  */
 import { applyInsertGuard } from './writer';
+import { forecastMapCoords, forecastMapPatch } from './map-stamp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
 import { mapDojRow, resolveDojColumns, type DojColumnMap } from './doj-parse';
@@ -210,6 +211,7 @@ export async function runDojIngest(
     const batch = allowedInserts.slice(i, i + 500).map((row) => ({
       ...row,
       ...(derivedById.get(row.external_id) ?? {}),   // INSERT ONLY — never an update
+      ...forecastMapCoords(row),   // Map coords at write time (map-stamp.ts, the definition the sync route and the drain share).
       source_agency: 'DOJ', source_type: 'excel',
       source_url: DOJ_FORECAST_URL,
       last_synced_at: new Date().toISOString(),
@@ -225,7 +227,7 @@ export async function runDojIngest(
   r.updateAttempted = plan.toUpdate.length;
   for (const u of plan.toUpdate) {
     const { count, error } = await sb.from('agency_forecasts')
-      .update({ ...u.patch, last_synced_at: new Date().toISOString() }, { count: 'exact' })
+      .update({ ...u.patch, ...forecastMapPatch(held.get(u.externalId), u.patch, u.externalId), last_synced_at: new Date().toISOString() }, { count: 'exact' })
       .eq('source_agency', 'DOJ').eq('external_id', u.externalId);
     if (error) {
       r.updateFailed++;

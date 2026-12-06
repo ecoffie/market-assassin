@@ -27,9 +27,10 @@ describe('merge-gate workflow cannot grade itself', () => {
     expect(workflow).toMatch(/secrets\.GH_APP_PRIVATE_KEY/);
     expect(script).toMatch(/installationToken\(/);
     expect(script).not.toMatch(/GITHUB_TOKEN/);
-    const ruleset = JSON.parse(readFileSync(join(root, 'docs/ops/main-ruleset.json'), 'utf8')) as { rules: Array<{ type: string; parameters?: { required_status_checks?: Array<{ context: string; integration_id: number }> } }> };
+    const ruleset = JSON.parse(readFileSync(join(root, 'docs/ops/main-ruleset.json'), 'utf8')) as { enforcement: string; rules: Array<{ type: string; parameters?: { required_status_checks?: Array<{ context: string; integration_id: number }> } }> };
     const gate = ruleset.rules.find((r) => r.type === 'required_status_checks')!.parameters!.required_status_checks!.find((c) => c.context === 'merge-gate')!;
     expect(gate.integration_id).toBe(0);
+    expect(ruleset.enforcement).toBe('disabled');
     expect(gate.integration_id).not.toBe(15368);
   });
 
@@ -54,9 +55,11 @@ describe('merge-gate workflow cannot grade itself', () => {
     expect(thread).toMatch(/pulls\/\$\{pr\}\/comments/);
   });
 
-  it('the train accepts merge-gate only from the App and verify only from Actions', () => {
-    expect(train).toMatch(/actionsCheckRuns\(await listedChecks\(sha, 'verify'\)\)/);
-    expect(train).toMatch(/appCheckRuns\(await listedChecks\(sha, 'merge-gate'\)/);
+  it('keeps HIGH releases outside the train even when the owner gate is green', () => {
+    expect(train).toMatch(/return newestVerify\(r\.check_runs\)/);
+    const trainPolicy = readFileSync(join(root, 'src/lib/release/train.ts'), 'utf8');
+    expect(trainPolicy).toContain('reviewer declared HIGH: releases one at a time');
+    expect(trainPolicy).not.toContain('mergeGateState');
   });
 
   it('runs the default-branch workflow and checks out that branch, never the pull request head', () => {

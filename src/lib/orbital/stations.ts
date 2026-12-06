@@ -20,7 +20,7 @@ export const STATION_SESSIONS: Array<{ session: string; station: string }> = [
   { session: 'session_01Ca6bgmegHoEvAevt9xb1bj', station: 'reviewerA' },
   { session: 'session_01Ca6bgnsKauW87kowzrBnoR', station: 'reviewerB' },
   { session: 'session_01Ca6bgps1YYWPpY6xsT5xKF', station: 'watcher' },
-  { session: 'session_01Ca6bgqvmHQzcFG57Ryi4uW', station: 'agent4' }, // Max (Grok Bot); the station key stays agent4
+  { session: 'session_01Ca6bgpxBqSDXF2pzSYteyU', station: 'agent4' }, // Release Bay (moved 2026-12-03; was session_01Ca6bgqvmHQzcFG57Ryi4uW)
   { session: 'session_01Ca6bgnN7AvPkPDS8wzaeac', station: 'local' },   // Claude Local
 ];
 

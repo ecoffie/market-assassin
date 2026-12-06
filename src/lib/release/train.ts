@@ -5,21 +5,17 @@
  *
  *   1. settle    production serves main (stamp == main tip) and the standard checks pass, or nothing starts
  *   2. preflight per PR: head == pinned SHA, verify green on it, mergeable, base main (or stacked on an earlier train
- *                PR whose pinned head it contains). HIGH and Eric-only release one at a time, and only when the
- *                `merge-gate` check is success on that head (owner approval and, for HIGH, the Codex review). A chat
- *                approval record is not evidence for those.
+ *                PR whose pinned head it contains), and no high-risk paths (those release one at a time)
  *   3. merge     sequentially, with the pinned SHA; re-check mergeable before each; a refusal is skipped + recorded
  *   4. wait      until the production stamp CONTAINS the last merged commit (Vercel may skip intermediate builds)
  *   5. verify    once: the standard set + every merged PR's prod-check block; a Vercel firewall answer is UNVERIFIED
  *   0. approval  who approved the batch: 'eric' (his "merge batch": LOW + MEDIUM) or 'reviewer' (self-merge: an
  *                independent reviewer APPROVED each pinned head; LOW + MEDIUM, only while docs/agents/self-merge.json
  *                is enabled, the revert guard has not tripped since it was enabled, and no `no-auto-merge` label).
- *                HIGH and Eric-only do not use that record: they need `merge-gate` success, one PR at a time.
- *                A trip is sticky: only Eric re-enables (a newer enabled_at).
+ *                HIGH never rides a train. A trip is sticky: only Eric re-enables (a newer enabled_at).
  *   6. on fail   STOP, rank revert candidates (PRs whose own checks failed, then halves of the train), PREPARE draft
  *                revert PRs. Nothing is ever reverted, redeployed, promoted or rolled back here.
  */
-import { classifyMerge } from './merge-tier';
 import { classifyRisk, describeGuard, revertGuard, selfMergeState, type ChangedFile, type MainMerge, type RevertGuard, type RiskTier, type SelfMergeState, type SelfMergeSwitch } from './risk-tier';
 import { evaluateStep, isFirewallResponse, parseProdChecks, type Check, type ObservedResponse } from './prod-check';
 
@@ -49,8 +45,6 @@ export interface TrainDeps {
   getPr(pr: number): Promise<PrInfo>;
   /** Conclusion of the `verify` check run on a commit. */
   verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'>;
-  /** Conclusion of the `merge-gate` check on a commit. HIGH and Eric-only release on this, not on a chat record. */
-  mergeGateState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'>;
   /** Changed files; with status + patch where available (needed to call a new script LOW). */
   changedFiles(pr: number): Promise<Array<ChangedFile | string>>;
   /** Commits on main (first-parent) since an ISO time, with full messages. Feeds the revert-rate guard. */
@@ -67,7 +61,9 @@ export interface TrainDeps {
   /** The commit production serves (maps-account-build stamp on /opportunity-map), or null if unreadable. */
   servingSha(): Promise<string | null>;
   /** Merge with the pinned head SHA. Resolves the merge commit, or a refusal reason. */
-  merge(pr: number, sha: string): Promise<{ ok: true; mergeSha: string } | { ok: false; reason: string }>;
+  merge(pr: number, sha: string): Promise<{ ok: true; mergeSha: string } | { ok: false; reason: string; unknown?: true }>;
+  /** Parent SHAs of a commit, in order (a direct merge commit's parents are [main tip at merge time, merged head]). */
+  commitParents(sha: string): Promise<string[]>;
   /** Retarget a stacked PR to main once its base PR has merged. */
   retargetToMain(pr: number): Promise<void>;
   /** One HTTP request, redirects NOT followed. Must report x-vercel-mitigated as `mitigated`. */
@@ -86,16 +82,16 @@ export { HIGH_RISK_PATTERNS, highRiskHits } from './risk-tier';
  * The `verify` conclusion for a commit from its check runs: the NEWEST run decides (an older success does not make a
  * later failure green). Newest = latest started_at, then highest id. Skipped/neutral runs are ignored.
  */
-export function newestCheck(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }>, name: string): 'success' | 'failure' | 'pending' | 'missing' {
-  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way
-  const v = runs.filter((r) => r.name === name && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
+/** GitHub Actions' app id: our `verify` is the Actions check of that name, never a same-named check from another app. */
+export const ACTIONS_APP_ID = 15368;
+
+export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number } | null }>): 'success' | 'failure' | 'pending' | 'missing' {
+  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way; and a
+  // check merely NAMED verify from another app never counts (parity with merge-guarded.sh; Codex on #3061)
+  const v = runs.filter((r) => r.name === 'verify' && r.app?.id === ACTIONS_APP_ID && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
   if (!v) return 'missing';
   if (v.status !== 'completed') return 'pending';
   return v.conclusion === 'success' ? 'success' : 'failure';
-}
-
-export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }>): 'success' | 'failure' | 'pending' | 'missing' {
-  return newestCheck(runs, 'verify');
 }
 
 // ── the standard production checks (run before and after) ─────────────────────────────────────────────────────────
@@ -177,7 +173,7 @@ export function checkApproval(rec: ApprovalRecord | null, it: TrainItem, headSha
   else if (it.tier && it.tier !== rec.tier && it.tier !== 'HIGH') r.push(`pinned tier ${it.tier} differs from the recorded ${rec.tier}`);
   return r;
 }
-export interface Preflight { pr: number; sha: string; ok: boolean; reasons: string[]; stackedOn: number | null; info: PrInfo | null; tier: RiskTier | null; needsGate: boolean }
+export interface Preflight { pr: number; sha: string; ok: boolean; reasons: string[]; stackedOn: number | null; info: PrInfo | null; tier: RiskTier | null }
 
 export interface PreflightOpts { approvedBy: ApprovedBy; selfMerge: SelfMergeState | null }
 
@@ -189,7 +185,6 @@ export async function preflight(items: TrainItem[], deps: TrainDeps, opts: Prefl
     let info: PrInfo | null = null;
     let stackedOn: number | null = null;
     let tier: RiskTier | null = null;
-    let needsGate = false;
     try { info = await deps.getPr(it.pr); } catch (e) { reasons.push(`PR unreadable: ${(e as Error).message}`); }
     if (info) {
       if (info.merged) reasons.push('already merged');
@@ -203,21 +198,13 @@ export async function preflight(items: TrainItem[], deps: TrainDeps, opts: Prefl
         else if (!(await deps.isAncestor(base.sha, info.headSha))) reasons.push(`stacked on #${base.pr} but its head does not contain #${base.pr}'s pinned ${base.sha.slice(0, 9)}`);
         else stackedOn = base.pr;
       }
+      // "HIGH never rides" needs two independent signals: the reviewer's declared tier at this exact head AND the paths.
       if (!it.tier) reasons.push('no reviewer-declared tier at this head (pin as PR:SHA:TIER)');
-      const changed = await deps.changedFiles(it.pr);
-      const risk = classifyRisk(changed);
+      else if (it.tier === 'HIGH') reasons.push('reviewer declared HIGH: releases one at a time, with Eric\'s OK');
+      const risk = classifyRisk(await deps.changedFiles(it.pr));
       tier = risk.tier;
-      // HIGH (paths, or a reviewer declaring HIGH) and Eric-only release on the merge-gate check. That check is
-      // SHA-bound and already requires verify, Eric's owner approval, and — for HIGH — the Codex review. A chat
-      // approval record is not evidence for these.
-      const gate = classifyMerge(changed, info.labels ?? []);
-      needsGate = gate.needsOwner || it.tier === 'HIGH' || risk.tier === 'HIGH';
-      if (needsGate) {
-        if (items.length > 1) reasons.push('HIGH releases one at a time');
-        const g = await deps.mergeGateState(info.headSha);
-        if (g !== 'success') reasons.push(`merge-gate is ${g} on ${info.headSha.slice(0, 9)} (HIGH releases on that check, not a chat approval record)${risk.tier === 'HIGH' ? `: ${risk.reasons.join(', ')}` : ''}`);
-        if (it.tier === 'HIGH' && !gate.needsCodex) reasons.push('reviewer declared HIGH, but this head has no proof of Codex PASS and owner approval');
-      } else if (opts.approvedBy === 'reviewer') {
+      if (risk.tier === 'HIGH') reasons.push(`HIGH risk (release one at a time, with Eric's OK): ${risk.reasons.join(', ')}`);
+      else if (opts.approvedBy === 'reviewer') {
         if (!opts.selfMerge?.on) reasons.push(`self-merge is off (${opts.selfMerge?.reason ?? 'unknown'}): needs Eric's approval`);
         let rec: ApprovalRecord | null = null;
         try { rec = await deps.approvalRecord(it.pr); } catch (e) { reasons.push(`approval record unreadable: ${(e as Error).message}`); }
@@ -226,7 +213,7 @@ export async function preflight(items: TrainItem[], deps: TrainDeps, opts: Prefl
       }
       headRefs.set(info.headRef, it);
     }
-    out.push({ pr: it.pr, sha: it.sha, ok: reasons.length === 0, reasons, stackedOn, info, tier, needsGate });
+    out.push({ pr: it.pr, sha: it.sha, ok: reasons.length === 0, reasons, stackedOn, info, tier });
   }
   return out;
 }
@@ -307,15 +294,19 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     if (fresh.mergeable !== true) { report.skipped.push({ pr: p.pr, reason: fresh.mergeable === false ? 'conflict after earlier merges' : 'GitHub never reported it mergeable' }); continue; }
     // trunk drift: if main changed a file this PR changes since the head's merge-base, the merge result was never
     // tested. Skip it: merge main into the branch, re-run verify, and re-check the verdict (patch-id).
-    const prFiles = new Set((await deps.changedFiles(p.pr)).map((f) => (typeof f === 'string' ? f : f.filename)));
-    const drift = (await deps.mainFilesSince(fresh.headSha)).filter((f) => prFiles.has(f));
+    // main's tip as the checks below see it; the merge must land on THIS tip (see mainBefore), or the checks are stale
+    const tipAtChecks = await deps.mainTip();
+    // A rename counts under BOTH paths: main editing the OLD path is drift too (Codex on #3061).
+    const prFiles = new Set((await deps.changedFiles(p.pr)).flatMap((f) => (typeof f === 'string' ? [f] : [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])])));
+    // A drift read that fails is UNKNOWN: skip this PR (never treat it as "no drift"), and keep the train's report.
+    let mainChanged: string[];
+    try { mainChanged = await deps.mainFilesSince(fresh.headSha); } catch (e) { report.skipped.push({ pr: p.pr, reason: `trunk drift could not be read (unknown): ${(e as Error).message}` }); continue; }
+    const drift = mainChanged.filter((f) => prFiles.has(f));
     if (drift.length) { report.skipped.push({ pr: p.pr, reason: `main changed ${drift.slice(0, 5).join(', ')}${drift.length > 5 ? ', …' : ''} since this head: merge main in and re-verify` }); continue; }
     // Self-merge: re-read the switch at the exact main SHA this merge lands on (never a cached copy). If it went off,
-    // stop: every remaining PR needs Eric's approval.
-    if (p.needsGate) {
-      const g = await deps.mergeGateState(fresh.headSha);
-      if (g !== 'success') { report.skipped.push({ pr: p.pr, reason: `merge-gate is ${g} on ${fresh.headSha.slice(0, 9)} before merge` }); continue; }
-    } else if (approvedBy === 'reviewer') {
+    // stop: every remaining PR needs Eric's approval. This is the last read before the merge request; GitHub cannot
+    // recall a request once accepted, so switching self-merge off stops every LATER PR, never one already in flight.
+    if (approvedBy === 'reviewer') {
       let now: SelfMergeState;
       try {
         const tipNow = await deps.mainTip();
@@ -336,14 +327,43 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
         break;
       }
     }
+    // Async merge: a PR whose base is another PR's branch would ALSO merge every open downstack PR, none of which
+    // passed this train's gates. Only a PR based on main merges here (the train retargets stacked children first).
+    if (fresh.baseRef !== 'main') { report.skipped.push({ pr: p.pr, reason: `base is ${fresh.baseRef}, not main: an async merge would also merge its downstack PRs` }); continue; }
+    const mainBefore = await deps.mainTip();
+    if (mainBefore !== tipAtChecks) { report.skipped.push({ pr: p.pr, reason: `main moved during this PR's checks (${tipAtChecks.slice(0, 9)} -> ${mainBefore.slice(0, 9)}); re-run to re-check drift and the switch on the new tip` }); continue; }
     const r = await deps.merge(p.pr, fresh.headSha);
+    if (!r.ok && r.unknown) {
+      // GitHub accepted the merge but its outcome is unknown: it may still land. STOP, exactly like a read-back miss.
+      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: '', reason: `merge outcome unknown: ${r.reason}` });
+      report.skipped.push({ pr: p.pr, reason: 'merge outcome unknown; it may still land; STOPPED' });
+      break;
+    }
     if (!r.ok) { report.skipped.push({ pr: p.pr, reason: `merge refused: ${r.reason}` }); continue; }
     // read-back: a merge call can report success while only queueing. Trust only a PR that reads merged into main
     // with the same merge commit, and a main that contains it, before the next merge.
-    const back = await deps.getPr(p.pr);
-    const mainNow = await deps.mainTip();
-    if (!back.merged || back.baseRef !== 'main' || (back.mergeCommitSha ?? '') !== r.mergeSha || !(await deps.isAncestor(r.mergeSha, mainNow))) {
-      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown)` });
+    let back: PrInfo; let mainNow: string;
+    try { back = await deps.getPr(p.pr); mainNow = await deps.mainTip(); }
+    catch (e) {
+      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back failed: ${(e as Error).message}` });
+      report.skipped.push({ pr: p.pr, reason: 'merge not confirmed on read-back; it may be on main; STOPPED' });
+      break;
+    }
+    // The merged HEAD must be the pinned SHA too: a "200 already merged" after someone else pushed and merged a newer
+    // head must never be credited to this train.
+    // Exact parents: [main tip read just before the merge, the full pinned head]. Anything else means extra merges
+    // landed with ours (downstack PRs after a retarget race) or concurrently: STOP, never credit.
+    let parents: string[] | null = null;
+    try { parents = await deps.commitParents(r.mergeSha); } catch { parents = null; } // null = unreadable, reported as such
+    const parentsOk = !!parents && parents.length === 2 && parents[0] === mainBefore && parents[1] === fresh.headSha;
+    let contained: boolean | null = null;
+    try { contained = await deps.isAncestor(r.mergeSha, mainNow); } catch { contained = null; } // null = unknown
+    if (!back.merged || back.baseRef !== 'main' || back.headSha !== fresh.headSha || !parentsOk || (back.mergeCommitSha ?? '') !== r.mergeSha || contained !== true) {
+      // "contained in main" and "parents match" are SEPARATE facts: a merge can be on main with extra parents, or have
+      // the right parents and not (yet) be contained.
+      const parentsFact = parents === null ? 'unreadable' : parentsOk ? 'yes' : `no (got ${parents.map((x) => x.slice(0, 9)).join(', ') || 'none'}; expected ${mainBefore.slice(0, 9)}, ${fresh.headSha.slice(0, 9)})`;
+      const containedFact = contained === null ? 'unknown (read failed)' : contained ? 'yes' : 'no';
+      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, head=${back.headSha.slice(0, 9)} vs ${fresh.headSha.slice(0, 9)}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}; contained in main: ${containedFact}; parents match: ${parentsFact})` });
       report.skipped.push({ pr: p.pr, reason: 'merge not confirmed on read-back; it may be on main; STOPPED' });
       break;
     }
@@ -423,6 +443,8 @@ export function summary(r: TrainReport): string {
   if (r.outcome === 'dry_run') lines.push(`Dry run. ${r.preflight.filter((p) => p.ok).length} of ${r.preflight.length} PRs would ride the train.`);
   else if (r.outcome === 'aborted') lines.push(`Train did not start: ${r.aborted_reason}.`);
   else if (r.outcome === 'nothing_merged') lines.push('Nothing was merged.');
+  // An unknown outcome is never folded into the count: "1 merged + 1 UNKNOWN (stopped)", never "Merged 0" (Codex on #3061).
+  else if (r.merged_unconfirmed.length) lines.push(`${r.merged.length} merged${r.merged.length ? ` (${r.merged.map((m) => `#${m.pr}`).join(', ')})` : ''} + ${r.merged_unconfirmed.length} UNKNOWN (stopped): ${r.merged_unconfirmed.map((m) => `#${m.pr}`).join(', ')} may be on main.`);
   else lines.push(`Merged ${r.merged.length} PR${r.merged.length === 1 ? '' : 's'}: ${r.merged.map((m) => `#${m.pr}`).join(', ')}. Production serves ${r.live_stamp ? r.live_stamp.slice(0, 9) : 'unknown'}.`);
   if (r.outcome === 'verified') lines.push(`All ${r.checks.length} production checks passed.`);
   if (r.outcome === 'unverified') lines.push(r.aborted_reason ? `Not verified: ${r.aborted_reason}.` : `No check failed, but ${r.checks.filter((c) => c.state === 'unverified').length} could not be verified (Vercel firewall or network). Not a pass.`);
