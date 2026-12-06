@@ -17,8 +17,10 @@ import {
   recordAppActivity,
   resolveActiveWorkspace,
 } from '@/lib/app/workspace';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email')?.toLowerCase().trim();
   const pipelineId = request.nextUrl.searchParams.get('pipeline_id');
 
@@ -77,7 +79,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ success: true, comments: visible });
 }
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const body = await request.json();
   const email = normalizeEmail(String(body.email || ''));
   const pipelineId = String(body.pipeline_id || '');
@@ -150,7 +152,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ success: true, comment });
 }
 
-export async function DELETE(request: NextRequest) {
+async function deleteHandler(request: NextRequest) {
   const body = await request.json();
   const email = normalizeEmail(String(body.email || ''));
   const commentId = String(body.comment_id || '');
@@ -217,4 +219,17 @@ export async function DELETE(request: NextRequest) {
   });
 
   return NextResponse.json({ success: true, deleted: true });
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const deleteChecked = withAccessCheck(deleteHandler);
+export async function DELETE(request: NextRequest) {
+  return deleteChecked(request);
 }

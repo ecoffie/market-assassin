@@ -43,6 +43,7 @@ import { getKeywordCoverage } from './tools/keyword-coverage';
 import { idvContracts } from './tools/idv-contracts';
 import { searchPastContracts } from './tools/past-contracts';
 import { getAnnualObligations as annualObligations } from './tools/annual-obligations';
+import { annotateLag } from '@/lib/mcp/lag-note';
 import { generateMarketReport } from './tools/market-report';
 import { addContactsToCrm } from './tools/crm-contacts';
 import {
@@ -737,7 +738,7 @@ server.registerTool(
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
       'Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract"). Filter by ' +
-      'NAICS / agency / state / expiration window (months) / value / recompete-likelihood; soonest-expiring first, starting 3 months out unless months_min is given or months_window is 3 or less (months_min=0 includes contracts ending sooner; their count is in _meta.near_term). ' +
+      'NAICS / agency / state / expiration window (months) / value / recompete-likelihood; soonest-expiring first, starting 3 months out unless months_min is given or months_window is 3 or less (months_min=0 includes contracts ending sooner; their count is in _meta.near_term; a months_window of 3 or less lists them directly, with no _meta.near_term). ' +
       'Task/delivery orders are rolled up into vehicles[] under their parent IDV with its ordering end (null = unknown), ' +
       'not listed as recompetes; parentless orders are listed individually (unresolved_orders). capture_start_date is a ' +
       'suggested capture start (PoP end − 12 months), not a recompete date; estimated_recompete_date is null. grounded=false — widen months_window. ' +
@@ -845,6 +846,8 @@ server.registerTool(
   },
   async ({ recipient, from_fy, to_fy, naics, agency }) => {
     const result = await annualObligations({ recipient, from_fy, to_fy, naics, agency });
+    // Same structured lag note runMcpTool adds for chat and hosted MCP (#3081).
+    annotateLag('get_recipient_annual_obligations', result, { recipient, from_fy, to_fy, naics, agency });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -861,7 +864,7 @@ server.registerTool(
       'get_contractor_award_history. grounded=false when nothing matches; do not invent awards. keyword = a phrase from ' +
       'the award description; piid_prefix = contract-number prefix (office DoDAAC, e.g. "W912EQ"). Only pass filters the ' +
       'user asked for. _meta.applied_filters lists what was applied; _meta.lag_note flags a window inside the ~90-day ' +
-      'DoD publication delay (say "not yet published", not "none").',
+      'DoD publication delay (say "may not be published yet", not "none").',
     inputSchema: {
       state: z.string().optional().describe('State — full name ("Florida") or 2-letter code ("FL").'),
       state_scope: z.enum(['pop', 'recipient', 'both']).optional().describe('Which location to match (default "pop").'),
@@ -881,6 +884,7 @@ server.registerTool(
   },
   async ({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
     const result = await searchPastContracts({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
+    annotateLag('search_past_contracts', result, { state, naics, psc, agency, recipient, date_from, date_to });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1116,6 +1120,7 @@ server.registerTool(
   async ({ company, uei, award_limit }) => {
     const userEmail = process.env.MCP_STDIO_USER_EMAIL || 'stdio@localhost';
     const result = await contractorAwardHistory({ company, uei, award_limit, actor: userEmail });
+    annotateLag('get_contractor_award_history', result, { company, uei, award_limit });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1522,6 +1527,7 @@ server.registerTool(
   },
   async ({ agency, fiscal_year }) => {
     const result = await getAgencySpendingDetailTool({ agency, fiscal_year });
+    annotateLag('get_agency_spending_detail', result, { agency, fiscal_year });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );

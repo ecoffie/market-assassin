@@ -18,6 +18,7 @@
  */
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { annotateResultContract } from '@/lib/mcp/result-contract';
+import { annotateLag } from '@/lib/mcp/lag-note';
 import { parseStageGroup } from '@/lib/opportunities/acquisition-stage';
 import { makeTier1Tools, TIER1_TOOL_DEFS, TIER1_TOOL_NAMES, type Tier1Db } from '@/lib/chat/tier1-tools';
 import { makeTier2Tools, TIER2_TOOL_DEFS, TIER2_TOOL_NAMES } from '@/lib/chat/tier2-tools';
@@ -865,7 +866,7 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
       'Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract so I can ' +
       'pursue it"). Filter by NAICS / agency / state / expiration window (months) / value / recompete-likelihood. ' +
       'Returns incumbent, agency, NAICS, obligated + ceiling value, period-of-performance end, suggested capture start, ' +
-      'likelihood — soonest-expiring first, starting 3 months out by default (contracts ending sooner are too late to pursue; they are counted in _meta.near_term, and months_min=0 includes them). Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
+      'likelihood — soonest-expiring first, starting 3 months out by default (contracts ending sooner are too late to pursue; they are counted in _meta.near_term, and months_min=0 includes them; a months_window of 3 or less lists them directly, with no _meta.near_term). Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
       'into vehicles[] under their parent IDV with its ordering end (null = unknown); sibling holder IDVs of one ' +
       'multiple-award vehicle are NOT merged; orders whose parent is not recorded are listed individually in ' +
       'unresolved_orders[] (parent_vehicle=UNKNOWN). capture_start_date is a SUGGESTED capture start (PoP end − 12 ' +
@@ -1035,8 +1036,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       '"business management support"); piid_prefix finds an office\'s awards by contract-number prefix (e.g. ' +
       '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
-      'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "not ' +
-      'yet published; recent awards may not appear yet" (in words, no data date), never "no award was made".',
+      'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
+      'awards may not be published yet" (in words, no data date), never "no award was made".',
     parameters: {
       type: 'object',
       properties: {
@@ -2353,6 +2354,12 @@ export async function runMcpTool(
     annotateResultContract(run.result, args, toolParameters(name));
   } catch (err) {
     console.error('[runMcpTool] result contract annotation failed', name, err);
+  }
+  // Structured lag note (source + rule, no data date) on every time-series award result.
+  try {
+    annotateLag(name, run.result, args);
+  } catch (err) {
+    console.error('[runMcpTool] lag annotation failed', name, err);
   }
   return run;
 }
