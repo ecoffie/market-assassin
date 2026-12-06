@@ -242,8 +242,9 @@ Runbook: **`docs/runbooks/decision-makers-sam-contacts.md`**. Read it before tou
   82,017 `sam_entities_pocs` rows are VENDOR POCs yet inherit `source='sam_opportunities_poc'`.
 - Unchanged rows are never re-upserted, so `last_data_advance` moves only on real mutations and
   `updated_at` means "content changed", not "a sweep passed over it".
-- **NOT done (next passes, in order):** person identity (~21K people behind 247K rows; 2,321
-  emails with conflicting names), then vendor-POC provenance + the two frozen importers.
+- Person identity is BUILT (views, 2026-09-20; runbook `docs/runbooks/decision-maker-identity.md`).
+  JOB 27 (2026-11-29): 25,398 identities (19,270 person). Display name: #2782. **NOT done:**
+  vendor-POC provenance + the two frozen importers.
 
 ### Specialty feeds (DIBBS · Grants · SBIR) — ⏸️ PARKED 2026-09-13
 Full record: **`docs/data-core-reliability-dibbs-grants-sbir.md`** (PR #1458). Read it; do NOT re-audit.
