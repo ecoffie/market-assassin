@@ -46,5 +46,20 @@ describe('customer framing is stripped before concept classification (search-pla
     expect(i.agencies).toEqual([]);
     expect(i.residual).toBe('janitorial services');
   });
+  it('"Where is the money in VA for HVAC maintenance?" keeps the Virginia filter (Codex on #3060)', () => {
+    const i = extractStructuredIntent('Where is the money in VA for HVAC maintenance?');
+    expect(i.states).toEqual(['VA']);
+    expect(i.agencies).toEqual([]);
+    expect(i.residual).toMatch(/hvac maintenance/);
+  });
+  it('set-aside words that are part of the CAPABILITY stay; the set-aside mention itself is stripped (Codex on #3060)', () => {
+    const c = extractStructuredIntent('WOSB set-aside compliance consulting');
+    expect(c.setAsides.length).toBeGreaterThan(0);
+    expect(c.residual).toMatch(/set.?aside compliance consulting/);
+    const m = extractStructuredIntent('HUBZone set-asides for translation services');
+    expect(m.residual).toBe('translation services');
+    const e = extractStructuredIntent('janitorial WOSB set-asides');
+    expect(e.residual).toBe('janitorial');
+  });
 });
 

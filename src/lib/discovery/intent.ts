@@ -132,7 +132,8 @@ const WRAPPERS = ['show me', 'show', 'find me', 'find', 'get me', 'give me', 'li
  * keeps "help" because only "help me" is a frame.
  */
 const LEADING_FRAMES = [
-  'where s the money for', 'where s the money in', 'where s the money', 'where is the money for', 'where is the money in', 'where is the money',
+  // No "… money in" frames: "where is the money in VA" keeps "in" for the location rule (Codex on #3060).
+  'where s the money for', 'where s the money', 'where is the money for', 'where is the money',
   'who buys', 'who is buying', 'who are buying',
   'where do i start', 'where should i start', 'help me',
   'i sell', 'we sell', 'i provide', 'we provide', 'i offer', 'we offer', 'i do', 'we do',
@@ -234,7 +235,16 @@ export function extractStructuredIntent(raw: string): StructuredIntent {
     const r = takePhrase(p, s.phrase);
     if (r.hit) { p = r.rest; if (!out.setAsides.includes(s.key)) out.setAsides.push(s.key); }
   }
-  if (out.setAsides.length) for (const w of SET_ASIDE_WORDS) { const r = takePhrase(p, w); if (r.hit) { p = r.rest; out.stripped.push(w); } }
+  // "set aside(s)" is stripped only where it ENDS the set-aside mention (then a preposition, an opportunity noun, or
+  // the end): "HUBZone set-asides for translation" -> stripped; "WOSB set-aside compliance consulting" keeps it as
+  // part of the capability (Codex on #3060).
+  if (out.setAsides.length) {
+    const end = `(?= (?:for|in|at|with|to|by|from|near|under|and|or|${[...OPP_NOUNS, ...CONTRACT_NOUNS].join('|')}) | ?$)`;
+    for (const w of SET_ASIDE_WORDS) {
+      const re = new RegExp(` ${w}${end}`);
+      if (re.test(p)) { p = p.replace(re, ' '); out.stripped.push(w); }
+    }
+  }
   // "in XX" with a 2-letter code is a LOCATION ("janitorial in va"); a bare "va" stays an agency.
   p = p.replace(/ in ([a-z]{2})(?= )/g, (m, code: string) => {
     const c = code.toUpperCase();
