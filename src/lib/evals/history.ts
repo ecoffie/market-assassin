@@ -17,6 +17,19 @@ import type { RunFingerprint } from './fingerprint';
 
 export const HISTORY_VERSION = 1;
 
+/**
+ * THE rule for an unmeasured model call (one rule for the spend tracker, per-case cost and history): no trace usage,
+ * a trace with no token counts, or tokens priced at $0 (a model missing from the price table). Never counted as $0.
+ */
+export function isUnmeasuredUsage(u: { missing: boolean; prompt_tokens: number; completion_tokens: number; cost_usd: number }): boolean {
+  return u.missing || u.prompt_tokens + u.completion_tokens === 0 || !(u.cost_usd > 0);
+}
+
+/** A config NAME as it may be published (a staging config id); anything else — e.g. a pasted token — is "[set]". */
+export function publicConfigName(c: string | null): string | null {
+  return c === null ? null : /^[a-z0-9][a-z0-9-]{0,40}$/.test(c) ? c : '[set]';
+}
+
 export interface HistoryCase {
   id: string;
   /** null = ungraded (unknown is not a pass). */
@@ -50,7 +63,7 @@ export interface HistoryRow {
  * Settings whose VALUE may be stored: numbers and model ids only. Every other key (host, base, email, token, bypass,
  * profile_trade, any future free-text flag) keeps its PRESENCE only ("[set]" / null). Allowlist, not denylist.
  */
-const PUBLIC_SETTINGS = new Set(['runs_per_case', 'budget_usd', 'judge', 'post_deploy', 'snapshot_sha256', 'classification_sha256']);
+const PUBLIC_SETTINGS = new Set(['runs_per_case', 'budget_usd', 'judge', 'post_deploy', 'snapshot_sha256', 'classification_sha256', 'profile_trade_sha256']);
 /** A string setting keeps its value only when it is a recognizable model id (a credential in the wrong env var never). */
 const MODEL_ID = /^(?:claude|gpt|o\d|gemini|llama|mistral|grok|deepseek|qwen|openai|anthropic|groq)[\w.:\/-]{0,78}$/i;
 
@@ -66,7 +79,7 @@ function publicFingerprint(fp: RunFingerprint | null): HistoryRow['fingerprint']
     ? Object.fromEntries(Object.entries(fp.settings).map(([k, v]) => [k, PUBLIC_SETTINGS.has(k) && (typeof v === 'number' || typeof v === 'boolean' || v === null || (typeof v === 'string' && (k.endsWith('_sha256') ? /^[0-9a-f]{64}$/.test(v) : MODEL_ID.test(v) && !v.includes('//')))) ? v : (v === null || v === undefined ? null : '[set]')]))
     : null;
   return {
-    id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: fp.config, models: fp.models,
+    id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: publicConfigName(fp.config), models: fp.models,
     prompts: { ...fp.prompts }, tools: fp.tools, staging_config: { ...fp.staging_config }, cases: fp.cases, settings,
   };
 }
@@ -86,7 +99,7 @@ export function historyRow(run: SuiteRun, opts: { runSpendUsd?: number | null } 
     at: run.at,
     suite: run.suite,
     kind: run.kind,
-    config: run.config,
+    config: publicConfigName(run.config),
     runs_per_case: run.runs_per_case,
     stopped: !!run.stopped,
     fingerprint: publicFingerprint(run.fingerprint ?? null),

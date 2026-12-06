@@ -36,6 +36,8 @@ import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
 import { listMcpTools } from '@/lib/mcp/tool-registry';
 import { safeHost } from '../fingerprint';
+import { isUnmeasuredUsage } from '../history';
+import { createHash } from 'node:crypto';
 
 /**
  * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
@@ -96,7 +98,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     });
     // An untraced turn spent real money we cannot count: null stops the run before the next paid call.
     const spend = turnUsage(turn.usage);
-    ctx.addSpend(spend.missing ? null : spend.cost_usd);
+    // Same rule as the per-case cost: an unmeasured call stops a budgeted run and blanks the run's published spend.
+    ctx.addSpend(isUnmeasuredUsage(spend) ? null : spend.cost_usd);
     const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
     if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; is ASK_MINDY_TRACE_EVENTS on for this preview?)`;
     return turn;
@@ -108,7 +111,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       id: c.id, error: t.error,
       // A turn without trace_usage, or with a trace but no token counts, has an unknown cost, never $0.
       // …and tokens priced at $0 (a model missing from the price table) is unmeasured too.
-      cost_usd: u.missing || u.prompt_tokens + u.completion_tokens === 0 || u.cost_usd <= 0 ? null : u.cost_usd,
+      cost_usd: isUnmeasuredUsage(u) ? null : u.cost_usd,
       ttft_ms: t.timing?.ttft_ms ?? null, latency_ms: t.timing?.total_ms ?? null,
     };
   };
@@ -135,7 +138,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           host: safeHost(ctx.args.host),
           // Same condition runCase uses to judge (any --judge value), so the record matches what ran.
           judge: ctx.args.judge ? (process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
-          profile_trade: ctx.args['profile-trade'] ?? null,
+          // Free text that can describe a customer: its hash only, never the words.
+          profile_trade_sha256: ctx.args['profile-trade'] ? createHash('sha256').update(ctx.args['profile-trade']).digest('hex') : null,
         },
       };
     },

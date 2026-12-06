@@ -14,7 +14,7 @@
  */
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { askChat, type ChatTurn } from '../../src/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '../../src/lib/chat/eval/grade';
@@ -25,7 +25,7 @@ import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
 import { execSync } from 'node:child_process';
 import { buildRunFingerprint, canonicalJson, safeHost } from '../../src/lib/evals/fingerprint';
-import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
+import { historyRow, appendHistory, historyPath, isUnmeasuredUsage } from '../../src/lib/evals/history';
 import { requestedModels } from '../../src/lib/evals/suites/ask-mindy';
 import { RESEARCH_SYSTEM_STATIC } from '../../src/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '../../src/lib/chat/tier0-tools';
@@ -88,7 +88,7 @@ const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerpri
     ...(suites.includes('competition') ? compChosen.map((x) => `comp:${x.id}`) : []),
     ...(suites.includes('benchmark') ? bench.map((x) => `bench:${x.id}`) : []),
   ],
-  settings: { host: safeHost(origin.origin), judge: judge ? judgeModel : null, profile_trade: arg('profile-trade') ?? null, budget_usd: budget },
+  settings: { host: safeHost(origin.origin), judge: judge ? judgeModel : null, profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
 })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
   at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null, fingerprints,
@@ -96,6 +96,7 @@ writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
 }, null, 2));
 
 let spent = 0;
+let unmeasuredTurns = 0;
 let stopped: string | null = null;
 
 async function ask(config: string, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
@@ -105,6 +106,8 @@ async function ask(config: string, message: string, sessionId: string, extra: { 
   });
   const u = turnUsage(turn.usage);
   spent += u.cost_usd;
+  // Every turn that RUNS counts (a follow-up's ungraded parent too): one unmeasured turn blanks the published spend.
+  if (isUnmeasuredUsage(u)) unmeasuredTurns++;
   // The header is honored only on a traced preview: no staging notice = the config did not apply, so the item is invalid.
   const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
   if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; ASK_MINDY_TRACE_EVENTS on the preview?)`;
@@ -167,6 +170,7 @@ for (const c of configs) {
   mkdirSync(join(outDir, c), { recursive: true });
   console.log(`== ${c}`);
   const spentBefore = spent;
+  const unmeasuredBefore = unmeasuredTurns;
   const items = await runConfig(c);
   results.set(c, items);
   writeFileSync(join(outDir, c, 'items.json'), JSON.stringify(items, null, 2));
@@ -181,11 +185,11 @@ for (const c of configs) {
         id: `${i.suite}:${i.id}`, pass: i.error || i.label === 'error' ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
         // A trace with no token counts is an UNMEASURED cost, not $0.
         // Tokens priced at $0 (an unpriced model) are unmeasured too.
-        cost_usd: i.usage.missing || (i.usage.prompt_tokens + i.usage.completion_tokens === 0) || i.usage.cost_usd <= 0 ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
+        cost_usd: isUnmeasuredUsage(i.usage) ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
       })),
     }, {
       // Spend excludes judge calls and counts an unmeasured turn as $0, so it is published only when neither happened.
-      runSpendUsd: judge || items.some((i) => i.usage.missing || i.usage.prompt_tokens + i.usage.completion_tokens === 0 || i.usage.cost_usd <= 0) ? null : spent - spentBefore,
+      runSpendUsd: judge || unmeasuredTurns !== unmeasuredBefore ? null : spent - spentBefore,
     }));
     console.log(`   history: +1 row → ${hp}`);
   }

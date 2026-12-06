@@ -143,3 +143,28 @@ describe('pre-check @ 6024deaa: unpriced = unmeasured; spend only when fully mea
     expect(historyRow({ ...run, fingerprint: fa }).fingerprint!.settings!.snapshot_sha256).toBe(fa.settings?.snapshot_sha256);
   });
 });
+
+describe('pre-check @ 3e6cecc2: one unmeasured rule; config and profile text never raw', () => {
+  it('isUnmeasuredUsage: missing, zero tokens, or an unpriced model ($0) are all unmeasured', async () => {
+    const { isUnmeasuredUsage } = await import('./history');
+    const u = { missing: false, prompt_tokens: 100, completion_tokens: 20, cost_usd: 0.003 };
+    expect(isUnmeasuredUsage(u)).toBe(false);
+    expect(isUnmeasuredUsage({ ...u, missing: true })).toBe(true);
+    expect(isUnmeasuredUsage({ ...u, prompt_tokens: 0, completion_tokens: 0 })).toBe(true);
+    expect(isUnmeasuredUsage({ ...u, cost_usd: 0 })).toBe(true);
+  });
+
+  it('a free-form --config (e.g. a pasted token) is published as "[set]"; a config id is kept', () => {
+    expect(historyRow({ ...run, config: 'luna-low', fingerprint: null }).config).toBe('luna-low');
+    expect(historyRow({ ...run, config: 'Xa9fKq2LmZ7tR4vB', fingerprint: null }).config).toBe('[set]');
+  });
+
+  it('ask-mindy: --profile-trade reaches the fingerprint as a hash only, never the words', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const { askMindySuite } = await import('./suites/ask-mindy');
+    const ctx = { config: 'current', outDir: '/tmp', args: { host: 'https://x.vercel.app', 'profile-trade': 'janitorial for Acme Holdings' }, spentUsd: () => 0, addSpend: () => {}, overBudget: () => false };
+    const fp2 = suiteRunFingerprint(askMindySuite() as unknown as import('./types').Suite<import('./types').EvalCase>, ctx, { git: { sha: 'a'.repeat(40), dirty: false } });
+    expect(JSON.stringify(fp2)).not.toContain('Acme Holdings');
+    expect(fp2.settings?.profile_trade_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
