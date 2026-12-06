@@ -18,7 +18,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyUserOwnsEmail, verifyMIAccess } from '@/lib/api-auth';
-import { provisionTeamWorkspace } from '@/lib/app/workspace';
+import { provisionTeamWorkspace, WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { tierAtLeast } from '@/lib/access/tier-rank';
 
@@ -93,6 +93,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, workspaceId, created });
   } catch (err) {
     console.error('[team/upgrade] provisioning failed:', err);
+    // A membership check that could not run is temporary: 503 (retry), never a hard failure.
+    if (err instanceof WorkspaceAccessUnknownError) {
+      return NextResponse.json({ success: false, error: 'access_check_unavailable' }, { status: 503 });
+    }
     return NextResponse.json({ success: false, error: 'Could not set up the team workspace' }, { status: 500 });
   }
 }

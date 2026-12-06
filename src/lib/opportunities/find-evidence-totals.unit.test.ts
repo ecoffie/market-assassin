@@ -172,4 +172,15 @@ describe('openEvidenceHeadline', () => {
     expect(openEvidenceHeadline(base, 'open now')).toBeNull();
     expect(openEvidenceHeadline({ ...base, evidence_totals: { complete: true, unit: 'rows', total: 0, direct: 0, related: 0, other: 0 } }, 'open now')).toBeNull();
   });
+  it('a floored count (lower bound, main #matched_count_floor) never gets the full-result split and keeps its "+"', () => {
+    const h = {
+      ...base, matched_count: 40, matched_count_floor: true,
+      evidence_totals: { complete: true, unit: 'rows', total: 40, direct: 10, related: 5, other: 25 },
+      evidence_counts: { DIRECT_MATCH: 10, RELATED_MARKET_CANDIDATE: 5 },
+      evidence_counts_scope: { rows_classified: 40 },
+    } as unknown as Parameters<typeof openEvidenceHeadline>[0];
+    const line = openEvidenceHeadline(h, 'open now');
+    expect(line).not.toMatch(/other\)/);
+    expect(line).toBe('40+ open now (first 40 by deadline: 10 direct · 5 related-market)');
+  });
 });

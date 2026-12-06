@@ -53,5 +53,5 @@ export function expiryAlertHtml(w: ExpiryWarning[]): string {
   const rows = w.map((x) => `<li><strong>${esc(x.credential)}</strong>: ${x.level === 'passed'
     ? `recorded expiry ${esc(x.expires_on)} has passed. Rotate it, or update src/lib/ops/credential-expiry.json if it was already rotated.`
     : `expires ${esc(x.expires_on)} (in ${x.days_left} days). Plan the rotation.`}</li>`).join('');
-  return `<p>Credential expiry reminder.</p><ul>${rows}</ul><p>Steps per credential: docs/ops/credentials-inventory.md</p>`;
+  return `<p>Credential expiry reminder.</p><ul>${rows}</ul><p>Rotation process: docs/ops/credentials-inventory.md (the per-credential inventory is in the private ops repo).</p>`;
 }

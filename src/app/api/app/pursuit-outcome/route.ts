@@ -31,10 +31,11 @@ export async function GET(request: NextRequest) {
   if (!pursuitOutcomesEnabledFor(email)) return NextResponse.json({ success: false, error: 'not_enabled' }, { status: 404 });
 
   const db = getAppSupabase();
-  const { workspaceId } = await resolveActiveWorkspace(email, request);
   let pursuit;
   try {
-    pursuit = await loadOwnedPursuit(db, pursuitId, email, workspaceId ?? null);
+    // Workspace resolution inside the try: an unknown membership answers 503, never a framework 500.
+    const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
+    pursuit = await loadOwnedPursuit(db, pursuitId, email, workspaceId ?? null, undefined, { asClient });
   } catch {
     return NextResponse.json({ success: false, error: 'pursuit_unavailable' }, { status: 503 });
   }
