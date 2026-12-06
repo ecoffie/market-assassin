@@ -113,7 +113,7 @@ async function runTest(
 // TEST DEFINITIONS
 // ============================================================
 
-const tests = [
+export const tests = [
   // CRITICAL: User-facing signup flows
   {
     name: 'Alerts Signup (Free)',
@@ -681,7 +681,8 @@ const tests = [
         .eq('event_type', 'page_view')
         .order('created_at', { ascending: false })
         .limit(400);
-      if (error) return { passed: true, message: `sample unavailable: ${error.message}` };
+      // A failed sample read is UNKNOWN, never a pass (the bug this check exists to catch).
+      if (error) return { passed: false, unknown: true, message: `sample unavailable: ${error.message}` };
 
       // the same fields the feature-usage dashboard reads: surface (the map emits only this), path and panel
       const samples = (data || []).map((r) => {
@@ -710,10 +711,11 @@ const tests = [
         .in('status', ['pending', 'retrying']);
 
       if (error) {
-        // Table may not exist
+        // A failed read (missing table, timeout, permissions) is UNKNOWN — never "✓ Pass" with a guessed reason.
         return {
-          passed: true,
-          message: 'Dead letter table not found (optional feature)',
+          passed: false,
+          unknown: true,
+          message: `Dead letter queue unreadable: ${error.message}`,
         };
       }
 
@@ -773,9 +775,10 @@ export async function GET(request: NextRequest) {
   // UNKNOWN (too little data to judge) is neither a pass nor a failure: counted on its own, out of the pass rate.
   const unknown = results.filter((r) => r.unknown).length;
   const passed = results.filter((r) => r.passed && !r.unknown).length;
-  const failed = results.filter((r) => !r.passed).length;
+  // UNKNOWN is neither a pass nor a failure: it is counted separately and never pages anyone as a failure.
+  const failed = results.filter((r) => !r.passed && !r.unknown).length;
   const criticalFailures = results.filter(
-    (r) => !r.passed && tests.find((t) => t.name === r.name)?.critical
+    (r) => !r.passed && !r.unknown && tests.find((t) => t.name === r.name)?.critical
   );
 
   const report: HealthCheckReport = {
@@ -794,7 +797,7 @@ export async function GET(request: NextRequest) {
   // Send email alert if there are failures
   if (sendEmail && failed > 0) {
     try {
-      const failedTests = results.filter((r) => !r.passed);
+      const failedTests = results.filter((r) => !r.passed && !r.unknown);
       const emailHtml = `
         <h2>🚨 GovCon Giants Health Check Alert</h2>
         <p><strong>Time:</strong> ${report.timestamp}</p>
