@@ -93,11 +93,11 @@ export function rankGrantsByRelevance(grants: GrantResult[], keyword: string): G
   const terms = grantKeywordTerms(k);
   const aln = ALN.test(k) ? k : null;
   const tier = (g: GrantResult): { match: NonNullable<GrantResult['match']>; rank: number } => {
-    const title = (g.title || '').toLowerCase();
     const normTitle = normalizeGrantText(g.title || '');
     if (aln && g.cfdaList.includes(aln)) return { match: 'assistance_listing', rank: 0 };
     if (normK.length > 0 && normTitle === normK) return { match: 'title', rank: 0 };
-    const hits = terms.filter((t) => new RegExp(`\\b${escapeRegExp(t)}`).test(title)).length;
+    const titleTokens = new Set(normTitle.split(' ').filter(Boolean));
+    const hits = terms.filter((t) => titleTokens.has(t)).length;
     if (terms.length > 0 && hits === terms.length) return { match: 'title', rank: 1 };
     if (terms.length === 0 && normK.length > 0 && new RegExp(`\\b${escapeRegExp(normK)}\\b`).test(normTitle)) {
       return { match: 'title', rank: 1 };

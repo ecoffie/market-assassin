@@ -46,6 +46,17 @@ describe('rankGrantsByRelevance', () => {
     ]);
   });
 
+  it('matches complete title tokens rather than arbitrary prefixes', () => {
+    const ranked = rankGrantsByRelevance([
+      g('Rural Broadbanding Workforce Training'),
+      g('Rural Broadband Deployment'),
+    ], 'rural broadband');
+    expect(ranked.map((x) => [x.title, x.match])).toEqual([
+      ['Rural Broadband Deployment', 'title'],
+      ['Rural Broadbanding Workforce Training', 'title_partial'],
+    ]);
+  });
+
   it('an Assistance Listing number keyword matches the listing, not the text', () => {
     const ranked = rankGrantsByRelevance([g('Other program', { cfdaList: ['93.123'] }), g('Target program', { cfdaList: ['10.886'] })], '10.886');
     expect(ranked[0]).toMatchObject({ title: 'Target program', match: 'assistance_listing' });
@@ -196,5 +207,39 @@ describe('search_grants tool', () => {
     }), { status: 200 })));
     const rTruncAgency = await grantsSearch({ keyword: 'rural broadband', agency: 'USDA', status: 'posted' });
     expect(rTruncAgency._meta.total).toBeNull();
+  });
+
+  it('breaks equal-relevance ties by postedDate across posted and forecasted', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as Record<string, unknown>;
+      if (body.oppStatuses === 'forecasted') {
+        return new Response(JSON.stringify({
+          oppHits: [hit('f1', 'Rural Broadband Technical Assistance', { oppStatus: 'forecasted', openDate: '10/25/2025' })],
+          hitCount: 1,
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        oppHits: [hit('p1', 'Rural Broadband Deployment', { openDate: '10/01/2025' })],
+        hitCount: 1,
+      }), { status: 200 });
+    }));
+    const r = await grantsSearch({ keyword: 'rural broadband', limit: 1 });
+    expect(r.grants.map((x) => [x.title, x.status])).toEqual([
+      ['Rural Broadband Technical Assistance', 'forecasted'],
+    ]);
+  });
+
+  it('cross-status overlap on truncated pages reports total=null instead of guessing unique total', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as Record<string, unknown>;
+      const status = body.oppStatuses === 'forecasted' ? 'forecasted' : 'posted';
+      return new Response(JSON.stringify({
+        oppHits: [hit('dup1', 'Rural Broadband Deployment', { oppStatus: status })],
+        hitCount: 50,
+      }), { status: 200 });
+    }));
+    const r = await grantsSearch({ keyword: 'rural broadband', limit: 10 });
+    expect(r.grants).toHaveLength(1);
+    expect(r._meta.total).toBeNull();
   });
 });

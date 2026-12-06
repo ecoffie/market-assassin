@@ -79,27 +79,31 @@ export async function grantsSearch(input: GrantsToolInput): Promise<GrantsToolRe
   const { items: deduped, duplicateCount } = statuses.length > 1
     ? dedupeGrants(runs.flatMap((r) => r.grants))
     : { items: runs[0].grants, duplicateCount: 0 };
-  const merged = statuses.length > 1
-    ? (keyword
-      ? rankGrantsByRelevance(deduped, keyword)
-      : deduped
-        .map((g, i) => ({ g, i, ms: parseGrantDateMs(g.postedDate) }))
-        .sort((a, b) => {
-          if (a.ms !== null && b.ms !== null && a.ms !== b.ms) return b.ms - a.ms;
-          if (a.ms !== null && b.ms === null) return -1;
-          if (a.ms === null && b.ms !== null) return 1;
-          return a.i - b.i;
-        })
-        .map(({ g }) => g)
-    ).slice(0, limit)
+  const dateOrdered = statuses.length > 1
+    ? deduped
+      .map((g, i) => ({ g, i, ms: parseGrantDateMs(g.postedDate) }))
+      .sort((a, b) => {
+        if (a.ms !== null && b.ms !== null && a.ms !== b.ms) return b.ms - a.ms;
+        if (a.ms !== null && b.ms === null) return -1;
+        if (a.ms === null && b.ms !== null) return 1;
+        return a.i - b.i;
+      })
+      .map(({ g }) => g)
     : deduped;
+  const merged = statuses.length > 1
+    ? (keyword ? rankGrantsByRelevance(dateOrdered, keyword) : dateOrdered).slice(0, limit)
+    : dateOrdered;
 
   const failedStatuses = statuses.filter((_, i) => runs[i].degraded);
   const degraded = failedStatuses.length > 0;
   const anyUnknownTotal = runs.some((r) => r.degraded || r.total === null);
+  const allRunsFullyCovered = !anyUnknownTotal && runs.every((r) => r.grants.length >= (r.total as number));
+  // If cross-status duplicates occurred on truncated pages, uninspected overlap makes the unique total unknown.
   const total = anyUnknownTotal
     ? null
-    : Math.max(merged.length, runs.reduce((n, r) => n + (r.total as number), 0) - duplicateCount);
+    : duplicateCount > 0
+      ? (allRunsFullyCovered ? deduped.length : null)
+      : runs.reduce((n, r) => n + (r.total as number), 0);
   const forecastedIdx = statuses.indexOf('forecasted');
   const forecastedCount = forecastedIdx === -1 || runs[forecastedIdx].degraded
     ? null
