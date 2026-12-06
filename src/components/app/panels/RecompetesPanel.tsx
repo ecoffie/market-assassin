@@ -516,6 +516,9 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       // If the API degraded to last-good data during an outage, surface the honest
       // "as of {time}" banner; otherwise clear it (we're back on live data).
       setDegraded(data._degraded ? { servedAt: data._servedAt ?? null } : null);
+      // The DATA SOURCE is part of the signature: a count from a last-good snapshot is never carried into live results
+      // (or the reverse), so every number shown comes from the same source as the stale-data warning.
+      const sourcedSig = `${requestSig}|${data._degraded ? `snapshot:${data._servedAt ?? '?'}` : 'live'}`;
 
       // The TRUTHFUL count of vehicles matching these filters server-side — the page
       // below is capped at 200, so this is the only honest "how many are there".
@@ -526,10 +529,10 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setMatchCapped(capped);
 
       if (data.near_term && typeof data.near_term === 'object') {
-        nearTermSigRef.current = requestSig;
+        nearTermSigRef.current = sourcedSig;
         setNearTermExcluded(typeof data.near_term.excluded_count === 'number' ? data.near_term.excluded_count : null);
         setNearTermMonths(typeof data.near_term.months === 'number' ? data.near_term.months : 3);
-      } else if (!retainNearTermRef.current || nearTermSigRef.current !== requestSig) {
+      } else if (!retainNearTermRef.current || nearTermSigRef.current !== sourcedSig) {
         // A NEW search, or any server-side filter changed (e.g. "Set-asides I qualify for"): the old count is not this
         // search's count. Drop it ("—" / page count only when the page holds every match).
         setNearTermExcluded(undefined);
@@ -734,6 +737,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     awardType: 'definitive' | 'task'; contracts: ExpiringContract[]; summary: ContractSummary | null;
     matchTotal: number | null; matchCapped: boolean; degraded: { servedAt: string | null } | null; error: string | null;
     includeNearTerm: boolean; nearTermExcluded: number | null | undefined; nearTermMonths: number;
+    nearTermSig: string | null;
     lastSubmitted: typeof lastSubmitted;
   }>(null);
 
@@ -742,7 +746,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setAskSnapshot({
         naics: naicsFilter, usingProfile: usingProfileDefaults, myStatesOnly, eligibleOnly, awardType,
         contracts, summary, matchTotal, matchCapped, degraded, error,
-        includeNearTerm, nearTermExcluded, nearTermMonths, lastSubmitted,
+        includeNearTerm, nearTermExcluded, nearTermMonths, nearTermSig: nearTermSigRef.current, lastSubmitted,
       });
     }
     // The answer is an expiring-contracts list, shown unnarrowed by the profile-only toggles (the
@@ -771,6 +775,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setError(askSnapshot.error);
     setIncludeNearTerm(askSnapshot.includeNearTerm);
     setNearTermExcluded(askSnapshot.nearTermExcluded);
+    nearTermSigRef.current = askSnapshot.nearTermSig; // the restored count's own search, not the asked one
     setNearTermMonths(askSnapshot.nearTermMonths);
     setLastSubmitted(askSnapshot.lastSubmitted);
     setAskSnapshot(null);

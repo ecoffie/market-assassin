@@ -47,6 +47,7 @@ let mockLaterRows = [LATER_ROW];
 let mockTargetAgencies: string[] = [];
 let mockCapped = false;
 let mockBusinessType: string | null = null;
+let mockDefaultFromSnapshot = false;
 
 async function routedFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
@@ -58,6 +59,7 @@ async function routedFetch(input: RequestInfo | URL): Promise<Response> {
       success: true,
       contracts: rows,
       pagination: { total: rows.length, capped: mockCapped },
+      ...(mockDefaultFromSnapshot && !showAll ? { _degraded: true, _servedAt: '2015-06-01T00:00:00Z' } : {}),
       near_term: showAll
         ? null
         : { months: 3, excluded_count: mockNearTermExcluded, excluded_count_basis: 'records', include_with: 'monthsMin=0' },
@@ -82,6 +84,7 @@ beforeEach(() => {
   mockTargetAgencies = [];
   mockCapped = false;
   mockBusinessType = null;
+  mockDefaultFromSnapshot = false;
   vi.stubGlobal('fetch', vi.fn(routedFetch));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -203,6 +206,23 @@ describe('RecompetesPanel — the carried near-term count belongs to ONE search'
     expect(req).toContain('monthsMin=0');
     expect($('ending-soon-count')?.textContent).not.toBe('14');
     expect(host.textContent).not.toContain('all results; award records');
+  });
+});
+
+describe('RecompetesPanel — a snapshot count never carries into live results', () => {
+  it('first search served from the last-good SNAPSHOT, Show all succeeds LIVE: the snapshot count is dropped', async () => {
+    mockDefaultFromSnapshot = true;
+    await renderPanel();
+    expect($('ending-soon-count')?.textContent).toBe('14'); // shown alongside the snapshot warning
+    await act(async () => { ($('near-term-toggle') as HTMLButtonElement).click(); });
+    await flush();
+    expect($('ending-soon-count')?.textContent).not.toBe('14');
+    expect(host.textContent).not.toContain('all results; award records');
+  });
+  it('clearing an Ask Mindy search restores the count together with ITS search signature (source check)', () => {
+    const src = readFileSync(`${process.cwd()}/src/components/app/panels/RecompetesPanel.tsx`, 'utf8');
+    expect(src).toMatch(/nearTermSig: nearTermSigRef\.current, lastSubmitted,/);
+    expect(src).toMatch(/setNearTermExcluded\(askSnapshot\.nearTermExcluded\);\s*\n\s*nearTermSigRef\.current = askSnapshot\.nearTermSig;/);
   });
 });
 
