@@ -13,19 +13,34 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 interface Priority { level: 'go' | 'watch' | 'stop'; title: string; body: string; rec: string }
 interface Health {
   agency: string; windowDays: number; grounded: boolean;
-  smallBizParticipation: { activeOpps: number; withSetAside: number; pct: number | null };
+  scope: { status: 'department' | 'subagency' | 'unsupported'; reason: string | null };
+  smallBizParticipation: {
+    activeOpps: number; withSetAside: number | null; pct: number | null;
+    status: 'measured' | 'unavailable' | 'unsupported'; reason: string | null;
+  };
   setAsideMix: { label: string; count: number }[];
+  openNoticeSample: { rows: number; of: number; complete: boolean };
   awardedSetAsideMix: { label: string; count: number }[];
+  awardedSetAside: { identity: { name: string; tier: 'toptier' | 'subtier' } | null; total: number | null; note: string | null };
+  identities?: { samDepartment: string | null; awardRecord: { name: string; tier: 'toptier' | 'subtier' } | null; depthAgency: string | null };
   marketCoverage: { distinctNaics: number; topNaics: { naics: string; opps: number }[] };
   winners: {
-    awardsWithAwardee: number; distinctWinners: number;
+    status: 'measured' | 'zero' | 'unavailable' | 'unsupported'; reason: string | null;
+    awardNoticesInWindow: number | null;
+    window: { since: string; until: string; days: number; basis: string };
+    awardsWithAwardee: number | null; distinctWinners: number | null; awardsWithAmount: number | null;
     topWinners: { name: string; total: number; awards: number }[];
-    firstTimeVendors: number | null; concentrationPct: number | null;
+    firstTimeVendors: number | null;
+    firstTime: { lookbackStart: string | null; lookbackDays: number | null; historySufficient: boolean; definition: string };
+    concentrationPct: number | null; concentrationNote?: string | null; complete: boolean; error: string | null;
   };
   competitionDepth: {
     resolvedAgency: string | null; grounded: boolean; sampled: number; sampledWithData: number;
     avgBidders: number | null; medianBidders: number | null;
     singleBidCount: number; singleBidPct: number | null; note: string;
+    strength: 'insufficient' | 'limited' | 'sampled' | 'strong';
+    singleBidMoe: number | null; singleBidPlain: string | null;
+    singleBidSampleInterval: { low: number; high: number } | null; intervalScope: string; sampleOrder: string;
   };
   notYetMeasurable: { metric: string; needs: string }[];
 }
@@ -110,7 +125,8 @@ export default function CompetitionHealthDashboard() {
     if (!password) return;
     setLoading(true); setLoadError('');
     try {
-      const r = await fetch(`/api/admin/competition-health?password=${encodeURIComponent(password)}&agency=${encodeURIComponent(agency)}`);
+      // The password goes in a header, never the URL (it would land in access logs).
+      const r = await fetch(`/api/admin/competition-health?agency=${encodeURIComponent(agency)}`, { headers: { 'x-admin-password': password } });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setData(d as CHData);
@@ -178,23 +194,53 @@ export default function CompetitionHealthDashboard() {
           {/* SUPPLIER HEALTH + DIVERSITY */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
             <Card title="Small-business participation" sub="% of active solicitations carrying a set-aside — the number a procurement director is graded on.">
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6 }}>
-                <span style={{ fontSize: 34, fontWeight: 800, color: '#3ecf8e', fontVariantNumeric: 'tabular-nums' }}>{sb?.pct == null ? '—' : `${sb.pct}%`}</span>
+              {sb && sb.status !== 'measured' ? (
+                <StatusNote status={sb.status} reason={sb.reason} />
+              ) : (
+                <>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 34, fontWeight: 800, color: '#3ecf8e', fontVariantNumeric: 'tabular-nums' }}>{sb?.pct == null ? '—' : `${Math.round(sb.pct)}%`}</span>
+                {/* EXACT, not sampled — a head-count over every active solicitation. The chip is
+                    the contrast that makes the SAMPLED depth card legible as a different kind of
+                    number rather than a less trustworthy one. */}
+                <Provenance kind="exact" />
               </div>
               <div style={{ fontSize: 13, color: '#94a3b8' }}>
-                <b style={{ color: '#e2e8f0' }}>{sb?.withSetAside.toLocaleString()}</b> of <b style={{ color: '#e2e8f0' }}>{sb?.activeOpps.toLocaleString()}</b> active solicitations carry a set-aside · buying across <b style={{ color: '#e2e8f0' }}>{h.marketCoverage.distinctNaics}</b> NAICS.
+                {/* An unknown set-aside count is shown as unknown, never as "0 of N". */}
+                <b style={{ color: '#e2e8f0' }}>{sb?.withSetAside == null ? 'unknown' : sb.withSetAside.toLocaleString()}</b> of <b style={{ color: '#e2e8f0' }}>{sb?.activeOpps.toLocaleString()}</b> active solicitations carry a set-aside.
               </div>
+                </>
+              )}
               {h.setAsideMix.length > 0 && (
                 <div style={{ marginTop: 14 }}>
                   <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', color: '#64748b', marginBottom: 8 }}>Set-aside mix · open notices</div>
+                  {/* The mix (and NAICS coverage) come from a bounded row pull. Say so: the % above is
+                      exact, this breakdown is not. */}
+                  {!h.openNoticeSample.complete && (
+                    <div style={{ marginBottom: 8 }}><Provenance kind="sampled" n={h.openNoticeSample.rows} of={h.openNoticeSample.of} unit="active notices (unordered, not the population)" /></div>
+                  )}
                   {h.setAsideMix.map((m) => <MixRow key={m.label} label={m.label} count={m.count} max={mixMax} color="#6366f1" />)}
                 </div>
               )}
             </Card>
 
             <Card title="Award record · who actually won" sub="Set-aside mix from the recompete/award record (set_aside_enriched) — stronger signal than open notices.">
+              {h.identities && (
+                // Three agency keys feed this page. Show them side by side so a mismatch is visible, not hidden.
+                <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
+                  Agency keys: SAM department <b style={{ color: '#94a3b8' }}>{h.identities.samDepartment ?? 'not in scope'}</b>
+                  {' · '}award record <b style={{ color: '#94a3b8' }}>{h.identities.awardRecord ? `${h.identities.awardRecord.name} (${h.identities.awardRecord.tier})` : 'not resolved'}</b>
+                  {' · '}competition depth <b style={{ color: '#94a3b8' }}>{h.identities.depthAgency ?? 'not resolved'}</b>
+                </div>
+              )}
+              {h.awardedSetAside.identity && (
+                <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 10 }}>
+                  Matched exactly to <b style={{ color: '#e2e8f0' }}>{h.awardedSetAside.identity.name}</b>
+                  {h.awardedSetAside.total != null && <> · {h.awardedSetAside.total.toLocaleString()} enriched awards</>}
+                </div>
+              )}
               {h.awardedSetAsideMix.length === 0 ? (
-                <div style={{ padding: '18px 4px', fontSize: 13, color: '#64748b' }}>No enriched award set-aside data for this agency yet.</div>
+                <div style={{ padding: '18px 4px', fontSize: 13, color: '#64748b' }}>{h.awardedSetAside.note ?? 'No enriched award set-aside data for this agency.'}</div>
               ) : (
                 <div>
                   {h.awardedSetAsideMix.map((m) => <MixRow key={m.label} label={m.label} count={m.count} max={awMax} color="#3ecf8e" />)}
@@ -209,6 +255,9 @@ export default function CompetitionHealthDashboard() {
           {/* MARKET COVERAGE */}
           {h.marketCoverage.topNaics.length > 0 && (
             <Card title="Market coverage · where the buying concentrates" sub="Top NAICS by active-solicitation volume — is competition spread, or piled into a few codes?">
+              <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 8 }}>
+                {h.marketCoverage.distinctNaics} NAICS seen{!h.openNoticeSample.complete && <> in a {h.openNoticeSample.rows.toLocaleString()}-row sample of {h.openNoticeSample.of.toLocaleString()} active notices (a lower bound, not the population)</>}.
+              </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
                 {h.marketCoverage.topNaics.map((n, i) => (
                   <div key={n.naics} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: i < h.marketCoverage.topNaics.length - 1 ? '1px solid #1e293b' : 'none', fontSize: 13 }}>
@@ -224,31 +273,51 @@ export default function CompetitionHealthDashboard() {
             </Card>
           )}
 
-          {/* WHO WON — the award record (awardee name + $ from PR #1062 backfill) */}
-          {h.winners.distinctWinners > 0 && (
-            <Card title="Who won · the award record" sub={`Recent winners at this buyer — name + $ from the award notices. ${h.winners.awardsWithAwardee.toLocaleString()} awards, ${h.winners.distinctWinners.toLocaleString()} distinct firms.`}>
-              {/* KPI strip */}
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-                <Kpi value={h.winners.distinctWinners.toLocaleString()} label="distinct winners" />
-                <Kpi value={h.winners.firstTimeVendors == null ? '—' : String(h.winners.firstTimeVendors)} label="first-time (top 15)" color="#3ecf8e" />
-                <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label="top-3 share of $" color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
+          {/* WHO WON — supplier-base breadth over the WHOLE window (DB aggregate, migration 20261006).
+              No "Exact" chip: the previous card claimed one while computing from a capped 1,000-row
+              slice (712 shown vs 4,763 real for DoD). It stays off until the population calculation
+              is verified in production. */}
+          <Card title="Who won · supplier-base breadth" sub={`Award notices posted ${fmtDate(h.winners.window.since)} – ${fmtDate(h.winners.window.until)} (${h.winners.window.days} days, by ${h.winners.window.basis}). Winner = distinct awardee name.`}>
+            {(h.winners.status === 'unavailable' || h.winners.status === 'unsupported') ? (
+              <StatusNote status={h.winners.status} reason={h.winners.reason} />
+            ) : h.winners.status === 'zero' ? (
+              <div style={{ padding: '10px 4px', fontSize: 13, color: '#94a3b8' }}>
+                <div style={{ fontSize: 26, fontWeight: 800, color: '#e2e8f0' }}>0</div>
+                distinct winners · {h.winners.reason}
               </div>
-              {/* top winners by $ */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                {h.winners.topWinners.map((w, i) => (
-                  <div key={w.name} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: i < h.winners.topWinners.length - 1 ? '1px solid #1e293b' : 'none', fontSize: 13 }}>
-                    <span style={{ width: 18, fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12, color: '#64748b' }}>{i + 1}</span>
-                    <span style={{ flex: 1, color: '#cbd5e1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.name}</span>
-                    {w.awards > 1 && <span style={{ fontSize: 11, color: '#64748b' }}>{w.awards} awards</span>}
-                    <span style={{ width: 76, textAlign: 'right', color: '#e2e8f0', fontWeight: 600, fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(w.total)}</span>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+                  <Kpi value={h.winners.distinctWinners == null ? '—' : h.winners.distinctWinners.toLocaleString()} label={`distinct winners · ${h.winners.awardsWithAwardee?.toLocaleString() ?? '—'} awards`} />
+                  <Kpi
+                    value={h.winners.firstTimeVendors == null ? '—' : h.winners.firstTimeVendors.toLocaleString()}
+                    label={`${h.winners.firstTime.historySufficient ? 'first-time winners' : 'not seen before (history too short)'} · record since ${h.winners.firstTime.lookbackStart ? fmtDate(h.winners.firstTime.lookbackStart) : 'unknown'}`}
+                    color={h.winners.firstTime.historySufficient ? '#3ecf8e' : '#64748b'}
+                  />
+                  <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={h.winners.concentrationNote ? 'top-3 share withheld: a placeholder awardee is in the record' : `top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
+                </div>
+                {!h.winners.firstTime.historySufficient && (
+                  <div style={{ fontSize: 12, color: '#94a3b8', background: 'rgba(148,163,184,.06)', border: '1px solid #1e293b', borderRadius: 8, padding: '8px 11px', marginBottom: 12 }}>
+                    Mindy&apos;s award record for this agency starts {h.winners.firstTime.lookbackStart ? fmtDate(h.winners.firstTime.lookbackStart) : 'at an unknown date'}
+                    {h.winners.firstTime.lookbackDays != null && <> ({h.winners.firstTime.lookbackDays} days before this window)</>}. That is too little history to call a winner &quot;first-time&quot;; most of these are firms the record had not seen yet. {h.winners.firstTime.definition}
                   </div>
-                ))}
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 10, paddingTop: 9, borderTop: '1px solid #1e293b' }}>
-                Windowed on notice posting date (the award-date field has parse errors in the source backfill). Amounts as reported on the award notice.
-              </div>
-            </Card>
-          )}
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                  {h.winners.topWinners.map((w, i) => (
+                    <div key={w.name} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: i < h.winners.topWinners.length - 1 ? '1px solid #1e293b' : 'none', fontSize: 13 }}>
+                      <span style={{ width: 18, fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12, color: '#64748b' }}>{i + 1}</span>
+                      <span style={{ flex: 1, color: '#cbd5e1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.name}</span>
+                      {w.awards > 1 && <span style={{ fontSize: 11, color: '#64748b' }}>{w.awards} awards</span>}
+                      <span style={{ width: 76, textAlign: 'right', color: '#e2e8f0', fontWeight: 600, fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(w.total)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 10, paddingTop: 9, borderTop: '1px solid #1e293b' }}>
+                  Windowed on notice posting date (the award-date field has parse errors in the source backfill). Amounts as reported on the award notice. Exact-name identity: case variants of one firm count separately.
+                </div>
+              </>
+            )}
+          </Card>
 
           {/* COMPETITION DEPTH — NOW LIVE (avg bidders + single-bid rate from the award detail endpoint) */}
           <Card title="Competition depth · average bidders" sub="How many firms actually bid on this buyer's awards — the marquee competition metric. Sampled from the award record.">
@@ -258,22 +327,50 @@ export default function CompetitionHealthDashboard() {
               <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7 }}>
                 <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', color: '#64748b', fontWeight: 700 }}>Sampled from</span>
                 <span style={{ color: '#e2e8f0', fontWeight: 600, background: 'rgba(62,207,142,.08)', border: '1px solid rgba(62,207,142,.20)', borderRadius: 6, padding: '2px 8px' }}>{h.competitionDepth.resolvedAgency}</span>
-                <span style={{ color: '#64748b' }}>· USASpending awarding agency (FPDS offers-received)</span>
+                <span style={{ color: '#64748b' }}>· USASpending awarding agency (USASpending offers-received)</span>
               </div>
             )}
             {!h.competitionDepth.grounded ? (
               <div style={{ padding: '14px 4px', fontSize: 13, color: '#64748b' }}>{h.competitionDepth.note}</div>
             ) : (
               <>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-                  <Kpi value={String(h.competitionDepth.avgBidders)} label="avg bidders" color={h.competitionDepth.avgBidders != null && h.competitionDepth.avgBidders < 2 ? '#f0616d' : '#f1f5f9'} />
-                  <Kpi value={h.competitionDepth.singleBidPct == null ? '—' : `${h.competitionDepth.singleBidPct}%`} label="single-bid rate" color={h.competitionDepth.singleBidPct != null && h.competitionDepth.singleBidPct >= 40 ? '#e8b13a' : '#3ecf8e'} />
-                  <Kpi value={String(h.competitionDepth.medianBidders)} label="median bidders" />
-                  <Kpi value={String(h.competitionDepth.sampledWithData)} label="awards sampled" />
+                {/* THE EXECUTIVE READ FIRST — a plain band, not a decimal.
+                    Eric 2026-08-22: "47.9% can be mathematically accurate for those 48
+                    observations while still communicating more certainty than the evidence
+                    warrants." At n=48 the 95% CI on 47.9% is ~±14 points. So the headline is
+                    "About half"; the exact value stays below it for analysts. */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 30, fontWeight: 700, color: h.competitionDepth.singleBidPct != null && h.competitionDepth.singleBidPct >= 40 ? '#e8b13a' : '#3ecf8e', lineHeight: 1.15 }}>
+                    {h.competitionDepth.singleBidPlain ?? '—'}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: '#cbd5e1', marginTop: 3 }}>
+                    of sampled recent awards received exactly one reported offer
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 6, fontVariantNumeric: 'tabular-nums' }}>
+                    Observed single-bid rate: <b style={{ color: '#94a3b8' }}>{h.competitionDepth.singleBidPct == null ? '—' : `${Math.round(h.competitionDepth.singleBidPct)}%`}</b>
+                    {' '}(n={h.competitionDepth.sampledWithData})
+                    {' · '}
+                    <b style={{ color: '#94a3b8' }}>~{h.competitionDepth.avgBidders}</b> average offers
+                    {' · '}median <b style={{ color: '#94a3b8' }}>{h.competitionDepth.medianBidders}</b>
+                  </div>
+                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 6 }}>
+                    <Provenance kind="sampled" n={h.competitionDepth.sampledWithData} strength={h.competitionDepth.strength} of={h.competitionDepth.sampled} />
+                    {h.competitionDepth.sampleOrder && <span style={{ marginLeft: 8 }}>Sample: {h.competitionDepth.sampleOrder}.</span>}
+                  </div>
+                  {/* The interval is shown ONLY with its scope. The sample is the most recent awards,
+                      not a random draw, so it cannot support an agency-wide estimate (review 2026-10-06). */}
+                  {h.competitionDepth.singleBidSampleInterval && (
+                    <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6, lineHeight: 1.5 }}>
+                      Sampling interval for these {h.competitionDepth.sampledWithData} awards:{' '}
+                      <b style={{ color: '#94a3b8' }}>{Math.round(h.competitionDepth.singleBidSampleInterval.low)}&ndash;{Math.round(h.competitionDepth.singleBidSampleInterval.high)}%</b>
+                      {h.competitionDepth.singleBidMoe != null && <> (&plusmn;{Math.round(h.competitionDepth.singleBidMoe)} pts)</>}.{' '}
+                      {h.competitionDepth.intervalScope}
+                    </div>
+                  )}
                 </div>
                 {h.competitionDepth.singleBidPct != null && h.competitionDepth.singleBidPct >= 40 && (
                   <div style={{ fontSize: 13, color: '#e2e8f0', background: 'rgba(232,177,58,.10)', border: '1px solid rgba(232,177,58,.24)', borderRadius: 9, padding: '10px 13px', marginBottom: 10 }}>
-                    <b style={{ color: '#e8b13a' }}>{h.competitionDepth.singleBidPct}% of recent awards drew ≤1 bidder.</b> These are under-competed markets — the ones where broadening outreach (Rule-of-Two set-asides, industry days) most improves price and participation.
+                    <b style={{ color: '#e8b13a' }}>Roughly {Math.round(h.competitionDepth.singleBidPct)}% of sampled awards drew exactly one reported offer.</b> These are under-competed markets — the ones where broadening outreach (Rule-of-Two set-asides, industry days) most improves price and participation.
                   </div>
                 )}
                 <div style={{ fontSize: 12, color: '#64748b', paddingTop: 4 }}>{h.competitionDepth.note}</div>
@@ -331,6 +428,7 @@ function MixRow({ label, count, max, color }: { label: string; count: number; ma
     </div>
   );
 }
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const fmtMoney = (n: number) => {
   if (!n) return '—';
   if (n >= 1e9) return `$${(n / 1e9).toFixed(n / 1e9 >= 100 ? 0 : 1)}B`;
@@ -338,6 +436,66 @@ const fmtMoney = (n: number) => {
   if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;
   return `$${n}`;
 };
+/**
+ * PROVENANCE CHIP — says how much weight a number should carry, without methodology.
+ *
+ * Eric, 2026-08-22, on this page reading as not credible: "make the distinction between
+ * exact and sampled visually explicit... It teaches the procurement director how much
+ * confidence to place in each number without forcing them to read methodology."
+ *
+ * EXACT   = a head-count over the whole population (1,470 of 3,240 solicitations).
+ * SAMPLED = an observation over n awards, with the strength of that n stated.
+ *
+ * Strength tiers are deliberately SEPARATE from MIN_SAMPLE. MIN_SAMPLE is the epistemic
+ * floor (below it we do not report at all); this is "given that we can report, how strong
+ * is the evidence" — a sample can be valid enough to observe and still too thin to headline.
+ */
+function Provenance({ kind, n, of, strength, unit = 'with offer counts' }: {
+  kind: 'exact' | 'sampled';
+  n?: number;
+  of?: number;
+  strength?: 'insufficient' | 'limited' | 'sampled' | 'strong';
+  unit?: string;
+}) {
+  const LABEL: Record<string, string> = {
+    insufficient: 'Insufficient evidence',
+    limited: 'Limited observation',
+    sampled: 'Sampled',
+    strong: 'Strong sample',
+  };
+  const tone = kind === 'exact'
+    ? { fg: '#3ecf8e', bg: 'rgba(62,207,142,.10)', bd: 'rgba(62,207,142,.22)' }
+    : strength === 'strong'
+      ? { fg: '#7dd3fc', bg: 'rgba(125,211,252,.10)', bd: 'rgba(125,211,252,.22)' }
+      : { fg: '#e8b13a', bg: 'rgba(232,177,58,.10)', bd: 'rgba(232,177,58,.22)' };
+  const head = kind === 'exact' ? 'Exact' : LABEL[strength ?? 'sampled'];
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 10.5, letterSpacing: '.04em', textTransform: 'uppercase', fontWeight: 700, color: tone.fg, background: tone.bg, border: `1px solid ${tone.bd}`, borderRadius: 5, padding: '2px 7px' }}>
+      {head}
+      {kind === 'sampled' && n != null && (
+        <span style={{ color: '#94a3b8', fontWeight: 600, textTransform: 'none', letterSpacing: 0, fontVariantNumeric: 'tabular-nums' }}>
+          n={n.toLocaleString()}{of != null ? ` of ${of.toLocaleString()}` : ''} {unit}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * An unavailable or unsupported measure. Never renders a number: a blank wall that says why beats a
+ * measured-looking zero (Navy / unknown agencies used to show "0 distinct winners").
+ */
+function StatusNote({ status, reason }: { status: 'unavailable' | 'unsupported'; reason: string | null }) {
+  return (
+    <div style={{ padding: '12px 4px', fontSize: 13, color: '#94a3b8' }}>
+      <span style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', fontWeight: 700, color: '#e8b13a', marginRight: 8 }}>
+        {status === 'unsupported' ? 'Unsupported' : 'Unavailable'}
+      </span>
+      {reason ?? 'Not measured for this agency.'} Shown as {status}, never as zero.
+    </div>
+  );
+}
+
 function Kpi({ value, label, color }: { value: string; label: string; color?: string }) {
   return (
     <div style={{ flex: '1 1 90px', background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: '10px 12px' }}>

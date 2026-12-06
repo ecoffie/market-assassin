@@ -1,4 +1,24 @@
 /**
+ * ⚠️ RETIRED — DO NOT REACTIVATE. Scheduled for deletion after the 2026-08-22 demo.
+ *
+ * AUDITED 2026-08-19 (Eric asked: intentionally retired, or did it stop by accident?).
+ * The evidence says INTENTIONAL:
+ *   - NO `cron_jobs` row, and ZERO rows in `cron_job_runs` — it has never run under the
+ *     dispatcher.
+ *   - Its FOUR `vercel.json` cron entries were removed together in 90a5e712 (2026-04-21,
+ *     "Harden alert delivery and unify briefing generators") with no replacement lines —
+ *     a consolidation, not the accidental-removal pattern that 96ee2672 had to repair.
+ *   - `daily-alerts` reads the SAME audience (`user_notification_settings`) and dedupes
+ *     through the SAME ledger (`alert_log`).
+ *
+ * ⚠️ REACTIVATING THIS WOULD DOUBLE-SEND to the ~1,978 alert-enabled users that
+ * `daily-alerts` already serves. The two systems are not complementary; this one was
+ * replaced.
+ *
+ * Nothing in the codebase invokes this route — the only other mention is a comment in
+ * `src/lib/market/set-aside-eligibility.ts`.
+ */
+/**
  * Daily Alerts Notifications Cron
  *
  * Sends daily alert emails only:
@@ -10,6 +30,7 @@
  * Schedule: 13/15/17/19 UTC daily (timezone coverage)
  */
 
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
 import { eligibleSetAsidesCombined } from '@/lib/market/set-aside-eligibility';
 import { loadVaultEligibility } from '@/lib/market/vault-eligibility';
@@ -23,17 +44,56 @@ import agencySatData from '@/data/agency-sat-friendliness.json';
 import { persistSentAlert } from '@/lib/alerts/delivery-log';
 import { shouldShowAlertSetupNudges } from '@/lib/alerts/profile-setup';
 import { MINDY_APP_URL, MINDY_SITE_URL, renderMindyEmailLogo } from '@/lib/mindy/email-branding';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 // SAT Badge helper
+/**
+ * Shape of the frozen editorial file. `satPercent`/`microPercent` are the
+ * hand-authored THRESHOLD INPUTS that chose each label in 2026-04; they are
+ * NOT measurements and are deliberately NOT surfaced by the accessor below,
+ * so they cannot reach a customer or a product decision.
+ */
 interface SatAgencyInfo {
+  /** @deprecated editorial threshold input — never render, never treat as measured. */
   satPercent: number;
+  /** @deprecated editorial threshold input — never render, never treat as measured. */
   microPercent: number;
   level: string;
   badge: string | null;
 }
 
-function getSatBadgeForAgency(agencyName: string): { badge: string | null; level: string; satPercent: number } {
-  if (!agencyName) return { badge: null, level: 'unknown', satPercent: 0 };
+/** What callers get: a label and whether we have any editorial opinion at all. */
+interface SatEditorialSignal {
+  /** The label to render, or null when we have no opinion (render NOTHING). */
+  badge: string | null;
+  level: string;
+  /** 'covered' = we hold an editorial opinion; 'uncovered' = no opinion, NOT negative. */
+  coverage: 'covered' | 'uncovered';
+}
+
+/**
+ * SAT-friendliness EDITORIAL SIGNAL (P0 decision, 2026-09-12 — Option B).
+ *
+ * This is an EDITORIAL / HEURISTIC label, NOT a measured score. The underlying
+ * src/data/agency-sat-friendliness.json is a frozen hand-authored set covering
+ * 19 agencies of ~250-307; it has no producer and cannot be reproduced. Customer
+ * output is therefore LABEL-ONLY ("Easy Entry" / "SAT-Friendly") and no
+ * percentage is ever rendered.
+ *
+ * RULES (docs/data-core-p0-decisions-approved.md):
+ *   - never render a percentage to a customer
+ *   - never imply the label is statistically derived
+ *   - ABSENCE OF A LABEL IS NOT NEGATIVE EVIDENCE: the other ~230+ agencies are
+ *     simply uncovered, not "unfriendly". Callers render nothing when badge is null.
+ *   - a reproducible derivation exists at reports/generate-all/route.ts:871
+ *     (satPercent = satCount/totalCount from live award data); replacing this
+ *     frozen set with it is the approved LONG-TERM target, not done here.
+ */
+function getSatBadgeForAgency(agencyName: string): SatEditorialSignal {
+  // `coverage: 'uncovered'` — NOT "low", NOT 0. An agency we have no editorial
+  // opinion about must never be reported as unfriendly (Bug Prevention Rule #11:
+  // unknown is not zero).
+  if (!agencyName) return { badge: null, level: 'unknown', coverage: 'uncovered' };
 
   const agencies = agencySatData.agencies as Record<string, SatAgencyInfo>;
   const normalizedAgency = agencyName.toUpperCase().trim();
@@ -41,7 +101,7 @@ function getSatBadgeForAgency(agencyName: string): { badge: string | null; level
   // Try exact match first
   if (agencies[normalizedAgency]) {
     const data = agencies[normalizedAgency];
-    return { badge: data.badge, level: data.level, satPercent: data.satPercent };
+    return { badge: data.badge, level: data.level, coverage: 'covered' };
   }
 
   // Try partial matching for common variations
@@ -50,16 +110,29 @@ function getSatBadgeForAgency(agencyName: string): { badge: string | null; level
     const agencyWords = normalizedAgency.split(/[\s,]+/).filter(w => w.length > 3);
 
     if (normalizedAgency.includes(key) || key.includes(normalizedAgency)) {
-      return { badge: data.badge, level: data.level, satPercent: data.satPercent };
+      return { badge: data.badge, level: data.level, coverage: 'covered' };
     }
 
-    const matchingWords = keyWords.filter(kw => agencyWords.some(aw => aw.includes(kw) || kw.includes(aw)));
-    if (matchingWords.length >= 1 && keyWords.length > 0) {
-      return { badge: data.badge, level: data.level, satPercent: data.satPercent };
+    // BUG FIXED (P0 repair, 2026-09-12): this previously matched on >= 1 shared
+    // word, so ANY agency name containing "DEPARTMENT" inherited the first
+    // DEPARTMENT entry's badge — e.g. an uncovered Department of Commerce would
+    // render Veterans Affairs' "Easy Entry". That is the inverse of the approved
+    // rule: absence of an editorial opinion was rendering as a POSITIVE claim
+    // about a different agency. Generic org words are now stopworded and a match
+    // requires a DISTINCTIVE shared word.
+    const GENERIC = new Set(['DEPARTMENT', 'DEPT', 'OFFICE', 'AGENCY', 'ADMINISTRATION',
+      'BUREAU', 'FEDERAL', 'NATIONAL', 'UNITED', 'STATES', 'SERVICE', 'SERVICES',
+      'COMMISSION', 'AUTHORITY', 'CENTER', 'CENTRE', 'GENERAL']);
+    const distinctiveKeyWords = keyWords.filter(w => !GENERIC.has(w));
+    const distinctiveAgencyWords = agencyWords.filter(w => !GENERIC.has(w));
+    const matchingWords = distinctiveKeyWords.filter(kw =>
+      distinctiveAgencyWords.some(aw => aw.includes(kw) || kw.includes(aw)));
+    if (matchingWords.length >= 1 && distinctiveKeyWords.length > 0) {
+      return { badge: data.badge, level: data.level, coverage: 'covered' };
     }
   }
 
-  return { badge: null, level: 'unknown', satPercent: 0 };
+  return { badge: null, level: 'unknown', coverage: 'uncovered' };
 }
 
 // Lazy initialization
@@ -222,7 +295,7 @@ async function sendAlertEmail(
   const showSetupNudges = shouldShowAlertSetupNudges(user);
   const primaryCtaUrl = showSetupNudges ? mindySetupUrl : MINDY_APP_URL;
   const primaryCtaLabel = showSetupNudges ? 'Set Up Mindy — Free →' : 'Open Mindy Dashboard →';
-  const unsubscribeUrl = `${MINDY_SITE_URL}/api/alerts/unsubscribe?email=${encodeURIComponent(email)}`;
+  const unsubscribeUrl = signedUnsubscribeUrl(email, 'notification');
 
   const opportunitiesHtml = opportunities.slice(0, 15).map((opp, i) => {
     const daysUntil = getDaysUntil(opp.responseDeadline);
@@ -470,13 +543,15 @@ export async function GET(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
   const test = request.nextUrl.searchParams.get('test') === 'true';
 
+  // `?email=` is a FILTER, never authorization: a test send needs the CRON_SECRET bearer.
   if (email && test) {
+    if (!hasValidCronSecret(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     return runNotificationJob({ testEmail: email, skipTimezoneCheck: true });
   }
 
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasCronSecret = hasValidCronSecret(request);
 
   if (isVercelCron || hasCronSecret) {
     return NextResponse.json({
@@ -506,7 +581,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && process.env.NODE_ENV === 'production') {
+  if (!hasValidCronSecret(request) && process.env.NODE_ENV === 'production') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

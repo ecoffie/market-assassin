@@ -16,12 +16,17 @@
  * tok()/email()/hdrs() client auth). The rail's Reports item is active (bar-chart icon). NO EMOJI —
  * every icon is an inline lucide-style SVG (Eric's standing rule).
  */
-import { NextResponse } from 'next/server';
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
+import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
+import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reports — Mindy</title>
 <style>
@@ -39,6 +44,22 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .zh-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}
   .zh-logo img{height:25px;width:auto;display:block}
   .zh-logo span{font:700 19px "Inter",system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}
+  /* MOBILE HEADER (<=700px). The centre logo is position:absolute, so it does NOT take part
+     in the flex layout — at 390px it sat ON TOP of the nav: measured 49px of overlap with
+     "Players", and the logo also collided with "Pricing". A scrollWidth/overflow check
+     cannot catch this (an absolutely-positioned element never widens the page), which is
+     why the mobile journey passed while the header was visibly broken.
+     Fix: below 640px the logo returns to NORMAL FLOW at the left, and the link navs
+     collapse — the account button is what a mobile visitor actually needs. */
+  @media(max-width:640px){
+    .zhead{padding:0 14px;gap:10px}
+    .zh-logo{position:static;transform:none;order:-1;flex:0 0 auto}
+    .zh-left{display:none}
+    .zh-right{gap:12px;margin-left:auto}
+    .zh-right a{display:none}
+    .zh-right .mindy-acct{display:block}
+  }
+
   @media(max-width:1000px){.zh-left,.zh-right{gap:14px}.zh-left a:nth-child(n+3),.zh-right a:first-child{display:none}}
   .zrail{position:fixed;left:0;top:52px;width:64px;height:calc(100vh - 52px);height:calc(100dvh - 52px);
     background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}
@@ -160,17 +181,18 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .errline h3,.blank h3{font-size:18px;color:var(--ink);margin-bottom:6px}
   .signin a,.blank a{color:var(--blue);font-weight:700;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
-</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map?mode=buyers">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
     <a href="/opportunity-map/reports">Markets</a>
   </nav>
-  <a href="/app" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
+  <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -180,6 +202,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><span class="cnt" id="wlCnt"></span><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -214,7 +237,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   var btnShare=document.getElementById('btnShare'), btnExport=document.getElementById('btnExport'), btnWatch=document.getElementById('btnWatch');
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
-  if(!t||!em){ panel.innerHTML='<div class="signin">Please <a href="/app?next=%2Fopportunity-map%2Freports">sign in</a> to see your Market Intelligence.</div>'; mktList.innerHTML=''; return; }
+  if(!t||!em){ panel.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your Market Intelligence', body: 'Your saved markets and their reports appear here.' }))}; mktList.innerHTML=''; return; }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   function fmtMoney(n){
@@ -227,12 +250,29 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   function fmtNum(n){ n=Number(n)||0; return n.toLocaleString(); }
   function pct(p){ return Math.round((Number(p)||0)*100)+'%'; }
 
-  // Build the map URL for a saved search from its stored filters (mirrors the Watchlist mapUrl).
+  // Link to a saved search BY ID, never by flattening its filters into query params.
+  //
+  // WHY. The old version serialized every key of the stored filter object; the map parses an
+  // ALLOW-LIST with its own names. Two independent definitions of one contract, so they drifted
+  // — measured on production 2026-08-23:
+  //
+  //   postedDays=7    emitted, map reads posted=       -> the date window silently vanished
+  //   horizons        stringified to [object Object]  -> garbage in 37 of 42 saved searches
+  //   valueRange      emitted, never parsed
+  //   setAsideMulti   emitted, never parsed
+  //   scope=profile   emitted, never parsed
+  //
+  // That is not six bugs, it is one: the emitter and receiver each defined the contract. ?ss=
+  // makes the SAVED SEARCH the contract — the map fetches it by id and runs it through
+  // __applySavedSearch, the same normalization the Saved panel uses. One definition, so there
+  // is nothing left to drift. The receiver already existed (route.ts ~7908) and is careful: a
+  // deleted or foreign id leaves the map on its default rather than faking a filter.
+  //
+  // mode= is still carried: it selects the DATASET, which is not part of the saved filter set.
   function mapUrl(r){
-    var qs=[]; var f=(r&&r.filters&&typeof r.filters==='object')?r.filters:{};
-    Object.keys(f).forEach(function(k){ var v=f[k]; if(v==null||v==='')return; qs.push(encodeURIComponent(k)+'='+encodeURIComponent(String(v))); });
-    if(r&&r.mode==='recompete')qs.push('mode=recompete');
-    return '/opportunity-map'+(qs.length?'?'+qs.join('&'):'');
+    if(r&&r.id)return '/opportunity-map?ss='+encodeURIComponent(String(r.id))+((r.mode==='recompete')?'&mode=recompete':'');
+    // No id (shouldn't happen) → plain map rather than a link that pretends to be filtered.
+    return '/opportunity-map';
   }
 
   // Translate a saved search's stored filter object → the market-dashboard query string. Only the
@@ -520,6 +560,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       .then(function(res){ return res.json().then(function(d){ return {status:res.status,d:d}; }); })
       .then(function(res){
         if(res.status===402||(res.d&&res.d.teaser)){ cb(null,'Market reports are a Mindy Pro feature.',res.d&&res.d.upgrade_url); return; }
+        // EXPIRED SESSION -> re-authenticate in place. Printing the server's raw string
+        // ('Two-factor session expired') leaves the user stuck describing OUR state with no
+        // route forward. The sign-in modal already ships on this page; use it.
+        if(res.status===401){ if(typeof window.__mapsSignIn==='function'){window.__mapsSignIn();}
+          cb(null,'Your session expired — sign in to continue.'); return; }
         if(!res.d||!res.d.success||!res.d.url){ cb(null,(res.d&&res.d.error)||'Report generation failed. Try again shortly.'); return; }
         cb(res.d.url);
       })
@@ -534,9 +579,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       btnShare.disabled=false; btnShare.innerHTML=orig;
       if(url){ lastReportUrl=url;
         try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url); btnShare.textContent='Link copied \\u2713'; setTimeout(function(){btnShare.innerHTML=orig;},1800); return; } }catch(e){}
-        window.prompt('Shareable report link:',url);
+        if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Shareable report link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){});
+        else window.prompt('Shareable report link:',url);
       } else if(upgrade){ window.location.href=upgrade; }
-      else { alert(err||'Could not create a shareable link.'); }
+      else { window.__mdNotice('Couldn\\u2019t create a shareable link', err||'Try again in a moment.'); }
     };
     mintReport(r,done);
   };
@@ -549,7 +595,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       btnExport.disabled=false; btnExport.innerHTML=orig;
       if(url){ lastReportUrl=url; window.open(url,'_blank','noopener'); } // hosted report page has a Save-as-PDF button
       else if(upgrade){ window.location.href=upgrade; }
-      else { alert(err||'Could not open the report.'); }
+      else { window.__mdNotice('Couldn\\u2019t open the report', err||'Try again in a moment.'); }
     });
   };
 
@@ -572,8 +618,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
-</body></html>`;
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
+${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your Market Intelligence';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/reports');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

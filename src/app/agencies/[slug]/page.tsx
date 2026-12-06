@@ -7,9 +7,9 @@
  *   "[agency] small business contracts"
  *   "[agency] forecast"
  *
- * One page per top-tier federal agency (49 total). Statically
- * prerendered via generateStaticParams so every agency ships as a
- * cacheable HTML file off the edge.
+ * One page per top-tier federal agency in the public directory. The
+ * generated snapshot stays the floor. Living pain points come from the
+ * shared reader on a one-day cache. Award queries stay on a seven-day cache.
  *
  * Sections conditionally rendered when source data is present —
  * we never fabricate a pain-points or procurement-portal block;
@@ -17,20 +17,24 @@
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import {
-  AGENCIES_SEO,
-  getAgencyBySlug,
   getRelatedAgencies,
   type AgencySeo,
 } from '@/data/agencies-seo';
+import { canonicalAgencySlug } from '@/lib/seo/agency-slug-redirects';
+import {
+  buildPublicPainSection,
+  classifyPublicPriority,
+  getPublicAgencyBySlug,
+  listPublicAgencies,
+  PUBLIC_PRIORITY_DOLLAR_NOTE,
+  type PublicPainSection,
+} from '@/lib/seo/public-agency-pages';
+import { cachedAgencyAwards, cachedPublicAgencyIntel } from '@/lib/seo/public-agency-intel-cache';
 import { getBqAgencyName } from '@/data/agency-bq-mapping';
 import { NAICS_TOP_100 } from '@/data/naics-top100';
 import {
-  getAgencyProfile,
-  getTopRecipientsForAgency,
-  getTopNaicsForAgency,
-  getSubAgenciesForAgency,
   type AgencyProfile,
   type TopRecipientForAgency,
   type TopNaicsForAgency,
@@ -39,23 +43,26 @@ import {
 import { recipientSlug } from '@/lib/bigquery/recipients';
 import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoneyCompact } from '@/lib/format-money';
+import { getForecastLinksForAgencySlug, type RelatedForecast } from '@/lib/seo/forecast-pages';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 
 // Pre-compute the set of NAICS codes we have landing pages for so we
 // can conditionally link rather than 404-ing users.
 const LINKABLE_NAICS = new Set(NAICS_TOP_100.map((n) => n.code));
 
-// Pre-render every agency at build time. 49 entries — cheap, and
-// ISR-only — no build-time prerender. Each agency page now makes
-// 3 BQ queries (profile + top 25 recipients + top 15 NAICS). DoD
-// alone scans ~8 GB, so prerendering all 49 agencies at build
-// would burn ~150 GB per Vercel deploy. ISR amortizes that across
-// real Googlebot crawls.
+// ISR-only — no build-time prerender. Award queries are cached for 7
+// days (DoD alone scans ~8 GB). The intelligence read is a separate
+// 1-day cache. Next uses the shorter interval for the route, so the
+// page can show a daily check time without rescanning awards.
+const PUBLIC_AGENCY_COUNT = listPublicAgencies().length;
 export async function generateStaticParams() {
   return [];
 }
 
 export const dynamicParams = true;
-export const revalidate = 604800; // 7d
+// Ceiling. The 1-day intelligence cache lowers the route to a day.
+// Award rows stay on their own 7-day cache (cachedAgencyAwards).
+export const revalidate = 604800;
 
 export async function generateMetadata({
   params,
@@ -63,7 +70,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const agency = getAgencyBySlug(slug);
+  const agency = getPublicAgencyBySlug(slug);
 
   if (!agency) {
     return {
@@ -117,81 +124,98 @@ export default async function AgencyPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const agency = getAgencyBySlug(slug);
+  const canonical = canonicalAgencySlug(slug);
+  if (canonical) permanentRedirect(`/agencies/${canonical}`);
+  const agency = getPublicAgencyBySlug(slug);
   if (!agency) notFound();
+
+  // Same reader as Ask Mindy and get_agency_intel, behind a 1-day cache.
+  // A throw, or a read with no cited rows, keeps the snapshot list.
+  let pains: PublicPainSection;
+  try {
+    const live = await cachedPublicAgencyIntel(agency.name);
+    pains = buildPublicPainSection(agency.painPoints, {
+      ok: live.ok,
+      sourced: live.sourced,
+      checkedAt: live.checkedAt,
+    });
+  } catch {
+    pains = buildPublicPainSection(agency.painPoints, { ok: false, checkedAt: null });
+  }
 
   const related = getRelatedAgencies(agency, 5);
 
-  // Federal Award Activity (BigQuery) — fetched in parallel.
-  // Falls back to nulls/empty arrays on any BQ failure so the static
-  // content above always renders. Section is omitted entirely when the
-  // agency has no BQ counterpart (e.g. TVA, FDIC) or when the profile
-  // row is missing.
+  // Federal Award Activity (BigQuery). The 7-day cache is separate from
+  // the daily intelligence read. A failure omits the section. The
+  // section is also omitted when the agency has no BQ counterpart.
   const bqAgencyName = getBqAgencyName(agency.slug, agency.name);
-  const [bqProfile, bqTopRecipients, bqTopNaics, bqSubAgencies] = bqAgencyName
-    ? await Promise.all([
-        getAgencyProfile(bqAgencyName).catch(() => null),
-        getTopRecipientsForAgency(bqAgencyName, 25).catch(() => []),
-        getTopNaicsForAgency(bqAgencyName, 15).catch(() => []),
-        getSubAgenciesForAgency(bqAgencyName, 8).catch(() => []),
-      ])
-    : [null, [], [], []];
+  const awards = bqAgencyName
+    ? await cachedAgencyAwards(bqAgencyName).catch(() => null)
+    : null;
+  const bqProfile = awards?.profile ?? null;
+  const bqTopRecipients = awards?.recipients ?? [];
+  const bqTopNaics = awards?.naics ?? [];
+  const bqSubAgencies = awards?.subAgencies ?? [];
+
+  // Explore links: this agency's upcoming per-forecast pages (Supabase, never BigQuery). A read
+  // failure returns null and the forecast list is omitted (logged) — never shown as "no forecasts".
+  const forecastLinks = await getForecastLinksForAgencySlug(agency.slug, 10);
 
   const jsonLd = buildJsonLd(agency);
 
   return (
-    <main className="min-h-screen bg-[#f5f8fb]" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <main className="bg-(--mp-wash)" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
       {/* Breadcrumb */}
-      <div className="border-b border-[#e6ebf0]">
+      <div className="border-b border-(--mp-hair)">
         <nav
           aria-label="Breadcrumb"
-          className="max-w-5xl mx-auto px-4 py-4 text-sm text-[#6b7787]"
+          className="max-w-5xl mx-auto px-4 py-4 text-sm text-(--mp-muted)"
         >
           <ol className="flex flex-wrap items-center gap-2">
             <li>
-              <Link href="/" className="hover:text-[#1d4ed8] transition">
+              <Link href="/" className="hover:text-(--mp-navy-hover) transition">
                 Home
               </Link>
             </li>
-            <li aria-hidden className="text-[#c4cfda]">/</li>
+            <li aria-hidden className="text-(--mp-muted)">/</li>
             <li>
               <Link
                 href="/agencies"
-                className="hover:text-[#1d4ed8] transition"
+                className="hover:text-(--mp-navy-hover) transition"
               >
                 Agencies
               </Link>
             </li>
-            <li aria-hidden className="text-[#c4cfda]">/</li>
-            <li className="text-[#3a4a5c]">{agency.name}</li>
+            <li aria-hidden className="text-(--mp-muted)">/</li>
+            <li className="text-(--mp-body)">{agency.name}</li>
           </ol>
         </nav>
       </div>
 
       {/* Hero */}
-      <section className="bg-white border-b border-[#e6ebf0] py-12 px-4">
+      <section className="bg-white border-b border-(--mp-hair) py-12 px-4">
         <div className="max-w-5xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#eff5ff] border border-[#dbe7ff] rounded-full mb-4">
-            <span className="text-[#2563eb] text-xs font-semibold uppercase tracking-wide">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg mb-4">
+            <span className="text-(--mp-navy) text-xs font-semibold uppercase tracking-wide">
               {agency.abbreviation || 'Federal Agency'} · Agency Code{' '}
               {agency.cgac || 'n/a'}
             </span>
           </div>
-          <h1 className="text-3xl md:text-5xl font-bold text-[#111c26] mb-4 leading-tight">
+          <h1 className="text-3xl md:text-5xl font-bold text-(--mp-ink) mb-4 leading-tight font-(family-name:--mp-font-serif)">
             {agency.name} Contract Opportunities
           </h1>
-          <p className="text-lg text-[#3a4a5c] max-w-3xl">
+          <p className="text-lg text-(--mp-body) max-w-3xl">
             Federal market intelligence for{' '}
             {agency.abbreviation || agency.name}: budget, buying patterns,
             recompete signals, and the procurement portals you can&apos;t miss.
           </p>
 
-          <HeroStats agency={agency} />
+          <HeroStats agency={agency} painCount={pains.items.length} />
         </div>
       </section>
 
@@ -201,7 +225,7 @@ export default async function AgencyPage({
           <article className="lg:col-span-2 space-y-10">
             <WhatTheyBuy agency={agency} />
             <WhereTheyPost agency={agency} />
-            <PainPoints agency={agency} />
+            <PainPoints agency={agency} section={pains} />
             <Priorities agency={agency} />
             <SmallBusinessNote agency={agency} />
             <FederalAwardActivity
@@ -217,6 +241,7 @@ export default async function AgencyPage({
 
           {/* Sidebar */}
           <aside className="lg:col-span-1 space-y-6">
+            <Explore agency={agency} forecasts={forecastLinks} />
             <RelatedAgencies related={related} group={agency.group} />
             <BackToIndex />
           </aside>
@@ -225,23 +250,23 @@ export default async function AgencyPage({
 
       {/* Footer CTA */}
       <section className="px-4 pb-20">
-        <div className="max-w-3xl mx-auto bg-[#eff5ff] border border-[#dbe7ff] rounded-2xl p-8 md:p-12 text-center">
-          <h2 className="text-3xl font-bold text-[#111c26] mb-4">
-            Get {agency.abbreviation || agency.name} opportunity alerts free
+        <div className="max-w-3xl mx-auto bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-8 md:p-12 text-center">
+          <h2 className="text-3xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
+            Get {agency.abbreviation || agency.name} opportunity alerts
           </h2>
-          <p className="text-lg text-[#3a4a5c] mb-8 max-w-xl mx-auto">
+          <p className="text-lg text-(--mp-body) mb-8 max-w-xl mx-auto">
             Mindy watches {agency.abbreviation || agency.name} every day —
             SAM.gov, forecasts, recompetes — and emails the matches that fit
             your NAICS codes. No portal-checking. No filler.
           </p>
           <Link
-            href="/signup"
-            className="inline-block px-8 py-4 bg-[#2563eb] hover:brightness-110 text-white rounded-xl font-bold text-lg shadow-[0_3px_10px_-3px_rgba(37,99,235,.5)] transition-all hover:scale-105"
+            href="/pricing"
+            className="inline-block px-8 py-4 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-bold text-lg transition-colors"
           >
-            Start Free — No Credit Card
+            {TRIAL_CTA_LABEL}
           </Link>
-          <p className="text-[#6b7787] text-sm mt-4">
-            First briefing lands tomorrow morning.
+          <p className="text-(--mp-muted) text-sm mt-4">
+            14-day free trial. Cancel anytime. First briefing lands tomorrow morning.
           </p>
         </div>
       </section>
@@ -251,7 +276,7 @@ export default async function AgencyPage({
 
 /* -------------------------------- sections -------------------------------- */
 
-function HeroStats({ agency }: { agency: AgencySeo }) {
+function HeroStats({ agency, painCount }: { agency: AgencySeo; painCount: number }) {
   const items: Array<{ label: string; value: string }> = [];
   if (agency.fy26BudgetB) {
     items.push({
@@ -277,10 +302,10 @@ function HeroStats({ agency }: { agency: AgencySeo }) {
       value: `${agency.procurement.topVehicles.length} tracked`,
     });
   }
-  if (agency.painPoints.length > 0) {
+  if (painCount > 0) {
     items.push({
       label: 'Pain Points',
-      value: `${agency.painPoints.length} mapped`,
+      value: `${painCount} mapped`,
     });
   }
   if (items.length === 0) return null;
@@ -289,12 +314,12 @@ function HeroStats({ agency }: { agency: AgencySeo }) {
       {items.map((s) => (
         <div
           key={s.label}
-          className="bg-white border border-[#e6ebf0] rounded-xl p-4"
+          className="bg-white border border-(--mp-hair) rounded-lg p-4"
         >
-          <div className="text-xs text-[#6b7787] uppercase tracking-wide mb-1">
+          <div className="text-xs text-(--mp-muted) uppercase tracking-wide mb-1">
             {s.label}
           </div>
-          <div className="text-lg font-bold text-[#2563eb]">{s.value}</div>
+          <div className="text-lg font-bold text-(--mp-navy)">{s.value}</div>
         </div>
       ))}
     </div>
@@ -328,13 +353,13 @@ function WhatTheyBuy({ agency }: { agency: AgencySeo }) {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#111c26] mb-4">
+      <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
         What {agency.abbreviation || agency.name} buys
       </h2>
 
       {hasPatterns && (
         <div className="mb-6">
-          <p className="text-[#3a4a5c] mb-4 leading-relaxed">
+          <p className="text-(--mp-body) mb-4 leading-relaxed">
             Most {agency.abbreviation || agency.name} dollars don&apos;t go
             through open SAM.gov competitions. Here&apos;s how the spend
             actually breaks down:
@@ -343,10 +368,10 @@ function WhatTheyBuy({ agency }: { agency: AgencySeo }) {
             {Object.entries(patterns).map(([k, v]) => (
               <div
                 key={k}
-                className="bg-white border border-[#e6ebf0] rounded-lg p-3"
+                className="bg-white border border-(--mp-hair) rounded-lg p-3"
               >
-                <div className="text-2xl font-bold text-[#2563eb]">{v}%</div>
-                <div className="text-xs text-[#6b7787] mt-1">
+                <div className="text-2xl font-bold text-(--mp-navy)">{v}%</div>
+                <div className="text-xs text-(--mp-muted) mt-1">
                   {formatPatternLabel(k)}
                 </div>
               </div>
@@ -357,25 +382,25 @@ function WhatTheyBuy({ agency }: { agency: AgencySeo }) {
 
       {vehicles.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-[#2563eb] mb-3">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-3">
             Top Contract Vehicles
           </h3>
           <ul className="space-y-2">
             {vehicles.slice(0, 8).map((v) => (
               <li
                 key={v.name}
-                className="flex items-start justify-between gap-4 bg-white border border-[#e6ebf0] rounded-lg p-3"
+                className="flex items-start justify-between gap-4 bg-white border border-(--mp-hair) rounded-lg p-3"
               >
                 <div>
-                  <div className="text-[#111c26] font-semibold">{v.name}</div>
+                  <div className="text-(--mp-ink) font-semibold">{v.name}</div>
                   {v.manager && (
-                    <div className="text-xs text-[#6b7787] mt-1">
+                    <div className="text-xs text-(--mp-muted) mt-1">
                       Managed by {v.manager}
                     </div>
                   )}
                 </div>
                 {v.naics && v.naics.length > 0 && (
-                  <div className="text-xs text-[#6b7787] text-right whitespace-nowrap">
+                  <div className="text-xs text-(--mp-muted) text-right whitespace-nowrap">
                     NAICS: {v.naics.slice(0, 3).join(', ')}
                   </div>
                 )}
@@ -400,13 +425,13 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#111c26] mb-4">
+      <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
         Where {agency.abbreviation || agency.name} posts opportunities
       </h2>
       {primarySources.length > 0 && (
-        <p className="text-[#3a4a5c] mb-4 leading-relaxed">
+        <p className="text-(--mp-body) mb-4 leading-relaxed">
           Primary channels:{' '}
-          <span className="text-[#2563eb] font-semibold">
+          <span className="text-(--mp-navy) font-semibold">
             {primarySources.map(formatSourceLabel).join(' · ')}
           </span>
           .
@@ -415,10 +440,10 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
 
       {secondarySources.length > 0 && (
         <div className="mb-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-[#2563eb] mb-3">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-3">
             Agency-Specific Portals
           </h3>
-          <p className="text-sm text-[#6b7787] mb-3">
+          <p className="text-sm text-(--mp-muted) mb-3">
             These channels post opportunities you won&apos;t find on SAM.gov —
             most contractors miss them.
           </p>
@@ -426,25 +451,25 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
             {secondarySources.map((s) => (
               <li
                 key={s.name + s.url}
-                className="bg-white border border-[#e6ebf0] rounded-lg p-4"
+                className="bg-white border border-(--mp-hair) rounded-lg p-4"
               >
                 <div className="flex items-start justify-between gap-3 mb-1">
                   <a
                     href={s.url}
                     target="_blank"
                     rel="nofollow noopener"
-                    className="text-[#111c26] font-semibold hover:text-[#1d4ed8] transition"
+                    className="text-(--mp-ink) font-semibold hover:text-(--mp-navy-hover) transition"
                   >
                     {s.name} <span aria-hidden>↗</span>
                   </a>
                   {s.type && (
-                    <span className="text-xs text-[#6b7787] uppercase tracking-wide whitespace-nowrap">
+                    <span className="text-xs text-(--mp-muted) uppercase tracking-wide whitespace-nowrap">
                       {s.type.replace(/_/g, ' ')}
                     </span>
                   )}
                 </div>
                 {s.notes && (
-                  <p className="text-sm text-[#6b7787]">{s.notes}</p>
+                  <p className="text-sm text-(--mp-muted)">{s.notes}</p>
                 )}
               </li>
             ))}
@@ -453,8 +478,8 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
       )}
 
       {tips && (
-        <aside className="bg-[#eff5ff] border border-[#dbe7ff] rounded-lg p-4 text-sm text-[#3a4a5c] leading-relaxed">
-          <span className="font-semibold text-[#2563eb]">Mindy&apos;s tip:</span>{' '}
+        <aside className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-4 text-sm text-(--mp-body) leading-relaxed">
+          <span className="font-semibold text-(--mp-navy)">Mindy&apos;s tip:</span>{' '}
           {tips}
         </aside>
       )}
@@ -462,32 +487,66 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
   );
 }
 
-function PainPoints({ agency }: { agency: AgencySeo }) {
-  if (agency.painPoints.length === 0) return null;
+function PainList({ items, startAt = 1 }: { items: PublicPainSection['cited']; startAt?: number }) {
+  return (
+    <ul className="space-y-2">
+      {items.map((item, i) => (
+        <li
+          key={`${item.kind}-${i}`}
+          className="flex items-start gap-3 bg-white border border-(--mp-hair) rounded-lg p-4"
+        >
+          <span className="flex-shrink-0 w-6 h-6 rounded-full bg-(--mp-navy-wash) border border-(--mp-line) text-(--mp-navy) text-xs font-bold flex items-center justify-center mt-0.5">
+            {startAt + i}
+          </span>
+          <div>
+            <p className="text-(--mp-body) leading-relaxed">{item.claim}</p>
+            {(item.href || item.documentNumber) && (
+              <p className="text-sm text-(--mp-muted) mt-2">
+                {item.href ? (
+                  <a href={item.href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                    {item.sourceLabel}
+                    {item.documentNumber ? ` ${item.documentNumber}` : ''}
+                  </a>
+                ) : (
+                  <span>
+                    {item.sourceLabel}
+                    {item.documentNumber ? ` ${item.documentNumber}` : ''}
+                  </span>
+                )}
+                {item.publishedAt ? ` · published ${item.publishedAt}` : ''}
+              </p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PainPoints({ agency, section }: { agency: AgencySeo; section: PublicPainSection }) {
+  if (section.items.length === 0) return null;
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#111c26] mb-4">
+      <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
         {agency.abbreviation || agency.name} pain points
       </h2>
-      <p className="text-[#3a4a5c] mb-4 leading-relaxed">
-        What {agency.abbreviation || agency.name} is actively trying to fix —
-        sourced from agency strategic plans, IG reports, and FY26 budget
-        justifications. Map your capabilities to these and you&apos;re writing
-        toward an evaluator&apos;s actual problem.
-      </p>
-      <ul className="space-y-2">
-        {agency.painPoints.map((p, i) => (
-          <li
-            key={i}
-            className="flex items-start gap-3 bg-white border border-[#e6ebf0] rounded-lg p-4"
-          >
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-[#eff5ff] border border-[#dbe7ff] text-[#2563eb] text-xs font-bold flex items-center justify-center mt-0.5">
-              {i + 1}
-            </span>
-            <p className="text-[#3a4a5c] leading-relaxed">{p}</p>
-          </li>
-        ))}
-      </ul>
+      {section.cited.length > 0 && (
+        <div className="mb-8">
+          <p className="text-sm text-(--mp-muted) mb-4">{section.freshnessLabel}</p>
+          <p className="text-(--mp-body) mb-4 leading-relaxed">
+            A cited line shows the finding, the report number, the date, and the official link.
+            Recommendations and resolution details stay in signed-in Ask Mindy.
+          </p>
+          <PainList items={section.cited} />
+        </div>
+      )}
+      {section.unsourced.length > 0 && (
+        <div>
+          <h3 className="text-lg font-semibold text-(--mp-ink) mb-2">Published snapshot</h3>
+          <p className="text-sm text-(--mp-muted) mb-4">{section.unsourcedLabel}</p>
+          <PainList items={section.unsourced} startAt={section.cited.length + 1} />
+        </div>
+      )}
     </div>
   );
 }
@@ -496,22 +555,29 @@ function Priorities({ agency }: { agency: AgencySeo }) {
   if (agency.priorities.length === 0) return null;
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#111c26] mb-4">
+      <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
         FY26 funding priorities
       </h2>
-      <p className="text-[#3a4a5c] mb-4 leading-relaxed">
-        Where the money is moving inside {agency.abbreviation || agency.name}{' '}
-        in the current and upcoming fiscal years.
+      <p className="text-(--mp-body) mb-4 leading-relaxed">
+        Published snapshot for {agency.abbreviation || agency.name}. A dollar
+        figure in this list is a curated note. It is not an obligation and not
+        spending.
       </p>
       <ul className="space-y-3">
-        {agency.priorities.map((p, i) => (
-          <li
-            key={i}
-            className="border-l-2 border-[#dbe7ff] pl-4 py-1 text-[#3a4a5c] leading-relaxed"
-          >
-            {p}
-          </li>
-        ))}
+        {agency.priorities.map((p, i) => {
+          const line = classifyPublicPriority(p);
+          return (
+            <li
+              key={i}
+              className="border-l-2 border-(--mp-line) pl-4 py-1 text-(--mp-body) leading-relaxed"
+            >
+              {line.text}
+              {line.unsourcedDollar && (
+                <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -523,7 +589,7 @@ function SmallBusinessNote({ agency }: { agency: AgencySeo }) {
   // and from a curated list of agencies known to have strong programs.
   const STRONG_SB: Record<string, string> = {
     'department-of-veterans-affairs':
-      'VA is the most SDVOSB-friendly buyer in the federal government — the Vets First contracting program requires SDVOSB consideration before any other socioeconomic category. Get CVE verified and you have a structural advantage.',
+      'VA is the most SDVOSB-friendly buyer in the federal government — the Vets First contracting program requires SDVOSB consideration before any other socioeconomic category. Get certified through SBA’s Veteran Small Business Certification program (VetCert, veterans.certify.sba.gov) and you have a structural advantage.',
     'small-business-administration':
       'SBA sets small business policy and self-imposes high set-aside goals — 8(a), HUBZone, and WOSB awards are heavily concentrated here.',
     'department-of-agriculture':
@@ -533,7 +599,7 @@ function SmallBusinessNote({ agency }: { agency: AgencySeo }) {
     'general-services-administration':
       'GSA Multiple Award Schedule (MAS) is the gateway — once you&apos;re on Schedule, every federal agency can buy from you without re-competing.',
     'national-aeronautics-and-space-administration':
-      'NASA SBIR/STTR program is one of the most accessible R&D entry points in the federal market. Phase I awards are around $150K.',
+      'NASA SBIR/STTR program is one of the most accessible R&D entry points in the federal market.',
   };
 
   const note = STRONG_SB[agency.slug];
@@ -541,14 +607,14 @@ function SmallBusinessNote({ agency }: { agency: AgencySeo }) {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#111c26] mb-4">
+      <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
         Small business set-asides at {agency.abbreviation || agency.name}
       </h2>
       <div
-        className="bg-emerald-900/15 border border-emerald-500/30 rounded-lg p-5 text-[#3a4a5c] leading-relaxed"
+        className="bg-(--mp-ok-bg) border border-(--mp-ok-line) rounded-lg p-5 text-(--mp-body) leading-relaxed"
         dangerouslySetInnerHTML={{ __html: note }}
       />
-      <p className="text-sm text-[#6b7787] mt-3">
+      <p className="text-sm text-(--mp-muted) mt-3">
         Set-aside percentages shift quarterly. Mindy flags every set-aside
         opportunity in your daily briefing.
       </p>
@@ -580,45 +646,45 @@ function FederalAwardActivity({
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#111c26] mb-3">
+      <h2 className="text-2xl font-bold text-(--mp-ink) mb-3 font-(family-name:--mp-font-serif)">
         Federal Award Activity
       </h2>
-      <p className="text-[#3a4a5c] mb-6 leading-relaxed">
+      <p className="text-(--mp-body) mb-6 leading-relaxed">
         Federal contracting activity for {agency.name} across FY2016–FY2026,
         drawn from USAspending.gov.
       </p>
 
       {profile && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-          <div className="bg-white border border-[#e6ebf0] rounded-lg p-4">
-            <div className="text-xs text-[#6b7787] uppercase tracking-wide mb-1">
+          <div className="bg-white border border-(--mp-hair) rounded-lg p-4">
+            <div className="text-xs text-(--mp-muted) uppercase tracking-wide mb-1">
               Total Obligated
             </div>
-            <div className="text-xl font-bold text-[#2563eb]">
+            <div className="text-xl font-bold text-(--mp-navy)">
               {fmtMoneyCompact(Number(profile.total_obligated))}
             </div>
           </div>
-          <div className="bg-white border border-[#e6ebf0] rounded-lg p-4">
-            <div className="text-xs text-[#6b7787] uppercase tracking-wide mb-1">
+          <div className="bg-white border border-(--mp-hair) rounded-lg p-4">
+            <div className="text-xs text-(--mp-muted) uppercase tracking-wide mb-1">
               Unique Recipients
             </div>
-            <div className="text-xl font-bold text-[#2563eb]">
+            <div className="text-xl font-bold text-(--mp-navy)">
               {Number(profile.recipient_count).toLocaleString()}
             </div>
           </div>
-          <div className="bg-white border border-[#e6ebf0] rounded-lg p-4">
-            <div className="text-xs text-[#6b7787] uppercase tracking-wide mb-1">
+          <div className="bg-white border border-(--mp-hair) rounded-lg p-4">
+            <div className="text-xs text-(--mp-muted) uppercase tracking-wide mb-1">
               NAICS Codes
             </div>
-            <div className="text-xl font-bold text-[#2563eb]">
+            <div className="text-xl font-bold text-(--mp-navy)">
               {Number(profile.naics_count).toLocaleString()}
             </div>
           </div>
-          <div className="bg-white border border-[#e6ebf0] rounded-lg p-4">
-            <div className="text-xs text-[#6b7787] uppercase tracking-wide mb-1">
+          <div className="bg-white border border-(--mp-hair) rounded-lg p-4">
+            <div className="text-xs text-(--mp-muted) uppercase tracking-wide mb-1">
               Transactions
             </div>
-            <div className="text-xl font-bold text-[#2563eb]">
+            <div className="text-xl font-bold text-(--mp-navy)">
               {Number(profile.transaction_count).toLocaleString()}
             </div>
           </div>
@@ -627,12 +693,12 @@ function FederalAwardActivity({
 
       {topRecipients.length > 0 && (
         <div className="mb-8">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-[#2563eb] mb-3">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-3">
             Top {topRecipients.length} contractors selling to {label}
           </h3>
-          <div className="overflow-x-auto rounded-xl border border-[#e6ebf0] bg-white">
+          <div className="overflow-x-auto rounded-lg border border-(--mp-hair) bg-white">
             <table className="w-full text-sm">
-              <thead className="bg-[#f5f8fb] text-xs uppercase tracking-wider text-[#6b7787]">
+              <thead className="bg-(--mp-wash) text-xs uppercase tracking-wider text-(--mp-muted)">
                 <tr>
                   <th className="text-left px-4 py-3">Contractor</th>
                   <th className="text-right px-4 py-3">Awards</th>
@@ -640,7 +706,7 @@ function FederalAwardActivity({
                   <th className="text-right px-4 py-3">Total Obligated</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#e6ebf0]">
+              <tbody className="divide-y divide-(--mp-hair)">
                 {topRecipients.map((r) => {
                   const display = fmtCompanyName(r.recipient_name);
                   const slug = recipientSlug(r.recipient_name);
@@ -648,24 +714,24 @@ function FederalAwardActivity({
                   const pct =
                     agencyTotal > 0 ? (total / agencyTotal) * 100 : null;
                   return (
-                    <tr key={r.recipient_uei} className="hover:bg-[#f5f8fb]">
-                      <td className="px-4 py-3 text-[#3a4a5c]">
+                    <tr key={r.recipient_uei} className="hover:bg-(--mp-wash)">
+                      <td className="px-4 py-3 text-(--mp-body)">
                         <Link
                           href={`/contractors/${slug}`}
-                          className="hover:text-[#1d4ed8] transition"
+                          className="hover:text-(--mp-navy-hover) transition"
                         >
                           {display}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 text-right text-[#3a4a5c] whitespace-nowrap">
+                      <td className="px-4 py-3 text-right text-(--mp-body) whitespace-nowrap">
                         {Number(r.award_count).toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 text-right text-[#3a4a5c] whitespace-nowrap">
+                      <td className="px-4 py-3 text-right text-(--mp-body) whitespace-nowrap">
                         {pct !== null
                           ? `${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%`
                           : '—'}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-[#2563eb] whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-(family-name:--mp-font-mono) font-semibold text-(--mp-navy) whitespace-nowrap">
                         {fmtMoneyCompact(total)}
                       </td>
                     </tr>
@@ -679,24 +745,24 @@ function FederalAwardActivity({
 
       {topNaics.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-[#2563eb] mb-3">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-3">
             Top {topNaics.length} NAICS codes at {label}
           </h3>
-          <div className="overflow-x-auto rounded-xl border border-[#e6ebf0] bg-white">
+          <div className="overflow-x-auto rounded-lg border border-(--mp-hair) bg-white">
             <table className="w-full text-sm">
-              <thead className="bg-[#f5f8fb] text-xs uppercase tracking-wider text-[#6b7787]">
+              <thead className="bg-(--mp-wash) text-xs uppercase tracking-wider text-(--mp-muted)">
                 <tr>
                   <th className="text-left px-4 py-3">NAICS</th>
                   <th className="text-left px-4 py-3">Industry</th>
                   <th className="text-right px-4 py-3">Total Obligated</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#e6ebf0]">
+              <tbody className="divide-y divide-(--mp-hair)">
                 {topNaics.map((n) => {
                   const codeContent = LINKABLE_NAICS.has(n.naics_code) ? (
                     <Link
                       href={`/naics/${n.naics_code}`}
-                      className="hover:text-[#1d4ed8] transition"
+                      className="hover:text-(--mp-navy-hover) transition"
                     >
                       {n.naics_code}
                     </Link>
@@ -704,14 +770,14 @@ function FederalAwardActivity({
                     n.naics_code
                   );
                   return (
-                    <tr key={n.naics_code} className="hover:bg-[#f5f8fb]">
-                      <td className="px-4 py-3 font-mono text-[#3a4a5c]">
+                    <tr key={n.naics_code} className="hover:bg-(--mp-wash)">
+                      <td className="px-4 py-3 font-(family-name:--mp-font-mono) text-(--mp-body)">
                         {codeContent}
                       </td>
-                      <td className="px-4 py-3 text-[#3a4a5c]">
+                      <td className="px-4 py-3 text-(--mp-body)">
                         {n.naics_description || '—'}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-[#2563eb] whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-(family-name:--mp-font-mono) font-semibold text-(--mp-navy) whitespace-nowrap">
                         {fmtMoneyCompact(Number(n.total_amount))}
                       </td>
                     </tr>
@@ -738,22 +804,22 @@ function SubAgencies({ agency, subAgencies }: { agency: AgencySeo; subAgencies: 
   const max = Math.max(...subAgencies.map((s) => Number(s.total_amount) || 0), 1);
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#111c26] mb-1">Sub-agencies that buy</h2>
-      <p className="text-[#6b7787] text-sm mb-4">
+      <h2 className="text-2xl font-bold text-(--mp-ink) mb-1 font-(family-name:--mp-font-serif)">Sub-agencies that buy</h2>
+      <p className="text-(--mp-muted) text-sm mb-4">
         The components inside {agency.name} doing the actual buying — where the contracting offices live.
       </p>
-      <div className="rounded-2xl border border-[#e6ebf0] bg-white overflow-hidden">
+      <div className="rounded-lg border border-(--mp-hair) bg-white overflow-hidden">
         {subAgencies.map((s) => (
-          <div key={s.awarding_sub_agency} className="flex items-center gap-4 px-5 py-3 border-b border-[#f0f3f7] last:border-0">
+          <div key={s.awarding_sub_agency} className="flex items-center gap-4 px-5 py-3 border-b border-(--mp-hair) last:border-0">
             <div className="flex-1 min-w-0">
-              <p className="font-bold text-[14px] text-[#111c26] truncate">{s.awarding_sub_agency}</p>
-              <div className="mt-1.5 h-[6px] rounded bg-[#eef2f7] overflow-hidden">
-                <div className="h-full rounded" style={{ width: `${Math.max(3, (Number(s.total_amount) / max) * 100)}%`, background: 'linear-gradient(90deg,#3b82f6,#2563eb)' }} />
+              <p className="font-bold text-[14px] text-(--mp-ink) truncate">{s.awarding_sub_agency}</p>
+              <div className="mt-1.5 h-[6px] rounded bg-(--mp-wash) overflow-hidden">
+                <div className="h-full rounded" style={{ width: `${Math.max(3, (Number(s.total_amount) / max) * 100)}%`, background: 'var(--mp-navy)' }} />
               </div>
             </div>
             <div className="flex-none text-right">
-              <p className="font-extrabold text-[14px] text-[#111c26]">{fmt(Number(s.total_amount))}</p>
-              <p className="text-[11.5px] text-[#6b7787]">{Number(s.recipient_count).toLocaleString()} firms</p>
+              <p className="font-bold text-[14px] text-(--mp-ink)">{fmt(Number(s.total_amount))}</p>
+              <p className="text-[11.5px] text-(--mp-muted)">{Number(s.recipient_count).toLocaleString()} firms</p>
             </div>
           </div>
         ))}
@@ -773,27 +839,27 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
   const unique = Array.from(new Set(sources)).slice(0, 5);
 
   return (
-    <div className="bg-[#eff5ff] border border-[#dbe7ff] rounded-xl p-6">
+    <div className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-6">
       <div className="flex items-start gap-4">
-        <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-[#2563eb] flex items-center justify-center shadow-[0_3px_10px_-3px_rgba(37,99,235,.5)]">
-          <span className="text-white font-bold text-lg">M</span>
+        <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-(--mp-navy) flex items-center justify-center">
+          <span className="text-(--mp-surface) font-bold text-lg">M</span>
         </div>
         <div className="flex-1">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#2563eb] mb-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-3">
             How Mindy tracks {agency.abbreviation || agency.name}
           </h2>
-          <p className="text-[#3a4a5c] leading-relaxed mb-3">
+          <p className="text-(--mp-body) leading-relaxed mb-3">
             Mindy pulls {agency.abbreviation || agency.name} opportunities
             from{' '}
-            <span className="text-[#2563eb] font-semibold">
+            <span className="text-(--mp-navy) font-semibold">
               {unique.length} sources
             </span>{' '}
             every day — {unique.join(', ')} — then filters by your NAICS,
             set-aside eligibility, and location. New opportunities and
             recompete signals land in a single morning email.
           </p>
-          <p className="text-[#6b7787] text-sm">
-            No more checking 12 portals. No more reading 80-page
+          <p className="text-(--mp-muted) text-sm">
+            No more checking portal after portal. No more reading long
             solicitations to figure out if you&apos;re even eligible.
           </p>
         </div>
@@ -804,16 +870,16 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
 
 function InlineCta({ agency }: { agency: AgencySeo }) {
   return (
-    <div className="bg-white border border-[#e6ebf0] rounded-xl p-6">
-      <p className="text-[#3a4a5c] mb-4 leading-relaxed">
+    <div className="bg-white border border-(--mp-hair) rounded-lg p-6">
+      <p className="text-(--mp-body) mb-4 leading-relaxed">
         Want {agency.abbreviation || agency.name} opportunities matched to
         your business, delivered every morning?
       </p>
       <Link
-        href="/signup"
-        className="inline-block px-6 py-3 bg-[#2563eb] hover:brightness-110 text-white rounded-lg font-semibold transition"
+        href="/pricing"
+        className="inline-block px-6 py-3 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-semibold transition"
       >
-        Get the daily briefing — free
+        {TRIAL_CTA_LABEL}
       </Link>
     </div>
   );
@@ -828,27 +894,27 @@ function RelatedAgencies({
 }) {
   if (related.length === 0) return null;
   return (
-    <div className="bg-white border border-[#e6ebf0] rounded-xl p-6">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-[#2563eb] mb-4">
+    <div className="bg-white border border-(--mp-hair) rounded-lg p-6">
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-4">
         Related agencies
       </h2>
-      <p className="text-xs text-[#6b7787] mb-4">
+      <p className="text-xs text-(--mp-muted) mb-4">
         Other {labelForGroup(group)} buyers worth tracking.
       </p>
       <ul className="space-y-3">
         {related.map((r) => (
           <li key={r.slug}>
             <Link href={`/agencies/${r.slug}`} className="block group">
-              <div className="text-[#111c26] font-semibold group-hover:text-[#1d4ed8] transition">
+              <div className="text-(--mp-ink) font-semibold group-hover:text-(--mp-navy-hover) transition">
                 {r.name}
               </div>
               {r.fy26BudgetB ? (
-                <div className="text-[#6b7787] text-xs mt-1">
+                <div className="text-(--mp-muted) text-xs mt-1">
                   ${r.fy26BudgetB.toLocaleString()}B FY26 ·{' '}
                   {r.abbreviation || 'Federal Agency'}
                 </div>
               ) : (
-                <div className="text-[#6b7787] text-xs mt-1">
+                <div className="text-(--mp-muted) text-xs mt-1">
                   {r.abbreviation || 'Federal Agency'}
                 </div>
               )}
@@ -860,17 +926,59 @@ function RelatedAgencies({
   );
 }
 
+const DOD_SLUG = 'department-of-defense';
+
+/** Crawlable links into the per-record public pages: forecasts, recompetes and (DoD) offices. */
+function Explore({ agency, forecasts }: { agency: AgencySeo; forecasts: RelatedForecast[] | null }) {
+  const label = agency.abbreviation || agency.name;
+  return (
+    <div className="bg-white border border-(--mp-hair) rounded-lg p-6">
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-4">Explore</h2>
+      {forecasts && forecasts.length > 0 && (
+        <>
+          <p className="text-xs text-(--mp-muted) mb-3">Upcoming {label} forecasts</p>
+          <ul className="space-y-2 mb-5">
+            {forecasts.map((f) => (
+              <li key={f.slug}>
+                <Link href={`/forecasts/${f.slug}`} className="text-sm text-(--mp-ink) hover:text-(--mp-navy-hover) transition">
+                  {f.title}
+                </Link>
+                {(f.period || f.value) && (
+                  <div className="text-(--mp-muted) text-xs mt-0.5">{[f.period, f.value].filter(Boolean).join(' · ')}</div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <ul className="space-y-2 text-sm">
+        {agency.slug === DOD_SLUG && (
+          <li>
+            <Link href="/offices" className="text-(--mp-navy) hover:underline">DoD buying offices by DoDAAC →</Link>
+          </li>
+        )}
+        <li>
+          <Link href="/forecasts" className="text-(--mp-navy) hover:underline">All agency forecasts →</Link>
+        </li>
+        <li>
+          <Link href="/recompetes" className="text-(--mp-navy) hover:underline">Contracts expiring soon →</Link>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
 function BackToIndex() {
   return (
     <Link
       href="/agencies"
-      className="block bg-white border border-[#e6ebf0] hover:border-[#dbe7ff] rounded-xl p-6 transition group"
+      className="block bg-white border border-(--mp-hair) hover:border-(--mp-line) rounded-lg p-6 transition group"
     >
-      <div className="text-[#2563eb] text-sm font-semibold mb-1">
+      <div className="text-(--mp-navy) text-sm font-semibold mb-1">
         ← Back to agency directory
       </div>
-      <div className="text-[#3a4a5c] text-sm">
-        Browse all {AGENCIES_SEO.length} federal agencies.
+      <div className="text-(--mp-body) text-sm">
+        Browse all {PUBLIC_AGENCY_COUNT} federal agencies.
       </div>
     </Link>
   );

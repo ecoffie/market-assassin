@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { createClient } from '@supabase/supabase-js';
 import { kv } from '@vercel/kv';
 import { sendEmail } from '@/lib/send-email';
+import { treatmentUpgradeDashboardUrl } from '@/lib/email/admin-outreach-destinations';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -153,6 +155,7 @@ export async function POST(request: NextRequest) {
 
   // Also fetch Ultimate Giant purchases to exclude users who upgraded
   const { data: ultimatePurchases } = await supabase
+    // truncation-ok: purchases is 292 rows total (measured 2026-08-23).
     .from('purchases')
     .select('user_email, product_name, created_at')
     .ilike('product_name', '%Ultimate%');
@@ -717,13 +720,34 @@ async function buildUserProfilesFromSupabaseCache(
   skipKVCheck: boolean = false
 ): Promise<UserProfile[]> {
   // Fetch all customer classifications from cache
-  const { data: classifications, error } = await supabase
-    .from('customer_classifications')
-    .select('*');
-
-  if (error) {
+  // This is the WHOLE classification cache, and the rows below become the user profiles the
+  // alignment acts on. Measured 2026-08-23: 1,786 rows — an unpaginated read saw ~1,000, so
+  // ~786 customers were invisible to every alignment run (INT-011: truncation before the
+  // acting step leaves a permanently unreachable segment).
+  // Loose but FIELD-ACCURATE: the rows carry more columns than the alignment reads, and an
+  // over-tight type here would be a lie about the table.
+  // Nullability MEASURED against the live table 2026-08-23, not guessed:
+  //   total_spend  → 0 of 1,786 rows null  → non-null
+  //   bundle_tier  → 1,669 of 1,786 null   → nullable (the existing ?. was right)
+  type ClassificationRow = {
+    email: string; bundle_tier: string | null; total_spend: number;
+    briefings_access?: string | null;
+    products_purchased?: string[] | null;
+    briefings_expiry?: string | null;
+    subscription_type?: string | null;
+    has_active_subscription?: boolean | null;
+    first_charge_at?: string | null;
+    [k: string]: unknown;
+  };
+  let classifications: ClassificationRow[];
+  try {
+    classifications = await fetchAllPaged<ClassificationRow>(() => supabase
+      .from('customer_classifications')
+      .select('*')
+      .order('email', { ascending: true }));
+  } catch (error) {
     console.error('Failed to fetch customer_classifications:', error);
-    throw new Error(`Cache query failed: ${error.message}`);
+    throw new Error(`Cache query failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   if (!classifications || classifications.length === 0) {
@@ -814,7 +838,9 @@ async function buildUserProfilesFromSupabaseCache(
       kvAccessGrants,
       isUltimateGiant,
       isProGiant,
-      hasMISubscription: cc.subscription_type === 'mi_subscription' && cc.has_active_subscription,
+      // `=== true` not a bare truthiness read: has_active_subscription is nullable, and null
+      // must mean "not active", never leak through as an undefined-ish boolean.
+      hasMISubscription: cc.subscription_type === 'mi_subscription' && cc.has_active_subscription === true,
       hasInnerCircle: cc.subscription_type === 'inner_circle',
       innerCircleStatus: cc.subscription_type === 'inner_circle'
         ? (cc.has_active_subscription ? 'active' : 'churned')
@@ -1481,14 +1507,13 @@ function generateUpgradeNotificationEmail(
                 <ul style="margin: 0; padding: 0 0 0 20px; color: #166534; font-size: 14px; line-height: 1.8;">
                   <li><strong>Daily Market Brief</strong> — Opportunities matched to your NAICS codes</li>
                   <li><strong>Weekly Deep Dive</strong> — Analysis of expiring contracts & recompete intel</li>
-                  <li><strong>Pursuit Brief</strong> — Top 3 high-value targets with win probability scoring</li>
                   <li><strong>Forecasts Access</strong> — 33,000+ agency forecasts 6-18 months ahead</li>
                 </ul>
               </div>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td align="center" style="padding: 20px 0;">
-                    <a href="https://getmindy.ai/briefings"
+                    <a href="${treatmentUpgradeDashboardUrl(email)}"
                        style="display: inline-block; background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: #ffffff; padding: 16px 40px; font-size: 18px; font-weight: 600; text-decoration: none; border-radius: 8px; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4);">
                       View Your Dashboard →
                     </a>
@@ -1504,7 +1529,7 @@ function generateUpgradeNotificationEmail(
             <td style="background-color: #f9fafb; padding: 24px 40px; border-top: 1px solid #e5e7eb;">
               <p style="margin: 0; color: #6b7280; font-size: 12px; text-align: center;">
                 GovCon Giants • Federal Contracting Intelligence<br>
-                <a href="mailto:hello@getmindy.ai" style="color: #059669;">hello@getmindy.ai</a>
+                <a href="mailto:admin@getmindy.ai" style="color: #059669;">admin@getmindy.ai</a>
               </p>
             </td>
           </tr>

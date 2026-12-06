@@ -28,16 +28,23 @@
  *   4. TODAY'S MARKET  — the numbers last, borderless: "now the numbers make sense."
  * Spacing groups 1+2 as ONE chapter; a full rule + real air separates the rest.
  *
- * Every figure is a live query (src/lib/today/intel.ts, KV-cached, refreshed by the 3-hourly
- * precompute cron). A null count is DROPPED, never rendered as 0.
+ * Every COUNT is a query (src/lib/today/intel.ts, KV-cached, refreshed by the 3-hourly
+ * precompute cron). A null count is DROPPED, never rendered as 0. The card DOLLAR values are
+ * M-Estimates (intel_value_range: prior contract ±15% or comparable-award percentiles) — Mindy's
+ * estimate, never a government value — and every one is labelled "Est." (P1-B).
  */
 import { NextResponse } from 'next/server';
+import { MAPS_HOME_URL, MAPS_HOME_PATH, MAPS_HOME_IS_APEX } from '@/lib/mindy/maps-home';
+import { siteFooterHtml } from '@/lib/seo/site-links';
+import { LAZY_CONTRACTORS_BLUEPRINT as LCB, lazyBlueprintIsOver } from '@/lib/events/lazy-contractors-blueprint';
 import { getTodayIntel, buildHeroStory, getFeaturedOpportunities, featuredLens, withLens } from '@/lib/today/intel';
 import type { FeaturedOpp, TodayIntel } from '@/lib/today/intel';
 import { estMoneyServer } from '@/lib/opportunities/map-data';
 import { getMarketTiles } from '@/lib/today/markets';
 import type { MarketTile } from '@/lib/today/markets';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../opportunity-map/account-menu';
+import { MP_ACCOUNT_OVERRIDES_CSS, MP_ROOT_PAINT_CSS, mpA11yCss, mpTokenDeclarations } from '@/lib/public-site/css';
+import { mpFontFaceCss, mpFontPreloadLinksHtml } from '@/lib/public-site/fonts';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -53,11 +60,12 @@ function esc(v: unknown): string {
 function card(o: FeaturedOpp): string {
   // The basis line has two shapes ("based on…" vs "309 comparable…"), so the prefix is
   // shape-aware — otherwise it reads "Est. from based on the prior contract".
-  // estBasis is nullable: when we have no provenance for the estimate we render NO basis line
-  // rather than a bare "Est. from" with nothing after it.
+  // estBasis is nullable. The value above it is an M-Estimate either way, so a missing basis
+  // still gets an estimate label — never a bare dollar figure that reads as a known/government
+  // value (repair board P1-B). What is unknown is the BASIS, and the line says exactly that.
   const basis = o.estBasis
     ? (/^(based|from|per|using)\b/i.test(o.estBasis) ? `Est. ${o.estBasis}` : `Est. from ${o.estBasis}`)
-    : '';
+    : 'Est. — Mindy estimate (basis not available)';
   // ⚠️ THESE ARE DOLLARS. They shipped as bare integers — the hero of every featured card read
   // "195479" and "8041670" instead of "$195K" and "$8M" (Eric screenshot 2026-08-15). The type
   // is `number` and the render was `esc(o.estMedian)`, so nothing was WRONG enough to fail a
@@ -76,7 +84,7 @@ function card(o: FeaturedOpp): string {
     .map((d) => `<span class="tc-dna ${esc(d.tone || 'neutral')}">${esc(d.label)}</span>`).join('');
   return `<a class="tcard" href="${esc(o.href)}">
     <div class="tc-val">${esc(estMoneyServer(o.estMedian))}${range}</div>
-    ${basis ? `<div class="tc-basis">${esc(basis)}</div>` : ''}
+    <div class="tc-basis">${esc(basis)}</div>
     <div class="tc-agency">${esc(o.agency)}</div>
     <div class="tc-title">${esc(o.title)}</div>
     <div class="tc-meta">${urgency}${place}</div>
@@ -109,6 +117,22 @@ function render(intel: TodayIntel, featured: FeaturedOpp[], tiles: MarketTile[])
   const brief = (intel.movers || [])
     .filter((m) => m.pctChange >= MOVER_PCT && m.thisWeek >= MOVER_MIN)
     .slice(0, 2);
+
+  // ── WHO'S BUYING — the named subjects the tiles cannot carry.
+  //    A tile is a count with a comparison; "VA is the most active civilian buyer" and
+  //    "Professional services demand is up 21%" are SUBJECTS — who, and what. Flattening
+  //    them into a number tile loses the thing that makes them worth reading, so they live
+  //    in the brief, which is already the editorial slot.
+  //
+  //    Rotation is data-driven, not scheduled: the buyer is whichever civilian department
+  //    posted most this week (DoD is excluded on purpose — it is always #1, so it is not
+  //    news), and the sector is the biggest week-over-week riser. Both recompute on the
+  //    same 3-hourly refresh as everything else on this page.
+  const CIVILIAN_EXCLUDE = /DEFENSE|ARMY|NAVY|AIR FORCE/i;
+  const topCivilian = (intel.agencies || []).find((a) => !CIVILIAN_EXCLUDE.test(a.agency));
+  // Dedupe against the brief above: naming the same sector twice reads as a stutter.
+  const briefCodes = new Set(brief.map((b) => b.naics));
+  const sectorMover = (intel.movers || []).find((m) => m.pctChange >= MOVER_PCT && m.name && !briefCodes.has(m.naics));
   // ── TODAY'S OBSERVATION — one sentence, from the data. Restates the SAME concentration figure
   //    the headline uses, so the two can never disagree; dropped when it doesn't clear the bar.
   const topAg = intel.agencies[0];
@@ -117,6 +141,7 @@ function render(intel: TodayIntel, featured: FeaturedOpp[], tiles: MarketTile[])
   const observation = share >= 40
     ? `${topAg!.display} generated ${share >= 60 ? 'two-thirds' : 'more than a third'} of all new opportunities this week.`
     : '';
+  const evbarOn = !lazyBlueprintIsOver();
   const dateLine = new Date().toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
   });
@@ -137,12 +162,25 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
      JSON-LD is a WebPage, deliberately NOT the apex's Organization + SoftwareApplication + FAQPage
      graph: those are site/product entities. An FAQPage on a daily news page is structured data
      that lies about what the page is. isPartOf ties it back to the site entity the apex declares. */''}
-<link rel="canonical" href="https://getmindy.ai/today">
+${/* CANONICAL OWNERSHIP. Sourced from MAPS_HOME_URL so the apex flip is ONE edit in
+     src/lib/mindy/maps-home.ts, not a hunt through hardcoded strings.
+     Pre-flip:  /mindy-landing owns https://getmindy.ai (root layout alternates.canonical),
+                and this page self-canonicals to /today. No collision.
+     Post-flip: MAPS_HOME_PATH becomes "/", so this emits the APEX — and the root layout
+                stops claiming it (see layout.tsx). Two pages must never both claim "/":
+                a homepage that canonicals away to a subpath tells Google the apex is not
+                the real page, which is exactly the regression the flip must not cause. */''}
+${/* POST-CUTOVER (2026-08-24): MAPS_HOME_URL is now the APEX, so this page — reachable at
+     BOTH / and /today — declares the apex as its canonical identity in both places.
+     /today is deliberately kept reachable rather than redirected: introducing a redirect
+     during the cutover would add a second migration variable, and existing links, emails
+     and shares that point at /today must keep working. It self-identifies as / instead. */''}
+<link rel="canonical" href="${MAPS_HOME_URL}">
 <meta property="og:title" content="Today's Intel — what changed in federal contracting today">
 <meta property="og:description" content="The daily front page of public procurement: what was posted today, which contracts are entering recompete, and which markets are moving.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mindy">
-<meta property="og:url" content="https://getmindy.ai/today">
+<meta property="og:url" content="${MAPS_HOME_URL}">
 <meta property="og:image" content="https://getmindy.ai/opengraph-image">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -152,6 +190,7 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
 <meta name="twitter:title" content="Today's Intel — what changed in federal contracting today">
 <meta name="twitter:description" content="What was posted today, which contracts are entering recompete, and which markets are moving.">
 <meta name="twitter:image" content="https://getmindy.ai/opengraph-image">
+${mpFontPreloadLinksHtml({ includeInter: true })}
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","@id":"https://getmindy.ai/today","url":"https://getmindy.ai/today","name":"Today's Intel — what changed in federal contracting today","description":"The daily front page of public procurement: new opportunities posted today, contracts entering recompete, upcoming industry events, and which markets are moving.","isPartOf":{"@type":"WebSite","@id":"https://getmindy.ai/#website","name":"Mindy","url":"https://getmindy.ai"},"publisher":{"@id":"https://getmindy.ai/#organization"},"dateModified":"${new Date().toISOString()}"}</script>
 <style>
   /* THREE VOICES, each with a job (the editorial pass, Eric 2026-08-15):
@@ -162,19 +201,60 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
        Inter — chrome and labels ONLY.
        IBM Plex Mono, tabular — every dollar figure. These are LEDGER numbers; Bloomberg sets
          prices fixed-width so columns align. */
-  @import url('https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+  ${mpFontFaceCss({ includeInter: true })}
   /* Palette from the SUBJECT's own materials — government bond paper, seal blue (GSA/DoD, not a
      SaaS blue), oxblood for urgency (a date-stamp red). Neutrals biased warm so nothing reads as
-     default grey. Kept --jan/--line/--wash etc. as aliases so the shared chrome CSS still resolves. */
-  :root{--ink:#12100E;--sub:#7A7266;--faint:#9a9384;--line:#DCD8CF;--hair:#EDEAE3;--wash:#F3F0E9;
-        --paper:#FBFAF7;--body:#3A352E;--seal:#1B3A6B;--stamp:#8C2F1E;
-        --blue:#1B3A6B;--jan:#1B3A6B;--green:#22a06b;--red:#8C2F1E}
+     default grey. The values are the public-site tokens (src/lib/public-site/tokens.ts); the
+     short names are aliases so this page and the shared account chrome still resolve.
+     --sub and --faint take the AA-corrected secondary and tertiary text colours. */
+  :root{${mpTokenDeclarations()};
+        --ink:var(--mp-ink);--sub:var(--mp-muted);--faint:var(--mp-subtle);--line:var(--mp-line);
+        --hair:var(--mp-hair);--wash:var(--mp-wash);--paper:var(--mp-paper);--body:var(--mp-body);
+        --seal:var(--mp-navy);--stamp:var(--mp-accent);--jan:var(--mp-navy)}
+  ${MP_ROOT_PAINT_CSS}
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%}
   body{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
   /* ── App chrome: top nav + left rail. VERBATIM from opportunity-map ZHEAD/ZRAIL so a visitor
        crossing between /today and the map cannot perceive a boundary. ── */
-  .zhead{position:sticky;top:0;height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:#fff;z-index:40}
+  /* Event banner — The Lazy Contractor's Blueprint (Nov 28), pinned above the header. Banner +
+     header share one sticky block (.ztop). On desktop the banner is a fixed 40px so the fixed
+     left rail can start under it; on phones the rail is a bottom bar, so the banner may wrap. */
+  .ztop{position:sticky;top:0;z-index:45}
+  .ztop .zhead{position:static}
+  .evbar{display:flex;align-items:center;justify-content:center;gap:14px;height:40px;padding:0 18px;background:var(--mp-navy);color:#fff;text-decoration:none;font:500 14px/1.3 Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden}
+  .evbar:hover{background:var(--mp-navy-hover)}
+  .evbar-k{flex:0 0 auto;font:700 11px Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border:1px solid rgba(255,255,255,.5)}
+  .evbar-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .evbar b{font-weight:700}
+  .evbar-c{flex:0 0 auto;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+  /* Event pop-up: full modal over a dimmed page, shown once per visitor after 4s. */
+  .evpop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:rgba(18,16,14,.55)}
+  .evpop[hidden]{display:none}
+  .evpop-card{position:relative;width:100%;max-width:560px;max-height:100%;overflow:auto;background:var(--mp-surface);border-top:5px solid var(--mp-navy);box-shadow:0 24px 60px rgba(18,16,14,.35);padding:40px 40px 34px;text-align:center}
+  .evpop-x{position:absolute;top:10px;right:12px;width:40px;height:40px;border:0;background:none;color:var(--sub);font:400 28px/1 Inter,system-ui,sans-serif;cursor:pointer}
+  .evpop-x:hover{color:var(--ink)}
+  .evpop-k{display:block;font:700 12px Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--stamp)}
+  .evpop-h{margin-top:16px;font:700 clamp(1.7rem,4.5vw,2.3rem)/1.2 "Libre Baskerville",Georgia,serif;color:var(--ink);text-wrap:balance}
+  .evpop-n{margin-top:10px;font:400 1.05rem/1.5 "Libre Baskerville",Georgia,serif;color:var(--ink)}
+  .evpop-t{margin:16px auto 0;max-width:42ch;font:400 16px/1.6 Inter,system-ui,sans-serif;color:var(--body)}
+  .evpop-l{margin:20px auto 0;max-width:40ch;padding:0;list-style:none;text-align:left;display:grid;gap:10px;font:400 15px/1.5 Inter,system-ui,sans-serif;color:var(--body)}
+  .evpop-l li{position:relative;padding-left:22px}
+  .evpop-l li::before{content:"";position:absolute;left:4px;top:.55em;width:8px;height:8px;background:var(--mp-navy)}
+  .evpop-b{display:block;margin-top:26px;padding:16px 18px;background:var(--mp-navy);color:#fff;text-align:center;text-decoration:none;font:700 17px Inter,system-ui,sans-serif}
+  .evpop-b:hover{background:var(--mp-navy-hover)}
+  .evpop-s{margin-top:12px;font:400 13px Inter,system-ui,sans-serif;color:var(--sub)}
+  .evpop-later{margin-top:6px;border:0;background:none;color:var(--sub);font:500 14px Inter,system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px}
+  @media(max-width:560px){.evpop-card{padding:34px 22px 24px}}
+  body.evpop-open{overflow:hidden}
+  .has-evbar .zrail{top:92px;height:calc(100vh - 92px);height:calc(100dvh - 92px)}
+  @media(max-width:760px){
+    .evbar{height:auto;flex-wrap:wrap;gap:6px 10px;padding:9px 14px;white-space:normal;text-align:center}
+    .evbar-t{overflow:visible}
+    .evbar-n{display:none}
+    .has-evbar .zrail{top:auto;height:auto}
+  }
+  .zhead{position:sticky;top:0;height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:var(--mp-surface);z-index:40}
   .zh-left,.zh-right{display:flex;align-items:center;gap:22px}
   .zh-left a{font:700 16px "Inter",system-ui,sans-serif;color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap;letter-spacing:-.01em}
   .zh-right a{font:700 15px "Inter",system-ui,sans-serif;color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap;letter-spacing:-.01em}
@@ -182,11 +262,27 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   .zh-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}
   .zh-logo img{height:25px;width:auto;display:block}
   .zh-logo span{font:700 19px "Inter",system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}
+  /* MOBILE HEADER (<=700px). The centre logo is position:absolute, so it does NOT take part
+     in the flex layout — at 390px it sat ON TOP of the nav: measured 49px of overlap with
+     "Players", and the logo also collided with "Pricing". A scrollWidth/overflow check
+     cannot catch this (an absolutely-positioned element never widens the page), which is
+     why the mobile journey passed while the header was visibly broken.
+     Fix: below 640px the logo returns to NORMAL FLOW at the left, and the link navs
+     collapse — the account button is what a mobile visitor actually needs. */
+  @media(max-width:640px){
+    .zhead{padding:0 14px;gap:10px}
+    .zh-logo{position:static;transform:none;order:-1;flex:0 0 auto}
+    .zh-left{display:none}
+    .zh-right{gap:12px;margin-left:auto}
+    .zh-right a{display:none}
+    .zh-right .mindy-acct{display:block}
+  }
+
   @media(max-width:1000px){.zh-left,.zh-right{gap:14px}.zh-left a:nth-child(n+3),.zh-right a:first-child{display:none}}
   .zrail{position:fixed;left:0;top:52px;width:64px;height:calc(100vh - 52px);height:calc(100dvh - 52px);
-    background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}
+    background:var(--mp-surface);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}
   .zrail a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--sub);text-decoration:none;padding:8px 2px;border-radius:11px;width:56px;min-height:48px}
-  .zrail a:hover{background:var(--wash);color:var(--ink)}.zrail a.on{color:var(--jan);background:#eff5ff}
+  .zrail a:hover{background:var(--wash);color:var(--ink)}.zrail a.on{color:var(--jan);background:var(--mp-navy-wash)}
   /* ⚠️ EVERY chrome SVG needs an explicit size. Without it they expand to fill the flex parent —
      measured 445x445 black shapes over the hero. The map's own stylesheet has this rule; /today's
      copy had dropped it. */
@@ -195,7 +291,19 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   .zrail a span{font:600 10px Inter,system-ui,sans-serif;letter-spacing:.01em;line-height:1}
   .main{margin-left:64px}
   .wrap{max-width:1080px;margin:0 auto;padding:0 24px 72px}
-  @media(max-width:760px){.zrail{display:none}.main{margin-left:0}}
+  /* MOBILE NAV (<=760px). The rail used to just vanish here — and since the header's .zh-left
+     also collapses at 640px, that left Pursuits/Watchlist/Saved with NO route on a phone
+     (measured: 0 reachable links). Instead of hiding it, the rail becomes a BOTTOM BAR: same
+     markup, same destinations, thumb-reachable. Nothing new to maintain. */
+  @media(max-width:760px){
+    .main{margin-left:0;padding-bottom:64px}
+    .zrail{position:fixed;left:0;right:0;top:auto;bottom:0;width:100%;height:auto;
+      flex-direction:row;justify-content:space-around;align-items:center;gap:0;
+      padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+      border-right:0;border-top:1px solid var(--line);background:var(--mp-surface);z-index:60}
+    .zrail a{width:auto;flex:1 1 0;min-height:44px;padding:4px 2px;font-size:10px}
+    .zrail a span{font-size:10px}
+  }
   /* ── Dateline ── */
   .tdate{text-align:right;font:500 12px Inter,system-ui,sans-serif;color:var(--faint);padding-top:16px}
   /* ── CHAPTER 1 — the story. One headline, nothing competing. ── */
@@ -215,6 +323,12 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   .tfive-t{font:italic 400 1.32rem/1.5 "Libre Baskerville",Georgia,serif;color:var(--ink)}
   .tfive-t b{font-weight:700;font-style:normal}
   .tfive-w{font:400 12px Inter,system-ui,sans-serif;color:var(--sub);margin-top:12px;font-variant-numeric:tabular-nums}
+  /* The named signals — who is buying, what is moving. Same weight as the postings line
+     beneath the brief, but each half is a door into the map. */
+  .tfive-who{font:400 .82rem/1.6 "IBM Plex Mono",monospace;color:var(--muted);margin:.45rem 0 0}
+  .tfive-who a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
+  .tfive-who a:hover{color:var(--ink);border-bottom-color:var(--rule)}
+  .tfive-who b{font-weight:600;color:var(--ink)}
   /* TODAY'S OBSERVATION — one line, from the data, never from a person. */
   .obs{margin-top:46px;padding:30px 0 0;border-top:1px solid var(--line);text-align:center}
   .obs-k{font:700 9.5px Inter,system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--sub);display:block;margin-bottom:14px}
@@ -238,11 +352,11 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   /* Search lives INSIDE the map, once you've decided to explore — never in the headline block. */
   .tsearch{display:none}
   /* Sits ABOVE the map's zoom controls + attribution strip (see the .mcount note). */
-  .tcta{position:absolute;right:28px;bottom:74px;background:var(--seal);color:#fff;text-decoration:none;
+  .tcta{position:absolute;right:28px;bottom:74px;background:var(--seal);color:var(--mp-surface);text-decoration:none;
     padding:14px 26px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 26px rgba(18,16,14,.30)}
-  .tcta:hover{background:#12294D}
+  .tcta:hover{background:var(--mp-navy-hover)}
   /* LIVE badge + activity count — the map states what it is showing, so it can't read as empty. */
-  .mlive{position:absolute;left:24px;top:20px;display:inline-flex;align-items:center;gap:7px;background:#fff;
+  .mlive{position:absolute;left:24px;top:20px;display:inline-flex;align-items:center;gap:7px;background:var(--mp-surface);
     border:1px solid var(--line);padding:7px 13px;font:700 9px Inter,system-ui,sans-serif;letter-spacing:.16em;
     text-transform:uppercase;color:var(--stamp);box-shadow:0 2px 10px rgba(18,16,14,.10)}
   .mlive::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--stamp);animation:pulse 2.6s ease-in-out infinite}
@@ -255,7 +369,7 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
      so the map could not be zoomed from the front page. Caught by screenshot; nothing in the
      DOM can detect it, because the collision is with content inside a cross-origin iframe.
      The count moves up beside the LIVE badge; the CTA lifts clear of the controls. */
-  .mcount{position:absolute;left:24px;top:20px;transform:translateX(80px);background:#fff;
+  .mcount{position:absolute;left:24px;top:20px;transform:translateX(80px);background:var(--mp-surface);
     border:1px solid var(--line);padding:7px 13px;
     font:400 12px Inter,system-ui,sans-serif;color:var(--body);box-shadow:0 2px 10px rgba(18,16,14,.10)}
   .mcount b{font:600 12px "IBM Plex Mono",monospace;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -269,7 +383,7 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   /* ── CHAPTER 2 — the cards. ── */
   .tcards{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
   @media(max-width:900px){.tcards{grid-template-columns:1fr}}
-  .tcard{display:block;border:0;padding:30px 28px 26px;text-decoration:none;color:inherit;background:#fff;transition:background .15s}
+  .tcard{display:block;border:0;padding:30px 28px 26px;text-decoration:none;color:inherit;background:var(--mp-surface);transition:background .15s}
   .tcard:hover{background:var(--wash)}
   .tc-val{font:600 3.1rem/.95 "IBM Plex Mono",monospace;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
   .tc-range{font:500 .82rem/1 Inter,system-ui,sans-serif;color:var(--faint);margin-left:9px;letter-spacing:0}
@@ -278,25 +392,58 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   .tc-title{font:700 1.08rem/1.36 "Libre Baskerville",Georgia,serif;margin-top:8px;color:var(--ink)}
   .tc-meta{display:flex;align-items:center;gap:14px;margin-top:14px;flex-wrap:wrap}
   .tc-days{font:600 12px Inter,system-ui,sans-serif;color:var(--sub);background:var(--wash);border:1px solid var(--line);border-radius:6px;padding:3px 8px}
-  .tc-days.soon{color:#b54708;background:#fffaeb;border-color:#fedf89}
+  .tc-days.soon{color:var(--mp-warn);background:var(--mp-warn-bg);border-color:var(--mp-warn-line)}
   .tc-place{display:inline-flex;align-items:center;gap:5px;font:400 12px Inter,system-ui,sans-serif;color:var(--sub)}
   .tc-place svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2}
   .tc-chips{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
   .tc-dna{font:600 11px Inter,system-ui,sans-serif;padding:4px 9px;border-radius:6px;background:var(--wash);color:var(--sub);border:1px solid var(--line)}
-  .tc-dna.good{background:#ecfdf3;color:#027a48;border-color:#abefc6}
-  .tc-dna.warn{background:#fffaeb;color:#b54708;border-color:#fedf89}
+  .tc-dna.good{background:var(--mp-ok-bg);color:var(--mp-ok);border-color:var(--mp-ok-line)}
+  .tc-dna.warn{background:var(--mp-warn-bg);color:var(--mp-warn);border-color:var(--mp-warn-line)}
   /* ── CHAPTER 3 — the market. BORDERLESS: outlined KPI boxes are dashboard UI, not editorial. ── */
   .tlenshint{display:block;margin-top:10px;font:500 13px/1.4 var(--sans);color:var(--muted)}
   .tstats{display:grid;grid-template-columns:repeat(4,1fr)}
   @media(max-width:900px){.tstats{grid-template-columns:repeat(2,1fr);row-gap:40px}}
-  .tstat{display:block;text-decoration:none;color:inherit;padding:0 24px}
+  /* min-width:0 is load-bearing, not cosmetic: a grid item defaults to min-width:auto, so it
+     REFUSES to shrink below its content width. With padding:0 24px (48px/cell) the 2-column
+     mobile layout pushed the row to 444px inside a 390px viewport — a real horizontal scroll
+     on what is about to be the homepage. Caught by the mobile journey pass, not by any
+     desktop check. Reduce the padding at the same breakpoint so the columns actually fit. */
+  .tstat{display:block;text-decoration:none;color:inherit;padding:0 24px;min-width:0}
+  @media(max-width:900px){.tstat{padding:0 12px}}
   .tstat:first-child{padding-left:0}
   @media(min-width:901px){.tstat+.tstat{border-left:1px solid var(--line)}}
   .tstat-v{font:600 2.7rem/1 "IBM Plex Mono",monospace;letter-spacing:-.035em;font-variant-numeric:tabular-nums;transition:color .15s}
   .tstat:hover .tstat-v{color:var(--seal)}
+  /* The movement chip. Small, set beside the figure, never louder than it — the scale
+     number is still the headline; the delta is the pulse. Colour carries direction, but
+     the sign (+/-) carries it too, so it never depends on colour alone. */
+  .tstat-d{font:600 .82rem/1 "IBM Plex Mono",monospace;letter-spacing:-.01em;margin-left:.5rem;vertical-align:.55em}
+  .tstat-d-up{color:var(--mp-up)}
+  .tstat-d-down{color:var(--mp-crit)}
+  .tstat-d-flat{color:var(--muted)}
   .tstat-l{font:400 13px/1.4 Inter,system-ui,sans-serif;color:var(--sub);margin-top:9px}
   .tfoot{border-top:1px solid var(--line);margin-top:72px;padding:26px 0;text-align:center;font:400 12px Inter,system-ui,sans-serif;color:var(--faint)}
-  .tfoot .warn{display:block;margin-top:5px;color:#b54708}
+  .tfoot .warn{display:block;margin-top:5px;color:var(--mp-warn)}
+
+  /* ── SITE FOOTER — the crawl entry point into the public content surface. ─────────────
+     Added 2026-09-21. When the homepage cut over from /mindy-landing to /today (#1315) the
+     root stopped linking to /contractors, /agencies, /naics, /glossary, /blog, /compare and
+     /research. The old landing page linked all of them. Measured consequence: the root is
+     the ONLY page on the domain Google reliably indexes, and it passed zero internal link
+     equity into the 34,163-URL content surface, which Google then parked under
+     "Crawled - currently not indexed" (URL Inspection API, 2026-09-21: 15 of 21 sampled
+     URLs, including /pricing and /compare/govwin). Sitemap-only discovery is not discovery.
+     These MUST stay real <a href> elements in the server-rendered HTML. */
+  .sfoot{border-top:1px solid var(--line);margin-top:8px;padding:34px 0 48px}
+  .sfoot-g{display:grid;gap:26px 34px;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));max-width:1100px;margin:0 auto}
+  .sfoot h3{font:600 11px Inter,system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--sub);margin:0 0 11px}
+  .sfoot ul{list-style:none;margin:0;padding:0}
+  .sfoot li{margin:0 0 7px}
+  .sfoot a{font:400 13.5px/1.45 Inter,system-ui,sans-serif;color:var(--body);text-decoration:none}
+  .sfoot a:hover{color:var(--seal);text-decoration:underline}
+  .sfoot-b{max-width:1100px;margin:30px auto 0;padding-top:18px;border-top:1px solid var(--hair);
+    font:400 12px Inter,system-ui,sans-serif;color:var(--faint)}
 
   /* ── THE STATEFUL BOTTOM HALF (docs/today-page-states.md) ────────────────────────────────
      Discovery (anonymous) · Momentum (authenticated) · Recovery (expired). Server-renders
@@ -305,7 +452,7 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   .mkts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
   @media(max-width:900px){.mkts{grid-template-columns:repeat(2,1fr)}}
   @media(max-width:560px){.mkts{grid-template-columns:1fr}}
-  .mkt{display:flex;flex-direction:column;justify-content:space-between;gap:16px;background:#fff;padding:26px 24px;
+  .mkt{display:flex;flex-direction:column;justify-content:space-between;gap:16px;background:var(--mp-surface);padding:26px 24px;
     text-decoration:none;color:inherit;transition:background .15s}
   .mkt:hover{background:var(--wash)}
   .mkt-n{font:700 1.05rem/1.3 "Libre Baskerville",Georgia,serif;color:var(--ink)}
@@ -316,7 +463,7 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   .mkt-go{font:600 12px Inter,system-ui,sans-serif;color:var(--jan)}
 
   /* Momentum rows — work, not cards. The next action dominates; the title is context. */
-  .ymrow{display:flex;align-items:baseline;gap:16px;padding:15px 0;border-bottom:1px solid var(--hair,#eceff3);
+  .ymrow{display:flex;align-items:baseline;gap:16px;padding:15px 0;border-bottom:1px solid var(--hair);
     text-decoration:none;color:inherit}
   .ymrow:last-child{border-bottom:0}
   .ymrow:hover .ymt{color:var(--seal)}
@@ -328,7 +475,7 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   .ymwhen{font:500 12px Inter,system-ui,sans-serif;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
   .ymdue{font:600 12px Inter,system-ui,sans-serif;white-space:nowrap;border-radius:6px;padding:3px 8px;
     background:var(--wash);border:1px solid var(--line);color:var(--sub)}
-  .ymdue.soon{color:#b54708;background:#fffaeb;border-color:#fedf89}
+  .ymdue.soon{color:var(--mp-warn);background:var(--mp-warn-bg);border-color:var(--mp-warn-line)}
   .ymdue.past{color:var(--faint);background:transparent;border-color:transparent}
   .ymcols{display:grid;grid-template-columns:1fr 1fr;gap:0 48px}
   @media(max-width:860px){.ymcols{grid-template-columns:1fr;gap:0}}
@@ -342,25 +489,31 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
     align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
   .rec-t{font:700 1.15rem/1.4 "Libre Baskerville",Georgia,serif;color:var(--ink)}
   .rec-s{font:400 .92rem/1.5 Inter,system-ui,sans-serif;color:var(--sub);margin-top:6px;max-width:52ch}
-  .rec-b{background:var(--seal);color:#fff;text-decoration:none;padding:12px 22px;
+  .rec-b{background:var(--seal);color:var(--mp-surface);text-decoration:none;padding:12px 22px;
     font:600 13px Inter,system-ui,sans-serif;white-space:nowrap}
-  .rec-b:hover{background:#12294D}
+  .rec-b:hover{background:var(--mp-navy-hover)}
   ${ACCOUNT_MENU_CSS}
-</style></head><body>
+  ${MP_ACCOUNT_OVERRIDES_CSS}
+  ${mpA11yCss('')}
+</style></head><body${evbarOn ? ' class="has-evbar"' : ''}>
+<div class="ztop">
+${evbarOn ? `<a class="evbar" href="${LCB.path}"><span class="evbar-k">Free live · ${esc(LCB.shortDate)}</span><span class="evbar-t"><b>Show up live, get 1,000 free Mindy credits</b><span class="evbar-n"> — ${esc(LCB.title)}</span></span><span class="evbar-c">Register free →</span></a>` : ''}
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map?mode=buyers">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
     <a href="/opportunity-map/reports">Markets</a>
   </nav>
-  <a href="/app" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
+  <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
 </header>
+</div>
 <nav class="zrail">
   <a href="/opportunity-map" title="Map"><svg viewBox="0 0 24 24"><path d="M12 21s-7-5.2-7-11a7 7 0 0114 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Map</span></a>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
@@ -377,6 +530,10 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
       <span class="tfive-k">Morning brief</span>
       <p class="tfive-t">Start with <b>${esc(brief[0].name)}</b>${brief[1] ? ` and <b>${esc(brief[1].name)}</b>` : ''} — ${brief.length > 1 ? 'both' : 'it'} jumped ${brief.length > 1 ? `more than ${Math.min(...brief.map((b) => b.pctChange))}%` : `${brief[0].pctChange}%`} this week.</p>
       <p class="tfive-w">${brief.map((b) => `${esc(b.name.toLowerCase())} ${b.lastWeek} → ${b.thisWeek} postings`).join(' · ')}</p>
+      ${topCivilian || sectorMover ? `<p class="tfive-who">${[
+        topCivilian ? `<a href="${esc(topCivilian.href)}"><b>${esc(topCivilian.display)}</b> is the most active civilian buyer this week — ${esc(topCivilian.newThisWeek.toLocaleString())} postings</a>` : '',
+        sectorMover ? `<a href="${esc(sectorMover.href)}"><b>${esc(sectorMover.name)}</b> demand is up ${esc(String(sectorMover.pctChange))}%</a>` : '',
+      ].filter(Boolean).join(' · ')}</p>` : ''}
     </div>` : ''}
   </section>
 
@@ -424,15 +581,18 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
          map cannot show (events live inside an opportunity's drawer; there is no events page),
          and a link to a map that can't express it is exactly the dead end this page is removing.
          Every OTHER tile lands on an already-configured map. */''}
-    <div class="tstats">${intel.stats.slice(0, 4).map((s) => s.href
-      ? `<a class="tstat" href="${esc(s.href)}">
-      <div class="tstat-v">${esc(s.value.toLocaleString())}</div>
-      <div class="tstat-l">${esc(s.label)}</div>
-    </a>`
-      : `<div class="tstat tstat-static">
-      <div class="tstat-v">${esc(s.value.toLocaleString())}</div>
-      <div class="tstat-l">${esc(s.label)}</div>
-    </div>`).join('')}</div>
+    ${/* The delta is what makes this block feel live: the big figure says how large the
+         market is, the small one says which way it moved. Only tiles with an honest prior
+         period carry it (see wowDelta in intel.ts) — the rest render exactly as before,
+         because unknown movement is not 0% movement. */''}
+    <div class="tstats">${intel.stats.slice(0, 4).map((s) => {
+      const chip = s.delta ? `<span class="tstat-d tstat-d-${esc(s.deltaDir || 'flat')}">${esc(s.delta)}</span>` : '';
+      const body = `<div class="tstat-v">${esc(s.value.toLocaleString())}${chip}</div>
+      <div class="tstat-l">${esc(s.label)}</div>`;
+      return s.href
+        ? `<a class="tstat" href="${esc(s.href)}">${body}</a>`
+        : `<div class="tstat tstat-static">${body}</div>`;
+    }).join('')}</div>
   </section>` : ''}
 
   ${/* THE STATEFUL BOTTOM HALF. The discovery tiles are SERVER-RENDERED, so the page is
@@ -460,9 +620,11 @@ ${/* SHARE + SEO TAGS. This route hand-writes its own <head>, so it inherits NOT
   </section>` : ''}
 
   <div class="tfoot">
-    Every number on this page is a live query against SAM.gov, USASpending and agency forecast data — nothing is estimated.
+    Counts on this page are queried from SAM.gov, USASpending and agency forecast data and refreshed every few hours. Dollar values marked “Est.” are M-Estimates — Mindy’s own estimate from the prior contract or comparable past contracts, not a government figure. Open any card to see how it’s calculated.
     ${intel.degraded ? '<span class="warn">Some sections are unavailable right now and have been omitted rather than shown as zero.</span>' : ''}
   </div>
+
+  ${siteFooterHtml()}
 </div></div>
 ${/* ACCOUNT_MENU_JS ships its OWN <script> tags (see account-menu.ts) — wrapping it again
      produced <script><script>, which parses as a stray `<` and threw
@@ -471,6 +633,33 @@ ${/* ACCOUNT_MENU_JS ships its OWN <script> tags (see account-menu.ts) — wrapp
      page LOOKED perfect because the account menu is the only thing that script powers. */''}
 ${ACCOUNT_MENU_JS}
 ${YOUR_MARKET_JS}
+${evbarOn ? `<div class="evpop" id="evpop" role="dialog" aria-modal="true" aria-labelledby="evpop-h" hidden>
+  <div class="evpop-card">
+    <button type="button" class="evpop-x" id="evpop-x" aria-label="Close">×</button>
+    <span class="evpop-k">Free live event · ${esc(LCB.dateLabel)}${LCB.timeLabel ? ` · ${esc(LCB.timeLabel)}` : ''}</span>
+    <p class="evpop-h" id="evpop-h">Show up live. Get 1,000 free Mindy credits.</p>
+    <p class="evpop-n">${esc(LCB.title)}</p>
+    <p class="evpop-t">Eric Coffie goes live to show the easiest way to win federal contracts, with Mindy doing the heavy lifting.</p>
+    <ul class="evpop-l">
+      <li>How small businesses find contracts that fit, without searching SAM.gov for hours</li>
+      <li>A live look at Mindy finding real contracts for real businesses</li>
+      <li>1,000 free Mindy credits for live attendees</li>
+    </ul>
+    <a class="evpop-b" id="evpop-b" href="${LCB.path}">Save My Free Seat</a>
+    <p class="evpop-s">Free to attend. No credit card.</p>
+    <button type="button" class="evpop-later" id="evpop-later">Maybe later</button>
+  </div>
+</div>
+<script>(function(){var K="lcb-popup-${LCB.iso}";try{if(localStorage.getItem(K))return}catch(e){}
+var el=document.getElementById("evpop");if(!el)return;
+function mark(){try{localStorage.setItem(K,"1")}catch(e){}}
+function done(){el.hidden=true;document.body.classList.remove("evpop-open");mark()}
+document.getElementById("evpop-x").addEventListener("click",done);
+document.getElementById("evpop-later").addEventListener("click",done);
+el.addEventListener("click",function(e){if(e.target===el)done()});
+document.getElementById("evpop-b").addEventListener("click",mark);
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!el.hidden)done()});
+setTimeout(function(){el.hidden=false;document.body.classList.add("evpop-open");var b=document.getElementById("evpop-b");if(b)b.focus()},4000);})();</script>` : ''}
 </body></html>`;
 }
 

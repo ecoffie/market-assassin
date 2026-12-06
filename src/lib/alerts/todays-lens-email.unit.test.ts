@@ -21,22 +21,48 @@ describe('renderTodaysLensEmailBlock', () => {
         { key: 'closes_soon', label: 'Close This Week', icon: '⚡', count: 9 },
       ],
       lensStrategy: 'repeat_buyer,sb_friendly,closes_soon',
+      lensCount: null,
     };
 
     const html = renderTodaysLensEmailBlock(lens, BASE);
 
     // Each present strand label + its count.
-    expect(html).toContain('Repeat Buyers');
+    // Labels are singularised as SIGNAL names ("1,037 Repeat Buyer"), not populations —
+    // the plural is what made it read as a count of organizations.
+    expect(html).toContain('Repeat Buyer');
     expect(html).toContain('SB-Friendly');
     expect(html).toContain('Close This Week');
-    expect(html).toContain('>3<');
-    expect(html).toContain('>14<');
-    expect(html).toContain('>9<');
+    // Assert the COUNTS are present, not the old table-cell markup ('>14<') — pinning
+    // markup made a purely visual change look like a broken feature. The 2026-08-19
+    // redesign promotes the LARGEST strand to the headline (14 = SB-Friendly here) and
+    // renders the rest inline as <strong>N</strong> Label, so the shapes differ by rank.
+    // 2026-08-19: no strand is promoted to a headline any more. "1,037 repeat buyers in
+    // your markets" read as a count of ORGANIZATIONS; the counts are opportunities
+    // CARRYING a signal (todays-lens.ts:82 counts sam_opportunities rows). As labelled
+    // chips they are unambiguous, so EVERY strand rides the supporting line.
+    for (const n of ['3', '14', '9']) expect(html).toMatch(new RegExp(`<strong[^>]*>${n}</strong>`));
+    // and the section leads with the honest market total it actually describes
+    expect(html).toContain('26 active opportunities');
+    expect(html).toContain('Your market at a glance');
 
     // The map CTA names WHAT is on the other side of the click, using the lens's REAL total.
-    expect(html).toContain('See all 26 on the map');
-    // And it explains what the map is for, so the click has a reason.
-    expect(html).toContain("Where today's work sits");
+    // Copy changed in the 2026-08-19 redesign: the button is now a plain "Open today's
+    // map" and the grounded total moved to the footnote beneath it. Assert the TOTAL is
+    // present (the thing that must never be fabricated), not the old sentence.
+    // The CTA no longer says "all N": the number described the whole market while the link
+    // carried ?strategy=, which the map applies as has-ALL-strands. Measured 830 promised vs
+    // 77 delivered. With no lensCount the CTA drops the number rather than guessing.
+    expect(html).toContain('Explore this market');
+    expect(html).not.toContain('Explore all 26 in this market');
+    // And it explains what the map is for, so the click has a reason. The lead strand
+    // The section now states the honest market total it describes, asserted above
+    // ("26 active opportunities" + "Your market at a glance"). The old headline phrasing
+    // ("N repeat buyers in your markets") is deliberately gone.
+    // The overlap disclosure is load-bearing: the strands do NOT sum to the total, and
+    // saying so is what stops the numbers reading as an arithmetic error.
+    // The "a notice can match more than one signal" footnote was REMOVED (Eric): it read
+    // as implementation language and raised a question nobody was asking.
+    expect(html).not.toContain('can match more than one signal');
 
     // The href carries strategy=<lensStrategy> (URL-encoded commas).
     expect(html).toContain(`${BASE}/opportunity-map?strategy=`);
@@ -60,11 +86,14 @@ describe('renderTodaysLensEmailBlock', () => {
         { key: 'closes_soon', label: 'Close This Week', icon: '', count: 331 },
       ],
       lensStrategy: 'repeat_buyer',
+      lensCount: null,
     };
 
     const html = renderTodaysLensEmailBlock(lens, BASE);
 
-    expect(html).toContain('See all 1,200 on the map'); // the real, grounded total
+    // The invariant this test exists for: the headline is totalOpen (1,200), NEVER the sum of
+    // the strands (1,023 + 301 + 331 = 1,655), because one notice can carry several strands.
+    expect(html).toContain('1,200 active opportunities');
     expect(html).not.toContain('1,655');                // never the inflated sum
   });
 
@@ -75,6 +104,7 @@ describe('renderTodaysLensEmailBlock', () => {
       totalOpen: 0,
       strands: [],
       lensStrategy: '',
+      lensCount: null,
     };
 
     const html = renderTodaysLensEmailBlock(lens, BASE);
@@ -101,6 +131,7 @@ describe('renderTodaysLensEmailBlock', () => {
       totalOpen: 5,
       strands: [], // grounded totals but nothing surfaced as a strand
       lensStrategy: '',
+      lensCount: null,
     };
 
     const html = renderTodaysLensEmailBlock(lens, BASE);
@@ -119,6 +150,7 @@ describe('renderTodaysLensEmailBlock', () => {
         { key: 'set_aside', label: 'Set-Aside', icon: '🎯', count: 8 },
       ],
       lensStrategy: 'repeat_buyer,set_aside',
+      lensCount: null,
     };
 
     const html = renderTodaysLensEmailBlock(lens, BASE);
@@ -132,6 +164,7 @@ describe('renderTodaysLensEmailBlock', () => {
       grounded: true, usingFallback: false, totalOpen: 5,
       strands: [{ key: 'repeat_buyer', label: 'Repeat Buyers', icon: '🔥', count: 5 }],
       lensStrategy: 'repeat_buyer',
+      lensCount: null,
     };
     // A stub tracker that wraps the raw url in a redirect + records the label it was given.
     const seen: { url: string; label: string }[] = [];
@@ -154,5 +187,52 @@ describe('renderTodaysLensEmailBlock', () => {
     expect(seen).toContain('todays_lens_map_quiet');
     expect(html).toContain('#tracked');           // the wrapped url is what rendered
     expect(html).not.toContain('strategy=');       // still no fabricated strategy on a quiet day
+  });
+});
+
+// A customer report, 2026-10-25: "Explore 13 recommended" opened 95 / 137 because the link carried the
+// strands but NOT the NAICS scope the 13 was counted in. The link must carry both.
+describe('Today\'s Lens CTA carries the scope its count used', () => {
+  const lens: TodaysLens = {
+    grounded: true,
+    usingFallback: false,
+    totalOpen: 140,
+    strands: [
+      { key: 'repeat_buyer', label: 'Repeat Buyers', icon: '🔥', count: 90 },
+      { key: 'sb_friendly', label: 'SB-Friendly', icon: '🟢', count: 60 },
+      { key: 'sources_sought', label: 'Shapeable (Sources Sought)', icon: '📣', count: 20 },
+    ],
+    lensStrategy: 'repeat_buyer,sb_friendly,sources_sought',
+    lensCount: 13,
+    lensNaics: ['236220', '237310', '238', '541330', '541310', '562910'],
+  };
+  const href = (html: string) => {
+    const m = html.match(/href="([^"]*opportunity-map\?strategy=[^"]*)"/);
+    expect(m).not.toBeNull();
+    return new URL(m![1].replace(/&amp;/g, '&'));
+  };
+
+  it('every NAICS code the count used is on the link, with all three strands', () => {
+    const u = href(renderTodaysLensEmailBlock(lens, BASE, undefined, { sentOn: '2026-01-21' }));
+    expect(u.searchParams.get('naics')!.split(',')).toEqual(lens.lensNaics);
+    expect(u.searchParams.get('strategy')!.split(',')).toEqual(['repeat_buyer', 'sb_friendly', 'sources_sought']);
+  });
+
+  it('labels the count and the send date (then vs now on the map)', () => {
+    const u = href(renderTodaysLensEmailBlock(lens, BASE, undefined, { sentOn: '2026-01-21' }));
+    expect(u.searchParams.get('lens_n')).toBe('13');
+    expect(u.searchParams.get('lens_on')).toBe('2026-01-21');
+    expect(u.searchParams.get('src')).toBe('alert');
+  });
+
+  it('the CTA number is the count of that same link\'s population', () => {
+    const html = renderTodaysLensEmailBlock(lens, BASE, undefined, { sentOn: '2026-01-21' });
+    expect(html).toContain('Explore 13 recommended');
+    expect(href(html).searchParams.get('lens_n')).toBe('13');
+  });
+
+  it('a strategy-only link is never emitted again (the 13 → 95 defect)', () => {
+    const html = renderTodaysLensEmailBlock(lens, BASE, undefined, { sentOn: '2026-01-21' });
+    expect(html).not.toMatch(/opportunity-map\?strategy=[^"&]*&(?:amp;)?src=alert"/);
   });
 });

@@ -1,4 +1,31 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { agencySlugRedirects } from "./src/lib/seo/agency-slug-redirects";
+import { authAliasRedirects } from "./src/lib/seo/auth-alias-redirects";
+import { trustAliasRedirects } from "./src/lib/seo/trust-alias-redirects";
+import { govWorkspaceRedirects } from "./src/lib/seo/gov-workspace-redirects";
+
+/**
+ * Git worktrees live at `.claude/worktrees/<slug>` inside the parent checkout.
+ * Next.js walks UP for lockfiles and selects the OUTERMOST `package-lock.json`
+ * as the workspace root (`find-root.js`). `next dev` in a worktree then resolves
+ * CSS/lightningcss against the *parent* `node_modules` — which does not contain
+ * this checkout's `lightningcss.darwin-arm64.node` — so `globals.css` 500s.
+ *
+ * Pin both roots to THIS config file's directory. Next requires the two values
+ * to match; if they differ it warns and uses `outputFileTracingRoot`. On a
+ * normal clone with one lockfile this equals the inferred default.
+ */
+const PROJECT_ROOT = path.dirname(fileURLToPath(import.meta.url));
+
+/** The pdf.js files pdf-parse 2.x loads at runtime (its worker is a dynamic import the tracer cannot see). */
+const CHAT_PDF_WORKER_FILES = [
+  './node_modules/pdfjs-dist/legacy/build/pdf.mjs',
+  './node_modules/pdfjs-dist/legacy/build/pdf.min.mjs',
+  './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+  './node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs',
+];
 
 /**
  * CONFIGURATION NOTES
@@ -9,6 +36,10 @@ import type { NextConfig } from "next";
  */
 
 const nextConfig: NextConfig = {
+  outputFileTracingRoot: PROJECT_ROOT,
+  turbopack: {
+    root: PROJECT_ROOT,
+  },
   // Skip type checking during builds (we run tsc separately)
   typescript: {
     ignoreBuildErrors: false,
@@ -36,13 +67,33 @@ const nextConfig: NextConfig = {
   // when pdf-parse tried to spawn its worker. Glob covers both
   // legacy/ and build/ variants so we don't have to guess which
   // pdf-parse 2.x is actually using.
+  //
+  // Scoped to routes that actually import pdf-parse / pdf-extract —
+  // NEVER '/api/**/*'. That glob put ~32MB of pdfjs-dist on every
+  // API function, including the MRR download streamer (measured
+  // 389.73 MB uncompressed on Vercel Preview, limit 250 MB).
   outputFileTracingIncludes: {
-    '/api/**/*': [
-      './node_modules/pdfjs-dist/**/*.mjs',
-      './node_modules/pdfjs-dist/**/*.js',
-      './node_modules/pdfjs-dist/legacy/build/*',
-      './node_modules/pdfjs-dist/build/*',
-    ],
+    ...Object.fromEntries(
+      [
+        '/api/pipeline/**/*',
+        '/api/app/vault/documents/**/*',
+        '/api/app/proposal/upload/**/*',
+        '/api/app/chat/documents/**/*',
+        '/api/app/proposal/pursuit-docs/**/*',
+        '/api/actions/add-to-pipeline/**/*',
+        '/api/admin/heal-pursuit-attachments/**/*',
+        '/api/admin/refetch-pursuit-docs/**/*',
+        '/api/admin/heal-pursuit-notice-ids/**/*',
+      ].map((route) => [
+        route,
+        [
+          './node_modules/pdfjs-dist/**/*.mjs',
+          './node_modules/pdfjs-dist/**/*.js',
+          './node_modules/pdfjs-dist/legacy/build/*',
+          './node_modules/pdfjs-dist/build/*',
+        ],
+      ]),
+    ),
     // @sparticuz/chromium ships its browser as BROTLI ARCHIVES in bin/ —
     // chromium.br (~65MB), al2023.tar.br, fonts.tar.br. Nothing require()s them, so
     // the tracer never sees them and they do not reach the lambda. Externalizing the
@@ -55,6 +106,10 @@ const nextConfig: NextConfig = {
     // Scoped to the ONE route that needs a browser rather than '/api/**/*' — 65MB on
     // every API function would be wasteful and risks the function size ceiling.
     '/api/cron/sync-dibbs/**/*': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    // The scheduled Ask Mindy regression reads its prompt fixtures (and the synthetic attachment) at run time.
+    '/api/cron/ask-mindy-regression/**/*': ['./tests/fixtures/ask-mindy-competition.json', './tests/fixtures/claude-mcp-baseline/**/*'],
+    // The daily published-URL check reads its committed list at runtime (src/app/api/cron/published-urls).
+    '/api/cron/published-urls/**/*': ['./docs/ops/published-urls.txt'],
     // Same requirement, second browser route: the Market Research memo renders
     // HTML -> PDF for a contracting officer. Verified on prod 2026-08-17 — the
     // export answered `content-type: text/html` with the identical
@@ -63,6 +118,72 @@ const nextConfig: NextConfig = {
     // needing a browser must be listed HERE; externalizing the package does not
     // carry the binary across routes.
     '/api/gov-buyer/market-research/export/**/*': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    // Third browser route: the document engine renders DocModel -> PDF (src/lib/documents/render-pdf.ts).
+    '/api/app/documents/render': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    '/api/app/documents/render/**/*': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    // Fourth browser route: Ask Mindy chat. Research mode calls create_document INSIDE the chat function, so the
+    // document's PDF is rendered there (prod 2026-11-27: Word/Excel/CSV saved, "the PDF could not be produced right
+    // now"; last Vault PDF Nov 22). Exact key only: the chat sub-routes (documents, uploads...) do not render PDFs.
+    // Chromium renders research-report PDFs. The pdf.js worker lets Ask Mindy READ a PDF picked from Google Drive /
+    // OneDrive: the chat route itself downloads and parses it (src/lib/connected-apps/files.ts → pdf-parse). Without
+    // the worker pdf-parse throws, and the file was reported as "no readable text" (prod, 2026-11-27). Only the
+    // legacy build pdf-parse 2.x loads (~4.5 MB): this route already carries Chromium, so not the 32 MB glob above.
+    '/api/app/chat': ['./node_modules/@sparticuz/chromium/bin/**/*', ...CHAT_PDF_WORKER_FILES],
+    // Fifth: the hosted market report's PDF download (src/app/reports/[id]/pdf/route.ts). '*' stands in for
+    // the [id] segment (Next matches these keys with picomatch, where brackets are a character class).
+    '/reports/*/pdf': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    // Ralph Phase 1 MRR assembler reads a vendored .docx by absolute cwd path.
+    // Nothing `require()`s the binary, so NFT never sees it → ENOENT on Vercel
+    // at assembling_documents (job.error: open '.../mrr-rfo-may-2026-prototype.docx').
+    '/api/app/market-research': [
+      './src/lib/mrr/templates/mrr-rfo-may-2026-prototype.docx',
+    ],
+    '/api/app/market-research/**/*': [
+      './src/lib/mrr/templates/mrr-rfo-may-2026-prototype.docx',
+    ],
+  },
+  // Download streams bound artifacts only. The previous `/api/**/*` pdfjs
+  // include and dynamic cwd tracing cannot be reached from this route.
+  outputFileTracingExcludes: (() => {
+    const downloadExcludes = [
+      './node_modules/pdfjs-dist/**/*',
+      './node_modules/pdf-parse/**/*',
+      './node_modules/@sparticuz/chromium/**/*',
+      './node_modules/puppeteer-core/**/*',
+      './node_modules/docx/**/*',
+      './node_modules/mammoth/**/*',
+      './presentations/**/*',
+      './public/**/*',
+      './docs/**/*',
+      './data/**/*',
+      './scripts/**/*',
+      './tmp/**/*',
+      './projects/**/*',
+    ];
+    return {
+      '/api/app/market-research/download': downloadExcludes,
+      '/api/app/market-research/download/**/*': downloadExcludes,
+    };
+  })(),
+  // Public-site fonts live under a versioned path, so a new font version ships
+  // as /v2/ and the year-long immutable cache can never serve a stale file.
+  async headers() {
+    return [
+      {
+        source: '/fonts/mp/v1/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      // Self-hosted app fonts (formerly next/font/google): same versioned-path rule.
+      {
+        source: '/fonts/app/v1/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      // Self-hosted Leaflet for the Map (formerly unpkg.com): the folder name is the version.
+      {
+        source: '/vendor/leaflet/:version/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ];
   },
   // Rewrites for host-based routing
   async rewrites() {
@@ -84,6 +205,14 @@ const nextConfig: NextConfig = {
         {
           source: '/.well-known/oauth-protected-resource',
           destination: '/api/oauth/metadata/protected-resource',
+        },
+        // The ChatGPT profile resource (https://mcp.getmindy.ai/chatgpt/mcp) gets its OWN
+        // RFC 9728 document — resource = the ChatGPT URL — so ChatGPT requests a token for
+        // that audience. MUST sit above the generic :path* rule, which serves the full
+        // endpoint's metadata to every other suffix (Claude's /mcp included) unchanged.
+        {
+          source: '/.well-known/oauth-protected-resource/chatgpt/mcp',
+          destination: '/api/oauth/metadata/protected-resource/chatgpt',
         },
         {
           source: '/.well-known/oauth-protected-resource/:path*',
@@ -108,12 +237,25 @@ const nextConfig: NextConfig = {
           has: [{ type: 'host', value: 'mcp.getmindy.ai' }],
           destination: '/mcp/message',
         },
-        // getmindy.ai root serves the Mindy landing page.
-        // ⛔ DO NOT change this destination to '/opportunity-map' (the "map as homepage" flip) —
-        // it is OFF THE TABLE until Eric personally green-lights it after his QC pass (Eric, Jul 26:
-        // "do not merge homepage with anything, I don't want to accidentally turn it on"). The flip
-        // is a PARKED proposal only — see docs/strategy/PRD-map-as-homepage.md. Leave this as
-        // '/mindy-landing'. Changing this one line IS the flip; do not touch it without Eric's explicit go.
+        // ── THE HOMEPAGE CUTOVER — EXECUTED 2026-08-24 on Eric's explicit go-ahead. ──
+        // getmindy.ai root now serves TODAY'S INTEL: the product is the front door.
+        //
+        //   before:  getmindy.ai → marketing site → eventually the product
+        //   after:   getmindy.ai → live procurement intelligence → Map
+        //
+        // The previous ⛔ guard here named '/opportunity-map' as the parked proposal. That is
+        // NOT what shipped: the map itself is Leaflet-rendered and not crawlable, whereas
+        // /today is server-rendered HTML with a full SEO head (title, canonical, og, JSON-LD),
+        // which is why it — not the raw map — became the homepage.
+        //
+        // GATED ON EVIDENCE, not opinion: the six Bucket-A legacy corridors were removed
+        // (logo escapes, sign-in modal on all 8 sub-routes, signup `next`, native sign-out,
+        // account-menu repoints, canonical ownership), then anonymous + authenticated + mobile
+        // browser journeys all ran with ZERO navigations into /app.
+        //
+        // ROLLBACK = restore `destination: '/mindy-landing'` here and set MAPS_HOME_PATH back
+        // to '/today' in src/lib/mindy/maps-home.ts. /mindy-landing is deliberately kept
+        // reachable for exactly this reason — do not delete it.
         {
           source: '/',
           has: [
@@ -122,7 +264,12 @@ const nextConfig: NextConfig = {
               value: 'getmindy.ai',
             },
           ],
-          destination: '/mindy-landing',
+          // 2026-11-05: the apex now serves the Zoom-style marketing homepage (/home).
+          // Today's Intel stays live at /today and is still MAPS_HOME_PATH, so the Maps
+          // logo and post-signout keep landing signed-in users in the product.
+          // ROLLBACK to the product-as-homepage = set this back to '/today' and
+          // MAPS_HOME_PATH back to '/'.
+          destination: '/home',
         },
       {
         source: '/signin',
@@ -208,6 +355,11 @@ const nextConfig: NextConfig = {
           source: '/about',
           has: [{ type: 'host', value: 'getmindy.ai' }],
           destination: '/about',
+        },
+        {
+          source: '/try',
+          has: [{ type: 'host', value: 'getmindy.ai' }],
+          destination: '/try',
         },
         {
           source: '/free-resources',
@@ -301,6 +453,14 @@ const nextConfig: NextConfig = {
   // Redirects for legacy URLs and convenience
   async redirects() {
     return [
+      // Abbreviation URLs customers type. The canonical pages already exist.
+      ...agencySlugRedirects(),
+      // /login, /sign-in -> /signin and /register -> /pricing (they used to 404).
+      ...authAliasRedirects(),
+      // /app/trust -> /trust, /app/trust/enterprise -> /trust/enterprise, /security -> /trust (the trust pages are public now).
+      ...trustAliasRedirects(),
+      // /agency (broken sign-in) and /gov/market-research (old workspace) -> /app/market-research (/gov audit, 2026-11-30).
+      ...govWorkspaceRedirects(),
       // ── RETIRED LEGACY STOREFRONT (Eric, 2026-07-28) ────────────────────────────────
       // These 7 routes are pure SALES pages for products we no longer sell. Their Stripe
       // payment links were deactivated the same day (10 links: GovCon Starter Bundle $697,
@@ -328,6 +488,11 @@ const nextConfig: NextConfig = {
         '/content-generator-product',   // the SALES page; /content-generator is the tool
         '/expiring-contracts',
         '/market-assassin',             // the SALES page; /federal-market-assassin is the tool
+        // Added 2026-09-27: their payment links (Ultimate Giant Bundle $1,497, Federal
+        // Contractor Database $497) were deactivated in Stripe the same day. The DB TOOL
+        // (/contractor-database) and its gate (/database-locked) stay live for buyers.
+        '/bundles/ultimate',
+        '/contractor-database-product', // the SALES page; /contractor-database is the tool
         // NOT '/market-assassin-locked' — it looks like a sales page but is the ACCESS GATE.
         // Verified 2026-07-28: proxy.ts redirects unentitled users there, the tool itself
         // router.replace()s there in 3 places, and /api/ma-access/[token] sends both its
@@ -353,6 +518,13 @@ const nextConfig: NextConfig = {
       //
       // ⚠️ Do NOT delete public/contracts-data.js — public/prime-lookup.html still
       // <script src>'s it and is live (that's why #302 left it in place).
+      // /prime-lookup had no route (404) while the purchase-success page and older emails linked to it;
+      // the tool is the static public/prime-lookup.html. 308: the clean URL never existed as a page.
+      {
+        source: '/prime-lookup',
+        destination: '/prime-lookup.html',
+        permanent: true,
+      },
       {
         source: '/recompete.html',
         destination: '/app?panel=recompetes',
@@ -387,11 +559,35 @@ const nextConfig: NextConfig = {
           '/?utm_source=youtube&utm_medium=video&utm_campaign=:slug',
         permanent: false,
       },
+      // Team tracking links (weekly meeting, 2026-11-30): one short, ad-free link per team member to
+      // the homepage and one to pricing, e.g. getmindy.ai/go/usama and getmindy.ai/go/usama/pricing.
+      // utm_content = the person, so sign-ups and trials are attributable per person in gca_attr.
+      // 307 so the params can change later. Replaces free Bitly links, which show an ad first.
+      // The /pricing rule must precede the bare /go/:person rule.
+      {
+        source: '/go/:person/pricing',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination: '/pricing?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person',
+        permanent: false,
+      },
+      {
+        source: '/go/:person',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination: '/?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person',
+        permanent: false,
+      },
       // Legacy onboarding pages RETIRED — the real onboarding is /app/onboarding.
       // Nothing in the app linked to these; only old bookmarks/emails could hit them.
       // 301 (permanent) so any stale link lands on the real flow, no dead form, no lost
       // work. The page.tsx files were deleted alongside this.
       // tasks/smart-profile-dead-table-findings.md.
+      // /today (Today's Intel) retired as a destination 2026-11-06 — every visit goes to the homepage.
+      // Temporary (307) so it can be brought back; MAPS_HOME_PATH in src/lib/mindy/maps-home.ts is '/'.
+      {
+        source: '/today',
+        destination: '/',
+        permanent: false,
+      },
       {
         source: '/profile/setup',
         destination: '/app/onboarding',

@@ -3,11 +3,13 @@
  * GovCon Giants - USASpending.gov API Integration
  */
 
+import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
+import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+
 const API_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
-// Award Type Codes
-const IDV_CODES = ["IDV_A", "IDV_B", "IDV_B_A", "IDV_B_B", "IDV_B_C", "IDV_C", "IDV_D", "IDV_E"];
-const TASK_ORDER_CODES = ["A", "B", "C", "D"];
+// Award type codes: shared canonical lists (IDV vs task-order / definitive).
+const TASK_ORDER_CODES = CONTRACT_CODES;
 
 // Types
 export interface IDVSearchOptions {
@@ -33,6 +35,11 @@ export interface IDVContract {
   description: string;
   startDate: string;
   endDate: string;
+  /**
+   * Last date to order on a base IDV ("Last Date to Order" in USASpending). spending_by_award reports End Date as
+   * null for IDVs, so this is the only ordering-end date it gives for a vehicle. '' = not reported.
+   */
+  lastDateToOrder?: string;
   agency: string;
   subAgency: string;
   naicsCode: string;
@@ -49,7 +56,7 @@ export interface IDVSearchResult {
   contracts: IDVContract[];
   totalCount: number;
   page: number;
-  hasNextPage: boolean;
+  hasNextPage: boolean | null;
   searchType: 'idv_contracts' | 'task_orders';
 }
 
@@ -90,7 +97,12 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
       contracts: merged,
       totalCount: merged.length,
       page,
-      hasNextPage: recip.hasNextPage || pop.hasNextPage,
+      // true only if either side said another page exists. An omitted flag stays unknown, not false.
+      hasNextPage: recip.hasNextPage === true || pop.hasNextPage === true
+        ? true
+        : recip.hasNextPage === false && pop.hasNextPage === false
+          ? false
+          : null,
       searchType: recip.searchType,
     };
   }
@@ -112,6 +124,7 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
       "Description",
       "Start Date",
       "End Date",
+      "Last Date to Order",
       "Awarding Agency",
       "Awarding Sub Agency",
       "NAICS Code",
@@ -175,11 +188,9 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
 
   // Add agency filter
   if (agency) {
-    filters.agencies = [{
-      type: "awarding",
-      tier: "toptier",
-      name: agency
-    }];
+    // Military departments (Navy/Army/Air Force) are SUB-tier agencies in USASpending; sending
+    // "Department of the Navy" as toptier returns empty. Shared helper maps them to subtier.
+    filters.agencies = [usaSpendingAwardingAgencyFilter(agency)];
   }
 
   // Add state filter
@@ -219,6 +230,7 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
     description: c['Description'] as string || '',
     startDate: c['Start Date'] as string || '',
     endDate: c['End Date'] as string || '',
+    lastDateToOrder: c['Last Date to Order'] as string || '',
     agency: c['Awarding Agency'] as string || '',
     subAgency: c['Awarding Sub Agency'] as string || '',
     naicsCode: c['NAICS Code'] as string || '',
@@ -238,9 +250,11 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
 
   return {
     contracts,
+    // Page length only. spending_by_award has no total; callers must use hasNextPage, not this number.
     totalCount: contracts.length,
     page,
-    hasNextPage: data.page_metadata?.hasNext || false,
+    // Missing page_metadata.hasNext is unknown. false is only the API's own false.
+    hasNextPage: typeof data.page_metadata?.hasNext === 'boolean' ? data.page_metadata.hasNext : null,
     searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts'
   };
 }

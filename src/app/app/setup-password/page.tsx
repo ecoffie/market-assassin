@@ -1,10 +1,19 @@
 'use client';
 
 import Link from 'next/link';
+import { withNext } from '@/lib/mindy/safe-next';
+import { postSignupPath } from '@/lib/mindy/post-signup-destination';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { getSupabase } from '@/lib/supabase/client';
+import {
+  SETUP_SESSION_TIMEOUT_MESSAGE,
+  setupLinkErrorFromUrl,
+} from '@/lib/mindy/setup-link-error';
+
+// Not exported: a page module may only export Next's page fields.
+const SETUP_SESSION_TIMEOUT_MS = 8000;
 
 export default function MISetupPasswordPage() {
   const router = useRouter();
@@ -14,6 +23,7 @@ export default function MISetupPasswordPage() {
   const [hasSetupSession, setHasSetupSession] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [linkError, setLinkError] = useState('');
 
   useEffect(() => {
       // Canonical is getmindy.ai. Allow getmindy.ai + mi.govcongiants.com (overlap
@@ -24,20 +34,46 @@ export default function MISetupPasswordPage() {
       return;
     }
 
+    // An expired / already-used link comes back as #error=...&error_code=otp_expired, never as
+    // a session. Say so at once instead of "Loading..." forever (customer report 2026-12-03).
+    const urlError = setupLinkErrorFromUrl(window.location.hash, window.location.search);
+    if (urlError) {
+      setLinkError(urlError);
+      return;
+    }
+
     const supabase = getSupabase();
     if (!supabase) return;
 
+    // Fallback for a session that NEVER arrives (bogus/revoked token, no link at all). It is
+    // cancelled the moment a session loads, so it can never replace the form mid-typing
+    // (the reset-password regression of 2026-10-05).
+    let sessionLoaded = false;
+    const loadTimeout = window.setTimeout(() => {
+      if (sessionLoaded) return;
+      setLinkError((current) => current || SETUP_SESSION_TIMEOUT_MESSAGE);
+    }, SETUP_SESSION_TIMEOUT_MS);
+    const markSessionLoaded = () => {
+      sessionLoaded = true;
+      window.clearTimeout(loadTimeout);
+      setLinkError('');
+      setHasSetupSession(true);
+    };
+
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) setHasSetupSession(true);
+      if (session) markSessionLoaded();
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') {
-        setHasSetupSession(true);
+        markSessionLoaded();
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      window.clearTimeout(loadTimeout);
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -96,7 +132,21 @@ export default function MISetupPasswordPage() {
       localStorage.removeItem('mi_beta_2fa_token');
 
       setSuccess(true);
-      setTimeout(() => router.push('/app/onboarding?setup=success'), 1000);
+      // ITEM 4 — preserve the originating Maps destination across this legacy hop.
+      // Without it the corridor forgot where the user came from and every new account
+      // finished inside /app. withNext validates (it arrived in a user-editable URL).
+      setTimeout(() => router.push(
+        // TWO things must both hold, and an earlier attempt broke the second:
+        //   1. the BASE must not be a legacy surface — it used to be /app/onboarding, so a
+        //      signup WITHOUT intent finished in the retired builder;
+        //   2. a KNOWN `next` must still be threaded through, so the corridor returns the
+        //      user to the exact Maps context they started from (signup-corridor stage 4).
+        // postSignupPath picks a safe base; withNext re-attaches the Maps destination.
+        withNext(
+          postSignupPath({ next: new URLSearchParams(window.location.search).get('next') }),
+          new URLSearchParams(window.location.search).get('next'),
+        ),
+      ), 1000);
     } catch {
       setError('Unable to set password. Please request a new setup link.');
     } finally {
@@ -124,6 +174,30 @@ export default function MISetupPasswordPage() {
         {success ? (
           <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 text-center text-sm text-emerald-200">
             Password created. Taking you to onboarding...
+          </div>
+        ) : !hasSetupSession && linkError ? (
+          // Never a dead end: two ways in that do not depend on the spent link. Google /
+          // Microsoft sign-in involves no emailed link at all, so a mail scanner cannot use it up.
+          <div className="space-y-4 text-center" data-testid="setup-link-failed">
+            <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-left text-sm text-amber-100">
+              {linkError}
+            </div>
+            <Link
+              href="/setup-account"
+              className="block w-full rounded-lg bg-emerald-600 px-4 py-3 font-medium text-white transition-colors hover:bg-emerald-500"
+            >
+              Email me a new sign-in link
+            </Link>
+            <Link
+              href="/app"
+              className="block w-full rounded-lg border border-hairline px-4 py-3 text-sm font-medium text-slate-200 transition-colors hover:border-emerald-500"
+            >
+              Sign in with Google or Microsoft
+            </Link>
+            <p className="text-xs text-muted">
+              Use the newest email we send and click its link soon after it arrives. You can set a
+              password later from Forgot password on the sign-in page.
+            </p>
           </div>
         ) : !hasSetupSession ? (
           <div className="text-center">

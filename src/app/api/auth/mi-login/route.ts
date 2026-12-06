@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import { qualifyReferralFromRequest } from '@/lib/mcp/referrals';
+import { scheduleAttributionClaim } from '@/lib/attribution/claim-from-request';
+import { scheduleRegistrationGrant } from '@/lib/mcp/registration-grant';
+import { scheduleAccountVerified } from '@/lib/signup-events';
 import { createClient } from '@supabase/supabase-js';
 import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 import { hasProAccess } from '@/lib/access/resolve-access';
@@ -76,6 +80,10 @@ function normalizeEmail(email: string) {
 }
 
 export async function POST(request: NextRequest) {
+  // Sessions are signed with TWO_FACTOR_SECRET only; fail closed with a clean 503 (not a 500) if it is missing.
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   try {
     const body = await request.json();
     const email = normalizeEmail(String(body.email || ''));
@@ -145,6 +153,10 @@ export async function POST(request: NextRequest) {
 
     // Referral: if this verified user arrived via a ?ref link, credit the referrer (fire-and-forget).
     void qualifyReferralFromRequest(request, email);
+    scheduleAttributionClaim(request, email, authData.user.created_at ?? null);
+    // One introductory credit grant per account, at registration (off until the cutover is set).
+    scheduleRegistrationGrant(email, authData.user.created_at ?? null);
+    scheduleAccountVerified(email, authData.user.created_at ?? null, 'password');
     const authenticatedAt = new Date().toISOString();
     return NextResponse.json({
       success: true,

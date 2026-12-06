@@ -1,4 +1,7 @@
+import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/far/thresholds';
 import { NextRequest, NextResponse } from 'next/server';
+import { logEngagement, EventTypes } from '@/lib/engagement';
+import { resolveMcpEmail } from '@/lib/mcp/session-identity';
 import {
   getStateFromZip,
   getBorderingStates,
@@ -36,6 +39,11 @@ const FIELDS = [
 ];
 
 interface SearchRequestBody {
+  /**
+   * Sent by the Opportunity Hunter email gate. IGNORED for attribution since 2026-11-14: usage is recorded only
+   * under a verified session identity (see the search_completed block).
+   */
+  userEmail?: string;
   businessFormation?: string;
   naicsCode?: string;
   pscCode?: string;
@@ -200,10 +208,8 @@ export async function POST(request: NextRequest) {
       pscCode,
       zipCode,
       goodsOrServices,
-      veteranStatus
+      veteranStatus,
     } = body;
-
-    console.log('Government contract search request:', body);
 
     // Build set-aside type codes
     const setAsideTypeCodes: string[] = [];
@@ -490,7 +496,7 @@ export async function POST(request: NextRequest) {
       officeSpending[officeKey].contractCount += 1;
 
       // Track Simplified Acquisition Threshold (SAT) and micro-purchase metrics
-      if (amount > 0 && amount <= 250000) {
+      if (amount > 0 && amount <= SIMPLIFIED_ACQUISITION_THRESHOLD) {
         officeSpending[officeKey].satSpending += amount;
         officeSpending[officeKey].satContractCount += 1;
       }
@@ -596,6 +602,28 @@ export async function POST(request: NextRequest) {
         veteranStatus,
         filters
       });
+    }
+
+    // Emitted on a COMPLETED search returning results — the registry records that opening the
+    // page is not use; running a search is. Fire-and-forget so telemetry can never break it.
+    // AWAITED for the same reason as the report route: a floating promise races the
+    // serverless function's own teardown. This one happened to win; that is luck, not design.
+    // IDENTITY FROM THE VERIFIED SESSION ONLY (2026-11-14): a body-supplied userEmail is unverified (anyone
+    // could attribute searches to any account), so without a valid session nothing is recorded. The search
+    // itself is still served.
+    const verifiedEmail = await resolveMcpEmail(request).catch(() => null);
+    if (verifiedEmail) {
+      await logEngagement({
+        userEmail: verifiedEmail,
+        eventType: EventTypes.TOOL_USE,
+        eventSource: 'opportunity-hunter',
+        metadata: {
+          surface: 'opportunity-hunter',
+          action: 'search_completed',
+          results: allAwards.length,
+          naics: naicsCode || null,
+        },
+      }).catch(() => { /* never break a search on telemetry */ });
     }
 
     // Return results

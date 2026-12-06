@@ -13,8 +13,9 @@
  * results bug). Public USASpending-derived data (commodity, metered). credits: 10
  * (a live BigQuery scan). `_meta` always ships; `_ai_hint` OFF by default.
  */
-import { searchRecipients, type RecipientSearchRow } from '@/lib/bigquery/recipients';
+import { searchRecipients, totalObligatedBasis, type RecipientSearchRow } from '@/lib/bigquery/recipients';
 import { mcpFlags } from '@/lib/mcp/flags';
+import type { PlayersStatus, PlayersCoverage } from '@/lib/players/truth';
 
 export interface SearchContractorsInput {
   /** Free-text company-name match, e.g. "Booz" or "cyber". */
@@ -31,9 +32,21 @@ export interface SearchContractorsInput {
 
 export interface SearchContractorsResult {
   queried: { keyword?: string; naics?: string; state?: string; sort_by: string };
-  contractors: RecipientSearchRow[];
+  /** Each row carries total_obligated_basis: what its total_obligated covers (window and scope). */
+  contractors: Array<RecipientSearchRow & { total_obligated_basis?: string }>;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
-  _meta: { grounded: boolean; degraded: boolean; count: number };
+  _meta: {
+    grounded: boolean;
+    degraded: boolean;
+    count: number;
+    /** success_nonzero | success_zero | unavailable | coverage_incomplete — only success_zero is a real zero. */
+    status: PlayersStatus;
+    /** Matching firms in the queried population (null = unknown). A FLOOR when status is coverage_incomplete. */
+    total: number | null;
+    coverage: PlayersCoverage;
+    /** What total_obligated covers on every row (window + scope). Quote it with any dollar figure. */
+    total_obligated_basis: string;
+  };
 }
 
 export async function searchContractors(input: SearchContractorsInput): Promise<SearchContractorsResult> {
@@ -46,8 +59,11 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
   // default (50) rather than an arbitrarily low 15.
   const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 100);
 
-  let contractors: RecipientSearchRow[] = [];
+  let contractors: Array<RecipientSearchRow & { total_obligated_basis?: string }> = [];
   let degraded = false;
+  let status: PlayersStatus = 'unavailable';
+  let total: number | null = null;
+  let coverage: PlayersCoverage = { source: naics ? 'top50_rollup' : 'recipients' };
 
   try {
     const res = await searchRecipients({
@@ -61,12 +77,20 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
       liveBq: true,
     });
     contractors = res.rows || [];
+    status = res.status;
+    total = res.status === 'unavailable' ? null : res.total;
+    coverage = res.coverage;
+    // A swallowed BigQuery failure (quota/cold cache) returns [] WITHOUT throwing — the status is
+    // the only thing that tells it apart from a real empty market.
+    degraded = res.status === 'unavailable';
   } catch (err) {
     degraded = true;
     console.error('[mcp:search_contractors] search failed:', err);
   }
 
   const grounded = contractors.length > 0;
+  const basis = totalObligatedBasis(coverage, { naics: naics || null, state: state || null });
+  contractors = contractors.map((c) => ({ ...c, total_obligated_basis: basis }));
   const result: SearchContractorsResult = {
     queried: {
       ...(keyword ? { keyword } : {}),
@@ -75,7 +99,7 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
       sort_by: sortBy,
     },
     contractors,
-    _meta: { grounded, degraded, count: contractors.length },
+    _meta: { grounded, degraded, count: contractors.length, status, total, coverage, total_obligated_basis: basis },
   };
 
   if (mcpFlags.aiHint) {
@@ -83,11 +107,13 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
     result._ai_hint = {
       summary: degraded
         ? 'Contractor search backend (BigQuery) errored — retry; do NOT state the market is empty.'
+        : status === 'coverage_incomplete'
+        ? `PARTIAL population: ${coverage.incompleteReason || 'the source is incomplete'} ${contractors.length} shown; this is NOT the full count of firms${contractors.length === 0 ? ' and NOT evidence that none exist' : ''}.`
         : grounded
         ? `${contractors.length} contractor${contractors.length === 1 ? '' : 's'} match. Top by ${sortBy}: ${top.recipient_name} ($${Math.round(top.total_obligated).toLocaleString()} obligated, ${top.award_count} awards, ${top.distinct_agency_count} agencies).`
         : `No rows returned for ${keyword || naics || state || 'that query'}. This can mean a genuinely thin market OR a temporary data-source limit — try a broader NAICS prefix / drop the state, and if it stays empty, retry later. Do NOT assert "no such contractors exist."`,
       how_to_use: grounded
-        ? 'Use total_obligated to size competitors, distinct_agency_count to spot broad sellers vs. single-buyer firms (teaming targets), and award_count for cadence. These are historical federal totals, not a bid list.'
+        ? 'Quote total_obligated with total_obligated_basis (its window and scope) — it is usually ALL fiscal years, and on the no-NAICS path COMPANY-WIDE, so it will exceed a USAspending page filtered to recent years. Use total_obligated to size competitors, distinct_agency_count to spot broad sellers vs. single-buyer firms (teaming targets), and award_count for cadence. These are historical federal totals, not a bid list.'
         : 'No grounded rows; say the search returned nothing (possibly a data-source limit) rather than naming any contractor or claiming the market is empty.',
       key_caveats: [
         'Dollars are cumulative historical obligations from USASpending, not current-year or a guarantee of future work.',

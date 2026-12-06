@@ -8,6 +8,36 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import { useAppTracker } from '../track';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
 import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { mapLinkForForecast } from '@/lib/maps/map-links';
+import MindyLoader from '@/components/app/MindyLoader';
+import {
+  FILTER_INPUT_CLASS,
+  FilterActions,
+  FilterCard,
+  FilterClearButton,
+  FilterField,
+  FilterGrid,
+  FilterInput,
+  FilterLinkButton,
+  FilterNote,
+  FilterSelect,
+  FilterSubmit,
+  ProfileChips,
+  UseSavedProfileButton,
+} from '@/components/app/filters/FilterCard';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { forecastsAskAdapter, type ForecastsAskParams } from '@/lib/app/tab-ask-adapters/forecasts';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
+
+// The map's ?forecast= record address: the forecast pin id (`fc-<agency_forecasts.id>`). DoD early
+// signals (`sam:<solicitation number>`) are not forecasts and carry no notice id, so they get no link.
+function forecastMapHref(forecast: { id: string; signalType?: string }): string | null {
+  const id = String(forecast.id || '').trim();
+  if (!id || forecast.signalType === 'dod_early_signal' || id.startsWith('sam:')) return null;
+  return mapLinkForForecast(id.startsWith('fc-') ? id : `fc-${id}`);
+}
 
 interface ForecastsPanelProps {
   email: string | null;
@@ -51,6 +81,8 @@ interface Forecast {
   responseDeadline?: string;
   rfpReleased?: boolean;
   rfpStage?: string | null;
+  /** Mindy's last sync of the agency_forecasts row — not an agency posting date. */
+  lastSynced?: string | null;
 }
 
 interface ForecastsSummary {
@@ -86,6 +118,16 @@ const AGENCY_COLORS: Record<string, { bg: string; text: string }> = {
   SSA: { bg: 'bg-teal-500/20', text: 'text-teal-400' },
   DOL: { bg: 'bg-lime-500/20', text: 'text-lime-400' },
 };
+
+/** The date a buy is "due" for the closed-or-past-due split. An early signal (a SAM Sources Sought / RFI)
+ *  uses its response deadline; a forecast uses its anticipated award DATE (a calendar day, so only the
+ *  YYYY-MM-DD part — the whole day still counts as ahead). No date → undefined → stays in the main list. */
+export function forecastDueDate(forecast: { signalType?: string; responseDeadline?: string; awardDate?: string; anticipated_award_date?: string }): string | undefined {
+  if (forecast.signalType === 'dod_early_signal') return forecast.responseDeadline || undefined;
+  const award = (forecast.awardDate || forecast.anticipated_award_date || '').trim();
+  if (!award) return undefined;
+  return /^\d{4}-\d{2}-\d{2}/.test(award) ? award.slice(0, 10) : award;
+}
 
 function formatCurrency(value: number | undefined): string {
   return formatMindyCurrency(value, 'TBD');
@@ -171,12 +213,9 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
     fetchSummary();
   }, [getForecastHeaders]);
 
-  const handleSearchWithParams = useCallback(async (naics: string, agency: string, query: string, state = '', setAside = '') => {
-    if (!naics && !agency && !query) {
-      setForecasts([]);
-      return;
-    }
-
+  // The tab's ONE list load (GET /api/forecasts). Resolves to the rows it showed, or null when the
+  // load failed (unknown — never reported as 0). The filter form and Ask Mindy both go through it.
+  const loadForecasts = useCallback(async (naics: string, agency: string, query: string, state = '', setAside = ''): Promise<TabAskCount> => {
     setSearching(true);
     setError(null);
 
@@ -197,6 +236,7 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
         const data = await response.json();
         if (data.success && data.forecasts) {
           setForecasts(data.forecasts);
+          return { shown: data.forecasts.length, more: data.pagination?.hasMore === true };
         } else if (data.error) {
           setError(data.error);
         }
@@ -209,7 +249,17 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
     } finally {
       setSearching(false);
     }
+    return null;
   }, [getForecastHeaders]);
+
+  const handleSearchWithParams = useCallback(async (naics: string, agency: string, query: string, state = '', setAside = '') => {
+    if (!naics && !agency && !query) {
+      setForecasts([]);
+      return;
+    }
+
+    await loadForecasts(naics, agency, query, state, setAside);
+  }, [loadForecasts]);
 
   // Load shared profile and auto-search all saved NAICS/agencies.
   useEffect(() => {
@@ -298,6 +348,54 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
     });
   };
 
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's filters and reloads THIS tab's list; Clear puts back exactly what
+  // was on screen before the first question (filters + rows), without another request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    naics: string; agency: string; query: string; state: string; setAside: string;
+    usingProfile: boolean; rows: Forecast[];
+  }>(null);
+
+  const handleTabAsk = async (p: ForecastsAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) {
+      setAskSnapshot({
+        naics: naicsFilter, agency: agencyFilter, query: searchQuery, state: stateFilter, setAside: setAsideFilter,
+        usingProfile: usingProfileDefaults, rows: forecasts,
+      });
+    }
+    setUsingProfileDefaults(false);
+    setNaicsFilter(p.naics);
+    // The dropdown only holds the corpus' own agency codes; show the agency there when it is one of
+    // them. Either way the request carries it and the summary line names it.
+    setAgencyFilter(stats?.byAgency.some((a) => a.agency === p.agency) ? p.agency : '');
+    setSearchQuery(p.search);
+    setStateFilter(p.state);
+    setSetAsideFilter(p.setAside);
+    track('tool_use', 'forecasts', {
+      action: 'tab_ask',
+      has_naics: !!p.naics,
+      has_agency: !!p.agency,
+      has_query: !!p.search,
+      has_state: !!p.state,
+      has_set_aside: !!p.setAside,
+    });
+    return loadForecasts(p.naics, p.agency, p.search, p.state, p.setAside);
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setNaicsFilter(askSnapshot.naics);
+    setAgencyFilter(askSnapshot.agency);
+    setSearchQuery(askSnapshot.query);
+    setStateFilter(askSnapshot.state);
+    setSetAsideFilter(askSnapshot.setAside);
+    setUsingProfileDefaults(askSnapshot.usingProfile);
+    setForecasts(askSnapshot.rows);
+    setError(null);
+    setAskSnapshot(null);
+  };
+
   const getAgencyColors = (agency: string) => {
     return AGENCY_COLORS[agency] || { bg: 'bg-slate-500/20', text: 'text-muted' };
   };
@@ -372,18 +470,7 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
   const agencyCoverageLabel = `${agencyCoverageCount.toLocaleString()} ${agencyCoverageCount === 1 ? 'Agency' : 'Agencies'}`;
 
   if (loading) {
-    return (
-      <div className="p-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-surface rounded w-48" />
-          <div className="grid grid-cols-3 gap-4">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="h-24 bg-surface rounded-xl" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return <MindyLoader title="Loading upcoming buys" steps={["Agency forecasts", "Matching your market", "Expected dates and values"]} />;
   }
 
   return (
@@ -396,38 +483,15 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
             Planned agency purchases that have not hit SAM.gov yet. Use this to get in early before the solicitation drops.
           </p>
           {profileDefaults && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              <span className={`px-2 py-1 rounded ${usingProfileDefaults ? 'bg-emerald-500/15 text-emerald-300' : 'bg-surface text-muted'}`}>
-                {usingProfileDefaults ? 'Using saved profile' : 'Custom search'}
-              </span>
-              {profileDefaults.naicsCodes.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  NAICS {profileDefaults.naicsCodes.slice(0, 4).join(', ')}
-                  {profileDefaults.naicsCodes.length > 4 ? ` +${profileDefaults.naicsCodes.length - 4}` : ''}
-                </span>
-              )}
-              {profileDefaults.agencies.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  {profileDefaults.agencies.length} target agencies
-                </span>
-              )}
-              {profileDefaults.states.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  {profileDefaults.states.slice(0, 6).join(', ')}
-                  {profileDefaults.states.length > 6 ? ` +${profileDefaults.states.length - 6}` : ''}
-                </span>
-              )}
-            </div>
+            <ProfileChips
+              usingProfile={usingProfileDefaults}
+              naicsCodes={profileDefaults.naicsCodes}
+              agencyCount={profileDefaults.agencies.length}
+              states={profileDefaults.states}
+            />
           )}
         </div>
-        {profileDefaults && (
-          <button
-            onClick={useSavedProfile}
-            className="px-4 py-2 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm rounded-lg transition-colors"
-          >
-            Use Saved Profile
-          </button>
-        )}
+        {profileDefaults && <UseSavedProfileButton onClick={useSavedProfile} />}
       </div>
 
       {/* Summary Cards */}
@@ -471,96 +535,78 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
         </div>
       )}
 
-      {/* Search Form */}
-      <div className="bg-ground border border-surface rounded-xl p-5">
-        <h3 className="text-sm font-semibold text-muted uppercase tracking-wider mb-4">Explore Upcoming Buys</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-          <div>
-            <label className="block text-xs text-faint mb-1">NAICS Code(s)</label>
+      {tabAskOn && (
+        <TabAskBox adapter={forecastsAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
+
+      {/* Search Form — the shared Opportunities filter card (src/components/app/filters/FilterCard). */}
+      <div data-tip="forecasts-filters">
+      <FilterCard name="forecasts" title="Explore Upcoming Buys">
+        <FilterGrid>
+          <FilterField label="NAICS Code(s)">
             <NaicsAutocompleteInput
               value={naicsFilter}
               onChange={setNaicsFilter}
               placeholder="541512, 236, 238"
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm placeholder-faint focus:border-amber-500 focus:outline-none"
+              className={FILTER_INPUT_CLASS}
             />
-          </div>
-          <div>
-            <label className="block text-xs text-faint mb-1">Agency Override</label>
-            <select
-              value={agencyFilter}
-              onChange={(e) => setAgencyFilter(e.target.value)}
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm focus:border-amber-500 focus:outline-none"
-            >
+          </FilterField>
+          <FilterField label="Agency Override">
+            <FilterSelect value={agencyFilter} onChange={(e) => setAgencyFilter(e.target.value)}>
               <option value="">All Agencies</option>
               {stats?.byAgency.map((a) => (
                 <option key={a.agency} value={a.agency}>
                   {a.agency} ({a.count})
                 </option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-faint mb-1">Keyword</label>
-            <input
-              type="text"
+            </FilterSelect>
+          </FilterField>
+          <FilterField label="Keyword">
+            <FilterInput
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               placeholder="cybersecurity"
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm placeholder-faint focus:border-amber-500 focus:outline-none"
             />
-          </div>
-          <div>
-            <label className="block text-xs text-faint mb-1">State</label>
-            <input
-              type="text"
+          </FilterField>
+          <FilterField label="State">
+            <FilterInput
               value={stateFilter}
               onChange={(e) => setStateFilter(e.target.value.toUpperCase())}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               placeholder="FL, GA"
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm placeholder-faint focus:border-amber-500 focus:outline-none uppercase"
+              className="uppercase"
             />
-          </div>
-          <div>
-            <label className="block text-xs text-faint mb-1">Set-Aside</label>
-            <select
-              value={setAsideFilter}
-              onChange={(e) => setSetAsideFilter(e.target.value)}
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm focus:border-amber-500 focus:outline-none"
-            >
+          </FilterField>
+          <FilterField label="Set-Aside">
+            <FilterSelect value={setAsideFilter} onChange={(e) => setSetAsideFilter(e.target.value)}>
               {/* Values match real set_aside_type strings in agency_forecasts. */}
               <option value="">Any Set-Aside</option>
               <option value="Small Business">Small Business</option>
               <option value="8(a)">8(a)</option>
               <option value="HUBZone">HUBZone</option>
               <option value="SDVOSB">SDVOSB</option>
-            </select>
-          </div>
-          <div className="flex items-end gap-2">
-            <button
-              onClick={handleSearch}
-              disabled={searching || (!naicsFilter && !agencyFilter && !searchQuery && !stateFilter && !setAsideFilter)}
-              className="flex-1 px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:bg-input disabled:cursor-not-allowed text-white font-medium rounded-lg transition-colors"
-            >
-              {searching ? 'Searching...' : 'Search'}
-            </button>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-surface">
+            </FilterSelect>
+          </FilterField>
+          <FilterSubmit
+            onClick={handleSearch}
+            disabled={searching || (!naicsFilter && !agencyFilter && !searchQuery && !stateFilter && !setAsideFilter)}
+          >
+            {searching ? 'Searching...' : 'Search'}
+          </FilterSubmit>
+        </FilterGrid>
+        <FilterActions>
           {(naicsFilter || agencyFilter || searchQuery) && (
-            <button
+            <FilterClearButton
               onClick={() => {
                 setNaicsFilter('');
                 setAgencyFilter('');
                 setSearchQuery('');
                 setForecasts([]);
               }}
-              className="text-sm text-muted hover:text-white"
-            >
-              Clear Filters
-            </button>
+            />
           )}
-          <button
+          <FilterLinkButton
             onClick={() => {
               setNaicsFilter('');
               setAgencyFilter('');
@@ -568,14 +614,12 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
               handleSearch();
             }}
             disabled={searching}
-            className="text-sm text-amber-400 hover:text-amber-300"
           >
             View All Forecasts →
-          </button>
-          {usingProfileDefaults && (
-            <span className="text-xs text-faint">Using saved profile NAICS</span>
-          )}
-        </div>
+          </FilterLinkButton>
+          {usingProfileDefaults && <FilterNote>Using saved profile NAICS</FilterNote>}
+        </FilterActions>
+      </FilterCard>
       </div>
 
       {/* Error */}
@@ -592,15 +636,10 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
           <span>DoD doesn&apos;t publish a formal forecast feed — its <strong>Early signal</strong> items are SAM Sources Sought / RFIs (6–12 months pre-RFP), the earliest forward signal we can surface for the largest buyer.</span>
         </div>
       )}
-      {forecasts.length > 0 && (
-        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-surface">
-            <h3 className="text-sm font-semibold text-muted uppercase tracking-wider">
-              {forecasts.length} Upcoming Buys Found
-            </h3>
-          </div>
-          <div className="divide-y divide-slate-800">
-            {forecasts.map((forecast) => {
+      {forecasts.length > 0 && (() => {
+        // A buy whose expected date has already passed moves to a collapsed list (owner, 2026-12-03).
+        const { upcoming: aheadForecasts, closed: pastForecasts } = splitByDue(forecasts, forecastDueDate);
+        const renderForecast = (forecast: Forecast) => {
               const agencyCode = forecast.agency || forecast.source_agency || 'Unknown';
               const naicsCode = forecast.naics || forecast.naics_code;
               const naicsDesc = forecast.naicsDescription || forecast.naics_description;
@@ -621,6 +660,7 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
                       type="button"
                       onClick={() => toggleForecast(forecast.id)}
                       className="flex-1 min-w-0 text-left"
+                      data-tip="forecasts-result"
                       aria-expanded={expanded}
                     >
                       {/* Badges */}
@@ -715,6 +755,10 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
                         {naicsDesc && (
                           <span>{naicsDesc}</span>
                         )}
+                        {/* Real agency_forecasts only — early signals reuse lastSynced for SAM posted_date. */}
+                        {forecast.signalType !== 'dod_early_signal' && forecast.lastSynced && (
+                          <span>Last synced {formatDate(forecast.lastSynced)}</span>
+                        )}
                       </div>
 
                       {expanded && (
@@ -751,7 +795,7 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
                           Award: {formatDate(awardDate)}
                         </div>
                       )}
-                      <div className="mt-2 flex flex-col items-end gap-1">
+                      <div className="mt-2 flex flex-col items-end gap-1" data-tip="forecasts-track">
                         <div className="text-[11px] uppercase tracking-wider text-slate-600">Add to My Pursuits</div>
                         <SaveToPipelineButton
                           opportunity={{
@@ -766,15 +810,49 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
                           email={email || ''}
                           variant="small"
                         />
+                        {(() => {
+                          const mapHref = forecastMapHref(forecast);
+                          return mapHref ? (
+                            <a href={mapHref} className="text-[11px] text-amber-400 hover:text-amber-300">
+                              Open on the map →
+                            </a>
+                          ) : null;
+                        })()}
                       </div>
                     </div>
                   </div>
                 </div>
               );
-            })}
+        };
+        return (
+        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-surface">
+            <h3 className="text-sm font-semibold text-muted uppercase tracking-wider">
+              {forecasts.length} Upcoming Buys Found
+              {pastForecasts.length > 0 && (
+                <span className="ml-2 normal-case tracking-normal font-normal text-faint">
+                  · {aheadForecasts.length} ahead · {pastForecasts.length} past the expected date
+                </span>
+              )}
+            </h3>
           </div>
+          <div className="divide-y divide-slate-800">
+            {aheadForecasts.map(renderForecast)}
+          </div>
+          {aheadForecasts.length === 0 && (
+            <p className="px-5 py-4 text-sm text-faint">Every buy found is past its expected date.</p>
+          )}
+          <ClosedSection
+            count={pastForecasts.length}
+            label="Past the expected date"
+            className="mx-5 mb-4"
+            bodyClassName="mt-2 divide-y divide-surface"
+          >
+            {pastForecasts.map(renderForecast)}
+          </ClosedSection>
         </div>
-      )}
+        );
+      })()}
 
       {/* Agency Breakdown - shown when no search results */}
       {stats && stats.byAgency.length > 0 && forecasts.length === 0 && !error && (

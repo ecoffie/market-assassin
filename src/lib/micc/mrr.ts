@@ -10,7 +10,7 @@
  *  bracketed for the CO — we never invent an IGE or a determination.)
  */
 import { procurementHistoryByCode, findCapableSmallBusinesses, type ProcurementHistoryRow, type CapableSmbRow } from '@/lib/bigquery/recipients';
-import { keywordCoverage, codeMarketSize } from '@/lib/market/keyword-coverage';
+import { queryKeywordCoverage, codeMarketSize } from '@/lib/market/keyword-coverage';
 
 export interface MrrInput {
   psc?: string;
@@ -31,12 +31,14 @@ export interface MrrResult {
   };
   procurementHistory: ProcurementHistoryRow[];
   suppliers: CapableSmbRow[];
-  supplierTotal: number;
+  // `null` = the count could not be established. NOT zero — a null coerced to 0 would read as
+  // evidence AGAINST a set-aside in an acquisition file, which is the opposite of the truth.
+  supplierTotal: number | null;
   marketIntel: {
-    supplierCount: number;          // distinct capable firms found
-    smallBusinessCount: number;     // of those, under the small ceiling
-    setAsideWinners: number;        // firms that have won set-aside work
-    competition: 'broad' | 'moderate' | 'limited';
+    supplierCount: number | null;      // distinct capable firms found; null = unmeasured
+    smallBusinessCount: number | null; // of those, under the small ceiling; null = unmeasured
+    setAsideWinners: number;           // floor: set-aside winners among the DISPLAYED top-N
+    competition: 'broad' | 'moderate' | 'limited' | 'unknown';
   };
   smallBizRecommendation: {
     recommendedSetAside: string;
@@ -55,10 +57,17 @@ export async function buildMrr(input: MrrInput): Promise<MrrResult> {
   // ship-REPAIR market. In an MRR the CO always gives the code, so use it.
   const [history, smbAll, smbSmall, codeMarket, coverage] = await Promise.all([
     procurementHistoryByCode({ psc, naics, limit: 15, liveBq: true }).catch(() => [] as ProcurementHistoryRow[]),
-    findCapableSmallBusinesses({ psc, naics, maxObligated: 100_000_000, limit: 50, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: 0 })),
-    findCapableSmallBusinesses({ psc, naics, maxObligated: 25_000_000, limit: 1, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: 0 })),
+    // A thrown query is UNKNOWN (total null), never 0: a 0 here became "Only 0 small business(es) … recommend full
+    // and open" in an acquisition file (MRR audit, 2026-11-28).
+    findCapableSmallBusinesses({ psc, naics, maxObligated: 100_000_000, limit: 50, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: null })),
+    findCapableSmallBusinesses({ psc, naics, maxObligated: 25_000_000, limit: 1, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: null })),
     (psc || naics) ? codeMarketSize({ psc, naics }).catch(() => null) : Promise.resolve(null),
-    keyword ? keywordCoverage(keyword).catch(() => null) : Promise.resolve(null),
+    keyword
+      ? queryKeywordCoverage(keyword).then((r) => {
+          if (r.status === 'NOT_ESTABLISHED') return null;
+          return r.coverage;
+        })
+      : Promise.resolve(null),
   ]);
 
   const suppliers = smbAll.rows;
@@ -66,22 +75,31 @@ export async function buildMrr(input: MrrInput): Promise<MrrResult> {
   // (smbAll.rows is capped at limit), NOT the full market — so it's a floor, not a
   // total. Phrase it as "at least N of the top suppliers" to stay honest with a CO.
   const setAsideWinners = suppliers.filter(s => s.won_set_aside).length;
-  const supplierCount = smbAll.total;
-  const smallBusinessCount = smbSmall.total;
+  // ⚠️ HIGHEST-STAKES NUMBER IN THIS FILE. `smallBusinessCount` drives a FAR Part 19
+  // "rule of two" SET-ASIDE RECOMMENDATION that a contracting officer may put in an
+  // acquisition file. It must therefore be a MEASURED count or nothing at all — the count
+  // query previously fell back to `rows.length` (the current page), so an unavailable count
+  // would have produced a confident "50 suppliers" and a set-aside recommendation built on it.
+  const supplierCount = smbAll.total;          // number | null
+  const smallBusinessCount = smbSmall.total;   // number | null
 
-  const competition: 'broad' | 'moderate' | 'limited' =
-    supplierCount >= 50 ? 'broad' : supplierCount >= 10 ? 'moderate' : 'limited';
+  const competition: 'broad' | 'moderate' | 'limited' | 'unknown' =
+    supplierCount === null ? 'unknown'
+      : supplierCount >= 50 ? 'broad' : supplierCount >= 10 ? 'moderate' : 'limited';
 
-  // Set-aside recommendation grounded in the real footprint (FAR Part 19 "rule
-  // of two": 2+ capable small businesses → set-aside is supportable).
+  // NO set-aside or full-and-open recommendation from this panel (Ralph's ACC-Orlando report, 2026-11-29). The count is
+  // a DOLLAR screen (firms with relevant award history and a contract total of $25M or less): it is not a SAM size
+  // determination, not parent-deduplicated, and not a capability assessment, so it can neither support nor rule out a
+  // set-aside. The Rule-of-Two assessment belongs to the full Market Research Report (§12: SAM-registered, size-checked,
+  // parent-deduplicated firms). The screen is shown as context only.
   const smallEnough = smallBusinessCount;
-  let recommendedSetAside = 'Full and open competition';
-  let rationale = `Only ${smallEnough} small business(es) with relevant award history were found — below the threshold to support a set-aside; recommend full and open with small-business participation encouraged.`;
-  if (smallEnough >= 2) {
-    const saWinners = setAsideWinners;
-    recommendedSetAside = 'Small business set-aside';
-    rationale = `${smallEnough} small businesses with relevant award history were identified (FAR 19 "rule of two" supported); at least ${saWinners} of the top suppliers shown in §11 have won small-business set-aside work in this space. A small-business set-aside is recommended; review §11 for specific socioeconomic categories (8(a)/HUBZone/SDVOSB/WOSB).`;
-  }
+  const recommendedSetAside = 'Not determined here — use the full Market Research Report';
+  const screen = smallEnough === null
+    ? 'The dollar screen (firms with relevant award history and a contract total of $25M or less) could not be run for this requirement (this is not "0 small businesses").'
+    : `The dollar screen found ${smallEnough.toLocaleString('en-US')} firm${smallEnough === 1 ? '' : 's'} with relevant award history and a contract total of $25M or less${setAsideWinners ? `; at least ${setAsideWinners} of the top suppliers shown have won set-aside work in this space` : ''}.`;
+  const rationale =
+    `${screen} A dollar screen is not a SAM size determination or a capability assessment, so it cannot support or rule out a set-aside. ` +
+    'For the FAR 19 Rule-of-Two assessment, run the full Market Research Report (KO research workspace), which counts SAM-registered, size-checked, parent-deduplicated small businesses.';
 
   return {
     generatedAt: new Date().toISOString(),

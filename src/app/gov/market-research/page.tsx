@@ -23,6 +23,13 @@ interface Business {
   uei: string;
   legalBusinessName: string;
   state: string | null;
+  /** Physical city — the meaningful geographic cut once a state filter is applied
+   *  (with a state selected, every firm shares that state, so a state breakdown
+   *  says nothing). The API has always returned these; the interface was simply
+   *  narrower than the payload, which is how a field goes unused. */
+  city: string | null;
+  /** Most recent federal award action. Drives the "recently active" reading. */
+  lastActionDate: string | null;
   certifications: string[];
   totalObligated: number;
   awardCount: number;
@@ -33,7 +40,14 @@ interface Business {
 interface Research {
   marketDepth: number;
   capableDepth: number;
-  ruleOfTwoMet: boolean;
+  ruleOfTwoMet: boolean | null;   // null = could not assess (#1289), NOT 'not met'
+  // DEFECT-9A: prefer these — a bare `false` conflates "fewer than two exist" with
+  // "we evaluated only part of the eligible population".
+  ruleOfTwoDetermination?: 'met' | 'not_met' | 'undetermined';
+  eligiblePopulation?: number;
+  sampleSize?: number;
+  sampleCoverage?: number;
+  dataDegraded?: boolean;
   counts: Record<string, number>;
   registeredOnlyCount: number;
   businesses: Business[];
@@ -49,7 +63,7 @@ interface PriorContract {
   naics: string | null;
   pscDescription: string | null;
   state: string | null;
-  estimatedRecompete: string | null;
+  periodEnd: string | null;
   recompeteLikelihood: string | null;
   setAside: string | null;
 }
@@ -293,8 +307,45 @@ export default function GovMarketResearchPage() {
 
   const shown = data?.businesses ?? [];
 
+  // ── EXECUTIVE-BRIEFING CUTS (PRD §6 Step 2: "should NOT be a search result").
+  //    All derived from ScoredEntity fields the page already holds — no new query,
+  //    no new endpoint. A briefing is a READING of the same data, not more data.
+  const pool = shown.filter((b) => b.tier !== 'registered_only');
+
+  // Certification mix, ordered by size. Counts FIRMS per certification, so a firm
+  // holding three certs appears in three rows — that is the honest reading for
+  // "how many HUBZone firms are in this market", not a partition of the pool.
+  const certMix = (() => {
+    const m: Record<string, number> = {};
+    for (const b of pool) for (const c of b.certifications || []) m[c] = (m[c] || 0) + 1;
+    return Object.entries(m).sort((a, b) => b[1] - a[1]);
+  })();
+
+  // Geography ADAPTS to the query. With a state selected, every firm is in that
+  // state (measured: 260/260 in WA), so a state breakdown says nothing and CITY
+  // is the meaningful cut. Nationwide, the reverse. A fixed choice is useless in
+  // one of the two modes.
+  const geoByCity = Boolean(state.trim());
+  const geoMix = (() => {
+    const m: Record<string, number> = {};
+    for (const b of pool) {
+      const k = (geoByCity ? b.city : b.state) || null;
+      if (k) m[k] = (m[k] || 0) + 1;
+    }
+    return Object.entries(m).sort((a, b) => b[1] - a[1]);
+  })();
+
+  // "Recently active" = a federal award action inside 12 months. NOT the same as
+  // the Emerging tier (which is about depth of history, not recency), and not a
+  // claim about the firm being new — only that the market has seen them lately.
+  const recentlyActive = pool.filter((b) => {
+    if (!b.lastActionDate) return false;
+    return Date.now() - new Date(b.lastActionDate).getTime() < 365 * 864e5;
+  }).length;
+  const activityMeasured = pool.filter((b) => b.lastActionDate).length;
+
   return (
-    <div className="min-h-screen bg-[#070c10] text-slate-200">
+    <div className="min-h-screen bg-ground text-slate-200">
       <div className="mx-auto max-w-6xl px-6 py-10">
         <header className="mb-8">
           <div className="text-[11px] uppercase tracking-[0.2em] text-emerald-400">Mindy for Government</div>
@@ -425,7 +476,7 @@ export default function GovMarketResearchPage() {
                 className="h-11 w-full rounded-lg border border-white/10 bg-black/30 px-3.5 text-[14px] text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/30" />
             </label>
             <button onClick={analyze} disabled={loading || !naics || !email}
-              className="h-11 shrink-0 rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-[#06120c] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
+              className="h-11 shrink-0 rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
               {loading ? 'Analyzing market…' : 'Analyze Market'}
             </button>
           </div>
@@ -449,16 +500,50 @@ export default function GovMarketResearchPage() {
                   sub="Active performers + capable" />
                 <Stat label="Active performers" value={(data.counts.active_performer ?? 0).toLocaleString()}
                   sub="Won relevant work recently" />
-                <Stat label="Rule of Two" value={data.ruleOfTwoMet ? 'MET' : 'NOT MET'} accent={data.ruleOfTwoMet}
-                  sub={data.ruleOfTwoMet ? 'Two or more responsible firms' : 'Insufficient capable depth'} />
+                {(() => {
+                  // Degradation (#1289) and sampling (DEFECT-9A) are two routes to the same
+                  // honest answer: we do not know. Degradation wins the label because its
+                  // cause is actionable — re-run.
+                  if (data.ruleOfTwoMet === null || data.dataDegraded) {
+                    // Value expressed as a string literal so the degraded-not-zero guard
+                    // (lib/bigquery/degraded-not-zero.unit.test.ts) can assert on it.
+                    const UNAVAILABLE = 'UNAVAILABLE';
+                    return <Stat label="Rule of Two" value={UNAVAILABLE} accent={false}
+                      sub="Award history could not be retrieved — this is not a finding" />;
+                  }
+                  const det = data.ruleOfTwoDetermination ?? (data.ruleOfTwoMet ? 'met' : 'undetermined');
+                  return (
+                    <Stat label="Rule of Two"
+                      value={det === 'met' ? 'MET' : det === 'not_met' ? 'NOT MET' : 'UNDETERMINED'}
+                      accent={det === 'met'}
+                      sub={det === 'met' ? 'Two or more responsible firms'
+                        : det === 'not_met' ? 'Fewer than two, full population evaluated'
+                        : 'Population not fully evaluated'} />
+                  );
+                })()}
               </div>
               <p className="mt-4 text-[13px] leading-relaxed text-slate-400">
-                {data.ruleOfTwoMet
-                  ? <>Market research identified <strong className="text-slate-200">{data.marketDepth.toLocaleString()}</strong> qualified
-                    small businesses with demonstrated capability. There is a reasonable expectation of receiving offers
-                    from two or more responsible small business concerns at fair market prices.</>
-                  : <>Capable depth is below the Rule-of-Two threshold for this scope. Consider broadening the place of
-                    performance or the set-aside before making a determination.</>}
+                {(() => {
+                  const det = data.ruleOfTwoDetermination ?? (data.ruleOfTwoMet ? 'met' : 'undetermined');
+                  const covTxt = data.eligiblePopulation && (data.sampleCoverage ?? 1) < 1
+                    ? <> {data.sampleSize?.toLocaleString()} of <strong className="text-slate-200">{data.eligiblePopulation.toLocaleString()}</strong> eligible
+                        firms were evaluated ({((data.sampleCoverage ?? 0) * 100).toFixed(1)}%).</>
+                    : null;
+                  if (det === 'met') {
+                    return <>Market research identified <strong className="text-slate-200">{data.marketDepth.toLocaleString()}</strong> qualified
+                      small businesses with demonstrated capability. There is a reasonable expectation of receiving offers
+                      from two or more responsible small business concerns at fair market prices.{covTxt}
+                      {covTxt ? <> Finding two or more establishes this conclusion regardless of coverage.</> : null}</>;
+                  }
+                  if (det === 'not_met') {
+                    return <>Fewer than two firms met the capability threshold, and the full eligible population was
+                      evaluated. This is market-research evidence, not a contracting officer&rsquo;s determination.</>;
+                  }
+                  // DEFECT-9A: the case that used to render as a confident negative.
+                  return <>Fewer than two capable firms were found, but the eligible population was only partially
+                    evaluated, so Mindy <strong className="text-slate-200">cannot conclude</strong> that fewer than two
+                    exist.{covTxt} Treat this as undetermined rather than as a negative Rule-of-Two finding.</>;
+                })()}
               </p>
             </section>
 
@@ -470,7 +555,76 @@ export default function GovMarketResearchPage() {
                   {Object.entries(data.counts).map(([k, v]) => `${TIER_LABEL[k] ?? k}: ${v}`).join(' · ')}
                 </div>
               </div>
-              <div className="mt-4 overflow-x-auto">
+              {/* THE BRIEFING. The PRD asks this step to read as an executive
+                  briefing rather than a search result, and the difference is that
+                  a briefing ANSWERS something before showing rows. Three readings
+                  of the pool — who is certified, where they are, who is currently
+                  active — then the list as supporting evidence. */}
+              {pool.length > 0 && (
+                <div className="mt-5 grid gap-5 lg:grid-cols-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-slate-500">Socioeconomic mix</div>
+                    {certMix.length ? (
+                      <div className="mt-2 space-y-1.5">
+                        {certMix.slice(0, 5).map(([cert, n]) => (
+                          <div key={cert} className="flex items-center gap-2">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                              <div className="h-full rounded-full bg-emerald-500/70"
+                                style={{ width: `${Math.round((n / pool.length) * 100)}%` }} />
+                            </div>
+                            <span className="w-28 shrink-0 text-[12px] text-slate-400">{cert}</span>
+                            <span className="w-8 shrink-0 text-right text-[12px] tabular-nums text-slate-300">{n}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-[12px] text-slate-500">No certifications recorded in this pool.</p>
+                    )}
+                    <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                      Counts firms per certification, so a firm holding several appears in each.
+                    </p>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-slate-500">
+                      {geoByCity ? 'Concentration by city' : 'Concentration by state'}
+                    </div>
+                    {geoMix.length ? (
+                      <>
+                        <div className="mt-2 space-y-1.5">
+                          {geoMix.slice(0, 5).map(([place, n]) => (
+                            <div key={place} className="flex items-baseline justify-between gap-3">
+                              <span className="truncate text-[12px] text-slate-400">{place}</span>
+                              <span className="shrink-0 text-[12px] tabular-nums text-slate-300">{n}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                          {geoMix.length.toLocaleString()} distinct {geoByCity ? 'cities' : 'states'} in the pool.
+                        </p>
+                      </>
+                    ) : (
+                      <p className="mt-2 text-[12px] text-slate-500">No location recorded.</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-slate-500">Recent federal activity</div>
+                    <div className="mt-2 text-3xl font-semibold tabular-nums text-slate-100">
+                      {recentlyActive.toLocaleString()}
+                    </div>
+                    <p className="mt-1 text-[12px] text-slate-400">
+                      firms with an award action in the last 12 months
+                    </p>
+                    <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                      Measured on {activityMeasured.toLocaleString()} of {pool.length.toLocaleString()} firms that carry an
+                      award date. Recency of activity — not a claim that a firm is new to the market.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-6 overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
                   <thead className="text-[11px] uppercase tracking-wider text-slate-500">
                     <tr>
@@ -576,7 +730,7 @@ export default function GovMarketResearchPage() {
                 </p>
               ) : ctx.history.contracts.length === 0 ? (
                 <p className="mt-4 text-[13px] leading-relaxed text-slate-400">
-                  No active contracts with a future recompete date found in the award record for this scope.
+                  No contracts still in their period of performance found in the award record for this scope.
                   That is a measured result, not a failed lookup — it may indicate a genuinely new requirement,
                   or a scope narrower than the award record captures. Broaden the agency or place of
                   performance to widen the search.
@@ -600,7 +754,7 @@ export default function GovMarketResearchPage() {
                           <th className="pb-2 pr-4">Incumbent</th>
                           <th className="pb-2 pr-4">Work</th>
                           <th className="pb-2 pr-4 text-right">Ceiling</th>
-                          <th className="pb-2 pr-4">Est. recompete</th>
+                          <th className="pb-2 pr-4">Contract ends</th>
                           <th className="pb-2">Set-aside</th>
                         </tr>
                       </thead>
@@ -610,7 +764,7 @@ export default function GovMarketResearchPage() {
                             <td className="py-2 pr-4 font-medium text-slate-100">{c.incumbent}</td>
                             <td className="py-2 pr-4 text-slate-400">{c.pscDescription || '—'}</td>
                             <td className="py-2 pr-4 text-right tabular-nums">{c.value !== null ? money(c.value) : '—'}</td>
-                            <td className="py-2 pr-4 tabular-nums text-slate-400">{c.estimatedRecompete || '—'}</td>
+                            <td className="py-2 pr-4 tabular-nums text-slate-400">{c.periodEnd || '—'}</td>
                             {/* NULL set-aside means UNKNOWN, not "unrestricted" —
                                 only 34% of the award record carries one. */}
                             <td className="py-2 text-slate-400">{c.setAside || 'Not recorded'}</td>
@@ -621,8 +775,8 @@ export default function GovMarketResearchPage() {
                   </div>
 
                   <p className="mt-4 text-[12px] leading-relaxed text-slate-500">
-                    Recompete dates are <strong className="text-slate-400">estimated</strong> from award period-of-performance
-                    data — a planning signal, not a commitment that a solicitation issues on that date.
+                    Contract end dates are the current period-of-performance end in the award record —
+                    no recompete or solicitation date is estimated from them.
                     Set-aside is recorded on {ctx.history.setAsideCoverage.withSetAside} of {ctx.history.setAsideCoverage.total} matched
                     rows; &ldquo;Not recorded&rdquo; means unknown, not unrestricted.
                     {ctx.history.note ? ` ${ctx.history.note}` : ''}
@@ -640,10 +794,10 @@ export default function GovMarketResearchPage() {
               ) : (
                 <>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <Stat label={`Recompetes next ${ctx.signals.horizonMonths} months`}
+                    <Stat label={`Contracts ending next ${ctx.signals.horizonMonths} months`}
                       value={ctx.signals.upcomingRecompetes !== null ? ctx.signals.upcomingRecompetes.toLocaleString() : null}
                       accent={(ctx.signals.upcomingRecompetes ?? 0) > 0}
-                      sub="Contracts in this scope coming up for recompete" />
+                      sub="Current period of performance ends in this window" />
                     <Stat label="Engagement events"
                       value={ctx.signals.measured && ctx.signals.samCount >= 0 && agency ? ctx.signals.samCount.toLocaleString() : null}
                       sub="Industry days, sources sought, RFIs from SAM" />
@@ -713,7 +867,7 @@ export default function GovMarketResearchPage() {
                 <div className="mt-5 flex flex-wrap gap-3">
                   <button onClick={() => downloadOutreach(true)}
                     disabled={gap.notInSample === 0}
-                    className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-[#06120c] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
+                    className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
                     Export outreach list — not in sample ({gap.notInSample})
                   </button>
                   <button onClick={() => downloadOutreach(false)}
@@ -740,7 +894,7 @@ export default function GovMarketResearchPage() {
               </p>
               <div className="mt-4 flex flex-wrap gap-3">
                 <button onClick={() => downloadMemo('docx')}
-                  className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-[#06120c] transition hover:bg-emerald-400">
+                  className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-400">
                   Download memo (.docx)
                 </button>
                 <button onClick={() => downloadMemo('pdf')}

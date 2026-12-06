@@ -1,7 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
+import { COACH_CLIENT_LIMITS } from '@/lib/mindy/coach-limits';
+import { forecastsLabel, contractorsLabel } from '@/lib/marketing-stats';
+import NoRefundNote from '@/components/NoRefundNote';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { getMIApiHeaders } from './authHeaders';
 import { X, Check, Sparkles } from 'lucide-react';
 
 /**
@@ -12,7 +16,8 @@ import { X, Check, Sparkles } from 'lucide-react';
  * of a silent disabled button, we show what that feature does + the Pro value + a
  * direct checkout CTA. Feature-aware: the headline names what they just clicked.
  *
- * Routes through /checkout/mindy-pro-monthly so purchase attribution is captured.
+ * Routes through /checkout/mindy-pro-monthly (the 14-day free-trial link since 2026-11-16) so
+ * purchase attribution is captured.
  */
 
 // What each locked panel unlocks — the one-line pitch shown when a free user
@@ -20,11 +25,11 @@ import { X, Check, Sparkles } from 'lucide-react';
 const FEATURE_PITCH: Record<string, { title: string; line: string }> = {
   dashboard: { title: "Today's Intel", line: 'Your AI-prioritized daily brief — the opportunities that actually fit, ranked and explained.' },
   chat: { title: 'Mindy Chat', line: 'Ask Mindy anything about opportunities, agencies, or competitors and get a straight answer.' },
-  pipeline: { title: 'My Pursuits', line: 'Track every opportunity you’re chasing, with amendment alerts so you never miss a change.' },
-  forecasts: { title: 'Upcoming Buys', line: '7,800+ agency forecasts — see what’s coming 6–18 months before it hits SAM.gov.' },
+  pipeline: { title: 'Pipeline', line: 'Track every opportunity you’re chasing, with amendment alerts so you never miss a change.' },
+  forecasts: { title: 'Upcoming Buys', line: `${forecastsLabel} agency forecasts — see what’s coming 6–18 months before it hits SAM.gov.` },
   recompetes: { title: 'Expiring Contracts', line: 'Find contracts about to re-compete so you can position before the RFP drops.' },
-  grants: { title: 'Federal Grants', line: '$700B+ in federal grant funding, searchable by your profile.' },
-  contractors: { title: 'Contractors Database', line: 'Look up any of 317K contractors — their awards, agencies, and teaming fit.' },
+  grants: { title: 'Federal Grants', line: 'Federal grant funding, searchable by your profile.' },
+  contractors: { title: 'Contractors Database', line: `Look up any of ${contractorsLabel} contractors — their awards, agencies, and teaming fit.` },
   'decision-makers': { title: 'Decision Makers', line: 'The buying-office contacts who actually award the work in your space.' },
   pricing: { title: 'Pricing Intel', line: 'What the government actually paid — so you bid to win, not to guess.' },
   proposals: { title: 'Proposal Assist', line: 'Turn an RFP into a compliance matrix and drafted sections in minutes.' },
@@ -37,7 +42,7 @@ const FEATURE_PITCH: Record<string, { title: string; line: string }> = {
 };
 
 const PRO_BENEFITS = [
-  'AI daily briefings — ranked & explained',
+  'Daily briefings — ranked & explained',
   'Forecasts, recompetes, grants & pricing intel',
   'Mindy Chat — your 24/7 analyst',
   'Pipeline tracking + proposal assist',
@@ -46,7 +51,7 @@ const PRO_BENEFITS = [
 
 const TEAM_BENEFITS = [
   'Everything in Solopreneur — for your whole team',
-  'My Clients — up to 10 client workspaces per seat',
+  `My Clients — up to ${COACH_CLIENT_LIMITS.team} client workspaces`,
   '5 user seats (add more at $99/mo each)',
   'Shared pipeline + team briefings',
   'Monthly strategy call with a GovCon coach',
@@ -69,9 +74,24 @@ export function UpgradeModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [featureId, onClose]);
 
+  // Credit-pack buyers (credits, no Pro/Team/trial): a top-up grants credits only, never an app
+  // tier, so they land here. Tell them where those credits work today. Shown only for a known
+  // positive balance; unknown or a failed read shows nothing (never "0 credits").
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
+  const isTeam = featureId === 'coach';
+  useEffect(() => {
+    if (!featureId || isTeam) return;
+    let live = true;
+    fetch('/api/mcp/account', { headers: getMIApiHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (live && typeof j?.balance === 'number') setCreditBalance(j.balance); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [featureId, isTeam]);
+
   if (!featureId) return null;
   const pitch = FEATURE_PITCH[featureId] || { title: 'Mindy Pro', line: 'Unlock the full Mindy workspace.' };
-  const isTeamUpsell = featureId === 'coach';
+  const isTeamUpsell = isTeam;
 
   return (
     <div
@@ -107,9 +127,20 @@ export function UpgradeModal({
           </ul>
 
           <div className="mt-6 flex items-baseline gap-2">
-            <span className="text-3xl font-black text-white">{isTeamUpsell ? '$499' : '$149'}</span>
-            <span className="text-sm text-muted">/mo — cancel anytime</span>
+            <span className="text-3xl font-black text-white">$0 today</span>
+            <span className="text-sm text-muted">then {isTeamUpsell ? '$499' : '$149'}/mo after 14 days — cancel anytime</span>
           </div>
+
+          {!isTeamUpsell && creditBalance !== null && creditBalance > 0 && (
+            <p
+              data-testid="upgrade-credits-connector-note"
+              className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-ink-soft"
+            >
+              You have {creditBalance.toLocaleString('en-US')} Mindy credits. Use them now in Claude or ChatGPT:{' '}
+              <Link href="/mcp/setup" className="font-semibold text-emerald-300 underline">connect Mindy</Link>.
+              {' '}The web app itself needs Mindy Pro (14-day free trial).
+            </p>
+          )}
 
           {isTeamUpsell ? (
             <Link
@@ -117,7 +148,7 @@ export function UpgradeModal({
               onClick={() => onCtaClick?.('team')}
               className="mt-4 block w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-center font-semibold text-white shadow-lg shadow-blue-500/20 transition-all hover:scale-[1.02] hover:from-blue-500 hover:to-indigo-500"
             >
-              Upgrade to Teams — manage clients →
+              Try Teams free for 14 days →
             </Link>
           ) : (
             <Link
@@ -125,9 +156,10 @@ export function UpgradeModal({
               onClick={() => onCtaClick?.('monthly')}
               className="mt-4 block w-full rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 py-3 text-center font-semibold text-white shadow-lg shadow-purple-500/20 transition-all hover:scale-[1.02] hover:from-purple-500 hover:to-blue-500"
             >
-              Go Pro — unlock everything →
+              Start 14-day free trial →
             </Link>
           )}
+          <NoRefundNote className="text-muted" />
           <Link
             href="/market-intelligence"
             onClick={() => onCtaClick?.('pricing')}

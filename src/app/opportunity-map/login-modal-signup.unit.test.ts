@@ -10,7 +10,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const route = readFileSync(join(__dirname, 'route.ts'), 'utf8');
+// The modal moved OUT of route.ts into login-modal.ts (2026-08-23) so all eight Maps
+// sub-routes could share ONE copy instead of hard-dumping visitors into /app. Read both
+// and concatenate: these assertions are about the modal's CONTRACT, which is unchanged by
+// where the source lives, and this keeps the test valid if part of it ever moves back.
+const route = [
+  readFileSync(join(__dirname, 'login-modal.ts'), 'utf8'),
+  readFileSync(join(__dirname, 'route.ts'), 'utf8'),
+].join('\n');
 
 describe('login modal — in-modal signup keeps the visitor on the map', () => {
   it('renders all four steps (email → password → create-account → success)', () => {
@@ -19,11 +26,13 @@ describe('login modal — in-modal signup keeps the visitor on the map', () => {
     }
   });
 
-  it('"Create a free account" opens the in-modal signup step, NOT a page redirect', () => {
-    // The old behavior was toApp('&signup=1') (page leave). It must be gone.
+  it('the trial CTA links to /pricing (no free plan for new users), NOT the in-modal free signup', () => {
+    // The old behavior was toApp('&signup=1') (page leave). It must stay gone.
     expect(route).not.toContain("toApp('&signup=1')");
-    // The create link now switches to step 3 in-modal.
-    expect(route).toMatch(/lgmCreate.*addEventListener[\s\S]*?step\(3\)/);
+    expect(route).toContain(`<a id="lgmCreate" href="/pricing">' + TRIAL_CTA_LABEL + '</a>`);
+    expect(route).not.toContain('Start for free');
+    expect(route).not.toMatch(/lgmCreate.*addEventListener[\s\S]*?step\(3\)/);
+    expect(route).not.toContain('Create a free account');
   });
 
   it('signup posts to the real endpoint (mindy-signup), reusing the app contract', () => {

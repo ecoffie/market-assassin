@@ -31,6 +31,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { findMismatches, type StripeSub } from '@/lib/billing/paid-entitlement';
+import { MCP_CHANNEL_OR_FILTER } from '@/lib/mcp/channel-filter';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { sendGuardCheckFromRows } from '@/lib/email/guard-reason';
+import { classifyBriefingClassificationDrops } from '@/lib/briefings/delivery/rollout';
+import { customerDropCount, describeBriefingClassificationDrops } from '@/lib/briefings/classification-drop-summary';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -73,10 +79,24 @@ function getSupabase() {
 
 /** Alert when a pipeline delivers less than this share of what it should have. */
 const MIN_COMPLETENESS = 0.9;
-/** Alert when more than this many alerts are blocked by the send guard in 24h. */
+/** Alert when more than this many alerts are LOST to the send guard in 24h (recipient suppression excluded). */
 const MAX_GUARD_BLOCKS = 5;
-/** Alert when more than this many users are entitled but unreachable by the job. */
+/** Alert when more than this many real briefings-enabled users are dropped by the sender's classification gate. */
 const MAX_ORPHANED_ENTITLEMENTS = 20;
+// MCP activation: of the users who AUTHENTICATED to an MCP surface, what share hold a
+// credit row? Below this, the activation wall is back. Starting guess like the others —
+// it should sit at ~100% once the first-touch grant is live, so anything under 95% means
+// a grant path stopped firing.
+const MIN_MCP_CREDITED = 0.95;
+// Paying customers on a free tier. The healthy value is 0: a customer with an
+// active qualifying subscription must hold a paid briefings_access. Measured
+// 2026-08-19, before the reconciliation: 49 were on beta_preview or had no row,
+// including a $1,490/yr Mindy Ai subscriber. Nothing was erroring.
+const MAX_PAID_MISMATCH = 0;
+// Users who gave OAuth consent but never ended up with a token or key. The healthy
+// value is 0 — a consent code that dies before token exchange is a broken handshake,
+// which is exactly the failure that looked like "the credits are broken".
+const MAX_STRANDED_AT_CONSENT = 2;
 
 interface Check {
   name: string;
@@ -172,83 +192,265 @@ async function checkAlertCoverage(sb: ReturnType<typeof getSupabase>): Promise<C
   };
 }
 
-/** Send guard: how many real alerts were suppressed by the per-recipient daily cap? */
+/**
+ * Send guard: alerts generated but never sent, broken down by the guard's REASON.
+ *
+ * daily-alerts / weekly-alerts store sendEmail()'s onBlocked reason as `guard_reason` in the
+ * row's opportunities_data context (error_message stays exactly 'send_guard_blocked'). The
+ * breakdown separates the guard HONORING a recipient (mailbox suppression: unsubscribe /
+ * bounce / complaint — informational, not a delivery failure) from blocks that lost an alert
+ * the user should have had: a failed suppression lookup (fail-closed), a synthetic Coach-Mode
+ * address, and rows with no recorded reason (`unknown` — never assumed benign).
+ *
+ * The daily-cap bucket is STRUCTURALLY 0 for these rows: daily_alert and weekly_alert are in
+ * send-email.ts CAP_EXEMPT_TYPES, so the cap branch never blocks them. It is still counted so a
+ * regression that drops the exemption shows up here instead of hiding in "unknown".
+ */
 async function checkSendGuard(sb: ReturnType<typeof getSupabase>): Promise<Check> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const { count, error } = await sb
+  // Paged row read (not a HEAD count) because the reason lives in each row's context.
+  // A table that cannot be read returns an error here, never an empty "0 blocked".
+  const { rows, error } = await fetchAllRows<{ opportunities_data: unknown }>((from, to) => sb
     .from('alert_log')
-    .select('id', { count: 'exact', head: true })
+    .select('opportunities_data')
     .eq('error_message', 'send_guard_blocked')
-    .gte('alert_date', since);
+    .gte('alert_date', since)
+    .range(from, to));
 
   if (error) {
     return { name: 'Send guard', detail: `query failed: ${error.message}`, value: 'unknown', ok: false };
   }
-  // A missing table returns count=null with error=null and HTTP 204 — no error at all.
-  // `count ?? 0` would turn "I don't know" into "zero blocked", i.e. this monitor
-  // fabricating the exact healthy-looking number it exists to catch. UNKNOWN is a
-  // failure, not a pass.
-  if (count === null || count === undefined) {
-    return { name: 'Send guard', detail: 'count came back NULL — table missing or unreadable', value: 'unknown', ok: false };
-  }
-  const n = count;
-  return {
-    name: 'Send guard',
-    detail: n === 0 ? 'no alerts suppressed' : `${n} alert(s) generated but never sent (suppression or daily cap)`,
-    value: String(n),
-    ok: n <= MAX_GUARD_BLOCKS,
-  };
+  const c = sendGuardCheckFromRows(rows, MAX_GUARD_BLOCKS);
+  return { name: 'Send guard', detail: c.detail, value: c.value, ok: c.ok };
 }
 
-/** Briefings: users entitled in one table but invisible to the job's audience query. */
+/**
+ * Briefings: briefings-enabled users the sender's classification gate drops.
+ * Uses the sender's own predicate (classifyBriefingClassificationDrops →
+ * isBriefingEntitled), never a re-derived access list.
+ */
 async function checkBriefingEntitlements(sb: ReturnType<typeof getSupabase>): Promise<Check> {
-  // Both reads are paged: 779 briefings_enabled profiles and 1,732 classification
-  // rows both exceed the 1,000 cap as they grow, and a truncated `entitled` set
-  // would invent orphans that do not exist.
+  // Both reads are paged: briefings_enabled profiles and classification rows both
+  // exceed the 1,000 cap, and a truncated classification set would invent drops.
   const { rows: enabled, error: eErr } = await fetchAllRows<{ user_email: string }>((from, to) => sb
     .from('user_notification_settings')
     .select('user_email')
     .eq('briefings_enabled', true)
     .eq('is_active', true)
     .range(from, to));
-  const { rows: classified, error: cErr } = await fetchAllRows<{ email: string; briefings_access: string }>((from, to) => sb
+  // ALL rows, not only entitling ones: a row of access free/none/excluded is a
+  // different finding from no row at all, and expiry must be read to match the sender.
+  const { rows: classified, error: cErr } = await fetchAllRows<{ email: string; briefings_access: string | null; briefings_expiry: string | null }>((from, to) => sb
     .from('customer_classifications')
-    .select('email, briefings_access')
-    .in('briefings_access', ['lifetime', '1_year', '6_month', 'subscription', 'beta_preview'])
+    .select('email, briefings_access, briefings_expiry')
     .range(from, to));
 
   if (eErr || cErr) {
     return { name: 'Briefing entitlement', detail: `query failed: ${(eErr || cErr)?.message}`, value: 'unknown', ok: false };
   }
-  const entitled = new Set(classified.map(r => String(r.email).toLowerCase()));
-  const allOrphans = enabled.filter(r => !entitled.has(String(r.user_email).toLowerCase()));
 
   // Synthetic accounts are not a customer-facing problem. 171 of the 586 orphans on
   // 2026-08-04 were healthcheck-*/@test.* rows this repo creates itself; counting
   // them inflates the number a human is asked to act on by ~40%.
   const isSynthetic = (e: string) => /@test\.|^healthcheck-|@example\./i.test(e);
-  const realOrphans = allOrphans.filter(r => !isSynthetic(String(r.user_email)));
-  const synthetic = allOrphans.length - realOrphans.length;
-  const orphaned = realOrphans.length;
+  const enabledEmails = enabled.map(r => String(r.user_email || ''));
+  const realEnabled = enabledEmails.filter(e => !isSynthetic(e));
+  const report = classifyBriefingClassificationDrops(realEnabled, classified);
+  const syntheticDrops = classifyBriefingClassificationDrops(enabledEmails.filter(isSynthetic), classified).droppedByClassification;
+  const dropped = customerDropCount(report);
 
   return {
     name: 'Briefing entitlement',
-    detail: orphaned === 0
-      ? 'every briefings-enabled user is reachable by the cron'
-      : `${orphaned} real user(s) have briefings_enabled but NO customer_classifications row — the cron cannot see them`
-        + (synthetic > 0 ? ` (+${synthetic} test/healthcheck accounts ignored)` : ''),
-    value: String(orphaned),
-    ok: orphaned <= MAX_ORPHANED_ENTITLEMENTS,
+    detail: describeBriefingClassificationDrops(report, syntheticDrops),
+    value: String(dropped),
+    ok: dropped <= MAX_ORPHANED_ENTITLEMENTS,
   };
 }
 
 export async function GET(request: NextRequest) {
   const password = request.nextUrl.searchParams.get('password');
-  const isCron = Boolean(request.headers.get('x-vercel-cron'))
-    || request.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
+  const isCron = hasValidCronSecret(request)
+    || hasValidCronSecret(request);
   if (!isCron && password !== process.env.ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+/**
+ * MCP activation funnel: consent → identity → grant → metering → first call.
+ *
+ * THE BUG THIS EXISTS TO CATCH (2026-08-19). A user reported that two signups "didn't
+ * work". He had added the Claude connector FIRST and signed up SECOND — the natural
+ * order for a Claude user — and credits were only granted at OAuth token exchange and
+ * API-key mint, both of which assume the account already exists. He ended with an
+ * account, a zero balance, and insufficient_credits on every call. 116 of 133 signups
+ * in 14 days had no credit row and nothing anywhere was erroring.
+ *
+ * WHY THE STAGES ARE SPLIT THIS FINELY. A three-stage version (authenticated → credited
+ * → called) reported a clean 100% against live data and STILL would not have explained
+ * John: he never reached MCP identity at all, so he was absent from every stage rather
+ * than failing one. A funnel that cannot see the user it is meant to explain is not a
+ * funnel. Splitting consent (an oauth CODE was issued) from identity (a TOKEN or KEY
+ * exists) makes "connect attempt never became an identity" a VISIBLE drop instead of an
+ * empty set — which is the difference between "credits are broken" and "the handshake
+ * is broken".
+ *
+ * Entry paths are counted separately for the same reason: OAuth consent, API key, and
+ * tool-request are three different doors, and a break in one is invisible in a blended
+ * total.
+ *
+ * MEASURED OFF PEOPLE WHO REACHED A DOOR, never off signups. Signups include imported
+ * and dormant accounts that may never connect; counting them reports a permanent false
+ * failure and trains everyone to ignore the line.
+ */
+async function checkMcpActivation(sb: ReturnType<typeof getSupabase>): Promise<Check> {
+  const since = new Date(Date.now() - 14 * 864e5).toISOString();
+
+  // PAGED, not bare selects. PostgREST silently caps an unranged list read at 1,000
+  // rows, so a bare select would quietly undercount BOTH sides of every ratio here as
+  // the tables grow. A monitor that under-reports its own inputs is worse than none.
+  type Row = { user_email: string };
+  type CodeRow = { user_email: string; consumed: boolean | null };
+  const [codes, tokens, keys, calls, grants, balances] = await Promise.all([
+    fetchAllRows<CodeRow>((f, t) => sb.from('mcp_oauth_codes').select('user_email, consumed').gte('created_at', since).range(f, t)),
+    fetchAllRows<Row>((f, t) => sb.from('mcp_oauth_tokens').select('user_email').gte('created_at', since).range(f, t)),
+    fetchAllRows<Row>((f, t) => sb.from('mcp_api_keys').select('user_email').gte('created_at', since).range(f, t)),
+    // MCP activation only: Ask Mindy (channel 'app_chat') calls are not MCP activity.
+    fetchAllRows<Row>((f, t) => sb.from('mcp_call_log').select('user_email').or(MCP_CHANNEL_OR_FILTER).gte('created_at', since).range(f, t)),
+    fetchAllRows<Row>((f, t) => sb.from('mcp_credit_ledger').select('user_email').eq('reason', 'signup_grant').range(f, t)),
+    fetchAllRows<Row>((f, t) => sb.from('mcp_credit_balance').select('user_email').range(f, t)),
+  ]);
+
+  const err = codes.error || tokens.error || keys.error || calls.error || grants.error || balances.error;
+  if (err) {
+    return { name: 'MCP activation', detail: `query failed: ${err.message}`, value: 'unknown', ok: false };
+  }
+
+  const norm = (r: { user_email?: string | null }) => (r.user_email || '').toLowerCase().trim();
+  const setOf = (rows: { user_email: string }[]) => new Set(rows.map(norm).filter(Boolean));
+
+  const consented = setOf(codes.rows);                                  // a consent code was issued
+  const viaOauth = setOf(tokens.rows);                                  // door 1: OAuth token
+  const viaKey = setOf(keys.rows);                                      // door 2: API key
+  const callers = setOf(calls.rows);                                    // door 3 + the outcome
+  const granted = setOf(grants.rows);
+  const funded = setOf(balances.rows);
+
+  // Identity = holds a token or a key. A caller necessarily has one of those, but count
+  // them in too so a future auth path can't silently bypass this stage.
+  const identity = new Set([...viaOauth, ...viaKey, ...callers]);
+  const creditedIdentity = [...identity].filter((e) => funded.has(e));
+  const callingIdentity = [...identity].filter((e) => callers.has(e));
+
+  // Consent that never became an identity — THE stage that would have named John's
+  // failure. Empty is the healthy state.
+  const strandedAtConsent = [...consented].filter((e) => !identity.has(e));
+
+  if (identity.size === 0) {
+    return { name: 'MCP activation', detail: 'no MCP identities in the last 14 days', value: 'n/a', ok: true };
+  }
+
+  const creditedPct = creditedIdentity.length / identity.size;
+  const calledPct = callingIdentity.length / identity.size;
+
+  // TWO independent failure modes, reported separately so the alert names which one.
+  const creditOk = creditedPct >= MIN_MCP_CREDITED;
+  const consentOk = strandedAtConsent.length <= MAX_STRANDED_AT_CONSENT;
+  // First-call conversion is WATCHED, not gated: a low rate can be a product problem
+  // (nothing worth calling) rather than a defect, and a monitor that cries wolf on a
+  // judgement call gets muted. It is printed every day so a COLLAPSE is legible.
+
+  return {
+    name: 'MCP activation',
+    detail:
+      `consent ${consented.size} → identity ${identity.size} ` +
+      `(oauth ${viaOauth.size} · key ${viaKey.size}) → credited ${creditedIdentity.length} ` +
+      `→ called ${callingIdentity.length} (${Math.round(calledPct * 100)}%)` +
+      (strandedAtConsent.length ? ` · ⚠ ${strandedAtConsent.length} consented but never got an identity` : '') +
+      (creditedIdentity.length < identity.size ? ` · ⚠ ${identity.size - creditedIdentity.length} identities with NO credits` : '') +
+      ` · ${granted.size} lifetime signup grants`,
+    value: `${Math.round(creditedPct * 100)}% credited`,
+    ok: creditOk && consentOk,
+  };
+}
+
+/**
+ * Paid entitlement: does every active paying customer actually hold paid access?
+ *
+ * THE INVARIANT — "active qualifying subscription ⇒ paid entitlement". This is a
+ * BUSINESS failure that no uptime monitor can see: the app is up, the webhooks
+ * ran, nothing logged an error, and 49 customers were paying while receiving the
+ * free tier. One of them had already called support to ask why.
+ *
+ * Reuses findMismatches() from the reconciliation script, so the daily check and
+ * the repair evaluate the SAME rule. A rule that exists twice drifts, and the two
+ * copies disagree precisely when it matters.
+ *
+ * Stripe is the authority: our stripe_customer_id column is set on 23 of 10,599
+ * profiles, so a check that starts from our data finds 22 subscribers where
+ * Stripe holds 103.
+ */
+async function checkPaidEntitlement(sb: ReturnType<typeof getSupabase>): Promise<Check> {
+  const SK = process.env.STRIPE_SECRET_KEY;
+  if (!SK) return { name: 'Paid entitlement', detail: 'STRIPE_SECRET_KEY not set — cannot verify', value: 'unknown', ok: false };
+  const H = { Authorization: `Bearer ${SK}` };
+
+  async function stripeList(path: string, params: Record<string, string>): Promise<Record<string, unknown>[]> {
+    const out: Record<string, unknown>[] = [];
+    let after = '';
+    for (let page = 0; page < 20; page++) {
+      const u = new URL(`https://api.stripe.com/v1/${path}`);
+      for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+      u.searchParams.set('limit', '100');
+      if (after) u.searchParams.set('starting_after', after);
+      const j = await (await fetch(u, { headers: H })).json();
+      if (j.error) throw new Error(j.error.message);
+      const data = (j.data || []) as Record<string, unknown>[];
+      out.push(...data);
+      if (!j.has_more || !data.length) break;
+      after = data[data.length - 1].id as string;
+    }
+    return out;
+  }
+
+  try {
+    const products = new Map<string, string>();
+    for (const p of await stripeList('products', {})) products.set(p.id as string, (p.name as string) || '');
+
+    const subs: StripeSub[] = [];
+    for (const s of await stripeList('subscriptions', { status: 'active', 'expand[]': 'data.customer' })) {
+      const items = (s.items as { data: Record<string, unknown>[] })?.data || [];
+      const price = (items[0]?.price || {}) as Record<string, unknown>;
+      const customer = s.customer as { email?: string } | string | null;
+      const email = typeof customer === 'object' && customer?.email ? customer.email : '';
+      if (!email) continue;
+      subs.push({
+        email,
+        productName: products.get(price.product as string) || '(unknown)',
+        amount: ((price.unit_amount as number) || 0) / 100,
+        interval: ((price.recurring as { interval?: string })?.interval as 'month' | 'year') || 'once',
+      });
+    }
+
+    const { rows, error } = await fetchAllRows<{ email: string; briefings_access: string }>((f, t) =>
+      sb.from('customer_classifications').select('email, briefings_access').range(f, t));
+    if (error) return { name: 'Paid entitlement', detail: `classification read failed: ${error.message}`, value: 'unknown', ok: false };
+
+    const accessByEmail = new Map(rows.map((r) => [(r.email || '').toLowerCase().trim(), r.briefings_access]));
+    const mismatches = findMismatches(subs, accessByEmail);
+    const worst = mismatches.slice().sort((a, b) => b.amount - a.amount)[0];
+
+    return {
+      name: 'Paid entitlement',
+      detail: mismatches.length === 0
+        ? `all ${subs.length} active subscriptions map to a paid tier`
+        : `${mismatches.length} paying customer(s) on a FREE tier — worst: ${worst.email} ($${worst.amount}/${worst.interval}, ${worst.productName})`,
+      value: String(mismatches.length),
+      ok: mismatches.length <= MAX_PAID_MISMATCH,
+    };
+  } catch (e) {
+    return { name: 'Paid entitlement', detail: `stripe read failed: ${e instanceof Error ? e.message : String(e)}`, value: 'unknown', ok: false };
+  }
+}
 
   const sb = getSupabase();
   const checks = await Promise.all([
@@ -256,6 +458,8 @@ export async function GET(request: NextRequest) {
     checkAlertCoverage(sb),
     checkSendGuard(sb),
     checkBriefingEntitlements(sb),
+    checkMcpActivation(sb),
+    checkPaidEntitlement(sb),
   ]);
 
   const failing = checks.filter(c => !c.ok);
@@ -277,7 +481,7 @@ export async function GET(request: NextRequest) {
       <table style="border-collapse:collapse;width:100%;max-width:640px;">${rows}</table>
       <p style="color:#666;font-size:12px;margin-top:12px;">
         Thresholds: completeness ≥ ${Math.round(MIN_COMPLETENESS * 100)}%,
-        send-guard blocks ≤ ${MAX_GUARD_BLOCKS}, orphaned entitlements ≤ ${MAX_ORPHANED_ENTITLEMENTS}.
+        send-guard lost alerts ≤ ${MAX_GUARD_BLOCKS} (suppression excluded), classification-gate drops ≤ ${MAX_ORPHANED_ENTITLEMENTS}.
       </p>
     </div>`;
 

@@ -28,12 +28,15 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { createClient } from '@supabase/supabase-js';
 import { groupRecompetesByVehicle } from '@/lib/recompete/vehicle-grouping';
 import { parseNaicsCodes, naicsOrExpression } from '@/lib/recompete/query';
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta } from '@/lib/resilience/last-good';
 import { getVocabulary } from '@/lib/market/vocabulary';
 import { getNaics } from '@/lib/codes/lookup';
+import { annotateRecompeteRow } from '@/lib/recompete/annotate';
+import { dedupeRecompeteRows } from '@/lib/recompete/dedupe-orders';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -177,6 +180,26 @@ async function computeRecompeteStatsFromTable(supabase: any) {
 }
 
 export async function GET(request: NextRequest) {
+  // ── AUTHENTICATION (2026-08-23) ─────────────────────────────────────────────────────
+  // This route previously had NO AUTH OF ANY KIND — not a weak check, none at all: no auth
+  // module was imported. Verified against production with a plain anonymous curl:
+  // `?naics=541512&months=12` returned 67 rows of incumbent/recompete data (Oracle Health
+  // Government Services et al.) to a caller with no account, while /pricing sells
+  // "Recompete alerts (12 mo out)" as a Pro-only headline feature.
+  //
+  // ⚠️ THIS IS AN AUTHENTICATION FIX, NOT AN ENTITLEMENT FIX. It closes
+  //     anonymous identity → data
+  // It deliberately does NOT decide
+  //     Free → forbidden.
+  // Pro enforcement is a PACKAGING decision that belongs with the post-migration review of
+  // what Pro should mean now that the Map is the product — not something stale pricing copy
+  // gets to impose on a live route. Any legitimately signed-in user, Free or Paid, keeps the
+  // exact behaviour they have today.
+  const email = request.nextUrl.searchParams.get('email')
+    || request.headers.get('x-user-email');
+  const authSession = requireMIAuthSession(request, email);
+  if (!authSession.ok) return authSession.response;
+
   // Outer guard: a network-level failure during a DB outage (fetch failed /
   // ECONNRESET) can THROW rather than return {error}, which would escape as an
   // unhandled 500 and skip the last-good serve below. Catch it, and if we have a
@@ -280,6 +303,8 @@ async function handleRecompeteGet(request: NextRequest) {
   if (idParam) {
     const { data: contract, error } = await supabase
       .from('recompete_opportunities')
+      // truncation-ok: this query is consumed by the documented GROUP_FETCH_CAP=6000 paging loop
+      // below (see the vehicle-rollup notes); pagination.capped flags a truncated total to the UI.
       .select('*')
       .eq('contract_id', idParam)
       .single();
@@ -293,7 +318,7 @@ async function handleRecompeteGet(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      contract,
+      contract: annotateRecompeteRow(contract as Parameters<typeof annotateRecompeteRow>[0]),
     });
   }
 
@@ -311,6 +336,8 @@ async function handleRecompeteGet(request: NextRequest) {
   function buildBaseQuery(applyQualityFilter = true) {
   let query = supabase
     .from('recompete_opportunities')
+    // truncation-ok: consumed by the documented GROUP_FETCH_CAP=6000 paging loop below;
+    // pagination.capped flags a truncated total to the UI (see the vehicle-rollup notes).
     .select('*');
 
   // Filter: contracts expiring in the future
@@ -452,7 +479,13 @@ async function handleRecompeteGet(request: NextRequest) {
     console.warn('[recompete] filtered query failed — retrying without quality_flag:', error.message);
     ({ rows: allFiltered, error } = await fetchAllFiltered(false));
   }
-  const contracts = allFiltered; // (kept name for the rest of the handler)
+  // The same award can sit in the table under two contract_ids (a re-parented order whose
+  // old id the sync orphaned, or a legacy April id) — collapse to the freshest-synced row BEFORE
+  // the summary + vehicle rollup, or one order is counted (and its ceiling summed) twice.
+  // `capped` below still reads the RAW scan length: the cap is about scan truncation.
+  const rawScanned = allFiltered.length;
+  const deduped = dedupeRecompeteRows(allFiltered);
+  const contracts = deduped.rows; // (kept name for the rest of the handler)
 
   if (error) {
     console.error('Recompete query error:', error);
@@ -561,12 +594,17 @@ async function handleRecompeteGet(request: NextRequest) {
     const naicsCode = String(lead.naics_code || '').trim();
     const naics_description = lead.naics_description ?? (naicsCode ? getNaics(naicsCode)?.title ?? null : null);
     return {
-      ...g.lead,
+      // IMI (2026-09-22): the stored estimated_recompete_date is PoP end − 12mo straight from the
+      // DB trigger, so it was already a year in the past for every near-term row. Same corrected
+      // row as the MCP tool (annotate.ts): capture date kept as capture_start_date, orders
+      // labelled with their parent vehicle, PoP state withdrawn when the record contradicts it.
+      ...annotateRecompeteRow(g.lead as Record<string, unknown> as Parameters<typeof annotateRecompeteRow>[0]),
       naics_description,
       is_multi_award: g.members.length > 1,
       awardee_count: g.incumbentCount,
       awardees: g.incumbentNames.slice(0, 25),
       combined_ceiling: g.combinedCeiling,
+      combined_ceiling_basis: g.combinedCeilingBasis,
       vehicle_expiry: g.latestExpiry,
       vehicle_key: g.key,
       vocab: vocabByCode.get(naicsCode) || [],
@@ -580,7 +618,10 @@ async function handleRecompeteGet(request: NextRequest) {
   const pageContracts = pageGroups.flatMap((g) => g.members).map((m) => {
     const row = m as { naics_code?: string; naics_description?: string | null };
     const code = String(row.naics_code || '').trim();
-    return { ...m, naics_description: row.naics_description ?? (code ? getNaics(code)?.title ?? null : null) };
+    return {
+      ...annotateRecompeteRow(m as Record<string, unknown> as Parameters<typeof annotateRecompeteRow>[0]),
+      naics_description: row.naics_description ?? (code ? getNaics(code)?.title ?? null : null),
+    };
   });
 
   const payload = {
@@ -602,12 +643,13 @@ async function handleRecompeteGet(request: NextRequest) {
       // Count is now VEHICLES (de-inflated), not raw awardee rows.
       total: vehicleTotal,
       hasMore: (offset + limit) < vehicleTotal,
-      rawRowTotal: contracts?.length || 0,  // pre-rollup count (for transparency)
+      rawRowTotal: contracts?.length || 0,  // pre-rollup count (for transparency), after duplicate-id collapse
+      duplicatesCollapsed: deduped.collapsed, // same award under another contract_id, folded out
       // TRUE if the filtered set hit GROUP_FETCH_CAP — then `total` is a FLOOR, not
       // a count (the scan stopped early), and a client must render it as "N+".
       // Without this a broad filter (e.g. no NAICS) reports the cap as if it were
       // the whole market — the same class of lie as the old static-file count.
-      capped: (contracts?.length || 0) >= GROUP_FETCH_CAP,
+      capped: rawScanned >= GROUP_FETCH_CAP,
     },
     summary: {
       resultCount: vehicles.length,         // vehicles on this page

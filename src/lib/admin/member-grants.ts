@@ -17,6 +17,7 @@ import { createClient } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/access';
 import { provisionTeamWorkspace } from '@/lib/app/workspace';
+import { enableBriefingsDelivery } from '@/lib/supabase/briefings-entitlement';
 import { isAdvocateAccount, getAdvocateName } from '@/lib/mindy/advocate-accounts';
 import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
@@ -120,11 +121,11 @@ export interface MemberListRow {
   accessSource: string | null; // how they got access (stripe webhook, manual grant, bundle…)
 }
 
-export interface TierCounts {
-  all: number;
-  pro: number;
-  team: number;
-  free: number;
+export interface TierCounts { // null = UNKNOWN (the count failed or had no number), never 0
+  all: number | null;
+  pro: number | null;
+  team: number | null;
+  free: number | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -241,7 +242,7 @@ async function applyProfileFlags(
 
   // No row yet. Only worth creating one if we're granting (any CAPABILITY flag
   // true). Check booleans specifically: `updates` now also carries string columns
-  // (tier, access_source), and every non-empty string is truthy — so a plain
+  // (access_source), and every non-empty string is truthy — so a plain
   // `.some(Boolean)` would treat a REVOKE as a grant and insert a row for it.
   if (Object.values(updates).some((v) => v === true)) {
     // user_profiles.user_id is NOT NULL (FK to auth.users). A user who hasn't
@@ -332,6 +333,8 @@ export async function applyMemberGrant(opts: {
   customerName?: string;
   grantSource?: GrantSource | null;
   note?: string | null;
+  /** Profile provenance stamped on grant. Defaults to the Command Center; automated paths name themselves. */
+  accessSource?: string;
 }): Promise<GrantResult> {
   const email = normalize(opts.targetEmail);
   const granting = opts.action === 'grant';
@@ -355,15 +358,20 @@ export async function applyMemberGrant(opts: {
       ? (granting ? { access_team: true, access_briefings: true } : { access_team: false })
       : { access_briefings: granting };
 
-  // Descriptive columns, written alongside the gate flags. These do NOT control
-  // access (the KV key + the capability booleans do) — but leaving them stale is
-  // why an audit on 2026-08-16 found 46 users holding access while still reading
-  // `tier: 'free'`, which makes every admin listing and revenue report wrong.
-  // Only stamped on GRANT: a revoke shouldn't claim the Command Center as the
-  // source of an access the user no longer has.
+  // Descriptive provenance, written alongside the gate flags. Only stamped on
+  // GRANT: a revoke shouldn't claim the Command Center as the source of an access
+  // the user no longer has.
+  //
+  // ⚠️ NEVER write `user_profiles.tier` here. That column is the legacy Content
+  // Reaper tier — CHECK (tier IN ('free','content-engine','full-fix')). Stamping
+  // 'pro'/'team' into it (added 2026-08-16) made Postgres reject the WHOLE
+  // update, so from then on every Command Center grant silently failed to write
+  // the capability flags. Pro survived via the KV key; Team has no KV gate, so
+  // every Team grant reported "GRANTED" while access_team stayed false (measured
+  // 2026-09-28 on a paying $499/mo Team subscriber). Plan tier is derived from
+  // the booleans (deriveTier) — it is not a stored column.
   if (granting) {
-    updates.tier = opts.tier === 'team' ? 'team' : 'pro';
-    updates.access_source = 'command-center';
+    updates.access_source = opts.accessSource || 'command-center';
   }
 
   // The profile-flag write is SECONDARY and best-effort. It can legitimately fail
@@ -404,6 +412,36 @@ export async function applyMemberGrant(opts: {
     };
   }
 
+  // 2.5) Team has NO KV gate: access_team on the profile row IS the entitlement
+  // (verifyMIAccess reads it). So a Team grant that didn't land on the profile is
+  // a failed grant — report it, never "GRANTED". Read back instead of trusting
+  // the write's return value (the 2026-08-16 regression returned success here).
+  if (opts.tier === 'team' && granting) {
+    const after = await getMemberStatus(email);
+    if (!after.accessTeam) {
+      const reason = flagError
+        ? `profile write failed: ${flagError}`
+        : softSkip
+          ? 'user has not signed up yet — Team is stored on the profile row, which is created at signup'
+          : 'access_team did not read back true';
+      await recordGrant({
+        targetEmail: email,
+        actorEmail: normalize(opts.actorEmail),
+        action: opts.action,
+        tier: opts.tier,
+        sentWelcome: false,
+        grantSource: opts.grantSource ?? null,
+        note: `[NOT APPLIED: ${reason}]${opts.note ? ` ${opts.note}` : ''}`,
+      });
+      return {
+        success: false, email, tier: opts.tier, action: opts.action, status: after,
+        welcomeEmailSent: false,
+        message: `Team access NOT granted to ${email}: ${reason}. (Pro-level KV access was granted.)`,
+        error: reason,
+      };
+    }
+  }
+
   // 3) Team grant also provisions the shared workspace + seats.
   if (opts.tier === 'team' && granting) {
     try {
@@ -426,6 +464,19 @@ export async function applyMemberGrant(opts: {
         .eq('user_email', email);
     } catch (err) {
       console.error('[member-grants] paid_status stamp failed (non-fatal):', err);
+    }
+  }
+
+  // 3.6) Turn briefing DELIVERY on. Both Pro and Team grants set access_briefings, but the
+  // settings row may come from a writer that omits briefings_enabled, and since SEC-5b
+  // (20261003_briefings_enabled_default_false.sql) such rows start FALSE — entitled, never
+  // sent. enableBriefingsDelivery never creates a row and never overrides an opt-out.
+  if (granting) {
+    try {
+      const res = await enableBriefingsDelivery(supabase, email);
+      if (!res.ok) console.error('[member-grants] enable briefings delivery failed (non-fatal):', res.error);
+    } catch (err) {
+      console.error('[member-grants] enable briefings delivery failed (non-fatal):', err);
     }
   }
 
@@ -496,12 +547,14 @@ export async function getRecentGrants(limit = 25): Promise<GrantLogEntry[]> {
  */
 export async function getTierCounts(): Promise<TierCounts> {
   const supabase = getSupabase();
-  if (!supabase) return { all: 0, pro: 0, team: 0, free: 0 };
-  const head = async (filter?: (q: any) => any): Promise<number> => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // No client, an error, or a missing count is UNKNOWN: a badge must never read 0 for a count that failed.
+  if (!supabase) return { all: null, pro: null, team: null, free: null };
+  const head = async (filter?: (q: any) => any): Promise<number | null> => { // eslint-disable-line @typescript-eslint/no-explicit-any
     let q = supabase.from('user_profiles').select('email', { count: 'exact', head: true });
     if (filter) q = filter(q);
-    const { count } = await q;
-    return count || 0;
+    const { count, error } = await q;
+    if (error || typeof count !== 'number') return null;
+    return count;
   };
   const [all, team, briefings] = await Promise.all([
     head(),
@@ -510,8 +563,9 @@ export async function getTierCounts(): Promise<TierCounts> {
   ]);
   // Team is a superset of Pro (granting Team also sets access_briefings), so Pro =
   // briefings minus the team rows, and Free = everyone else.
-  const pro = Math.max(0, briefings - team);
-  const free = Math.max(0, all - team - pro);
+  // A derived tier is unknown when any count it depends on is unknown.
+  const pro = briefings == null || team == null ? null : Math.max(0, briefings - team);
+  const free = all == null || team == null || pro == null ? null : Math.max(0, all - team - pro);
   return { all, pro, team, free };
 }
 

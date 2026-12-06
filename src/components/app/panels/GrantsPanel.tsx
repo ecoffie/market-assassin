@@ -1,9 +1,15 @@
 'use client';
 
+import MindyLoader from '@/components/app/MindyLoader';
 import { useState, useEffect, useCallback } from 'react';
 import { Star, Flame, Zap, Search, FlaskConical, ShieldCheck, BarChart3, Medal, HeartPulse } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { useAppTracker } from '../track';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { grantsAskAdapter, type GrantsAskParams } from '@/lib/app/tab-ask-adapters/grants';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface GrantsPanelProps {
   email: string | null;
@@ -82,7 +88,8 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
     status: string,
     sortMode: 'relevance' | 'newest',
     offset = 0,
-  ) => {
+  ): Promise<TabAskCount> => {
+    // Resolves to the rows this page load showed, or null when it failed (unknown — never 0).
     if (offset > 0) setLoadingMore(true); else setIsLoading(true);
     setError(null);
     try {
@@ -108,6 +115,7 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
         setHasMore(!!data.hasMore);
         setHasProfile(!!data.hasProfile);
         setSortedByRelevance(!!data.sortedByRelevance);
+        return { shown: (data.grants || []).length, more: !!data.hasMore };
       } else {
         setError(data.error || 'Failed to search grants');
         if (offset === 0) setGrants([]);
@@ -120,6 +128,7 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
       setIsLoading(false);
       setLoadingMore(false);
     }
+    return null;
   }, [email]);
 
   const handleSearch = () => {
@@ -133,6 +142,50 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
       has_category: !!selectedCategory,
       status: selectedStatus,
     });
+  };
+
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's filters and reloads THIS tab's list through /api/grants; Clear puts
+  // back exactly what was on screen before the first question (filters + rows), without another request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    keyword: string; agency: string; category: string; status: string;
+    rows: Grant[]; totalHits: number; hasMore: boolean; hasProfile: boolean; sortedByRelevance: boolean;
+  }>(null);
+
+  const handleTabAsk = async (p: GrantsAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) {
+      setAskSnapshot({
+        keyword: searchKeyword, agency: selectedAgency, category: selectedCategory, status: selectedStatus,
+        rows: grants, totalHits, hasMore, hasProfile, sortedByRelevance,
+      });
+    }
+    setSearchKeyword(p.keyword);
+    setSelectedAgency(p.agency);
+    setSelectedCategory(p.category);
+    setSelectedStatus(p.status);
+    track('tool_use', 'grants', {
+      action: 'tab_ask',
+      has_keyword: !!p.keyword,
+      has_agency: !!p.agency,
+      status: p.status,
+    });
+    return searchGrants(p.keyword, p.agency, p.category, p.status, sort, 0);
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setSearchKeyword(askSnapshot.keyword);
+    setSelectedAgency(askSnapshot.agency);
+    setSelectedCategory(askSnapshot.category);
+    setSelectedStatus(askSnapshot.status);
+    setGrants(askSnapshot.rows);
+    setTotalHits(askSnapshot.totalHits);
+    setHasMore(askSnapshot.hasMore);
+    setHasProfile(askSnapshot.hasProfile);
+    setSortedByRelevance(askSnapshot.sortedByRelevance);
+    setError(null);
+    setAskSnapshot(null);
   };
 
   const formatDate = (dateStr?: string) => {
@@ -191,10 +244,14 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
         )}
       </div>
 
+      {tabAskOn && (
+        <TabAskBox adapter={grantsAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
+
       {/* Search & Filters */}
       <div className="space-y-4">
         {/* Search Row */}
-        <div className="flex gap-3">
+        <div data-tip="grants-search" className="flex gap-3">
           <input
             type="text"
             value={searchKeyword}
@@ -213,7 +270,7 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
         </div>
 
         {/* Filters Row */}
-        <div className="flex flex-wrap gap-3">
+        <div data-tip="grants-filters" className="flex flex-wrap gap-3">
           {/* Agency Filter */}
           <select
             value={selectedAgency}
@@ -260,23 +317,27 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
 
       {/* Loading State */}
       {isLoading && (
-        <div className="space-y-3">
-          {[1, 2, 3].map(i => (
-            <div key={i} className="h-24 bg-surface rounded-xl animate-pulse" />
-          ))}
-        </div>
+<MindyLoader variant="section" title="Searching grants" steps={["Federal grant listings", "Matching your search"]} />
       )}
 
       {/* Grant List */}
       {!isLoading && grants.length > 0 && (
         <div className="space-y-3">
-          {grants.map((grant) => {
+          {(() => {
+          // Closed / past-close grants move to a collapsed list under the open ones (owner, 2026-12-03).
+          // Only the grants loaded so far are split (Load more pages the rest). The "Closed" status
+          // filter IS the archive the user asked for, so it is not split.
+          const { upcoming: openGrants, closed: closedGrants } = selectedStatus === 'closed'
+            ? { upcoming: grants, closed: [] as Grant[] }
+            : splitByDue(grants, (g) => g.closeDate, (g) => g.status);
+          const renderGrant = (grant: Grant) => {
             const daysLeft = getDaysUntilClose(grant.closeDate);
             const isUrgent = daysLeft !== null && daysLeft <= 7 && daysLeft >= 0;
             const isClosingSoon = daysLeft !== null && daysLeft <= 14 && daysLeft > 7;
 
             return (
               <a
+                data-tip="grants-result"
                 key={grant.id}
                 href={grant.url}
                 target="_blank"
@@ -356,7 +417,19 @@ export default function GrantsPanel({ email, tier }: GrantsPanelProps) {
                 </div>
               </a>
             );
-          })}
+          };
+          return (
+            <>
+              {openGrants.map(renderGrant)}
+              {openGrants.length === 0 && closedGrants.length > 0 && (
+                <p className="text-center text-sm text-faint py-4">None of the grants loaded so far are still open.</p>
+              )}
+              <ClosedSection count={closedGrants.length} scopeNote={hasMore ? 'of those loaded' : undefined} bodyClassName="mt-3 space-y-3">
+                {closedGrants.map(renderGrant)}
+              </ClosedSection>
+            </>
+          );
+          })()}
 
           {/* Load more — pages through the full result set (e.g. all 1,209). */}
           {hasMore && (

@@ -18,6 +18,7 @@
  * add links to their own account. Proof of the SECOND address comes from the OTP mailed to it.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import {
   requestEmailLink, confirmEmailLink, getLinkedEmails, unlinkEmail,
@@ -51,6 +52,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  // Link codes are hashed with TWO_FACTOR_SECRET; fail closed before any work if it is missing.
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   const body = await request.json().catch(() => ({}));
   const email = normalizeEmail(body.email || '');
   const targetEmail = normalizeEmail(body.targetEmail || '');
@@ -72,7 +77,7 @@ export async function POST(request: NextRequest) {
     'same-email': "That's the email you're already signed in with.",
     throttled: 'A code was just sent to that address — check the inbox, or try again in a minute.',
     limit: `You can connect up to ${MAX_LINKED_EMAILS} email addresses.`,
-    taken: 'That email is already connected to another Mindy account. Contact support@getmindy.ai and we can sort it out.',
+    taken: 'That email is already connected to another Mindy account. Contact admin@getmindy.ai and we can sort it out.',
     table: 'Email linking is not available yet — please contact support.',
     error: r.error || 'Could not send the verification code.',
   };
@@ -81,6 +86,10 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  // Link codes are hashed with TWO_FACTOR_SECRET; fail closed before any work if it is missing.
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   const body = await request.json().catch(() => ({}));
   const email = normalizeEmail(body.email || '');
   const targetEmail = normalizeEmail(body.targetEmail || '');

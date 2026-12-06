@@ -1,0 +1,129 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+/**
+ * GRANT-AUDIENCE POLICY PIN (GOS Decision #019, 2026-07-20).
+ *
+ * Recurring MCP credits require a recurring payment (or a named comp/sponsor/prepaid
+ * entitlement). App ACCESS alone — the KV `briefings:` gate a beta-preview or legacy
+ * grant sets — never puts an account in the monthly audience.
+ *
+ * Why this is pinned: on 2026-07-15 the audience WAS the KV gate, and ~713 accounts got
+ * 1,000 credits they had no entitlement to. On 2026-11-09 one of them (Pro via a bare
+ * beta-preview flag) reported his "monthly" credits had stopped. They never were monthly.
+ * The tempting fix is to put KV-access holders back in this audience; this test fails
+ * if anyone does.
+ */
+
+const ACTIVE_PRO_SUB = 'paying.pro@example.com';
+const BETA_PREVIEW_PRO = 'beta.preview@example.com'; // KV briefings:true, nothing else
+
+const kvGet = vi.fn(async (key: string) => (key === `briefings:${BETA_PREVIEW_PRO}` ? true : null));
+const kvScan = vi.fn(async () => ['0', [`briefings:${BETA_PREVIEW_PRO}`]]);
+vi.mock('@vercel/kv', () => ({ kv: { get: kvGet, scan: kvScan } }));
+
+vi.mock('stripe', () => {
+  const subs = [
+    { id: 'sub_pro', items: { data: [{ price: { unit_amount: 14900 } }] }, customer: { email: ACTIVE_PRO_SUB, deleted: false } },
+    // $99 Pro Member plan: grandfathered to full Pro (owner 2026-12-04), matched by product id.
+    { id: 'sub_member', created: Date.parse('2026-03-15T10:00:00Z') / 1000, items: { data: [{ price: { unit_amount: 9900, product: 'prod_TaiXlKb350EIQs' } }] }, customer: { email: 'paying.member@example.com', deleted: false } },
+    // Started on/after the grandfather cutoff (2026-12-04T00:00:00Z): not grandfathered, earns nothing.
+    { id: 'sub_new_member', created: Date.parse('2026-12-04T00:00:00Z') / 1000, items: { data: [{ price: { unit_amount: 9900, product: 'prod_TMUmxKTtooTx6C' } }] }, customer: { email: 'new.member@example.com', deleted: false } },
+    // No readable created date: unknown is never a yes.
+    { id: 'sub_member_nodate', items: { data: [{ price: { unit_amount: 9900, product: 'prod_TaiXlKb350EIQs' } }] }, customer: { email: 'nodate.member@example.com', deleted: false } },
+    // A $99 price on any OTHER product (e.g. an MCP credit plan) is not a Pro source.
+    { id: 'sub_mcp99', items: { data: [{ price: { unit_amount: 9900, product: 'prod_some_mcp_plan' } }] }, customer: { email: 'mcp.plan@example.com', deleted: false } },
+  ];
+  class StripeMock {
+    subscriptions = {
+      list: () => ({
+        async *[Symbol.asyncIterator]() { for (const s of subs) yield s; },
+      }),
+    };
+  }
+  return { default: StripeMock };
+});
+
+vi.mock('@/lib/api-auth', () => ({ INTERNAL_TEAM_EMAILS: [] }));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ ADVOCATE_ACCOUNTS: [] }));
+vi.mock('@/lib/mcp/sponsor-entitlements', () => ({
+  activeSponsorEntitlements: vi.fn(async () => ({ entitlements: [], error: null })),
+  topUpToCeiling: vi.fn(),
+}));
+vi.mock('@/lib/mcp/prepaid-entitlements', () => ({
+  listActivePrepaidEntitlements: vi.fn(async () => ({ entitlements: [], error: null })),
+  catchUpPrepaidMonths: vi.fn(async () => ({ released: [], errors: [] })),
+  dueMonths: vi.fn(() => []),
+  monthlyGrantKey: (email: string, month: string) => `pro:${email}:${month}`,
+  accessDate: () => '2026-11-09',
+  accessIsLive: () => true,
+}));
+vi.mock('@/lib/mcp/team-pools', () => ({
+  listPooledOrgsBySubscription: vi.fn(async () => new Map()),
+  replenishPool: vi.fn(),
+  routeSubscriptionGrants: (c: unknown[]) => ({ personal: c, pools: [] }),
+  isPoolSchemaMissing: () => false,
+}));
+vi.mock('@/lib/mcp/pro-allowance', () => ({ proAllowanceDecision: vi.fn(async () => ({ grant: true })) }));
+const applyCreditOnce = vi.fn(async () => ({ applied: true, newBalance: 0 }));
+vi.mock('@/lib/mcp/credits', () => ({ applyCreditOnce }));
+vi.mock('@/lib/mcp/credit-health', () => ({ collectCreditHealth: vi.fn(async () => ({})), claimAlertOnce: vi.fn(async () => false) }));
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async () => ({ ok: true })) }));
+
+// Only Date is frozen (the grandfather rule reads each subscription's created date, never today; the monthly key
+// does read today). Timers stay real so the route's awaits are unaffected.
+afterEach(() => { vi.useRealTimers(); });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+  process.env.STRIPE_SECRET_KEY = 'sk_test_x';
+  process.env.ADMIN_PASSWORD = 'pw';
+  kvGet.mockClear();
+  kvScan.mockClear();
+  applyCreditOnce.mockClear();
+});
+
+async function preview() {
+  const { GET } = await import('./route');
+  const res = await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?preview=1&password=pw'));
+  expect(res.status).toBe(200);
+  return (await res.json()) as { targets: Array<{ email: string; group: string; amount: number }> };
+}
+
+describe('grant-mcp-pro-credits audience', () => {
+  it('an active $149 Pro subscriber is in the monthly audience', async () => {
+    const { targets } = await preview();
+    expect(targets.find((t) => t.email === ACTIVE_PRO_SUB)).toMatchObject({ group: 'pro-sub' });
+  });
+
+  it('a beta-preview Pro account (KV access only) is NOT in the monthly audience', async () => {
+    const { targets } = await preview();
+    expect(targets.map((t) => t.email)).not.toContain(BETA_PREVIEW_PRO);
+    // The route always adds two hard-coded staff accounts (group 'internal'); every
+    // other target must come from a paid or named entitlement.
+    expect(targets.filter((t) => t.group !== 'internal').map((t) => t.email).sort()).toEqual([ACTIVE_PRO_SUB, 'paying.member@example.com'].sort());
+  });
+
+  it('an active GRANDFATHERED $99 Pro Member gets the same Pro allowance as a $149 subscriber; a $99 price on another product does not', async () => {
+    const { PRO_MONTHLY_CREDITS } = await import('@/lib/mcp/packages');
+    const { targets } = await preview();
+    expect(targets.find((t) => t.email === 'paying.member@example.com')).toMatchObject({ group: 'pro-sub', amount: PRO_MONTHLY_CREDITS });
+    expect(targets.find((t) => t.email === ACTIVE_PRO_SUB)).toMatchObject({ amount: PRO_MONTHLY_CREDITS });
+    expect(targets.map((t) => t.email)).not.toContain('mcp.plan@example.com');
+    // Owner correction 2026-12-04: only memberships created before the cutoff.
+    expect(targets.map((t) => t.email)).not.toContain('new.member@example.com');
+    expect(targets.map((t) => t.email)).not.toContain('nodate.member@example.com');
+  });
+
+  it('the audience is never derived from the KV access gate', async () => {
+    await preview();
+    expect(kvGet).not.toHaveBeenCalled();
+    expect(kvScan).not.toHaveBeenCalled();
+  });
+
+  it('preview grants nothing', async () => {
+    await preview();
+    expect(applyCreditOnce).not.toHaveBeenCalled();
+  });
+});

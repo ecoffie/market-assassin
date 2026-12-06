@@ -18,12 +18,18 @@
  * (Map · Watchlist · Saved · Pursuits, with Pursuits active) — mirroring
  * favorites/route.ts. Keep the header/rail markup + chrome CSS in sync with it.
  */
-import { NextResponse } from 'next/server';
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
+import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
+import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { PURSUIT_COLLAB_CSS, PURSUIT_COLLAB_JS } from '../pursuit-collab';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pursuits — Mindy</title>
 <style>
@@ -50,6 +56,22 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .zh-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}
   .zh-logo img{height:25px;width:auto;display:block}
   .zh-logo span{font:700 19px "Inter",system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}
+  /* MOBILE HEADER (<=700px). The centre logo is position:absolute, so it does NOT take part
+     in the flex layout — at 390px it sat ON TOP of the nav: measured 49px of overlap with
+     "Players", and the logo also collided with "Pricing". A scrollWidth/overflow check
+     cannot catch this (an absolutely-positioned element never widens the page), which is
+     why the mobile journey passed while the header was visibly broken.
+     Fix: below 640px the logo returns to NORMAL FLOW at the left, and the link navs
+     collapse — the account button is what a mobile visitor actually needs. */
+  @media(max-width:640px){
+    .zhead{padding:0 14px;gap:10px}
+    .zh-logo{position:static;transform:none;order:-1;flex:0 0 auto}
+    .zh-left{display:none}
+    .zh-right{gap:12px;margin-left:auto}
+    .zh-right a{display:none}
+    .zh-right .mindy-acct{display:block}
+  }
+
   @media(max-width:1000px){.zh-left,.zh-right{gap:14px}.zh-left a:nth-child(n+3),.zh-right a:first-child{display:none}}
   .zrail{position:fixed;left:0;top:52px;width:64px;height:calc(100vh - 52px);height:calc(100dvh - 52px);
     background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}
@@ -164,6 +186,16 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
      — it labels the action, it is not competing with it for attention. */
   .row-cat{display:inline-block;font:700 9px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;
     color:#5b6270;background:#eef1f5;border-radius:4px;padding:2px 6px;margin-right:8px;vertical-align:1px}
+  /* NOTICE-TYPE BADGE (2026-08-18, Eric: "i can't tell the solicitation type").
+     The row showed only a title, so "Sources Sought B1502 Renovation" and "B149 Chiller
+     Replacement" looked like the same kind of work — one is a 2-5 page capability response,
+     the other a full proposal. Only titles that happen to START with the words gave it away.
+     Two visual weights, matching the ONE decision that matters: a RESPONSE (Sources Sought /
+     RFI — amber) vs a BID (Solicitation / RFQ / Combined — plain grey). */
+  .row-nt{display:inline-block;font:700 9px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;
+    border-radius:4px;padding:2px 6px;margin-right:8px;vertical-align:1px;white-space:nowrap}
+  .row-nt.resp{color:#8a5a00;background:#fdf3e0}
+  .row-nt.bid{color:#5b6270;background:#eef1f5}
   .row-action{display:inline;font:600 13px Inter,sans-serif;color:var(--ink);letter-spacing:-.01em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   /* wrap label+action so they sit on one truncating line under the title */
   .row-nawrap{display:flex;align-items:baseline;gap:0;margin-top:3px;min-width:0}
@@ -201,6 +233,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   /* when expanded, let the action wrap fully (no truncation) so all detail is legible */
   .prow.expanded .row-action{white-space:normal;overflow:visible}
   .prow.expanded .row-nawrap{flex-wrap:wrap}
+  /* Read-only team activity (comments · bid decision · owner) — revealed on expand, fetched lazily */
+  .prow .pc-collab{display:none}
+  .prow.expanded .pc-collab{display:block}
+  ${PURSUIT_COLLAB_CSS}
   .row-kebab{width:28px;height:28px;border:0;background:none;color:var(--faint);cursor:pointer;border-radius:7px;display:grid;place-items:center}
   .row-kebab:hover{background:var(--hair);color:var(--sub)}
   .row-kebab[aria-expanded="true"]{background:var(--hair);color:var(--ink)}
@@ -326,17 +362,18 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .na-save:hover{filter:brightness(1.06)}
   .na-save:disabled{opacity:.55;cursor:default;filter:none;box-shadow:none}
   ${ACCOUNT_MENU_CSS}
-</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map?mode=buyers">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
     <a href="/opportunity-map/reports">Markets</a>
   </nav>
-  <a href="/app" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
+  <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -346,6 +383,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span><b class="railbadge" id="savedBadge" hidden></b></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a class="on" href="/opportunity-map/pursuits" title="Pursuits — opportunities you're actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -410,6 +448,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     </div>
   </div>
 </div>
+<script>${PURSUIT_COLLAB_JS}</script>
 <script>
 (function(){
   // ── Auth helpers (verbatim from favorites/route.ts) ──
@@ -451,7 +490,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     }catch(e){}
   }
 
-  if(!t||!em){ body.innerHTML='<div class="signin">Please <a href="/app?next=%2Fopportunity-map%2Fpursuits">sign in</a> to see your pursuits.</div>'; return; }
+  if(!t||!em){ body.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your pursuits', body: 'Track the opportunities you are going after: what needs your attention today and what is waiting on you.' }))}; return; }
 
   // ── Derived-value helpers (grounded rules, never fabrication) ──
   var DAY=86400000;
@@ -718,14 +757,23 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   // one. No action -> primary "Set next action" (same structured modal->PATCH the kebab uses). Has one ->
   // "Continue". (The inline na-set button in the empty state is the same call; both routes work.)
   function cta(p){
+    // THE PRIMARY ACTION IS THE WORK, NOT THE BOOKKEEPING (Eric 2026-08-18: "I don't want to set
+    // an action, I want to get to the draft stage"). This was "Set next action" for every pursuit
+    // with no next_action — measured 74 of 79 real rows — which made the Proposal Workspace
+    // reachable ONLY after filling in a form declaring you intend to draft. The Workspace needs
+    // neither next_action NOR work_category: it takes ?pursuit=<id> and loads the pursuit, its
+    // documents and the opportunity facts itself (VERIFIED LIVE on a bare stage='tracking' row —
+    // real title, 3 solicitation docs, a Vault-grounded Executive Summary already drafted, 15
+    // sections, Export .docx). The draft was always one click away behind a toll booth.
+    // Setting a next action stays available in the row's kebab menu for anyone logging a note.
     if(!humanizeAction(p.next_action)){
-      return '<button class="row-cta pri" type="button" data-setstep="'+esc(p.id||'')+'">Set next action</button>';
+      return '<a class="row-cta pri" href="'+esc(workspaceHref(p))+'" data-continue="'+esc(p.id||'')+'">Start draft \\u2192</a>';
     }
     // PIECE 2: proposal-category rows route to the Proposal Workspace (deep-linked to the section the
     // action names, or the workspace default). A plain <a href> nav — the workspace resolves ?pursuit
     // + ?section. NON-proposal rows keep the unchanged Continue-to-map-drawer behavior.
     if(isProposal(p)){
-      return '<a class="row-cta" href="'+esc(workspaceHref(p))+'" data-continue="'+esc(p.id||'')+'">Open in Workspace \\u2192</a>';
+      return '<a class="row-cta" href="'+esc(workspaceHref(p))+'" data-continue="'+esc(p.id||'')+'">Continue draft \\u2192</a>';
     }
     return '<a class="row-cta" href="'+continueHref(p)+'" data-continue="'+esc(p.id||'')+'">Continue</a>';
   }
@@ -759,8 +807,27 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   //                        Set-Next-Step CTA (the empty state BECOMES the call to action, not dead space)
   //   3 WHY attention?  -> due-relative / Updated meta (+ the stage/health chips outside row-main)
   // #4 (what to do) is the adaptive primary CTA (cta()) — "Set next action" when none, "Continue" when set.
+  // Mirrors classifyNoticeType() in src/lib/utils/notice-type.ts — the label AND the
+  // response-vs-bid split. This route emits raw browser JS and cannot import the TS lib;
+  // a unit test pins the two together so they can't drift.
+  function noticeBadge(nt){
+    var t=String(nt||'').toLowerCase().trim();
+    if(!t) return '';                                   // unknown -> no badge, never a guess
+    var label='', cls='bid';
+    if(t.indexOf('sources sought')>-1){ label='Sources Sought'; cls='resp'; }
+    else if(t.indexOf('rfi')>-1||t.indexOf('request for information')>-1){ label='RFI'; cls='resp'; }
+    else if(t.indexOf('rfq')>-1||t.indexOf('request for quote')>-1||t.indexOf('quotation')>-1) label='RFQ';
+    else if(t.indexOf('combined')>-1) label='Combined Synopsis';
+    else if(t.indexOf('presolicitation')>-1) label='Presolicitation';
+    else if(t.indexOf('special notice')>-1) label='Special Notice';
+    else if(t.indexOf('award')>-1) label='Award Notice';
+    else if(t.indexOf('solicitation')>-1) label='Solicitation';
+    else return '';                                     // unrecognized -> show nothing
+    return '<span class="row-nt '+cls+'">'+esc(label)+'</span>';
+  }
+
   function rowMain(p){
-    var title='<div class="row-title">'+esc(p.title||'Untitled pursuit')+'</div>';
+    var title='<div class="row-title">'+noticeBadge(p.notice_type)+esc(p.title||'Untitled pursuit')+'</div>';
     var actionText=humanizeAction(p.next_action);
     var hasAction=!!actionText;
     var whenSrc=p.next_action_date||p.response_deadline||null;
@@ -794,7 +861,9 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var ut=p.updated_at?relTime(p.updated_at):'';
     if(ut) parts.push('<span class="updated">Updated '+esc(ut)+'</span>');
     var meta = parts.length ? ('<div class="row-meta">'+parts.join('<span class="dot"></span>')+'</div>') : '';
-    return '<div class="row-main">'+title+nawrap+meta+'</div>';
+    // Team activity made in /app (comments / bid decision / owner). Read-only; fetched on expand.
+    var collab=(window.__pursuitCollab&&p.id)?window.__pursuitCollab.slot(p):'';
+    return '<div class="row-main">'+title+nawrap+meta+collab+'</div>';
   }
   function actionRowHtml(p, ic, healthHr){
     // No stageCell: its labels (Research/Capture/Proposal/Submitted) are the SAME words as the work
@@ -870,7 +939,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var kpis='<div class="kpis">'
       +kpi('red','<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',attentionCount,'Needs attention', attentionCount>0?'See below':'All clear', 'attn')
       +kpi('amber','<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',dueSoon,'Due this week', dueSoon>0?'Filter to these':'Nothing due', 'due')
-      +kpi('blue','<path d="M12 8v8M8 12h8"/><circle cx="12" cy="12" r="9"/>',waitingOnYouCount,'Waiting on you','No next action set', 'wait')
+      +kpi('blue','<path d="M12 8v8M8 12h8"/><circle cx="12" cy="12" r="9"/>',waitingOnYouCount,'Ready to draft','No next action set yet', 'wait')
       +kpi('green','<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>',activePursuits.length,'Active pursuits',onTrack+' on track', 'all')
       +'</div>';
 
@@ -966,6 +1035,12 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       row.addEventListener('click',function(e){
         if(e.target.closest && e.target.closest('button,a,.row-kmenu,.km-pop')) return;
         row.classList.toggle('expanded');
+        // First expand of a row -> load its comment summary (once per page load, cached).
+        var slotEl=row.querySelector('[data-pc-id]');
+        if(row.classList.contains('expanded') && slotEl && window.__pursuitCollab){
+          var cp=pursuitById(slotEl.getAttribute('data-pc-id'));
+          if(cp) window.__pursuitCollab.load(cp,{email:em,headers:hdrs()});
+        }
       });
     });
   }
@@ -995,7 +1070,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       if(waitN>0){
         lines.push('<a href="#" class="waitrow" data-goto="wait">'
           +'<span class="waitn">'+waitN+'</span>'
-          +'<span class="waitlbl">Set next action'+(waitN===1?'':'s')+' for '+waitN+' pursuit'+(waitN===1?'':'s')+'</span>'
+          // Was "Set next actions for N pursuits" — a CHORE LIST (80 forms to fill in). Now that
+          // the row CTA opens the Proposal Workspace directly, the honest prompt is the WORK that
+          // is available, not the bookkeeping that is missing (Eric 2026-08-18).
+          +'<span class="waitlbl">'+waitN+' pursuit'+(waitN===1?'':'s')+' ready to draft</span>'
           +'<svg viewBox="0 0 24 24" class="waitarrow"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>');
       }
       // (2) "Review N due this week" and (3) "Continue <most recent pursuit>" REMOVED (Eric
@@ -1038,11 +1116,13 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var wy=ALL.filter(function(p){ return isActive(p) && !humanizeAction(p.next_action); });
     var inner;
     if(!wy.length){
-      inner='<div class="sc-empty">Every active pursuit has a next action. Nothing waiting on you.</div>';
+      inner='<div class="sc-empty">Every active pursuit has a next action. Nothing waiting on you.</div>';  // unchanged: honest all-caught-up
     } else {
       inner='<a href="#" id="waitOnYouLink" class="waitrow">'
         +'<span class="waitn">'+wy.length+'</span>'
-        +'<span class="waitlbl">'+(wy.length===1?'pursuit needs':'pursuits need')+' a next action \\u2014 set one to keep it moving</span>'
+        // Was "…needs a next action — set one to keep it moving": a chore list. The row CTA now
+        // opens the Proposal Workspace directly, so name the WORK that's available (Eric 2026-08-18).
+        +'<span class="waitlbl">'+(wy.length===1?'pursuit is':'pursuits are')+' ready to draft \\u2014 open one to start</span>'
         +'<svg viewBox="0 0 24 24" class="waitarrow"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>';
     }
     return '<div class="scard"><div class="sc-head"><span class="sc-title">Waiting on you</span></div>'+inner+'</div>';
@@ -1282,7 +1362,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     fetch('/api/pipeline',{method:'PATCH',headers:hdrs(),body:JSON.stringify(payload)})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {ok:r.ok,d:d}; }); })
       .then(function(res){
-        if(!res.ok || (res.d&&res.d.error)){ alert('Couldn\\u2019t update this pursuit ('+((res.d&&res.d.error)||res.ok===false&&'server error')+'). Try again.'); return; }
+        if(!res.ok || (res.d&&res.d.error)){ window.__mdNotice('Couldn\\u2019t update this pursuit', ((res.d&&res.d.error)||'Server error')+'. Try again.'); return; }
         // GROUNDED analytics: emit only AFTER the PATCH genuinely succeeded. The pre-update row still
         // carries the journey key (notice_id/id). One generic stage_changed + one specific outcome so
         // both the funnel and the win/loss analytics work.
@@ -1301,23 +1381,26 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
         var p=pursuitById(id); if(p){ for(var k in updates){ if(updates.hasOwnProperty(k)) p[k]=updates[k]; } if(res.d&&res.d.updated_at) p.updated_at=res.d.updated_at; }
         render();
       })
-      .catch(function(){ alert('Couldn\\u2019t reach the server. Try again shortly.'); });
+      .catch(function(){ window.__mdNotice('Couldn\\u2019t reach the server', 'Try again shortly.'); });
   }
   function deletePursuit(id, title){
     fetch('/api/pipeline',{method:'DELETE',headers:hdrs(),body:JSON.stringify({ id:id, user_email:em })})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {ok:r.ok,d:d}; }); })
       .then(function(res){
-        if(!res.ok || (res.d&&res.d.error)){ alert('Couldn\\u2019t remove this pursuit. Try again.'); return; }
+        if(!res.ok || (res.d&&res.d.error)){ window.__mdNotice('Couldn\\u2019t remove this pursuit', 'Try again.'); return; }
         ALL=ALL.filter(function(x){ return String(x.id)!==String(id); });   // drop it locally
         render();
       })
-      .catch(function(){ alert('Couldn\\u2019t reach the server. Try again shortly.'); });
+      .catch(function(){ window.__mdNotice('Couldn\\u2019t reach the server', 'Try again shortly.'); });
   }
 })();
 </script>
 ${ACCOUNT_MENU_JS}
-</body></html>`;
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
+${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your pursuits';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/pursuits');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

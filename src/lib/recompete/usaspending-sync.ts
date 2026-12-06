@@ -25,6 +25,14 @@
  *    do NOT map them: writing a null that a reader could mistake for "no
  *    set-aside" is worse than leaving the column untouched. See issue #280.
  *
+ *    MINDY-007 (2026-09-17): 'Product or Service Code' / 'Award Description'
+ *    are the SAME class — search returns NULL even when requested, and the
+ *    hourly upsert used to write those nulls over richer detail/BQ fills.
+ *    The mapper still records whatever search returns (honest empty on insert).
+ *    Writers MUST run preserveRicherEnrichment (cron) / the
+ *    trg_recompete_preserve_enrichment BEFORE UPDATE trigger so a null/blank
+ *    search payload cannot erase a stored non-null.
+ *
  * 4. There is no period-of-performance-end filter. time_period filters on
  *    action_date; passing date_type 'period_of_performance_current_end_date'
  *    500s their server. So the end-date window is applied client-side, and we
@@ -84,7 +92,8 @@ export interface SyncedContract {
   naics_description: string | null;
   psc_code: string | null;
   description: string | null;
-  total_obligation: number;
+  /** null when USASpending sent no parseable amount: unknown, never $0 (CLAUDE.md rule 5). */
+  total_obligation: number | null;
   potential_total_value: number | null;
   period_of_performance_start: string | null;
   period_of_performance_current_end: string | null;
@@ -288,9 +297,15 @@ export async function fetchExpiringForNaics(options: FetchOptions): Promise<Fetc
 
         if (endDateStr <= todayStr || endDateStr > horizonStr) continue;
 
-        const amount = Number.parseFloat(String(award['Award Amount'] ?? '0'));
-        const safeAmount = Number.isFinite(amount) ? amount : 0;
-        if (group.applyMinValue && safeAmount < minValue) continue;
+        // Unknown is never zero (CLAUDE.md rule 5): an absent / garbled amount is NULL, not $0. A value
+        // floor cannot be shown to be cleared by an unknown amount, so it EXCLUDES it (same rows as the old
+        // 0-coercion when minValue > 0); with no floor the row is kept with its amount unknown.
+        const rawAmount = award['Award Amount'];
+        const parsed = rawAmount == null || String(rawAmount).trim() === '' ? NaN : Number.parseFloat(String(rawAmount));
+        const amount: number | null = Number.isFinite(parsed) ? parsed : null;
+        // Known amount: below the floor is excluded, so with minValue 0 a NEGATIVE amount (a net deobligation)
+        // is still dropped, exactly as before #2790. Unknown amount: excluded only by a positive floor.
+        if (group.applyMinValue && (amount === null ? minValue > 0 : amount < minValue)) continue;
 
         const piid = nullIfEmpty(award['Award ID']);
         if (!piid) continue;
@@ -313,8 +328,8 @@ export async function fetchExpiringForNaics(options: FetchOptions): Promise<Fetc
           naics_description: nullIfEmpty(award[group.naicsDescField]),
           psc_code: nullIfEmpty(award[group.pscField]),
           description: nullIfEmpty(award[group.descField]),
-          total_obligation: safeAmount,
-          potential_total_value: safeAmount || null,
+          total_obligation: amount,
+          potential_total_value: amount || null,
           period_of_performance_start: nullIfEmpty(award['Start Date']),
           period_of_performance_current_end: endDateStr,
           place_of_performance_state: nullIfEmpty(award['Place of Performance State Code']),

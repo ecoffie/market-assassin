@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { createClient } from '@supabase/supabase-js';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { loadDodaacNames } from '@/lib/gov-contacts/dodaac-directory';
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta, isUpstreamOutage } from '@/lib/resilience/last-good';
 import { getVocabulary } from '@/lib/market/vocabulary';
+import { resolveForecastAgencies, forecastAgencyOrExpr } from '@/lib/forecasts/agency-identity';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -32,13 +34,27 @@ function getUserEmail(request: NextRequest): string | null {
   return request.headers.get('x-user-email');
 }
 
-async function hasBDAssistAccess(email: string | null): Promise<boolean> {
-  if (!email) return false;
-
-  // For now, allow any authenticated BD Assist user to search
-  // In production, check KV store: bdassist:{email}
-  return true;
-}
+/**
+ * ⚠️ REPLACED 2026-08-23. This function used to be:
+ *
+ *     if (!email) return false;
+ *     // For now, allow any authenticated BD Assist user to search
+ *     return true;                     // ← unconditional
+ *
+ * So the ONLY thing it checked was whether an `x-user-email` header was PRESENT — not who
+ * sent it, and not whether they had ever signed in. Verified against production: a wholly
+ * fabricated `x-user-email: nobody@example.com` returned 65 forecasts; only an entirely
+ * absent header 401'd. That is presence-of-a-string as authentication, which is no
+ * authentication at all, and it is a defect regardless of how Forecasts is eventually
+ * packaged.
+ *
+ * The route now requires a real signed MI session (see the caller below).
+ *
+ * ⚠️ AUTHENTICATION, NOT ENTITLEMENT. This closes `fabricated identity → data`. It does NOT
+ * add a Pro gate: every legitimately signed-in user, Free or Paid, keeps today's behaviour.
+ * What Free vs Pro should mean here is a packaging decision to make from real usage after
+ * the homepage migration, not one to infer from stale pricing copy.
+ */
 
 /**
  * Forecast Intelligence API (PROPRIETARY - REQUIRES AUTHENTICATION)
@@ -63,12 +79,19 @@ export async function GET(request: NextRequest) {
   const isAdmin = hasAdminAccess(request);
   const userEmail = getUserEmail(request);
 
-  // PROPRIETARY SYSTEM - Require authentication for ALL requests
-  if (!isAdmin && !userEmail) {
-    return NextResponse.json({
-      success: false,
-      error: 'Authentication required. Access this feature through Market Intelligence dashboard.',
-    }, { status: 401 });
+  // PROPRIETARY SYSTEM — require a REAL authenticated session for all non-admin requests.
+  //
+  // This check used to be `!isAdmin && !userEmail`: it passed as long as an `x-user-email`
+  // header was PRESENT, whatever it said. Measured on production: `x-user-email:
+  // nobody@example.com` returned 65 forecasts. The email header is caller-supplied and
+  // unsigned, so it identifies nobody — `requireMIAuthSession` verifies the HMAC-signed MI
+  // session token and binds it to that email, which is what the login-gated Map APIs already
+  // do (pursuit-docs, pipeline, the proposal routes).
+  //
+  // ⚠️ AUTHENTICATION, NOT ENTITLEMENT — a signed-in Free user keeps exactly today's access.
+  if (!isAdmin) {
+    const authSession = requireMIAuthSession(request, userEmail);
+    if (!authSession.ok) return authSession.response;
   }
 
   // Query parameters
@@ -97,10 +120,18 @@ export async function GET(request: NextRequest) {
     if (wantOfficeRollup) {
       let q = supabase
         .from('agency_forecasts')
+        // truncation-ok: RECLASSIFIED — this read is already paged past the cap by the .range() loop
+        // below (33,232 matching rows measured 2026-08-23). The gate scans forward from .select( so
+        // the loop is invisible to it.
         .select('contracting_office, program_office, source_agency, naics_code, estimated_value_max, fiscal_year, pop_state')
         .not('contracting_office', 'is', null)
         .neq('contracting_office', '');
-      if (agency) q = q.ilike('source_agency', `%${agency.split(',')[0].trim()}%`);
+      if (agency) {
+        // Same shared identity resolver as the list filter below — the office rollup must not
+        // answer a different question than the list it rolls up.
+        const officeAgencyExpr = forecastAgencyOrExpr(resolveForecastAgencies(agency));
+        if (officeAgencyExpr) q = q.or(officeAgencyExpr);
+      }
       if (naics) {
         const codes = naics.split(',').map(c => c.trim()).filter(Boolean);
         if (codes.length) {
@@ -180,20 +211,37 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
       }
 
-      const { data: coverage } = await supabase
-        .from('forecast_coverage_dashboard')
-        .select('*')
+      // `forecast_coverage_dashboard` DOES NOT EXIST (verified live 2026-08-23:
+      // count=null, HTTP 204, error=null — the signature of a missing relation). This route
+      // therefore reported `totalSources: 0, estimatedSpendCoverage: "0.0%", gap: "80.0%"`
+      // with `success: true` — a FABRICATED admin measurement, not an empty one.
+      // The real table is `forecast_sources` (3 active sources), which the byAgency branch
+      // below already reads. Bug Prevention Rule #11: null is UNKNOWN, never zero.
+      const { data: coverage, error: coverageErr } = await supabase
+        .from('forecast_sources')
+        // truncation-ok: forecast_sources is an 11-row CONFIG table (measured 2026-08-23);
+        // one row per agency source, capped by the number of agencies we ingest.
+        .select('agency_code, total_records, estimated_spend_coverage, is_active')
         .order('estimated_spend_coverage', { ascending: false });
 
-      const totalCoverage = coverage?.reduce((sum, s) => sum + (s.estimated_spend_coverage || 0), 0) || 0;
-      const activeSources = coverage?.filter(s => s.is_active) || [];
-      const totalRecords = coverage?.reduce((sum, s) => sum + (s.total_records || 0), 0) || 0;
+      if (coverageErr || coverage === null) {
+        return NextResponse.json({
+          success: false,
+          mode: 'coverage',
+          error: 'Forecast coverage is unavailable — refusing to report 0% as if it were measured.',
+          details: coverageErr?.message ?? 'coverage source returned no rows and no error',
+        }, { status: 503 });
+      }
+
+      const totalCoverage = coverage.reduce((sum, s) => sum + (s.estimated_spend_coverage || 0), 0);
+      const activeSources = coverage.filter(s => s.is_active);
+      const totalRecords = coverage.reduce((sum, s) => sum + (s.total_records || 0), 0);
 
       return NextResponse.json({
         success: true,
         mode: 'coverage',
         summary: {
-          totalSources: coverage?.length || 0,
+          totalSources: coverage.length,
           activeSources: activeSources.length,
           totalRecords,
           estimatedSpendCoverage: `${totalCoverage.toFixed(1)}%`,
@@ -261,12 +309,11 @@ export async function GET(request: NextRequest) {
     }
 
     if (agency) {
-      const agencyTerms = agency.split(',').map(term => term.trim()).filter(Boolean);
-      if (agencyTerms.length > 1) {
-        query = query.or(agencyTerms.map(term => `source_agency.ilike.%${term}%`).join(','));
-      } else if (agencyTerms[0]) {
-        query = query.ilike('source_agency', `%${agencyTerms[0]}%`);
-      }
+      // Shared forecast agency identity (audit 2026-09-14) — exact `source_agency.in.(…)`, never a
+      // substring. Same resolver as the map, MCP and the saved-search alerts, so "DoD"/"Army"
+      // resolve here too and "EPA" can no longer match "d-EPA-rtment".
+      const agencyExpr = forecastAgencyOrExpr(resolveForecastAgencies(agency));
+      if (agencyExpr) query = query.or(agencyExpr);
     }
 
     // OFFICE filter — the grain that actually matches how buying works (Eric).
@@ -361,14 +408,34 @@ export async function GET(request: NextRequest) {
         .sort((a, b) => b.count - a.count);
 
       // Get top NAICS codes
-      const { data: topNaics } = await supabase
-        .from('forecasts_by_naics')
-        .select('*')
-        .limit(10);
+      // `forecasts_by_naics` DOES NOT EXIST (count=null / HTTP 204 / no error, verified
+      // 2026-08-23), so `topNaics` was ALWAYS null and the field silently rendered empty.
+      // Count the real column from `agency_forecasts` instead, paginated exactly like the
+      // agency tally above — same table, same pattern, a number we actually measured.
+      const naicsCounts: Record<string, number> = {};
+      let naicsOffset = 0;
+      while (true) {
+        const { data: naicsPage } = await supabase
+          .from('agency_forecasts')
+          .select('naics_code')
+          .range(naicsOffset, naicsOffset + agencyPageSize - 1);
+        if (!naicsPage || naicsPage.length === 0) break;
+        naicsPage.forEach((row: { naics_code: string | null }) => {
+          if (row.naics_code) naicsCounts[row.naics_code] = (naicsCounts[row.naics_code] || 0) + 1;
+        });
+        if (naicsPage.length < agencyPageSize) break;
+        naicsOffset += agencyPageSize;
+      }
+      const topNaics = Object.entries(naicsCounts)
+        .map(([naics_code, count]) => ({ naics_code, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 10);
 
       // Get coverage from forecast_sources (the actual table)
       const { data: coverage, error: coverageErr } = await supabase
         .from('forecast_sources')
+        // truncation-ok: forecast_sources is an 11-row CONFIG table (measured 2026-08-23);
+        // one row per agency source, capped by the number of agencies we ingest.
         .select('agency_code, total_records, estimated_spend_coverage, is_active')
         .eq('is_active', true);
       if (coverageErr) console.error('[forecasts] coverage query error:', coverageErr.message);
@@ -514,6 +581,8 @@ export async function GET(request: NextRequest) {
       if (solNums.length > 0) {
         const { data: followOns, error: followOnsErr } = await supabase
           .from('sam_opportunities')
+          // truncation-ok: .in(solNums) bounded by the DoD-signal batch above, never a scan of
+          // the 178,436-row sam_opportunities table.
           .select('solicitation_number, notice_type')
           .in('solicitation_number', solNums)
           .in('notice_type', ['Solicitation', 'Combined Synopsis/Solicitation', 'Award Notice']);
