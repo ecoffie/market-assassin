@@ -1884,7 +1884,36 @@
         }
 
         // ========== USAGE TRACKING & LIMITS (Supabase-based) ==========
-        let cachedUsage = { remaining: 100, limit: 100, postsUsed: 0, tier: 'content-engine', isUnlimited: false };
+        // Unknown until the server answers: never a made-up 100/100.
+        let cachedUsage = { remaining: null, limit: null, postsUsed: null, tier: 'content-engine', isUnlimited: false };
+
+        // Q4: /api/generate charges the CONTENT quota (one per generation request, per verified account), so the
+        // page reads that same counter and never increments one itself (it used to bump the REPORTS counter, so
+        // each generation was counted twice, in two different buckets).
+        // A server answer with used/remaining null means the counter could not be read: shown as "—", never 0.
+        function applyContentUsage(u) {
+            if (!u || typeof u.limit !== 'number') return false;
+            const known = typeof u.remaining === 'number';
+            cachedUsage = {
+                remaining: known ? u.remaining : null,
+                limit: u.limit,
+                postsUsed: known ? Math.min(u.limit, typeof u.used === 'number' ? u.used : u.limit - u.remaining) : null,
+                resetDate: typeof u.resetDate === 'string' ? u.resetDate : null,
+                tier: cachedUsage.tier,
+                isUnlimited: false
+            };
+            return true;
+        }
+
+        // The content quota is a 24-hour window that starts at the first generation, not a calendar day. Name the real
+        // reset time when the server knows it; otherwise state the rule (never a guessed time).
+        function contentResetText(resetDate) {
+            const t = resetDate ? new Date(resetDate) : null;
+            if (t && !isNaN(t.getTime()) && t.getTime() > Date.now()) {
+                return 'resets ' + t.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+            }
+            return 'resets 24 hours after the first generation in this window';
+        }
 
         // /api/usage/* take identity from a verified session only. This page never holds a Supabase session
         // (it signs out on load and the KV purchase email gates the page), so send the signed-in Mindy session
@@ -1908,7 +1937,7 @@
                 return { canGenerate: false, signInRequired: true, message: 'Sign in to Mindy to generate posts.' };
             }
             try {
-                const bodyData = { numPosts };
+                const bodyData = { numPosts, type: 'content' };
                 const response = await fetch('/api/usage/check', {
                     method: 'POST',
                     headers,
@@ -1919,26 +1948,14 @@
                     return { canGenerate: false, signInRequired: true, message: 'Sign in to Mindy to generate posts.' };
                 }
                 const result = await response.json().catch(() => ({}));
-                if (response.ok && result.success) {
-                    // Full Fix users are unlimited
-                    if (result.isUnlimited) {
-                        cachedUsage = {
-                            remaining: null,
-                            limit: null,
-                            postsUsed: 0,
-                            tier: result.tier,
-                            isUnlimited: true
-                        };
-                    } else {
-                        cachedUsage = {
-                            remaining: result.remaining,
-                            limit: result.limit,
-                            postsUsed: result.limit - result.remaining,
-                            tier: result.tier,
-                            isUnlimited: false
-                        };
-                    }
-                    return { canGenerate: result.canGenerate, message: result.message };
+                if (response.ok && result.success && applyContentUsage(result)) {
+                    updateUsageDisplay();
+                    // canGenerate null = the counter could not be read: let /api/generate decide (it enforces the quota).
+                    if (result.canGenerate === null) return { canGenerate: true, message: null };
+                    return {
+                        canGenerate: result.canGenerate === true,
+                        message: result.canGenerate === true ? null : `You've used all ${result.limit} generations. Your limit ${contentResetText(result.resetDate)}.`
+                    };
                 }
                 return { canGenerate: false, message: "We couldn't check your usage right now. Please try again in a moment." };
             } catch (error) {
@@ -1947,24 +1964,10 @@
             }
         }
 
-        // Record post generation (calls server API)
+        // After a generation, refresh the display from the server. /api/generate already charged the content
+        // quota, so nothing is incremented here.
         async function recordPostGeneration(numPosts) {
-            try {
-                const bodyData = { count: numPosts };
-                const response = await fetch('/api/usage/increment', {
-                    method: 'POST',
-                    headers: usageHeaders(),
-                    body: JSON.stringify(bodyData)
-                });
-                const result = await response.json();
-                if (result.success) {
-                    cachedUsage.postsUsed = result.newCount;
-                    cachedUsage.remaining = cachedUsage.limit - result.newCount;
-                }
-                updateUsageDisplay();
-            } catch (error) {
-                console.error('Error recording usage:', error);
-            }
+            await fetchUsageFromServer();
         }
 
         // Initialize usage tracking (fetch from server)
@@ -1981,14 +1984,8 @@
                     headers: usageHeaders()
                 });
                 const result = await response.json();
-                if (result.success) {
-                    cachedUsage = {
-                        remaining: result.usage.remaining,
-                        limit: result.usage.limit,
-                        postsUsed: result.usage.postsUsed,
-                        tier: result.usage.tier,
-                        isUnlimited: result.usage.isUnlimited || false
-                    };
+                // GET /api/usage returns { reports, content }; this page spends `content`.
+                if (result.success && applyContentUsage(result.content)) {
                     updateUsageDisplay();
                 }
             } catch (error) {
@@ -2003,6 +2000,17 @@
 
             const { remaining, limit, postsUsed, isUnlimited } = cachedUsage;
 
+            // Usage not known yet (or the server didn't answer): show nothing rather than a guessed count.
+            if (!isUnlimited && typeof limit !== 'number') {
+                container.innerHTML = '';
+                return;
+            }
+            // The server answered but could not read the counter: "—", never 0.
+            if (!isUnlimited && typeof remaining !== 'number') {
+                container.innerHTML = `<div class="flex items-center gap-2 text-gray-500"><span class="text-sm font-medium">Generations: —/${limit}</span></div>`;
+                return;
+            }
+
             // Full Fix users = unlimited
             if (isUnlimited) {
                 container.innerHTML = `
@@ -2014,14 +2022,15 @@
                 return;
             }
 
-            const isLow = remaining <= 20;
+            const isLow = remaining <= Math.ceil(limit * 0.2);
             const isEmpty = remaining === 0;
             const percentUsed = limit > 0 ? Math.round((postsUsed / limit) * 100) : 0;
 
             container.innerHTML = `
                 <div class="flex items-center gap-2 ${isEmpty ? 'text-red-600' : isLow ? 'text-orange-600' : 'text-green-600'}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                    <span class="text-sm font-medium">Posts today: ${postsUsed}/${limit}</span>
+                    <span class="text-sm font-medium">Generations: ${postsUsed}/${limit}</span>
+                    ${postsUsed > 0 ? `<span class="text-xs text-gray-500">${contentResetText(cachedUsage.resetDate)}</span>` : ''}
                     ${percentUsed >= 80 && !isEmpty ? `<span class="ml-2 text-xs text-orange-500">Upgrade to Full Fix for unlimited!</span>` : ''}
                 </div>
             `;
@@ -2932,6 +2941,13 @@
                     promptMindySignIn();
                     throw new Error('Sign in to Mindy to generate posts.');
                 }
+                if (response.status === 403) {
+                    const denied = await response.json().catch(() => ({}));
+                    throw new Error(denied.error || 'Content Reaper access is required. Sign in to Mindy with the email you bought Content Reaper with.');
+                }
+                if (response.status === 429) {
+                    throw new Error(`You've used all your generations. Your limit ${contentResetText(cachedUsage.resetDate)}.`);
+                }
 
                 // Check for HTTP errors before parsing
                 if (!response.ok) {
@@ -2963,8 +2979,8 @@
                 // Save to generation history for future anti-repetition
                 saveGenerationHistory(generatedPosts, agencies);
 
-                // Record usage for tier limits (server-side)
-                await recordPostGeneration(generatedPosts.length);
+                // /api/generate returns the account's usage after it counted this generation; else re-read it.
+                if (!(result.usage && applyContentUsage(result.usage) && (updateUsageDisplay(), true))) await recordPostGeneration(generatedPosts.length);
 
                 // Display posts with action buttons
                 displayQuickGeneratedPosts(generatedPosts);
@@ -6812,6 +6828,13 @@
                     promptMindySignIn();
                     throw new Error('Sign in to Mindy to generate posts.');
                 }
+                if (response.status === 403) {
+                    const denied = await response.json().catch(() => ({}));
+                    throw new Error(denied.error || 'Content Reaper access is required. Sign in to Mindy with the email you bought Content Reaper with.');
+                }
+                if (response.status === 429) {
+                    throw new Error(`You've used all your generations. Your limit ${contentResetText(cachedUsage.resetDate)}.`);
+                }
 
                 // Check for HTTP errors before parsing
                 if (!response.ok) {
@@ -6845,6 +6868,9 @@
                 await new Promise(resolve => setTimeout(resolve, 500));
 
                 displayPosts(result.posts, result.metadata);
+
+                // Refresh the usage counter from the server's answer (this flow never refreshed it; Codex on #3054).
+                if (!(result.usage && applyContentUsage(result.usage) && (updateUsageDisplay(), true))) await fetchUsageFromServer();
 
                 // Persist the selected agencies to Supabase so they show on return
                 try {

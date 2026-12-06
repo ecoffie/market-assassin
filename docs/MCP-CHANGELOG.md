@@ -13,6 +13,14 @@ Authoritative counts (never trust a grep — tools register via two paths: expli
 
 ---
 
+## December 2026 — get_balance names the signed-in account; balance is number | "unknown"
+
+**`get_balance`** (free) now returns `account` (the verified caller, never an argument) and a reconnect
+`account_hint`, so a wrong-account connection can be told apart from a low balance. **`balance` is now
+`number | "unknown"`**: when the balance read fails it is `"unknown"` (never 0, #1975), the account is still
+returned, and the result is marked degraded (`_meta.degraded=true`, `result_state='unavailable'`), so metering
+logs an outage, not a success. Clients doing arithmetic on `balance` must check its type.
+
 ## December 2026 — get_naics_spending_by_year (public 54 → 55, internal 67 → 68)
 
 **`get_naics_spending_by_year`** (5 credits) — an industry's (NAICS) federal contract spending PER
@@ -107,6 +115,12 @@ refused by `/api/mcp/continue` (410 `not_available`, no charge). Ask Mindy alrea
 
 Evidence rules are Agent 1's released `labelOpenRow`, unmodified; retrieval and ranking are unchanged. Credits unchanged
 (no tool added, removed or repriced, so the catalog counts are unchanged).
+
+**Slice 2 renderer (December 2026, same flag).** `summary.open_now` gains `evidence_totals` (the same object), and
+`summary.headline` names what Open's split covers: complete totals read `N open now (D direct · R related-market ·
+O other)`; otherwise the window split is labelled `N open now (first 500 by deadline: D direct · R related-market)` (an
+unknown total reads `unknown number of open now (…)`). Before, the headline printed the full total next to the window
+split (`1,279 open now (269 direct · 38 related-market)`). Flag off: summary and headline byte-identical.
 
 ## November 2026 — search_govcon_jobs (public 53 → 54, internal 64 → 65)
 

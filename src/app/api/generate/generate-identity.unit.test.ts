@@ -7,18 +7,29 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const contentCalls: string[] = [];
+const contentCalls: string[] = []; // quota RESERVATIONS (a slot taken before the model runs)
+const refunded: string[] = []; // slots given back (failed or empty generation)
 const ipCalls: string[] = [];
+const quota = vi.hoisted(() => ({ allowed: true }));
+const llm = vi.hoisted(() => ({ fail: false }));
 vi.mock('@/lib/rate-limit', () => ({
-  checkContentRateLimit: vi.fn(async (e: string) => { contentCalls.push(e); return { allowed: true, limit: 50, remaining: 49, resetAt: 0 }; }),
+  reserveContentGeneration: vi.fn(async (e: string) => { contentCalls.push(e); return { allowed: quota.allowed, limit: 10, remaining: quota.allowed ? 7 : 0, resetAt: 0, via: quota.allowed ? 'kv' : null }; }),
+  refundContentGeneration: vi.fn(async (e: string) => { refunded.push(e); }),
+  getContentUsage: vi.fn(async () => ({ used: 4, limit: 10, remaining: 6, resetAt: 0 })),
   checkIPRateLimit: vi.fn(async (ip: string) => { ipCalls.push(ip); return { allowed: true, limit: 10, remaining: 9, resetAt: 0 }; }),
   getClientIP: () => '203.0.113.7',
   rateLimitResponse: () => new Response('limited', { status: 429 }),
 }));
 vi.mock('@/lib/abuse-detection', () => ({ trackGeneration: vi.fn() }));
+// Content Reaper grants (KV `contentgen:{email}`), by verified email. Q4: generation requires one.
+const granted = new Set<string>();
+const grantChecks: string[] = [];
+vi.mock('@/lib/access-codes', () => ({
+  hasContentGeneratorAccess: vi.fn(async (e: string) => { grantChecks.push(e); return granted.has(e.toLowerCase()); }),
+}));
 vi.mock('@/lib/utils/pain-points', () => ({ getPainPointsForAgency: () => [], categorizePainPoints: () => ({}) }));
 vi.mock('@/lib/utils/humanize-post', () => ({ humanizePost: (s: string) => s }));
-vi.mock('@/lib/llm/call-llm', () => ({ callLLM: vi.fn(async () => ({ text: '' })) }));
+vi.mock('@/lib/llm/call-llm', () => ({ callLLM: vi.fn(async () => { if (llm.fail) throw new Error('all providers down'); return { text: '' }; }) }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({ auth: { getUser: async () => ({ data: { user: null }, error: { message: 'invalid JWT' } }) } }),
 }));
@@ -34,7 +45,7 @@ beforeAll(async () => {
   tokenFor = (await import('@/lib/two-factor-session')).createMIAuthSessionToken;
   POST = (await import('./route')).POST;
 });
-beforeEach(() => { contentCalls.length = 0; ipCalls.length = 0; });
+beforeEach(() => { contentCalls.length = 0; refunded.length = 0; quota.allowed = true; llm.fail = false; ipCalls.length = 0; grantChecks.length = 0; granted.clear(); granted.add('me@example.com'); });
 
 const VICTIM = 'victim@example.com';
 const ME = 'me@example.com';
@@ -71,14 +82,86 @@ describe('/api/generate: identity comes only from a verified session', () => {
 
   it('a verified session passes auth and spends ITS OWN content quota', async () => {
     const res = await gen({}, tokenFor(ME));
-    expect(res.status).toBe(400); // past auth + rate limit, stopped by the empty-agency check
-    expect(contentCalls).toEqual([ME]);
+    expect(res.status).toBe(400); // past auth, stopped by the empty-agency check BEFORE any quota step
+    expect(contentCalls).toEqual([]);
+    expect(contentCalls).toEqual([]);
     expect(ipCalls).toEqual([]);
   });
 
   it('a verified session with its own email claimed is accepted', async () => {
     const res = await gen({ userEmail: ME.toUpperCase() }, tokenFor(ME));
     expect(res.status).toBe(400);
-    expect(contentCalls).toEqual([ME]);
+    expect(contentCalls).toEqual([]);
   });
 });
+
+describe('/api/generate: Q4 requires the Content Reaper grant on the verified account', () => {
+  const FREE = 'free@example.com';
+
+  it('a verified Mindy account WITHOUT Content Reaper is 403 and spends no quota', async () => {
+    const res = await gen({}, tokenFor(FREE));
+    expect(res.status).toBe(403);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, entitlement_required: true });
+    expect(body.error).toMatch(/content reaper/i);
+    expect(contentCalls).toEqual([]);
+  });
+
+  it('the grant is looked up for the VERIFIED email, never a claimed one', async () => {
+    granted.add('victim@example.com');
+    const res = await gen({ userEmail: FREE }, tokenFor(FREE));
+    expect(res.status).toBe(403);
+    expect(grantChecks).toEqual([FREE]);
+  });
+
+  it('an account with the grant passes the gate (an invalid request then spends no quota)', async () => {
+    const res = await gen({}, tokenFor(ME));
+    expect(res.status).toBe(400);
+    expect(grantChecks).toEqual([ME]);
+    expect(contentCalls).toEqual([]);
+  });
+
+  it('an unauthenticated request never reaches the grant lookup', async () => {
+    const res = await gen({ userEmail: ME });
+    expect(res.status).toBe(401);
+    expect(grantChecks).toEqual([]);
+  });
+});
+
+// Codex + Reviewer B on #3054: only successful generations count, and the old ungated twin route is gone.
+describe('/api/generate: the content quota counts only successful generations', () => {
+  const AG = ['Department of Veterans Affairs'];
+  it('a successful generation reserves ONE slot for the verified account, keeps it, and returns the usage', async () => {
+    const res = await gen({ targetAgencies: AG, numPosts: 1 }, tokenFor(ME));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(contentCalls).toEqual([ME]);
+    expect(refunded).toEqual([]);
+    expect(body.usage).toEqual({ used: 4, limit: 10, remaining: 6 });
+  });
+  it('an over-limit request is 429 and never runs the model', async () => {
+    quota.allowed = false;
+    const res = await gen({ targetAgencies: AG, numPosts: 1 }, tokenFor(ME));
+    expect(res.status).toBe(429);
+    expect(refunded).toEqual([]);
+  });
+  it('a generation that fails after reserving gives the slot back (a failed attempt never counts)', async () => {
+    llm.fail = true;
+    const res = await gen({ targetAgencies: AG, numPosts: 1 }, tokenFor(ME));
+    expect(contentCalls).toEqual([ME]);
+    if (res.status === 200) expect((await res.json()).posts ?? []).toHaveLength(0); // an empty batch is refunded too
+    expect(refunded).toEqual([ME]);
+  });
+});
+
+describe('the ungated /api/content-generator/generate twin is deleted', () => {
+  it('no route file serves it (a signed-out POST now 404s), so no other account\'s quota can be spent through it', async () => {
+    const { existsSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    expect(existsSync(join(process.cwd(), 'src/app/api/content-generator/generate/route.ts'))).toBe(false);
+    expect(existsSync(join(process.cwd(), 'src/app/api/content-generator/generate'))).toBe(false);
+  });
+});
+

@@ -54,5 +54,7 @@ export function askMindyRoutingSuite(root = process.cwd()): Suite<RoutingCase> {
     description: 'Ask Mindy turn routing: intent class and tools offered to the planner (filterToolsForTurn).',
     cases: () => g().cases,
     runCase: async (c) => gradeRouting(c, g().catalog),
+    // Q13: the fixed catalog slice every case is graded against IS this suite's tool list. No model is called.
+    fingerprintInputs: () => ({ tools: g().catalog.map((name) => ({ name })), models: [] }),
   };
 }

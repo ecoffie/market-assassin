@@ -15,7 +15,7 @@ import { BACKUP_BUCKET } from './vault-file-backup';
 
 type Buckets = Map<string, Map<string, string>>;
 
-function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: boolean; dropOne?: boolean; failListUnder?: string } = {}) {
+function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: boolean; failRemoveBucket?: string; dropOne?: boolean; failListUnder?: string; failUpload?: boolean } = {}) {
   const buckets: Buckets = new Map();
   for (const [b, keys] of Object.entries(seed)) buckets.set(b, new Map(keys.map((k) => [k, 'x'])));
   const calls = { removed: [] as string[][] };
@@ -46,7 +46,7 @@ function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: b
       },
       remove: async (paths: string[]) => {
         calls.removed.push(paths);
-        if (opts.failRemove) return { data: null, error: { message: 'remove boom' } };
+        if (opts.failRemove || opts.failRemoveBucket === b) return { data: null, error: { message: 'remove boom' } };
         const out: { name: string }[] = [];
         paths.forEach((p, i) => {
           if (opts.dropOne && i === 0) return; // silently not removed
@@ -55,6 +55,7 @@ function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: b
         return { data: out, error: null };
       },
       upload: async (path: string, body: Buffer | string) => {
+        if (opts.failUpload) return { error: { message: 'upload boom' } };
         bucket(b).set(path, String(body));
         return { error: null };
       },
@@ -124,11 +125,30 @@ describe('account / Vault deletion with VAULT_COMPLETE_DELETION on', () => {
     expect([...req.paths].sort()).toEqual([...ownerFiles].sort());
   });
 
-  it('a failed remove is an error with 0 counted, never success', async () => {
-    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles }, { failRemove: true });
+  it('a failed remove is an error with 0 counted, never success, and cleans up the write-ahead purge marker', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles }, { failRemoveBucket: VAULT_STORAGE_BUCKET });
     const res = await deleteAllVaultData(client(f.storage), OWNER);
     expect(res.storage.files).toBe(0);
     expect(res.storage.error).toMatch(/remove boom/);
+    expect(res.storage.backupPurge).toEqual({ markedFiles: 0 });
+    expect(f.keys(BACKUP_BUCKET)).toEqual([]);
+
+    // When backup bucket remove also fails, report the surviving marker truthfully instead of claiming 0.
+    const f2 = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles }, { failRemove: true });
+    const res2 = await deleteAllVaultData(client(f2.storage), OWNER);
+    expect(res2.storage.files).toBe(0);
+    expect(res2.storage.backupPurge?.markedFiles).toBe(3);
+    expect(res2.storage.backupPurge?.error).toMatch(/could not cancel pending backup purge/);
+  });
+
+  it('a failed backup-purge marker upload stops BEFORE removing live files so retries preserve purge intent', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles }, { failUpload: true });
+    const first = await deleteAllVaultData(client(f.storage), OWNER);
+    expect(first.storage.files).toBe(0);
+    expect(first.storage.error).toMatch(/backup copies could not be scheduled/);
+    expect(first.storage.backupPurge).toMatchObject({ markedFiles: 0 });
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual([...ownerFiles].sort());
+    expect(f.calls.removed).toHaveLength(0);
   });
 
   it('a file Storage did not remove makes the receipt an error', async () => {
@@ -250,13 +270,31 @@ function docFixture() {
 }
 
 describe('single-document Delete (distinct from Archive)', () => {
-  it('removes the file, the record and its later versions, and marks backups for purge', async () => {
-    const { rows, f } = docFixture();
+  it('removes the file, the record and its entire multi-hop revision chain (v1 -> v2 -> v3), and marks all backups for purge', async () => {
+    const V3 = '44444444-4444-4444-8444-444444444444';
+    const { rows } = docFixture();
+    rows.push({ id: V3, user_email: OWNER, storage_path: `${OWNER}/generated/3-v3-r.docx`, parent_id: V2 });
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: rows.map((x) => x.storage_path!) });
     const { db } = fakeDb(rows);
     const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
-    expect(r).toEqual({ ok: true, receipt: { documents: 2, files: 2, filesAlreadyAbsent: 0, backupPurge: { markedFiles: 2 } } });
+    expect(r).toEqual({ ok: true, receipt: { documents: 3, files: 3, filesAlreadyAbsent: 0, backupPurge: { markedFiles: 3 } } });
     expect(rows.map((x) => x.id)).toEqual([FOREIGN]);
     expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+    const markers = f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`));
+    expect(markers).toHaveLength(1);
+    const req = JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(markers[0])!);
+    expect([...req.paths].sort()).toEqual([`${OWNER}/generated/1-v1-r.docx`, `${OWNER}/generated/2-v2-r.docx`, `${OWNER}/generated/3-v3-r.docx`]);
+  });
+
+  it('a failed backup-purge marker upload stops BEFORE deleting live files or rows', async () => {
+    const { rows } = docFixture();
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: rows.map((x) => x.storage_path!) }, { failUpload: true });
+    const { db, deletes } = fakeDb(rows);
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toMatchObject({ ok: false, status: 500, code: 'storage_failed' });
+    expect(deletes).toHaveLength(0);
+    expect(rows).toHaveLength(3);
+    expect(f.calls.removed).toHaveLength(0);
   });
 
   it("another customer's document id is not found and nothing is touched", async () => {
@@ -278,11 +316,12 @@ describe('single-document Delete (distinct from Archive)', () => {
     expect(rows).toHaveLength(3);
   });
 
-  it('a record delete failure is an error, never success (retry-safe)', async () => {
+  it('a record delete failure is an error, never success (retry-safe), and backup purge intent is already durable', async () => {
     const { rows, f } = docFixture();
     const { db } = fakeDb(rows, { failDelete: true });
     const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
     expect(r).toMatchObject({ ok: false, code: 'delete_failed' });
+    expect(f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`))).toHaveLength(1);
   });
 
   it('a delete whose exact count is unavailable reports documents as UNKNOWN (null), never 0', async () => {

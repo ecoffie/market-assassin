@@ -38,7 +38,12 @@ export function isDodAgency(agency: string | undefined | null): boolean {
   const a = String(agency ?? '').trim();
   if (!a) return false;
   if (DOD_SUBTIER_ALIASES.some((x) => x.re.test(a))) return true;
-  return /\b(department of defense|defense|dod|dla|disa|dha|darpa|socom|usace|marine corps)\b/i.test(a);
+  if (/\b(department of defense|defense|dod|dla|disa|dha|darpa|socom|usace|marine corps)\b/i.test(a)) return true;
+  // Widened 2026-11-29 (Reviewer A on #2727): names that missed both lists above and so hid a real Defense delay. The
+  // Department of War name (2025), service and command short names, DoD agencies and field activities.
+  if (/\b(?:DOW|MDA)\b/.test(a)) return true; // short names, upper case only ("Dow", "mda" in prose are not agencies)
+  if (/\b(?:us)?(?:transcom|spacecom|cybercom|socom|northcom|southcom|eucom|indopacom|centcom|africom|stratcom)\b/i.test(a)) return true;
+  return /\b(department of war|dep(?:artmen)?t\.? of war|war department|pentagon|usaf|special operations command|corps of engineers|dcma|dtra|dcsa|dodea|dfas|defense finance|deca|defense commissary|dhra|defense human resources|afcec|air force civil engineer center|transportation command|washington headquarters services|nga|national geospatial|national guard|military sealift command|afrl|air force research laboratory|usuhs|uniformed services university|missile defense|space command|cyber command|space force)\b/i.test(a);
 }
 
 /**
@@ -96,7 +101,7 @@ export function assessPublicationLag(opts: {
   const note =
     `${loaded}contract actions by ${who} are published with a ~${DOD_PUBLICATION_LAG_DAYS}-day delay, so the data is ` +
     `only reliably current through about ${cutoff}. The requested window (through ${windowEnd}) is newer than that: ` +
-    'awards made in it may not be published yet. Treat an empty or thin result as "not yet published", NOT as "no award was made". ' +
+    'awards made in it may not be published yet. Treat an empty or thin result as "may not be published yet", NOT as "no award was made" (and never assert that an award exists). ' +
     'Check SAM.gov award notices or the agency announcement for recent awards.';
   return { ...base, applies: true, note };
 }
@@ -138,4 +143,15 @@ export function warehouseDefenseLag(opts: {
     evidence: opts.defenseEvidence,
     note: `Defense (DoD, including Navy, Army and Air Force) contract actions are published with a ~${a.lag_days}-day delay, so Defense dollars after about ${a.dod_complete_through} may not be in these totals yet; the window runs through ${windowEnd}.`,
   };
+}
+
+/**
+ * Does a fiscal-year / date window reach the Defense publication delay? Dates only, no Defense evidence: true means
+ * the delay CAN apply to this window, false means the window ends before it (provable from the dates alone).
+ * Same cutoff as warehouseDefenseLag (#3081).
+ */
+export function windowReachesDefenseLag(opts: {
+  fyFrom?: number | null; fyTo?: number | null; dateFrom?: string | null; dateTo?: string | null; now?: Date;
+}): boolean {
+  return warehouseDefenseLag({ ...opts, defenseEvidence: 'window check' }) !== null;
 }

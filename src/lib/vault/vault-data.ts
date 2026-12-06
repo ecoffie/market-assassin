@@ -4,12 +4,12 @@ import {
   isFolderEntry,
   listAllOwnedFiles,
   removeOwnedFiles,
-  deleteAllOwnedFiles,
   LIST_PAGE,
   type StorageEntry,
   type VaultStorageLike,
 } from './vault-delete';
 import { markBackupCopiesForPurge } from './vault-backup-purge';
+import { BACKUP_BUCKET } from './vault-file-backup';
 
 /**
  * Canonical definition of "a user's vault" — the single source of truth for
@@ -161,15 +161,64 @@ export async function deleteVaultStorage(supabase: SupabaseClient, email: string
   const storage = supabase.storage as unknown as VaultStorageLike;
   try {
     if (vaultCompleteDeletionEnabled()) {
-      const receipt = await deleteAllOwnedFiles(storage, VAULT_STORAGE_BUCKET, email);
-      const out: VaultDeleteResult['storage'] = { files: receipt.removed, requested: receipt.requested };
-      if (receipt.error) out.error = receipt.error;
-      if (receipt.removedPaths.length) {
-        const mark = await markBackupCopiesForPurge(storage, email, receipt.removedPaths);
-        out.backupPurge = mark.ok ? { markedFiles: receipt.removedPaths.length } : { markedFiles: 0, error: mark.error };
-        if (!mark.ok) out.error = [out.error, `files deleted, but their backup copies could not be scheduled for purge: ${mark.error}`].filter(Boolean).join('; ');
+      const listed = await listAllOwnedFiles(storage, VAULT_STORAGE_BUCKET, email);
+      if (!listed.ok) return { files: 0, requested: listed.paths.length, error: listed.error };
+      // Write-ahead backup purge marker BEFORE removing live files (Codex on #2260):
+      // if marker upload fails, live files stay intact so a retry still sees every path and retries cleanly.
+      let markerPath: string | null = null;
+      let backupPurge: VaultDeleteResult['storage']['backupPurge'];
+      if (listed.paths.length) {
+        const mark = await markBackupCopiesForPurge(storage, email, listed.paths);
+        if (!mark.ok) {
+          return {
+            files: 0,
+            requested: listed.paths.length,
+            error: `backup copies could not be scheduled for purge; live files were not deleted: ${mark.error}`,
+            backupPurge: { markedFiles: 0, error: mark.error },
+          };
+        }
+        markerPath = mark.markerPath;
+        backupPurge = { markedFiles: listed.paths.length };
       }
-      return out;
+      const receipt = listed.paths.length
+        ? await removeOwnedFiles(storage, VAULT_STORAGE_BUCKET, email, listed.paths)
+        : { requested: 0, removed: 0, removedPaths: [] as string[] };
+      if (receipt.error) {
+        if (receipt.removed === 0 && markerPath) {
+          const cleanup = await storage.from(BACKUP_BUCKET).remove([markerPath]).catch((err: unknown) => ({ error: { message: err instanceof Error ? err.message : 'unknown' } }));
+          backupPurge = cleanup.error
+            ? { markedFiles: listed.paths.length, error: `could not cancel pending backup purge: ${cleanup.error.message || 'unknown'}` }
+            : { markedFiles: 0 };
+        }
+        return {
+          files: receipt.removed,
+          requested: receipt.requested,
+          error: receipt.error,
+          ...(backupPurge ? { backupPurge } : {}),
+        };
+      }
+      const after = await listAllOwnedFiles(storage, VAULT_STORAGE_BUCKET, email);
+      if (!after.ok) {
+        return {
+          files: receipt.removed,
+          requested: receipt.requested,
+          error: `deleted, but could not confirm: ${after.error}`,
+          ...(backupPurge ? { backupPurge } : {}),
+        };
+      }
+      if (after.paths.length) {
+        return {
+          files: receipt.removed,
+          requested: receipt.requested,
+          error: `${after.paths.length} file(s) still present after deletion`,
+          ...(backupPurge ? { backupPurge } : {}),
+        };
+      }
+      return {
+        files: receipt.removed,
+        requested: receipt.requested,
+        ...(backupPurge ? { backupPurge } : {}),
+      };
     }
     const listed = await listVaultStorageFiles(supabase, email);
     if (listed.error) return { files: 0, requested: 0, error: listed.error };

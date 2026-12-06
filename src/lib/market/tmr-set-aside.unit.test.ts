@@ -112,7 +112,7 @@ describe('target-market-research route wiring', () => {
   it('validates the category response and establishes the pass only AFTER folding rows', () => {
     expect(route).not.toMatch(/json\.results\s*\|\|\s*\[\]/);
     expect(route).toMatch(/parseCategoryPass\(await res\.json\(\), 100\)/);
-    const fold = route.indexOf('for (const r of parsed.results)');
+    const fold = route.indexOf('for (const r of filteredResults)');
     const flag = route.indexOf('setAsidePassEstablished = true');
     expect(fold).toBeGreaterThan(-1);
     expect(flag).toBeGreaterThan(fold);

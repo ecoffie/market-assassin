@@ -13,12 +13,14 @@
 import { VAULT_STORAGE_BUCKET } from './vault-data';
 import { isOwnedPath, removeOwnedFiles, type VaultStorageLike } from './vault-delete';
 import { markBackupCopiesForPurge } from './vault-backup-purge';
+import { BACKUP_BUCKET } from './vault-file-backup';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type VaultDocsDb = { from(table: string): any };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TABLE = 'user_boilerplate_docs';
+const MAX_REVISION_HOPS = 100;
 
 export interface DocumentDeleteReceipt {
   documents: number;
@@ -45,20 +47,68 @@ export async function hardDeleteVaultDocument(
   if (docErr) return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document.' };
   if (!doc) return { ok: false, status: 404, code: 'not_found', message: 'The document was not found.' };
 
-  const { data: kids, error: kidErr } = await deps.db.from(TABLE)
-    .select('id, storage_path').eq('parent_id', id).eq('user_email', ownerEmail);
-  if (kidErr) return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document versions.' };
+  // Traverse the full owner-scoped revision chain (v1 -> v2 -> v3 -> ...) so no descendant survives orphaned.
+  const rows: Row[] = [doc as Row];
+  const seen = new Set<string>([(doc as Row).id]);
+  let frontier: string[] = [(doc as Row).id];
+  for (let hop = 0; frontier.length > 0; hop++) {
+    if (hop >= MAX_REVISION_HOPS) {
+      return { ok: false, status: 500, code: 'inconsistent', message: 'Document revision chain exceeded maximum depth; nothing was deleted.' };
+    }
+    const { data: kids, error: kidErr } = await deps.db.from(TABLE)
+      .select('id, storage_path').in('parent_id', frontier).eq('user_email', ownerEmail);
+    if (kidErr) return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document versions.' };
+    const nextFrontier: string[] = [];
+    for (const k of (kids as Row[]) || []) {
+      if (!k?.id || seen.has(k.id)) continue;
+      seen.add(k.id);
+      rows.push(k);
+      nextFrontier.push(k.id);
+    }
+    frontier = nextFrontier;
+  }
 
-  const rows: Row[] = [doc as Row, ...((kids as Row[]) || [])];
-  const ids = Array.from(new Set(rows.map((r) => r.id)));
+  const ids = Array.from(seen);
   const paths = Array.from(new Set(rows.map((r) => r.storage_path).filter((p): p is string => !!p)));
   if (paths.some((p) => !isOwnedPath(p, ownerEmail))) {
     return { ok: false, status: 500, code: 'inconsistent', message: 'A stored file is outside this Vault, so nothing was deleted.' };
   }
 
+  // Write-ahead backup purge marker BEFORE removing live files or DB rows (Codex on #2260):
+  // if marker upload fails, nothing live is deleted so retry stays complete; if DB delete fails
+  // after live files are removed, backup purge intent is already durable and never lost on retry.
+  let markerPath: string | null = null;
+  let backupPurge: DocumentDeleteReceipt['backupPurge'] = { markedFiles: 0 };
+  if (paths.length) {
+    const mark = await markBackupCopiesForPurge(deps.storage, ownerEmail, paths, (deps.now ?? (() => new Date()))());
+    if (!mark.ok) {
+      return {
+        ok: false,
+        status: 500,
+        code: 'storage_failed',
+        message: 'Backup copies could not be scheduled for purge. Nothing was deleted. Try again.',
+        partial: { backupPurge: { markedFiles: 0, error: mark.error } },
+      };
+    }
+    markerPath = mark.markerPath;
+    backupPurge = { markedFiles: paths.length };
+  }
+
   const files = await removeOwnedFiles(deps.storage, VAULT_STORAGE_BUCKET, ownerEmail, paths);
   if (files.callError) {
-    return { ok: false, status: 500, code: 'storage_failed', message: 'The file could not be deleted. Nothing else was changed. Try again.', partial: { files: files.removed } };
+    if (files.removed === 0 && markerPath) {
+      const cleanup = await deps.storage.from(BACKUP_BUCKET).remove([markerPath]).catch((err: unknown) => ({ error: { message: err instanceof Error ? err.message : 'unknown' } }));
+      backupPurge = cleanup.error
+        ? { markedFiles: paths.length, error: `could not cancel pending backup purge: ${cleanup.error.message || 'unknown'}` }
+        : { markedFiles: 0 };
+    }
+    return {
+      ok: false,
+      status: 500,
+      code: 'storage_failed',
+      message: 'The file could not be deleted. Nothing else was changed. Try again.',
+      partial: { files: files.removed, backupPurge },
+    };
   }
 
   const { count, error: delErr } = await deps.db.from(TABLE)
@@ -68,15 +118,10 @@ export async function hardDeleteVaultDocument(
       ok: false, status: 500, code: 'delete_failed',
       message: 'The file was removed but the document record could not be fully deleted. Try again.',
       // A missing count is UNKNOWN (the delete may have committed), never 0 (Rule #11).
-      partial: { files: files.removed, documents: typeof count === 'number' ? count : null },
+      partial: { files: files.removed, documents: typeof count === 'number' ? count : null, backupPurge },
     };
   }
 
-  let backupPurge: DocumentDeleteReceipt['backupPurge'] = { markedFiles: 0 };
-  if (files.removedPaths.length) {
-    const mark = await markBackupCopiesForPurge(deps.storage, ownerEmail, files.removedPaths, (deps.now ?? (() => new Date()))());
-    backupPurge = mark.ok ? { markedFiles: files.removedPaths.length } : { markedFiles: 0, error: mark.error };
-  }
   return {
     ok: true,
     receipt: { documents: count, files: files.removed, filesAlreadyAbsent: files.requested - files.removed, backupPurge },

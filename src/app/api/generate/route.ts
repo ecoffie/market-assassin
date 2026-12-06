@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPainPointsForAgency, categorizePainPoints } from '@/lib/utils/pain-points';
-import { checkContentRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { getContentUsage, rateLimitResponse, refundContentGeneration, reserveContentGeneration, type ContentReservation } from '@/lib/rate-limit';
 import { identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
 import { trackGeneration } from '@/lib/abuse-detection';
+import { hasContentGeneratorAccess } from '@/lib/access-codes';
 import { humanizePost } from '@/lib/utils/humanize-post';
 import { callLLM } from '@/lib/llm/call-llm';
 
@@ -189,6 +190,8 @@ export async function OPTIONS() {
 
 // Main POST handler
 export async function POST(request: NextRequest) {
+  // A content-quota slot reserved for this request and not yet settled (refunded on failure).
+  let reservation: { email: string; r: ContentReservation } | null = null;
   try {
     const body = await request.json();
     const {
@@ -216,6 +219,19 @@ export async function POST(request: NextRequest) {
     }
     const userEmail = identity.email;
 
+    // Q4 (Reviewer A follow-up on #3018): generation needs the Content Reaper grant on the VERIFIED account, the
+    // same KV `contentgen:{email}` grant the AI graphics routes check (src/lib/content-reaper/ai-route-auth.ts).
+    // Without it any signed-in Mindy account, Free included, could generate up to the content quota, because the
+    // page's paywall runs only in the browser. A KV failure reads as "no access" (fails closed), before any quota
+    // is spent or any model is called.
+    if (!(await hasContentGeneratorAccess(userEmail))) {
+      return NextResponse.json({
+        success: false,
+        entitlement_required: true,
+        error: 'Content Reaper access is required. Sign in to Mindy with the email you bought Content Reaper with.',
+      }, { status: 403, headers: corsHeaders });
+    }
+
     // Sanitize previousAngles: cap at 50 entries, strings only
     const previousAngles: string[] = (Array.isArray(rawPreviousAngles) ? rawPreviousAngles : [])
       .filter((a: unknown) => typeof a === 'string' && a.length > 0)
@@ -223,11 +239,6 @@ export async function POST(request: NextRequest) {
 
     // Cap numPosts at 30 max
     const numPosts = Math.min(Math.max(1, Number(rawNumPosts) || 3), 30);
-
-    // Rate limiting: the verified account's own content quota.
-    const rl = await checkContentRateLimit(userEmail);
-    if (!rl.allowed) return rateLimitResponse(rl);
-    trackGeneration(userEmail);
 
     console.log(`[Content Reaper] Request for ${numPosts} posts, agencies:`, targetAgencies, `| ${previousAngles.length} previous angles`);
 
@@ -246,6 +257,14 @@ export async function POST(request: NextRequest) {
         error: 'Please select at least one target agency'
       }, { status: 400, headers: corsHeaders });
     }
+
+    // The verified account's own content quota, RESERVED atomically after validation and before the model runs
+    // (Reviewer A on #3054: a peek let parallel requests all pass). A failed or empty generation refunds the slot, so
+    // only successful generations count and invalid / over-limit attempts never do.
+    const rl = await reserveContentGeneration(userEmail);
+    if (!rl.allowed) return rateLimitResponse(rl);
+    reservation = { email: userEmail, r: rl };
+    trackGeneration(userEmail);
 
     // Build company profile data
     const enhancedCompanyData = {
@@ -504,9 +523,15 @@ Output ONLY the post text, followed by hashtags on separate lines.`;
       }
     }
 
+    // The reserved slot stays spent only when posts were produced; an empty batch is not a success and is refunded.
+    // Then return the account's usage so the page can show it (Codex on #3054).
+    if (posts.length === 0) { await refundContentGeneration(userEmail, rl); }
+    reservation = null; // settled: the catch below must not refund it again
+    const usage = await getContentUsage(userEmail);
     return NextResponse.json({
       success: true,
       posts: posts,
+      usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining },
       metadata: {
         targetAgencies: targetAgencies,
         geoOptimized: geoBoost,
@@ -517,6 +542,8 @@ Output ONLY the post text, followed by hashtags on separate lines.`;
 
   } catch (error) {
     console.error('[Content Reaper] Error:', error);
+    // A generation that failed after reserving a slot gives it back: a failed attempt never counts.
+    if (reservation) await refundContentGeneration(reservation.email, reservation.r);
     return NextResponse.json({
       success: false,
       error: error instanceof Error ? error.message : 'Failed to generate content'

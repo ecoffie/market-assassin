@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'crypto';
+import { twoFactorSecret } from '@/lib/auth/two-factor-secret';
 import { NextRequest, NextResponse } from 'next/server';
 
 // 30-day Mindy session. Previously 12h, which forced Pro users to sign in
@@ -17,34 +18,21 @@ function normalizeEmail(email: string) {
   return email.toLowerCase().trim();
 }
 
-// The secret used to SIGN new tokens. Prefer the dedicated TWO_FACTOR_SECRET;
-// fall back to ADMIN_PASSWORD only so the system keeps working before the env
-// var is pinned. The insecure literal 'app-2fa' fallback was removed — a known
-// signing secret means anyone can forge a session token for any account.
+// Signing secret: TWO_FACTOR_SECRET ONLY (see src/lib/auth/two-factor-secret.ts). The ADMIN_PASSWORD
+// fallback (kept earlier for zero-downtime rotation) is gone: TWO_FACTOR_SECRET has been pinned for
+// far longer than the 30-day TTL, so no live token is ADMIN_PASSWORD-signed. Missing secret ⇒ minting
+// throws (callers catch → no token) and verification rejects every token (fail closed, never 500).
 function getSigningSecret() {
-  const secret = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD;
+  const secret = twoFactorSecret();
   if (!secret) {
-    throw new Error(
-      'No token signing secret: set TWO_FACTOR_SECRET (or ADMIN_PASSWORD) in the environment.'
-    );
+    throw new Error('No token signing secret: set TWO_FACTOR_SECRET in the environment.');
   }
   return secret;
 }
 
-// Secrets a token may be VERIFIED against. Listing both the new and the legacy
-// secret lets us pin TWO_FACTOR_SECRET WITHOUT invalidating tokens already
-// signed with ADMIN_PASSWORD — zero-downtime rotation, no mass logout. Once all
-// legacy tokens age out (30-day TTL) ADMIN_PASSWORD can be removed from env.
 function getVerifySecrets(): string[] {
-  const secrets = [process.env.TWO_FACTOR_SECRET, process.env.ADMIN_PASSWORD].filter(
-    (s): s is string => Boolean(s)
-  );
-  if (secrets.length === 0) {
-    throw new Error(
-      'No token signing secret: set TWO_FACTOR_SECRET (or ADMIN_PASSWORD) in the environment.'
-    );
-  }
-  return secrets;
+  const secret = twoFactorSecret();
+  return secret ? [secret] : [];
 }
 
 function toBase64Url(value: string) {
@@ -59,9 +47,9 @@ function sign(payload: string) {
   return createHmac('sha256', getSigningSecret()).update(payload).digest('base64url');
 }
 
-// True if `signature` is a valid HMAC of `payload` under ANY accepted secret.
-// Constant-time per-secret comparison; iterates so a legacy-signed token still
-// verifies after TWO_FACTOR_SECRET is pinned.
+// True if `signature` is a valid HMAC of `payload` under TWO_FACTOR_SECRET (the only accepted
+// secret; legacy ADMIN_PASSWORD-signed tokens are REJECTED). Constant-time comparison. With no secret
+// configured the loop is empty and every token is rejected (fail closed).
 function signatureMatches(payload: string, signature: string): boolean {
   const signatureBuffer = Buffer.from(signature);
   for (const secret of getVerifySecrets()) {

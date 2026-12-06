@@ -29,17 +29,30 @@ import {
 } from './setup-copy';
 import Image from 'next/image';
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
+
+const SETUP_SHARE_TITLE = 'Add Mindy to Claude or ChatGPT';
+const SETUP_SHARE_DESCRIPTION = 'One-time setup, no coding. Real federal contracting data inside the AI you already use.';
 
 export const metadata: Metadata = {
   title: 'Add Mindy to Claude or ChatGPT — setup guide | Mindy MCP',
   description:
     'Every click, with screenshots: connect Mindy to Claude or ChatGPT and pull real federal contracting data into your chat. One-time setup, no coding, 14-day free trial.',
   alternates: { canonical: 'https://getmindy.ai/mcp/setup' },
+  // Own og:image (a page-level openGraph replaces the root one, dropping its image) and own X card
+  // (else the root layout's "Meet Mindy." title shows).
   openGraph: {
-    title: 'Add Mindy to Claude or ChatGPT',
-    description: 'One-time setup, no coding. Real federal contracting data inside the AI you already use.',
+    title: SETUP_SHARE_TITLE,
+    description: SETUP_SHARE_DESCRIPTION,
     url: 'https://getmindy.ai/mcp/setup',
     type: 'article',
+    images: siteShareImages(),
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SETUP_SHARE_TITLE,
+    description: SETUP_SHARE_DESCRIPTION,
+    images: siteShareImages(),
   },
 };
 

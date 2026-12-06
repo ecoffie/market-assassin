@@ -29,8 +29,9 @@ describe('a2. the period-of-performance end uses the tools\' label, not "contrac
 
 describe('b. thin results inside the reporting lag', () => {
   it('"not yet published", never "no award was made"; reuse lag_note; the Defense line carries its source', () => {
-    expect(LAG_WINDOW_RULES).toMatch(/say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity"/);
-    expect(LAG_WINDOW_RULES).toMatch(/Reuse the tool's lag_note in plain words/);
+    // a window inside the delay is not proof an award exists: always hedge, never assert (Codex on #2648)
+    expect(LAG_WINDOW_RULES).toMatch(/say recent awards "may not be published yet", never "no award was made", "they stopped buying" or "no activity"\. A window inside the delay is not proof an award exists: never assert awards "are not yet published"\./);
+    expect(LAG_WINDOW_RULES).toMatch(/Use _meta.lag.text \(source and rule, no date\) in plain words/);
     // One wording, one source: the shared DEFENSE_LAG_LINE (#2582), never a second constant.
     expect(LAG_WINDOW_RULES).toContain(`use exactly: "${DEFENSE_LAG_LINE}"`);
     expect(NO_DATA_DATES.replace(/'\s*\+\s*'/g, '')).toContain(DEFENSE_LAG_LINE);
@@ -46,7 +47,9 @@ describe('c. channels no platform can see: honest, with where to go instead', ()
     expect(UNSEEN_CHANNELS_RULES).toMatch(/say plainly that no platform \(Mindy or any other\) shows it, why, and where to go instead\. Never call it a Mindy gap, never offer a search for it and never invent coverage/);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/GSA eBuy RFQs: only GSA Schedule \(MAS\) holders can see them\. Where to go: get on the relevant GSA Schedule, or team with a current schedule holder/);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/Classified and intelligence community requirements: not published, by rule \(FAR 5\.202\(a\)\(1\)/);
-    expect(UNSEEN_CHANNELS_RULES).toMatch(/Consortium-managed OTA solicitations: project calls go to consortium members only\. Where to go: join the consortium .*name one only when a source in the conversation or the rules register names it as active/);
+    expect(UNSEEN_CHANNELS_RULES).toMatch(/Consortium-managed OTA solicitations: project calls go to consortium members only\. Where to go: join the consortium that runs that technology area, or team with a member\. To name one, call lookup_govcon_rules .*name only a consortium it returns, with its sponsor, and its site only when the lookup gives one \(site is not null\)\. When site is null, give no site link: send the customer to SAM\.gov and the sponsoring office\. If its use is not_currently_confirmed, never say it is issuing calls.*Never call a consortium dead or closed\./);
+    // never an unconditional "with its sponsor and site" (Codex on #2683: ERDC/DATC have site:null)
+    expect(UNSEEN_CHANNELS_RULES).not.toMatch(/with its sponsor and site\./);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/Purchase-card micro-purchases: not posted anywhere, and generally not reported to federal award data one by one \(card spending reaches it only in aggregate\), so no platform lists them or who won them\./);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/the buying office's small reported awards \(simplified acquisitions above the card level\) are the closest signal.*Never say award history shows card purchases\./);
     expect(UNSEEN_CHANNELS_RULES).not.toMatch(/award history shows what it buys small/);
