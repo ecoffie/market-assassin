@@ -222,9 +222,18 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
       o.monthsWindow === 3
         ? { contracts: [], total: 5, count: 5, duplicates_collapsed: 0, degraded: false, window: WINDOW }
         : { contracts: [], total: 60, count: 60, duplicates_collapsed: 25, degraded: false, window: WINDOW, page_returned: 0, page_consumed: 25 });
-    const r = await expiringContracts({ naics: '561110' }, noLookup);
-    expect(r._meta.incomplete_reason ?? '').not.toMatch(/end within 3 months/);
-    expect(r._meta.result_state).not.toBe('partial');
+    const prev = process.env.MCP_ENABLE_AI_HINT;
+    process.env.MCP_ENABLE_AI_HINT = 'true';
+    try {
+      const r = await expiringContracts({ naics: '561110' }, noLookup);
+      expect(r._meta.incomplete_reason ?? '').not.toMatch(/end within 3 months/);
+      expect(r._meta.result_state).not.toBe('partial');
+      // The hint pages on; it never tells the host to change the date window.
+      expect(JSON.stringify(r._ai_hint)).toMatch(/offset=/);
+      expect(JSON.stringify(r._ai_hint)).not.toMatch(/months_min=0 to (list|include)/);
+    } finally {
+      if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
+    }
   });
   it('months_window=0 is unset (the query uses 18): the near-term default still applies', async () => {
     queryMock.mockReset();

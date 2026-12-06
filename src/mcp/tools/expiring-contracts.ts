@@ -631,6 +631,9 @@ export async function expiringContracts(
         ? 'Recompete lookup errored — retry; do not state there are no expiring contracts.'
         : grounded
         ? `${standalone.length} standalone contract(s) expiring in-window${top ? ` (soonest: ${top.incumbent_name ?? 'incumbent n/a'} @ ${top.awarding_agency ?? 'agency n/a'} ends ${top.period_of_performance_current_end ?? '?'})` : ''}; ${vehicles.length} vehicle(s) with orders flowing under them.`
+        // An empty page with more rows left: page on, never "change the window".
+        : incomplete
+        ? `This page listed nothing new, but more matching rows remain: ${incomplete}.`
         : nearTermExcluded !== undefined && nearTermExcluded !== 0
         // Everything that matched may end within the near-term window, which is left out by default: say so.
         ? `None listed: contracts ending within ${NEAR_TERM_DEFAULT_MONTHS} months are left out by default (see _meta.near_term). Pass months_min=0 to include them, or drop filters.`
@@ -642,6 +645,8 @@ export async function expiringContracts(
           + 'vehicles[] are task/delivery orders grouped by parent vehicle — orders are NOT re-competed on their own; ordering_end_date is the vehicle\'s recompete signal, and null means unknown; ordering_period_status=closed means the vehicle already stopped taking orders (its follow-on is not established here). Present them as "work flowing under <vehicle>", a teaming/sub-under lead, never as recompetes. '
           + 'set_aside_type is the ELIGIBILITY GATE and the first thing to surface for a small business: "SB-Total"/"8(a)"/"SDVOSB"/"WOSB"/"HUBZone" mean the large primes are legally barred from bidding, while "Full & Open" means they are not. '
           + 'A small firm asking "what can I win" wants the set-aside rows, not the biggest dollar rows — a $90M Full & Open recompete held by a top-10 prime is not a target, and listing it as one reads as noise.'
+        : incomplete
+        ? `Page on before concluding anything: ${incomplete}. Do not change the date window to find these rows.`
         : nearTermExcluded !== undefined && nearTermExcluded !== 0
         // Never "none matched" when matches were left out by default (or their count is unknown).
         ? (nearTermExcluded === null
