@@ -881,8 +881,8 @@
         "$1.2B"
       ],
       "verdict": "removed",
-      "emittedText": "USAID is prioritizing the Global Health Supply Chain Program to procure and distribute medical supplies and vaccines, with contracts open for logistics and pharmaceutical firms through FY2025.",
-      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
       "verifiedAt": "2026-12-06"
     },
     {
@@ -893,8 +893,8 @@
         "$650M"
       ],
       "verdict": "removed",
-      "emittedText": "USAID is prioritizing the Power Africa initiative to support renewable energy projects in sub-Saharan Africa, with upcoming solicitations for energy infrastructure contractors in FY2025-2026.",
-      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
       "verifiedAt": "2026-12-06"
     },
     {
@@ -905,8 +905,8 @@
         "$800M"
       ],
       "verdict": "removed",
-      "emittedText": "USAID’s Bureau for Resilience and Food Security is prioritizing agricultural development programs, targeting contracts for agribusiness and technology solutions providers in FY2025.",
-      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
       "verifiedAt": "2026-12-06"
     },
     {
@@ -917,8 +917,8 @@
         "$500M"
       ],
       "verdict": "removed",
-      "emittedText": "USAID is prioritizing the Digital Connectivity and Cybersecurity Partnership, focusing on IT infrastructure and cybersecurity support contracts for developing countries through FY2027.",
-      "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
+      "emittedText": null,
+      "reason": "Unverified generated dollar figure and stale USAID solicitation claim; per GAO-26-108607, USAID ceased administering foreign assistance awards on July 1, 2025.",
       "verifiedAt": "2026-12-06"
     },
     {
@@ -1019,7 +1019,7 @@
         "$22B+"
       ],
       "verdict": "removed",
-      "emittedText": "National park infrastructure - major across 400+ park units",
+      "emittedText": "National park infrastructure - major deferred maintenance backlog across 400+ park units",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1332,14 +1332,16 @@
         "$52B+"
       ],
       "verdict": "corrected",
-      "emittedText": "CHIPS and Science Act semiconductor manufacturing support - administering $52.7B (PL 117-167) for domestic semiconductor manufacturing incentives and R&D",
+      "emittedText": "CHIPS and Science Act semiconductor manufacturing support - administering $50B in the Commerce CHIPS for America Fund ($39B manufacturing incentives and $11B R&D under PL 117-167)",
       "verifiedAmounts": [
-        "$52.7B"
+        "$50B",
+        "$39B",
+        "$11B"
       ],
-      "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022)",
-      "sourceName": "NIST — CHIPS for America",
-      "sourceUrl": "https://www.nist.gov/chips",
-      "notes": "Corrected $52B+ to exact statutory $52.7B CHIPS for America total.",
+      "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022; CRS R47523)",
+      "sourceName": "Congressional Research Service — CHIPS and Science Act Funding (R47523)",
+      "sourceUrl": "https://www.congress.gov/crs-product/R47523",
+      "notes": "Corrected $52B+ to the $50B Commerce CHIPS for America Fund ($39B incentives + $11B R&D); the remaining $2.7B of the $52.7B CHIPS appropriation goes to DoD, State, and NSF.",
       "verifiedAt": "2026-12-06"
     },
     {
@@ -2000,15 +2002,15 @@
       "originalAmounts": [
         "$4B+"
       ],
-      "verdict": "verified",
-      "emittedText": "SBIR/STTR grant systems - coordinating $4B+ in annual small business R&D awards across participating federal agencies (America's Seed Fund)",
+      "verdict": "corrected",
+      "emittedText": "SBIR/STTR grant systems - coordinating $4.73B in FY2022 small business R&D awards across participating federal agencies (America's Seed Fund)",
       "verifiedAmounts": [
-        "$4B+"
+        "$4.73B"
       ],
-      "fiscalYearOrBasis": "SBA America's Seed Fund (SBIR/STTR annual program scale)",
-      "sourceName": "SBIR.gov — About SBIR/STTR",
-      "sourceUrl": "https://www.sbir.gov/about",
-      "notes": "Verified ~$4B+ annual federal SBIR/STTR award volume across 11 participating agencies.",
+      "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
+      "sourceName": "SBA — FY2022 SBIR/STTR Annual Report",
+      "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+      "notes": "Replaced undated $4B+ estimate with exact $4.73B FY2022 SBIR/STTR award total reported by SBA.",
       "verifiedAt": "2026-12-06"
     },
     {
@@ -2042,15 +2044,15 @@
       "originalAmounts": [
         "$4B+"
       ],
-      "verdict": "verified",
-      "emittedText": "$4B+ in annual federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.",
+      "verdict": "corrected",
+      "emittedText": "$4.73B in FY2022 federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.",
       "verifiedAmounts": [
-        "$4B+"
+        "$4.73B"
       ],
-      "fiscalYearOrBasis": "SBA America's Seed Fund (SBIR/STTR annual program scale)",
-      "sourceName": "SBIR.gov — About SBIR/STTR",
-      "sourceUrl": "https://www.sbir.gov/about",
-      "notes": "Verified ~$4B+ annual SBIR/STTR cross-agency R&D funding.",
+      "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
+      "sourceName": "SBA — FY2022 SBIR/STTR Annual Report",
+      "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+      "notes": "Replaced undated $4B+ estimate with exact $4.73B FY2022 SBIR/STTR award total reported by SBA.",
       "verifiedAt": "2026-12-06"
     },
     {

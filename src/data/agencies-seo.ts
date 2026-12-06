@@ -994,12 +994,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Monitoring and evaluation platforms - real-time impact measurement for development programs",
       "Supply chain for global health - vaccine, pharmaceutical, and medical supply distribution networks"
     ],
-    "priorities": [
-      "USAID is prioritizing the Global Health Supply Chain Program to procure and distribute medical supplies and vaccines, with contracts open for logistics and pharmaceutical firms through FY2025.",
-      "USAID is prioritizing the Power Africa initiative to support renewable energy projects in sub-Saharan Africa, with upcoming solicitations for energy infrastructure contractors in FY2025-2026.",
-      "USAID\u2019s Bureau for Resilience and Food Security is prioritizing agricultural development programs, targeting contracts for agribusiness and technology solutions providers in FY2025.",
-      "USAID is prioritizing the Digital Connectivity and Cybersecurity Partnership, focusing on IT infrastructure and cybersecurity support contracts for developing countries through FY2027."
-    ],
+    "priorities": [],
     "procurement": {
       "primarySources": [],
       "secondarySources": [],
@@ -1163,7 +1158,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Wildfire management technology - predictive modeling, detection systems, and suppression coordination",
       "Land management systems modernization - digitizing records for 245M+ acres of public lands",
       "Tribal programs and self-governance - IT systems for trust responsibilities and tribal consultation",
-      "National park infrastructure - major across 400+ park units",
+      "National park infrastructure - major deferred maintenance backlog across 400+ park units",
       "Water resource management - dam safety, irrigation systems, and drought response in western states",
       "Energy leasing modernization - streamlining oil, gas, and renewable energy permitting on federal lands"
     ],
@@ -1365,7 +1360,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Trade and economic data systems",
       "Broadband infrastructure deployment",
       "Intellectual property protection",
-      "CHIPS and Science Act semiconductor manufacturing support - administering $52.7B (PL 117-167) for domestic semiconductor manufacturing incentives and R&D"
+      "CHIPS and Science Act semiconductor manufacturing support - administering $50B in the Commerce CHIPS for America Fund ($39B manufacturing incentives and $11B R&D under PL 117-167)"
     ],
     "priorities": [
       "NOAA\u2019s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
@@ -1389,10 +1384,10 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "tips": "NOAA and Census Bureau are key buyers. Weather and data analytics focus."
     },
     "dollarSources": {
-      "CHIPS and Science Act semiconductor manufacturing support - administering $52.7B (PL 117-167) for domestic semiconductor manufacturing incentives and R&D": {
-        "sourceName": "NIST \u2014 CHIPS for America",
-        "sourceUrl": "https://www.nist.gov/chips",
-        "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022)",
+      "CHIPS and Science Act semiconductor manufacturing support - administering $50B in the Commerce CHIPS for America Fund ($39B manufacturing incentives and $11B R&D under PL 117-167)": {
+        "sourceName": "Congressional Research Service \u2014 CHIPS and Science Act Funding (R47523)",
+        "sourceUrl": "https://www.congress.gov/crs-product/R47523",
+        "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022; CRS R47523)",
         "verifiedAt": "2026-12-06"
       },
       "$39B in semiconductor manufacturing incentives and $11B in R&D authorized under the CHIPS and Science Act (PL 117-167) through NIST CHIPS for America.": {
@@ -1854,7 +1849,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "painPoints": [
       "Disaster loan processing - reducing application-to-disbursement times after surge events",
       "8(a) program management - certification, annual review, and business development tracking systems",
-      "SBIR/STTR grant systems - coordinating $4B+ in annual small business R&D awards across participating federal agencies (America's Seed Fund)",
+      "SBIR/STTR grant systems - coordinating $4.73B in FY2022 small business R&D awards across participating federal agencies (America's Seed Fund)",
       "Lender portal modernization - upgrading systems for 7(a) and 504 loan program partners",
       "Size standards verification - automated determination of small business eligibility",
       "Contracting assistance platforms - modernizing subcontracting.net and procurement scorecards"
@@ -1862,7 +1857,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "priorities": [
       "SBA IT modernization, focusing on loan processing systems and online portal upgrades with contracts expected in FY2025 for system integrators and software developers.",
       "Disaster loan program modernization, targeting automated processing and fraud detection tools with procurement opportunities in FY2025 for data analytics and AI solution providers.",
-      "$4B+ in annual federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.",
+      "$4.73B in FY2022 federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.",
       "8(a), HUBZone, and WOSB certification process streamlining, with IT and business process outsourcing contracts anticipated in FY2025.",
       "Cybersecurity enhancements under Zero Trust Architecture per OMB M-22-09, with RFPs for cybersecurity vendors expected in FY2025."
     ],
@@ -1881,16 +1876,16 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "tips": "Small agency but sets small business policy. 8(a) and HUBZone programs."
     },
     "dollarSources": {
-      "SBIR/STTR grant systems - coordinating $4B+ in annual small business R&D awards across participating federal agencies (America's Seed Fund)": {
-        "sourceName": "SBIR.gov \u2014 About SBIR/STTR",
-        "sourceUrl": "https://www.sbir.gov/about",
-        "fiscalYearOrBasis": "SBA America's Seed Fund (SBIR/STTR annual program scale)",
+      "SBIR/STTR grant systems - coordinating $4.73B in FY2022 small business R&D awards across participating federal agencies (America's Seed Fund)": {
+        "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
+        "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+        "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
         "verifiedAt": "2026-12-06"
       },
-      "$4B+ in annual federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.": {
-        "sourceName": "SBIR.gov \u2014 About SBIR/STTR",
-        "sourceUrl": "https://www.sbir.gov/about",
-        "fiscalYearOrBasis": "SBA America's Seed Fund (SBIR/STTR annual program scale)",
+      "$4.73B in FY2022 federal SBIR/STTR small business R&D awards coordinated by SBA across 11 participating federal agencies.": {
+        "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
+        "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
+        "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
         "verifiedAt": "2026-12-06"
       }
     }
