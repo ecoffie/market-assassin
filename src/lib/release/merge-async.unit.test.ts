@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { commitParentsVia, mergeAsync, parseGhInclude, trunkDriftFiles, pollDelayMs, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
+import { commitParentsVia, mainTipVia, mergeAsync, parseGhInclude, trunkDriftFiles, pollDelayMs, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
 
 const SHA = 'a'.repeat(40);
 const MERGE = 'b'.repeat(40);
@@ -206,6 +206,24 @@ describe('commitParentsVia (projects only the parents, so a huge merge commit ca
     expect(() => commitParentsVia(() => '{"message":"Not Found"}', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
     expect(() => commitParentsVia(() => '["abc"]', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
     expect(() => commitParentsVia(() => '', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
+  });
+});
+
+describe('mainTipVia (only the SHA, so a large merge at main\'s tip cannot overflow the buffer)', () => {
+  it('asks gh for .sha only and returns it', () => {
+    const calls: string[][] = [];
+    expect(mainTipVia((a) => { calls.push(a); return `${'d'.repeat(40)}\n`; }, 'ecoffie/market-assassin')).toBe('d'.repeat(40));
+    expect(calls[0]).toEqual(['api', 'repos/ecoffie/market-assassin/commits/main', '--jq', '.sha']);
+  });
+  it('anything but a full SHA throws (never a guessed tip)', () => {
+    expect(() => mainTipVia(() => '{"sha":"' + 'd'.repeat(40) + '","files":[]}', 'o/r')).toThrow(/unexpected main tip/);
+    expect(() => mainTipVia(() => '', 'o/r')).toThrow(/unexpected main tip/);
+  });
+  it('the real train script reads main\'s tip through mainTipVia, never the full commit object', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(`${process.cwd()}/scripts/release/train.ts`, 'utf8');
+    expect(src).toMatch(/mainTip: async \(\) => mainTipVia\(/);
+    expect(src).not.toMatch(/gh<\{ sha: string \}>\(`repos\/\$\{REPO\}\/commits\/main`\)/);
   });
 });
 

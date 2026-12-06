@@ -29,7 +29,7 @@ import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, 
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
-import { commitParentsVia, mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
+import { commitParentsVia, mainTipVia, mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
 
 const UA = 'mindy-release-train/1';
 
@@ -204,7 +204,7 @@ async function main(): Promise<number> {
   const deps: TrainDeps = {
     getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
-    mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
+    mainTip: async () => mainTipVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024, timeout: 60_000 }), REPO),
     // Async merge API (REST 2026-03-10): the sync PUT .../merge refuses stacked PRs and merge-queue branches. Pinned to
     // the SHA; direct_merge only; polled to merged|failed. The read-back in runTrain stays the final authority.
     merge: async (n, sha) => {

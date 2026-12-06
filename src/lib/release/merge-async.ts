@@ -173,3 +173,13 @@ export function commitParentsVia(run: (args: string[]) => string, repo: string, 
   return parsed as string[];
 }
 
+/**
+ * main's tip SHA, asking gh to project ONLY `.sha` (`--jq`). The full commit object of a large merge at main's tip can
+ * overflow the child-process buffer (ENOBUFS) and stop the train before the read-back (Codex on #3075).
+ */
+export function mainTipVia(run: (args: string[]) => string, repo: string): string {
+  const out = run(['api', `repos/${repo}/commits/main`, '--jq', '.sha']).trim();
+  if (!/^[0-9a-f]{40}$/.test(out)) throw new Error(`unexpected main tip: ${out.slice(0, 120)}`);
+  return out;
+}
+
