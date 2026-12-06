@@ -141,7 +141,7 @@ import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
-import { toolLabel } from '@/lib/chat/context-sources';
+import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
 import { COMPETITION_AND_START_PLAYBOOK } from '@/lib/ask-mindy/competition-playbook';
 import { ANSWER_TRUST_RULES } from '@/lib/ask-mindy/answer-trust-rules';
@@ -1365,9 +1365,7 @@ export async function POST(request: NextRequest) {
               resolveScope: () => resolveChatActingScope(auth.email!, request),
               callerEmail: auth.email!,
               verifiedSources: (): VerifiedSource[] => [
-                ...turnSources
-                  .filter((x) => x.owner === null && (x.status === 'ok' || x.status === 'truncated'))
-                  .map((x) => ({ text: x.content, officialOnly: x.tool === 'search_web' || x.tool === 'read_web_page' })),
+                ...verifiedSourcesForEmailDraft(turnSources),
                 ...(noticeRecord ? [{ text: JSON.stringify((noticeRecord as { points_of_contact?: unknown }).points_of_contact ?? '') }] : []),
               ],
             })
