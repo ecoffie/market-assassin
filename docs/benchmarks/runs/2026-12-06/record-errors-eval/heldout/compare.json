@@ -1,0 +1,51 @@
+{
+  "runs": [
+    {
+      "system": "haiku-5.5 (no web)",
+      "positives": 34,
+      "negatives": 114,
+      "caught": 27,
+      "right_part": 27,
+      "missed": 7,
+      "false_alarms": 40,
+      "no_answer": 0,
+      "recall": 0.7941176470588235,
+      "false_alarm_rate": 0.3508771929824561,
+      "cost_usd_total": 0.08103850000000003,
+      "ms_p50": 5102,
+      "fingerprint": "b97c46aa29fdaa4c"
+    },
+    {
+      "system": "haiku-5.5 + web",
+      "positives": 34,
+      "negatives": 114,
+      "caught": 28,
+      "right_part": 28,
+      "missed": 6,
+      "false_alarms": 50,
+      "no_answer": 0,
+      "recall": 0.8235294117647058,
+      "false_alarm_rate": 0.43859649122807015,
+      "cost_usd_total": 0.3628498999999997,
+      "ms_p50": 9292,
+      "fingerprint": "b97c46aa29fdaa4c"
+    },
+    {
+      "system": "sonnet-5.5 + web",
+      "positives": 34,
+      "negatives": 114,
+      "caught": 25,
+      "right_part": 24,
+      "missed": 9,
+      "false_alarms": 31,
+      "no_answer": 7,
+      "recall": 0.7352941176470589,
+      "false_alarm_rate": 0.2719298245614035,
+      "cost_usd_total": null,
+      "ms_p50": 2296,
+      "fingerprint": "b97c46aa29fdaa4c"
+    }
+  ],
+  "fingerprint": "b97c46aa29fdaa4c",
+  "updated_at": "2026-12-06T21:21:16.410Z"
+}

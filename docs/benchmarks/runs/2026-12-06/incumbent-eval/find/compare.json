@@ -1,0 +1,19 @@
+{
+  "runs": [
+    {
+      "system": "opus-5.5 + web",
+      "cases": 109,
+      "answered": 98,
+      "found_rate": 0.7431192660550459,
+      "keep_call": 0.7247706422018348,
+      "keep_call_lost": 0.8918918918918919,
+      "winner": 0.7247706422018348,
+      "piid": 0.5412844036697247,
+      "cost_usd": null,
+      "p50_s": 16.438
+    }
+  ],
+  "prompt_version": "incumbent-followon-find-v1",
+  "cases": 109,
+  "updated_at": "2026-12-06T21:21:54.935Z"
+}

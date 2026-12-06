@@ -77,6 +77,27 @@ Caveat: Mindy's data and the key are both USAspending, so this shows retrieval, 
 Caveat on 26/28: rules were partly written while looking at these records. Needs a fresh held-out sample (Next #1)
 before it is published as Mindy's score. On 1,451 other sampled records the checks flag 29, read by hand.
 
+### T3 held-out: fresh FY2026 records (2026-12-06)
+
+160 FY2026 contracts (signed after Mindy's checks were written), pooled from 1,500 random: all 39 Mindy-flagged,
+60 of 415 Haiku-only-flagged, 61 of 1,046 unflagged. 148 labelled (34 errors, 114 clean, 12 excluded). Labels:
+`scripts/record-errors-eval/heldout-labels.json` (draft by a blind Sonnet subagent, adjudicated by hand for both flaggers).
+
+| System | Caught | False alarms on 114 clean | Cost |
+|---|---|---|---|
+| Haiku, no web | 27/34 | 40 (35%) | $0.08 |
+| Haiku + web | 28/34 | 50 (44%) | $0.36 |
+| Sonnet + web | 25/34 | 31 (27%) | unknown (7 unanswered) |
+| **Mindy production checks (`record-checks.ts`)** | **16/34** | **18 (16%)** | $0 (rules) |
+| Terra + web, Mindy (Haiku + Mindy data) | not scored: OpenRouter key limit hit mid-run | | |
+
+Mindy's precision is 47% here vs 26/28 caught with 1 false alarm on the tuned T3 set: the checks overfit T3.
+Weighted over the 1,500 pool, Mindy finds about 11% of the estimated ~151 errors (it misses most wrong NAICS/PSC
+codes). False-alarm classes: remote medical reviews read as wrong place, words like ORDERING / HOOD parsed as places,
+a headset read as end-user hardware. Caveats: Haiku chose the 60-record model stratum, so Haiku is favoured; Sonnet
+labelled and Opus adjudicated, and both are systems under test. Scorer: `scripts/record-errors-eval/score-heldout-mindy.mts`.
+Outputs: `docs/benchmarks/runs/2026-12-06/record-errors-eval/heldout/`.
+
 ### T4 Incumbent retention — design (2026-12-06)
 
 - Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,
@@ -195,8 +216,9 @@ Prompt `incumbent-followon-find-v1` (`src/lib/evals/incumbent/followon-find.ts`)
 |---|---|---|---|---|---|---|
 | Claude Sonnet 5.5 + web | 74% | 84% | 73% | 51% | 107/109 | unknown |
 | Claude Haiku 5.5 + web | 69% | 76% | 71% | 52% | 109/109 | $1.80 |
+| Claude Opus 5.5 + web | 72% | 89% | 72% | 54% | 98/109 | unknown |
 
-Opus, GPT-6.1 Terra and Gemini web runs stopped on credit; rerun with `run-find.mts --only <id>` after a top-up.
+Opus: the last 11 calls failed when the OpenRouter key hit its limit (counted wrong). GPT-6.1 Terra and Gemini web runs stopped on credit; rerun with `run-find.mts --only <id>` after a top-up.
 Mindy's UEI-anchored finder sees 0 of the 37 losses by design; a web model names the winner of most of them.
 Outputs: `docs/benchmarks/runs/2026-12-06/incumbent-eval/`. Dashboard: `#incumbent` (page v16).
 
@@ -275,6 +297,8 @@ test is the end date as it stood 6 to 12 months earlier (modification history; n
 `scripts/incumbent-eval/timing.mts` (inputs: T4 `labels.json` + `out/*parents.json` + `out/candidates.json`).
 
 ## Log
+
+- 2026-12-06: T5 memory check (facts withheld): Sonnet 45%, Gemini 44%, Haiku 43.5% vs 43% baseline, so T5 scores are judgment, not recall. T3 held-out built (34 errors / 114 clean): Mindy checks 16/34 with 18 false alarms; Haiku 27/34, Sonnet + web 25/34. Opus + web T4 72% / 89% on losses. OpenRouter key exhausted ($170 of $165); Terra/Gemini web, open-weight baselines and Mindy held-out wait on a top-up.
 
 - 2026-12-06: T5 run on 7 more models (Opus 67%, Terra 63%, Sonnet/Luna 60%, Gemini/Haiku 58%); OpenRouter key limit raised to $165.
 - 2026-12-06: T5 built (100 hand-verified incumbent GAO losses, keyed on GAO's DIGEST); MiMo 56% / GPT-4o mini 43% vs 43% baseline. PR #3071 Codex findings fixed (7E20, place inputs, NAICS without PSC), merged with Reviewer A's concurrent fix.
