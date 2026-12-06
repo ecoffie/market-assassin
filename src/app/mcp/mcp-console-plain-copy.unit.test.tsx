@@ -5,14 +5,24 @@
  * shorthand (FIND, horizons, SAM/Open-only, p25/p50/p75, BD, headless/CI). Tool names may
  * appear only in the small secondary "Tools it uses" line. Credit prices are untouched.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { EXAMPLES, exampleCost } from './catalog-ui';
 
 vi.mock('@/components/public-site/MemberProof', () => ({ default: () => null }));
 vi.mock('@/components/app/authHeaders', () => ({ getMIApiHeaders: () => ({}), hasMIAuth: () => false }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Unmount every root a test mounted, so no React work or timer runs after jsdom is torn down
+// ("window is not defined" as an unhandled error under parallel load).
+const mounted: Root[] = [];
+const track = (r: Root) => { mounted.push(r); return r; };
+afterEach(async () => {
+  const roots = mounted.splice(0);
+  await act(async () => { for (const r of roots) r.unmount(); });
+  document.body.innerHTML = '';
+});
 
 const JARGON = /\bFIND\b|horizons?|Opportunity Map|SAM\/Open|Open-only|\bp(25|50|75)\b|\bintel\b|\bBD\b|headless|\bCI\b|Opportunity says|_[a-z]/;
 
@@ -49,7 +59,7 @@ describe('/mcp console "What you can ask" (call site)', () => {
     const { default: McpConsole } = await import('./mcp-console');
     const el = document.createElement('div');
     document.body.appendChild(el);
-    await act(async () => { createRoot(el).render(<McpConsole />); });
+    await act(async () => { track(createRoot(el)).render(<McpConsole />); });
     await act(async () => {});
     await act(async () => {});
 

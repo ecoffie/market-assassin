@@ -36,4 +36,9 @@ describe('get_balance', () => {
       personal_balance: 0,
     });
   });
+
+  it('an unreadable personal balance is an error, never "balance: 0" (#1975)', async () => {
+    account = { personalBalance: null, payer: 'personal', pool: null, spendable: null };
+    await expect(runMcpTool('get_balance', {}, ctx)).rejects.toThrow(/temporarily unavailable/);
+  });
 });

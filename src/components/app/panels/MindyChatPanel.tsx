@@ -18,7 +18,7 @@
 import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { customerErrorMessage, CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Menu, MessageCircle, BookOpen, Lock, FileText, X } from 'lucide-react';
+import { Menu, MessageCircle, BookOpen, Lock, FileText, X, Pin, PinOff, ChevronDown, ChevronRight } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { ChatAttachments } from '../chat/ChatAttachments';
@@ -148,6 +148,18 @@ export function renderMessageContent(content: string, asMarkdown = false) {
 
 // At or above this width the history list sits beside the chat; below it, it starts closed and overlays.
 const PHONE_SIDEBAR_QUERY = '(min-width: 768px)';
+// History sidebar: which sections (Pinned / Recents) are collapsed, kept per browser.
+const HISTORY_SECTIONS_KEY = 'mindy_chat_history_sections_v1';
+// Recents shows this many conversations, then "Show more (N)".
+const RECENTS_VISIBLE = 10;
+type HistorySection = 'pinned' | 'recents';
+type HistorySession = { id: string; title: string | null; message_count: number; updated_at: string; pinned_at?: string | null };
+function readCollapsedSections(): Record<HistorySection, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(HISTORY_SECTIONS_KEY) || '{}');
+    return { pinned: v?.pinned === true, recents: v?.recents === true };
+  } catch { return { pinned: false, recents: false }; }
+}
 
 const MD_CLASSES = [
   'mindy-md [overflow-wrap:anywhere] break-words',
@@ -238,9 +250,45 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // Set when the Map hands off into this workspace — shows "Back to Map" without dropping the session.
   const [fromMap, setFromMap] = useState(false);
   // Conversation history sidebar.
-  const [sessions, setSessions] = useState<Array<{ id: string; title: string | null; message_count: number; updated_at: string }>>([]);
+  const [sessions, setSessions] = useState<HistorySession[]>([]);
+  // Pinned / Recents sections: collapse state (persisted), Recents "Show more", and pin errors.
+  const [collapsedSections, setCollapsedSections] = useState<Record<HistorySection, boolean>>({ pinned: false, recents: false });
+  useEffect(() => { setCollapsedSections(readCollapsedSections()); }, []);
+  const [showAllRecents, setShowAllRecents] = useState(false);
+  // A failed pin/unpin: which row, and what to say (the server's message for pin_limit, else a generic one).
+  const [pinError, setPinError] = useState<{ id: string; message: string } | null>(null);
+  // Rows whose PATCH is in flight: their pin control is inert until it settles (no pin -> unpin race).
+  const [pinPending, setPinPending] = useState<ReadonlySet<string>>(() => new Set());
+  const pinPendingRef = useRef<Set<string>>(new Set());
+  // Pin values the client knows better than a list GET that was already in flight. Every pin change
+  // (start, confirm, rollback) bumps pinEpochRef and stamps its row; a GET applies an override when the
+  // row is still pending or was changed after that GET started, so a stale list can't move a row back.
+  const pinEpochRef = useRef(0);
+  // List GETs: an increasing id per request, and the newest id whose response has been applied.
+  const listReqSeqRef = useRef(0);
+  const listAppliedRef = useRef(0);
+  const pinOverridesRef = useRef<Map<string, { pinned_at: string | null; epoch: number; pending: boolean }>>(new Map());
+  const notePinChange = useCallback((sid: string, pinnedAt: string | null, pending: boolean) => {
+    pinEpochRef.current += 1;
+    pinOverridesRef.current.set(sid, { pinned_at: pinnedAt, epoch: pinEpochRef.current, pending });
+  }, []);
+  // Conversations deleted on the server, keyed to the newest list-GET id issued before the delete. A GET that
+  // started before the delete still carries the row, so it is filtered out; a GET issued after it no longer
+  // has the row, and once one is applied the marker is dropped.
+  const deletedSessionsRef = useRef<Map<string, number>>(new Map());
+  // Keyboard focus follows a row that pin/unpin moves to the other section (its control remounts there).
+  // Holds the row id while a move is in progress; the effect below re-focuses after the render.
+  const focusFollowRef = useRef<string | null>(null);
+  const historyAsideRef = useRef<HTMLElement | null>(null);
+  // Pin results for screen readers. Lives outside the rows, so it is announced even when the row's section is
+  // collapsed or the row moved; the inline per-row message is visual only (no second announcement).
+  const [historyStatus, setHistoryStatus] = useState('');
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteErrorId, setDeleteErrorId] = useState<string | null>(null);
   // Phones: the 240px history list starts closed and, when opened, overlays the chat instead of squeezing it
   // (open by default it left an 80–150px chat column and widened the page past the screen).
   const isPhoneWidth = useCallback(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia(PHONE_SIDEBAR_QUERY).matches, []);
@@ -517,13 +565,34 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
-  const loadSessions = useCallback(async () => {
-    if (!email) return;
+  // `beforeApply` runs right before the list is applied, so a caller can capture keyboard focus when the row
+  // actually moves (the refresh after an unconfirmed pin), not when the request was issued.
+  const loadSessions = useCallback(async (opts?: { beforeApply?: () => void }): Promise<HistorySession[] | null> => {
+    if (!email) return null;
+    const reqId = ++listReqSeqRef.current;
+    const startEpoch = pinEpochRef.current;
     try {
       const res = await authedFetch(`/api/app/chat-sessions?email=${encodeURIComponent(email)}`, email);
       const data = await res.json().catch(() => null);
-      if (data?.success) setSessions(data.sessions || []);
+      // Latest request wins: a response older than one already applied is stale, whatever order they land in.
+      if (data?.success && reqId > listAppliedRef.current) {
+        listAppliedRef.current = reqId;
+        const overrides = pinOverridesRef.current;
+        const deleted = deletedSessionsRef.current;
+        const listed: HistorySession[] = (data.sessions || []).filter((row: HistorySession) => !deleted.has(row.id)).map((row: HistorySession) => {
+          const o = overrides.get(row.id);
+          return o && (o.pending || o.epoch > startEpoch) ? { ...row, pinned_at: o.pinned_at } : row;
+        });
+        // A settled change older than this GET is already reflected in it: forget it.
+        for (const [id, o] of overrides) if (!o.pending && o.epoch <= startEpoch) overrides.delete(id);
+        // This GET was issued after these deletes, so the server no longer lists them: forget the markers.
+        for (const [id, seq] of deleted) if (reqId > seq) deleted.delete(id);
+        opts?.beforeApply?.();
+        setSessions(listed);
+        return listed;
+      }
     } catch { /* non-fatal */ }
+    return null;
   }, [email]);
 
   // Load the session list on mount.
@@ -594,19 +663,150 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     inputRef.current?.focus();
   }, [clearMapSelectedOpp, isPhoneWidth]);
 
-  // Delete a conversation from history.
+  // Delete a conversation from history. Called only from the row's confirm step. The row is removed only once
+  // the server says the delete worked: a non-2xx (or a network error) keeps it and says so, so a conversation
+  // never looks deleted when it was not.
   const deleteSession = useCallback(async (sid: string) => {
     if (!email) return;
-    setSessions(prev => prev.filter(s => s.id !== sid));  // optimistic
-    if (sid === sessionId) startNewChat();
+    setDeletingId(sid);
+    setDeleteErrorId(null);
+    let ok = false;
     try {
-      await authedFetch('/api/app/chat-sessions', email, {
+      const res = await authedFetch('/api/app/chat-sessions', email, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, sessionId: sid }),
       });
-    } catch { loadSessions(); /* rollback by refetch */ }
-  }, [email, sessionId, startNewChat, loadSessions]);
+      ok = res.ok;
+    } catch { ok = false; }
+    setDeletingId(null);
+    if (!ok) { setDeleteErrorId(sid); return; }
+    setConfirmDeleteId(null);
+    deletedSessionsRef.current.set(sid, listReqSeqRef.current);
+    setSessions(prev => prev.filter(s => s.id !== sid));
+    if (sid === sessionId) startNewChat();
+  }, [email, sessionId, startNewChat]);
+
+  const toggleSection = useCallback((section: HistorySection) => {
+    setCollapsedSections(prev => {
+      const next = { ...prev, [section]: !prev[section] };
+      try { localStorage.setItem(HISTORY_SECTIONS_KEY, JSON.stringify(next)); } catch { /* unavailable */ }
+      return next;
+    });
+  }, []);
+
+  // Arm focus-follow when keyboard focus is inside the row that is about to move.
+  const followFocus = useCallback((sid: string) => {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const rowEl = active instanceof HTMLElement ? active.closest('[data-testid="chat-history-row"]') : null;
+    if (rowEl?.getAttribute('data-session-id') === sid) focusFollowRef.current = sid;
+  }, []);
+
+  // Pin / unpin a conversation. Optimistic: the row moves at once; a failed PATCH puts it back and says so.
+  // When the outcome is UNKNOWN (network error, a gateway 502/504 or other non-2xx our route did not answer, or a
+  // 2xx we could not read) the SAME PATCH is sent once more while the row stays pending. Setting a pin state is
+  // idempotent, so the retry is safe whether the first request failed, committed, or is still in flight, and it
+  // answers for this one row (a list re-read cannot: it can be overtaken, read before a slow write lands, or not
+  // contain the row). One result is published per attempt; no click can overlap it.
+  const togglePin = useCallback(async (sid: string) => {
+    if (!email) return;
+    const current = sessions.find(s => s.id === sid);
+    if (!current) return;
+    if (pinPendingRef.current.has(sid)) return;
+    const before = current.pinned_at ?? null;
+    const pinned = !before;
+    const label = current.title || 'Untitled';
+    const failMessage = pinned ? "Couldn't pin. Try again." : "Couldn't unpin. Try again.";
+    pinPendingRef.current.add(sid);
+    setPinPending(new Set(pinPendingRef.current));
+    setPinError(null);
+    // Clear the live region first: an identical message twice in a row is no DOM change, so it is not re-announced.
+    setHistoryStatus('');
+    const optimistic = pinned ? new Date().toISOString() : null;
+    notePinChange(sid, optimistic, true);
+    followFocus(sid);
+    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: optimistic } : s)));
+
+    const sendPin = async (): Promise<{ saved: HistorySession | null; serverMessage: string | null; ambiguous: boolean }> => {
+      try {
+        const res = await authedFetch('/api/app/chat-sessions', email, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, sessionId: sid, pinned }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok) {
+          const saved = data?.session && typeof data.session.id === 'string' ? (data.session as HistorySession) : null;
+          return { saved, serverMessage: null, ambiguous: !saved };
+        }
+        // Our route always answers a refusal with JSON { error }. A 502/504, or a non-2xx without that body,
+        // came from something in front of it (gateway, timeout): the write may still have committed.
+        if (typeof data?.error !== 'string' || res.status === 502 || res.status === 504) return { saved: null, serverMessage: null, ambiguous: true };
+        return { saved: null, serverMessage: data.error === 'pin_limit' && typeof data.message === 'string' ? data.message : null, ambiguous: false };
+      } catch {
+        return { saved: null, serverMessage: null, ambiguous: true };
+      }
+    };
+    let out = await sendPin();
+    // Once the first attempt is ambiguous it may have committed, so a later definite refusal (e.g. a JSON 500 on
+    // the retry) does not prove the change failed: only a success settles it; anything else is "unconfirmed".
+    const firstAmbiguous = out.ambiguous;
+    if (out.ambiguous) out = await sendPin();
+    const unconfirmed = !out.saved && firstAmbiguous;
+
+    // Focus is captured here, right before the row moves, wherever the user put it while the request ran.
+    const settle = (pinnedAt: string | null) => {
+      notePinChange(sid, pinnedAt, false);
+      followFocus(sid);
+      setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: pinnedAt } : s)));
+      pinPendingRef.current.delete(sid);
+      setPinPending(new Set(pinPendingRef.current));
+    };
+    if (out.saved) {
+      const serverPinnedAt = out.saved.pinned_at ?? null;
+      settle(serverPinnedAt);
+      setHistoryStatus(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
+      return;
+    }
+    settle(before);
+    const message = unconfirmed ? "Couldn't confirm. Try again." : (out.serverMessage || failMessage);
+    setPinError({ id: sid, message });
+    // Spoken message names the conversation, so overlapping failures on different rows never collapse into one
+    // unchanged string. Still unknown after the retry: say so, and refresh the list to show what the server holds.
+    if (unconfirmed) {
+      setHistoryStatus(`Couldn't confirm the change to ${label}. Try again.`);
+      // When the refresh shows the requested state did land, drop the stale "couldn't confirm" so it does not
+      // invite a click that undoes the change, and say what actually happened.
+      void loadSessions({ beforeApply: () => followFocus(sid) }).then((fresh) => {
+        // A newer attempt on this row owns it now (its optimistic value masks the server's in `fresh`): stay quiet.
+        if (pinPendingRef.current.has(sid)) return;
+        const row = fresh?.find(s => s.id === sid);
+        if (row && !!row.pinned_at === pinned) {
+          setPinError(prev => (prev?.id === sid ? null : prev));
+          setHistoryStatus(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
+        }
+      });
+    } else {
+      setHistoryStatus(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
+    }
+  }, [email, sessions, notePinChange, followFocus, loadSessions]);
+
+  // After a pin/unpin render: put focus back on the moved row's pin control, or — when the row is not rendered
+  // (its section is collapsed, or it sits past "Show more") — on its section header, never on <body>.
+  useEffect(() => {
+    const sid = focusFollowRef.current;
+    if (!sid) return;
+    focusFollowRef.current = null;
+    const aside = historyAsideRef.current;
+    if (!aside) return;
+    // Match the attribute directly instead of building a selector from the id (no escaping concerns).
+    const rowEl = Array.from(aside.querySelectorAll<HTMLElement>('[data-testid="chat-history-row"]')).find(r => r.getAttribute('data-session-id') === sid);
+    const control = rowEl?.querySelector<HTMLElement>('[data-pin-control]');
+    if (control) { control.focus(); return; }
+    const row = sessions.find(s => s.id === sid);
+    const section: HistorySection = row?.pinned_at ? 'pinned' : 'recents';
+    aside.querySelector<HTMLElement>(`[data-testid="chat-history-section-${section}"]`)?.focus();
+  }, [sessions, collapsedSections]);
 
   // Voice-pivot handoff: when the voice modal classifies the user's
   // recording as a question (not a pursuit), it stashes the transcript
@@ -727,7 +927,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     <div className="relative flex h-[calc(100dvh-73px)] bg-ground-deep text-white">
       {/* Conversation history sidebar */}
       {sidebarOpen && (
-        <aside className="absolute inset-y-0 left-0 z-20 w-60 max-w-[85%] shadow-xl bg-ground-deep md:static md:max-w-none md:shadow-none md:bg-ground/40 shrink-0 border-r border-surface flex flex-col">
+        <aside ref={historyAsideRef} className="absolute inset-y-0 left-0 z-20 w-60 max-w-[85%] shadow-xl bg-ground-deep md:static md:max-w-none md:shadow-none md:bg-ground/40 shrink-0 border-r border-surface flex flex-col">
           <div className="p-3 shrink-0">
             <button
               onClick={startNewChat}
@@ -736,33 +936,152 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               + New chat
             </button>
           </div>
+          <div role="status" aria-live="polite" data-testid="chat-history-status" className="sr-only">{historyStatus}</div>
           <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-slate-600">History</div>
             {sessions.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-slate-600">No saved conversations yet.</div>
-            ) : (
-              sessions.map(s => (
+              <>
+                <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-faint">History</div>
+                <div className="px-2 py-2 text-xs text-faint">No saved conversations yet.</div>
+              </>
+            ) : (() => {
+              const pinnedList = sessions.filter(s => !!s.pinned_at)
+                .sort((a, b) => String(b.pinned_at).localeCompare(String(a.pinned_at)));
+              const recentList = sessions.filter(s => !s.pinned_at)
+                .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+              const visibleRecents = showAllRecents ? recentList : recentList.slice(0, RECENTS_VISIBLE);
+              const hiddenRecents = recentList.length - visibleRecents.length;
+              const renderRow = (s: HistorySession) => {
+                const isPinned = !!s.pinned_at;
+                return (
+                <div key={s.id} data-testid="chat-history-row" data-session-id={s.id}>
                 <div
-                  key={s.id}
                   className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-sm cursor-pointer transition-colors ${
                     s.id === sessionId ? 'bg-surface text-white' : 'text-ink-soft hover:bg-surface/60'
                   }`}
                   onClick={() => openSession(s.id)}
                 >
-                  <span className="min-w-0 flex-1 truncate" title={s.title || 'Untitled'}>
-                    {s.title || 'Untitled'}
-                  </span>
+                  {/* A real button, so Tab reaches the conversation itself, not only its Pin/Delete controls. */}
                   <button
-                    onClick={(e) => { e.stopPropagation(); deleteSession(s.id); }}
-                    className="shrink-0 opacity-0 group-hover:opacity-100 text-faint hover:text-red-400 text-xs px-1"
-                    title="Delete conversation"
-                    aria-label="Delete conversation"
+                    type="button"
+                    data-testid="chat-history-open"
+                    aria-current={s.id === sessionId ? 'true' : undefined}
+                    onClick={(e) => { e.stopPropagation(); void openSession(s.id); }}
+                    className="min-w-0 flex-1 truncate text-left rounded-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                    title={s.title || 'Untitled'}
                   >
-                    ×
+                    <span>{s.title || 'Untitled'}</span>
                   </button>
+                  {confirmDeleteId !== s.id && (
+                    <button
+                      type="button"
+                      data-pin-control=""
+                      aria-disabled={pinPending.has(s.id) ? 'true' : undefined}
+                      data-pending={pinPending.has(s.id) ? 'true' : undefined}
+                      onClick={(e) => { e.stopPropagation(); if (pinPending.has(s.id)) return; void togglePin(s.id); }}
+                      className={`shrink-0 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 text-faint px-1 ${pinPending.has(s.id) ? 'cursor-wait' : 'hover:text-white'}`}
+                      title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+                      aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+                    >
+                      {isPinned
+                        ? <PinOff className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        : <Pin className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />}
+                    </button>
+                  )}
+                  {confirmDeleteId !== s.id && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setDeleteErrorId(null); setConfirmDeleteId(s.id); }}
+                      className="shrink-0 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 text-faint hover:text-red-400 text-xs px-1"
+                      title="Delete conversation"
+                      aria-label="Delete conversation"
+                    >
+                      ×
+                    </button>
+                  )}
                 </div>
-              ))
-            )}
+                {pinError?.id === s.id && (
+                  <div data-testid="chat-history-pin-error" className="px-2 pb-1 text-xs text-red-400">
+                    {pinError.message}
+                  </div>
+                )}
+                {confirmDeleteId === s.id && (
+                  <div role="group" aria-label="Confirm delete" data-testid="chat-history-confirm" className="flex flex-wrap items-center gap-2 px-2 pb-2 text-xs text-ink-soft">
+                    <span>Delete this conversation?</span>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-yes"
+                      disabled={deletingId === s.id}
+                      onClick={() => { void deleteSession(s.id); }}
+                      className="rounded bg-red-700 hover:bg-red-600 disabled:opacity-60 px-2 py-0.5 font-semibold text-white"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-no"
+                      autoFocus
+                      onClick={() => { setConfirmDeleteId(null); setDeleteErrorId(null); }}
+                      className="rounded border border-surface px-2 py-0.5 font-semibold text-ink-soft hover:bg-surface/60"
+                    >
+                      Cancel
+                    </button>
+                    {deleteErrorId === s.id && (
+                      <span role="alert" className="basis-full text-red-400">Couldn&apos;t delete. Try again.</span>
+                    )}
+                  </div>
+                )}
+                </div>
+                );
+              };
+              const sectionHeader = (section: HistorySection, label: string) => {
+                const collapsed = collapsedSections[section];
+                const Chevron = collapsed ? ChevronRight : ChevronDown;
+                return (
+                  <button
+                    type="button"
+                    data-testid={`chat-history-section-${section}`}
+                    aria-expanded={!collapsed}
+                    aria-controls={`chat-history-${section}-list`}
+                    onClick={() => toggleSection(section)}
+                    className="w-full flex items-center gap-1 rounded px-2 py-1 text-[10px] uppercase tracking-wider text-faint hover:text-ink-soft focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  >
+                    <span>{label}</span>
+                    <Chevron className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                  </button>
+                );
+              };
+              return (
+                <>
+                  {pinnedList.length > 0 && (
+                    <div data-testid="chat-history-pinned">
+                      {sectionHeader('pinned', 'Pinned')}
+                      {!collapsedSections.pinned && (
+                        <div id="chat-history-pinned-list" className="space-y-0.5">{pinnedList.map(renderRow)}</div>
+                      )}
+                    </div>
+                  )}
+                  {recentList.length > 0 && (
+                    <div data-testid="chat-history-recents" className={pinnedList.length > 0 ? 'pt-2' : undefined}>
+                      {sectionHeader('recents', 'Recents')}
+                      {!collapsedSections.recents && (
+                        <div id="chat-history-recents-list" className="space-y-0.5">
+                          {visibleRecents.map(renderRow)}
+                          {hiddenRecents > 0 && (
+                            <button
+                              type="button"
+                              data-testid="chat-history-show-more"
+                              onClick={() => setShowAllRecents(true)}
+                              className="w-full text-left rounded-md px-2 py-1.5 text-xs text-muted hover:text-white hover:bg-surface/60"
+                            >
+                              Show more ({hiddenRecents})
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </aside>
       )}

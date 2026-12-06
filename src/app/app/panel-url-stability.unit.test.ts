@@ -17,7 +17,8 @@ describe('/app keeps the open panel stable across URL rewrites and reloads', () 
   });
 
   it('the sign-in bootstrap is keyed on the ?email= value only', () => {
-    expect(src).toContain("const emailParamValue = searchParams.get('email');");
+    expect(src).toContain("const rawEmailParam = searchParams.get('email');");
+    expect(src).toContain('const emailParamValue = lastEmailParamRef.current;');
     expect(src).toMatch(/\}, \[emailParamValue, loadUserProfile,/);
   });
 
