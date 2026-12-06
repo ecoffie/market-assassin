@@ -77,6 +77,18 @@ function planCodeHit(row: RecompeteEvidenceRow, plan: DiscoveryPlan, cap: Capabi
 
 const buySide = (r: RecompeteEvidenceRow) => [r.description, r.psc_description, r.naics_description];
 
+/** PSC first character: a digit = supplies/equipment (product, incl. IT codes like 7A21); a letter = a service (incl. R&D, construction). */
+export function purchaseTypeFor(psc: unknown): 'product' | 'service' | null {
+  const c = String(psc || '').trim();
+  if (/^[0-9][0-9A-Z]{3}$/i.test(c)) return 'product';
+  if (/^[A-Z][0-9A-Z]{3}$/i.test(c)) return 'service';
+  return null;
+}
+
+export function productNote(psc: unknown): string {
+  return purchaseTypeFor(psc) === 'product' ? ' It buys a product (equipment, supplies or a software license), not a service.' : '';
+}
+
 /**
  * Evidence class for one Coming back (recompete) row.
  *   cyber plans   → classifyRecord (buy-side blob only), then holder-name → HOLDER_SIGNAL

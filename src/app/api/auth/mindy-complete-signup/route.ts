@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyUserSession } from '@/lib/api-auth';
+import { verifyUserSession, sessionVerifyFailureResponse } from '@/lib/api-auth';
 import { ensureMindyFreeProfile } from '@/lib/mindy/free-profile';
 import { scheduleAttributionClaim } from '@/lib/attribution/claim-from-request';
 import { scheduleRegistrationGrant } from '@/lib/mcp/registration-grant';
@@ -9,7 +9,8 @@ export async function POST(request: NextRequest) {
   const auth = await verifyUserSession(request);
 
   if (!auth.authenticated || !auth.email) {
-    return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
+    // Supabase unreachable → 503 retryable, never a 401 that reads as "your link is bad".
+    return sessionVerifyFailureResponse(auth, 'Unauthorized');
   }
 
   try {

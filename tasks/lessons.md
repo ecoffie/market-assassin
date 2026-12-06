@@ -4,6 +4,18 @@ Rules and patterns to prevent repeated mistakes.
 
 ---
 
+## Repo state: compare against origin/main, after a fetch (Nov 30, 2026)
+
+**Always run `git fetch origin && git status -sb` first and compare against `origin/main` (merge-base checks, "is PR X merged", file exists on main), not local `main`, because local main goes stale while other sessions merge.** On 2026-11-29 a stale checkout made #2682 look unmerged and held a migration that was already cleared; overnight main moved 389 commits. When an expected commit looks "newer" or "older" than HEAD, read `git log origin/main` before concluding anything.
+
+## Scripts that need Supabase: pass `--env-file=.env.local` (Nov 30, 2026)
+
+**Always run `scripts/kb/ingest-rules-kb.ts` and `scripts/kb/verify-rules-kb.ts` as `npx tsx --env-file=.env.local …`, not bare `npx tsx`, because neither loads `.env.local` itself and both crash with `supabaseUrl is required`.** The crash happens before any write, so it is safe, but a pasted runbook without the flag fails every time. Applied 2026-11-29: `20261129_kb_rule_claims_keywords.sql` (`--only`), ingest upserted 40, verifier 40 rows / 0 official sources without a passage / 5 of 5 acceptance lookups PASS, `cardinality(keywords) > 0` on 40 of 40.
+
+## Approved-population guards: re-measure after any overlapping load (Nov 30, 2026)
+
+**Always re-run a pinned cleanup's dry run after any ingest that touches the same rows, not reuse the earlier measurement, because the 1b May–June fill MERGEd on `txn_id` and rewrote both copies of 9 duplicate pairs.** The 140 duplicate ids were unchanged, but the double-counted total moved from $38,462,048.71 to $38,446,779.74 and `awards-dup-txn-cleanup.ts --dry` correctly refused until `APPROVED` was re-approved. The refusal is the guard working; the fix is re-approval at the new figure, never loosening the check.
+
 ## PDF claims: measure the real renderer output (Nov 22, 2026)
 
 **Always measure PDF page counts and layout on the real renderer's output (`/reports/<id>/pdf` or `renderStoredReportHtml`), not on hand-patched HTML, because a patch that missed one prose column left a table overflowing the page and produced a false "9 to 5 pages" claim for #2360 (production prints 7).**
@@ -69,7 +81,7 @@ The industry picker offers broad short prefixes (`Professional Services` = `['54
 
 ## Ship After Fix (Jun 2026)
 
-**Always commit, push, and `vercel --prod` after completing a fix or feature.** Eric should never need to ask — local-only changes that "look done" aren't done. Verify prod before claiming fixed.
+**Always commit, push, and open a PR after completing a fix or feature.** Eric should never need to ask — local-only changes that "look done" aren't done. Production deploys when the PR merges to `main`. `vercel --prod` is forbidden. After that merge, verify production before claiming fixed.
 
 ---
 
@@ -371,8 +383,8 @@ const userNaics = userSettings?.naics_codes || [];
 # Run pre-deploy tests (required before deploy)
 npm run test:pre-deploy
 
-# Safe deploy (runs tests first, blocks if failures)
-npm run deploy
+# Preview only. Refuses --prod. Production is the merge to main.
+npm run deploy:preview
 
 # Run all test suites
 npm test
@@ -614,8 +626,8 @@ curl "$next_url"
 
 **Why this happens:**
 - Vercel deploys from git HEAD
-- Local changes to `vercel.json` deploy when you run `vercel --prod`
-- But if you don't commit, next team deploy or CI deploy uses git version
+- Past: an uncommitted `vercel.json` could ship if someone ran `vercel --prod` (now forbidden)
+- If you don't commit, the next Git deploy of `main` uses the committed file
 
 **Prevention:**
 ```bash
@@ -629,7 +641,7 @@ git show HEAD:vercel.json | grep "your-cron-path"
 
 **Checklist for cron changes:**
 1. [ ] Edit vercel.json locally
-2. [ ] Deploy and test: `vercel --prod`
+2. [ ] Open a PR. Production updates when it merges to `main`. Do not run `vercel --prod`.
 3. [ ] **COMMIT THE CHANGE**: `git add vercel.json && git commit -m "..."`
 4. [ ] Verify: `git show HEAD:vercel.json | grep cron`
 5. [ ] Push to remote if using CI
@@ -891,7 +903,7 @@ ADD COLUMN excluded_sources TEXT[] DEFAULT ARRAY[]::TEXT[];
 
 **Prevention:**
 1. Schema sync test added: `npm run test:schema`
-2. Runs automatically before deploy: `npm run deploy`
+2. Run it with `npm run test:schema`. `npm run deploy` is a preview and does not deploy production.
 3. Update `tests/test-schema-sync.js` when adding new columns
 
 **Pattern:**

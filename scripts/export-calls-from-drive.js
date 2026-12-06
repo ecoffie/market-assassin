@@ -10,7 +10,7 @@
  * PREREQUISITE (one-time, interactive — only Eric can do this):
  *   gcloud auth login --update-adc \
  *     --scopes="https://www.googleapis.com/auth/drive.readonly,https://www.googleapis.com/auth/cloud-platform,openid,https://www.googleapis.com/auth/userinfo.email"
- *   (re-auths the evankoffdev@gmail.com login WITH Drive read scope)
+ *   (re-auths the owner's Google login WITH Drive read scope)
  *
  * Then run:
  *   ACCESS_TOKEN="$(gcloud auth print-access-token)" node scripts/export-calls-from-drive.js

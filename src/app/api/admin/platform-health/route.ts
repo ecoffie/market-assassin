@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
   try {
     const health = await getPlatformHealth();
     // SPONSORED-CREDIT HEALTH. Exhaustion used to be invisible: an account hit zero and
-    // generated rejection rows for days with nobody watching (rochbuf@gmail.com, 59 rows
+    // generated rejection rows for days with nobody watching (<customer email>, 59 rows
     // over 4 days, 2026-09-11→15 — we found out from an email). The rows were always
     // there; the watch was missing. Read-only detection; notification is gated separately.
     const creditHealth = await collectCreditHealth().catch((e) => ({

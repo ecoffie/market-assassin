@@ -14,6 +14,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchSamOpportunitiesFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
 import { verifyMIAccess, verifyClaimedIdentity, identityFailureResponse } from '@/lib/api-auth';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
@@ -109,7 +110,12 @@ export async function GET(request: NextRequest) {
     .join(',');
 
   const [samResult, recompeteRes] = await Promise.all([
-    fetchSamOpportunitiesFromCache({ naicsCodes, pscCodes, keywords, limit: 40 }).catch(() => ({ opportunities: [] as unknown[] })),
+    fetchSamOpportunitiesFromCache({ naicsCodes, pscCodes, keywords, limit: 40 }).catch((err: unknown) => {
+      console.error('[market-dossier] SAM cache query failed:', openSearchFailureReason({
+        message: err instanceof Error ? err.message : String(err),
+      }));
+      return null;
+    }),
     naicsCodes.length
       ? supabase
           .from('recompete_opportunities')
@@ -123,6 +129,15 @@ export async function GET(request: NextRequest) {
           .limit(18)
       : Promise.resolve({ data: [] as unknown[] }),
   ]);
+
+  if (!samResult || samResult.queryStatus === 'error') {
+    if (samResult) console.error('[market-dossier] SAM cache query failed:', openSearchFailureReason(samResult.queryError));
+    return NextResponse.json({
+      success: false,
+      code: 'open_search_unavailable',
+      error: 'Open opportunities are temporarily unavailable. Try again shortly.',
+    }, { status: 503 });
+  }
 
   const opps: DossierOpp[] = [];
 

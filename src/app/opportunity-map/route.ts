@@ -9,7 +9,7 @@ import { SAFE_MARKDOWN_SCRIPT } from '@/lib/chat/safe-markdown';
 import { NextRequest, NextResponse } from 'next/server';
 import { LEAFLET_JS_TAG } from './leaflet-assets';
 import { PLAYERS_HEADER_TEXT_JS, PROVEN_PLAYERS_LABEL, PROVEN_PLAYERS_DESCRIPTION } from '@/lib/players/copy';
-import { getMapOpportunities, SET_GROUPS } from '@/lib/opportunities/map-data';
+import { getMapOpportunities, SET_GROUPS, LEGACY_SET_ALIASES } from '@/lib/opportunities/map-data';
 import { STATE_CENTROIDS } from '@/lib/geo/state-centroids';
 import { US_STATE_NAMES } from '@/lib/utils/us-states';
 import { INDUSTRY_PRESETS } from '@/lib/industry-presets';
@@ -24,7 +24,10 @@ import { MARKET_FEEDBACK_CSS, MARKET_BOOT_HTML, MARKET_BOOT_APP_OPEN, MARKET_FEE
 import { LAYOUT_MOVE_JS } from './layout-move';
 import { HIERARCHY_HORIZON_LIMIT_JS } from '@/lib/opportunities/hierarchy-sub-agency';
 import { WATCH_SCOPE_JS } from '@/lib/saved-searches/watch-scope-client';
+import { DEFAULT_ALERT_FREQUENCY } from '@/lib/saved-searches/alert-preferences';
+import { MAP_DIALOG_SCRIPT } from './map-dialog';
 import { MAP_APP_SHELL_CSS, MAP_APP_SHELL_RESIZE_JS, applyAppShell, applySignedInAppRedirect, isAppShellRequest } from './app-shell';
+import { MAP_TOUR_JS, mapTourRequested } from './map-tour';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,7 +63,7 @@ const EMBED_CTA_JS = "<script>if(!window.openOppDrawer){window.openOppDrawer=fun
 
 // Our set-aside group key → the token the prototype's setKey()/cardHTML expect.
 const SET_TO_EVC: Record<string, string> = {
-  SDVOSB: 'SDVOSB', SB: 'SB', '8A': '8(a)', WOSB: 'WOSB', HZ: 'HUBZone', OTHER: 'Other', NONE: 'None',
+  SDVOSB: 'SDVOSB', VOSB: 'VOSB', VSB: 'VSB', SB: 'SB', '8A': '8(a)', WOSB: 'WOSB', HZ: 'HUBZone', OTHER: 'Other', NONE: 'None',
 };
 
 // Clean the raw department into a short, readable agency label for the card.
@@ -547,6 +550,8 @@ const PAGE_CSS = '<style>'
   + '.savesearch{font-family:Inter,system-ui,sans-serif;font-size:14.5px;font-weight:700;color:#fff;background:#006aff;'
   + 'border:0;border-radius:8px;height:40px;padding:0 18px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:filter .15s}'
   + '.savesearch:hover{filter:brightness(.94)}.savesearch svg{width:15px;height:15px;stroke:#fff;fill:none;stroke-width:2}'
+  // Save search watches a MARKET; Companies/Buyers (body.is-network, set by setMapMode) have none to email.
+  + 'body.is-network #saveSearchBtn{display:none!important}'
   // Set-aside multi-select dropdown (Zillow "Property type"): position:FIXED so it ESCAPES the
   // .fscroll overflow-x:auto clip (an absolute panel inside it blanked the bar). Big blue checks.
   + '.saselwrap{position:relative;flex:none}'
@@ -1210,6 +1215,7 @@ const ZLAYOUT_CSS = '<style>'
   + '.zsp-row .code{font:600 12px "IBM Plex Mono",monospace;color:#4f46e5;background:#eef2ff;padding:2px 7px;border-radius:5px;flex:none}'
   // Saved-search "N new" match badge (Zillow "Updates N") on a dropdown row.
   + '.zsp-row .badge{margin-left:auto;flex:none;min-width:18px;height:18px;padding:0 6px;border-radius:9px;background:#d92d20;color:#fff;font:700 11px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;line-height:1}'
+  + '.zsp-row .badge.unk{background:#e5e7eb;color:#4b5563}'
   // Saved-search rows are buttons that APPLY in place — keep the text from being squeezed by the badge.
   + '.zsp-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
   + '.zsp-h{padding:12px 16px 5px;font:700 11px Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}'
@@ -1686,9 +1692,12 @@ const DIBBS_FLAG_JS = '<script>window.__DIBBS_MAP_ENABLED=' + String(DIBBS_MAP_E
 const CARD_CHAT_FLAG_JS = '<script>window.__CARD_CHAT_ENABLED=' + String(isCardChatEnabled()) + ';</script>';
 // What a signed-in Save search can watch (F1). Defined before VIEWPORT_JS, whose handler calls it.
 const WATCH_SCOPE_SCRIPT = '<script>' + WATCH_SCOPE_JS + '</script>';
+// Legacy set-aside filter keys → the checkboxes a restore ticks (map-data LEGACY_SET_ALIASES). Before
+// VIEWPORT_JS, whose __applySavedSearch reads it.
+const SET_ALIASES_SCRIPT = '<script>window.__SET_ALIASES=' + JSON.stringify(LEGACY_SET_ALIASES) + ';</script>';
 const VIEWPORT_JS = `<script>
 (function(){
-  var SETMAP={SDVOSB:'SDVOSB',SB:'SB','8A':'8(a)',WOSB:'WOSB',HZ:'HUBZone',OTHER:'Other',NONE:'None'};
+  var SETMAP={SDVOSB:'SDVOSB',VOSB:'VOSB',VSB:'VSB',SB:'SB','8A':'8(a)',WOSB:'WOSB',HZ:'HUBZone',OTHER:'Other',NONE:'None'};
   // Company set-aside chip colors — reuses the map's existing legend palette exactly (see
   // LEGEND_HTML): SDVOSB green, Small Biz blue, 8(a) purple, WOSB red, HUBZone amber.
   var SET_CHIP_COLOR={SDVOSB:'#22a06b',SB:'#3b82f6','8A':'#8b5cf6',WOSB:'#ef4444',HZ:'#f59e0b'};
@@ -1784,6 +1793,16 @@ const VIEWPORT_JS = `<script>
     for(var k in m) if(Object.prototype.hasOwnProperty.call(m,k)) out.push({state:k,pins:m[k]});
     out.sort(function(a,b){ return b.pins-a.pins || (a.state<b.state?-1:1); });
     return out.slice(0,6);
+  };
+  // Today's Lens pill (strategy handler, another block) reads the LIVE filters through this getter, so
+  // its "N now" is only shown while the map still shows the lens the link opened. NAICS is a SORTED SET
+  // (an Industry/chip sync that re-orders codes is the same population). horizons = the set the painted
+  // round loaded (window.__roundEnabled, written in _paintRoundNow beside __mapMatchTotals), so a total
+  // that adds Recompete/Forecast is never shown against the lens's Open-only count.
+  window.__lensFilters=function(){
+    var nx=String(FILT.naics||'').split(',').map(function(c){ return c.trim(); }).filter(Boolean).sort().join(',');
+    var hz=(window.__roundEnabled||[]).slice().sort().join(',');
+    return { strategy:(FILT.strategy||[]).slice().sort().join(','), naics:nx, horizons:hz };
   };
   window.__mindyViewCtx = function(){
     function pick(){ for(var i=0;i<arguments.length;i++){ var v=arguments[i]; if(v!=null&&v!=='') return v; } return ''; }
@@ -1976,7 +1995,11 @@ const VIEWPORT_JS = `<script>
       var lbl=document.getElementById('agencyLabel'); if(lbl)lbl.textContent=intent.agency;
       var ab=document.getElementById('agencyBtn'); if(ab)ab.classList.add('on'); applied=true; }
     if(intent.state){ FILT.state=intent.state; var mfS=document.getElementById('mfState'); if(mfS)mfS.value=intent.state; applied=true; }
-    if(intent.setAside){ FILT.setAsideMulti=(FILT.setAsideMulti?FILT.setAsideMulti+',':'')+intent.setAside; applied=true; }
+    // The parser's lowercase vals never matched a (case-sensitive) SET_GROUPS key → map the veteran
+    // ones to the canonical filter keys HERE (never make the lookup case-insensitive: that would
+    // change what an already-saved lowercase search returns).
+    if(intent.setAside){ var _saCanon={sdvosb:'SDVOSB_ONLY',vosb:'VOSB'}; var _saKeys=String(intent.setAside).split(',').map(function(v){ return _saCanon[v]||v; }).join(',');
+      FILT.setAsideMulti=(FILT.setAsideMulti?FILT.setAsideMulti+',':'')+_saKeys; applied=true; }
     if(intent.horizon && !_players){ if(window.__horizons){ window.__horizons[intent.horizon]=true; } if(window.__syncHorizonCounts)window.__syncHorizonCounts(); applied=true; }
     // "biggest/top" → sort by $ won. Players only (companies sort is server-side, value=high→low). Set
     // the companies sort + reflect the sort-menu label/select so it reads "Contract $ won (high to low)".
@@ -2749,7 +2772,17 @@ const VIEWPORT_JS = `<script>
   // in _loadHorizon, so no work is wasted.
   function _actionNow(){ _fetchGen++; if(window.__mf)window.__mf.ack(); }
   window.__mapActionNow=_actionNow;
+  // SEARCH RESULT COUNT (activation, 2026-11-14). The search bar lives in another <script> IIFE and
+  // cannot see rounds, so each round publishes its outcome here: gen = rounds dispatched, settledGen =
+  // the newest round that finished, results = its match total (null when a horizon could not report
+  // one; an unknown is never 0). pendingDispatch = a fetchView was requested and no round has started
+  // since. A round that fails outright, is held (?ss= restore) or is suppressed never settles here; the
+  // search bar then reports results as unknown (null) after its 20 s wait.
+  var _sr={gen:0,settledGen:0,results:null,pendingDispatch:false}; window.__searchRoundState=_sr;
+  function _srStart(){ _sr.pendingDispatch=false; return ++_sr.gen; }
+  function _srSettle(g,n){ if(g!==_sr.gen)return; _sr.settledGen=g; _sr.results=(typeof n==='number'&&isFinite(n))?n:null; }
   function fetchView(opts){
+    _sr.pendingDispatch=true;
     if(!_fvT0)_fvT0=_nowMs();
     // MAPS P1 (2026-09-24): every call that is not a pan/zoom settling is a USER ACTION — acknowledge it NOW
     // (market-feedback.ts), and let one frame paint that acknowledgement before the dispatch work runs.
@@ -2894,12 +2927,13 @@ const VIEWPORT_JS = `<script>
       }
       var P=window.__players||{companies:true,buyers:true};
       var _pen=['companies','buyers'].filter(function(t){return P[t]!==false;});
-      if(_pen.length===0){ OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; render(); return; }
+      if(_pen.length===0){ OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; _srSettle(_srStart(),0); render(); return; }
       // TRUTH STATES (Players repair 2026-10-04): each type reports success_nonzero | success_zero |
       // unavailable | coverage_incomplete. ONLY an auth denial (401/403) is "denied" and may show the
       // gate copy — a 500, a BigQuery quota failure or a network error is UNAVAILABLE: never 0 Players
       // and never sales copy. See src/lib/players/truth.ts.
       var _anyDenied=false, _allDenied=true, _proLocked=false;
+      var _csr=_srStart();
       Promise.all(_pen.map(function(t){
         return fetch(_buildContactUrl(t),{headers:ch}).then(function(r){
           var denied=(r.status===401||r.status===403||r.status===402);
@@ -2942,6 +2976,7 @@ const VIEWPORT_JS = `<script>
           try{ if(typeof updateHeader==='function')updateHeader(); }catch(e){}
           return; }
         OPPS=merged; TOTAL=tot; CAPPED=false; INVIEW=merged.length;
+        _srSettle(_csr, parts.every(function(p){ return typeof p.total==='number'; })?tot:null);
         if(typeof window.__syncPlayerCounts==='function')window.__syncPlayerCounts();
         render();
         // Nothing to draw and the answer is NOT a measured zero → say what actually happened.
@@ -3001,7 +3036,7 @@ const VIEWPORT_JS = `<script>
     var _hl=(window.__mapMode!=='dla'&&window.__hierarchyLimit)?window.__hierarchyLimit(FILT):null;
     if(_hl){ _enabled=_enabled.filter(function(m){ return _hl.supported.indexOf(m)>-1; }); }
     if(window.__renderHierarchyLimit)window.__renderHierarchyLimit(_hl);
-    if(_enabled.length===0){ _fetchGen++; if(window.__mf)window.__mf.idle(); window.__roundEnabled=[]; OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; render(); return; }
+    if(_enabled.length===0){ _fetchGen++; if(window.__mf)window.__mf.idle(); window.__roundEnabled=[]; OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; _srSettle(_srStart(),0); render(); return; }
     // Horizons no longer part of this view: their in-flight requests can never paint — abort them.
     ['open','recompete','forecast'].forEach(function(k){
       if(_enabled.indexOf(k)===-1&&_hzInflight[k]){ try{ if(_hzInflight[k].ctrl)_hzInflight[k].ctrl.abort(); }catch(e){} delete _hzInflight[k]; }
@@ -3011,6 +3046,7 @@ const VIEWPORT_JS = `<script>
     try{ window.__btrace&&window.__btrace('round',{gen:gen,enabled:_enabled.join(','),bbox:bbox()}); }catch(e){}
     var round={gen:gen,enabled:_enabled,parts:{},sigs:{},pending:_enabled.length,painted:false,paintTimer:0,
       perf:{action:t0,dispatch:_nowMs(),horizons:{},firstPaint:null,settled:null}};
+    round.srGen=_srStart();
     _enabled.forEach(function(m){
       var url=_buildOppUrl(m); round.sigs[m]=_intentSig(url);
       // Scope banner (#1692): a round asking the Awarded horizon a DIFFERENT intent than it last painted
@@ -3139,6 +3175,7 @@ const VIEWPORT_JS = `<script>
     if(!round.painted){ round.painted=true; round.perf.firstPaint=Math.round(_nowMs()-round.perf.action); }
     if(!settled)return;
     // SETTLED — everything below may move the map (a new round), so it waits for the last horizon.
+    _srSettle(round.srGen, (window.__mapMatchTotals&&window.__mapMatchTotals.totalKnown)?TOTAL:null);
     round.perf.settled=Math.round(_nowMs()-round.perf.action);
     round.perf.dispatch=Math.round(round.perf.dispatch-round.perf.action);
     try{ window.__mapPerf.push(round.perf); if(window.__mapPerf.length>40)window.__mapPerf.shift(); }catch(e){}
@@ -4798,6 +4835,13 @@ const VIEWPORT_JS = `<script>
     var _saOpen=false; try{ _saOpen=!!document.querySelector('.sa-set[value="OPEN"]:checked'); }catch(e){}
     FILT.fullOpen=(_mfSet.indexOf('OPEN')>=0)||_saOpen;
     FILT.setAsideMulti=_mfSet.filter(function(v){return v!=='OPEN';}).join(',');
+    // A restored LEGACY set-aside key (e.g. 'SDVOSB' → both SDVOSB + VOSB boxes ticked) keeps sending
+    // its ORIGINAL token — the server's frozen code list — until the user changes a set-aside box.
+    var _lg=window.__saLegacy;
+    if(_lg){
+      if(FILT.setAside===_lg.setAside && _mfSet.filter(function(v){return v!=='OPEN';}).sort().join(',')===_lg.boxes){ FILT.setAsideMulti=_lg.setAsideMulti; }
+      else { FILT.setAside=''; window.__saLegacy=null; }
+    }
     FILT.noticeMulti=_checked('.mf-notice');
     // Value = a min–max PAIR now (Zillow). Compose the "min-max" string fetchView already expects.
     // Either bound alone is valid ("1000000-" = $1M+, "-5000000" = under $5M). Empty both → no filter.
@@ -5380,6 +5424,9 @@ const VIEWPORT_JS = `<script>
   window.__ssMsg=_ssMsg; window.__ssReset=_ssReset;
   if(_ss)_ss.onclick=function(){
     var t=null; try{ t=localStorage.getItem('mi_beta_auth_token'); }catch(e){}
+    // Companies / Buyers are people, not a market a watch can email. The button is hidden there
+    // (body.is-network CSS); this guard covers any path that still reaches the click.
+    if(MODE==='companies'||MODE==='buyers'){ _ssMsg('Save works on Opportunities'); return; }
     // What this search WATCHES, for the default name — "Open", "Forecasts", or
     // "Open + Forecasts". The old label hard-coded Open/Recompetes and so lied about a
     // forecast search the moment horizons existed.
@@ -5394,6 +5441,27 @@ const VIEWPORT_JS = `<script>
       }catch(e){ return 'Open Now'; }
     }
     var em=_uemail();
+    // EXPIRED SIGN-IN (P0 release fix): the stored token still decodes to a real email, so this used
+    // to take the signed-in path and fail with a 401. The tracker already checks expiry; Save now does
+    // too, and never quietly switches the person to an anonymous save (see _ssExpired below).
+    var _expired=!!(t&&em&&typeof window.__tokenExpired==='function'&&window.__tokenExpired(t));
+    // A failed save says what to do (window.__saveSearchError) — the button carries the short form, an
+    // in-page dialog the full one. status 0 = no response; a non-JSON body still gets an actionable message.
+    // The event records status, code, reason and refused key NAMES only (__saveSearchFailEvent).
+    var _ssFail=function(status,d){
+      var m=window.__saveSearchError?window.__saveSearchError(status,d):{short:'Couldn\\'t save',detail:''};
+      try{ if(window.__track) window.__track('tool_use','watch_save_failed',window.__saveSearchFailEvent?window.__saveSearchFailEvent(status,d):{status:status,code:(d&&d.code)||''}); }catch(e){}
+      _ss.textContent=m.short; _ss.title=m.detail||''; setTimeout(_ssReset,4200);
+      if(m.detail){ window.__mdDialog({title:'Couldn\\'t save this search',message:m.detail,okLabel:'OK',hideCancel:true},function(){}); }
+    };
+    // ── P0b: SAVE ONLY WHAT ALERTS CAN APPLY, AND ASK BEFORE LEAVING ANYTHING OUT ─────
+    // ONE plan for every path (anonymous, signed-in, resumed after sign-in): __watchFilterPlan translates
+    // the two multi-selects to the keys the alert engine reads (same meaning: the map's own data request
+    // merges them the same way) and returns the map-only filters separately. Those are never dropped
+    // silently: the customer confirms first (in-page dialog, at the end of this handler). A confirm given
+    // on this page is remembered for the same mode + set of filters, so a resume after sign-in does not
+    // ask twice.
+    var _wp=window.__watchFilterPlan?window.__watchFilterPlan(FILT,Q):{filters:(function(){ var f={}; for(var k in FILT){ if(FILT[k]&&FILT[k]!=='all')f[k]=FILT[k]; } if(Q)f.q=Q; return f; })(),excluded:[]};
     // ── ANONYMOUS VISITORS KEEP THE MARKET, NO ACCOUNT REQUIRED ──────────────
     // Measured over 30 days: 8,583 people used this map and only 329 were signed
     // in — 8,254 (96%) anonymous. Sending them to a sign-in modal at the exact
@@ -5404,19 +5472,21 @@ const VIEWPORT_JS = `<script>
     // anon id, with a name derived from what they are already looking at (no
     // prompt — naming a thing you have not seen yet is work, and it came BEFORE
     // any value). Alerts stay OFF until they choose to add an email, which is
-    // the honest upgrade moment rather than a toll gate.
-    if(!t||!em){
+    // the honest upgrade moment rather than a toll gate. The saved filters are the
+    // same planned set the signed-in path uses, so a claimed watch can be honored.
+    var _anonSave=function(){
       var _aid=_anonId();
       if(!_aid){ if(window.openSignInModal){window.openSignInModal('save this search and get alerts',function(){location.reload();});}else{location.href='/app?next=%2Fopportunity-map';} return; }
-      var _af={}; for(var _k in FILT){ if(FILT[_k]&&FILT[_k]!=='all')_af[_k]=FILT[_k]; }
-      if(Q)_af.q=Q;
+      var _af={}; for(var _k in _wp.filters)_af[_k]=_wp.filters[_k];
       try{ var _h2=window.__horizons||{}; _af.horizons={open:_h2.open!==false,recompete:!!_h2.recompete,forecast:!!_h2.forecast}; }catch(e){}
       var _ab=null; try{ var _mb=map.getBounds(); _ab={w:_mb.getWest(),s:_mb.getSouth(),e:_mb.getEast(),n:_mb.getNorth()}; }catch(e){}
       _ss.textContent='Saving…';
       fetch('/api/app/map-watch',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({anonId:_aid,mode:MODE,filters:_af,bbox:_ab})})
-        .then(function(r){return r.json();}).then(function(d){
+        .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
+        .then(function(res){ var d=res.d;
           if(d&&d.success){
+            window.__ssExcludedOk=null;
             try{ _track('tool_use','watch_created',{anonymous:true,mode:MODE,named:d.name}); }catch(e){}
             _ss.textContent='\u2713 Watching';
             // ── ALERTS REQUIRE A VERIFIED ACCOUNT ────────────────────────────
@@ -5441,15 +5511,40 @@ const VIEWPORT_JS = `<script>
               var _askAlerts=(_ap&&_ap.kind==='partial')
                 ? 'Watching this market. Get email alerts for '+[_ap.horizons.open?'Open Now':'',_ap.horizons.forecast?'Coming Soon':''].filter(Boolean).join(' + ')+'? Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d. (sign-in required so we email the right person)'
                 : 'Watching this market. Get alerted when new opportunities match? (sign-in required so we email the right person)';
-              if(!confirm(_askAlerts)){ _ssReset(); return; }
-              var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(); });
-              if(!_a){ _ssReset(); return; }
-              window.__claimAnonWatches&&window.__claimAnonWatches();
+              window.__mdDialog({title:'Get email alerts?',message:_askAlerts,okLabel:'Get alerts',cancelLabel:'Not now'},function(_ok){
+                if(!_ok){ _ssReset(); return; }
+                var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(d.id); });
+                if(!_a){ _ssReset(); return; }
+                window.__claimAnonWatches&&window.__claimAnonWatches(d.id);
+              });
             },500);
-          } else _ssMsg('Couldn\\'t save');
-        }).catch(function(){ _ssMsg('Couldn\\'t save'); });
-      return;
-    }
+          } else _ssFail(res.s,d);
+        }).catch(function(){ _ssFail(0,null); });
+    };
+    // ── EXPIRED SIGN-IN: ASK, KEEP THE FILTERS, NEVER SWITCH IDENTITY SILENTLY ──
+    // First offer: sign in again and resume this exact save (the map state and the confirmed plan are
+    // still on this page). Only if that is declined: an explicitly chosen device-only save without
+    // alerts. Declining both saves nothing. source = 'local' (token expiry seen before sending) or
+    // 'server' (the server answered 401). Two in-page dialogs, the second only after the first is declined.
+    var _ssExpired=function(source){
+      var _resume=function(){ try{ _ss.onclick(); }catch(e){} };
+      _ssReset();
+      window.__mdDialog({title:'Your sign-in has expired',message:'Your sign-in has expired, so this search isn\\u2019t saved yet. Sign in again to save it with these filters?',okLabel:'Sign in',cancelLabel:'Not now'},function(_signIn){
+        try{ if(window.__track) window.__track('tool_use','watch_session_expired',{source:source,choice:_signIn?'sign_in':'declined'}); }catch(e){}
+        if(_signIn){
+          if(typeof window.openSignInModal==='function'){ window.openSignInModal('save this search', _resume); }
+          else location.href='/app?next='+encodeURIComponent(location.pathname+location.search);
+          return;
+        }
+        window.__mdDialog({title:'Save on this device only?',message:'Save it on this device only, without email alerts? Signing in later turns alerts on.',okLabel:'Save on this device',cancelLabel:'Don\\u2019t save'},function(_dev){
+          if(!_dev){ _ssReset(); return; }
+          try{ if(window.__track) window.__track('tool_use','watch_session_expired',{source:source,choice:'device_only'}); }catch(e){}
+          _anonSave();
+        });
+      });
+    };
+    // ── SIGNED IN, LIVE TOKEN ────────────────────────────────────────────────
+    var _ssSignedIn=function(){
     // ── F1: WATCH ONLY WHAT CAN BE EMAILED, AND SAY SO ───────────────────────
     // The map boots with Recompetes on, and saved-search alerts cannot email
     // recompetes (the service answers unsupported_alert_scope). Every signed-in
@@ -5464,18 +5559,20 @@ const VIEWPORT_JS = `<script>
       setTimeout(_ssReset,4200);
       return;
     }
-    if(_plan&&_plan.kind==='partial'){
-      var _keep=[]; if(_plan.horizons.open)_keep.push('Open Now'); if(_plan.horizons.forecast)_keep.push('Coming Soon');
-      if(!confirm('Email alerts cover Open Now and Coming Soon. Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d.\\n\\nSave a watch for '+_keep.join(' + ')+'? Your map stays as it is.')){ return; }
-      try{ if(window.__track) window.__track('tool_use','watch_scope_narrowed',{mode:MODE,keep:_keep.join('+')}); }catch(e){}
-    }
     var _watchLabel=(_plan&&_plan.horizons)?(function(hz){ var on=[]; if(hz.open)on.push('Open Now'); if(hz.forecast)on.push('Coming Soon'); return on.join(' + ')||'Open Now'; })(_plan.horizons):_ssScopeLabel();
-    var name=window.prompt('Name this saved search (you\\'ll get alerts on new matches):',
-      (FILT.setAside||FILT.naics||Q||'My opportunities')+' — '+_watchLabel);
-    if(!name)return;
-    // Snapshot the active filters (skip empties + scope=all) + the current viewport.
-    var filters={}; for(var k in FILT){ if(FILT[k]&&FILT[k]!=='all')filters[k]=FILT[k]; }
-    if(Q)filters.q=Q;
+    // Name + alert frequency in ONE in-page dialog (no browser pop-ups: they blocked the alerts acceptance run).
+    // The frequency preselects the server default (DEFAULT_ALERT_FREQUENCY) and is written through the same
+    // saved-search POST that stores alerts_enabled / alert_frequency (the path map.update_alert changes later).
+    // Off is NOT a validation bypass: createSavedSearch runs the same filter validator whatever alerts_enabled says.
+    var _ssAfterScope=function(){
+      window.__mdDialog({title:'Save this search',message:'Mindy watches this market for you and emails you when new opportunities match.',
+        input:{label:'Name',value:(FILT.setAside||FILT.naics||Q||'My opportunities')+' \u2014 '+_watchLabel,maxLength:80},
+        choice:{label:'Email alerts',value:'${DEFAULT_ALERT_FREQUENCY}',options:[{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'},{value:'off',label:'Off'}]},
+        okLabel:'Save',cancelLabel:'Cancel'},function(_res){
+      if(!_res||!_res.value)return;
+      var name=_res.value; var _freq=_res.choice||'${DEFAULT_ALERT_FREQUENCY}';
+    // The PLANNED filters (multi-selects translated; map-only keys left out only with consent).
+    var filters={}; for(var k in _wp.filters)filters[k]=_wp.filters[k];
     // Capture the HORIZON chips too. Without this a user looking at forecasts saved a
     // search that recorded only "open", so the alert cron could never know to diff
     // agency_forecasts — and forecasts are the one corpus with no other push channel
@@ -5485,34 +5582,79 @@ const VIEWPORT_JS = `<script>
     if(_plan&&_plan.horizons)filters.horizons=_plan.horizons;
     var b=null; try{ var mb2=map.getBounds(); b={w:mb2.getWest(),s:mb2.getSouth(),e:mb2.getEast(),n:mb2.getNorth()}; }catch(e){}
     _ss.textContent='Saving…';
-    // A failed save says what to do (window.__saveSearchError) — the button carries the short form, a
-    // dialog the full one. status 0 = no response; a non-JSON body still gets an actionable message.
-    var _ssFail=function(status,d){
-      var m=window.__saveSearchError?window.__saveSearchError(status,d):{short:'Couldn\\'t save',detail:''};
-      try{ if(window.__track) window.__track('tool_use','watch_save_failed',{status:status,code:(d&&d.code)||''}); }catch(e){}
-      _ss.textContent=m.short; _ss.title=m.detail||''; setTimeout(_ssReset,4200);
-      if(m.detail){ try{ alert(m.detail); }catch(e){} }
+    var _ssPost=function(payload,retried){
+      fetch('/api/app/saved-searches',{method:'POST',
+        headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
+        body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:payload,bbox:b,alerts_enabled:_freq!=='off',alert_frequency:_freq==='off'?undefined:_freq})})
+        .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
+        .then(function(res){ var d=res.d;
+          if(d&&d.success){
+            // WATCHING is a first-class state and this is the path MOST people use:
+            // measured on prod 2026-09-21, 62 of 62 saved_searches created in 30 days
+            // (34 distinct users) came through HERE, and not one was instrumented. The
+            // anonymous branch above emitted watch_created while this one emitted
+            // nothing, so the only "keep" number the funnel could show was the PURSUIT
+            // count. A watch is not a pursuit, and an uninstrumented watch reads as zero
+            // watches — worse than unknown. anonymous:false keeps the two paths
+            // distinguishable without needing two tokens.
+            // (No backticks in here: this block lives inside a TS template literal.)
+            window.__ssExcludedOk=null;
+            try{ if(window.__track) window.__track('tool_use','watch_created',{anonymous:false,mode:MODE,profile_scope:payload.scope==='profile'}); }catch(e){}
+            _ss.textContent=_freq==='off'?'✓ Saved — alerts off':'✓ Saved — alerts on'; setTimeout(function(){ window.__mdDialog({title:'Search saved',message:_freq==='off'?'Email alerts are off for this search. You can turn them on from Saved searches.':'We\\'ll email you '+(_freq==='weekly'?'weekly':'daily')+' when new opportunities match.',okLabel:'View saved searches',cancelLabel:'Stay on the map'},function(_go){ if(_go)location.href='/opportunity-map/saved'; else _ssReset(); }); },400);
+            return;
+          }
+          // DEFAULT MAP (P0b): nothing narrows it, so the server refuses a whole-market watch. Offer the
+          // customer's own market (their profile industries) instead of a dead end. Asked, never assumed;
+          // tried once. If the profile has no industries, the server says so and that message is shown.
+          // Declining shows the plain no_narrowing guidance (same as any other refusal).
+          if(!retried&&d&&d.code==='invalid_filters'&&d.reason==='no_narrowing'){
+            window.__mdDialog({title:'Watch your market instead?',message:'These filters cover the whole federal market, which is too broad to watch.\\n\\nWatch your market instead? Mindy will use the industries on your profile, which you can change in Settings.',okLabel:'Watch my market',cancelLabel:'Not now'},function(_okP){
+              try{ if(window.__track) window.__track('tool_use','watch_profile_scope_offered',{accepted:!!_okP}); }catch(e){}
+              if(_okP){ var _pp={}; for(var _pk in payload)_pp[_pk]=payload[_pk]; _pp.scope='profile'; _ss.textContent='Saving…'; _ssPost(_pp,true); return; }
+              _ssFail(res.s,d);
+            });
+            return;
+          }
+          // The server says the session is no longer valid: same choice as a locally expired token.
+          if(res.s===401){
+            try{ if(window.__track) window.__track('tool_use','watch_save_failed',window.__saveSearchFailEvent?window.__saveSearchFailEvent(401,d):{status:401}); }catch(e){}
+            _ssExpired('server'); return;
+          }
+          // Never a bare "Couldn't save": every known refusal says what to do next.
+          _ssFail(res.s,d);
+        }).catch(function(){ _ssFail(0,null); });
     };
-    fetch('/api/app/saved-searches',{method:'POST',
-      headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:filters,bbox:b})})
-      .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
-      .then(function(res){ var d=res.d;
-        if(d&&d.success){
-          // WATCHING is a first-class state and this is the path MOST people use:
-          // measured on prod 2026-09-21, 62 of 62 saved_searches created in 30 days
-          // (34 distinct users) came through HERE, and not one was instrumented. The
-          // anonymous branch above emitted watch_created while this one emitted
-          // nothing, so the only "keep" number the funnel could show was the PURSUIT
-          // count. A watch is not a pursuit, and an uninstrumented watch reads as zero
-          // watches — worse than unknown. anonymous:false keeps the two paths
-          // distinguishable without needing two tokens.
-          // (No backticks in here: this block lives inside a TS template literal.)
-          try{ if(window.__track) window.__track('tool_use','watch_created',{anonymous:false,mode:MODE}); }catch(e){}
-          _ss.textContent='✓ Saved — alerts on'; setTimeout(function(){ if(confirm('Saved! We\\'ll email you when new opportunities match. View your saved searches?'))location.href='/opportunity-map/saved'; else _ssReset(); },400); }
-        // Never a bare "Couldn't save": every known refusal says what to do next.
-        else _ssFail(res.s,d);
-      }).catch(function(){ _ssFail(0,null); });
+    _ssPost(filters,false);
+      });
+    };
+    if(_plan&&_plan.kind==='partial'){
+      var _keep=[]; if(_plan.horizons.open)_keep.push('Open Now'); if(_plan.horizons.forecast)_keep.push('Coming Soon');
+      window.__mdDialog({title:'Save a watch for '+_keep.join(' + ')+'?',message:'Email alerts cover Open Now and Coming Soon. Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d. Your map stays as it is.',okLabel:'Continue',cancelLabel:'Cancel'},function(_ok){
+        if(!_ok)return;
+        try{ if(window.__track) window.__track('tool_use','watch_scope_narrowed',{mode:MODE,keep:_keep.join('+')}); }catch(e){}
+        _ssAfterScope();
+      });
+    } else _ssAfterScope();
+    };
+    // ORDER: settle the filter plan first (one question, remembered per mode + key set), then identity
+    // picks the path — anonymous, expired sign-in, or signed in.
+    var _ssAfterPlan=function(){
+      if(!t||!em){ _anonSave(); return; }
+      if(_expired){ _ssExpired('local'); return; }
+      _ssSignedIn();
+    };
+    if(_wp.excluded.length){
+      var _exKey=MODE+'|'+_wp.excluded.join(',');
+      if(window.__ssExcludedOk===_exKey){ _ssAfterPlan(); return; }
+      window.__mdDialog({title:'Some filters can\\u2019t be used in alerts',message:window.__watchExcludedPrompt?window.__watchExcludedPrompt(_wp.excluded):'Some map filters can\\u2019t be used in alerts. Save the watch without them?',okLabel:'Save without them',cancelLabel:'Cancel'},function(_okEx){
+        try{ if(window.__track) window.__track('tool_use','watch_filters_excluded',{keys:_wp.excluded.join(','),confirmed:!!_okEx}); }catch(e){}
+        if(!_okEx){ _ssReset(); return; }
+        window.__ssExcludedOk=_exKey;
+        _ssAfterPlan();
+      });
+      return;
+    }
+    _ssAfterPlan();
   };
 
   // Apply a SAVED SEARCH to the map in-place (the reverse of Save search): take its stored
@@ -5534,6 +5676,11 @@ const VIEWPORT_JS = `<script>
   window.__applySavedSearch=function(ss,opts){
     if(!ss||typeof ss!=='object')return;
     var _asSaved=!!(opts&&opts.savedSearch);
+    // opts.strategy — a SCOPE LINK that also carries ?strategy= (the Today's Lens link: strands +
+    // the exact NAICS its count used). The strands are applied HERE, in the same pass as naics, so
+    // ONE writer sets FILT. The standalone ?strategy= handler stands down for such links; before,
+    // two handlers raced and this restorer's FILT reset dropped the strands (2026-10-25).
+    var _withStrategy=_asSaved||!!(opts&&opts.strategy);
     var f=(ss.filters&&typeof ss.filters==='object')?ss.filters:{};
     // Switch dataset first (open|recompete|companies|buyers). setMapMode resets Q + FILT-driving controls.
     var wantMode=(ss.mode==='recompete')?'recompete':((ss.mode==='companies'||ss.mode==='buyers')?ss.mode:'open');
@@ -5562,14 +5709,14 @@ const VIEWPORT_JS = `<script>
     var _unsupported=[];
     for(var uk in f){
       if(uk in FILT||uk==='q'||uk==='horizons'||uk==='fsc')continue;
-      if(uk==='strategy'&&_asSaved)continue;
+      if(uk==='strategy'&&_withStrategy)continue;
       if(uk==='status'&&String(f[uk]).toLowerCase()==='active')continue;
       if(f[uk]==null||f[uk]===''||f[uk]===false)continue;
       _unsupported.push(uk);
     }
     // Opportunity DNA strands (saved as an array or a comma list). FILT.strategy is an ARRAY —
     // the URL builder joins it — and the boxes are the control readDeep reads back on Apply.
-    if(_asSaved){
+    if(_withStrategy){
       var _strat=Array.isArray(f.strategy)?f.strategy:String(f.strategy||'').split(',');
       _strat=_strat.map(function(x){return String(x).trim();}).filter(Boolean);
       var _known={}; document.querySelectorAll('.mf-strategy').forEach(function(c){ _known[c.value]=1; c.checked=_strat.indexOf(c.value)>=0; });
@@ -5578,9 +5725,15 @@ const VIEWPORT_JS = `<script>
     // Reflect the restored filters onto the visible controls so the bar isn't lying.
     if(window.__valReflect)window.__valReflect(FILT.valueRange||'');
     // Set-aside is Filters-panel only now → restore the .mf-set checkboxes (the top-bar pill is gone).
-    if(FILT.setAside||FILT.fullOpen){
-      var picks=String(FILT.setAside||'').split(',').filter(Boolean);
+    window.__saLegacy=null;
+    if(FILT.setAside||FILT.setAsideMulti||FILT.fullOpen){
+      var picks=(String(FILT.setAside||'')+','+String(FILT.setAsideMulti||'')).split(',').filter(Boolean);
+      // Legacy keys (LEGACY_SET_ALIASES — 'SDVOSB' is no longer a checkbox) tick their replacement boxes.
+      var _alias=window.__SET_ALIASES||{}, _hasLegacy=false;
+      picks.slice().forEach(function(k){ if(_alias[k]){ _hasLegacy=true; picks=picks.concat(_alias[k]); } });
       document.querySelectorAll('.mf-set').forEach(function(c){ c.checked=(c.value==='OPEN')?!!FILT.fullOpen:(picks.indexOf(c.value)>=0); });
+      if(_hasLegacy){ var _bx=[]; document.querySelectorAll('.mf-set:checked').forEach(function(c){ if(c.value!=='OPEN')_bx.push(c.value); });
+        window.__saLegacy={ setAside:FILT.setAside, setAsideMulti:FILT.setAsideMulti, boxes:_bx.sort().join(',') }; }
     }
     // Restore the Agency pill from a saved search's FILT.agency: reverse-map the match substring to a
     // preset NAME if one matches; else show the raw value (a saved free-text agency is still honest).
@@ -5774,7 +5927,10 @@ const SAVE_JS = `<script>
     if(t&&em) return {t:t,em:em};
     if(typeof window.openSignInModal==='function'){ window.openSignInModal(actionPhrase, onSuccess); return null; }
     var next=encodeURIComponent(location.pathname+location.search);
-    if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) location.href='/app?next='+next;
+    var _go=function(){ location.href='/app?next='+next; };
+    // In-page dialog, not the browser's confirm() (Agent 4, 2026-11-29; the rest of #2588's pop-up sweep).
+    if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Sign in to '+(actionPhrase||'continue')+'?',okLabel:'Sign in',cancelLabel:'Not now'},function(ok){ if(ok)_go(); });
+    else if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) _go();
     return null;
   };
   // Gate a "respond" LINK (Draft proposal / Start drafting / Plan outreach). Read
@@ -5808,22 +5964,40 @@ const SAVE_JS = `<script>
   // IIFE — so it threw a ReferenceError on its first statement and no anonymous
   // watch was ever claimed (prod: 37 unclaimed, 0 watch_claimed events). Every
   // identifier below is either this block's own or read off window.
-  window.__claimAnonWatches=function(){
+  // optInWatchId = the ONE watch the visitor just said yes to alerts for ("Get alerts"). Without it a
+  // claim moves this browser's watches onto the account with alerts OFF (option A, 2026-10-10):
+  // signing in, claiming or retrying never subscribes anyone. The server also claims on every verified sign-in.
+  // onOk (optional) runs only after a SUCCESSFUL claim, so a transient failure is retried on the next load.
+  window.__claimAnonWatches=function(optInWatchId,onOk){
     var t=tok(); var em=t?email(t):''; if(!t||!em)return;
     var aid=_anonKey(); if(!aid)return;
     var ui=function(name,arg){ try{ if(typeof window[name]==='function')window[name](arg); }catch(e){} };
+    var body={action:'claim',anonId:aid};
+    if(optInWatchId){ body.enableAlerts=true; body.watchId=String(optInWatchId); }
     fetch('/api/app/map-watch',{method:'POST',
       headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({action:'claim',anonId:aid})})
+      body:JSON.stringify(body)})
       .then(function(r){return r.json();}).then(function(c){
-        // Only a VERIFIED claim counts.
-        if(c&&c.success&&c.claimed>0){ try{ if(window.__track)window.__track('tool_use','watch_claimed',{watches:c.claimed,alerts_on:c.alertsOn,not_emailable:c.notEmailable,coming_back_excluded:c.comingBackExcluded}); }catch(e){}
-          // F3: say what actually turned on. "Alerts on" only when a claimed watch really alerts.
-          ui('__ssMsg', c.alertsEnabled===false ? '\u2713 Saved \u2014 Coming Back isn\u2019t emailed'
-            : (c.comingBackExcluded>0||c.notEmailable>0) ? '\u2713 Alerts on (not Coming Back)' : '\u2713 Alerts on'); }
-        else ui('__ssReset');
-      }).catch(function(){ ui('__ssReset'); });
+        if(c&&c.success&&typeof onOk==='function'){ try{ onOk(); }catch(e){} }
+        // Only a VERIFIED claim counts. A sign-in may already have moved the watch, so an opt-in can
+        // turn alerts on with claimed=0: judge by what actually happened.
+        var acted=c&&c.success&&(c.claimed>0||c.alertsOn>0||c.notEmailable>0||c.filtersNotHonored>0);
+        if(acted){ try{ if(window.__track)window.__track('tool_use','watch_claimed',{watches:c.claimed,alerts_on:c.alertsOn,not_emailable:c.notEmailable,coming_back_excluded:c.comingBackExcluded,filters_not_honored:c.filtersNotHonored||0,opt_in:!!optInWatchId}); }catch(e){} }
+        if(!optInWatchId) return;
+        if(!acted){ ui('__ssReset'); return; }
+        // F3: "Alerts on" only when the opted-in watch really alerts; otherwise say why not.
+        ui('__ssMsg', c.alertsOn>0 ? (c.comingBackExcluded>0 ? '\u2713 Alerts on (not Coming Back)' : '\u2713 Alerts on')
+          : c.filtersNotHonored>0 ? '\u2713 Saved \u2014 change a filter to turn on alerts'
+          : '\u2713 Saved \u2014 Coming Back isn\u2019t emailed');
+      }).catch(function(){ if(optInWatchId) ui('__ssReset'); });
   };
+  // Safety net for sessions that did not pass through a sign-in route this visit: once per browser
+  // session, a signed-in visitor's anonymous watches move to the account — alerts OFF.
+  // Reads the STORED id only — never mints one: a visitor who never saved anything has nothing to claim.
+  try{ (function(){ var t=tok(); var em=t?email(t):''; var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
+    if(!t||!em||!aid) return; if(typeof window.__tokenExpired==='function'&&window.__tokenExpired(t)) return;
+    var k='mindy_anon_claimed:'+em; if(sessionStorage.getItem(k)) return;
+    window.__claimAnonWatches(null,function(){ try{ sessionStorage.setItem(k,'1'); }catch(e){} }); })(); }catch(e){}
 
   // ── RESTORE ──────────────────────────────────────────────────────────────
   // Show what this visitor already kept, rather than making them click Save
@@ -5982,6 +6156,10 @@ const DRAWER_CSS = '<style>'
   + 'visibility:hidden;pointer-events:none}'
   + '.oppdrawer.show{transform:none;visibility:visible;pointer-events:auto}'
   + '@media(max-width:1100px){.oppdrawer,.oppbd{left:0;right:0}}'
+  // Phones: the site-wide floating "Get help" button (help-widget.ts, fixed bottom-right) covered the drawer's
+  // bottom actions ("View on USASpending"). Hide it while a drawer is open; it returns when the drawer closes
+  // (QA sweep, 2026-11-29). Support stays reachable from the account menu.
+  + '@media(max-width:640px){body:has(.oppdrawer.show) .mhw-btn,body:has(.oppdrawer.show) .mhw-p{display:none!important}}'
   // ── Zillow-style action bar (sticky top of the drawer) ──
   + '.oppbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;'
   + 'padding:12px 26px;background:#fff;border-bottom:1px solid var(--line)}'
@@ -6560,6 +6738,7 @@ const DRAWER_JS = `<script>
     // measured on prod: clipboard.writeText resolved and the label still read 'Share'.
     if(navigator.clipboard&&navigator.clipboard.writeText){ try{ navigator.clipboard.writeText(url); }catch(e){} done(); }
     else if(navigator.share){ try{ navigator.share({title:CUR.title||'Mindy',url:url}); }catch(e){} done(); }
+    else if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Copy this link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){}); }
     else { prompt('Copy this link:',url); done(); } };
   var _hide=document.getElementById('oppHide');
   if(_hide)_hide.onclick=function(){ if(CUR){ try{ var c=document.querySelector('.card[data-sol="'+(window.CSS&&CSS.escape?CSS.escape(CUR.sol||CUR.id):(CUR.sol||CUR.id))+'"]'); if(c)c.style.display='none'; }catch(e){} } close(); };
@@ -7658,7 +7837,7 @@ const DRAWER_JS = `<script>
     var isPred=vr.source==='predecessor';
     var howBody=isPred
       ? 'This estimate is anchored on the prior contract for this same requirement \\u2014 the strongest real-world comparison available. It is Mindy\\u2019s own estimate, built with our proprietary model, and updates as new award data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.'
-      : 'M-Estimate\\u2122 is Mindy\\u2019s own estimate \\u2014 built from thousands of real, comparable federal awards for similar work, using our proprietary model. It reflects the typical contract size for this kind of requirement, grounded in public USASpending award history, and updates as new awards data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.';
+      : 'M-Estimate\\u2122 is Mindy\\u2019s own estimate \\u2014 built from real, comparable federal awards for similar work, using our proprietary model. It reflects the typical contract size for this kind of requirement, grounded in public USASpending award history, and updates as new awards data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.';
     // The number is REPRINTED here (Eric 2026-08-04: "put M-estimate detail info with number back down
     // there") — the hero has the headline; this is the detailed market context. Band + N comps beside it.
     var comps=(vr.n?(vr.n+' comparable award'+(vr.n===1?'':'s')):'');
@@ -7778,9 +7957,17 @@ const DRAWER_JS = `<script>
   function loadMWin(opp,vr,pin){
     var em='',tk=''; try{ em=_uemail(); tk=localStorage.getItem('mi_beta_auth_token')||''; }catch(e){}
     // Gate on the TOKEN, not the decoded email (Eric 2026-08-04 bug: a signed-in user saw the
-    // sign-in shell). _uemail() decodes the wrong JWT segment and can return '' even with a valid
-    // token — so gating on the decoded email short-circuited authed users to signed-out. The route
-    // now derives the email server-side from the verified token, so a token is enough to fetch.
+    // sign-in shell). _uemail() can return '' for a user who genuinely holds a valid token — its
+    // fallback path depends on briefings_access_email being present — so gating on the decoded
+    // email short-circuited authed users to signed-out. The route now derives the email
+    // server-side from the verified token, so a token is enough to fetch.
+    // ⚠️ CORRECTED 2026-09-08 (census): this comment used to claim _uemail() "decodes the wrong
+    // JWT segment." It does not. The MI session token is NOT a JWT — createMIAuthSessionToken
+    // (src/lib/two-factor-session.ts) mints base64url(payload) + '.' + hmac -- TWO parts, payload FIRST,
+    // so split('.')[0] is exactly right. Verified by minting a real token and running the
+    // shipped _uemail body against it: it returns the correct email. The false claim cost a
+    // full "possible auth defect across nine map sites" investigation before it was disproved.
+    // Do not "fix" _uemail to read segment [1]; that would break every signed-in user.
     // pin carries the UNIVERSAL DNA (sbf/src) the pursue shell shows to everyone.
     // NO token = a genuine visitor. An EXPIRED token = a lapsed session, and those deserve
     // different words: "Sign in for your recommendation" reads as a marketing gate to someone who
@@ -8230,6 +8417,7 @@ const DRAWER_JS = `<script>
       + sec('Recompete facts','<div class="bf-grid">'+factRows+'</div>','facts')
       + toBlock
       + histSec
+      + '<div id="rcCompBox"></div>'          // how the current award was competed (on-demand, fail-soft)
       + '<div id="rcIntelBox">'+secSkel('Market Intelligence',3)+'</div>'   // section skeleton until the intel fetch lands (P1C)
       + aiSec(CUR)                                // "Should I bid?" — runAI accepts the row id (nid)
       + '<div id="xsellOpen"></div>'              // "Ways to win": open bids in this NAICS+state (on-demand)
@@ -8485,6 +8673,43 @@ const DRAWER_JS = `<script>
   // drawer that already has .show. Viewport / MAX_PINS have ZERO bearing: missing pin → fetch
   // /api/app/recompete-row?id= (forecast gold master: in-memory first, then by-id).
   var _rcFetchKey='';
+  // How the CURRENT award was competed (Agent 4, 2026-11-28, from the #2605/#2592 competition fields):
+  // offers received (labelled when the count is the parent vehicle's), the set-aside on the award record
+  // (and its source), and the current vs potential end (options remaining). Same lookup as the MCP
+  // expiring-contracts tool (/api/app/recompete-competition). A null is "not reported on the award record",
+  // never zero. A failed or empty lookup removes the section; it never shows a spinner that can't resolve.
+  function rcCompetitionHTML(c){
+    if(!c)return '';
+    var NR='Not reported on the award record';
+    var rows=[];
+    if(c.label)rows.push({k:'Competition',v:String(c.label)});
+    rows.push({k:'Offers received',v:(c.offers==null)?NR:(String(c.offers)+(c.offers_source==='usaspending_parent_idv'?' (on the parent vehicle, not this order)':''))});
+    rows.push({k:'Set-aside on the award',v:c.set_aside?(String(c.set_aside)+(c.set_aside_source==='usaspending_parent_idv'?' (from the parent vehicle)':'')):NR});
+    var cur=c.current_end?String(c.current_end).slice(0,10):'', pot=c.potential_end?String(c.potential_end).slice(0,10):'';
+    // Two short rows, not one long value: in the two-column drawer grid at phone width a combined value
+    // wrapped to five lines (QA sweep, 2026-11-29).
+    if(pot&&cur&&pot>cur){ rows.push({k:'Current period ends',v:longDate(cur)}); rows.push({k:'Options to',v:longDate(pot)}); }
+    else if(pot)rows.push({k:'Potential end',v:longDate(pot)+' (no options left)'});
+    var known=(c.offers!=null)||!!c.set_aside||!!pot||(c['class']&&c['class']!=='unknown');
+    if(!known)return sec('How the current award was competed',empty('Competition isn\\u2019t reported on this award\\u2019s USASpending record.'),'rccomp');
+    return sec('How the current award was competed',
+      '<div class="bf-grid">'+rows.map(function(f){return '<div class="bf-row"><div class="bf-k">'+esc(f.k)+'</div><div class="bf-v">'+esc(f.v)+'</div></div>';}).join('')+'</div>'
+      + '<div class="ai-note">From the USASpending award record. Offers counted on a parent vehicle are offers on the vehicle, not on this order.</div>','rccomp');
+  }
+  window.__rcCompetitionHTML=rcCompetitionHTML;
+  function loadRecompeteCompetition(o){
+    var box=document.getElementById('rcCompBox'); if(!box)return;
+    var id=String((o&&(o.nid||o.sol))||''); if(!id){ box.innerHTML=''; return; }
+    var want=id;
+    fetch('/api/app/recompete-competition?id='+encodeURIComponent(id)+'&agency='+encodeURIComponent((o&&o.agency)||'')+'&recipient='+encodeURIComponent((o&&o.title)||''))
+      .then(function(r){return r.json();}).then(function(d){
+        var b=document.getElementById('rcCompBox'); if(!b)return;
+        if(String(window.__recompeteOpenedId||'')!==want){ return; }   // a newer drawer owns the box
+        if(!(d&&d.success&&d.checked&&d.competition)){ b.innerHTML=''; return; }
+        b.innerHTML=rcCompetitionHTML(d.competition);
+        try{ buildTabs(); }catch(e){}
+      }).catch(function(){ var b=document.getElementById('rcCompBox'); if(b)b.innerHTML=''; });
+  }
   function paintRecompeteDrawer(o){
     if(window.__resetOppSave)window.__resetOppSave();
     dr.classList.remove('buyer-accent'); // non-buyer entity → blue accent
@@ -8494,6 +8719,7 @@ const DRAWER_JS = `<script>
     buildTabs();
     if(document.getElementById('rcTaskOrders'))loadTaskOrders(o);
     loadRecompeteIntel(o); // agency intel + pricing + BD roster (fail-soft, on-demand)
+    loadRecompeteCompetition(o); // offers, set-aside on the record, options remaining (fail-soft, on-demand)
     loadCrossSellOpen(o);  // "Ways to win": open bids in the same NAICS + state (direct-bid targets)
     window.__recompeteOpenedId=String(o.nid||o.sol||'');
   }
@@ -9778,8 +10004,12 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     // Saved-search "Updates N" badge — unseen new matches across the user's saved searches.
     fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:H})
       .then(function(r){return r.json();}).then(function(d){
-        var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-        if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+        // Same rule as watchBadgeLabel (#3038): a total when every search is known, "N+" (a labelled floor) when some
+        // are unknown, nothing otherwise. An unknown count is never shown as 0 or as a confident total.
+        // VERBATIM copy of WATCH_BADGE_LABEL_JS (this template is checked without template interpolation; drift-tested)
+        var lbl=(function(d){if(!d||!d.success)return null;if(typeof d.count==='number')return d.count>0?(d.count>99?'99+':String(d.count)):null;var k=typeof d.knownCount==='number'?d.knownCount:0;return k>0?(k>99?'99':String(k))+'+':null;})(d);
+        var b=document.getElementById('savedBadge');
+        if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
       }).catch(function(){});
   };
   window.__mapBootView();
@@ -9989,7 +10219,35 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
           return failError('not_ready');
         }
         var sess=window.__mapSession();
-        if(!sess){ waitForAuth(); return failSignin(); }
+        // SIGNED OUT: a watch this BROWSER saved opens without signing in (option A). Ownership is the
+        // browser's stored anon id — the watch id in the URL alone can never open someone else's.
+        if(!sess){
+          var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
+          if(!/^anon:[0-9a-f-]{36}$/i.test(aid)){ waitForAuth(); return failSignin(); }
+          var adone=false; var asig0=intentSig();
+          fetch('/api/app/map-watch?id='+encodeURIComponent(wantId),{headers:{'x-mindy-anon-id':aid}})
+            .then(function(r){ return r.json().catch(function(){ return null; }); })
+            .then(function(d){
+              if(adone||my!==seq)return; adone=true;
+              // A failed lookup is an ERROR (retryable), not "you don't own this" — only a clean empty answer means sign in.
+              if(!d||!d.success) return failError('anon_lookup');
+              var w=d.watches&&d.watches[0];
+              if(!w||String(w.id)!==wantId){ waitForAuth(); return failSignin(); }
+              clearTimeout(ceiling);   // loaded: the 8s "still restoring" notice must not replace what follows
+              // Same rule as the signed-in path: if the reader changed the map while we waited, ask first.
+              var asigNow=intentSig();
+              if(asig0!=null&&asigNow!=null&&asigNow!==asig0){
+                release();
+                notice({kind:'superseded',icon:'info',title:'Your saved search loaded after you changed the map',
+                  sub:[{t:'\\u201c'+String(w.name||'Untitled').slice(0,80)+'\\u201d is ready. Your current filters haven\\u2019t changed.'}],
+                  actions:[{id:'apply',label:'Apply it',primary:true,fn:function(){ applyNow(w); }},{id:'keep',label:'Keep my changes',fn:keepMine}]});
+                track('superseded'); return;
+              }
+              applyNow(w);
+            })
+            .catch(function(){ if(adone||my!==seq)return; adone=true; failError('network'); });
+          return;
+        }
         if(sess.expired){ waitForAuth(); return failExpired(); }
         var done=false;
         // The market as it stands when we ask. If it differs when the answer lands, the reader has
@@ -10099,6 +10357,13 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
   // same q. Eric (2026-09-23): "Any explicit discovery intent in the URL suppresses conflicting/
   // restored discovery memory. Equality of one field does not authorize restoring the rest of the
   // remembered market." So a reload after typing restores the query only — by design.
+  // The scope-link trigger, published so the ?strategy= handler uses the SAME test (one list, no drift):
+  // true when this URL carries any key the scope handler below applies.
+  window.__scopeLinkPresent=function(){
+    var qs=location.search||'';
+    return ['agency','naics','state','setAside','psc','q','posted','mode','horizon','office','subAgency','subagency','vehicle','parent','work']
+      .some(function(k){ var m=qs.match(new RegExp('[?&]'+k+'=([^&]+)')); return !!(m&&decodeURIComponent(m[1].split('+').join(' ')).trim()); });
+  };
   (function(){ try{
     function P(k){ var m=(location.search||'').match(new RegExp('[?&]'+k+'=([^&]+)')); return m?decodeURIComponent(m[1].split('+').join(' ')).trim():''; }
     var agency=P('agency'), naics=P('naics'), state=P('state'), setAside=P('setAside'), psc=P('psc'), q=P('q');
@@ -10116,6 +10381,11 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     // verified vehicle registry; an unknown/ambiguous name comes back as a refinement, never all orders.
     var vehicle=P('vehicle'), parent=P('parent'), work=P('work'), leadMax=P('leadMax'), minValue=P('minValue');
     if(!agency&&!naics&&!state&&!setAside&&!psc&&!q&&!posted&&!mode&&!horizon&&!office&&!subAgency&&!vehicle&&!parent&&!work)return;   // nothing asked for -> leave the map alone
+    // TODAY'S LENS with a scope (?strategy=…&naics=…, todays-lens-link.ts). The strands ride THIS
+    // restore (opts.strategy) so naics + strategy land in ONE __applySavedSearch pass. The standalone
+    // ?strategy= handler below checks window.__scopeLinkPresent() and stands down for such links —
+    // exactly one handler initializes the filters. A strategy-only link (older emails) is unchanged.
+    var strategy=P('strategy');
     var tries=0; (function go(){
       if(typeof window.__applySavedSearch!=='function'){
         if(++tries<40)return setTimeout(go,150); return;
@@ -10215,7 +10485,8 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
         // Horizon toggles during this restore must not rewrite the link being restored.
         window.__urlRestoring=true;
         try{
-          window.__applySavedSearch({ mode:_mode, filters:f });
+          if(strategy){ f.strategy=strategy; window.__applySavedSearch({ mode:_mode, filters:f },{ strategy:true }); }
+          else window.__applySavedSearch({ mode:_mode, filters:f });
           // Legacy isolation (unchanged for agency/naics/… links without q or horizon): an explicit
           // ?mode= isolates that horizon; otherwise the pre-existing _mode fallback applies. Skipped
           // whenever the link states its horizons (f.horizons) — the URL is exact, not a fallback.
@@ -10402,8 +10673,93 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     var m=(location.search||'').match(/[?&]strategy=([^&]+)/); if(!m)return;
     var want=decodeURIComponent(m[1]).split(',').map(function(s){return s.trim();}).filter(Boolean);
     if(!want.length)return;
+    function qp(k){ var x=(location.search||'').match(new RegExp('[?&]'+k+'=([^&]+)')); return x?decodeURIComponent(x[1]).trim():''; }
+    // ONE WRITER. A lens link that also carries a scope (?naics= …) is applied by the scope-link
+    // handler in the same __applySavedSearch pass (opts.strategy). This handler then only draws the
+    // pill once those boxes are checked — it must NOT write FILT a second time (that race let the
+    // scope restore's FILT reset drop the strands). A strategy-only link (older emails) still applies
+    // here, exactly as before.
+    var scoped=(typeof window.__scopeLinkPresent==='function')&&window.__scopeLinkPresent();
+    // What the lens counted and WHEN (todays-lens-link.ts). Labels only — the exact historical set
+    // was never stored, so the pill never claims to show "the alert's N".
+    var lensN=qp('lens_n'), lensOn=qp('lens_on'), src=qp('src');
+    var nThen=/^[0-9]{1,7}$/.test(lensN)?parseInt(lensN,10):null;
+    var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var onLabel=''; var dm=lensOn.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/); if(dm&&+dm[2]>=1&&+dm[2]<=12)onLabel=MON[+dm[2]-1]+' '+(+dm[3]);
+    // The link's NAICS as a SORTED SET, compared with __lensFilters().naics (also a sorted set).
+    var linkNaics=qp('naics').split(',').map(function(c){ return c.trim(); }).filter(Boolean).sort().join(',');
+    function drawPill(applied){
+      try{
+        // ANCHOR: .mapwrap (position:relative, the map's own box). The original selector
+        // '.map-controls' does NOT EXIST anywhere in this codebase, so querySelector returned
+        // null and the pill fell through to document.body — absolutely positioned against the
+        // PAGE, which is how it landed on top of the "Pursuits" nav item (Eric, 2026-08-17).
+        // template.html:903 already appends overlays to .mapwrap; same pattern.
+        if(document.getElementById('todaysLensPill'))return;
+        var host=document.querySelector('.mapwrap')||document.body;
+        var pill=document.createElement('div'); pill.id='todaysLensPill';
+        pill.style.cssText='position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:600;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#1e3a8a,#7c3aed);color:#fff;font:600 13px Inter,system-ui,sans-serif;padding:7px 12px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25)';
+        // Name each strand with its OWN checkbox label ("SB-Friendly", "Set-Aside"), not a
+        // title-cased key — that rendered "Sb Friendly" / "Set Aside" in the pill.
+        var human=applied.map(function(k){
+          var box=document.querySelector('.mf-strategy[value="'+k+'"]');
+          var lbl=box&&box.parentNode?String(box.parentNode.textContent||'').trim():'';
+          return lbl||k.split('_').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' ');
+        }).join(' · ');
+        var col=document.createElement('div'); col.style.cssText='display:flex;flex-direction:column;align-items:center;line-height:1.25';
+        var ttl=document.createElement('span'); ttl.textContent='\\uD83D\\uDD2D Today\\u2019s Lens: '+human; col.appendChild(ttl);
+        // THEN vs NOW — the count the alert/hero showed is labelled with WHEN it was counted, and the
+        // map's own live total is labelled "now". Two numbers, two times, never presented as one.
+        var sub=null;
+        if(nThen!==null){
+          sub=document.createElement('span'); sub.id='todaysLensCounts'; sub.style.cssText='font:500 11.5px Inter,system-ui,sans-serif;opacity:.92';
+          col.appendChild(sub); pill.style.borderRadius='14px';
+        }
+        pill.appendChild(col);
+        var x=document.createElement('button'); x.textContent='\\u2715'; x.setAttribute('aria-label','Clear Today\\u2019s Lens');
+        x.style.cssText='all:unset;cursor:pointer;font-weight:700;opacity:.85;padding:0 2px';
+        // Clear through the BRIDGE, exactly like the apply path below. readDeep/fetchView
+        // are VIEWPORT_JS locals invisible from this block — calling them bare threw a
+        // ReferenceError that the catch swallowed, so the ✕ unchecked the boxes and then silently
+        // left the map filtered (measured on prod 2026-08-17).
+        x.onclick=function(){ try{ document.querySelectorAll('.mf-strategy:checked').forEach(function(b){b.checked=false;}); if(typeof window.__applyStrategyBoxes==='function')window.__applyStrategyBoxes(); pill.remove(); }catch(e){} };
+        pill.appendChild(x); host.appendChild(pill);
+        if(!sub)return;
+        var thenTxt=(src==='alert')
+          ? nThen.toLocaleString('en-US')+' recommended when your alert was sent'+(onLabel?' ('+onLabel+')':'')
+          : nThen.toLocaleString('en-US')+' recommended in Today\\u2019s Intel';
+        var wantStrat=applied.slice().sort().join(',');
+        var tick=function(){
+          if(!document.getElementById('todaysLensPill'))return;
+          var nowTxt='';
+          var lf=(typeof window.__lensFilters==='function')?window.__lensFilters():null;
+          // Same lens = same strands, same NAICS set, and the painted round loaded ONLY Open (the lens
+          // counts Open listings; a total that adds Recompete/Forecast describes a different population).
+          var same=!!lf&&lf.strategy===wantStrat&&(!linkNaics||lf.naics===linkNaics)&&lf.horizons==='open';
+          var t=window.__mapMatchTotals;
+          if(!same) nowTxt='';                                   // filters changed — the "now" number would describe a different set
+          else if(!t||!t.settled) nowTxt=' \\u00b7 counting now\\u2026';
+          else if(t.totalKnown===false||t.anyFailed) nowTxt=' \\u00b7 current count unavailable';
+          // MARKET truth, not the mappable count: the lens counted every matching notice, mapped
+          // or not, so "now" adds the matches with no map location (map-truth contract). Unknown
+          // unmapped → "at least", never a number that silently leaves them out.
+          else if(typeof t.unmapped==='number') nowTxt=' \\u00b7 '+(Number(t.total||0)+t.unmapped).toLocaleString('en-US')+' match now';
+          else nowTxt=' \\u00b7 at least '+Number(t.total||0).toLocaleString('en-US')+' match now';
+          sub.textContent=thenTxt+nowTxt;
+          setTimeout(tick,1000);
+        };
+        tick();
+      }catch(e){}
+    }
     var tries=0; (function go(){
       var boxes=document.querySelectorAll('.mf-strategy');
+      if(scoped){
+        // The scope handler owns the filters; wait for ITS checked boxes, then name them. Never write.
+        var on=[]; boxes.forEach(function(b){ if(b.checked&&want.indexOf(b.value)>=0)on.push(b.value); });
+        if(on.length){ drawPill(on); return; }
+        if(tries++<40)setTimeout(go,150);
+        return;
+      }
       // Guard on the BRIDGE (a real global), not on readDeep/fetchView — those are VIEWPORT_JS
       // locals this block cannot see, so guarding on them never passed and the lens silently
       // never applied. See window.__applyStrategyBoxes for the measured failure.
@@ -10412,33 +10768,7 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
         boxes.forEach(function(b){ if(want.indexOf(b.value)>=0){ b.checked=true; applied.push(b.value); } });
         if(!applied.length)return;           // junk param → nothing to apply (no fabricated lens)
         applied=window.__applyStrategyBoxes()||applied;
-        // The "Today's Lens" pill — names the lens the briefing configured; click ✕ to clear it.
-        try{
-          // ANCHOR: .mapwrap (position:relative, the map's own box). The original selector
-          // '.map-controls' does NOT EXIST anywhere in this codebase, so querySelector returned
-          // null and the pill fell through to document.body — absolutely positioned against the
-          // PAGE, which is how it landed on top of the "Pursuits" nav item (Eric, 2026-08-17).
-          // template.html:903 already appends overlays to .mapwrap; same pattern.
-          var host=document.querySelector('.mapwrap')||document.body;
-          var pill=document.createElement('div'); pill.id='todaysLensPill';
-          pill.style.cssText='position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:600;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#1e3a8a,#7c3aed);color:#fff;font:600 13px Inter,system-ui,sans-serif;padding:7px 12px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25)';
-          // Name each strand with its OWN checkbox label ("SB-Friendly", "Set-Aside"), not a
-          // title-cased key — that rendered "Sb Friendly" / "Set Aside" in the pill.
-          var human=applied.map(function(k){
-            var box=document.querySelector('.mf-strategy[value="'+k+'"]');
-            var lbl=box&&box.parentNode?String(box.parentNode.textContent||'').trim():'';
-            return lbl||k.split('_').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' ');
-          }).join(' · ');
-          pill.innerHTML='<span>\\uD83D\\uDD2D Today\\u2019s Lens: '+human+'</span>';
-          var x=document.createElement('button'); x.textContent='\\u2715'; x.setAttribute('aria-label','Clear Today\\u2019s Lens');
-          x.style.cssText='all:unset;cursor:pointer;font-weight:700;opacity:.85;padding:0 2px';
-          // Clear through the BRIDGE, exactly like the apply path 20 lines above. readDeep/fetchView
-          // are VIEWPORT_JS locals invisible from this block — calling them bare threw a
-          // ReferenceError that the catch swallowed, so the ✕ unchecked the boxes and then silently
-          // left the map filtered (measured on prod 2026-08-17).
-          x.onclick=function(){ try{ document.querySelectorAll('.mf-strategy:checked').forEach(function(b){b.checked=false;}); if(typeof window.__applyStrategyBoxes==='function')window.__applyStrategyBoxes(); pill.remove(); }catch(e){} };
-          pill.appendChild(x); host.appendChild(pill);
-        }catch(e){}
+        drawPill(applied);
         return;
       }
       if(tries++<40)setTimeout(go,150);
@@ -10569,11 +10899,37 @@ const SEARCH_PANEL_JS = `<script>(function(){
   // Persist an actual submitted search to user_search_history (fire-and-forget, non-blocking).
   // search_type:'zip' is deliberate — it is a valid type that is NOT in the profile columnMap,
   // so a map keyword search accrues history WITHOUT polluting the user's alert keywords.
-  var _lastCap='';
-  function captureSearch(q){ q=(q||'').trim(); if(!q||q.toLowerCase()===_lastCap) return; _lastCap=q.toLowerCase();
+  // ONE map_search PER SUBMITTED SEARCH, WITH ITS RESULT COUNT (activation, 2026-11-14). It used to
+  // fire at submit time with no count, and the natural-language path (__applySearchFilters) fired
+  // nothing at all, so "first meaningful search" (a submitted search with results > 0) could not be
+  // measured. Now every submit (keyword or parsed intent) opens ONE pending search, deduped on the
+  // lowercased text as before, and it is emitted when the round it caused settles:
+  //   results = the round's match total, or null when unknown (a failed horizon, or no settled round
+  //   within 20 s). Never 0 for unknown. query (text) is still sent only for the keyword path, as before;
+  //   the intent path sends query_len only. filters ride along via _track's _mapState (unchanged).
+  // Dedupe is PER PATH (keyword vs intent): typing the same text as a keyword after it ran as an intent
+  // must still record __lastQuery and the user_search_history row, exactly as before this change.
+  // If a submit causes no new round within 300 ms (the filters did not change), the count reported is
+  // the last settled round's, which is what the user is looking at.
+  var _lastCap='', _pend=null, _pendT=0;
+  function _srNow(){ try{ return performance.now(); }catch(e){ return Date.now(); } }
+  function _emitSearch(n){ var p=_pend; if(!p) return; _pend=null; clearTimeout(_pendT);
+    var m={query_len:p.len, via:p.via, results:(typeof n==='number')?n:null};
+    if(p.query) m.query=p.query;
+    try{ if(window.__track) window.__track('tool_use','map_search',m); }catch(e){} }
+  function _waitResults(){ var p=_pend; if(!p) return; var el=_srNow()-p.t0, s=window.__searchRoundState;
+    if(el>=20000){ _emitSearch(null); return; }
+    if(el>=300 && s && s.gen>0 && !s.pendingDispatch && s.settledGen===s.gen){ _emitSearch(s.results); return; }
+    _pendT=setTimeout(_waitResults,250); }
+  function beginSearch(q,via){ q=(q||'').trim(); var k=via+'|'+q.toLowerCase(); if(!q||k===_lastCap) return false; _lastCap=k;
+    if(_pend) _emitSearch(null);   // a newer submit supersedes: the older one's count is unknown, never dropped
+    _pend={len:q.length, via:via, query:(via==='keyword')?q.slice(0,80):'', t0:_srNow()};
+    _pendT=setTimeout(_waitResults,300);
+    return true; }
+  function captureSearch(q){ q=(q||'').trim(); if(!beginSearch(q,'keyword')) return;
     // What people TYPE on a map — the gap between browsing and searching, which is the
     // whole premise of principle 01. The query text is stored; it is a market term, not PII.
-    try{ if(window.__track) window.__track('tool_use','map_search',{query:q.slice(0,80)}); }catch(e){}
+    // (map_search itself is emitted by beginSearch once the round settles, with its result count.)
     // Expose the live query so a cards_shown impression can say whether the feed the user
     // saw was browsed-into or searched-into. Those are different products (principle 01).
     try{ window.__lastQuery=q; }catch(e){}
@@ -10658,11 +11014,19 @@ const SEARCH_PANEL_JS = `<script>(function(){
     Promise.all([pList,pBadge]).then(function(a){
       var d=a[0]||{}, bd=a[1]||{};
       var list=(d&&d.success&&d.searches)?d.searches:[];
-      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=p.count||0; });
+      // Per-search new-match counts. An UNKNOWN count (null: the search's query failed or its filters are unreadable)
+      // is kept as null and drawn as a muted "?", never coerced to 0, which would read as "nothing new" (#3038 follow-up).
+      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=(typeof p.count==='number')?p.count:null; });
       if(!list.length){ box.innerHTML=''; maybeHint(); return; }
       var h='<div class="zsp-sep"></div><div class="zsp-h">Saved searches</div>';
-      list.slice(0,6).forEach(function(s,i){ var n=counts[s.id]||0;
-        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'')+'</button>'; });
+      // A search with no confirmed count (badge call failed, or the search is missing from it) is UNKNOWN too, never 0.
+      // The badge route evaluates OPEN-mode searches only, so a recompete/forecast-mode search is never counted:
+      // it draws nothing (a "?" there would be permanent and false).
+      list.slice(0,6).forEach(function(s,i){ var isOpen=!s.mode||s.mode==='open';
+        var n=!isOpen?0:(Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:null);
+        var bdg=n===null?'<b class="badge unk" title="Couldn&#39;t check this search for new matches">?</b>'
+          :(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'');
+        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+bdg+'</button>'; });
       box.innerHTML=h; window.__zspSaved=list; maybeHint();
     }).catch(function(){ box.innerHTML=''; maybeHint(); });
   }
@@ -10841,6 +11205,7 @@ const SEARCH_PANEL_JS = `<script>(function(){
   input.addEventListener('keydown',function(e){ if(e.key==='Enter'){ var q=(input.value||'').trim(); clearTimeout(acTimer); acSeq++; /* the last keystroke's suggestions must not reopen after the submit */ setTimeout(function(){ if(q){ pushRecent(q);
         var intent=null; try{ intent=parseSearchIntent(q); }catch(err){ intent=null; }
         if(intent && typeof window.__applySearchFilters==='function' && window.__applySearchFilters(intent)){
+          beginSearch(q,'intent'); // the natural-language path now emits map_search too (no query text)
           var zi=document.getElementById('zsearchInput'); if(zi)zi.value=(typeof window.__lastAppliedKeyword==='string'?window.__lastAppliedKeyword:intent.keyword); // reflect the ACTUAL applied keyword (Players keeps the agency word)
         } else { captureSearch(q); }
       } close(); },0); } if(e.key==='Escape'){ close(); input.blur(); } });
@@ -10938,6 +11303,17 @@ const ASK_MINDY_CSS =
   + '.amk-in{display:flex;gap:8px;align-items:flex-end}'
   + '.amk-attach{margin-bottom:6px}.amk-attach-bar{display:flex;align-items:center;gap:8px}.amk-clip{flex:none;border:1px solid #dde3ec;background:#fff;color:#334155;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 9px}.amk-clip:disabled{opacity:.5;cursor:default}'
   + '.amk-priv{font:500 11px Inter,system-ui,sans-serif;color:#6b7787}.amk-docs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-doc{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid #dde3ec;border-radius:7px;padding:2px 4px 2px 8px;font:500 11.5px Inter,system-ui,sans-serif;color:#334155}'
+  + '.amk-mydocs{margin-bottom:6px;position:relative}.amk-mydocs-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-mydocs-files:empty{display:none}.amk-card .amk-mydocs{display:none}'
+  + '.amk-drive{margin-bottom:6px;position:relative}.amk-drive-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-drive-files:empty{display:none}.amk-drive-bar{display:flex;align-items:center;gap:8px}'
+  + '.amk-drive-menu{position:absolute;bottom:100%;left:0;z-index:5;width:min(300px,100%);margin-bottom:4px;border:1px solid #dde3ec;border-radius:9px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.12);padding:4px}.amk-drive-menu[hidden]{display:none}'
+  + '.amk-drive-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26;cursor:pointer;text-decoration:none}.amk-drive-item:hover{background:#f1f5f9}'
+  + '.picker-dialog-bg{z-index:2700!important}.picker-dialog,.picker.modal-dialog{z-index:2701!important}'
+  + '.amk-drive-consent{margin-top:6px;border:1px solid #bcd3fb;background:#f5f9ff;border-radius:9px;padding:8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26}.amk-drive-consent[hidden]{display:none}.amk-drive-consent p{margin:0 0 6px}.amk-drive-consent-bar{display:flex;gap:6px}'
+  + '.amk-drive-msg{font:500 11.5px Inter,system-ui,sans-serif;color:#b45309;margin-top:4px}.amk-drive-msg:empty{display:none}.amk-card .amk-drive{display:none}'
+  + '.amk-drive-od{margin-top:6px;border:1px solid #dde3ec;border-radius:9px;padding:6px;background:#fff}.amk-drive-od[hidden]{display:none}.amk-od-hd{display:flex;justify-content:space-between;align-items:center;font:600 12px Inter,system-ui,sans-serif;color:#111c26;margin-bottom:4px}.amk-od-x{border:0;background:none;cursor:pointer;color:#6b7787;font:600 14px Inter}'
+  + '.amk-od-q input{width:100%;box-sizing:border-box;border:1px solid #dde3ec;border-radius:7px;padding:5px 8px;font:400 12px Inter,system-ui,sans-serif;margin-bottom:4px}.amk-od-path button{border:0;background:none;color:#2563eb;cursor:pointer;font:500 11.5px Inter,system-ui,sans-serif;padding:0 2px}.amk-od-path button:disabled{color:#6b7787;cursor:default}'
+  + '.amk-od-list{max-height:200px;overflow-y:auto;font:500 12px Inter,system-ui,sans-serif;color:#6b7787}.amk-od-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:5px 6px;color:#111c26;cursor:pointer;font:500 12px Inter,system-ui,sans-serif}.amk-od-item:hover{background:#f1f5f9}.amk-od-err{font:500 11.5px Inter,system-ui,sans-serif;color:#b91c1c}.amk-od-err:empty{display:none}'
+  + '@media(prefers-color-scheme:dark){.amk-drive-menu,.amk-drive-od{background:#0d141d;border-color:#202b39}.amk-drive-item,.amk-od-item,.amk-od-hd{color:#eaf1f8}.amk-drive-item:hover,.amk-od-item:hover{background:#16202c}}'
   + '.amk-shots{margin-bottom:6px}.amk-shot-list{display:flex;flex-wrap:wrap;gap:6px}.amk-shot-list:empty{display:none}.amk-shot{position:relative;width:64px;height:44px;border:1px solid #dde3ec;border-radius:7px;overflow:hidden;background:#f5f8fb}.amk-shot img{width:100%;height:100%;object-fit:cover;display:block}'
   + '.amk-shot button{position:absolute;top:2px;right:2px;border:0;border-radius:4px;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font:600 10px Inter,system-ui,sans-serif;line-height:1;padding:2px 4px}.amk-shot-note{font:500 11.5px Inter,system-ui,sans-serif;color:#b45309;margin-top:4px}.amk-shot-note:empty{display:none}'
   + '.amk-doc button{border:0;background:none;color:#6b7787;cursor:pointer;font:600 12px Inter;padding:0 4px}.amk-attach-err{font:500 11.5px Inter,system-ui,sans-serif;color:#b91c1c}.amk-attach-err:empty{display:none}'
@@ -10963,6 +11339,7 @@ const ASK_MINDY_CSS =
   + '.amk-hist-row{display:flex;align-items:center;gap:4px;border-radius:8px}.amk-hist-row:hover{background:#f1f5f9}.amk-hist-row.cur{background:#eaf1fe}'
   + '.amk-hist-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;border:0;background:none;text-align:left;padding:8px 10px;cursor:pointer}.amk-hist-item b{font:600 13px Inter,system-ui,sans-serif;color:#111c26;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.amk-hist-item span{font:500 11px Inter,system-ui,sans-serif;color:#64748b}'
   + '.amk-hist-del{flex:none;border:0;background:none;color:#94a3b8;font:400 18px/1 Inter,system-ui,sans-serif;padding:4px 8px;cursor:pointer}.amk-hist-del:hover{color:#b91c1c}.amk-hist-err{font:500 11px Inter,system-ui,sans-serif;color:#b91c1c;padding-right:6px}'
+  + '.amk-hist-row{flex-wrap:wrap}.amk-hist-row.confirming .amk-hist-del{display:none}.amk-hist-confirm{flex-basis:100%;display:flex;align-items:center;gap:8px;padding:0 10px 8px;font:500 12px Inter,system-ui,sans-serif;color:#475569}.amk-hist-yes{border:0;background:#b91c1c;color:#fff;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 10px;cursor:pointer}.amk-hist-yes:disabled{opacity:.6}.amk-hist-no{border:1px solid #dde3ec;background:#fff;color:#334155;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 10px;cursor:pointer}'
   + '.amk-hist-msg{font:500 12.5px Inter,system-ui,sans-serif;color:#475569;padding:10px 4px}.amk-hist-retry{border:1px solid #bcd3fb;background:#eaf1fe;color:#1d4ed8;font:600 12px Inter,system-ui,sans-serif;border-radius:8px;padding:6px 10px;cursor:pointer}'
   + '@media(prefers-color-scheme:dark){.amk-tool{background:#0d141d;color:#cbd5e1;border-color:#202b39}.amk-hist-hd,.amk-hist-item b{color:#eaf1f8}.amk-hist-row:hover{background:#111a26}.amk-hist-row.cur{background:#0f1f3a}}'
   + '.amk-stop{display:inline-block;margin-top:6px;border:1px solid #dde3ec;background:#fff;color:#334155;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 10px;cursor:pointer}.amk-stop:hover{background:#f1f5f9}'
@@ -10990,6 +11367,7 @@ const ASK_MINDY_CSS =
   + '.amk-repbtn{flex:none;border:1px solid #bcd3fb;background:#eaf1fe;color:#1d4ed8;font:600 11.5px Inter,system-ui,sans-serif;border-radius:8px;padding:5px 10px;cursor:pointer;align-self:flex-start}'
   + '.amk-repcard{margin-top:9px;border:1px solid #d3e2fc;background:#f5f9ff;border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}'
   + '.amk-repcard-t{flex:1;min-width:150px;display:flex;flex-direction:column}.amk-repcard-t b{font:700 13px Inter,system-ui,sans-serif;color:#111c26;overflow-wrap:anywhere}.amk-repcard-t span{font:500 11.5px Inter,system-ui,sans-serif;color:#64748b}'
+  + '.amk-repcard-docs{color:#1d4ed8;font-weight:600;text-decoration:none}.amk-repcard-docs:hover{text-decoration:underline}@media(prefers-color-scheme:dark){.amk-repcard-docs{color:#93c5fd}}'
   + '.amk-repcard-open{flex:none;border:0;background:#2563eb;color:#fff;font:700 12px Inter,system-ui,sans-serif;border-radius:8px;padding:7px 12px;cursor:pointer}'
   + '@media(prefers-color-scheme:dark){.amk-repcard{background:#0d141d;border-color:#202b39}.amk-repcard-t b{color:#eaf1f8}}'
   + '.amk-up{text-align:center;padding:30px 20px}.amk-up h4{font:800 16px Inter;margin:0 0 6px;color:#111c26}.amk-up p{font:500 13px Inter;color:#6b7787;margin:0 0 14px}'
@@ -11219,7 +11597,7 @@ const ASK_MINDY_JS = `<script>(function(){
   }
   function newChat(){
     if(busy||oppCtx) return;
-    sessionId=''; history=[]; viewState={sessionId:'',history:[]}; saveView(); clearFollowups(); greet(); hideHistory();
+    sessionId=''; history=[]; viewState={sessionId:'',history:[]}; saveView(); clearFollowups(); greet(); hideHistory(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
     if(input){ input.value=''; input.focus(); }
     try{ if(window.__track) window.__track('tool_use','map_chat_new',{}); }catch(e){}
   }
@@ -11256,7 +11634,7 @@ const ASK_MINDY_JS = `<script>(function(){
           var m=document.createElement('span'); var dt=s.updated_at?new Date(s.updated_at):null; m.textContent=(dt&&!isNaN(dt.getTime()))?dt.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
           open.appendChild(t); open.appendChild(m); open.onclick=function(){ openConversation(s.id); };
           var del=document.createElement('button'); del.type='button'; del.className='amk-hist-del'; del.setAttribute('aria-label','Delete conversation'); del.title='Delete conversation'; del.textContent='\u00d7';
-          del.onclick=function(){ deleteConversation(s.id,row); };
+          del.onclick=function(){ confirmDelete(s.id,row); };
           row.appendChild(open); row.appendChild(del); list.appendChild(row);
         });
       })
@@ -11269,7 +11647,7 @@ const ASK_MINDY_JS = `<script>(function(){
       .then(function(r){ if(!r.ok) throw new Error('session '+r.status); return r.json(); })
       .then(function(d){
         if(!d||!d.success||!Array.isArray(d.messages)) throw new Error('shape');
-        sessionId=sid;
+        sessionId=sid; if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
         history=d.messages.filter(function(m){ return m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'; }).map(function(m){
           var h={role:m.role,content:m.content}; var f=m.deliverables&&Array.isArray(m.deliverables.files)?m.deliverables.files:null; if(f&&f.length) h.files=f;
           var r=m.market_report?savedReport({id:m.market_report.report_id,title:m.market_report.title}):null; if(r) h.report=r; if(m.role==='assistant'&&m.research_mode) h.tag=betaLabel(m.research_mode.label); return h; });
@@ -11278,16 +11656,28 @@ const ASK_MINDY_JS = `<script>(function(){
       })
       .catch(function(){ histMsg(list,"Couldn't open that conversation. Try again.",true); });
   }
+  // Deleting a conversation is permanent, so the row asks first: "Delete this conversation? Delete / Cancel".
+  function confirmDelete(sid,row){
+    if(row.querySelector('.amk-hist-confirm')) return;
+    var c=document.createElement('div'); c.className='amk-hist-confirm'; c.setAttribute('role','group'); c.setAttribute('aria-label','Confirm delete');
+    var q=document.createElement('span'); q.textContent='Delete this conversation?';
+    var yes=document.createElement('button'); yes.type='button'; yes.className='amk-hist-yes'; yes.textContent='Delete';
+    var no=document.createElement('button'); no.type='button'; no.className='amk-hist-no'; no.textContent='Cancel';
+    yes.onclick=function(){ yes.disabled=true; deleteConversation(sid,row); };
+    no.onclick=function(){ if(c.parentNode) c.parentNode.removeChild(c); row.classList.remove('confirming'); };
+    c.appendChild(q); c.appendChild(yes); c.appendChild(no);
+    row.classList.add('confirming'); row.appendChild(c); no.focus();
+  }
   function deleteConversation(sid,row){
     var em=email();
     fetch('/api/app/chat-sessions',{method:'DELETE',headers:Object.assign({'Content-Type':'application/json'},authHdrs()),body:JSON.stringify({email:em,sessionId:sid})})
       .then(function(r){
         if(!r.ok) throw new Error('delete '+r.status);
         if(row.parentNode) row.parentNode.removeChild(row);
-        if(sid===sessionId){ sessionId=''; history=[]; saveView(); greet(); }
+        if(sid===sessionId){ sessionId=''; history=[]; saveView(); greet(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset(); }
         var list=histEl.querySelector('.amk-hist-list'); if(list&&!list.querySelector('.amk-hist-row')) histMsg(list,'No saved conversations yet.');
       })
-      .catch(function(){ var e=row.querySelector('.amk-hist-err'); if(!e){ e=document.createElement('span'); e.className='amk-hist-err'; e.setAttribute('role','alert'); row.appendChild(e); } e.textContent="Couldn't delete. Try again."; });
+      .catch(function(){ var y=row.querySelector('.amk-hist-yes'); if(y) y.disabled=false; var e=row.querySelector('.amk-hist-err'); if(!e){ e=document.createElement('span'); e.className='amk-hist-err'; e.setAttribute('role','alert'); row.appendChild(e); } e.textContent="Couldn't delete. Try again."; });
   }
   // Public opener (does NOT auto-send). An explicit question (typed in the search bar, then "Ask") goes into the
   // box as the customer's own words. What is sent = what is in the box (map filters are not injected).
@@ -11316,8 +11706,10 @@ const ASK_MINDY_JS = `<script>(function(){
     tools.children[1].onclick=newChat;
     hd.insertBefore(tools,x||null);
   })();
-  ov.onclick=function(){ setOpen(false); };
-  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show')){ if(repIsOpen()){ repHide(true); return; } setOpen(false); } });
+  // While Google's file picker is open (drawer Drive control), a click or Esc belongs to the picker: it never closes the
+  // drawer (production 2026-11-28: the first click in the picker closed Ask Mindy).
+  ov.onclick=function(){ if(drivePickerShowing()) return; setOpen(false); };
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show')){ if(drivePickerShowing()) return; if(repIsOpen()){ repHide(true); return; } setOpen(false); } });
   // Auto-grow the textarea + Enter-to-send (Shift+Enter = newline).
   if(input){ input.addEventListener('input',function(){ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
     input.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(input.value); } }); }
@@ -11357,12 +11749,173 @@ const ASK_MINDY_JS = `<script>(function(){
     };
     amkDocs={reload:reload};
   }
+  // ── USE A FILE FROM MY DOCUMENTS (Eric, 2026-11-28: he could not find his documents inside Ask Mindy). Same gate as
+  // Attach (the server's doc-access "uploads"). Lists the acting scope's Vault documents from the existing list route
+  // (GET /api/app/vault, workspace headers like every drawer call); a pick is a removable chip and its id rides with
+  // each question as vaultDocuments (the server reads it for the acting-scope owner). Picks belong to THIS
+  // conversation, are never stored in the browser, and card chat never sends them. Nothing is fetched until opened.
+  var amkMyDocs=null, MYDOCS_MAX=5, MYDOCS_KIND={company:'Your file',reference:'Attached in chat',generated:'Made by Mindy'};
+  function buildMyDocs(){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkMyDocs) return;
+    var row=document.createElement('div'); row.className='amk-mydocs'; row.setAttribute('data-testid','amk-mydocs');
+    row.innerHTML='<div class="amk-mydocs-files"></div><div class="amk-drive-bar"><button type="button" class="amk-clip" data-testid="amk-mydocs-open" aria-expanded="false">My Documents</button></div><div class="amk-drive-menu" role="menu" data-testid="amk-mydocs-menu" hidden></div><div class="amk-drive-msg" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var filesEl=row.querySelector('.amk-mydocs-files'), btn=row.querySelector('[data-testid="amk-mydocs-open"]'), menu=row.querySelector('.amk-drive-menu'), msg=row.querySelector('.amk-drive-msg');
+    var picked=[], docs=null, loading=false;
+    function say(t){ msg.textContent=t||''; }
+    function paint(){ filesEl.innerHTML=''; picked.forEach(function(p){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-mydocs-chip');
+      var n=document.createElement('span'); n.textContent=p.name; n.title=p.name; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+p.name); x.textContent='×'; x.onclick=function(){ picked=picked.filter(function(o){ return o!==p; }); paint(); }; c.appendChild(x); filesEl.appendChild(c); }); }
+    function close(){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); }
+    function failed(){ menu.innerHTML=''; close(); say('');
+      var t=document.createElement('span'); t.textContent='Your documents could not be loaded here. '; msg.appendChild(t);
+      var a=document.createElement('a'); a.href='/app?panel=vault&section=documents'; a.target='_blank'; a.rel='noopener'; a.textContent='Open My Documents'; a.setAttribute('data-testid','amk-mydocs-fallback'); msg.appendChild(a); }
+    function paintMenu(){ menu.innerHTML='';
+      if(loading){ var l=document.createElement('div'); l.className='amk-drive-item'; l.textContent='Loading your documents…'; menu.appendChild(l); return; }
+      if(!docs||!docs.length){ var e=document.createElement('div'); e.className='amk-drive-item'; e.textContent='No documents yet. Use Attach to add one.'; menu.appendChild(e); return; }
+      docs.forEach(function(d){ var b=document.createElement('button'); b.type='button'; b.className='amk-drive-item'; b.setAttribute('role','menuitem'); b.setAttribute('data-testid','amk-mydocs-item');
+        var n=document.createElement('span'); n.style.display='block'; n.textContent=d.original_filename; b.appendChild(n);
+        var k=document.createElement('span'); k.style.cssText='display:block;font-size:11px;color:#6b7787'; k.textContent=(MYDOCS_KIND[d.doc_class||'company']||'Your file')+(d.version&&d.version>1?' · version '+d.version:''); b.appendChild(k);
+        b.onclick=function(){ close(); for(var i=0;i<picked.length;i++){ if(picked[i].id===d.id) return; } picked.push({id:d.id,name:d.original_filename}); if(picked.length>MYDOCS_MAX) picked=picked.slice(-MYDOCS_MAX); paint(); };
+        menu.appendChild(b); }); }
+    function load(){ loading=true; paintMenu();
+      fetch('/api/app/vault?email='+encodeURIComponent(email()),{headers:withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()})})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(j){ loading=false; if(!j||!Array.isArray(j.documents)){ docs=null; failed(); return; }
+          docs=j.documents.filter(function(d){ return d&&d.id&&d.original_filename; }); if(!menu.hidden) paintMenu(); },function(){ loading=false; failed(); }); }
+    btn.onclick=function(){ say(''); if(menu.hidden){ menu.hidden=false; btn.setAttribute('aria-expanded','true'); if(docs===null&&!loading) load(); else paintMenu(); } else close(); };
+    amkMyDocs={
+      ids:function(){ return oppCtx?[]:picked.map(function(p){ return p.id; }); },
+      reset:function(){ picked=[]; paint(); say(''); close(); }
+    };
+  }
   // The capability check must never break the drawer: any error (thrown or rejected) just shows no row.
   if(drawer && tok() && email()){
     try{
       fetch('/api/app/vault/doc-access?email='+encodeURIComponent(email()),{headers:{'x-mi-auth-token':tok()||'','x-user-email':email()}})
         .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
-        .then(function(d){ if(d && d.uploads===true && !amkDocs) buildAttach(); },function(){});
+        .then(function(d){ if(d && d.uploads===true && !amkDocs) buildAttach(); if(d && d.uploads===true && !amkMyDocs) buildMyDocs(); },function(){});
+    }catch(e){}
+  }
+  // ── GOOGLE DRIVE / ONEDRIVE in the drawer (CONNECTED_APPS, Eric 2026-11-28). The same server routes, signed file
+  // handles and 24-hour handle rule as Ask Mindy in the app (src/components/app/chat/ConnectedFiles.tsx). Shown only
+  // when the server says connected files are on for this account (/api/app/chat/capabilities → connected_files) and
+  // GET /api/app/connected-apps lists an account that is already
+  // connected (connecting a first account and disconnecting stay in Ask Mindy in the app). A grant that cannot read files
+  // is reconnected HERE (POST /start, the access note first, then the provider; it returns to the Map). Picks become
+  // removable chips and ride with each question as connectedFiles handles; they belong to THIS conversation (a new
+  // chat or a reopened one starts empty) and are never stored in the browser. Card chat never sends them.
+  var amkDrive=null, drivePickerOpen=false;
+  // The guard holds only while Google's dialog is actually on screen: if the Picker closes without a PICKED or CANCEL
+  // callback (an error, a closed sign-in popup), the overlay and Esc work again at once (Agent 4 review of #2600).
+  function drivePickerShowing(){
+    if(!drivePickerOpen) return false;
+    var d=document.querySelector('.picker-dialog,.picker.modal-dialog');
+    if(d&&d.isConnected!==false&&d.style.display!=='none'&&d.style.visibility!=='hidden') return true;
+    drivePickerOpen=false; return false;
+  }
+  window.addEventListener('focus',function(){ drivePickerShowing(); });
+  var DRIVE_LABEL={google:'Google Drive',microsoft:'OneDrive'};
+  var DRIVE_FILE_SCOPE={google:'https://www.googleapis.com/auth/drive.file',microsoft:'files.read'};
+  var DRIVE_PICK_ERR={unsupported_type:'Mindy can read PDF, Word, Excel, text, Google Docs and Google Sheets files.',too_large:'That file is larger than 15 MB.',reauth_needed:'Please reconnect this account, then pick the file again.',picker_not_configured:'The Google file picker is not set up yet.',file_permission_needed:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.',no_access:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.'};
+  var DRIVE_MIME=['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-excel','text/plain','application/vnd.google-apps.document','application/vnd.google-apps.spreadsheet'].join(',');
+  // Known to lack file access only when the provider LISTED its scopes (an empty list is unknown, never a block).
+  function driveLacksFile(c){ var g=c&&c.granted_scopes; if(!g||!g.length) return false; var want=DRIVE_FILE_SCOPE[c.provider];
+    for(var i=0;i<g.length;i++){ if(String(g[i]).replace(/^https:\\/\\/graph\\.microsoft\\.com\\//i,'').toLowerCase()===want) return false; } return true; }
+  var drivePickerLoad=null;
+  function driveLoadPicker(){ if(drivePickerLoad) return drivePickerLoad;
+    drivePickerLoad=new Promise(function(res,rej){ function done(){ window.gapi.load('picker',function(){ res(); }); }
+      if(window.gapi){ done(); return; } var s=document.createElement('script'); s.src='https://apis.google.com/js/api.js'; s.async=true; s.onload=done; s.onerror=function(){ drivePickerLoad=null; rej(new Error('picker_script')); }; document.head.appendChild(s); });
+    return drivePickerLoad; }
+  // Google's Picker renders its own dialog in the page with a low z-index: lift it above the drawer (2601) and its
+  // overlay (2600). The CSS rule is the fix; this one pass right after setVisible (which builds the dialog) is a backstop.
+  function driveRaisePicker(){ var els=document.querySelectorAll('.picker-dialog-bg,.picker-dialog,.picker.modal-dialog');
+    for(var i=0;i<els.length;i++){ els[i].style.zIndex=String(/bg/.test(els[i].className)?2700:2701); } }
+  function buildDrive(conns){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkDrive) return;
+    var row=document.createElement('div'); row.className='amk-drive'; row.setAttribute('data-testid','amk-drive');
+    row.innerHTML='<div class="amk-drive-files"></div><div class="amk-drive-bar"><button type="button" class="amk-clip amk-drive-btn" data-testid="amk-drive-open" aria-expanded="false">Drive or OneDrive</button></div><div class="amk-drive-menu" role="menu" hidden></div><div class="amk-drive-consent" data-testid="amk-drive-consent" hidden></div><div class="amk-drive-od" hidden></div><div class="amk-drive-msg" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var filesEl=row.querySelector('.amk-drive-files'), btn=row.querySelector('.amk-drive-btn'), menu=row.querySelector('.amk-drive-menu'), od=row.querySelector('.amk-drive-od'), consent=row.querySelector('.amk-drive-consent'), msg=row.querySelector('.amk-drive-msg');
+    var files=[], noAccess={}, working=false;
+    function hdrs(){ return withWorkspace({'Content-Type':'application/json','x-mi-auth-token':tok()||'','x-user-email':email()}); }
+    function post(path,body){ body.email=email(); return fetch(path,{method:'POST',headers:hdrs(),body:JSON.stringify(body)}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j||{}}; },function(){ return {ok:r.ok,j:{}}; }); }); }
+    function say(t){ msg.textContent=t||''; }
+    function paint(){ filesEl.innerHTML=''; files.forEach(function(f){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-drive-file');
+      var n=document.createElement('span'); n.textContent=f.name; n.title=f.name+' ('+DRIVE_LABEL[f.provider]+')'; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+f.name); x.textContent='×'; x.onclick=function(){ files=files.filter(function(o){ return o!==f; }); paint(); }; c.appendChild(x); filesEl.appendChild(c); }); }
+    function addFile(f){ for(var i=0;i<files.length;i++){ if(files[i].handle===f.handle) return; } files.push(f); if(files.length>5) files=files.slice(-5); paint(); }
+    function closeMenu(){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); }
+    function item(text,fn,testid){ var b=document.createElement('button'); b.type='button'; b.className='amk-drive-item'; b.setAttribute('role','menuitem'); if(testid) b.setAttribute('data-testid',testid); b.textContent=text; b.onclick=function(){ closeMenu(); fn(); }; menu.appendChild(b); }
+    // Reconnect for file access (the #2555 rule: never a raw provider 403 page). The server's access note is shown BEFORE
+    // leaving Mindy; the customer chooses to continue. The provider returns to this Map page.
+    function reconnect(c){ busyOn(true); say('');
+      post('/api/app/connected-apps/start',{provider:c.provider,capabilities:['file'],returnTo:location.pathname+location.search}).then(function(r){
+        if(!r.ok||!r.j.authorize_url){ say('Reconnecting is not available right now. Please try again.'); return; }
+        consent.hidden=false; consent.innerHTML='<p></p><div class="amk-drive-consent-bar"><button type="button" class="amk-clip" data-testid="amk-drive-continue"></button><button type="button" class="amk-clip" data-testid="amk-drive-cancel">Cancel</button></div>';
+        consent.querySelector('p').textContent=r.j.access_note||'';
+        var go=consent.querySelector('[data-testid="amk-drive-continue"]'); go.textContent='Continue to '+(c.provider==='google'?'Google':'Microsoft');
+        go.onclick=function(){ location.assign(r.j.authorize_url); };
+        consent.querySelector('[data-testid="amk-drive-cancel"]').onclick=function(){ consent.hidden=true; consent.innerHTML=''; };
+      },function(){ say('Reconnecting is not available right now. Please try again.'); }).then(function(){ busyOn(false); }); }
+    function paintMenu(){ menu.innerHTML=''; conns.forEach(function(c){
+        if(c.status==='reauth_needed'||noAccess[c.id]||driveLacksFile(c)) item('Reconnect '+DRIVE_LABEL[c.provider]+' to allow file access ('+c.connected_email+')',function(){ reconnect(c); },'amk-drive-reconnect');
+        else if(c.provider==='google') item('Pick from Google Drive ('+c.connected_email+')',function(){ pickGoogle(c); },'amk-drive-pick-google');
+        else item('Pick from OneDrive ('+c.connected_email+')',function(){ openOneDrive(c); },'amk-drive-pick-onedrive'); }); }
+    btn.onclick=function(){ if(working) return; say(''); if(menu.hidden){ paintMenu(); menu.hidden=false; btn.setAttribute('aria-expanded','true'); } else closeMenu(); };
+    function refused(c,err){ if(err==='file_permission_needed'||err==='no_access') noAccess[c.id]=1; }
+    function busyOn(on){ working=on; btn.disabled=on; btn.textContent=on?'Opening…':'Drive or OneDrive'; }
+    function pickGoogle(c){ busyOn(true);
+      post('/api/app/connected-apps/picker-token',{connection_id:c.id}).then(function(t){
+        if(!t.ok){ refused(c,t.j.error); say(DRIVE_PICK_ERR[t.j.error]||'The file picker could not open.'); return; }
+        return driveLoadPicker().then(function(){ var g=window.google.picker;
+          var view=new g.DocsView(g.ViewId.DOCS).setIncludeFolders(false).setMimeTypes(DRIVE_MIME);
+          var picker=new g.PickerBuilder().addView(view).setOAuthToken(t.j.access_token).setDeveloperKey(t.j.developer_key).setAppId(t.j.app_id).setTitle('Pick a file for Mindy to read')
+            .setCallback(function(data){ var act=data[g.Response.ACTION];
+              if(act===g.Action.PICKED||act===g.Action.CANCEL||act==='error'||(g.Action.ERROR&&act===g.Action.ERROR)) drivePickerOpen=false;
+              if(act!==g.Action.PICKED) return; var d=data[g.Response.DOCUMENTS]&&data[g.Response.DOCUMENTS][0]; if(!d) return;
+              select(c,d[g.Document.ID],'google'); }).build();
+          drivePickerOpen=true; picker.setVisible(true); driveRaisePicker(); });
+      }).catch(function(){ say('The file picker could not open.'); }).then(function(){ busyOn(false); }); }
+    function select(c,fileId,provider){ busyOn(true);
+      return post('/api/app/connected-apps/selections',{connection_id:c.id,file_id:fileId}).then(function(s){
+        if(!s.ok||!s.j.file_handle){ refused(c,s.j.error); say(DRIVE_PICK_ERR[s.j.error]||'That file could not be used.'); return false; }
+        addFile({handle:s.j.file_handle,name:(s.j.file&&s.j.file.name)||'file',provider:provider}); return true;
+      },function(){ say('That file could not be used.'); return false; }).then(function(ok){ busyOn(false); return ok; }); }
+    // OneDrive: Mindy's own chooser over the existing grant, server-side (POST /browse); no Microsoft token in the page.
+    function openOneDrive(c){
+      var path=[{id:null,name:'My files'}], q='';
+      od.hidden=false; od.innerHTML='<div class="amk-od-hd"><span></span><button type="button" class="amk-od-x" aria-label="Close">×</button></div><form class="amk-od-q"><input type="search" maxlength="100" placeholder="Search your OneDrive by file name" aria-label="Search your OneDrive"></form><div class="amk-od-path"></div><div class="amk-od-list" data-testid="amk-od-list"></div><div class="amk-od-err" role="status"></div>';
+      od.setAttribute('role','dialog'); od.setAttribute('aria-label','Pick a file from OneDrive');
+      od.querySelector('.amk-od-hd span').textContent='OneDrive ('+c.connected_email+')';
+      var list=od.querySelector('.amk-od-list'), err=od.querySelector('.amk-od-err'), crumbs=od.querySelector('.amk-od-path'), qIn=od.querySelector('input');
+      function close(){ od.hidden=true; od.innerHTML=''; }
+      od.querySelector('.amk-od-x').onclick=close;
+      od.querySelector('form').onsubmit=function(e){ e.preventDefault(); q=String(qIn.value||'').trim(); load(); };
+      function paintPath(){ crumbs.innerHTML=''; if(q) return; path.forEach(function(p,i){ var b=document.createElement('button'); b.type='button'; b.textContent=(i?'› ':'')+p.name; b.disabled=i===path.length-1; b.onclick=function(){ path=path.slice(0,i+1); load(); }; crumbs.appendChild(b); }); }
+      function load(){ var folder=path[path.length-1]; list.textContent='Loading…'; err.textContent=''; paintPath();
+        var body=q?{connection_id:c.id,q:q}:(folder.id?{connection_id:c.id,folder_id:folder.id}:{connection_id:c.id});
+        post('/api/app/connected-apps/browse',body).then(function(r){ list.innerHTML='';
+          if(!r.ok){ refused(c,r.j.error); if(r.j.error==='file_permission_needed'||r.j.error==='no_access'){ close(); say(DRIVE_PICK_ERR.file_permission_needed); return; } err.textContent=DRIVE_PICK_ERR[r.j.error]||'OneDrive did not respond. Please try again.'; return; }
+          var items=r.j.items||[]; if(!items.length){ list.textContent=q?'No readable files match that name.':'No folders or readable files here.'; return; }
+          items.forEach(function(e){ var b=document.createElement('button'); b.type='button'; b.className='amk-od-item'; b.setAttribute('data-kind',e.kind); b.textContent=(e.kind==='folder'?'▸ ':'')+e.name;
+            b.onclick=function(){ if(e.kind==='folder'){ q=''; qIn.value=''; path.push({id:e.id,name:e.name}); load(); } else { select(c,e.id,'microsoft').then(function(ok){ if(ok) close(); else if(noAccess[c.id]) close(); }); } };
+            list.appendChild(b); });
+        },function(){ list.innerHTML=''; err.textContent='OneDrive did not respond. Please try again.'; }); }
+      load(); }
+    amkDrive={
+      // Handles for one question (never in card chat).
+      handles:function(){ return oppCtx?[]:files.map(function(f){ return f.handle; }); },
+      // A new or reopened conversation starts without picks (the same rule as Ask Mindy in the app).
+      reset:function(){ files=[]; paint(); say(''); closeMenu(); od.hidden=true; od.innerHTML=''; consent.hidden=true; consent.innerHTML=''; }
+    };
+  }
+  function loadDrive(){
+    try{
+      fetch('/api/app/connected-apps?email='+encodeURIComponent(email()),{headers:withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()})})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(d){ var c=d&&Array.isArray(d.connections)?d.connections.filter(function(x){ return x&&(x.status==='connected'||x.status==='reauth_needed')&&(x.provider==='google'||x.provider==='microsoft'); }):[];
+          if(c.length&&!amkDrive) buildDrive(c); },function(){});
     }catch(e){}
   }
   // Pasted screenshots (view mode only): shown only when the SERVER says it will read them for this account
@@ -11450,7 +12003,7 @@ const ASK_MINDY_JS = `<script>(function(){
     try{
       fetch('/api/app/chat/capabilities?email='+encodeURIComponent(email()),{headers:{'x-mi-auth-token':tok()||'','x-user-email':email()}})
         .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
-        .then(function(d){ if(d && d.screenshots===true) buildShots(); if(d && d.actions===true) actionsOn=true; },function(){});
+        .then(function(d){ if(d && d.screenshots===true) buildShots(); if(d && d.actions===true) actionsOn=true; if(d && d.connected_files===true) loadDrive(); },function(){});
     }catch(e){}
   }
   // ── ASK MINDY CONTROLS THE MAP (beta). The server proposes {type:'action', id, name, args} on the chat stream; this
@@ -11896,7 +12449,12 @@ const ASK_MINDY_JS = `<script>(function(){
     var w=document.createElement('div'); w.className='amk-repcard'; w.setAttribute('data-testid','amk-report-card');
     w.innerHTML='<div class="amk-repcard-t"><b></b><span></span></div><button type="button" class="amk-repcard-open">Open document</button>';
     w.querySelector('b').textContent=(prim.file_name||'Your report').replace(/[.](pdf|docx|xlsx|csv)$/i,'');
-    w.querySelector('span').textContent='Version '+(ver||1)+' - saved to your Vault';
+    w.querySelector('span').textContent='Version '+(ver||1)+' - ';
+    // Where the file lives, in the full workspace (Eric, 2026-11-27). A new tab, like the Map's other /app
+    // handoffs, so this Map session and its open conversation stay as they are.
+    var docs=document.createElement('a'); docs.className='amk-repcard-docs'; docs.setAttribute('data-testid','amk-report-my-documents');
+    docs.href='/app?panel=vault&section=documents'; docs.target='_blank'; docs.rel='noopener'; docs.textContent='Saved to My Documents';
+    w.querySelector('span').appendChild(docs);
     w.querySelector('.amk-repcard-open').onclick=function(){ repOpen(id); };
     aEl.appendChild(w); body.scrollTop=body.scrollHeight;
     return id;
@@ -12071,6 +12629,8 @@ const ASK_MINDY_JS = `<script>(function(){
     if(!oppCtx&&!history.length&&rep&&rep.ledger&&rep.email===em){ history.push({role:'assistant',content:'I saved your report'+(rep.title?' "'+rep.title+'"':'')+' to your Vault.',sources:rep.ledger}); }
     var payload={email:em,message:sendMsg,sessionId:sessionId||undefined,history:history.slice(-8).map(function(h){ return h.sources?{role:h.role,content:h.content,sources:h.sources}:{role:h.role,content:h.content}; }),display:'narrow_panel',surface:'map'};
     if(shotsAtSend.length) payload.images=shotsAtSend.map(function(x){ return {media_type:x.media_type,data:x.data}; });
+    if(amkDrive){ var driveHs=amkDrive.handles(); if(driveHs.length) payload.connectedFiles=driveHs; }
+    if(amkMyDocs){ var myDocIds=amkMyDocs.ids(); if(myDocIds.length) payload.vaultDocuments=myDocIds; }
     if(attAtSend){ payload.context={kind:'opportunity',notice_id:attAtSend.id}; try{ if(window.__track) window.__track('tool_use','ask_mindy_with_notice',{}); }catch(e){} }
     if(oppCtx){ payload.context={kind:'opportunity',notice_id:oppCtx.id}; payload.turn_id=turnId; if(opts.replay)payload.replay_only=true;
       if(!opts.turnId){ try{ if(window.__track) window.__track('tool_use','card_chat_ask',{turn:Math.floor(history.length/2)+1}); }catch(e){} } }
@@ -12565,7 +13125,9 @@ export async function GET(request: NextRequest) {
     // <div>, so anything after it gets parsed INTO that hidden .lgm-ov (display:none) and the
     // fixed FAB/drawer compute to 0×0. Leading the body keeps the mobile chrome a direct <body> child.
     // MARKET_FEEDBACK_JS precedes VIEWPORT_JS so window.__mf exists before the first fetch round reports to it.
-    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + '</body>';
+    // ?tour=1 (from /live-demo): the presentation-only guided tour. Never on ?embed=.
+    const tourJs = mapTourRequested(reqUrl.searchParams) ? MAP_TOUR_JS : '';
+    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + SET_ALIASES_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
     html = html.replace('</body>', () => bodyInject);
     html = html.replace('__STATE_CENTROIDS__', () => JSON.stringify(STATE_CENTROIDS));
     // Code→name for the State picker (50 states + DC). Already a shared constant — the Filters

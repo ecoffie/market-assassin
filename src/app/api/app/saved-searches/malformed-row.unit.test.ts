@@ -64,7 +64,10 @@ describe('one malformed stored search does not break the account', () => {
       { id: BAD, count: null, invalidFilters: true },
       { id: GOOD, count: 1 },
     ]);
-    expect(body.count).toBe(1);
+    // #3038: one search is unknown, so the TOTAL is unknown — never the known floor presented as a total.
+    expect(body.count).toBeNull();
+    expect(body.knownCount).toBe(1);
+    expect(body.unknownSearches).toBe(1);
   });
 
   it('mark_seen: skips and never writes the malformed search; marks the others', async () => {

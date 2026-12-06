@@ -1,12 +1,13 @@
 'use client';
 
 import { reportedOffers } from '@/lib/opportunities/offers';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
-import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import AwardDetailDrawer from '../awards/AwardDetailDrawer';
@@ -22,6 +23,29 @@ import StaleDataBanner from '@/components/app/StaleDataBanner';
 import { resolveEligibleSetAsides } from '@/lib/vault/certifications';
 import { mapLinkForRecompete } from '@/lib/maps/map-links';
 import MindyLoader from '@/components/app/MindyLoader';
+import {
+  FILTER_INPUT_CLASS,
+  FilterActions,
+  FilterCard,
+  FilterCheckbox,
+  FilterField,
+  FilterGrid,
+  FilterLinkButton,
+  FilterNote,
+  FilterSegmented,
+  FilterSelect,
+  FilterSubmit,
+  ProfileChips,
+  UseSavedProfileButton,
+} from '@/components/app/filters/FilterCard';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { recompetesAskAdapter, type RecompetesAskParams } from '@/lib/app/tab-ask-adapters/recompetes';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
+
+/** The panel's near-term window: contracts ending within this many months are hidden by default (#3045). */
+const NEAR_TERM_MONTHS = 3;
 
 interface RecompetesPanelProps {
   email: string | null;
@@ -82,7 +106,8 @@ interface IDVRow {
 
 // The full Contract Summary (#50 award-detail), fetched on drill-down.
 interface AwardDetail {
-  obligated: number; ceiling: number;
+  obligated: number | null; ceiling: number; // obligated null = USASpending omitted it (#2784)
+  ceilingSource?: string | null; // 'not_reported' → ceiling 0 means not reported, never $0
   parentIdvPiid: string | null; parentIdvId: string | null;
   popStart: string | null; popEnd: string | null; popPotentialEnd: string | null;
   recipientCity: string; recipientState: string; recipientCongressionalDistrict: string;
@@ -161,6 +186,13 @@ function formatDate(dateStr: string): string {
   } catch {
     return dateStr;
   }
+}
+
+/** A contract end date is a calendar day — keep only YYYY-MM-DD so it counts as running through that day. */
+function contractEndDay(dateStr?: string | null): string | undefined {
+  const v = (dateStr || '').trim();
+  if (!v) return undefined;
+  return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v;
 }
 
 function getDaysUntil(dateStr?: string | null): number {
@@ -263,6 +295,21 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   // `matchCapped` = the server's scan hit its cap → render as "N+", never a hard count.
   const [matchTotal, setMatchTotal] = useState<number | null>(null);
   const [matchCapped, setMatchCapped] = useState(false);
+  // Parity with get_expiring_contracts (#2305 / #3045): default to contracts ending 3+ months out,
+  // with an honest near-term count and a visible "Show all" toggle (monthsMin=0).
+  const [includeNearTerm, setIncludeNearTerm] = useState(false);
+  const [nearTermExcluded, setNearTermExcluded] = useState<number | null | undefined>(undefined);
+  // Set by the Show-all/Hide toggle: the SAME search re-runs, so the server's near-term count may still apply to it.
+  const retainNearTermRef = useRef(false);
+  // Every server-side parameter EXCEPT monthsMin, as sent when the near-term count was obtained. The count is carried
+  // across Show all only when the new request's signature is identical (eligibility, NAICS, state, … all included).
+  const nearTermSigRef = useRef<string | null>(null);
+  const [nearTermMonths, setNearTermMonths] = useState(3);
+  const [lastSubmitted, setLastSubmitted] = useState<{
+    naics: string; months: string; competition: string;
+    defaults: SavedProfileDefaults | null;
+    ask?: { state: string; eligibleFor: string[] };
+  } | null>(null);
   const [summary, setSummary] = useState<ContractSummary | null>(null);
   const [profileDefaults, setProfileDefaults] = useState<SavedProfileDefaults | null>(null);
   const [usingProfileDefaults, setUsingProfileDefaults] = useState(false);
@@ -410,6 +457,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         contract.locationMatch === 'hq' || contract.locationMatch === 'service' || contract.locationMatch === 'neighbor'
       ).length,
     });
+    return mappedContracts.length;
   }, []);
 
   // Search the LIVE recompete_opportunities table via /api/recompete.
@@ -425,9 +473,14 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     months: string,
     competition: string,
     defaults?: SavedProfileDefaults | null,
-  ) => {
+    // Ask Mindy only (OFF unless NEXT_PUBLIC_TAB_ASK=on): the route's existing `state` param and the
+    // asked set-aside lanes. Absent on every other call, so those requests are unchanged.
+    ask?: { state: string; eligibleFor: string[] },
+    includeNearTermOverride?: boolean,
+  ): Promise<TabAskCount> => {
     setSearching(true);
     setError(null);
+    setLastSubmitted({ naics, months, competition, defaults: defaults ?? null, ask });
 
     try {
       const params = new URLSearchParams();
@@ -436,15 +489,23 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const codes = uniqueStrings(naics.split(/[, ]+/)).map(extractNaicsCode).filter(Boolean);
       if (codes.length > 0) params.set('naics', codes.join(','));
       params.set('months', months === 'all' ? '60' : months);
+      // The panel OPTS IN to the 3-month near-term default (the API's omitted monthsMin means every date).
+      params.set('monthsMin', (includeNearTermOverride ?? includeNearTerm) ? '0' : String(NEAR_TERM_MONTHS));
+      if (ask?.state) params.set('state', ask.state);
       // Opt-in eligibility narrowing. Sends the user's OWN lanes; the API also
       // keeps every unknown-set-aside contract, so this never hides work whose
       // eligibility we simply don't know.
       const eligible = defaults?.eligibleSetAsides ?? profileDefaults?.eligibleSetAsides ?? [];
-      if (eligibleOnly && eligible.length) params.set('eligibleFor', eligible.join(','));
+      if (ask) {
+        if (ask.eligibleFor.length) params.set('eligibleFor', ask.eligibleFor.join(','));
+      } else if (eligibleOnly && eligible.length) params.set('eligibleFor', eligible.join(','));
       params.set('limit', '200');
       params.set('sort', 'value');
       params.set('order', 'desc');
 
+      const sigParams = new URLSearchParams(params);
+      sigParams.delete('monthsMin');
+      const requestSig = sigParams.toString();
       const res = await fetch(`/api/recompete?${params.toString()}`, {
         headers: getMIApiHeaders(email),
       });
@@ -455,30 +516,51 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       // If the API degraded to last-good data during an outage, surface the honest
       // "as of {time}" banner; otherwise clear it (we're back on live data).
       setDegraded(data._degraded ? { servedAt: data._servedAt ?? null } : null);
+      // The DATA SOURCE is part of the signature: a count from a last-good snapshot is never carried into live results
+      // (or the reverse), so every number shown comes from the same source as the stale-data warning.
+      const sourcedSig = `${requestSig}|${data._degraded ? `snapshot:${data._servedAt ?? '?'}` : 'live'}`;
 
       // The TRUTHFUL count of vehicles matching these filters server-side — the page
       // below is capped at 200, so this is the only honest "how many are there".
       // `capped` means the server's scan stopped early → the number is a floor ("N+").
-      setMatchTotal(typeof data.pagination?.total === 'number' ? data.pagination.total : null);
-      setMatchCapped(Boolean(data.pagination?.capped));
+      const total = typeof data.pagination?.total === 'number' ? data.pagination.total : null;
+      const capped = Boolean(data.pagination?.capped);
+      setMatchTotal(total);
+      setMatchCapped(capped);
+
+      if (data.near_term && typeof data.near_term === 'object') {
+        nearTermSigRef.current = sourcedSig;
+        setNearTermExcluded(typeof data.near_term.excluded_count === 'number' ? data.near_term.excluded_count : null);
+        setNearTermMonths(typeof data.near_term.months === 'number' ? data.near_term.months : 3);
+      } else if (!retainNearTermRef.current || nearTermSigRef.current !== sourcedSig) {
+        // A NEW search, or any server-side filter changed (e.g. "Set-asides I qualify for"): the old count is not this
+        // search's count. Drop it ("—" / page count only when the page holds every match).
+        setNearTermExcluded(undefined);
+        nearTermSigRef.current = null;
+      }
+      retainNearTermRef.current = false;
 
       // Prefer the VEHICLE-grouped view (1 card per IDIQ, awardees listed) over
       // raw awardee rows, so a 196-winner vehicle isn't 196 duplicate cards
       // (Eric, Jun 25). Falls back to contracts if vehicles isn't present.
       const source = (data.vehicles?.length ? data.vehicles : data.contracts) || [];
       const mappedContracts = (source as RecompeteApiContract[]).map(mapRecompeteContract);
-      applyFilters(mappedContracts, naics, months, competition, defaults ?? null);
+      const shown = applyFilters(mappedContracts, naics, months, competition, defaults ?? null);
+      // Same "is there more" rule as the panel's own "Showing N of M" line; total unknown ⇒ not claimed.
+      return { shown, more: capped || (total !== null && total > shown) };
     } catch (err) {
       console.error('Contract search error:', err);
       setError('Failed to connect to server');
       setContracts([]);
       setMatchTotal(null);
       setMatchCapped(false);
+      setNearTermExcluded(undefined);
     } finally {
       setSearching(false);
       setLoading(false);
     }
-  }, [applyFilters, email, eligibleOnly, profileDefaults]);
+    return null;
+  }, [applyFilters, email, eligibleOnly, includeNearTerm, profileDefaults]);
 
   // Fetch task orders (subcontracting targets) on demand. limit=100 + the API
   // reports the TRUE total (Eric: "50 looks like a sample not the whole").
@@ -620,7 +702,83 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setMonthsFilter('all');
     setCompetitionFilter('');
     setUsingProfileDefaults(false);
-    searchContracts('', 'all', '', null);
+    // "View all" means ALL expiring contracts, including those ending within 3 months (monthsMin=0).
+    setIncludeNearTerm(true);
+    searchContracts('', 'all', '', null, undefined, true);
+  };
+
+  const toggleNearTerm = () => {
+    const next = !includeNearTerm;
+    setIncludeNearTerm(next);
+    retainNearTermRef.current = true; // same search: keep the server's near-term count
+    const target = lastSubmitted ?? {
+      naics: naicsFilter,
+      months: monthsFilter,
+      competition: competitionFilter,
+      defaults: usingProfileDefaults ? profileDefaults : null,
+      ask: undefined,
+    };
+    searchContracts(
+      target.naics,
+      target.months,
+      target.competition,
+      target.defaults,
+      target.ask,
+      next,
+    );
+  };
+
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's filters and reloads THIS tab's list through /api/recompete; Clear
+  // puts back exactly what was on screen before the first question (filters + rows), with no request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    naics: string; usingProfile: boolean; myStatesOnly: boolean; eligibleOnly: boolean;
+    awardType: 'definitive' | 'task'; contracts: ExpiringContract[]; summary: ContractSummary | null;
+    matchTotal: number | null; matchCapped: boolean; degraded: { servedAt: string | null } | null; error: string | null;
+    includeNearTerm: boolean; nearTermExcluded: number | null | undefined; nearTermMonths: number;
+    nearTermSig: string | null;
+    lastSubmitted: typeof lastSubmitted;
+  }>(null);
+
+  const handleTabAsk = async (p: RecompetesAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) {
+      setAskSnapshot({
+        naics: naicsFilter, usingProfile: usingProfileDefaults, myStatesOnly, eligibleOnly, awardType,
+        contracts, summary, matchTotal, matchCapped, degraded, error,
+        includeNearTerm, nearTermExcluded, nearTermMonths, nearTermSig: nearTermSigRef.current, lastSubmitted,
+      });
+    }
+    // The answer is an expiring-contracts list, shown unnarrowed by the profile-only toggles (the
+    // asked set-aside travels in the request itself).
+    const ask = { state: p.state, eligibleFor: p.eligibleFor };
+    setAwardType('definitive');
+    setMyStatesOnly(false);
+    setEligibleOnly(false);
+    setUsingProfileDefaults(false);
+    setNaicsFilter(p.naics);
+    return searchContracts(p.naics, monthsFilter, competitionFilter, null, ask);
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setNaicsFilter(askSnapshot.naics);
+    setUsingProfileDefaults(askSnapshot.usingProfile);
+    setMyStatesOnly(askSnapshot.myStatesOnly);
+    setEligibleOnly(askSnapshot.eligibleOnly);
+    setAwardType(askSnapshot.awardType);
+    setContracts(askSnapshot.contracts);
+    setSummary(askSnapshot.summary);
+    setMatchTotal(askSnapshot.matchTotal);
+    setMatchCapped(askSnapshot.matchCapped);
+    setDegraded(askSnapshot.degraded);
+    setError(askSnapshot.error);
+    setIncludeNearTerm(askSnapshot.includeNearTerm);
+    setNearTermExcluded(askSnapshot.nearTermExcluded);
+    nearTermSigRef.current = askSnapshot.nearTermSig; // the restored count's own search, not the asked one
+    setNearTermMonths(askSnapshot.nearTermMonths);
+    setLastSubmitted(askSnapshot.lastSubmitted);
+    setAskSnapshot(null);
   };
 
   const getCompetitionBadge = (level: string) => {
@@ -662,7 +820,19 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       urgentContracts: visibleContracts.filter((c) => c.daysUntilExpiration > 0 && c.daysUntilExpiration <= 90).length,
     };
   }, [summary, myStatesOnly, visibleContracts]);
+  // Client-side scope (my states / profile agencies or states) narrows the LIST in the browser; the server's near-term count is
+  // over the request's filters only, so under that scope it is not the list's count and is never shown as one.
+  // The page holds every match only when the server's total is known, not capped, and fits on it: only then is a
+  // page-derived count a real count.
+  const pageHoldsAllMatches = !matchCapped && matchTotal !== null && matchTotal <= contracts.length;
+  const nearTermScopeMismatch = myStatesOnly
+    || (usingProfileDefaults && ((profileDefaults?.agencies.length ?? 0) > 0 || (profileDefaults?.states.length ?? 0) > 0));
 
+  // How many of the rendered (first 1,000) awards have already passed their end date — header breakdown.
+  const endedCount = useMemo(
+    () => splitByDue(visibleContracts.slice(0, 1000), (c) => contractEndDay(c.expirationDate)).closed.length,
+    [visibleContracts],
+  );
   const shownContractsCount = (myStatesOnly ? visibleContracts.length : summary?.totalContracts) || 0;
 
   // The honest count of what MATCHES the current filters server-side. Rendered "N+"
@@ -694,40 +864,20 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
             Existing awards ending soon that may be rebid. Use this to spot recompete targets before the next solicitation.
           </p>
           {profileDefaults && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              <span className={`px-2 py-1 rounded ${usingProfileDefaults ? 'bg-purple-900 text-purple-300 border border-purple-800' : 'bg-surface text-muted'}`}>
-                {usingProfileDefaults ? 'Using saved profile' : 'Custom search'}
-              </span>
-              {profileDefaults.naicsCodes.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  NAICS {profileDefaults.naicsCodes.slice(0, 4).join(', ')}
-                  {profileDefaults.naicsCodes.length > 4 ? ` +${profileDefaults.naicsCodes.length - 4}` : ''}
-                </span>
-              )}
-              {profileDefaults.agencies.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  {profileDefaults.agencies.length} target agencies
-                </span>
-              )}
-              {profileDefaults.states.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  {profileDefaults.states.join(', ')}
-                </span>
-              )}
-            </div>
+            <ProfileChips
+              usingProfile={usingProfileDefaults}
+              naicsCodes={profileDefaults.naicsCodes}
+              agencyCount={profileDefaults.agencies.length}
+              states={profileDefaults.states}
+            />
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={viewAllContracts}
-            disabled={searching}
-            className="px-4 py-2 bg-surface hover:bg-input disabled:opacity-50 text-ink-soft text-sm rounded-lg transition-colors"
-          >
-            View all expiring awards
-          </button>
-        </div>
+        {profileDefaults && <UseSavedProfileButton onClick={useSavedProfile} disabled={searching} />}
       </div>
+
+      {tabAskOn && (
+        <TabAskBox adapter={recompetesAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
 
       {/* Summary Cards — reflect the ACTIVE view (Eric: was stuck on the 804
           expiring numbers when switched to Subcontracting). */}
@@ -756,9 +906,32 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
             <div className="text-[11px] text-slate-600 mt-1">Per expiring award</div>
           </div>
           <div className="bg-ground border border-surface rounded-xl p-4">
-            <div className="text-2xl font-bold text-red-400">{visibleSummary.urgentContracts}</div>
+            <div className="text-2xl font-bold text-red-400" data-testid="ending-soon-count">
+              {nearTermExcluded !== undefined
+                // The server's count for this search (also after Show all), in award records; never a page-derived 0.
+                ? (nearTermExcluded === null || nearTermScopeMismatch ? '—' : nearTermExcluded.toLocaleString())
+                : pageHoldsAllMatches
+                ? visibleSummary.urgentContracts
+                : '—'}
+            </div>
             <div className="text-xs text-faint">Ending Soon</div>
-            <div className="text-[11px] text-slate-600 mt-1">Within 90 days</div>
+            <div className="text-[11px] text-faint mt-1">
+              {!includeNearTerm && nearTermExcluded !== undefined
+                ? (nearTermExcluded === null
+                  ? `Within ${nearTermMonths} months (count unavailable)`
+                  : nearTermScopeMismatch
+                  ? `Within ${nearTermMonths} months (hidden; no count for this filter)`
+                  : `Within ${nearTermMonths} months (hidden by default; award records)`)
+                : includeNearTerm && nearTermExcluded !== undefined
+                ? (nearTermExcluded === null
+                  ? `Within ${nearTermMonths} months (count unavailable)`
+                  : nearTermScopeMismatch
+                  ? `Within ${nearTermMonths} months (no count for this filter)`
+                  : `Within ${nearTermMonths} months (all results; award records)`)
+                : pageHoldsAllMatches
+                ? 'Within 90 days'
+                : 'Within 90 days (not all results are on this page)'}
+            </div>
           </div>
         </div>
       )}
@@ -785,126 +958,80 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         </div>
       )}
 
-      {/* Search Form */}
-      <div className="bg-ground border border-surface rounded-xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-muted uppercase tracking-wider">Profile-Aware Search</h3>
-            <p className="text-xs text-faint mt-1">
-              Defaults come from settings. Change fields here only to explore a different slice.
-            </p>
-          </div>
-          {profileDefaults && (
-            <button
-              onClick={useSavedProfile}
-              disabled={searching}
-              className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              Use Saved Profile
-            </button>
-          )}
-        </div>
-
+      {/* Search Form — the shared Opportunities filter card (src/components/app/filters/FilterCard),
+          the same card, fields and actions as Upcoming buys. */}
+      <div data-tip="recompetes-filters">
+      <FilterCard name="recompetes" title="Explore Expiring Contracts">
         {/* Two views (Eric: IDVs already show in Expiring tagged "IDIQ" — drop
             that toggle as redundant. Keep Task Orders = who's winning the work →
             who to chase for SUBCONTRACTING). */}
-        <div className="flex flex-wrap gap-1.5 mb-4">
-          {([
-            { id: 'definitive', label: 'Expiring contracts', hint: 'Awards ending soon — recompete targets (incumbents, expiry, track)' },
-            { id: 'task', label: 'Subcontracting (task orders)', hint: 'Who is winning task orders now — your subcontracting targets' },
-          ] as const).map(t => (
-            <button
-              key={t.id}
-              onClick={() => switchAwardType(t.id)}
-              title={t.hint}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                awardType === t.id ? 'bg-accent text-white' : 'bg-surface text-muted hover:text-white hover:bg-input'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-          <span className="self-center ml-1 text-[11px] text-faint">
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <FilterSegmented
+            ariaLabel="Expiring contracts view"
+            value={awardType}
+            onChange={(v) => switchAwardType(v)}
+            options={[
+              { value: 'definitive', label: 'Expiring contracts', title: 'Awards ending soon — recompete targets (incumbents, expiry, track)' },
+              { value: 'task', label: 'Subcontracting (task orders)', title: 'Who is winning task orders now — your subcontracting targets' },
+            ] as const}
+          />
+          <span className="text-[11px] text-faint">
             {awardType === 'definitive' ? 'Definitive contracts ending soon' : 'Primes winning task orders — approach them to sub'}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-          <div>
-            <label className="block text-xs text-faint mb-1">NAICS Code(s)</label>
+        <FilterGrid dataTip="recompetes-filters">
+          <FilterField label="NAICS Code(s)">
             <NaicsAutocompleteInput
               value={naicsFilter}
               onChange={setNaicsFilter}
               placeholder="541512, 236, 238"
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm placeholder-faint focus:border-accent focus:outline-none"
+              className={FILTER_INPUT_CLASS}
             />
-          </div>
-          <div>
-            <label className="block text-xs text-faint mb-1">Expiring Within</label>
-            <select
-              value={monthsFilter}
-              onChange={(e) => setMonthsFilter(e.target.value)}
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm focus:border-accent focus:outline-none"
-            >
+          </FilterField>
+          <FilterField label="Expiring Within">
+            <FilterSelect value={monthsFilter} onChange={(e) => setMonthsFilter(e.target.value)}>
               <option value="all">All Dates</option>
               <option value="6">6 Months</option>
               <option value="12">12 Months</option>
               <option value="18">18 Months</option>
               <option value="24">24 Months</option>
-            </select>
-          </div>
+            </FilterSelect>
+          </FilterField>
           {/* Competition filter hidden: the static recompete dataset carries no
               number-of-offers / competition_type, so this would always return 0
               (it hardcoded competitionLevel:'full'). Re-enable when the view is
               sourced from /api/recompete, which has the real competition data. */}
-          <div className="flex items-end">
-            <button
-              onClick={handleSearch}
-              disabled={searching}
-              className="w-full px-4 py-2 bg-accent hover:bg-accent-hover disabled:bg-input disabled:cursor-not-allowed text-white font-medium rounded-lg transition-colors"
-            >
-              {searching ? 'Searching...' : 'Search'}
-            </button>
-          </div>
-        </div>
+          <FilterSubmit onClick={handleSearch} disabled={searching}>
+            {searching ? 'Searching...' : 'Search'}
+          </FilterSubmit>
+        </FilterGrid>
         {awardType === 'definitive' && hasStateProfile && (
-          <label className="mt-3 flex items-center gap-2 text-sm text-ink-soft cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={myStatesOnly}
-              onChange={(e) => setMyStatesOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-600 bg-surface text-accent focus:ring-accent"
-            />
-            <span className="font-medium">My states only</span>
-            <span className="text-xs text-faint">
-              {profileDefaults?.states?.join(', ')} — hides out-of-area &amp; overseas work
-            </span>
-          </label>
+          <FilterCheckbox
+            checked={myStatesOnly}
+            onChange={setMyStatesOnly}
+            label="My states only"
+            hint={<>{profileDefaults?.states?.join(', ')} — hides out-of-area &amp; overseas work</>}
+          />
         )}
         {/* Eligibility toggle — only shown when the user actually has certs on
             file, so it never appears as a control that does nothing. OFF by
             default: certs ADD lanes, and unrestricted work is still winnable. */}
         {awardType === 'definitive' && (profileDefaults?.eligibleSetAsides?.length ?? 0) > 0 && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-ink-soft cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={eligibleOnly}
-              onChange={(e) => setEligibleOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-600 bg-surface text-purple-500 focus:ring-purple-500"
-            />
-            <span className="font-medium">Set-asides I qualify for</span>
-            <span className="text-xs text-faint">
-              {profileDefaults?.eligibleSetAsides?.join(', ')} — plus unrestricted &amp; unknown work
-            </span>
-          </label>
+          <FilterCheckbox
+            checked={eligibleOnly}
+            onChange={setEligibleOnly}
+            label="Set-asides I qualify for"
+            hint={<>{profileDefaults?.eligibleSetAsides?.join(', ')} — plus unrestricted &amp; unknown work</>}
+          />
         )}
         {/* Lanes came from the single onboarding business_type, not maintained
             certs. Nudge to confirm — a firm holding 8(a) AND WOSB only gets one
             of them from that field. */}
         {awardType === 'definitive' && profileDefaults?.eligibilitySource === 'business_type' && (
-          <p className="mt-2 text-xs text-faint">
+          <p className="mb-3 text-xs text-faint">
             Based on the certification you gave at signup. Hold more than one?{' '}
-            <a href="/app?panel=vault&section=identity" className="text-purple-300 underline hover:text-purple-200">
+            <a href="/app?panel=vault&section=identity" className="text-amber-400 underline hover:text-amber-300">
               Add them in your Vault
             </a>{' '}
             so nothing reserved for you gets filtered out.
@@ -913,26 +1040,37 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         {/* Nothing on file at all — the toggle cannot render, so tell them what
             they are missing rather than showing an empty space. */}
         {awardType === 'definitive' && profileDefaults?.eligibilitySource === 'none' && (
-          <p className="mt-2 text-xs text-faint">
+          <p className="mb-3 text-xs text-faint">
             Set-aside work is reserved for certified firms.{' '}
-            <a href="/app?panel=vault&section=identity" className="text-purple-300 underline hover:text-purple-200">
+            <a href="/app?panel=vault&section=identity" className="text-amber-400 underline hover:text-amber-300">
               Add your certifications
             </a>{' '}
             to filter this list to what you can actually win.
           </p>
         )}
         {awardType === 'definitive' && usingProfileDefaults && hasMoreThanShown && (
-          <div className="rounded-lg border border-hairline bg-ground-deep/50 p-3 text-sm text-muted">
+          <div className="mb-4 rounded-lg border border-hairline bg-ground-deep/50 p-3 text-sm text-muted">
             Showing {shownContractsCount.toLocaleString()} of {matchTotalLabel} expiring awards{myStatesOnly ? ' in your states' : ' matching your saved profile'}.
             <button
               type="button"
               onClick={viewAllContracts}
-              className="ml-2 font-medium text-purple-300 hover:text-purple-200"
+              className="ml-2 font-medium text-amber-400 hover:text-amber-300"
             >
               View all
             </button>
           </div>
         )}
+        <FilterActions>
+          <FilterLinkButton onClick={viewAllContracts} disabled={searching}>
+            View All Expiring Contracts →
+          </FilterLinkButton>
+          <FilterNote>
+            {usingProfileDefaults
+              ? 'Using saved profile NAICS'
+              : 'Defaults come from settings. Change fields here only to explore a different slice.'}
+          </FilterNote>
+        </FilterActions>
+      </FilterCard>
       </div>
 
       {/* Error */}
@@ -1076,7 +1214,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                           <div>
                             <div className="text-[10px] uppercase tracking-wider text-faint">Obligated → Ceiling</div>
-                            <div className="text-sm font-semibold text-emerald-300">{formatCurrency(d.obligated)} → {formatCurrency(d.ceiling)}</div>
+                            <div className="text-sm font-semibold text-emerald-300">{formatReportedAmount(d.obligated)} → {formatAwardCeiling(d.ceiling, d.ceilingSource)}</div>
                             <div className="text-[10px] text-slate-600">the real prize size</div>
                           </div>
                           <div>
@@ -1116,12 +1254,66 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         </div>
       )}
 
+      {/* Near-term default banner (#2305 / #3045): matches get_expiring_contracts and alerts */}
+      {awardType === 'definitive' && !includeNearTerm && nearTermExcluded !== undefined && (nearTermExcluded === null || nearTermExcluded > 0) && (
+        <div
+          data-testid="near-term-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-ground px-4 py-3 text-sm text-muted"
+        >
+          <span>
+            {nearTermExcluded === null
+              ? `Ending within ${nearTermMonths} months: count unavailable`
+              : nearTermScopeMismatch
+              // The list is narrowed in the browser (my states / profile agencies) but the server count is not: never
+              // show a number for a different filter than the list. Say they are hidden; Show all reveals them.
+              ? `Contracts ending within ${nearTermMonths} months are hidden (no count for this filter)`
+              // Unit is AWARD RECORDS: the cards group awards by vehicle, so one IDIQ with many awardees is one card.
+              : `${nearTermExcluded.toLocaleString()} award record${nearTermExcluded === 1 ? '' : 's'} ending within ${nearTermMonths} months (cards group awards by vehicle)`}
+            {' · '}
+            <button
+              type="button"
+              data-testid="near-term-toggle"
+              onClick={toggleNearTerm}
+              disabled={searching}
+              className="font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              Show all
+            </button>
+          </span>
+        </div>
+      )}
+      {awardType === 'definitive' && includeNearTerm && (
+        <div
+          data-testid="near-term-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-ground px-4 py-3 text-sm text-muted"
+        >
+          <span>
+            Showing all dates (including within {nearTermMonths} months)
+            {' · '}
+            <button
+              type="button"
+              data-testid="near-term-toggle"
+              onClick={toggleNearTerm}
+              disabled={searching}
+              className="font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              Hide &lt;{nearTermMonths} months
+            </button>
+          </span>
+        </div>
+      )}
+
       {/* Contract List */}
       {awardType === 'definitive' && contracts.length > 0 && (
         <div className="bg-ground border border-surface rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-surface">
             <h3 className="text-sm font-semibold text-muted uppercase tracking-wider">
               {visibleContracts.length.toLocaleString()} Expiring Awards{myStatesOnly ? ' · in your states' : ''}
+              {endedCount > 0 && (
+                <span className="ml-2 normal-case tracking-normal font-normal text-faint">
+                  · {(Math.min(visibleContracts.length, 1000) - endedCount).toLocaleString()} still running · {endedCount.toLocaleString()} ended{visibleContracts.length > 1000 ? ' in the first 1,000' : ''}
+                </span>
+              )}
               {searching && <span className="ml-2 normal-case text-faint animate-pulse">updating…</span>}
             </h3>
           </div>
@@ -1133,8 +1325,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
               </button>
             </div>
           ) : (
-          <div className="divide-y divide-slate-800">
-            {visibleContracts.slice(0, 1000).map((contract) => {
+          (() => {
+          // A contract whose current end date has already passed moves to a collapsed list
+          // (owner, 2026-12-03). The end date is a calendar day: it still counts as ahead all that day.
+          const capped = visibleContracts.slice(0, 1000);
+          const { upcoming: aheadContracts, closed: endedContracts } = splitByDue(capped, (c) => contractEndDay(c.expirationDate));
+          const renderContract = (contract: ExpiringContract) => {
               const urgency = getUrgencyBadge(contract.daysUntilExpiration);
               const isExpanded = expandedContracts.has(contract.piid);
 
@@ -1181,7 +1377,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
 
                       {/* Title — the whole card toggles now, so this is just the
                           visual affordance (no nested button inside a clickable card). */}
-                      <div className="group mb-1 flex w-full items-start gap-2">
+                      <div data-tip="recompetes-result" className="group mb-1 flex w-full items-start gap-2">
                         <h4 className="text-white font-medium line-clamp-2 group-hover:text-purple-200">
                           {contract.title || 'Contract'}
                         </h4>
@@ -1285,13 +1481,17 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                           <span className="text-faint">Start date —</span>
                         )}
                       </div>
-                      <div className="text-sm font-medium text-white">
-                        Expires {formatDate(contract.expirationDate)}
+                      {/* The current period's end, not the re-bid date (a reader took "Expires" for it). */}
+                      <div className="text-sm font-medium text-white" data-testid="recompete-current-end">
+                        {CURRENT_END_LABEL} {formatDate(contract.expirationDate)}
+                      </div>
+                      <div className="text-[11px] text-faint max-w-[220px]" data-testid="recompete-current-end-note">
+                        {CURRENT_END_NOTE}
                       </div>
                       <div className={`text-xs mt-1 ${urgency.text}`}>
                         {contract.daysUntilExpiration} days left
                       </div>
-                      <div className="mt-3 flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
+                      <div data-tip="recompetes-track" className="mt-3 flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
                         <div className="text-[11px] uppercase tracking-wider text-slate-600">Add to My Pursuits</div>
                         <SaveToPipelineButton
                           opportunity={{
@@ -1403,7 +1603,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                               <dd className="text-right text-slate-200">{contract.bidsReceived ?? 'Not reported'}</dd>
                             </div>
                             <div className="flex justify-between gap-3">
-                              <dt className="text-faint">Expires</dt>
+                              <dt className="text-faint">{CURRENT_END_LABEL}</dt>
                               <dd className="text-right text-slate-200">{formatDate(contract.expirationDate)}</dd>
                             </div>
                           </dl>
@@ -1432,13 +1632,31 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                   )}
                 </div>
               );
-            })}
+          };
+          return (
+          <>
+          <div className="divide-y divide-slate-800">
+            {aheadContracts.map(renderContract)}
+            {aheadContracts.length === 0 && (
+              <div className="px-5 py-6 text-center text-sm text-faint">Every award shown here has already passed its end date.</div>
+            )}
             {visibleContracts.length > 1000 && (
               <div className="p-5 text-center text-sm text-muted">
                 Showing first 1,000 by value. Narrow the filters or open the full tool for export.
               </div>
             )}
           </div>
+          <ClosedSection
+            count={endedContracts.length}
+            label="Ended — past the end date"
+            className="mx-5 mb-4"
+            bodyClassName="mt-2 divide-y divide-surface"
+          >
+            {endedContracts.map(renderContract)}
+          </ClosedSection>
+          </>
+          );
+          })()
           )}
         </div>
       )}

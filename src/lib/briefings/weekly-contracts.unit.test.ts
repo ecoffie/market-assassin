@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { rankWeeklyContracts, type WeeklyContract } from './weekly-contracts';
 
+// Fixture expirations are judged against this instant: 2026-12-01 is still
+// current and 2015-12-31 is already past. rankWeeklyContracts defaults `now`
+// to new Date(), so a wall clock past 2026-12-01 dropped IN-MARKET.
+const NOW = new Date('2026-11-15T12:00:00.000Z');
+
 function contract(partial: Partial<WeeklyContract> & Pick<WeeklyContract, 'contractNumber' | 'naicsCode'>): WeeklyContract {
   return {
     contractName: partial.contractName || `Award ${partial.contractNumber}`,
@@ -50,6 +55,8 @@ describe('rankWeeklyContracts — filter to saved market before the limit', () =
         keywords: ['Identity'],
         agencies: [],
       },
+      undefined,
+      NOW,
     );
     expect(ranked.map((row) => row.contractNumber)).toEqual(['IN-MARKET']);
     expect(ranked[0].matchFactors).toContain('NAICS');

@@ -1,0 +1,84 @@
+{
+  "note": "The extraction eval's candidates, all through one OpenRouter key (OPENROUTER_API_KEY). Use with --models scripts/extraction-eval/models-openrouter.json. The first three are today's production extraction chain (src/lib/llm/call-llm.ts), pinned to the upstream provider production uses (Groq, OpenAI) with fallbacks off, so their speed and output match production. The rest are challengers from the Mindy Model Benchmarks dashboard's extraction job, at the effort level the dashboard scored. Prices are USD per 1M tokens, copied from OpenRouter's model API (the pinned provider's endpoint price where pinned) on 2026-12-06; reasoning tokens bill as output. Re-check before trusting a cost column.",
+  "models": [
+    {
+      "id": "baseline/groq-llama-3.1-8b",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "meta-llama/llama-3.1-8b-instruct",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.05,
+      "price_out_per_m": 0.08,
+      "price_source": "OpenRouter Groq endpoint, 2026-12-06",
+      "extra_body": { "provider": { "order": ["Groq"], "allow_fallbacks": false } }
+    },
+    {
+      "id": "baseline/groq-llama-3.3-70b",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "meta-llama/llama-3.3-70b-instruct",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.59,
+      "price_out_per_m": 0.79,
+      "price_source": "OpenRouter Groq endpoint, 2026-12-06",
+      "extra_body": { "provider": { "order": ["Groq"], "allow_fallbacks": false } }
+    },
+    {
+      "id": "baseline/openai-gpt-4o-mini",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-4o-mini",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.15,
+      "price_out_per_m": 0.6,
+      "price_source": "OpenRouter OpenAI endpoint, 2026-12-06",
+      "extra_body": { "provider": { "order": ["OpenAI"], "allow_fallbacks": false } }
+    },
+    {
+      "id": "openai/gpt-6.1-terra (low)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-6.1-terra",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 1,
+      "price_out_per_m": 5,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": { "reasoning": { "effort": "low" } }
+    },
+    {
+      "id": "anthropic/claude-haiku-5.5 (medium)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-haiku-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.1,
+      "price_out_per_m": 0.5,
+      "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+      "extra_body": { "reasoning": { "effort": "medium" } }
+    },
+    {
+      "id": "openai/gpt-6-luna (xhigh)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-6-luna",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.1,
+      "price_out_per_m": 0.5,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": { "reasoning": { "effort": "xhigh" } }
+    },
+    {
+      "id": "meta/muse-glimmer-30b (high)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "meta/muse-glimmer-30b",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.3,
+      "price_out_per_m": 1.2,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": { "reasoning": { "effort": "high" } }
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-flash",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "xiaomi/mimo-v2.6-flash",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.14,
+      "price_out_per_m": 0.28,
+      "price_source": "OpenRouter, 2026-12-06"
+    }
+  ]
+}

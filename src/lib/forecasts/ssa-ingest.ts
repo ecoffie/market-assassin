@@ -23,6 +23,7 @@
  * provenance-repair EVIDENCE ONLY and must never participate in runtime ingestion.
  */
 import { applyInsertGuard } from './writer';
+import { forecastMapCoords, forecastMapPatch } from './map-stamp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash } from 'crypto';
 import * as xlsx from 'xlsx';
@@ -334,6 +335,7 @@ export async function runSsaIngest(
       source_agency: 'SSA', source_type: 'excel', source_url: pick.url, external_id: id,
       department: 'Social Security Administration', pop_country: 'USA', status: 'forecast',
       ...mapSourceRow(src), raw_data: src,
+      ...forecastMapCoords({ external_id: id, pop_country: 'USA', ...mapSourceRow(src) }),   // Map coords at write time (map-stamp.ts, the definition the sync route and the drain share).
       created_at: nowIso, updated_at: nowIso, last_synced_at: nowIso,
     };
   });
@@ -348,7 +350,7 @@ export async function runSsaIngest(
   }
   for (const [id, patch] of updates) {
     const { error } = await sb.from('agency_forecasts')
-      .update({ ...patch, updated_at: nowIso, last_synced_at: nowIso })
+      .update({ ...patch, ...forecastMapPatch(heldById.get(id), patch, id), updated_at: nowIso, last_synced_at: nowIso })
       .eq('source_agency', 'SSA').eq('external_id', id);
     if (error) updateFailed++; else updated++;
   }

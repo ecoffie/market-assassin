@@ -1,31 +1,21 @@
 /**
- * Signed-in users could not reach the example prompts gallery or the 2027 Roadmap from inside the
- * app: both links lived only in the public site's top bar (src/lib/public-site/chrome.ts), so users
- * left the app by editing the URL. The shared account menu is the in-app way in.
+ * Example prompts (/mcp/gallery) and the 2027 Roadmap (/roadmap) were in the account menu from 2026-11-26
+ * until the owner cut the menu to five items (2026-12-03). They stay reachable from the public site's
+ * top bar (MP_HEADER_PRODUCT_LINKS, pinned in learn-nav.unit.test.ts). This file pins that they left the menu.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCOUNT_MENU_HTML, accountMenuHtml } from './account-menu';
 
-const items = (html: string) =>
-  Array.from(html.matchAll(/<a href="([^"]+)"[^>]*role="menuitem"[^>]*>([\s\S]*?)<\/a>/g)).map((m) => ({
-    href: m[1],
-    text: m[2].replace(/<[^>]+>/g, '').trim(),
-  }));
-
-describe('account menu: example prompts + 2027 Roadmap', () => {
+describe('account menu: example prompts + 2027 Roadmap are not menu items', () => {
   for (const [name, html] of [
     ['default menu', ACCOUNT_MENU_HTML],
     ['signed-in /app menu', accountMenuHtml({ email: 'someone@example.com' })],
   ] as const) {
-    it(`${name} links to the example prompts gallery with a clear label`, () => {
-      const gallery = items(html).filter((i) => i.href === '/mcp/gallery');
-      expect(gallery).toEqual([{ href: '/mcp/gallery', text: 'Example prompts for your AI' }]);
-    });
-
-    it(`${name} links to the 2027 Roadmap`, () => {
-      expect(items(html)).toContainEqual({ href: '/roadmap', text: '2027 Roadmap' });
+    it(`${name} does not link the gallery or the roadmap`, () => {
+      expect(html).not.toContain('href="/mcp/gallery"');
+      expect(html).not.toContain('href="/roadmap"');
     });
   }
 

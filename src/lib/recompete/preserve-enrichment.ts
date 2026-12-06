@@ -41,3 +41,27 @@ export function preserveRicherEnrichment<T extends EnrichmentFields>(
   }
   return next;
 }
+
+export interface AmountFields {
+  total_obligation: number | null;
+  potential_total_value: number | null;
+}
+
+/**
+ * An UNKNOWN incoming amount must not erase a KNOWN stored one. The sync now returns null for an absent or
+ * garbled USASpending amount (it used to write 0); carrying the stored value forward keeps the data and,
+ * because this runs before the diff, logs no phantom "value changed to null" event. A real incoming
+ * number, including 0, always wins.
+ */
+export function carryKnownAmounts<T extends AmountFields>(
+  incoming: T,
+  existing: Partial<AmountFields> | undefined,
+): T {
+  if (!existing) return incoming;
+  return {
+    ...incoming,
+    total_obligation: incoming.total_obligation ?? existing.total_obligation ?? null,
+    potential_total_value: incoming.potential_total_value ?? existing.potential_total_value ?? null,
+  };
+}
+
