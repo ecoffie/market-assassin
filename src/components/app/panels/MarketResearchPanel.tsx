@@ -20,7 +20,7 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
-import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
+import { compareTopSpendingDesc, pickTopSpending, satFallbackTotal, selectChartRowSource, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
 import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import {
@@ -632,9 +632,12 @@ function buildSavedResearchProfile(data: WorkspaceData | null): SavedResearchPro
   };
 }
 
-function rollupChartBuyers(rows: AgencyTableRow[]): BuyerLike[] {
+export function rollupChartBuyers(rows: AgencyTableRow[]): BuyerLike[] {
   const byAgency = new Map<string, BuyerLike>();
   for (const row of rows) {
+    // Skip set-aside-only rows whose all-contracts total was NOT measured (totalSpending === null):
+    // never plot set-aside dollars as total spend in Spending by Agency or Relevant spending fallback.
+    if (row.totalSpending === null) continue;
     const spend = row.metric_top_total || row.totalSpending || row.setAsideSpending || 0;
     if (spend <= 0) continue;
     const label = row.subAgency || row.parentAgency || row.name;
@@ -730,12 +733,15 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // The TMR endpoint is independently cacheable (24h) and idempotent
   // so firing it eagerly costs nothing.
   const [tmrRows, setTmrRows] = useState<AgencyTableRow[]>([]);
+  // Coverage flag from AgencyTable's own response, kept paired with tmrRows (Q5 Gap 2).
+  const [tmrRowsFullCoverage, setTmrRowsFullCoverage] = useState(false);
   // The search (agencySearchKey) that produced tmrRows: a headline count is only ever
   // taken from rows of the CURRENT search.
   const [tmrRowsKey, setTmrRowsKey] = useState<string | null>(null);
-  const handleTmrRows = useCallback((rows: AgencyTableRow[], key?: string) => {
+  const handleTmrRows = useCallback((rows: AgencyTableRow[], key?: string, meta?: { setAsideFullCoverage: boolean }) => {
     setTmrRows(rows);
     setTmrRowsKey(key ?? null);
+    setTmrRowsFullCoverage(meta?.setAsideFullCoverage === true);
   }, []);
   // bootstrapRows — the SAME TMR row set, but fetched at the parent level so the
   // charts can paint BEFORE the AgencyTable mounts (it only mounts inside the
@@ -765,9 +771,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // Authoritative "Relevant spending" from spending_by_category (department total)
   // + the window label, so the headline figure reconciles with the table/leaderboards.
   const [tmrRelevantSpending, setTmrRelevantSpending] = useState<number | null>(null);
-  // Evidence the chart rows are the WHOLE set-aside market: not row-limited (Free)
-  // and the set-aside category pass was complete. Without it the mix is a subset.
-  const [tmrSetAsideFullCoverage, setTmrSetAsideFullCoverage] = useState(false);
+  // Evidence the bootstrap rows are the WHOLE set-aside market: not row-limited (Free)
+  // and the set-aside category pass was complete. Paired with bootstrapRows only.
+  const [bootstrapFullCoverage, setBootstrapFullCoverage] = useState(false);
   const [spendWindowLabel, setSpendWindowLabel] = useState<string | null>(null);
   // Agencies the user STARRED in the agency table. When non-empty, the
   // reports (pain points / OSBP / buyers / needs) generate for THESE
@@ -1492,12 +1498,15 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           setBootstrapRows((data.agencies || []) as AgencyTableRow[]);
           setMarketCoverage(data.keyword_coverage || null);   // #59 — the coverage lesson
           setTmrRelevantSpending(typeof data.relevant_spending === 'number' ? data.relevant_spending : null);
-          setTmrSetAsideFullCoverage(data.set_aside_complete === true && !data.free_tier_limited);
+          setBootstrapFullCoverage(data.set_aside_complete === true && !data.free_tier_limited);
           setSpendWindowLabel(data.spend_window_label || null);
+        } else {
+          setBootstrapFullCoverage(false);
         }
       })
       .catch((err) => {
         if (cancelled) return;
+        setBootstrapFullCoverage(false);
         console.warn('[MarketResearch parent] TMR fetch failed:', err);
       });
     }, 400);
@@ -1813,12 +1822,13 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // back to the legacy 7-row governmentBuyers ONLY in Auto mode (Sport
   // keyword searches must not show generate-all buyers — wrong market).
   const sportKeywordActive = researchMode === 'sport' && !!(sportReportRan || sportBuildActive) && !!sportKeyword.trim() && !isBareNaicsCode(sportKeyword);
-  // chartRows — the single row set the charts render from. Prefer the
-  // AUTHORITATIVE AgencyTable rows (tmrRows); fall back to the parent bootstrap
-  // fetch ONLY before AgencyTable has reported. Once it reports, the chart and
-  // the "Your Selected Agencies" table render from the exact same rows → they
-  // can never diverge again (see bootstrapRows declaration comment).
-  const chartRows = tmrRows.length > 0 ? tmrRows : bootstrapRows;
+  // chartRows + tmrSetAsideFullCoverage — selected together from the SAME response
+  // (AgencyTable's authoritative rows when present, else bootstrap) so the coverage
+  // flag always certifies the exact population rendered in the charts (Q5 Gap 2).
+  const { rows: chartRows, setAsideFullCoverage: tmrSetAsideFullCoverage } = selectChartRowSource(
+    { rows: tmrRows, setAsideFullCoverage: tmrRowsFullCoverage },
+    { rows: bootstrapRows, setAsideFullCoverage: bootstrapFullCoverage },
+  );
   // "Agencies to review" waits for the AUTHORITATIVE AgencyTable rows (no flash of
   // bootstrap counts — the Jul 8 45 → 111 → 147 bug) but stops waiting when that
   // fetch fails or cannot run: see agenciesToReviewDisplay.
@@ -1890,9 +1900,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   const chartSatTotal = chartSbMix
     ? chartSbMix.weighted
     : chartRows.length > 0
-      // coveredByRollup offices are a subset of their sub-agency's rollup row:
-      // sum the rollup OR its offices, never both.
-      ? chartRows.reduce((sum, row) => (row.coveredByRollup ? sum : sum + (row.satSpending || 0)), 0)
+      // Suppress a coveredByRollup office ONLY when its matching rollup with
+      // established SAT is actually present in chartRows (Q5 Gap 3).
+      ? satFallbackTotal(chartRows)
       : 0;
   // Matching denominator: total spend over the SAME rows (only when we applied the
   // SB-share weighting above). Falls back to the authoritative market total so the
@@ -4140,7 +4150,7 @@ interface AgencyTableRow {
   // null = not established for this row (office rows have no authoritative
   // per-office set-aside source). Renders "—", never $0.
   setAsideSpending: number | null;
-  totalSpending: number;          // All contracts (no set-aside filter)
+  totalSpending: number | null;          // All contracts (no set-aside filter)
   contractCount: number;
   satSpending: number;
   satContractCount: number;
@@ -4155,6 +4165,8 @@ interface AgencyTableRow {
   upcomingEventCount: number;
   satRatio: number;
   isSubAgency: boolean;
+  isRollup?: boolean;
+  satEstablished?: boolean;
   coveredByRollup?: boolean;      // office row whose sub-agency also has a rollup row
   // Triage decision intel added 2026-05-25 (v1 card upgrade)
   avgBidders?: number | null;     // Avg # offers per contract; null when no data
@@ -4275,7 +4287,7 @@ export function AgencyTable({
   // set so the upstream charts (Spending by Agency, Set-Aside Mix)
   // can render from the same 96-row data this table uses, not the
   // legacy 7-row reportData.governmentBuyers path.
-  onRowsChange?: (rows: AgencyTableRow[], searchKey?: string) => void;
+  onRowsChange?: (rows: AgencyTableRow[], searchKey?: string, meta?: { setAsideFullCoverage: boolean }) => void;
   /** Fires with the parent-agency names the user has STARRED, so the
    *  parent can scope report generation to the user's selection. */
   onSelectedAgenciesChange?: (agencies: string[]) => void;
@@ -4468,7 +4480,7 @@ export function AgencyTable({
           // including an upstream outage, is a failure = unknown.
           setFetchStatus(data?.empty_confirmed === true ? 'ok' : 'error');
           setRows([]);
-          onRowsChange?.([], requestKey);
+          onRowsChange?.([], requestKey, { setAsideFullCoverage: false });
           return;
         }
         const nextRows = (data.agencies || []) as AgencyTableRow[];
@@ -4476,10 +4488,11 @@ export function AgencyTable({
         setFetchStatus('ok');
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
-        // Bubble the full row set to the parent for chart rendering.
-        // Done inside the success branch so we never send the parent
-        // a stale array during an error retry.
-        onRowsChange?.(nextRows, requestKey);
+        // Bubble the full row set AND its own coverage flag to the parent for chart rendering.
+        // Done inside the success branch so we never send the parent a stale array during retry.
+        onRowsChange?.(nextRows, requestKey, {
+          setAsideFullCoverage: data.set_aside_complete === true && !data.free_tier_limited,
+        });
 
         // Bulk-fetch SBA Goaling small-business share for the
         // unique parent agencies in this row set. ONE network call
@@ -4527,7 +4540,7 @@ export function AgencyTable({
         }
         setFetchStatus('error');
         setRows([]);
-        onRowsChange?.([], requestKey);
+        onRowsChange?.([], requestKey, { setAsideFullCoverage: false });
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -6617,13 +6630,19 @@ function ReportViewer({
 export function totalSpendingHint(row: {
   spend_scope_label?: string | null;
   snapshot_has_total?: boolean;
+  totalSpending?: number | null;
+  savedTotalSpending?: number | null;
   sampledTotalSpending?: number | null;
   totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
 }): string {
   const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
   // An agency_sampled rollup with explicitly no award sample (sampledTotalSpending === null, e.g.
-  // ambiguous category collision on a cat: row) displays "—" (unknown), never "Sampled from awards".
-  if (row.totalSpendingBasis === 'agency_sampled' && row.sampledTotalSpending === null) {
+  // ambiguous category collision on a cat: row) or a set-aside-only buyer (totalSpending === null)
+  // displays "—" (unknown), never "Sampled from awards".
+  if (
+    (row.totalSpendingBasis === 'agency_sampled' && row.sampledTotalSpending === null)
+    || (row.totalSpending === null && row.savedTotalSpending == null)
+  ) {
     return `Not established for this buyer in ${scope}`;
   }
   // Only an authoritative rollup (spending_by_category) is "all contracts". An office's figure and a
