@@ -77,6 +77,9 @@ describe('a pinned term of art defines the market (VA hospital construction)', (
     vi.mocked(expiringContracts).mockResolvedValueOnce({ contracts: [], _meta: { grounded: false, degraded: false, count: 0, total: null, result_state: 'not_reported' } } as never);
     const r = await generateMarketReport({ keyword: 'hospital construction renovation', agency: 'Department of Veterans Affairs' });
     expect(r.summary.recompetes_total).toBeNull();
+    // Codex round 2: the hint never falls back to the 0 rows shown (the HTML KPI is tested in market-report-html).
+    expect(buildHint(r).summary).not.toMatch(/\b0 recompetes\b/);
+    expect(buildHint(r).summary).toMatch(/recompetes: count unknown|unknown number of recompetes/);
   });
   it('#3045: an empty recompete list with an exact count of 0 is still an established zero', async () => {
     const r = await generateMarketReport({ keyword: 'hospital construction renovation', agency: 'Department of Veterans Affairs' });

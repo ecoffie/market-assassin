@@ -1184,7 +1184,7 @@ export function buildHint(r: MarketReportResult): NonNullable<MarketReportResult
   }
   const dollars = r.summary.total_market ? `$${Math.round(r.summary.total_market).toLocaleString()}` : 'an unstated total';
   return {
-    summary: `Market report for "${r.subject}": ${dollars} ${r.summary.total_market_basis?.source === 'psc_term_of_art' && r.summary.top_psc ? `in PSC ${r.summary.top_psc.code} and related facility PSCs` : `across ${r.summary.naics_count ?? 'several'} NAICS`}, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes} recompetes, ${r.summary.forecasts} forecasts.${
+    summary: `Market report for "${r.subject}": ${dollars} ${r.summary.total_market_basis?.source === 'psc_term_of_art' && r.summary.top_psc ? `in PSC ${r.summary.top_psc.code} and related facility PSCs` : `across ${r.summary.naics_count ?? 'several'} NAICS`}, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes === 0 && r.summary.recompetes_total === null ? 'recompetes: count unknown' : `${r.summary.recompetes} recompetes`}, ${r.summary.forecasts === 0 && r.summary.forecasts_total === null ? 'forecasts: count unknown' : `${r.summary.forecasts} forecasts`}.${
       r.deliverable.url ? ` Shareable report: ${r.deliverable.url}${linkExpiryNote(r.deliverable.expires_at)}` : ''
     }`,
     how_to_use: r.deliverable.url
