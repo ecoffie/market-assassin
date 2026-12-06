@@ -43,16 +43,23 @@ Production needs exact guest quotes WITH timestamps from the podcast archive (gu
 
 ---
 
-## Step 0 · Review the diff yourself first
+## Step 0 · Fix the review findings FIRST
 
-```bash
-git status
-git diff
-```
+A Codex review already ran (read-only, 2026-12-06) and said **hold the rollout**: 5 blockers, 3 majors, 2 minors. Full report: `docs/runbooks/PODCAST-SEGMENTS-REVIEW-2026-12-06.md`. Fix every blocker and major in place:
 
-Check: correctness, anything that could damage existing data or Mindy's RAG tables, the atomic claim logic with 4 parallel workers, migration idempotency (generated tsvector column, RLS, grants), and that `--dry-run` in the queue script writes nothing. Fix real bugs in place and run `node --check` on both scripts.
+1. **RAG overwrite:** new episodes must never wipe an existing `mindy_rag_documents`/`mindy_rag_chunks` row. Insert new chunks before deleting old ones (or skip the refold when the doc already has real content), and fail loudly if chunk insert fails. Consider dropping `--include-tagged` if it adds risk; report how many tagged episodes there are.
+2. **Atomic segment write:** replace segments + mark the job `done` in ONE transaction. Do it in a `SECURITY DEFINER` (or service-role) Postgres function, e.g. `replace_podcast_segments(job_id, expected_attempts, segments jsonb)`, that checks claim ownership, deletes, inserts, updates the job, and rolls back on any error. Add it to the migration.
+3. **Parent-table RLS:** check production's actual RLS and grants on `podcast_transcription_jobs` (read-only query first). Enable RLS and revoke `anon`/`authenticated` on it if they are open, in the same migration. **STOP and report** what production shows before changing it.
+4. **Explicit grants:** revoke client privileges on the new table and sequence; grant `service_role` what the worker needs.
+6. **Stranded claims:** reclaim `in_progress` rows older than a timeout (e.g. 30 min); recheck `status='completed'` in the segment claim update.
+7. **Errors:** check every Supabase result; exit non-zero on unrecovered DB errors; do not count failed updates.
+8. **Validation:** accept short non-empty transcripts that have segments; reject non-numeric, negative or reversed timestamps.
+9. (minor) Search across segment boundaries: index a 2-segment window or document the limit.
+10. (minor) Make the queue dry-run report match live behaviour.
 
-**STOP:** list your findings and fixes before going on.
+Run `node --check` on both scripts and re-test the migration locally if you can (Codex used PGlite before). Then re-review your own diff against the list above.
+
+**STOP:** show the fix list with file:line for each, and the production RLS/grants finding from item 3.
 
 ## Step 1 · Commit the code (before touching the database)
 
@@ -65,7 +72,12 @@ git push -u origin feat/podcast-transcript-segments
 
 Do not commit `node_modules` or `.env.local`. The pre-push gate runs checks; if it fails, fix and re-push.
 
-## Step 2 · Apply the migration through the runner
+## Step 2 · Merge, then apply the migration through the runner
+
+The runner (`scripts/migrate.ts`) only applies a migration that is byte-identical on `origin/main` and in the serving production build. So:
+1. Open the PR to `main` with the fixes and the review findings resolved. **STOP: Eric approves and merges the PR** (Codex does not merge).
+2. Wait for the production deploy of that merge to finish (the guard checks the serving build).
+3. Then apply from an up-to-date checkout of `main`:
 
 ```bash
 npm run migrate:status
@@ -134,7 +146,7 @@ Report:
 ## Step 8 · Record and hand back
 
 1. Append a What / Why / Proof entry to `docs/MARKETING-FEATURE-LITERATURE.md` only if this becomes user-facing (it is not yet; skip unless it is).
-2. Commit any fixes, push, open a PR to `main` with the verification numbers in the body. Do **not** merge.
+2. Commit any later fixes on a new branch and open a follow-up PR with the verification numbers. Do **not** merge.
 3. In GOS (`~/govcon-giants-os/.claude/worktrees/guest-clips`), add a log row to `02_production/guest-clips/LEDGER.md` with the final counts and spend, commit, push.
 
 ## Not in this runbook (next)
