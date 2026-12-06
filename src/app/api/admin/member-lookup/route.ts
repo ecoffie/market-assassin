@@ -19,7 +19,7 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { verifyAdminPassword } from '@/lib/admin-auth';
 import { advocateStatus } from '@/lib/mindy/advocate-accounts';
-import { compStatus } from '@/lib/mindy/campaign-exclusions';
+import { compStatus, isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +51,7 @@ function isInternal(email: string) {
 function isTest(email: string) {
   const d = email.split('@')[1] || '';
   return email.includes('healthcheck') || d.endsWith('.govcongiants.com') || d.endsWith('.govcongiants.org')
-    || d === 'govcongiants.test' || /(^|[^a-z])test/.test(email) || email === 'coffietest@gmail.com';
+    || d === 'govcongiants.test' || /(^|[^a-z])test/.test(email) || isInternalTestAccount(email);
 }
 
 /** Sum a customer's real, live, non-refunded paid charges. */

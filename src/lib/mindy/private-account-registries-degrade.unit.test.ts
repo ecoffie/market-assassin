@@ -4,12 +4,14 @@
  * Each consumer fails closed in its OWN way; nothing on a request, billing or cron path throws.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { readPrivateAccountRegistries, privateAccountRegistries } from './private-account-registries';
 import { advocateStatus, advocateAccountsOrNull, getAdvocateName } from './advocate-accounts';
 import { compStatus, isCampaignExcludedEmail, privateRegistriesAvailable, specialAccountStatus, isExcludedFromMetrics } from './campaign-exclusions';
 import { revokeBlockReason } from '@/lib/billing/revoke-app-tier-on-cancel';
 import { classifySpecialAccount } from '@/lib/admin/member-grants';
+import { metricsRegistryUnavailable, METRICS_REGISTRY_UNAVAILABLE } from './metrics-registry-guard';
 
 const VALID = JSON.stringify({
   advocates: [{ email: 'Advocate@Example.org', name: 'Pat' }],
@@ -97,3 +99,52 @@ describe('request, billing and cron wiring (source checks)', () => {
     expect(read('src/app/api/admin/beta-conversion/route.ts')).toMatch(/if \(!privateRegistriesAvailable\(\)\) \{\s*\n\s*return NextResponse\.json\(\{ success: false, error: 'exclusion_registry_unavailable' \}, \{ status: 503 \}\);/);
   });
 });
+
+describe('admin metrics: UNKNOWN on a registry outage, never a fallback number', () => {
+  it('the guard answers 503 "unavailable" when the registry is missing or malformed, and nothing when it is valid', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const raw of [undefined, '{bad']) {
+      prod(raw);
+      const res = metricsRegistryUnavailable();
+      expect(res?.status).toBe(503);
+      expect(await res!.json()).toMatchObject({ success: false, error: METRICS_REGISTRY_UNAVAILABLE, unavailable: true });
+      vi.unstubAllEnvs();
+    }
+    prod(VALID);
+    expect(metricsRegistryUnavailable()).toBeNull();
+  });
+
+  // Every API route that reaches isExcludedFromMetrics (directly or through a metrics library) must call the guard,
+  // so no enclosing catch can turn the throw into "count all" or "0". A new metrics route fails this until it does.
+  const METRIC_LIBS = ['@/lib/customer-health/load', '@/lib/analytics/email-map-converter', '@/lib/activation/load', '@/lib/mindy/upgrade-intent'];
+  const routes: string[] = [];
+  const walk = (dir: string) => {
+    for (const f of readdirSync(dir)) {
+      const p = join(dir, f);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (f === 'route.ts') routes.push(p);
+    }
+  };
+  walk(join(process.cwd(), 'src', 'app', 'api'));
+  const reaching = routes.filter((p) => {
+    const src = readFileSync(p, 'utf8');
+    return src.includes('isExcludedFromMetrics(') || METRIC_LIBS.some((l) => src.includes(`'${l}'`));
+  });
+
+  it('finds the known metric entry points (11 admin routes + 2 crons)', () => {
+    expect(reaching.length).toBeGreaterThanOrEqual(13);
+  });
+  it.each(reaching.map((p) => [p.slice(p.indexOf('src/app/api/'))]))('%s calls the guard after auth', (rel) => {
+    const src = read(rel);
+    expect(src).toMatch(/const registryGate = metricsRegistryUnavailable\(\);[^\n]*\n\s*if \(registryGate\) return registryGate;/);
+  });
+  it('the admin pages show the unavailable message, not a number', () => {
+    expect(read('src/app/admin/dashboard/page.tsx')).toMatch(/if \(res\.status === 503\) \{[\s\S]{0,300}setData\(null\);[\s\S]{0,120}setError\(body\.message/);
+    expect(read('src/app/admin/launch-command-center/page.tsx')).toContain('setMrrGoalError(data.message || data.error');
+  });
+  it('the webhook retries (503) ONLY for the registry-unknown case, on both subscription-end paths', () => {
+    const src = read('src/app/api/stripe-webhook/route.ts');
+    expect(src.match(/detail === ADVOCATE_REGISTRY_UNAVAILABLE\) \{\s*\n(?:\s*\/\/[^\n]*\n)*\s*processedEvents\.delete\(event\.id\);\s*\n\s*return NextResponse\.json\(\{ received: false, action: '(app_access|membership_pro)_retry'/g)?.length).toBe(2);
+  });
+});
+

@@ -15,6 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getReadClient, getCountClient } from '@/lib/supabase/server-clients';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -27,6 +28,8 @@ export async function GET(request: NextRequest) {
   if (password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   // Pure read-only analytics (GET, no writes) → read replica to keep off the primary.
   const supabase = getReadClient();

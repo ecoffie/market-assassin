@@ -33,6 +33,7 @@
  *          active subscriptions, and an ended subscription sends no more invoices).
  */
 import type Stripe from 'stripe';
+import { ADVOCATE_REGISTRY_UNAVAILABLE } from '@/lib/mindy/advocate-accounts';
 import {
   MEMBERSHIP_PRO_GRANDFATHER_CUTOFF, isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus, membershipGrandfatherStatus,
   membershipKeepsPro, type MembershipGrandfatherStatus,
@@ -158,7 +159,7 @@ export async function planMembershipProEnd(email: string, endedSub: Stripe.Subsc
   if (!email || !isMembershipProSubscription(endedSub) || !isTerminalStatus(endedSub.status)) return { action: 'not_applicable' };
   const e = email.toLowerCase().trim();
   const advocate = deps.isAdvocate(e);
-  if (advocate === null) return { action: 'kept', keep: 'check_failed', detail: 'advocate registry unavailable' };
+  if (advocate === null) return { action: 'kept', keep: 'check_failed', detail: ADVOCATE_REGISTRY_UNAVAILABLE };
   if (advocate) return { action: 'kept', keep: 'advocate' };
   try {
     const [subs, purchases, last] = await Promise.all([deps.listSubscriptionsForEmail(e), deps.listPurchases(e), deps.lastAccessGrant(e)]);

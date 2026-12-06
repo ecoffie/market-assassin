@@ -16,6 +16,7 @@
  * access lasts exactly as long as the trial they were given.
  */
 import type Stripe from 'stripe';
+import { ADVOCATE_REGISTRY_UNAVAILABLE } from '@/lib/mindy/advocate-accounts';
 
 /** The Stripe product behind every Mindy app plan (Pro and Team, monthly/annual, trial links). */
 export const MINDY_APP_PRODUCT = 'prod_UI5RXVGKsdywuf';
@@ -131,7 +132,7 @@ export async function endAppAccessIfNoOtherSource(
   }
   const normalized = email.toLowerCase().trim();
   const advocate = deps.isAdvocate(normalized);
-  if (advocate === null) return { action: 'kept', ...none, keep: 'check_failed', detail: 'advocate registry unavailable' };
+  if (advocate === null) return { action: 'kept', ...none, keep: 'check_failed', detail: ADVOCATE_REGISTRY_UNAVAILABLE };
   if (advocate) return { action: 'kept', ...none, keep: 'advocate' };
 
   let subs: Stripe.Subscription[];

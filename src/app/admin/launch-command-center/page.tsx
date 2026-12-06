@@ -981,7 +981,7 @@ export default function LaunchCommandCenterPage() {
         const data = await response.json();
         if (cancelled) return;
         if (!response.ok || !data.success) {
-          setMrrGoalError(data.error || 'Could not load MRR goal');
+          setMrrGoalError(data.message || data.error || 'Could not load MRR goal');
           setMrrGoal(null);
           return;
         }

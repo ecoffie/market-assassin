@@ -45,12 +45,10 @@ grant; three of those spent the whole grant on a single premium call.
 **The tempting read was "4 of 4 repeat-report users bought." That does not survive the
 timestamps.** Checked against `purchases.created_at`:
 
-| User | First premium report | First purchase | Order |
-|---|---|---|---|
-| Customer A | 08-17 18:29 | 08-17 19:12 | **report → purchase, 43 min** |
-| Customer B | 07-21 16:20 | 06-23 12:09 | bought 28 days FIRST |
-| Customer C | 08-22 11:48 | 07-28 21:14 | bought 25 days FIRST |
-| Customer D | 08-20 | — | 7 premium runs, **never bought** |
+Of the 4 repeat-report users (aggregates only; no per-person dates or usage, which could identify them):
+- 1 bought within an hour of their first premium report;
+- 2 had already bought, about 4 weeks before their first premium report;
+- 1 ran several premium reports and has not bought.
 
 **Real evidence today: one clean report→purchase conversion.** Two were already customers
 using a feature they had paid for; one heavy user has not converted at all. Any claim

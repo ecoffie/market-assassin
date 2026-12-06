@@ -1,5 +1,8 @@
 import { privateAccountRegistries, readPrivateAccountRegistries } from './private-account-registries';
 
+/** The `detail` a subscription-end decision carries when it kept access ONLY because the registry was unavailable. */
+export const ADVOCATE_REGISTRY_UNAVAILABLE = 'advocate registry unavailable';
+
 /** Operator scripts: throws when the registry is unavailable. Request/billing paths use advocateAccountsOrNull. */
 export function advocateAccounts() {
   return privateAccountRegistries().advocates;
