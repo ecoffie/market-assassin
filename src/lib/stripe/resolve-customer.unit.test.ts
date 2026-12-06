@@ -184,12 +184,12 @@ describe('hasManageableSubscription (which linked email the billing portal opens
     await expect(hasManageableSubscription(stripe, 'cus_err')).rejects.toThrow('stripe_down');
   });
 
-  it('both billing routes use it (not a status:"active"-only check)', async () => {
+  it('both billing routes use ranked linked-customer resolution (not a status:"active"-only check)', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     for (const f of ['src/app/api/app/billing/route.ts', 'src/app/api/app/billing/portal/route.ts']) {
       const src = readFileSync(join(__dirname, '..', '..', '..', f), 'utf8');
-      expect(src, f).toContain('hasManageableSubscription(stripe, r.customer.id)');
+      expect(src, f).toContain('resolvePreferredLinkedCustomer(stripe,');
       expect(src, f).not.toMatch(/customer: r\.customer\.id, status: 'active'/);
     }
   });

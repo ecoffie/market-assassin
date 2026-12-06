@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { hasManageableSubscription, listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES, resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
+import { listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES, resolvePreferredLinkedCustomer } from '@/lib/stripe/resolve-customer';
 import { getLinkedEmails } from '@/lib/mindy/linked-emails';
 
 export const runtime = 'nodejs';
@@ -59,18 +59,11 @@ export async function GET(request: NextRequest) {
     // getLinkedEmails returns the signed-in address FIRST, so the user's own billing still
     // wins; a linked address is only consulted when their own has nothing live.
     const candidateEmails = await getLinkedEmails(userEmail);
-    let customer: Stripe.Customer | null = null;
-    let resolvedVia: string = userEmail;
-    for (const candidate of candidateEmails) {
-      const r = await resolveStripeCustomerByEmail(stripe, candidate);
-      if (!r.customer) continue;
-      // Prefer a candidate that actually has a LIVE subscription; otherwise remember the first
-      // customer found and keep looking, so "has a record but no plan" never masks a real plan
-      // sitting on a linked address.
-      const live = await hasManageableSubscription(stripe, r.customer.id);
-      if (live) { customer = r.customer; resolvedVia = candidate; break; }
-      if (!customer) { customer = r.customer; resolvedVia = candidate; }
-    }
+    // Prefer a candidate with an active/trialing subscription first, then other manageable
+    // statuses (past_due/unpaid/paused), then the first customer record found (#2228).
+    const preferred = await resolvePreferredLinkedCustomer(stripe, candidateEmails);
+    const customer = preferred.customer;
+    const resolvedVia: string = preferred.resolvedVia ?? userEmail;
     if (!customer) {
       return NextResponse.json({ success: true, hasCustomer: false, hasSubscription: false });
     }

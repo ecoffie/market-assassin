@@ -18,7 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { hasManageableSubscription, resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
+import { resolvePreferredLinkedCustomer } from '@/lib/stripe/resolve-customer';
 import { getLinkedEmails } from '@/lib/mindy/linked-emails';
 
 export const runtime = 'nodejs';
@@ -65,19 +65,19 @@ export async function POST(request: NextRequest) {
     // the subscription. Without this, a user who bought under another address (normal
     // behaviour per Eric, 2026-07-29) opened a portal scoped to the wrong customer and had no
     // cancel button — exactly Alisha Martin's case. Signed-in address is tried FIRST.
-    const linked = await getLinkedEmails(userEmail);
+    const linked = (await getLinkedEmails(userEmail)).map((e) => e.trim().toLowerCase());
     // "Your subscriptions" lists each plan with the email it is billed to; Manage on that row
-    // opens the portal on THAT customer. Only an address already linked to this user is honoured.
+    // opens the portal on THAT customer. Only an address already linked to this user is honoured;
+    // any explicit foreign billedTo is rejected (403) rather than silently falling back (#2228).
     const billedTo = String(body.billedTo || '').trim().toLowerCase();
-    const candidates = billedTo && linked.includes(billedTo) ? [billedTo] : linked;
-    let customer: Awaited<ReturnType<typeof resolveStripeCustomerByEmail>>['customer'] = null;
-    for (const candidate of candidates) {
-      const r = await resolveStripeCustomerByEmail(stripe, candidate);
-      if (!r.customer) continue;
-      const live = await hasManageableSubscription(stripe, r.customer.id);
-      if (live) { customer = r.customer; break; }
-      if (!customer) customer = r.customer;
+    if (billedTo && !linked.includes(billedTo)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: billedTo address is not linked to this account' },
+        { status: 403 }
+      );
     }
+    const candidates = billedTo ? [billedTo] : linked;
+    const { customer } = await resolvePreferredLinkedCustomer(stripe, candidates);
     if (!customer) {
       return NextResponse.json(
         { success: false, error: 'No billing account found for this email. If you just subscribed, give it a minute and retry.' },
