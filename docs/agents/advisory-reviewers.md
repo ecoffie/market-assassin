@@ -2,15 +2,15 @@
 
 Written down at Eric's request, 2026-12-04; executors and Gemini added 2026-12-05.
 
-**Why independent models.** Different models catch different problems: on 2026-12-04, Codex and Claude Local found real defects in 13 PRs that had no review. Only Reviewer A and Reviewer B approvals count toward merging.
+**Why independent models.** Different models catch different problems: on 2026-12-04, Codex and Claude Local found real defects in 13 PRs that had no review. HIGH changes require counting reviews from Reviewer A and Reviewer B and Eric’s explicit approval.
 
 **Evals first.** Every PR names the eval that proves it, with a baseline on main and before → after in the PR body: see "Evals first" in `docs/agents/release-trains.md` and `docs/agents/evals-first.md` (planned).
 
 ## 1. Purpose
 
-Codex Local, Gemini and Grok add review capacity. As reviewers they are **advisory**: their verdicts never count toward a merge.
+Codex Local, Gemini and Grok add review capacity. Their advisory comments never count toward a merge. A model can also serve in a separately assigned independent Reviewer A or Reviewer B role. Review authority comes from the assignment for the exact head and the reviewer’s independence from the builder.
 
-- Only Reviewer A, Reviewer B or Release Bay approve. The authority for that is rule 15 in `CLAUDE.md` and `docs/agents/release-trains.md` ("Who approves"). This doc does not change `CLAUDE.md`.
+- Only Reviewer A, Reviewer B or Release Bay approve. The authority for that is rule 15 in `CLAUDE.md` and [Who approves](release-trains.md#who-approves). This doc does not change `CLAUDE.md`.
 - Claude Local reviews are advisory in the same way.
 - HIGH needs an approval from Reviewer A **and** from Reviewer B, plus Eric's explicit OK.
 - Codex Local, Claude Local and Gemini can also act as **executors** on Eric's machine (section 5), under stricter rules.
@@ -62,7 +62,7 @@ Codex Local, Gemini and Grok add review capacity. As reviewers they are **adviso
 
 If Gemini cannot run tests, the last line reads `**Tests run:** static review`.
 
-Its verdict never counts toward merging. After the verdict, the PR follows the same path as a Codex verdict.
+An advisory Gemini verdict follows the same path as a Codex advisory verdict. A separately assigned independent Reviewer A or Reviewer B follows the release-train policy.
 
 ## 4. Grok: second opinions and backlog triage
 
