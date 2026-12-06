@@ -186,3 +186,20 @@ describe('whole-word matching (N2)', () => {
     expect(selectPursuitDocExcerpts([docs[0]], 'fire').excerpts).toEqual([]);
   });
 });
+
+// Codex on #2091 (P1): a private pursuit excerpt must never be copied into an outside web search.
+describe('pursuit document text joins search_web\'s document-copy guard', () => {
+  it('a search query that copies a pursuit excerpt is refused by the guard', async () => {
+    const { copiesDocumentText } = await import('@/lib/chat/search-web-tool');
+    const excerpt = 'The contractor shall provide on-site janitorial staff at Building 12 Monday through Friday from 6 a.m. to 2 p.m.';
+    expect(copiesDocumentText('contractor shall provide on-site janitorial staff at Building 12 Monday through Friday', excerpt)).toBe(true);
+  });
+  it('the chat route feeds every loaded pursuit document text into the guard', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(route).toMatch(/pursuitDocTexts\.push\(String\(d\.extracted_text\)\)/);
+    expect(route).toMatch(/documentText: \(\) => \[\.\.\.turnDocumentTexts, \.\.\.pursuitDocTexts\]\.join/);
+  });
+});
+

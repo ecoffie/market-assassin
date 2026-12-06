@@ -1256,6 +1256,9 @@ export async function POST(request: NextRequest) {
         try {
           if (actingScope.kind === 'client') turnTrace.notices.push('acting_scope:client_workspace');
           if (actingScope.kind === 'unavailable') turnTrace.notices.push('acting_scope:unavailable');
+          // Every pursuit-document text read this turn joins search_web's document guard, so a private excerpt (and any
+          // third-party PII in it) can never be copied into an outside search query (Codex on #2091).
+          const pursuitDocTexts: string[] = [];
           const pursuitDocs: PursuitDocsReader = {
             // Owner, or a member / authorized coach of the pursuit's workspace (#2086). A missing
             // pursuit and someone else's answer the same way.
@@ -1269,6 +1272,7 @@ export async function POST(request: NextRequest) {
                 .not('extracted_text', 'is', null)
                 .limit(60);
               if (error) console.error('[chat] pursuit_documents query error:', error.message);
+              for (const d of (data as PursuitDocText[] | null) ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
               return { data: (data as PursuitDocText[] | null) ?? null, error };
             },
           };
@@ -1330,7 +1334,7 @@ export async function POST(request: NextRequest) {
           const turnDocumentTexts: string[] = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
           const searchWeb = makeSearchWebTool({
             forbidden: { emails: [auth.email, vaultEmailFor(actingScope)] },
-            documentText: () => turnDocumentTexts.join('\n'),
+            documentText: () => [...turnDocumentTexts, ...pursuitDocTexts].join('\n'),
             attribution: { callerKey: callerKeyFor(auth.email), sessionId: turnSessionId },
           });
           // read_web_page (research mode only, RM-3): URLs from this turn's search results or the customer's words; page

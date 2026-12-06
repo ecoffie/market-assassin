@@ -162,7 +162,8 @@ describe('chat route wiring for the search_web guard', () => {
   const route = readFileSync(join(__dirname, '../../app/api/app/chat/route.ts'), 'utf8');
   it('feeds the attached documents, connected files and every find_my_documents result into the guard, with attribution', () => {
     expect(route).toMatch(/const turnDocumentTexts: string\[\] = \[documentContext\?\.block, connectedFiles\?\.block\]\.filter\(\(t\): t is string => !!t\);/);
-    expect(route).toMatch(/documentText: \(\) => turnDocumentTexts\.join\('\\n'\),/);
+    // + every pursuit document text read this turn (#2091: search_my_pursuit_documents excerpts are guarded too)
+    expect(route).toMatch(/documentText: \(\) => \[\.\.\.turnDocumentTexts, \.\.\.pursuitDocTexts\]\.join\('\\n'\),/);
     expect(route).toMatch(/attribution: \{ callerKey: callerKeyFor\(auth\.email\), sessionId: turnSessionId \},/);
     expect(route).toMatch(/return myDocs\.execute\(a\)\.then\(\(r\) => \{\n\s+try \{ turnDocumentTexts\.push\(JSON\.stringify\(r\)\); \}/);
   });
