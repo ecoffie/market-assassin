@@ -10,6 +10,19 @@ Run after any of those source files change; never hand-edit the output.
 import json
 import re
 import os
+import sys
+
+# --check: build the output in memory and exit 1 if the committed src/data/agencies-seo.ts differs (no write).
+CHECK_ONLY = '--check' in sys.argv[1:]
+
+# Agencies present in the inputs but deliberately NOT emitted into the generated snapshot. They are already served by
+# the public overlay (src/lib/seo/public-agency-pages.ts, AGENCY_PAGE_ADDITIONS) with reviewed directory data only, so
+# emitting them here would duplicate their pages and publish generated text that has not been reviewed.
+SEO_EXCLUDED = {
+    'consumer-product-safety-commission': 'served by the public overlay; its generated pain-point/priority text carries unverified dollar figures (fact-check rule)',
+    'appalachian-regional-commission': 'served by the public overlay; no budget, pain points or procurement data to generate',
+    'election-assistance-commission': 'served by the public overlay; no budget, pain points or procurement data to generate',
+}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.join(ROOT, 'src', 'data')
@@ -163,12 +176,22 @@ for name, info in toptier.items():
     for s in sec_sources:
         if not isinstance(s, dict):
             continue
-        cleaned_sec.append({
+        entry = {
             'name': s.get('name', ''),
             'url': s.get('url', ''),
             'type': s.get('type', ''),
             'notes': s.get('notes', ''),
-        })
+        }
+        # What the entry records about itself drives how the page presents it (src/lib/seo/agency-portals.ts).
+        # listsOpps: true/false recorded; missing or null = not recorded (shown as unverified). Anything else is a data
+        # error and fails the build, never a claim.
+        if s.get('listsOpps') is not None:
+            if not isinstance(s['listsOpps'], bool):
+                sys.exit(f"build-agencies-seo: {s.get('name')!r} has a non-boolean listsOpps ({s['listsOpps']!r})")
+            entry['listsOpps'] = s['listsOpps']
+        if s.get('access'):
+            entry['access'] = s['access']
+        cleaned_sec.append(entry)
 
     rec = {
         'slug': slugify(name),
@@ -195,6 +218,7 @@ for name, info in toptier.items():
 # Sort by FY26 budget desc; ties broken alphabetically
 records.sort(key=lambda r: (-(r['fy26BudgetB'] or 0), r['name']))
 
+records = [r for r in records if r['slug'] not in SEO_EXCLUDED]
 out_path = f'{BASE}/agencies-seo.ts'
 
 ts_header = '''/**
@@ -219,6 +243,10 @@ export interface AgencyProcurement {
     url: string;
     type: string;
     notes: string;
+    /** Whether the portal lists opportunities itself (absent = not recorded). */
+    listsOpps?: boolean;
+    /** How it is reached: public / view-register-to-bid / registration / sam-routed (absent = not recorded). */
+    access?: string;
   }>;
   spendingPatterns: Record<string, number>;
   topVehicles: Array<{
@@ -278,10 +306,18 @@ export function getRelatedAgencies(agency: AgencySeo, limit = 4): AgencySeo[] {
 }
 '''
 
+generated = ts_header + ts_data + ts_helpers
+if CHECK_ONLY:
+    with open(out_path) as f:
+        committed = f.read()
+    if committed != generated:
+        print(f'DRIFT: {out_path} differs from the generator output. Run: python3 scripts/build-agencies-seo.py', file=sys.stderr)
+        sys.exit(1)
+    print(f'OK: {out_path} matches the generator output ({len(records)} records)')
+    sys.exit(0)
+
 with open(out_path, 'w') as f:
-    f.write(ts_header)
-    f.write(ts_data)
-    f.write(ts_helpers)
+    f.write(generated)
 
 print(f'Wrote {out_path}')
 print(f'Total records: {len(records)}')

@@ -343,7 +343,7 @@ async function handleRecompeteGet(request: NextRequest) {
   // The Recompetes panel opts in by sending monthsMin=3 (parity with get_expiring_contracts #2305 and Coming back
   // alerts). Whenever a positive monthsMin leaves a near-term window out, the response carries the exact count of the
   // excluded records under the same filters (null on failure, never a fabricated 0).
-  // monthsMin must leave a window: monthsMin >= months would list (today+monthsMin, today+months] = nothing.
+  // A positive monthsMin must be strictly less than months.
   if (explicitMonthsMin !== undefined && explicitMonthsMin > 0 && explicitMonthsMin >= monthsAhead) {
     return NextResponse.json(
       { success: false, error: 'monthsMin must be less than months (it hides contracts ending within monthsMin months of today)' },
@@ -384,12 +384,12 @@ async function handleRecompeteGet(request: NextRequest) {
   // RecompetesPanel, and MCP get_expiring_contracts (src/lib/recompete/query.ts).
   // Decision (#3100): Jan 31 + 1 month clamps to Feb 28/29 (and Jan 31 + 3 months to Apr 30) rather
   // than JS Date.setMonth rolling into March/May, so omitting monthsMin matches monthsMin=0 and
-  // get_expiring_contracts with zero gap day between (today, today+3mo] and (today+3mo, today+N].
+  // get_expiring_contracts with zero gap day between (today, today+3mo) and [today+3mo, today+N].
   const now = new Date();
   const todayStr = federalToday(now);
   const maxStr = addMonthsIso(todayStr, monthsAhead);
   const afterStr = effectiveMonthsMin > 0 ? addMonthsIso(todayStr, effectiveMonthsMin) : todayStr;
-  const nearTermEndStr = addMonthsIso(todayStr, effectiveMonthsMin); // the excluded window (today, today+monthsMin]
+  const nearTermEndStr = addMonthsIso(todayStr, effectiveMonthsMin); // the excluded window (today, today+monthsMin)
   const countNearTermEndStr = shouldCountNearTerm ? addMonthsIso(todayStr, explicitCountNearTerm!) : '';
 
   // Shared non-date filter builder so the main list and the near-term excluded count
@@ -493,12 +493,17 @@ async function handleRecompeteGet(request: NextRequest) {
       // truncation-ok: consumed by the documented GROUP_FETCH_CAP=6000 paging loop below;
       // pagination.capped flags a truncated total to the UI (see the vehicle-rollup notes).
       .select('*')
-      .gt('period_of_performance_current_end', afterStr)
       .lte('period_of_performance_current_end', maxStr);
-    return applySharedFilters(query, applyQualityFilter);
+    // Same split as get_expiring_contracts (src/lib/recompete/query.ts, #3045 item 4): with a monthsMin the list's lower
+    // bound is INCLUSIVE, so a contract ending exactly monthsMin out is listed (alerts list lead >= 3 months) and the
+    // near-term count below (end < today+monthsMin) leaves it out. Without one, contracts ending today stay out.
+    const bounded = effectiveMonthsMin > 0
+      ? query.gte('period_of_performance_current_end', afterStr)
+      : query.gt('period_of_performance_current_end', afterStr);
+    return applySharedFilters(bounded, applyQualityFilter);
   }
 
-  // Exact count of near-term records in (today, windowEndStr] under the same filters.
+  // Exact count of near-term records in (today, windowEndStr) under the same filters.
   // Returns null (unknown, never 0) if the count query fails or Supabase omits the count.
   async function countNearTermWindow(applyQualityFilter: boolean, windowEndStr: string): Promise<number | null> {
     try {
@@ -507,7 +512,7 @@ async function handleRecompeteGet(request: NextRequest) {
           .from('recompete_opportunities')
           .select('contract_id', { count: 'exact', head: true })
           .gt('period_of_performance_current_end', todayStr)
-          .lte('period_of_performance_current_end', windowEndStr),
+          .lt('period_of_performance_current_end', windowEndStr),
         applyQualityFilter,
       );
       const { count, error: countErr } = await q;

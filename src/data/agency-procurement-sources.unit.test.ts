@@ -54,11 +54,13 @@ describe('DOE lab entries (every one, not a sample)', () => {
     const bad = labs.filter((l) => typeof l.listsOpps !== 'boolean' || !l.access || !l.platform).map((l) => l.name);
     expect(bad).toEqual([]);
   });
-  it('the tip\'s "N of M have a public bid board" matches the entries', () => {
-    const m = /(\d+) of (\d+) have a public bid board/.exec(tips);
+  it('the tip\'s "N of the M contractor-operated labs" matches the entries (government-operated labs excluded)', () => {
+    const m = /(\d+) of the (\d+) contractor-operated labs listed have a public bid board/.exec(tips);
     expect(m).not.toBeNull();
-    expect(Number(m![2])).toBe(labs.length);
-    expect(Number(m![1])).toBe(labs.filter((l) => l.listsOpps === true).length);
+    const goco = labs.filter((l) => (l as { governmentOperated?: boolean }).governmentOperated !== true);
+    expect(Number(m![2])).toBe(goco.length);
+    expect(Number(m![1])).toBe(goco.filter((l) => l.listsOpps === true).length);
+    expect(labs.some((l) => (l as { governmentOperated?: boolean }).governmentOperated === true && /NETL/.test(l.name ?? ''))).toBe(true);
   });
   it('every lab the tip names under a platform actually runs that platform', () => {
     const named: Array<[string, string]> = [];

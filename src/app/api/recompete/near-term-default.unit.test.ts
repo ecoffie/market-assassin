@@ -52,6 +52,7 @@ function makeBuilder() {
     },
     gt: (col: string, val: unknown) => { captured.filters.push(['gt', col, val]); return builder; },
     lte: (col: string, val: unknown) => { captured.filters.push(['lte', col, val]); return builder; },
+    lt: (col: string, val: unknown) => { captured.filters.push(['lt', col, val]); return builder; },
     gte: (col: string, val: unknown) => { captured.filters.push(['gte', col, val]); return builder; },
     eq: (col: string, val: unknown) => { captured.filters.push(['eq', col, val]); return builder; },
     like: (col: string, val: unknown) => { captured.filters.push(['like', col, val]); return builder; },
@@ -131,13 +132,14 @@ describe('/api/recompete 3-month near-term default', () => {
 
     // Main list query starts at today + 3 months (same date math as get_expiring_contracts).
     expect(calls).toHaveLength(2);
-    expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', THREE_MONTHS]);
+    // #3045 item 4: the exact-3-month day is LISTED (gte), never counted near-term (lt) — the alerts' rule.
+    expect(calls[0].filters).toContainEqual(['gte', 'period_of_performance_current_end', THREE_MONTHS]);
     expect(calls[0].filters).toContainEqual(['lte', 'period_of_performance_current_end', TWENTY_FOUR_MONTHS]);
     expect(calls[0].filters).toContainEqual(['eq', 'naics_code', '541512']);
 
-    // Near-term count query covers (today, today + 3 months] under the exact same filters.
+    // Near-term count query covers (today, today + 3 months) under the exact same filters.
     expect(calls[1].filters).toContainEqual(['gt', 'period_of_performance_current_end', TODAY]);
-    expect(calls[1].filters).toContainEqual(['lte', 'period_of_performance_current_end', THREE_MONTHS]);
+    expect(calls[1].filters).toContainEqual(['lt', 'period_of_performance_current_end', THREE_MONTHS]);
     expect(calls[1].filters).toContainEqual(['eq', 'naics_code', '541512']);
   });
 
@@ -195,12 +197,12 @@ describe('/api/recompete 3-month near-term default', () => {
     expect(calls[0].filters).toContainEqual(['lte', 'period_of_performance_current_end', addMonthsIso(TODAY, 72)]);
   });
 
-  it('the near-term count covers exactly the excluded window (monthsMin=6 counts (today, today+6mo])', async () => {
+  it('the near-term count covers exactly the excluded window (monthsMin=6 counts (today, today+6mo))', async () => {
     const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24&monthsMin=6'));
     const body = await res.json();
     expect(body.near_term).toMatchObject({ months: 6, excluded_count: 7 });
-    expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
-    expect(calls[1].filters).toContainEqual(['lte', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
+    expect(calls[0].filters).toContainEqual(['gte', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
+    expect(calls[1].filters).toContainEqual(['lt', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
   });
 
   it('monthsMin that leaves no window (>= months) is a clear 400, never an empty list', async () => {
@@ -215,7 +217,7 @@ describe('/api/recompete 3-month near-term default', () => {
 });
 
 describe('/api/recompete #3100 follow-ups (same-day fresh Show-all count & Jan-31 month-end window)', () => {
-  it('countNearTerm=3 with monthsMin=0 returns a fresh server near_term_count for (today, today+3mo] while keeping near_term=null', async () => {
+  it('countNearTerm=3 with monthsMin=0 returns a fresh server near_term_count for (today, today+3mo) while keeping near_term=null', async () => {
     countResponse = { count: 17, error: null };
     const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24&monthsMin=0&countNearTerm=3'));
     expect(res.status).toBe(200);
@@ -229,12 +231,12 @@ describe('/api/recompete #3100 follow-ups (same-day fresh Show-all count & Jan-3
       count_basis: 'records',
     });
 
-    // Main list covers (today, today+24mo]; fresh count covers (today, today+3mo] under the same filters.
+    // Main list covers (today, today+24mo]; fresh count covers (today, today+3mo) under the same filters.
     expect(calls).toHaveLength(2);
     expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', TODAY]);
     expect(calls[0].filters).toContainEqual(['lte', 'period_of_performance_current_end', TWENTY_FOUR_MONTHS]);
     expect(calls[1].filters).toContainEqual(['gt', 'period_of_performance_current_end', TODAY]);
-    expect(calls[1].filters).toContainEqual(['lte', 'period_of_performance_current_end', THREE_MONTHS]);
+    expect(calls[1].filters).toContainEqual(['lt', 'period_of_performance_current_end', THREE_MONTHS]);
     expect(calls[1].filters).toContainEqual(['eq', 'naics_code', '541512']);
   });
 
@@ -284,11 +286,11 @@ describe('/api/recompete #3100 follow-ups (same-day fresh Show-all count & Jan-3
     expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', '2025-01-31']);
     expect(calls[0].filters).toContainEqual(['lte', 'period_of_performance_current_end', '2025-02-28']);
 
-    // monthsMin=3 has zero gap day: near-term count ends Apr 30 and main list starts > Apr 30
+    // monthsMin=3 has zero gap day: near-term count excludes Apr 30 and the main list includes it
     calls.length = 0;
     await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=12&monthsMin=3'));
-    expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', '2025-04-30']);
-    expect(calls[1].filters).toContainEqual(['lte', 'period_of_performance_current_end', '2025-04-30']);
+    expect(calls[0].filters).toContainEqual(['gte', 'period_of_performance_current_end', '2025-04-30']);
+    expect(calls[1].filters).toContainEqual(['lt', 'period_of_performance_current_end', '2025-04-30']);
 
     // Leap year: 2024-01-31 + 1 month clamps to Feb 29 (never March 2)
     vi.setSystemTime(new Date('2024-01-31T15:00:00Z'));
