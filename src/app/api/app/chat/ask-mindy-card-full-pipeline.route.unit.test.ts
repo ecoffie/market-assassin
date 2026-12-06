@@ -4,7 +4,7 @@
  * per-turn charge, so it keeps the reduced pipeline until pricing is decided. Billing is unchanged either way.
  * Harness copied from ask-mindy-rules-layer.route.unit.test.ts (in-memory card turn store with the SQL semantics).
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 
 const NID = '6ba812a7e0284f79bc44c4932777c340';
 const ME = 'free@example.com';
@@ -173,6 +173,11 @@ beforeEach(() => {
   gate.extract.mockReset();
   gate.extract.mockImplementation(async () => 'janitorial services');
 });
+
+// The fixture notice was posted 2026-11-01 and closes 2026-12-04: pin the clock before that deadline so the card is an
+// OPEN notice whatever day the suite runs (repeated-mistake guard: near-now dates need a fixed clock). Only Date is faked.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-20T12:00:00Z')); });
+afterAll(() => { vi.useRealTimers(); });
 
 describe('card chat: intelligence gate', () => {
   it('Pro card turn, gate on: the gate runs with the selected notice as a known candidate; completed at 0 credits', async () => {
