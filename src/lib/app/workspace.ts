@@ -522,6 +522,10 @@ export async function convergeBuyerTeams(normalized: string, supabase: any): Pro
       const { error: moveErr } = await supabase.from(table).update({ workspace_id: winner }).eq(authorCol, normalized).eq('workspace_id', loser.workspace_id);
       if (moveErr && moveErr.code !== '42P01' && moveErr.code !== '42703') throw new WorkspaceAccessUnknownError(); // a missing table/column is not a failure
     }
+    // Repoint the buyer's active-workspace setting off the duplicate, so it never dangles.
+    // truncation-ok: the update's returned payload is never read or counted; only its error is checked.
+    const { error: settingsErr } = await supabase.from('mi_beta_user_settings').update({ workspace_id: winner }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id);
+    if (settingsErr && settingsErr.code !== '42P01' && settingsErr.code !== '42703') throw new WorkspaceAccessUnknownError();
     const { error: delErr } = await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized);
     if (delErr) throw new WorkspaceAccessUnknownError();
   }

@@ -51,7 +51,7 @@ import { loadOwnedPursuit } from '@/lib/outcomes/store';
 const member = (workspace_id: string, user_email: string, o: Row = {}) => ({ id: `${workspace_id}:${user_email}`, workspace_id, user_email, role: 'member', status: 'active', invited_by: null, created_at: '2015-01-01T00:00:00Z', ...o });
 const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
 
-beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [], mi_beta_contacts: [], mi_beta_contact_opportunity_links: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; db.failUpdate = false; });
+beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [], mi_beta_contacts: [], mi_beta_contact_opportunity_links: [], mi_beta_user_settings: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; db.failUpdate = false; });
 
 const pursuitDb = (row: Row) => ({ from: () => { const b: Record<string, unknown> = { select: () => b, eq: () => b, or: () => b, maybeSingle: async () => ({ data: row, error: null }) }; return b; } }) as never;
 
@@ -214,6 +214,27 @@ describe('last pre-open round (Codex round 3 on 4aaa9cb9)', () => {
     const mf = read('src/app/api/app/market-focus/route.ts');
     expect(mf).toMatch(/if \(page === 9 && ownRows\.length < 25\) partial = true;/);
     expect(mf).toMatch(/\.\.\.\(partial \? \{ partial: true, partial_reason:/);
+  });
+});
+
+describe('pre-open notes (Reviewers A/B on 2cb74641)', () => {
+  it('G2: convergence repoints the buyer\'s active-workspace setting off the duplicate (never dangling)', async () => {
+    db.tables.mi_beta_team_members.push(
+      member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+    );
+    db.tables.mi_beta_user_settings.push({ id: 's1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
+    await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+    expect(db.tables.mi_beta_user_settings[0].workspace_id).toBe('team-aaa111');
+  });
+  it('N1: the team upgrade route answers 503 on an unknown membership, not 500', () => {
+    const src = read('src/app/api/app/team/upgrade/route.ts');
+    expect(src).toMatch(/if \(err instanceof WorkspaceAccessUnknownError\) \{\s*\n\s*return NextResponse\.json\(\{ success: false, error: 'access_check_unavailable' \}, \{ status: 503 \}\)/);
+  });
+  it('G1: the market research panel shows the partial reason when the list was capped', () => {
+    const src = read('src/components/app/panels/MarketResearchPanel.tsx');
+    expect(src).toMatch(/setMarketFocusesPartial\(data\.partial \? String\(data\.partial_reason/);
+    expect(src).toMatch(/data-testid="market-focus-partial">\{marketFocusesPartial\}/);
   });
 });
 
