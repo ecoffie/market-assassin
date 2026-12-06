@@ -65,8 +65,8 @@ export async function POST(request: NextRequest) {
   const signature = request.headers.get('stripe-signature');
 
   console.log('Webhook received, signature present:', !!signature);
-  console.log('Live secret configured:', !!liveWebhookSecret, liveWebhookSecret ? `(starts with ${liveWebhookSecret.substring(0, 10)}...)` : '(empty)');
-  console.log('Test secret configured:', !!testWebhookSecret, testWebhookSecret ? `(starts with ${testWebhookSecret.substring(0, 10)}...)` : '(empty)');
+  console.log('Live secret configured:', !!liveWebhookSecret);
+  console.log('Test secret configured:', !!testWebhookSecret);
 
   let event: Stripe.Event;
   let isTestMode = false;
@@ -116,6 +116,21 @@ export async function POST(request: NextRequest) {
     if (first) processedEvents.delete(first);
   }
 
+  try {
+    const response = await handleVerifiedStripeEvent(event, isTestMode);
+    if (response.status >= 400) {
+      // Non-2xx asks Stripe to retry — release warm-instance dedup so the retry is not dropped.
+      processedEvents.delete(event.id);
+    }
+    return response;
+  } catch (err) {
+    // Thrown error during fulfillment — release warm-instance dedup so Stripe retries are not dropped as duplicates.
+    processedEvents.delete(event.id);
+    throw err;
+  }
+}
+
+async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolean): Promise<NextResponse> {
   const stripe = getStripe(isTestMode);
   const supabase = getSupabase();
 
