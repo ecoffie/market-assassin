@@ -43,6 +43,7 @@ const NEAR_ROW = makeRow('N1', 'Immediate help desk renewal', 30);
 const requests: string[] = [];
 let mockNearTermExcluded: number | null = 14;
 let mockLaterRows = [LATER_ROW];
+let mockTargetAgencies: string[] = [];
 
 async function routedFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
@@ -60,7 +61,7 @@ async function routedFetch(input: RequestInfo | URL): Promise<Response> {
     });
   }
   if (url.pathname === '/api/alerts/preferences') {
-    return Response.json({ success: true, data: { naicsCodes: ['541512'], targetAgencies: [], locationStates: [] } });
+    return Response.json({ success: true, data: { naicsCodes: ['541512'], targetAgencies: mockTargetAgencies, locationStates: [] } });
   }
   if (url.pathname === '/api/app/workspace') {
     return Response.json({ success: true, settings: {}, profile: {} });
@@ -75,6 +76,7 @@ beforeEach(() => {
   requests.length = 0;
   mockNearTermExcluded = 14;
   mockLaterRows = [LATER_ROW];
+  mockTargetAgencies = [];
   vi.stubGlobal('fetch', vi.fn(routedFetch));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -144,4 +146,15 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
     expect($('near-term-banner')?.textContent).not.toContain('0 ending within');
     expect($('ending-soon-count')?.textContent).toBe('—');
   });
+
+  it('a list narrowed in the browser (profile agencies) never shows the server count, which is for a different filter', async () => {
+    mockTargetAgencies = ['Department of the Navy'];
+    await renderPanel();
+    const banner = $('near-term-banner')?.textContent ?? '';
+    expect(banner).toContain('are hidden (no count for this filter)');
+    expect(banner).toContain('Show all');
+    expect(banner).not.toMatch(/14/);
+    expect($('ending-soon-count')?.textContent).toBe('—');
+  });
 });
+

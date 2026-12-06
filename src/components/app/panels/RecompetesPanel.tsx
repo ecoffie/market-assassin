@@ -795,6 +795,10 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       urgentContracts: visibleContracts.filter((c) => c.daysUntilExpiration > 0 && c.daysUntilExpiration <= 90).length,
     };
   }, [summary, myStatesOnly, visibleContracts]);
+  // Client-side scope (my states / profile agencies or states) narrows the LIST in the browser; the server's near-term count is
+  // over the request's filters only, so under that scope it is not the list's count and is never shown as one.
+  const nearTermScopeMismatch = myStatesOnly
+    || (usingProfileDefaults && ((profileDefaults?.agencies.length ?? 0) > 0 || (profileDefaults?.states.length ?? 0) > 0));
 
   // How many of the rendered (first 1,000) awards have already passed their end date — header breakdown.
   const endedCount = useMemo(
@@ -876,7 +880,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           <div className="bg-ground border border-surface rounded-xl p-4">
             <div className="text-2xl font-bold text-red-400" data-testid="ending-soon-count">
               {!includeNearTerm && nearTermExcluded !== undefined
-                ? (nearTermExcluded === null ? '—' : nearTermExcluded.toLocaleString())
+                ? (nearTermExcluded === null || nearTermScopeMismatch ? '—' : nearTermExcluded.toLocaleString())
                 : visibleSummary.urgentContracts}
             </div>
             <div className="text-xs text-faint">Ending Soon</div>
@@ -884,6 +888,8 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
               {!includeNearTerm && nearTermExcluded !== undefined
                 ? (nearTermExcluded === null
                   ? `Within ${nearTermMonths} months (count unavailable)`
+                  : nearTermScopeMismatch
+                  ? `Within ${nearTermMonths} months (hidden; no count for this filter)`
                   : `Within ${nearTermMonths} months (hidden by default)`)
                 : 'Within 90 days'}
             </div>
@@ -1218,15 +1224,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           <span>
             {nearTermExcluded === null
               ? `Ending within ${nearTermMonths} months: count unavailable`
-              : `${nearTermExcluded.toLocaleString()} ending within ${nearTermMonths} months${
-                  myStatesOnly && (usingProfileDefaults && (profileDefaults?.agencies.length ?? 0) > 0)
-                    ? ' (records, all states & agencies)'
-                    : myStatesOnly
-                    ? ' (records, all states)'
-                    : usingProfileDefaults && (profileDefaults?.agencies.length ?? 0) > 0
-                    ? ' (records, all agencies)'
-                    : ''
-                }`}
+              : nearTermScopeMismatch
+              // The list is narrowed in the browser (my states / profile agencies) but the server count is not: never
+              // show a number for a different filter than the list. Say they are hidden; Show all reveals them.
+              ? `Contracts ending within ${nearTermMonths} months are hidden (no count for this filter)`
+              : `${nearTermExcluded.toLocaleString()} ending within ${nearTermMonths} months`}
             {' · '}
             <button
               type="button"
