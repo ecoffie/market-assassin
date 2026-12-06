@@ -9,6 +9,7 @@ import { classifyFindIntent, isFederalMarketProfileRequest, isMarketResearchRequ
 import { isStrategyPlanRequest } from './strategy-plan';
 import type { CompanyProfile } from './company-profile';
 import type { CustomerEligibility } from './evidence-checks';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 export const WORK_EXTRACT_MODEL = 'claude-haiku-5-5';
 
@@ -54,6 +55,8 @@ export async function extractWorkPhrase(ask: string, opts: { client?: Anthropic 
     },
     messages: [{ role: 'user', content: ask }],
   });
+  // Cost attribution (#2970): this direct Claude call logged nothing.
+  void recordLlmUsage({ tool: 'chat', job: 'gate_intent_extract', provider: 'claude', model: WORK_EXTRACT_MODEL, usage: msg.usage });
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('');
   const work = (JSON.parse(text) as { work: string | null }).work;
   return work && isVerbatim(work, ask) ? work.trim() : null;

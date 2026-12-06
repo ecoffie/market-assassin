@@ -680,7 +680,7 @@ export function renderBuyingOffices(result: Rec, opts: { offset?: number } = {})
         `${offset + i + 1}. ${withCode(str(o.office_name), str(o.office_code))}`,
         obCol[i],
         shareCol[i],
-        String(num(o.award_count) ?? 0),
+        num(o.award_count) == null ? 'not reported' : String(num(o.award_count)),
         title(str(o.sub_agency)) || title(str(o.agency)) || 'not reported',
       ])));
       // A detail line only where it adds something the table does not say.
@@ -937,7 +937,7 @@ export function renderVehicleMix(result: Rec): RenderedRecords | null {
   const shownBuckets = buckets.filter((b) => (num(b.obligated) ?? 0) !== 0 || (num(b.award_count) ?? 0) > 0);
   const bCol = moneyColumn(shownBuckets.map((b) => b.obligated));
   const bPct = pctColumn(shownBuckets.map((b) => b.share_pct));
-  lines.push(...mdTable(['Vehicle', 'Obligations', 'Share', 'Awards'], shownBuckets.map((b, i) => [str(b.label), bCol[i], bPct[i], String(num(b.award_count) ?? 0)])));
+  lines.push(...mdTable(['Vehicle', 'Obligations', 'Share', 'Awards'], shownBuckets.map((b, i) => [str(b.label), bCol[i], bPct[i], num(b.award_count) == null ? 'not reported' : String(num(b.award_count))])));
   const r = (k: string) => (roll[k] && typeof roll[k] === 'object' ? roll[k] as Rec : null);
   const rl = [['all schedules', r('all_schedules')], ['all BPAs', r('all_bpas')], ['all IDIQs and GWACs', r('all_idiqs_and_gwacs')]].filter(([, v]) => v).map(([k, v]) => `${k} ${money((v as Rec).obligated)} (${str((v as Rec).share_pct)}%)`);
   if (rl.length) { lines.push(''); lines.push(`Rollups: ${rl.join('; ')}.`); }

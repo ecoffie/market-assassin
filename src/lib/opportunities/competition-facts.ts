@@ -352,13 +352,19 @@ export async function toGeneratedAwardId(
 
 const isGeneratedId = (id: string) => /^(CONT_AWD_|CONT_IDV_|ASST_)/i.test(id.trim());
 
-/** Default lookup: USASpending, cached 7 days (an award's competition basis does not change). */
-export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId, hint) => {
+/** The mcp_external_cache identity of one competition lookup (shared so a caller can read cache-first). */
+export const COMPETITION_CACHE_API = 'usaspending_award_competition';
+export function competitionCacheKey(contractId: string, hint?: AwardHint): Record<string, unknown> {
   // A raw-PIID resolution depends on the row's agency/incumbent, so those are part of its cache key.
-  const key = isGeneratedId(contractId)
+  return isGeneratedId(contractId)
     ? { contract_id: contractId, v: 3 }
     : { contract_id: contractId, v: 3, agency: normName(hint?.agency) || null, recipient: hint?.agency ? null : normName(hint?.recipient) || null };
-  const { value } = await withCache('usaspending_award_competition', key, 7 * 24 * 3600, async () => {
+}
+
+/** Default lookup: USASpending, cached 7 days (an award's competition basis does not change). */
+export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId, hint) => {
+  const key = competitionCacheKey(contractId, hint);
+  const { value } = await withCache(COMPETITION_CACHE_API, key, 7 * 24 * 3600, async () => {
     // recompete_opportunities.contract_id is a RAW PIID on many rows (detail-enrich.ts), and /awards/{id} 404s on a raw
     // PIID — those rows read "unknown" and their set-aside "not on record" (Q15: 36C25726P0687 / P0630, SDVOSB on
     // USAspending). Resolve first — only when unique and consistent with the row (pickUniqueAward).
@@ -401,6 +407,61 @@ export async function competitionFactsFor(
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
   return out;
+}
+
+/**
+ * Pure. An order's facts after reading its parent vehicle (IDV) record, or null when the parent adds nothing.
+ *   - own class unknown + parent established -> competition from the vehicle (source usaspending_parent_idv), with
+ *     the vehicle's offers / set-aside labelled as the vehicle's; place, period and order-level fair opportunity
+ *     stay the ORDER's own;
+ *   - own class established but no offer count + parent has one -> the vehicle's count (labelled), and the vehicle's
+ *     set-aside too when the order reports none (Q27).
+ */
+export function mergeParentVehicleFacts(own: CompetitionFacts, parent: CompetitionFacts | undefined): CompetitionFacts | null {
+  if (!parent || parent.source === 'none') return null;
+  if (own.class === 'unknown' && parent.class !== 'unknown') {
+    return {
+      ...parent,
+      source: 'usaspending_parent_idv',
+      offers_source: parent.offers_received != null ? 'usaspending_parent_idv' : null,
+      set_aside_source: parent.set_aside_reported ? 'usaspending_parent_idv' : null,
+      award_record: own.award_record ?? null,
+      order_fair_opportunity: own.order_fair_opportunity ?? null,
+      order_competed_among_holders: own.order_competed_among_holders ?? null,
+      detail: `${parent.detail} (read from the parent vehicle's record; the order's own record did not state it).`,
+    };
+  }
+  if (own.offers_received == null && parent.offers_received != null) {
+    const borrowSetAside = !own.set_aside_reported && !!parent.set_aside_reported;
+    return {
+      ...own,
+      offers_received: parent.offers_received,
+      offers_source: 'usaspending_parent_idv',
+      ...(borrowSetAside ? { set_aside_reported: parent.set_aside_reported, set_aside: parent.set_aside, set_aside_source: 'usaspending_parent_idv' as const } : {}),
+    };
+  }
+  return null;
+}
+
+/**
+ * Orders whose own record leaves competition OR the offer count unestablished read their parent vehicle's record,
+ * within the remaining budget (skipped under 500 ms). Mutates `facts` in place. Shared by get_expiring_contracts,
+ * the Map recompete card and the chat paths so every surface applies the same rule.
+ * @param orderParent order contract_id -> parent vehicle id (CONT_IDV_…)
+ */
+export async function applyParentVehicleFallback(
+  facts: Map<string, CompetitionFacts>,
+  orderParent: Map<string, string>,
+  lookup: CompetitionLookup = usaspendingCompetitionLookup,
+  remainingMs: number = 5000,
+): Promise<void> {
+  const needParent = [...facts].filter(([id, f]) => (f.class === 'unknown' || f.offers_received == null) && orderParent.has(id)).map(([id]) => id);
+  if (!needParent.length || remainingMs <= 500) return;
+  const parents = await competitionFactsFor([...new Set(needParent.map((id) => orderParent.get(id)!))], lookup, { budgetMs: remainingMs });
+  for (const id of needParent) {
+    const merged = mergeParentVehicleFacts(facts.get(id)!, parents.get(orderParent.get(id)!));
+    if (merged) facts.set(id, merged);
+  }
 }
 
 /** Counts for the horizon summary. */

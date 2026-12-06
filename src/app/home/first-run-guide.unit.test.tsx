@@ -59,9 +59,11 @@ describe('first-run guide: steps', () => {
     expect(map).toContain('>Ask Mindy about this opportunity</button>');
     expect(FIRST_RUN_STEPS[0].detail).toContain('Save search');
     expect(FIRST_RUN_STEPS[2].detail).toContain('Ask Mindy about this opportunity');
-    // "Updates" is the account-menu label for /opportunity-map/saved.
-    const menu = readFileSync(join(ROOT, 'src/app/opportunity-map/account-menu.ts'), 'utf8');
-    expect(menu).toMatch(/href="\/opportunity-map\/saved"[^>]*>.*?Updates<\/a>/);
+    // "Watchlist" is the Map rail's label for /opportunity-map/saved (the account menu's "Updates"
+    // row was removed 2026-12-03, five-item menu).
+    expect(map).toMatch(/href="\/opportunity-map\/saved"[^>]*>.*?<span>Watchlist<\/span>/);
+    expect(FIRST_RUN_STEPS[1].detail).toContain('Watchlist');
+    expect(FIRST_RUN_STEPS[1].detail).not.toContain('Updates');
   });
 
   it('carries no prices, plans or trial claims', () => {

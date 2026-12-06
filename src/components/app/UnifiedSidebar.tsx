@@ -36,14 +36,14 @@ import {
 // Panel types for the unified MI platform
 export type AppPanel =
   | 'today'          // Today — one home after sign-in (src/lib/app/today-home.ts); only while NEXT_PUBLIC_TODAY_HOME is on
-  | 'map'            // Opportunity Map inside the app shell (iframe, ?shell=app) — first sidebar item
+  | 'map'            // Opportunity Map inside the app shell (iframe, ?shell=app) — the last sidebar row (after the nav groups)
   | 'watchlist'      // Map Watchlist (saved searches + new matches) inside the app shell
   | 'saved'          // Map Saved (hearted opportunities) inside the app shell
   | 'chat'           // Mindy Chat - RAG-backed Q&A (v1, #117)
   | 'dashboard'      // AI Briefings - Daily/Weekly/Pursuit
   | 'my-market'      // Market Dossier — the one-shot assembled market
   | 'alerts'         // Daily Alerts - opportunity list
-  | 'market-intel'   // /app/market-intel — full-bleed dashboard route (not a panel)
+  | 'market-intel'   // SAM Dashboard — Opportunities' first tab (MarketIntelPanel); also the /app/market-intel route
   | 'opportunity-map' // /opportunity-map — the map, a separate route (not a panel)
   | 'research'       // Market Research (Federal Market Assassin)
   | 'forecasts'      // 33,000+ upcoming procurements
@@ -71,7 +71,8 @@ export type AppPanel =
 // Tier definitions
 export type AppTier = 'free' | 'pro' | 'team' | 'enterprise';
 
-// The Opportunity Map lives INSIDE the app (Option A, 2026-11-16): "Map" is the first sidebar item and
+// The Opportunity Map lives INSIDE the app (Option A, 2026-11-16): "Map" is the last main sidebar row (it was
+// first until 2026-12-03, when Opportunities became the landing) and
 // switches to the `map` panel, which shows the map route in the app shell (MapShellPanel, ?shell=app).
 // Free for everyone. Watchlist and Saved — the map's own rail items — sit under a "Saved" heading.
 // The standalone /opportunity-map is unchanged for signed-out visitors, SEO and existing links.
@@ -346,10 +347,6 @@ export default function UnifiedSidebar({
           the footer AND the tooltips, instead of trading one for the other. */}
       <nav className="flex-1 py-4 overflow-y-auto">
         <div className="space-y-1 px-2">
-          {/* Map — the first item. A panel switch (onClick), not an href: the map renders inside the app shell. */}
-          {TODAY_HOME && renderShellItem(TODAY_ITEM)}
-          {renderShellItem(MAP_ITEM)}
-
           {NAV_GROUPS.filter((g) => isGroupInSidebar(g, navCtx)).map((group) => {
             const isActive = activeGroup?.id === group.id;
             const locked = isGroupLocked(group, navCtx);
@@ -408,6 +405,12 @@ export default function UnifiedSidebar({
               </button>
             );
           })}
+
+          {/* Map — the LAST row (Eric, 2026-12-03: Ask Mindy, Opportunities, Pipeline, Proposals, Market
+              Research, then Map). A panel switch (onClick), not an href: the map renders inside the app
+              shell. Today (switch default OFF) sits with it, just above. */}
+          {TODAY_HOME && renderShellItem(TODAY_ITEM)}
+          {renderShellItem(MAP_ITEM)}
 
           {/* Saved — the map's Watchlist and Saved pages, in the app shell. */}
           <div className="pt-3 mt-2 border-t border-surface">

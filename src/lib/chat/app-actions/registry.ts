@@ -37,6 +37,12 @@ export interface ActionDef {
   args: readonly string[];
   /** JSON Schema for the args (additionalProperties: false); mirrors validateAction. */
   argsSchema: JsonSchema;
+  /**
+   * Writes the CALLER's own account only. The routes write to the active workspace, so in a client workspace (Coach
+   * Mode) the change would land on the client's record: the proposer refuses these outside the caller's own scope,
+   * and the /app card refuses again at render and click (#2679 review).
+   */
+  ownAccountOnly?: true;
 }
 
 /**
@@ -49,7 +55,7 @@ export const NAV_DESTINATION_IDS = ['my_documents', 'my_pursuits', 'alert_settin
 export type NavDestination = (typeof NAV_DESTINATION_IDS)[number];
 export const NAV_DESTINATION_LABELS: Record<NavDestination, string> = {
   my_documents: 'My Documents',
-  my_pursuits: 'My Pursuits',
+  my_pursuits: 'Pipeline',
   alert_settings: 'Settings → Alerts & matching',
   billing: 'Settings → Billing & credits',
 };
@@ -121,19 +127,19 @@ export const ACTIONS: Record<string, ActionDef> = {
   // re-reads current settings at click time and writes ONLY the touched field through the existing
   // POST /api/alerts/preferences (the route the Settings page uses). Own account only at launch.
   'settings.set_alerts': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: 'Change the customer\'s opportunity alert emails: how often (daily, weekdays, weekends, mwf = Mon/Wed/Fri, tth = Tue/Thu, weekly, paused) and/or turn them on or off. Only when they ask to change their alerts.',
     args: ['frequency', 'enabled'],
     argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...ALERT_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
   },
   'settings.set_briefings': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: 'Change the customer\'s briefing emails: daily, weekly or paused, and/or turn them on or off. Only when they ask to change their briefings.',
     args: ['frequency', 'enabled'],
     argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...BRIEFING_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
   },
   'settings.stop_emails': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: 'Stop Mindy emails: opportunity alerts, briefings, or all of them. This never changes the paid plan. Only when they ask to stop or unsubscribe from emails.',
     args: ['scope'],
     argsSchema: { type: 'object', additionalProperties: false, required: ['scope'], properties: { scope: { type: 'string', enum: ['alerts', 'briefings', 'all'] } } },
@@ -144,7 +150,7 @@ export const ACTIONS: Record<string, ActionDef> = {
   // (add_to_pursuits / remove_from_pursuits); pursuits.set_stage → PATCH /api/pipeline {id, stage};
   // opportunities.save → POST /api/opportunities/save {noticeId}.
   'pursuits.add': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Add an opportunity (notice_id) or recompete (contract_id) the customer chose to My Pursuits. Only an id that appeared in THIS turn's tool results.",
     args: ['kind', 'notice_id', 'contract_id'],
     argsSchema: {
@@ -153,19 +159,19 @@ export const ACTIONS: Record<string, ActionDef> = {
     },
   },
   'pursuits.set_stage': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Move one of the customer's pursuits to a stage (tracking, pursuing, bidding, submitted, won, lost). pursuit_id must come from get_my_pipeline in THIS turn.",
     args: ['pursuit_id', 'stage'],
     argsSchema: { type: 'object', additionalProperties: false, required: ['pursuit_id', 'stage'], properties: { pursuit_id: { type: 'string', pattern: UUID_PATTERN }, stage: { type: 'string', enum: [...PURSUIT_STAGES] } } },
   },
   'pursuits.remove': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Remove an item from My Pursuits (pursuit_id or notice_id). Only an id that appeared in THIS turn's tool results.",
     args: ['pursuit_id', 'notice_id'],
     argsSchema: { type: 'object', additionalProperties: false, properties: { pursuit_id: { type: 'string', pattern: UUID_PATTERN }, notice_id: { type: 'string', pattern: NOTICE_PATTERN } } },
   },
   'opportunities.save': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Save an opportunity to the customer's saved opportunities (a bookmark, not a pursuit). Only a notice id that appeared in THIS turn's tool results.",
     args: ['notice_id'],
     argsSchema: { type: 'object', additionalProperties: false, required: ['notice_id'], properties: { notice_id: { type: 'string', pattern: NOTICE_PATTERN } } },
