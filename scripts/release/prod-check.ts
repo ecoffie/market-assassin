@@ -30,6 +30,8 @@ import {
 } from '../../src/lib/release/prod-check';
 import { serveVerdict } from '../../src/lib/release/serves-main';
 import { FIREWALL_BACKOFF_MS, REPO, containsCommit, getSettled, gh, servingDeployment, sleep } from './lib/production';
+import { execFileSync } from 'node:child_process';
+import { mainTipWithDateVia } from '../../src/lib/release/merge-async';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -66,7 +68,15 @@ async function runCheck(c: Check): Promise<{ fails: string[]; unverified: string
  * Unknown and firewall are not a mismatch.
  */
 async function servesMain(): Promise<number> {
-  const tip = await gh<{ sha: string; commit: { committer: { date: string } | null } }>(`repos/${REPO}/commits/main`);
+  // Only the SHA and committer date (a large merge at main's tip cannot overflow the CLI buffer). Without the gh CLI,
+  // keep the shared REST fallback (fetch has no child-process buffer).
+  let tip: { sha: string; commit: { committer: { date: string } | null } };
+  try {
+    tip = mainTipWithDateVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024, timeout: 60_000 }), REPO);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    tip = await gh<{ sha: string; commit: { committer: { date: string } | null } }>(`repos/${REPO}/commits/main`);
+  }
   let servingSha: string | null = null;
   let firewall = false;
   try {
