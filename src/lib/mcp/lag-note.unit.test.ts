@@ -61,7 +61,7 @@ describe('applies:false never invites a delay reason (Agent 4 review, 2026-11-29
   });
   it('the answer rules trigger only on applies true/unknown and say plainly what false means', async () => {
     const { LAG_WINDOW_RULES } = await import('@/lib/ask-mindy/answer-trust-rules');
-    expect(LAG_WINDOW_RULES).toMatch(/returned _meta\.lag \(applies true or "unknown"\), or the buyer is Defense, say recent awards "may not be published yet"/);
+    expect(LAG_WINDOW_RULES).toMatch(/returned _meta\.lag \(applies true or "unknown"\), or the buyer is Defense and the months in question fall within the last 90 days, say recent awards "may not be published yet"/);
     expect(LAG_WINDOW_RULES).toMatch(/when _meta\.lag\.applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay or the Defense line; report what the data shows\. Still never say "no award was made" unless a record says so\./);
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(route).toMatch(/If a result has _meta\.lag with applies true or 'unknown' and the recent months look thin or empty \(a _meta\.lag_note alone, such as a warehouse freshness note, is not the Defense delay\)/);
@@ -157,3 +157,59 @@ describe('lag note never shows the wrong caveat', () => {
   });
 });
 
+
+// #3081: six lag-note edge refinements from #2648's Codex round 2. Each was red on main.
+describe('#3081 lag-note edge refinements', () => {
+  // (1) live USAspending obligations path: the tool ran assessPublicationLag itself.
+  it('(1) live obligations: a lag_note is true; none (old window, or a civilian filter that returned rows) is false', () => {
+    const live = (meta: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ years: [{ fiscal_year: 2026, obligated: 5 }], ...extra, _meta: { source: 'usaspending_live', grounded: true, ...meta } });
+    expect(lagNoteFor('get_recipient_annual_obligations', live({ lag_note: 'x' }), {})?.applies).toBe(true);
+    expect(lagNoteFor('get_recipient_annual_obligations', live({}), { agency: 'Department of Veterans Affairs' })?.applies).toBe(false);
+    expect(lagNoteFor('get_recipient_annual_obligations', live({}), {})?.applies).toBe(false);
+    // a civilian-looking filter that returned nothing is not proof (could be an unrecognised name): unknown
+    expect(lagNoteFor('get_recipient_annual_obligations', live({ grounded: false }, { years: [] }), { agency: 'Dept of Nothing' })?.applies).toBe('unknown');
+    // degraded live series: never ruled out
+    expect(lagNoteFor('get_recipient_annual_obligations', live({ degraded: true }), {})?.applies).toBe('unknown');
+  });
+
+  // (3) civilian rows shown, but the scope may hold Defense dollars beyond what is shown.
+  it('(3) civilian-only VISIBLE rows on a truncated / top-N scope stay unknown; a complete civilian scope is false', () => {
+    const topN = { history: { topAgencies: [{ agency: 'Department of Veterans Affairs', amount: 60, count: null, share: 0.6 }] }, _meta: { grounded: true } };
+    expect(defenseScope({}, topN)).toBe('unknown');
+    const partial = { history: { topAgencies: [{ agency: 'Department of Veterans Affairs', amount: 100, count: null, share: 1 }] }, _meta: { grounded: true, partial: true } };
+    expect(defenseScope({}, partial)).toBe('unknown');
+    const clipped = { history: { summary: { awardCount: 40 }, recentAwards: [{ agency: 'Department of Veterans Affairs' }, { agency: 'General Services Administration' }] }, _meta: { grounded: true } };
+    expect(defenseScope({}, clipped)).toBe('unknown');
+    const breakdown = { history: { series: [{ fiscalYear: 2026, totalObligations: 100, agencyBreakdown: [{ agency: 'Department of Veterans Affairs', amount: 70, count: 1 }] }] }, _meta: { grounded: true } };
+    expect(defenseScope({}, breakdown)).toBe('unknown');
+    // an explicitly capped list is never complete, even when its (net) shares sum to 1 (Codex pre-check on #3081)
+    const capped = { history: { top_agencies_capped: true, topAgencies: [{ agency: 'Department of Veterans Affairs', amount: 100, count: null, share: 1 }] }, _meta: { grounded: true } };
+    expect(defenseScope({}, capped)).toBe('unknown');
+    const complete = { history: { topAgencies: [{ agency: 'Department of Veterans Affairs', amount: 100, count: null, share: 1 }] }, _meta: { grounded: true } };
+    expect(defenseScope({}, complete)).toBe(false);
+    // a resolved toptier code proves the scope even on a partial page (the agency itself is the scope)
+    expect(defenseScope({}, { toptier_code: '036', _meta: { grounded: true, incomplete_reason: 'set-aside lookup failed' } })).toBe(false);
+  });
+
+  // (5) the "or the buyer is Defense" fallback must not override a tool that checked and ruled the delay out.
+  it('(5) the Defense-buyer fallback never attaches the delay to a window a tool ruled out (an old Navy window)', async () => {
+    const { LAG_WINDOW_RULES } = await import('@/lib/ask-mindy/answer-trust-rules');
+    expect(LAG_WINDOW_RULES).toMatch(/the buyer is Defense and the months in question fall within the last 90 days/);
+    expect(LAG_WINDOW_RULES).toMatch(/A time-series award tool that returns no _meta\.lag has checked and ruled the delay out \(an older window, or a civilian scope\): do not cite the delay then, even for a Defense buyer/);
+  });
+
+  // (6) the stdio MCP server registers tools directly, outside runMcpTool.
+  it('(6) every time-series tool registered on the stdio server annotates _meta.lag like runMcpTool', () => {
+    const src = readFileSync(join(process.cwd(), 'src/mcp/server.ts'), 'utf8');
+    let checked = 0;
+    for (const name of TIME_SERIES_LAG_TOOLS) {
+      const at = src.indexOf(`server.registerTool(\n  '${name}',`);
+      if (at < 0) continue;
+      const next = src.indexOf('server.registerTool(', at + 1);
+      const handler = src.slice(at, next < 0 ? undefined : next);
+      expect(handler, name).toMatch(new RegExp(`annotateLag\\('${name}', result,`));
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(4);
+  });
+});

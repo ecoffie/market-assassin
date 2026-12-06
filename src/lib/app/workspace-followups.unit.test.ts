@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 type Row = Record<string, unknown>;
-const db = vi.hoisted(() => ({ tables: {} as Record<string, Array<Record<string, unknown>>>, writes: [] as string[], failNeq: false, failMemberLookup: false, failUpdate: false }));
+const db = vi.hoisted(() => ({ tables: {} as Record<string, Array<Record<string, unknown>>>, writes: [] as string[], failNeq: false, failMemberLookup: false, failUpdate: false, onDelete: null as null | ((table: string) => void) }));
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -13,14 +13,16 @@ vi.mock('@supabase/supabase-js', () => ({
     from: (table: string) => {
       const filters: Array<(r: Row) => boolean> = [];
       let lim: number | null = null;
-      let pending: { kind: 'update' | 'upsert' | 'delete'; payload: Row } | null = null;
+      let pending: { kind: 'update' | 'upsert' | 'delete' | 'insert'; payload: Row } | null = null;
       const rows = () => (db.tables[table] ||= []);
       const result = () => { let out = rows().filter((r) => filters.every((f) => f(r))); if (lim != null) out = out.slice(0, lim); return out; };
       const apply = () => {
         if (!pending) return result();
         db.writes.push(`${pending.kind}:${table}`);
         if (pending.kind === 'update') { if (db.failUpdate) { b.__fail = true; return []; } const hit = result(); hit.forEach((r) => Object.assign(r, pending!.payload)); return hit; }
-        if (pending.kind === 'delete') { const hit = result(); db.tables[table] = rows().filter((r) => !hit.includes(r)); return hit; }
+        // onDelete simulates a concurrent write landing between the convergence check and the removal (#3105 item 2).
+        if (pending.kind === 'delete') { db.onDelete?.(table); const hit = result(); db.tables[table] = rows().filter((r) => !hit.includes(r)); return hit; }
+        if (pending.kind === 'insert') { const list = (Array.isArray(pending.payload) ? pending.payload : [pending.payload]) as Row[]; rows().push(...list.map((r) => ({ ...r }))); return list; }
         const p = pending.payload; const ex = rows().find((r) => r.workspace_id === p.workspace_id && r.user_email === p.user_email);
         if (ex) { Object.assign(ex, p); return [ex]; }
         const n = { id: `id-${rows().length + 1}`, created_at: new Date().toISOString(), ...p }; rows().push(n); return [n];
@@ -34,6 +36,7 @@ vi.mock('@supabase/supabase-js', () => ({
         update: (payload: Row) => { pending = { kind: 'update', payload }; return b; },
         upsert: (payload: Row) => { pending = { kind: 'upsert', payload }; return b; },
         delete: () => { pending = { kind: 'delete', payload: {} }; return b; },
+        insert: (payload: Row) => { pending = { kind: 'insert', payload }; return b; },
         range: () => b,
         maybeSingle: async () => (db.failMemberLookup && table === 'mi_beta_team_members' ? { data: null, error: { message: 'boom' } } : { data: apply()[0] ?? null, error: null }),
         single: async () => ({ data: apply()[0] ?? null, error: null }),
@@ -51,7 +54,7 @@ import { loadOwnedPursuit } from '@/lib/outcomes/store';
 const member = (workspace_id: string, user_email: string, o: Row = {}) => ({ id: `${workspace_id}:${user_email}`, workspace_id, user_email, role: 'member', status: 'active', invited_by: null, created_at: '2015-01-01T00:00:00Z', ...o });
 const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
 
-beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [], mi_beta_contacts: [], mi_beta_contact_opportunity_links: [], mi_beta_user_settings: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; db.failUpdate = false; });
+beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [], mi_beta_contacts: [], mi_beta_contact_opportunity_links: [], mi_beta_user_settings: [], mi_beta_market_focuses: [], mi_beta_workspace_settings: [], pipeline_saved_views: [], mi_beta_comments: [], mi_beta_activity: [], mi_beta_pursuit_activity: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; db.failUpdate = false; db.onDelete = null; });
 
 const pursuitDb = (row: Row) => ({ from: () => { const b: Record<string, unknown> = { select: () => b, eq: () => b, or: () => b, maybeSingle: async () => ({ data: row, error: null }) }; return b; } }) as never;
 
@@ -253,3 +256,52 @@ describe('pre-open notes (Reviewers A/B on 2cb74641)', () => {
   });
 });
 
+describe('#3105: convergence hardening after #3101', () => {
+  const race = () => db.tables.mi_beta_team_members.push(
+    member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+    member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:03:00Z' }), // 3 min later: a race
+  );
+  const loserKept = () => db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222' && m.user_email === 'buyer@corp.example');
+
+  it('control: an EMPTY race duplicate is still folded in', async () => {
+    race();
+    expect(await convergeBuyerTeams('buyer@corp.example', getAppSupabase())).toBe('team-aaa111');
+    expect(loserKept()).toBe(false);
+  });
+  for (const [table, row] of [
+    ['mi_beta_market_focuses', { id: 'f1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' }],
+    ['mi_beta_workspace_settings', { id: 's1', workspace_id: 'team-bbb222', company_name: 'Corp' }],
+    ['pipeline_saved_views', { id: 'v1', created_by: 'buyer@corp.example', workspace_id: 'team-bbb222' }],
+    ['mi_beta_comments', { id: 'c1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' }],
+    ['mi_beta_activity', { id: 'a1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222', action: 'deleted' }],
+    ['mi_beta_pursuit_activity', { id: 'pa1', workspace_id: 'team-bbb222' }],
+  ] as const) {
+    it(`(1) a race duplicate holding only a ${table} row is a used workspace: left alone`, async () => {
+      race();
+      db.tables[table].push({ ...row });
+      await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+      expect(loserKept()).toBe(true);
+    });
+  }
+  it('(2) a teammate who joins while the duplicate is being removed: the buyer\'s membership is restored', async () => {
+    race();
+    db.onDelete = (table) => {
+      if (table !== 'mi_beta_team_members') return;
+      db.onDelete = null;
+      db.tables.mi_beta_team_members.push(member('team-bbb222', 'mate@corp.example', { invited_by: 'buyer@corp.example' }));
+    };
+    await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+    expect(loserKept()).toBe(true);
+    expect(db.tables.mi_beta_team_members.filter((m) => m.workspace_id === 'team-bbb222')).toHaveLength(2);
+  });
+  it('(2) a record saved in the duplicate while it is being removed: the buyer\'s membership is restored', async () => {
+    race();
+    db.onDelete = (table) => {
+      if (table !== 'mi_beta_team_members') return;
+      db.onDelete = null;
+      db.tables.user_pipeline.push({ id: 'p9', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
+    };
+    await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+    expect(loserKept()).toBe(true);
+  });
+});

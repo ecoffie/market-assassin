@@ -200,3 +200,15 @@ describe('market report — data and sources: contacts and recompetes (Data Core
   });
 });
 
+
+describe('#3045: a count the source could not state is Unknown on the KPI card, never 0', () => {
+  const card = (html: string, label: string) => (html.match(new RegExp(`<div class="stat-v">([^<]*)</div>(?:<div class="stat-sub"[^>]*>[^<]*</div>)?<div class="stat-l">${label}</div>`)) ?? [])[1];
+  it('recompetes_total null with no rows shown → Unknown', () => {
+    const html = renderMarketReportHtml({ ...base, summary: summary({ recompetes: 0, recompetes_total: null }) } as never);
+    expect(card(html, 'Recompetes')).toBe('Unknown');
+  });
+  it('recompetes_total 0 (an established zero) stays 0', () => {
+    const html = renderMarketReportHtml({ ...base, summary: summary({ recompetes: 0, recompetes_total: 0 }) } as never);
+    expect(card(html, 'Recompetes')).toBe('0');
+  });
+});

@@ -8,7 +8,7 @@ import { NextRequest } from 'next/server';
 import { readFileSync } from 'node:fs';
 
 type Row = Record<string, unknown>;
-const t = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, usability: 'usable' as 'usable' | 'not_usable' | 'unknown', viaOwner: false }));
+const t = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, usability: 'usable' as 'usable' | 'not_usable' | 'unknown', viaOwner: false, linkErr: false, rowCap: 1000 }));
 
 vi.mock('@/lib/two-factor-session', () => ({ requireMIAuthSession: () => ({ ok: true }) }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
@@ -33,9 +33,24 @@ vi.mock('@supabase/supabase-js', () => ({
     rpc: async () => ({ error: null }),
     from: (table: string) => {
       const filters: Array<(r: Row) => boolean> = [];
-      const rows = () => (t.tables[table] || []).filter((r) => filters.every((f) => f(r)));
+      let win: [number, number] | null = null;
+      let lim: number | null = null;
+      let sorted = false;
+      // PostgREST semantics: an un-ranged read is cut at the row cap; .range(from, to) returns that window.
+      const rows = () => {
+        let all = (t.tables[table] || []).filter((r) => filters.every((f) => f(r)));
+        if (sorted) all = [...all].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+        if (win) all = all.slice(win[0], win[1] + 1);
+        return all.slice(0, Math.min(lim ?? Infinity, t.rowCap));
+      };
+      const err = () => (t.linkErr && table === 'mi_beta_contact_opportunity_links' ? { message: 'boom' } : null);
       const b: Record<string, unknown> = {
-        select: () => b, order: () => b, limit: () => b, range: () => b, not: () => b,
+        select: () => b, not: () => b,
+        // ids sort as strings, like a uuid/text primary key
+        order: () => { sorted = true; return b; },
+        limit: (n: number) => { lim = n; return b; },
+        gt: (c: string, v: unknown) => { filters.push((r) => String(r[c]) > String(v)); return b; },
+        range: (from: number, to: number) => { win = [from, to]; return b; },
         eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return b; },
         in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return b; },
         or: (expr: string) => {
@@ -44,7 +59,7 @@ vi.mock('@supabase/supabase-js', () => ({
           return b;
         },
         maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
-        then: (res: (v: unknown) => unknown) => res({ data: rows(), error: null }),
+        then: (res: (v: unknown) => unknown) => res(err() ? { data: null, error: err() } : { data: rows(), error: null }),
       };
       return b;
     },
@@ -56,7 +71,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = 'x';
 const pursuit = { id: 'p1', title: 'Roof repair', agency: 'Navy', stage: 'tracking', user_email: 'client@biz.example', workspace_id: 'client-a' };
 
 beforeEach(() => {
-  t.usability = 'usable'; t.viaOwner = false;
+  t.usability = 'usable'; t.viaOwner = false; t.linkErr = false; t.rowCap = 1000;
   t.tables = {
     mi_beta_contacts: [
       { id: 'c-moved', user_email: 'client@biz.example', workspace_id: 'client-b', full_name: 'Moved' },
@@ -94,5 +109,28 @@ describe('GET /api/app/relationships: links follow the contact\'s CURRENT worksp
     expect(panel).toContain('setLinksPartial(data.partial === true);');
     expect(panel).toMatch(/linksPartial \? \(stats\.attached > 0 \? `\$\{stats\.attached\}\+` : '—'\) : stats\.attached/);
   });
+  // #3105 item 3: a failed or capped link read is never presented as a complete list.
+  it('a failed contact-link read marks the links partial (links_unreadable), never an empty complete list', async () => {
+    t.linkErr = true;
+    const { GET } = await import('./route');
+    const body = await (await GET(new NextRequest('http://localhost/api/app/relationships?email=coach@coaching.example'))).json();
+    expect(body.links).toEqual([]);
+    expect(body).toMatchObject({ partial: true, partialReason: 'links_unreadable' });
+  });
+  it('more links than one page (1,000-row cap) are all read, page by page, and the result is not partial', async () => {
+    const many = Array.from({ length: 1205 }, (_, i) => ({ id: `l-${String(i).padStart(5, '0')}`, workspace_id: 'client-a', contact_id: 'c-here', pipeline_id: 'p1', relationship_role: 'contact', user_pipeline: pursuit }));
+    t.tables.mi_beta_contact_opportunity_links = many;
+    const { GET } = await import('./route');
+    const body = await (await GET(new NextRequest('http://localhost/api/app/relationships?email=coach@coaching.example'))).json();
+    expect(body.links).toHaveLength(1205);
+    expect(body.partial).toBeUndefined();
+  });
+  it('a row cap LOWER than the page size (500) still reads every link: a short page is not taken as the end', async () => {
+    t.rowCap = 500;
+    t.tables.mi_beta_contact_opportunity_links = Array.from({ length: 800 }, (_, i) => ({ id: `l-${String(i).padStart(5, '0')}`, workspace_id: 'client-a', contact_id: 'c-here', pipeline_id: 'p1', relationship_role: 'contact', user_pipeline: pursuit }));
+    const { GET } = await import('./route');
+    const body = await (await GET(new NextRequest('http://localhost/api/app/relationships?email=coach@coaching.example'))).json();
+    expect(body.links).toHaveLength(800);
+    expect(body.partial).toBeUndefined();
+  });
 });
-
