@@ -29,13 +29,16 @@ CREATE TABLE IF NOT EXISTS public.dod_contract_announcements (
   announcement_date    date,
   body_text            text NOT NULL,
   parser_version       text NOT NULL,
-  paragraphs_total     integer NOT NULL CHECK (paragraphs_total >= 0),
-  paragraphs_parsed    integer NOT NULL CHECK (paragraphs_parsed >= 0),
-  paragraphs_partial   integer NOT NULL CHECK (paragraphs_partial >= 0),
-  paragraphs_unparsed  integer NOT NULL CHECK (paragraphs_unparsed >= 0),
+  paragraphs_total     integer CHECK (paragraphs_total >= 0),
+  paragraphs_parsed    integer CHECK (paragraphs_parsed >= 0),
+  paragraphs_partial   integer CHECK (paragraphs_partial >= 0),
+  paragraphs_unparsed  integer CHECK (paragraphs_unparsed >= 0),
   created_at           timestamptz NOT NULL DEFAULT now(),
   CHECK ((status = 'quarantined') = (quarantine_reason IS NOT NULL)),
-  CHECK (paragraphs_total = paragraphs_parsed + paragraphs_partial + paragraphs_unparsed)
+  -- A quarantined email is never parsed: its paragraph counts are unknown (NULL), never 0.
+  CHECK ((status = 'accepted') = (paragraphs_total IS NOT NULL)),
+  CHECK (paragraphs_total IS NULL OR (paragraphs_parsed IS NOT NULL AND paragraphs_partial IS NOT NULL AND paragraphs_unparsed IS NOT NULL
+         AND paragraphs_total = paragraphs_parsed + paragraphs_partial + paragraphs_unparsed))
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS dod_contract_announcements_message_id_key ON public.dod_contract_announcements (message_id);

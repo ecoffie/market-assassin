@@ -42,10 +42,10 @@ export interface AnnouncementRow {
   announcement_date: string | null;
   body_text: string;
   parser_version: string;
-  paragraphs_total: number;
-  paragraphs_parsed: number;
-  paragraphs_partial: number;
-  paragraphs_unparsed: number;
+  paragraphs_total: number | null;
+  paragraphs_parsed: number | null;
+  paragraphs_partial: number | null;
+  paragraphs_unparsed: number | null;
 }
 
 export interface AwardRow extends Omit<AwardParagraph, 'contractors'> {
@@ -98,8 +98,9 @@ export async function ingestAnnouncementEmail(store: AnnouncementStore, email: I
     id, message_id: email.message_id, provider_email_id: email.provider_email_id, from_address: addr(email.from),
     subject: email.subject, received_at: email.received_at, status: reason ? 'quarantined' : 'accepted', quarantine_reason: reason,
     announcement_date: parsed?.announcement_date ?? null, body_text: body, parser_version: PARSER_VERSION,
-    paragraphs_total: parsed?.counts.total ?? 0, paragraphs_parsed: parsed?.counts.parsed ?? 0,
-    paragraphs_partial: parsed?.counts.partial ?? 0, paragraphs_unparsed: parsed?.counts.unparsed ?? 0,
+    // A quarantined email is not parsed, so its counts are unknown (null), never 0.
+    paragraphs_total: parsed ? parsed.counts.total : null, paragraphs_parsed: parsed ? parsed.counts.parsed : null,
+    paragraphs_partial: parsed ? parsed.counts.partial : null, paragraphs_unparsed: parsed ? parsed.counts.unparsed : null,
   };
   await store.upsertAnnouncement(row);
   if (!parsed) return { id, status: row.status, reason, awards: 0 };

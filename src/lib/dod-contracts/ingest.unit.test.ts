@@ -59,5 +59,6 @@ describe('ingestAnnouncementEmail', () => {
     expect(r).toMatchObject({ status: 'quarantined', awards: 0 });
     expect(m.awards.size).toBe(0);
     expect(m.announcements.get(r.id)!.quarantine_reason).toMatch(/allowlist/);
+    expect(m.announcements.get(r.id)!.paragraphs_total).toBe(null);
   });
 });

@@ -19,7 +19,7 @@ const exists = async (t: string) => (await db.query<{ t: string | null }>(`SELEC
 const ledger = async () => (await db.query<{ version: string }>('SELECT version FROM public.schema_migrations ORDER BY version')).rows.map((r) => r.version);
 const announcement = (id: string, status = 'accepted', reason: string | null = null) => db.query(
   `INSERT INTO public.dod_contract_announcements (id, message_id, provider_email_id, from_address, subject, received_at, status, quarantine_reason, body_text, parser_version, paragraphs_total, paragraphs_parsed, paragraphs_partial, paragraphs_unparsed)
-   VALUES ($1, $2, 'em', 'a@govdelivery.com', 'Contracts for March 4, 2025', now(), $3, $4, 'body', 'v1', 1, 1, 0, 0)`, [id, `<${id}>`, status, reason]);
+   VALUES ($1, $2, 'em', 'a@govdelivery.com', 'Contracts for March 4, 2025', now(), $3, $4, 'body', 'v1', $5, $5, $6, $6)`, [id, `<${id}>`, status, reason, status === 'accepted' ? 1 : null, status === 'accepted' ? 0 : null]);
 
 beforeAll(async () => {
   for (const r of ['anon', 'authenticated', 'service_role']) await db.exec(`CREATE ROLE ${r}`);
@@ -46,6 +46,9 @@ describe('20261206 dod_contract_announcements', () => {
     // quarantined needs a reason, and a reason needs quarantined
     await expect(announcement(ID('c'), 'quarantined', null)).rejects.toThrow();
     await expect(announcement(ID('d'), 'accepted', 'why')).rejects.toThrow();
+    // a quarantined email was never parsed: counts of 0 would claim it was
+    await expect(db.query(`INSERT INTO public.dod_contract_announcements (id, message_id, provider_email_id, from_address, subject, received_at, status, quarantine_reason, body_text, parser_version, paragraphs_total, paragraphs_parsed, paragraphs_partial, paragraphs_unparsed)
+      VALUES ($1, $2, 'em', 'x@evil.example', 's', now(), 'quarantined', 'forged', 'b', 'v1', 0, 0, 0, 0)`, [ID('q'), `<${ID('q')}>`])).rejects.toThrow();
     // an unstated count stays NULL; a negative one is refused
     await expect(db.query(`INSERT INTO public.dod_contract_awards (id, announcement_id, ordinal, raw_text, parse_status, parser_version, offers_received)
       VALUES ($1, $2, 1, 'p', 'parsed', 'v1', -1)`, [ID('e'), ID('a')])).rejects.toThrow();
