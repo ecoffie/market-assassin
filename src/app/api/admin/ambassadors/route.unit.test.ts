@@ -13,7 +13,7 @@ vi.mock('@/lib/ambassadors/store', async () => {
     termStatus: real.termStatus,
     listAmbassadors: vi.fn(async () => []),
     getAmbassador: vi.fn(async (email: string) => ({ email, name: 'Ann Lee', status: 'pending', decided_at: null })),
-    setDecision: vi.fn(async (email: string, status: string) => ({ email, status, decided_at: '2026-11-16T12:00:00.000Z' })),
+    setDecision: vi.fn(async (email: string, status: string) => ({ email, status, decided_at: '2020-01-01T00:00:00.000Z' })),
   };
 });
 vi.mock('@/lib/admin/member-grants', () => ({

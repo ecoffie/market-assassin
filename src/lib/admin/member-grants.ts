@@ -535,6 +535,7 @@ export function liveNonAmbassadorGrantsFromLog(entries: GrantLogRow[]): GrantLog
   let live: GrantLogRow[] = [];
   const ordered = [...entries].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
   for (const e of ordered) {
+    // tier-display-ok: matches the audit row's tier label (which gate a revoke cleared), not a capability gate.
     if (e.action === 'revoke') { if (e.tier === 'pro') live = []; continue; }
     if (e.action === 'grant' && e.note !== AMBASSADOR_GRANT_NOTE) live.push(e);
   }
