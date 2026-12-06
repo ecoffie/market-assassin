@@ -485,6 +485,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     // asked set-aside lanes. Absent on every other call, so those requests are unchanged.
     ask?: { state: string; eligibleFor: string[] },
     includeNearTermOverride?: boolean,
+    skipNearTermCount?: boolean,
   ): Promise<TabAskCount> => {
     const gen = ++searchGenRef.current;
     setSearching(true);
@@ -504,6 +505,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const windowMonths = months === 'all' ? 60 : parseInt(months, 10);
       const hideNearTerm = !(includeNearTermOverride ?? includeNearTerm) && !(Number.isFinite(windowMonths) && windowMonths <= NEAR_TERM_MONTHS);
       params.set('monthsMin', hideNearTerm ? String(NEAR_TERM_MONTHS) : '0');
+      // On Show all (monthsMin=0 with window > 3 months), re-fetch the live near-term count
+      // server-side so same-day syncs never leave a stale carried count (#3100).
+      if (!hideNearTerm && !skipNearTermCount && (!Number.isFinite(windowMonths) || windowMonths > NEAR_TERM_MONTHS)) {
+        params.set('countNearTerm', String(NEAR_TERM_MONTHS));
+      }
       if (ask?.state) params.set('state', ask.state);
       // Opt-in eligibility narrowing. Sends the user's OWN lanes; the API also
       // keeps every unknown-set-aside contract, so this never hides work whose
@@ -518,6 +524,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
 
       const sigParams = new URLSearchParams(params);
       sigParams.delete('monthsMin');
+      sigParams.delete('countNearTerm');
       const requestSig = sigParams.toString();
       const res = await fetch(`/api/recompete?${params.toString()}`, {
         headers: getMIApiHeaders(email),
@@ -547,6 +554,13 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         nearTermSigRef.current = sourcedSig;
         setNearTermExcluded(typeof data.near_term.excluded_count === 'number' ? data.near_term.excluded_count : null);
         setNearTermMonths(typeof data.near_term.months === 'number' ? data.near_term.months : 3);
+      } else if (data.near_term_count && typeof data.near_term_count === 'object') {
+        // Fresh server count fetched alongside Show all (monthsMin=0&countNearTerm=3): replaces any
+        // carried count so same-day syncs never show a stale figure, and a failed count query (null)
+        // renders "—" ("count unavailable") instead of retaining a stale pre-sync count.
+        nearTermSigRef.current = sourcedSig;
+        setNearTermExcluded(typeof data.near_term_count.count === 'number' ? data.near_term_count.count : null);
+        setNearTermMonths(typeof data.near_term_count.months === 'number' ? data.near_term_count.months : NEAR_TERM_MONTHS);
       } else if (!retainNearTermRef.current || nearTermSigRef.current !== sourcedSig) {
         // A NEW search, or any server-side filter changed (e.g. "Set-asides I qualify for"): the old count is not this
         // search's count. Drop it ("—" / page count only when the page holds every match).
@@ -722,7 +736,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setUsingProfileDefaults(false);
     // "View all" means ALL expiring contracts, including those ending within 3 months (monthsMin=0).
     setIncludeNearTerm(true);
-    searchContracts('', 'all', '', null, undefined, true);
+    searchContracts('', 'all', '', null, undefined, true, true);
   };
 
   // "Show only these": list exactly the near-term window (monthsMin=0 & months=N), so the contracts the banner

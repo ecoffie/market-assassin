@@ -131,11 +131,10 @@ async function computeRecompeteStatsFromTable(supabase: any) {
     agencies: 0, incumbents: 0, naics_codes: 0, last_sync: null as string | null,
   };
   try {
-    const now = new Date();
-    const iso = (d: Date) => d.toISOString().split('T')[0];
-    const plusMonths = (n: number) => { const d = new Date(now); d.setMonth(d.getMonth() + n); return iso(d); };
-    const today = iso(now);
-    const end18 = plusMonths(18);
+    // Use the same Eastern federal day + clamped calendar-month math as the main list
+    // and MCP get_expiring_contracts (#3100): e.g. Aug 31 + 18mo → Feb 28 (never Mar 3).
+    const today = federalToday(new Date());
+    const end18 = addMonthsIso(today, 18);
     const statsCols = 'potential_total_value, recompete_likelihood, awarding_agency, incumbent_name, naics_code, period_of_performance_current_end';
     const statsBase = () => supabase
       .from('recompete_opportunities')
@@ -150,8 +149,8 @@ async function computeRecompeteStatsFromTable(supabase: any) {
     // quality_flag column pre-migration) so stats don't silently return all-zeros.
     if (error) ({ data, error } = await statsBase());
     if (error || !data) return empty;
-    const end6 = plusMonths(6);
-    const end12 = plusMonths(12);
+    const end6 = addMonthsIso(today, 6);
+    const end12 = addMonthsIso(today, 12);
     const agencies = new Set<string>();
     const incumbents = new Set<string>();
     const naics = new Set<string>();
@@ -238,6 +237,7 @@ function recompeteSnapshotKey(sp: URLSearchParams): string {
   return `recompete:${new URLSearchParams({
     naics: sp.get('naics') || '', agency: sp.get('agency') || '', state: sp.get('state') || '',
     months: sp.get('months') || '18', monthsMin: sp.get('monthsMin') || '',
+    countNearTerm: sp.get('countNearTerm') || '',
     minValue: sp.get('minValue') || '', maxValue: sp.get('maxValue') || '',
     incumbent: sp.get('incumbent') || '', setAside: sp.get('setAside') || '',
     eligibleFor: sp.get('eligibleFor') || '',
@@ -258,6 +258,7 @@ async function handleRecompeteGet(request: NextRequest) {
   const stateParam = searchParams.get('state');
   const monthsParam = searchParams.get('months') || '18';
   const monthsMinParam = searchParams.get('monthsMin');
+  const countNearTermParam = searchParams.get('countNearTerm');
   const minValueParam = searchParams.get('minValue');
   const maxValueParam = searchParams.get('maxValue');
   const incumbentParam = searchParams.get('incumbent');
@@ -346,13 +347,32 @@ async function handleRecompeteGet(request: NextRequest) {
   }
   const effectiveMonthsMin = explicitMonthsMin ?? 0;
   const nearTermDefault = effectiveMonthsMin > 0 && effectiveMonthsMin < monthsAhead;
+  const parsedCountNearTerm = countNearTermParam !== null && countNearTermParam !== '' ? Number(countNearTermParam) : NaN;
+  const explicitCountNearTerm = Number.isFinite(parsedCountNearTerm) && parsedCountNearTerm > 0
+    ? Math.floor(parsedCountNearTerm)
+    : undefined;
+  if (explicitCountNearTerm !== undefined && explicitCountNearTerm >= monthsAhead) {
+    return NextResponse.json(
+      { success: false, error: 'countNearTerm must be less than months (near-term window must be strictly narrower than months)' },
+      { status: 400 },
+    );
+  }
+  // Opt-in fresh near-term count for Show-all calls (monthsMin=0&countNearTerm=3): avoids
+  // carrying a potentially stale pre-sync count across same-day data updates (#3100).
+  const shouldCountNearTerm = !nearTermDefault && explicitCountNearTerm !== undefined && explicitCountNearTerm < monthsAhead;
 
-  // One Eastern-day clock and calendar-month math shared with src/lib/recompete/query.ts.
+  // One Eastern-day clock (federalToday) and clamped calendar-month math (addMonthsIso) shared across
+  // ALL callers — including callers omitting monthsMin, monthsMin=0, monthsMin>0, ?stats=true,
+  // RecompetesPanel, and MCP get_expiring_contracts (src/lib/recompete/query.ts).
+  // Decision (#3100): Jan 31 + 1 month clamps to Feb 28/29 (and Jan 31 + 3 months to Apr 30) rather
+  // than JS Date.setMonth rolling into March/May, so omitting monthsMin matches monthsMin=0 and
+  // get_expiring_contracts with zero gap day between (today, today+3mo] and (today+3mo, today+N].
   const now = new Date();
   const todayStr = federalToday(now);
   const maxStr = addMonthsIso(todayStr, monthsAhead);
   const afterStr = effectiveMonthsMin > 0 ? addMonthsIso(todayStr, effectiveMonthsMin) : todayStr;
   const nearTermEndStr = addMonthsIso(todayStr, effectiveMonthsMin); // the excluded window (today, today+monthsMin]
+  const countNearTermEndStr = shouldCountNearTerm ? addMonthsIso(todayStr, explicitCountNearTerm!) : '';
 
   // Shared non-date filter builder so the main list and the near-term excluded count
   // always evaluate the exact same filter predicate.
@@ -460,16 +480,16 @@ async function handleRecompeteGet(request: NextRequest) {
     return applySharedFilters(query, applyQualityFilter);
   }
 
-  // Exact count of near-term records excluded by the 3-month default under the same filters.
+  // Exact count of near-term records in (today, windowEndStr] under the same filters.
   // Returns null (unknown, never 0) if the count query fails or Supabase omits the count.
-  async function countNearTermExcluded(applyQualityFilter: boolean): Promise<number | null> {
+  async function countNearTermWindow(applyQualityFilter: boolean, windowEndStr: string): Promise<number | null> {
     try {
       const q = applySharedFilters(
         supabase
           .from('recompete_opportunities')
           .select('contract_id', { count: 'exact', head: true })
           .gt('period_of_performance_current_end', todayStr)
-          .lte('period_of_performance_current_end', nearTermEndStr),
+          .lte('period_of_performance_current_end', windowEndStr),
         applyQualityFilter,
       );
       const { count, error: countErr } = await q;
@@ -678,7 +698,10 @@ async function handleRecompeteGet(request: NextRequest) {
   });
 
   const nearTermExcluded = nearTermDefault
-    ? await countNearTermExcluded(usedQualityFilter)
+    ? await countNearTermWindow(usedQualityFilter, nearTermEndStr)
+    : undefined;
+  const nearTermShowAllCount = shouldCountNearTerm
+    ? await countNearTermWindow(usedQualityFilter, countNearTermEndStr)
     : undefined;
 
   const payload = {
@@ -703,6 +726,15 @@ async function handleRecompeteGet(request: NextRequest) {
           include_with: 'monthsMin=0',
         }
       : null,
+    ...(shouldCountNearTerm
+      ? {
+          near_term_count: {
+            months: explicitCountNearTerm!,
+            count: nearTermShowAllCount ?? null,
+            count_basis: 'records' as const,
+          },
+        }
+      : {}),
     pagination: {
       limit,
       offset,
