@@ -15,7 +15,9 @@
  *
  * We store ONLY Stripe ids (customer, payment_method) — never card data (PCI = Stripe).
  */
+import { randomUUID } from 'node:crypto';
 import type Stripe from 'stripe';
+import { kv } from '@vercel/kv';
 import { getStripe } from '@/lib/stripe';
 import { getOrCreateStripeCustomerId } from '@/lib/stripe/resolve-customer';
 import { getWriteClient } from '@/lib/supabase/server-clients';
@@ -35,8 +37,91 @@ export const AUTORECHARGE_SIGNAL_FLOOR = Math.max(
 const DEBOUNCE_SECONDS = 90; // one charge per user per 90s, max
 const DAILY_CAP = Math.max(1, Number(process.env.MCP_AUTORECHARGE_DAILY_CAP ?? '3') || 3);
 const MAX_FAILURES = 2; // consecutive declines before we pause + email
+const ATTEMPT_TTL_SECONDS = 24 * 60 * 60; // matches Stripe's 24h idempotency-key window
 export const THRESHOLD_MIN = 10;
 export const THRESHOLD_MAX = AUTORECHARGE_SIGNAL_FLOOR;
+
+const AFFIRMATIVE_CARD_FAILURE_CODES = new Set([
+  'card_declined',
+  'expired_card',
+  'insufficient_funds',
+  'incorrect_cvc',
+  'incorrect_number',
+  'invalid_expiry_month',
+  'invalid_expiry_year',
+  'authentication_required',
+  'payment_intent_authentication_failure',
+  'payment_intent_payment_attempt_failed',
+  'lost_card',
+  'stolen_card',
+  'generic_decline',
+  'do_not_honor',
+]);
+
+/**
+ * True ONLY when a Stripe error carries affirmative card/payment-method failure evidence
+ * (StripeCardError, rawType 'card_error', a decline_code, or an explicit card-decline code).
+ * Auth, permission, configuration, invalid-request, transport, rate-limit, idempotency, and
+ * generic runtime errors return false so they never increment consecutive_failures, pause
+ * auto-recharge, or send an inaccurate "card declined" email (#3130).
+ */
+export function isAffirmativeCardFailure(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const e = err as {
+    type?: unknown;
+    rawType?: unknown;
+    code?: unknown;
+    decline_code?: unknown;
+    raw?: { type?: unknown; code?: unknown; decline_code?: unknown };
+  };
+  if (e.type === 'StripeCardError' || e.rawType === 'card_error' || e.raw?.type === 'card_error') {
+    return true;
+  }
+  if (typeof e.decline_code === 'string' && e.decline_code.length > 0) return true;
+  if (typeof e.raw?.decline_code === 'string' && e.raw.decline_code.length > 0) return true;
+  const code = typeof e.code === 'string' ? e.code : typeof e.raw?.code === 'string' ? e.raw.code : '';
+  return code.length > 0 && AFFIRMATIVE_CARD_FAILURE_CODES.has(code);
+}
+
+export interface PendingAutoRechargeAttempt {
+  attemptId: string;
+  userEmail: string;
+  customerId: string;
+  paymentMethodId: string;
+  packageId: string;
+  credits: number;
+  amountCents: number;
+  createdAt: number;
+  paymentIntentId?: string;
+}
+
+const pendingAttemptKey = (user: string) => `mcp:autorecharge:attempt:${user.toLowerCase()}`;
+
+async function readPendingAttempt(user: string): Promise<PendingAutoRechargeAttempt | null> {
+  const val = await kv.get<PendingAutoRechargeAttempt>(pendingAttemptKey(user));
+  return val && typeof val === 'object' && typeof val.attemptId === 'string' ? val : null;
+}
+
+async function savePendingAttempt(attempt: PendingAutoRechargeAttempt): Promise<void> {
+  await kv.set(pendingAttemptKey(attempt.userEmail), attempt, { ex: ATTEMPT_TTL_SECONDS });
+}
+
+/**
+ * Clear a persisted pending auto-recharge attempt (optionally guarded by attemptId so a
+ * delayed webhook for an older attempt never clears a newer attempt). Non-fatal on KV error.
+ */
+export async function clearPendingAutoRechargeAttempt(user: string, expectedAttemptId?: string): Promise<void> {
+  const key = pendingAttemptKey(user);
+  try {
+    if (expectedAttemptId) {
+      const current = await kv.get<PendingAutoRechargeAttempt>(key);
+      if (current && current.attemptId !== expectedAttemptId) return;
+    }
+    await kv.del(key);
+  } catch (err) {
+    console.error(`[mcp:autorecharge] clearPendingAutoRechargeAttempt failed for ${user} (non-fatal):`, err);
+  }
+}
 
 export interface AutoRechargeSettings {
   userEmail: string;
@@ -329,10 +414,157 @@ async function markFailure(email: string, settings: AutoRechargeSettings, detail
   }
 }
 
+async function settleSucceededPaymentIntent(
+  user: string,
+  pi: Stripe.PaymentIntent,
+  attempt: PendingAutoRechargeAttempt,
+  opts: { reconciled?: boolean } = {},
+): Promise<RechargeOutcome> {
+  // Phase 2: The card HAS been charged (pi.status === 'succeeded'). Never call markFailure()
+  // or send a "card declined" email if a post-charge DB/email step throws — the Stripe
+  // payment_intent.succeeded webhook backstop grants the same pi.id idempotently, and keeping
+  // the persisted pending attempt prevents a second PaymentIntent if the webhook is delayed.
+  let applied = false;
+  let newBalance: number | undefined;
+  try {
+    const grant = await applyCreditOnce(pi.id, user, attempt.credits, 'auto_recharge');
+    applied = grant.applied;
+    newBalance = grant.newBalance;
+  } catch (err) {
+    console.error(
+      `[mcp:autorecharge] charge SUCCEEDED (pi ${pi.id}) for ${user} but inline applyCreditOnce failed; webhook backstop will grant:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    // Keep the pending attempt stamped with pi.id so a future run reconciles this PI instead of
+    // creating a second PaymentIntent if the webhook is still delayed after debounce expires.
+    try {
+      await savePendingAttempt({ ...attempt, paymentIntentId: pi.id });
+    } catch (kvErr) {
+      console.error(`[mcp:autorecharge] failed to stamp paymentIntentId ${pi.id} on pending attempt:`, kvErr);
+    }
+    try {
+      await markSuccess(user);
+    } catch (msErr) {
+      console.error(`[mcp:autorecharge] markSuccess failed after pi ${pi.id}:`, msErr);
+    }
+    return { charged: true, credits: attempt.credits, reason: 'grant_pending_webhook' };
+  }
+
+  await clearPendingAutoRechargeAttempt(user, attempt.attemptId);
+
+  if (opts.reconciled && !applied) {
+    // The delayed webhook already granted credits for this PaymentIntent; pending attempt is now cleared.
+    console.log(`[mcp:autorecharge] reconciled already-granted pi ${pi.id} for ${user} (balance=${newBalance})`);
+    return { charged: false, newBalance, reason: 'reconciled_already_granted' };
+  }
+
+  try {
+    await markSuccess(user);
+  } catch (err) {
+    console.error(`[mcp:autorecharge] markSuccess failed after pi ${pi.id}:`, err);
+  }
+
+  console.log(`[mcp:autorecharge] ${user} +${attempt.credits} → ${newBalance} (pi ${pi.id})`);
+  // Receipt only on the real grant (the webhook backstop grants the SAME pi.id →
+  // applied=false there, so exactly one receipt fires). Never blocks or negates the grant.
+  if (applied && newBalance !== undefined) {
+    try {
+      await sendCreditReceiptEmail({
+        email: user,
+        kind: 'auto_recharge',
+        credits: attempt.credits,
+        newBalance,
+        amountUsd: attempt.amountCents / 100,
+        reference: pi.id,
+      });
+    } catch (err) {
+      console.error(`[mcp:autorecharge] receipt email failed after pi ${pi.id}:`, err);
+    }
+  }
+  return { charged: true, credits: attempt.credits, newBalance };
+}
+
+type ReconcileDecision =
+  | { action: 'done'; outcome: RechargeOutcome }
+  | { action: 'reuse'; attempt: PendingAutoRechargeAttempt }
+  | { action: 'new_attempt' };
+
+async function reconcilePendingAttempt(
+  stripe: Stripe,
+  user: string,
+  settings: AutoRechargeSettings,
+  pending: PendingAutoRechargeAttempt,
+): Promise<ReconcileDecision> {
+  let matchedPi: Stripe.PaymentIntent | null = null;
+  try {
+    if (pending.paymentIntentId) {
+      matchedPi = await stripe.paymentIntents.retrieve(pending.paymentIntentId);
+    } else {
+      const createdGte = Math.max(0, Math.floor(pending.createdAt / 1000) - 60);
+      const list = await stripe.paymentIntents.list({
+        customer: pending.customerId,
+        created: { gte: createdGte },
+        limit: 100,
+      });
+      matchedPi = (list.data ?? []).find((pi) => pi.metadata?.attempt_id === pending.attemptId) ?? null;
+    }
+  } catch (err) {
+    console.error(
+      `[mcp:autorecharge] failed to reconcile pending attempt ${pending.attemptId} for ${user}; failing closed:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return { action: 'done', outcome: { charged: false, reason: 'reconcile_error' } };
+  }
+
+  if (matchedPi) {
+    if (matchedPi.status === 'succeeded') {
+      const outcome = await settleSucceededPaymentIntent(user, matchedPi, pending, { reconciled: true });
+      return { action: 'done', outcome };
+    }
+    if (matchedPi.status === 'processing') {
+      if (!pending.paymentIntentId) {
+        try {
+          await savePendingAttempt({ ...pending, paymentIntentId: matchedPi.id });
+        } catch (kvErr) {
+          console.error(`[mcp:autorecharge] failed to stamp processing pi ${matchedPi.id}:`, kvErr);
+        }
+      }
+      return { action: 'done', outcome: { charged: false, reason: 'attempt_pending' } };
+    }
+    if (matchedPi.status === 'requires_payment_method' || matchedPi.status === 'requires_action') {
+      await clearPendingAutoRechargeAttempt(user, pending.attemptId);
+      await markFailure(user, settings, `status=${matchedPi.status}`);
+      return { action: 'done', outcome: { charged: false, reason: matchedPi.status } };
+    }
+    if (matchedPi.status === 'canceled') {
+      await clearPendingAutoRechargeAttempt(user, pending.attemptId);
+      return { action: 'done', outcome: { charged: false, reason: 'canceled' } };
+    }
+    // Any other non-terminal state: never create a second PaymentIntent.
+    return { action: 'done', outcome: { charged: false, reason: 'attempt_pending' } };
+  }
+
+  // No PaymentIntent found on Stripe yet. Within Stripe's 24h idempotency window (and while
+  // customer + payment method match), reuse the SAME attemptId as Stripe's idempotencyKey so
+  // even a momentarily-unindexed prior charge returns the original PaymentIntent instead of double-charging.
+  const withinIdempotencyWindow = Date.now() - pending.createdAt < ATTEMPT_TTL_SECONDS * 1000;
+  const samePaymentTarget =
+    pending.customerId === settings.stripeCustomerId &&
+    pending.paymentMethodId === settings.stripePaymentMethodId;
+  if (withinIdempotencyWindow && samePaymentTarget) {
+    return { action: 'reuse', attempt: pending };
+  }
+
+  // Expired (>24h) or payment method changed, and Stripe confirmed no PI exists for this attempt.
+  await clearPendingAutoRechargeAttempt(user, pending.attemptId);
+  return { action: 'new_attempt' };
+}
+
 /**
  * The engine. Reads settings → verifies the balance is actually low → atomically CLAIMS
- * a recharge slot → charges the saved card off-session → grants credits (idempotent by
- * PaymentIntent id). No-ops safely if disabled, funded, debounced, capped, or paused.
+ * a recharge slot → reconciles any uncertain prior attempt → persists an attempt identifier
+ * (reused as Stripe idempotencyKey) → charges the saved card off-session → grants credits
+ * (idempotent by PaymentIntent id). No-ops safely if disabled, funded, debounced, capped, or paused.
  * Never throws — returns a RechargeOutcome; callers (after()/cron) just log it.
  */
 export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome> {
@@ -360,96 +592,104 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
     const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
     if (!claim?.claimed) return { charged: false, reason: claim?.reason ?? 'not_claimed' };
 
-    const pack = packFor(settings.refillPackage);
+    const stripe = getStripe();
 
-    // Phase 1: Charge the saved card via Stripe. ONLY failures here are card declines
-    // that should increment consecutive_failures, pause auto-recharge, or email "card declined".
-    let pi: Stripe.PaymentIntent;
+    // Reconcile any persisted uncertain/in-flight attempt BEFORE creating a new PaymentIntent (#3130).
+    let pending: PendingAutoRechargeAttempt | null;
     try {
-      pi = await getStripe().paymentIntents.create({
-        amount: Math.round(pack.usd * 100),
-        currency: 'usd',
-        customer: settings.stripeCustomerId,
-        payment_method: settings.stripePaymentMethodId,
-        off_session: true,
-        confirm: true,
-        metadata: {
-          type: MCP_AUTORECHARGE_PI_TYPE,
-          user_email: user,
-          package: pack.id,
-          credits: String(pack.credits),
-        },
-        description: `Mindy MCP auto-recharge — ${pack.credits} credits`,
-      });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      const stripeErrType = typeof err === 'object' && err !== null && 'type' in err ? String((err as { type?: unknown }).type) : '';
-      // Transient Stripe transport/5xx errors have an UNKNOWN charge outcome (the payment may
-      // have succeeded on Stripe's side). Never mark the card declined, pause auto-recharge, or
-      // send a "card declined" email on an ambiguous network/API error.
-      if (
-        stripeErrType === 'StripeConnectionError' ||
-        stripeErrType === 'StripeAPIError' ||
-        stripeErrType === 'StripeRateLimitError'
-      ) {
-        console.error(`[mcp:autorecharge] ambiguous Stripe ${stripeErrType} for ${user} (not marking declined): ${detail}`);
-        return { charged: false, reason: 'stripe_error' };
-      }
-      await markFailure(user, settings, detail);
-      return { charged: false, reason: 'declined' };
+      pending = await readPendingAttempt(user);
+    } catch (kvErr) {
+      console.error(`[mcp:autorecharge] failed to read pending attempt store for ${user}; failing closed:`, kvErr);
+      return { charged: false, reason: 'attempt_store_error' };
     }
 
-    if (pi.status !== 'succeeded') {
+    let attempt: PendingAutoRechargeAttempt | null = null;
+    if (pending) {
+      const decision = await reconcilePendingAttempt(stripe, user, settings, pending);
+      if (decision.action === 'done') return decision.outcome;
+      if (decision.action === 'reuse') attempt = decision.attempt;
+    }
+
+    if (!attempt) {
+      const pack = packFor(settings.refillPackage);
+      attempt = {
+        attemptId: `autorecharge_${randomUUID()}`,
+        userEmail: user,
+        customerId: settings.stripeCustomerId,
+        paymentMethodId: settings.stripePaymentMethodId,
+        packageId: pack.id,
+        credits: pack.credits,
+        amountCents: Math.round(pack.usd * 100),
+        createdAt: Date.now(),
+      };
+      try {
+        await savePendingAttempt(attempt);
+      } catch (kvErr) {
+        console.error(`[mcp:autorecharge] failed to persist attempt ${attempt.attemptId} for ${user}; failing closed:`, kvErr);
+        return { charged: false, reason: 'attempt_store_error' };
+      }
+    }
+
+    // Phase 1: Charge the saved card via Stripe using the persisted attemptId as idempotencyKey.
+    // ONLY affirmative card-failure evidence should increment consecutive_failures, pause
+    // auto-recharge, or email "card declined".
+    let pi: Stripe.PaymentIntent;
+    try {
+      pi = await stripe.paymentIntents.create(
+        {
+          amount: attempt.amountCents,
+          currency: 'usd',
+          customer: attempt.customerId,
+          payment_method: attempt.paymentMethodId,
+          off_session: true,
+          confirm: true,
+          metadata: {
+            type: MCP_AUTORECHARGE_PI_TYPE,
+            user_email: user,
+            package: attempt.packageId,
+            credits: String(attempt.credits),
+            attempt_id: attempt.attemptId,
+          },
+          description: `Mindy MCP auto-recharge — ${attempt.credits} credits`,
+        },
+        { idempotencyKey: attempt.attemptId },
+      );
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      if (isAffirmativeCardFailure(err)) {
+        await clearPendingAutoRechargeAttempt(user, attempt.attemptId);
+        await markFailure(user, settings, detail);
+        return { charged: false, reason: 'declined' };
+      }
+      // Non-card or ambiguous exception (auth/permission/config/transport/5xx/rate-limit/unknown):
+      // keep the persisted pending attempt for reconciliation & idempotent retry, and never mark
+      // the customer's card declined, pause auto-recharge, or send a decline email (#3130).
+      const errType = typeof err === 'object' && err !== null && 'type' in err ? String((err as { type?: unknown }).type) : 'Error';
+      console.error(`[mcp:autorecharge] non-card Stripe/runtime error (${errType}) for ${user} (not marking declined; keeping attempt ${attempt.attemptId}): ${detail}`);
+      return { charged: false, reason: 'stripe_error' };
+    }
+
+    if (pi.status === 'succeeded') {
+      return settleSucceededPaymentIntent(user, pi, attempt);
+    }
+    if (pi.status === 'processing') {
+      try {
+        await savePendingAttempt({ ...attempt, paymentIntentId: pi.id });
+      } catch (kvErr) {
+        console.error(`[mcp:autorecharge] failed to stamp processing pi ${pi.id}:`, kvErr);
+      }
+      return { charged: false, reason: 'processing' };
+    }
+    if (pi.status === 'requires_payment_method' || pi.status === 'requires_action') {
+      await clearPendingAutoRechargeAttempt(user, attempt.attemptId);
       await markFailure(user, settings, `status=${pi.status}`);
       return { charged: false, reason: pi.status };
     }
-
-    // Phase 2: The card HAS been charged (pi.status === 'succeeded'). Never call markFailure()
-    // or send a "card declined" email if a post-charge DB/email step throws — the Stripe
-    // payment_intent.succeeded webhook backstop grants the same pi.id idempotently.
-    let applied = false;
-    let newBalance: number | undefined;
-    try {
-      const grant = await applyCreditOnce(pi.id, user, pack.credits, 'auto_recharge');
-      applied = grant.applied;
-      newBalance = grant.newBalance;
-    } catch (err) {
-      console.error(
-        `[mcp:autorecharge] charge SUCCEEDED (pi ${pi.id}) for ${user} but inline applyCreditOnce failed; webhook backstop will grant:`,
-        err instanceof Error ? err.message : String(err),
-      );
-      try {
-        await markSuccess(user);
-      } catch (msErr) {
-        console.error(`[mcp:autorecharge] markSuccess failed after pi ${pi.id}:`, msErr);
-      }
-      return { charged: true, credits: pack.credits, reason: 'grant_pending_webhook' };
+    if (pi.status === 'canceled') {
+      await clearPendingAutoRechargeAttempt(user, attempt.attemptId);
     }
-
-    try {
-      await markSuccess(user);
-    } catch (err) {
-      console.error(`[mcp:autorecharge] markSuccess failed after pi ${pi.id}:`, err);
-    }
-
-    console.log(`[mcp:autorecharge] ${user} +${pack.credits} → ${newBalance} (pi ${pi.id})`);
-    // Receipt only on the real grant (the webhook backstop grants the SAME pi.id →
-    // applied=false there, so exactly one receipt fires). Never blocks or negates the grant.
-    if (applied && newBalance !== undefined) {
-      try {
-        await sendCreditReceiptEmail({
-          email: user,
-          kind: 'auto_recharge',
-          credits: pack.credits,
-          newBalance,
-          amountUsd: pack.usd,
-          reference: pi.id,
-        });
-      } catch (err) {
-        console.error(`[mcp:autorecharge] receipt email failed after pi ${pi.id}:`, err);
-      }
-    }
-    return { charged: true, credits: pack.credits, newBalance };
+    console.error(`[mcp:autorecharge] unexpected non-succeeded PI status=${pi.status} for ${user} (pi ${pi.id}; not marking card declined)`);
+    return { charged: false, reason: pi.status };
   } catch (err) {
     console.error('[mcp:autorecharge] maybeAutoRecharge error', user, err);
     return { charged: false, reason: 'error' };

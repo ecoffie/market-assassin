@@ -21,6 +21,14 @@ function builder(table: string) {
   b.then = (resolve: (r: Resp) => unknown) => resolve(responses[table] ?? { data: [], error: null });
   return b;
 }
+const kvMap = new Map<string, unknown>();
+vi.mock('@vercel/kv', () => ({
+  kv: {
+    get: vi.fn(async (k: string) => (kvMap.has(k) ? kvMap.get(k) : null)),
+    set: vi.fn(async (k: string, v: unknown) => { kvMap.set(k, v); return 'OK'; }),
+    del: vi.fn(async (k: string) => { kvMap.delete(k); return 1; }),
+  },
+}));
 vi.mock('@/lib/supabase/server-clients', () => ({
   getWriteClient: () => ({ from: (t: string) => builder(t), rpc: (...a: unknown[]) => rpc(...a) }),
   getReadClient: () => ({ from: (t: string) => builder(t) }),
@@ -43,6 +51,7 @@ const SETTINGS = {
 
 beforeEach(() => {
   for (const k of Object.keys(responses)) delete responses[k];
+  kvMap.clear();
   rpc.mockReset();
   createPI.mockReset();
   applyCreditOnce.mockReset();
