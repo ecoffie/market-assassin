@@ -24,8 +24,8 @@ describe('TMR → target provenance wiring', () => {
     expect(tmr).toMatch(/const totalSpendingBasis: TotalSpendingBasis = !isRollupRow\s*\n\s*\? 'office_sampled'\s*\n\s*: \(tierTotal !== null \? 'agency_category' : 'agency_sampled'\);/);
   });
 
-  it('SPEND_SCHEMA_VERSION is bumped to sv21', () => {
-    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv21';");
+  it('SPEND_SCHEMA_VERSION is bumped to sv23', () => {
+    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv23';");
   });
 
   it('the drawer and the modal send the row’s own snapshot; no panel-level scope state remains', () => {

@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     success: true,
-    canGenerate: usage.remaining > 0,
+    canGenerate: usage.remaining === null ? null : usage.remaining > 0,
     used: usage.used,
     limit: usage.limit,
     remaining: usage.remaining,
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     success: true,
-    canGenerate: usage.remaining > 0,
+    canGenerate: usage.remaining === null ? null : usage.remaining > 0,
     used: usage.used,
     limit: usage.limit,
     remaining: usage.remaining,
