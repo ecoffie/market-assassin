@@ -7,9 +7,35 @@ vi.mock('@vercel/kv', () => ({
   kv: {
     get: vi.fn(async (k: string) => mem.get(k) ?? null),
     set: vi.fn(async (k: string, v: unknown) => { mem.set(k, JSON.parse(JSON.stringify(v))); return 'OK'; }),
+    del: vi.fn(async (k: string) => (mem.delete(k) ? 1 : 0)),
     sadd: vi.fn(async (k: string, v: string) => { if (!sets.has(k)) sets.set(k, new Set()); sets.get(k)!.add(v); return 1; }),
+    srem: vi.fn(async (k: string, v: string) => (sets.get(k)?.delete(v) ? 1 : 0)),
     smembers: vi.fn(async (k: string) => [...(sets.get(k) ?? [])]),
     mget: vi.fn(async (...ks: string[]) => ks.map((k) => mem.get(k) ?? null)),
+    // Like Redis: INCRBY/DECRBY refuse a stored value that is not an integer.
+    incrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) + n; mem.set(k, v); return v; }),
+    decrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) - n; mem.set(k, v); return v; }),
+    expire: vi.fn(async () => 1),
+    // Emulates the Lua scripts in store.ts (END_TERM_IF_UNCHANGED_LUA, RECORD_PENDING_REVOKE_LUA, CLEAR_PENDING_REVOKE_LUA).
+    eval: vi.fn(async (script: string, keys: string[], args: string[]) => {
+      if (script.includes('SADD')) {
+        mem.set(keys[0], JSON.parse(args[0]));
+        if (!sets.has(keys[1])) sets.set(keys[1], new Set());
+        sets.get(keys[1])!.add(args[1]);
+        return 1;
+      }
+      if (script.includes('SREM')) {
+        const cur = mem.get(keys[0]) as { run_id?: string } | undefined;
+        if (cur && cur.run_id !== args[0]) return 0;
+        mem.delete(keys[0]);
+        sets.get(keys[1])?.delete(args[1]);
+        return 1;
+      }
+      const cur = mem.get(keys[0]) as { status?: string; decided_at?: string } | undefined;
+      if (!cur || cur.status !== 'approved' || cur.decided_at !== args[0]) return 0;
+      mem.set(keys[0], JSON.parse(args[1]));
+      return 1;
+    }),
   },
 }));
 
@@ -34,16 +60,16 @@ describe('ambassador store (KV)', () => {
   it('approval makes MCP calls free; removal turns it off', async () => {
     await store.saveApplication(app('ann@example.com'));
     expect(await store.isApprovedAmbassador('ann@example.com')).toBe(false);
-    await store.setDecision('ann@example.com', 'approved', 'admin', null, 'abc123');
+    await store.setDecision('ann@example.com', 'approved', 'admin', null);
     expect(await store.isApprovedAmbassador('ANN@example.com')).toBe(true);
-    expect((await store.getAmbassador('ann@example.com'))?.referral_code).toBe('abc123');
+    expect((await store.getAmbassador('ann@example.com'))?.referral_code).toBeNull();
     await store.setDecision('ann@example.com', 'removed', 'admin', 'left');
     expect(await store.isApprovedAmbassador('ann@example.com')).toBe(false);
   });
 
   it('re-applying never downgrades an approved ambassador', async () => {
     await store.saveApplication(app('ann@example.com'));
-    await store.setDecision('ann@example.com', 'approved', 'admin', null, 'abc123');
+    await store.setDecision('ann@example.com', 'approved', 'admin', null);
     expect(await store.saveApplication(app('ann@example.com'))).toEqual({ status: 'already_ambassador' });
     expect((await store.getAmbassador('ann@example.com'))?.status).toBe('approved');
   });
@@ -61,7 +87,177 @@ describe('ambassador store (KV)', () => {
     expect(await store.isApprovedAmbassador('old@example.com')).toBe(true);
   });
 
-  it('builds the shared referral link to /pricing', () => {
-    expect(store.ambassadorReferralLink('a b')).toBe('https://getmindy.ai/pricing?ref=a%20b');
+  it('an ended term stops the free calls', async () => {
+    await store.saveApplication(app('ann@example.com'));
+    await store.setDecision('ann@example.com', 'approved', 'admin', null);
+    await store.setDecision('ann@example.com', 'ended', 'job', 'Twelve-month term ended');
+    expect(await store.isApprovedAmbassador('ann@example.com')).toBe(false);
+  });
+});
+
+describe('monthly cap (5,000 credits)', () => {
+  const now = new Date('2026-11-16T12:00:00Z');
+  const approve = async () => {
+    await store.saveApplication(app('ann@example.com'));
+    await store.setDecision('ann@example.com', 'approved', 'admin', null);
+  };
+  const use = (credits: number, at = now) => mem.set(`ambassador:usage:ann@example.com:${at.toISOString().slice(0, 7)}`, credits);
+
+  it('defaults to 5,000', () => {
+    expect(store.AMBASSADOR_MONTHLY_CREDIT_CAP).toBe(5000);
+  });
+
+  it('covers calls until the next one would pass the cap, then bills', async () => {
+    await approve();
+    use(4950);
+    expect(await store.reserveAmbassadorCall('ann@example.com', 50, now)).not.toBeNull();   // lands exactly on 5,000
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(5000);
+    expect(await store.reserveAmbassadorCall('ann@example.com', 1, now)).toBeNull();
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(5000); // the refused call gave its hold back
+  });
+
+  // Reviewer B on #2084: check-then-record let every parallel call at cap-1 go free.
+  it('parallel calls at the cap cannot all go free: exactly one is covered', async () => {
+    await approve();
+    await store.isApprovedAmbassador('ann@example.com'); // warm the approval cache
+    use(4999);
+    const results = await Promise.all(Array.from({ length: 5 }, () => store.reserveAmbassadorCall('ann@example.com', 1, now)));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(5000);
+  });
+
+  it('a refunded reservation gives the credits back', async () => {
+    await approve();
+    const r = await store.reserveAmbassadorCall('ann@example.com', 50, now);
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(50);
+    await store.refundAmbassadorCall(r!);
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(0);
+  });
+
+  it('starts fresh each UTC month', async () => {
+    await approve();
+    use(5000);
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, new Date('2026-12-01T00:00:01Z'))).not.toBeNull();
+  });
+
+  it('never covers someone who is not approved, and never touches their counter', async () => {
+    await store.saveApplication(app('ann@example.com'));
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, now)).toBeNull();
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(0);
+  });
+
+  // Reviewer B on #2084: a failed usage write left the call free and uncounted.
+  it('a KV write failure bills normally (fail closed)', async () => {
+    await approve();
+    await store.isApprovedAmbassador('ann@example.com');
+    const { kv } = await import('@vercel/kv');
+    vi.mocked(kv.incrby).mockRejectedValueOnce(new Error('quota'));
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, now)).toBeNull();
+  });
+
+  // Reviewer B on #2084: a non-numeric counter read as 0, so every call went free.
+  it('a non-numeric stored counter is unknown, never 0: the call bills', async () => {
+    await approve();
+    mem.set('ambassador:usage:ann@example.com:2026-11', 'garbage');
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBeNull();
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, now)).toBeNull();
+  });
+});
+
+describe('the cap has one source', () => {
+  it('reads AMBASSADOR_MONTHLY_CREDIT_CAP, defaults to 5,000, and fails closed on a bad value', async () => {
+    const { resolveAmbassadorCap } = await import('./cap');
+    expect(resolveAmbassadorCap(undefined)).toBe(5000);
+    expect(resolveAmbassadorCap('7000')).toBe(7000);
+    expect(resolveAmbassadorCap('nope')).toBe(0);
+    expect(resolveAmbassadorCap('-5')).toBe(0);
+  });
+});
+
+describe('twelve-month term', () => {
+  const start = '2026-01-01T00:00:00Z';
+  const at = (days: number) => new Date(Date.parse(start) + days * 86_400_000);
+
+  it('nothing due before day 335', () => {
+    expect(store.termStatus(start, at(334))?.due).toBe('none');
+  });
+  it('notice from day 335', () => {
+    expect(store.termStatus(start, at(335))?.due).toBe('notice');
+    expect(store.termStatus(start, at(364))?.due).toBe('notice');
+  });
+  it('ends at day 365, on the anniversary', () => {
+    const t = store.termStatus(start, at(365));
+    expect(t?.due).toBe('end');
+    expect(t?.endsAt.toISOString()).toBe('2027-01-01T00:00:00.000Z');
+  });
+  it('no approval date means no term', () => {
+    expect(store.termStatus(null)).toBeNull();
+  });
+  it('re-approval clears the old term notice', async () => {
+    await store.saveApplication(app('ann@example.com'));
+    await store.setDecision('ann@example.com', 'approved', 'admin', null);
+    await store.markTermNoticeSent('ann@example.com');
+    expect((await store.getAmbassador('ann@example.com'))?.term_notice_sent_at).toBeTruthy();
+    await store.setDecision('ann@example.com', 'ended', 'job', null);
+    await store.setDecision('ann@example.com', 'approved', 'admin', null);
+    expect((await store.getAmbassador('ann@example.com'))?.term_notice_sent_at).toBeNull();
+  });
+
+  describe('endTermIfUnchanged (term-job compare-and-set, Release Bay on #2084)', () => {
+    it('ends an approved row whose decided_at matches', async () => {
+      await store.saveApplication(app('ann@example.com'));
+      const approved = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      const done = await store.endTermIfUnchanged('ann@example.com', approved.decided_at!, 'ambassador-term-job', 'Twelve-month term ended');
+      expect(done?.status).toBe('ended');
+      expect((await store.getAmbassador('ann@example.com'))?.status).toBe('ended');
+      expect(await store.isApprovedAmbassador('ann@example.com')).toBe(false);
+    });
+
+    it('a re-approval (new decided_at) wins: nothing is written', async () => {
+      await store.saveApplication(app('ann@example.com'));
+      const first = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      vi.setSystemTime(new Date(Date.parse(first.decided_at!) + 1000));
+      const renewed = await store.setDecision('ann@example.com', 'approved', 'admin', 'renewed');
+      vi.useRealTimers();
+      const done = await store.endTermIfUnchanged('ann@example.com', first.decided_at!, 'ambassador-term-job', null);
+      expect(done).toBeNull();
+      expect(await store.getAmbassador('ann@example.com')).toMatchObject({ status: 'approved', decided_at: renewed.decided_at });
+    });
+
+    it('a re-approval that lands between the read and the write still wins (the atomic script refuses)', async () => {
+      await store.saveApplication(app('ann@example.com'));
+      const first = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      const { kv } = await import('@vercel/kv');
+      const key = 'ambassador:app:ann@example.com';
+      // The re-approval is written right after endTermIfUnchanged's own read, before its script runs.
+      vi.mocked(kv.get).mockImplementationOnce(async (k: string) => {
+        const snapshot = mem.get(k);
+        mem.set(key, { ...(snapshot as object), decided_at: '2099-01-01T00:00:00.000Z' });
+        return snapshot ?? null;
+      });
+      const done = await store.endTermIfUnchanged('ann@example.com', first.decided_at!, 'ambassador-term-job', null);
+      expect(done).toBeNull();
+      expect(await store.getAmbassador('ann@example.com')).toMatchObject({ status: 'approved', decided_at: '2099-01-01T00:00:00.000Z' });
+    });
+  });
+
+  describe('pending term-revoke WAL markers (Reviewer B on #2084)', () => {
+    it('records, lists, and atomically clears a pending revoke marker only for its own run_id', async () => {
+      await store.recordPendingTermRevoke('Ann@Example.com', '2025-11-15T00:00:00.000Z', 'run-b');
+      const list = await store.listPendingTermRevokes();
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z', run_id: 'run-b' });
+      // An overlapping run holding a different run_id cannot delete or unindex run-b's marker even for the same term.
+      expect(await store.clearPendingTermRevoke('ann@example.com', 'run-a')).toBe(false);
+      expect(await store.listPendingTermRevokes()).toHaveLength(1);
+      // The owning run clears both key and index atomically.
+      expect(await store.clearPendingTermRevoke('ANN@example.com', 'run-b')).toBe(true);
+      expect(await store.listPendingTermRevokes()).toEqual([]);
+    });
+
+    it('throws (unknown) when an indexed marker is missing or malformed instead of skipping it', async () => {
+      sets.set('ambassador:pending-revokes', new Set(['ann@example.com']));
+      await expect(store.listPendingTermRevokes()).rejects.toThrow(/inconsistent/i);
+    });
   });
 });
