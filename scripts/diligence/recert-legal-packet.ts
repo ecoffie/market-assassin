@@ -52,7 +52,7 @@ const FACT: Record<FactId, string> = {
   I_options_on_existing_orders: 'INTERPRETATION — does 125.12(e)(2)(iii)(B) reach options on orders already awarded under a set-aside MAC?',
   I_g1_scope_unrestricted_mac: 'INTERPRETATION — does 125.12(g)(1) reach set-aside orders under an unrestricted MAC?',
 };
-const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+const usd = (n: number | null) => n === null ? 'unknown' : `$${Math.round(n).toLocaleString('en-US')}`;
 const factList = (fs: FactId[]) => (fs.length ? fs.map((f) => `\`${f}\` — ${FACT[f]}`).join('<br>') : '—');
 
 function triggerFacts(rule: RuleDef): FactId[] {
@@ -78,7 +78,7 @@ function renderExample(rule: RuleDef, r: RecertReview): string[] {
   if (ex.piid) {
     const f = r.instruments.find((i) => i.federal_fact.piid === ex.piid)!.federal_fact;
     L.push(`**Halvik example: \`${f.piid}\`** (${CLASS[f.class]})`, '');
-    L.push(`- FEDERAL FACT: set-aside on award ${f.set_aside_on_award ?? 'none reported'}; parent ${f.parent_piid ?? 'none'}${f.parent_piid ? ` (set-aside ${f.parent_set_aside ?? 'none reported'})` : ''}; MAC NAICS ${f.mac_naics ?? 'n/a'}; CO size ${f.co_business_size ?? 'not reported'}; ${f.values.attributable ? `public obligated ${usd(f.values.obligated ?? 0)}, public ceiling ${usd(f.values.ceiling_base_and_all_options ?? 0)}` : 'vehicle (ceiling program-wide, not attributed)'}`);
+    L.push(`- FEDERAL FACT: set-aside on award ${f.set_aside_on_award ?? 'none reported'}; parent ${f.parent_piid ?? 'none'}${f.parent_piid ? ` (set-aside ${f.parent_set_aside ?? 'none reported'})` : ''}; MAC NAICS ${f.mac_naics ?? 'n/a'}; CO size ${f.co_business_size ?? 'not reported'}; ${f.values.attributable ? `public obligated ${usd(f.values.obligated)}, public ceiling ${usd(f.values.ceiling_base_and_all_options)}` : 'vehicle (ceiling program-wide, not attributed)'}`);
   } else {
     L.push('**Halvik example: deal level**', '');
   }
