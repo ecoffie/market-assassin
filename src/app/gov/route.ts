@@ -217,6 +217,7 @@ const BODY = `
 `;
 
 const HTML = govPage({
+  canonical: 'https://getmindy.ai/gov',
   title: 'Mindy for Government — A Discovery Problem, Not a Posting Problem',
   description:
     "Public agencies don't have a posting problem — they have a discovery problem. Mindy helps agencies reach qualified small businesses beyond traditional procurement channels using AI-powered supplier intelligence.",

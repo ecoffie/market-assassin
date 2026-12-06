@@ -25,6 +25,16 @@ export const OTHER_ASSISTANTS = {
     'Using Copilot or another assistant through a company Microsoft 365 account? Your IT admin may control which connectors you can add. If you cannot find the option, ask your IT admin to add Mindy with the address above.',
 } as const;
 
+/**
+ * Shown above every step. A newcomer otherwise learns they need a Mindy account only at the
+ * sign-in step (Claude 5, ChatGPT 4), after opening their AI's settings. The trial sentence is
+ * the one those steps already use, word for word; no new claims.
+ */
+export const BEFORE_YOU_START = {
+  heading: 'Before you start',
+  body: 'You need a Mindy account to connect. New to Mindy? Start a 14-day free trial of Pro or Team first at [getmindy.ai/pricing](/pricing) (no charge for 14 days).',
+} as const;
+
 export const CLAUDE_COMPUTER_NOTE =
   'Add the connector on a computer, at claude.ai in a browser or in the Claude desktop app. You cannot add it from the phone app.';
 

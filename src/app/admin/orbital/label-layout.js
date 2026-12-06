@@ -47,3 +47,121 @@ export function hasWorkLine(agent, st) {
   if (!job || /not visible on GitHub/i.test(job)) return false;
   return st !== 'unknown' || /#\d{3,6}/.test(job);
 }
+
+/**
+ * Eric: "move all the text to the outside of the spacecrafts so we can see the vehicles moving … don't cover the
+ * rockets, vehicles." Labels live in the stage's OUTER margins (left/right columns on desktop, top/bottom bands on a
+ * narrow stage); the 3D view zooms so every vehicle sits inside the remaining safe rect; a leader line joins each label
+ * to its vehicle. These helpers are pure so the "no label over a vehicle" rule is unit-tested.
+ */
+export const MARGIN_GAP = 8;
+/** Room kept free at the top of the stage for the status legend. */
+export const TOP_INSET = 36;
+
+/** The margin plan for a stage: 'columns' (wide) or 'bands' (narrow), the column width, and the safe rect for vehicles. */
+export function marginPlan(W, H, opts = {}) {
+  const narrow = W < (opts.narrowBelow ?? 620);
+  if (!narrow) {
+    const colW = Math.round(Math.max(170, Math.min(250, W * 0.2)));
+    return { mode: 'columns', colW, top: TOP_INSET, safe: { x1: colW + 2 * MARGIN_GAP, x2: W - colW - 2 * MARGIN_GAP, y1: MARGIN_GAP, y2: H - MARGIN_GAP } };
+  }
+  const bandH = opts.bandH ?? 64;
+  return { mode: 'bands', bandH, top: TOP_INSET, safe: { x1: MARGIN_GAP, x2: W - MARGIN_GAP, y1: TOP_INSET + bandH + MARGIN_GAP, y2: H - bandH - MARGIN_GAP } };
+}
+
+/**
+ * Zoom factor (≤ 1) so the vehicles' screen bounds, measured at zoom 1, fit the safe rect. Zoom scales about the view
+ * centre (cx, cy). Returns 1 when they already fit.
+ */
+export function fitZoom(vehicleBoxes, safe, cx, cy, maxZoom = 1) {
+  let k = maxZoom;
+  // each point is limited only by the safe edge on ITS side of the centre (zoom pulls points toward the centre)
+  const lim = (v, c, lo, hi) => (v < c ? (lo - c) / (v - c) : v > c ? (hi - c) / (v - c) : Infinity);
+  for (const b of vehicleBoxes) for (const x of [b.x1, b.x2]) for (const y of [b.y1, b.y2]) k = Math.min(k, lim(x, cx, safe.x1, safe.x2), lim(y, cy, safe.y1, safe.y2));
+  return Math.max(0.2, Math.min(maxZoom, k));
+}
+
+/**
+ * Place labels in the margins. items: {key, ax, ay, w, h} (anchor = the vehicle point, label size). Columns: anchors
+ * left of centre go to the left column, the rest right; each column keeps its anchors' top-to-bottom order and no two
+ * labels overlap. Bands: anchors above centre go to the top band, the rest bottom; each band flows left to right in
+ * anchor order, wrapping into rows. Returns {key, x1, x2, y1, y2, side}.
+ */
+export function marginLayout(items, W, H, plan) {
+  const out = [];
+  if (plan.mode === 'columns') {
+    for (const side of ['l', 'r']) {
+      const col = items.filter((it) => (side === 'l') === (it.ax < W / 2)).sort((a, b) => a.ay - b.ay);
+      const boxes = col.map((it) => { const w = Math.min(it.w, plan.colW); const x1 = side === 'l' ? MARGIN_GAP : W - MARGIN_GAP - w; return { key: it.key, side, x1, x2: x1 + w, y1: it.ay - it.h / 2, y2: it.ay + it.h / 2 }; });
+      out.push(...resolveOverlaps(boxes, { top: plan.top ?? MARGIN_GAP, bottom: H - MARGIN_GAP, gap: 6 }));
+    }
+    return out;
+  }
+  for (const side of ['t', 'b']) {
+    const band = items.filter((it) => (side === 't') === (it.ay < H / 2)).sort((a, b) => a.ax - b.ax);
+    const rows = [[]]; let x = MARGIN_GAP;
+    for (const it of band) { if (x + it.w > W - MARGIN_GAP && rows[rows.length - 1].length) { rows.push([]); x = MARGIN_GAP; } rows[rows.length - 1].push({ it, x }); x += it.w + 6; }
+    const rowH = Math.max(0, ...band.map((it) => it.h)) + 4;
+    rows.forEach((row, r) => {
+      const y1 = side === 't' ? (plan.top ?? MARGIN_GAP) + r * rowH : H - MARGIN_GAP - (rows.length - r) * rowH;
+      for (const { it, x: rx } of row) out.push({ key: it.key, side, x1: rx, x2: rx + it.w, y1, y2: y1 + it.h });
+    });
+  }
+  return out;
+}
+
+/** Band height a narrow stage needs for these labels (rows × row height), so the safe rect leaves room for them. */
+export function bandHeightFor(items, W, H) {
+  let worst = 0;
+  for (const side of ['t', 'b']) {
+    const band = items.filter((it) => (side === 't') === (it.ay < H / 2)).sort((a, b) => a.ax - b.ax);
+    let rows = band.length ? 1 : 0, x = MARGIN_GAP;
+    for (const it of band) { if (x + it.w > W - MARGIN_GAP && x > MARGIN_GAP) { rows++; x = MARGIN_GAP; } x += it.w + 6; }
+    const rowH = Math.max(0, ...band.map((it) => it.h)) + 4;
+    worst = Math.max(worst, rows * rowH);
+  }
+  return worst + MARGIN_GAP;
+}
+
+/**
+ * Eric's perimeter spec: agent panels in FIXED, evenly spaced slots down the LEFT and RIGHT edges; the docks (Review
+ * Dock, the Eric approval checkpoint, Release Bay) in a row along the LOWER edge. Slots depend only on the stage size,
+ * the label sizes and a stable order (each side sorted once by its vehicles' default positions), never on the moving
+ * camera, so panels stay put while only the leader lines follow the ships. Returns {key, side, x1, x2, y1, y2} and
+ * the safe rect the vehicles must fit in.
+ */
+export const DOCK_KEYS = ['review', 'gate', 'bay'];
+export function perimeterSlots(items, W, H, order) {
+  const top = TOP_INSET, gap = MARGIN_GAP;
+  const docks = items.filter((it) => DOCK_KEYS.includes(it.key));
+  const agents = items.filter((it) => !DOCK_KEYS.includes(it.key));
+  const rank = (k) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
+  const narrow = W < 620;
+  const out = [];
+  // bottom row (Eric's sample): the docks as equal-width boxes centred across the lower perimeter, in stable order
+  const dW = docks.length ? Math.floor(Math.min(narrow ? 1e9 : 340, (W - 2 * gap - 12 * (docks.length - 1)) / docks.length)) : 0;
+  const dH = Math.max(0, ...docks.map((d) => d.h));
+  const bottomH = docks.length ? dH + 2 * gap : 0;
+  { const total = dW * docks.length + 12 * Math.max(0, docks.length - 1); let x = (W - total) / 2; const y1 = H - gap - dH;
+    for (const d of [...docks].sort((a, b) => rank(a.key) - rank(b.key))) { out.push({ key: d.key, side: 'b', x1: x, x2: x + dW, y1, y2: y1 + dH }); x += dW + 12; } }
+  if (narrow) {
+    // phone: agents in a top band (rows of equal-height chips), docks already at the bottom
+    const r2 = [[]]; let x = gap; const aH = Math.max(0, ...agents.map((a) => a.h)) + 4;
+    for (const a of [...agents].sort((p, q) => rank(p.key) - rank(q.key))) { const w = Math.min(a.w, W - 2 * gap); if (x + w > W - gap && r2[r2.length - 1].length) { r2.push([]); x = gap; } r2[r2.length - 1].push({ a, x, w }); x += w + 6; }
+    r2.forEach((row, r) => { for (const { a, x: rx, w } of row) out.push({ key: a.key, side: 't', x1: rx, x2: rx + w, y1: top + r * aH, y2: top + r * aH + a.h }); });
+    const topH = agents.length ? r2.length * aH : 0;
+    return { slots: out, safe: { x1: gap, x2: W - gap, y1: top + topH + gap, y2: H - bottomH - gap } };
+  }
+  // side columns (Eric's sample): equal-size cards hugging the left and right edges, evenly spaced down the column
+  const colW = Math.round(Math.max(160, Math.min(230, W * 0.16)));
+  const colBottom = H - bottomH - gap;
+  for (const side of ['l', 'r']) {
+    const col = agents.filter((a) => a.side === side).sort((p, q) => rank(p.key) - rank(q.key)); // side is fixed per station, never from the moving camera
+    if (!col.length) continue;
+    const h = Math.max(...col.map((a) => a.h)), n = col.length;
+    const free = Math.max(0, colBottom - top - n * h), step = n > 1 ? Math.min(free / (n - 1), 3 * h) : 0;
+    let y = top + Math.max(0, (free - step * (n - 1)) / 2);
+    for (const a of col) { const x1 = side === 'l' ? gap : W - gap - colW; out.push({ key: a.key, side, x1, x2: x1 + colW, y1: y, y2: y + h }); y += h + step; }
+  }
+  return { slots: out, safe: { x1: colW + 2 * gap, x2: W - colW - 2 * gap, y1: top, y2: colBottom - gap } };
+}

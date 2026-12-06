@@ -212,7 +212,7 @@ export function packageCoverage(
 
 /** Build the source text for a notice: SOW + notice body + each attachment's extracted
  *  text, so the extractor sees the requirements wherever they live. */
-async function textFromNotice(noticeId: string): Promise<{
+export async function textFromNotice(noticeId: string): Promise<{
   text: string;
   docs: MatrixSourceDoc[];
   /** The same documents (same text, same order) + doc_kind, for the package extractor. */

@@ -470,3 +470,68 @@ describe('audit R5/R8/R12 (2026-11-30)', () => {
     expect(readFileSync('src/app/admin/competition-health/page.tsx', 'utf8')).toMatch(/record since \$\{h\.winners\.firstTime\.lookbackStart/);
   });
 });
+
+describe('JOB 48 follow-ups', () => {
+  it('the depth cache key is the resolved identity: three spellings of the Navy share one entry', async () => {
+    const { depthCacheParams } = await import('./competition-depth');
+    const { resolveAgencyIdentity } = await import('./competition-depth');
+    const keys = ['DEPT OF THE NAVY', 'Department of the Navy', 'DEPARTMENT OF THE NAVY'].map((a) => {
+      const id = resolveAgencyIdentity(a);
+      return JSON.stringify(depthCacheParams({ identity: `${id.tier}:${id.name}`, sampleSize: 100 }));
+    });
+    expect(new Set(keys).size).toBe(1);
+    const src = (await import('node:fs')).readFileSync('src/lib/analytics/competition-depth.ts', 'utf8');
+    expect(src).not.toMatch(/\{ agency: AG, sampleSize/); // the old per-spelling key
+    expect(src).toContain('return { ...value, agency: AG };');
+  });
+  it('top3 is unknown when separate counts overshoot the active total (never > 100%)', async () => {
+    const sample = [...Array(400).fill({ naics_code: '111111' }), ...Array(300).fill({ naics_code: '222222' }), ...Array(300).fill({ naics_code: '333333' })];
+    const resolve = (call: Call): Res => {
+      const isHead = call.ops.some((o) => o.op === 'select' && (o.args[1] as { head?: boolean } | undefined)?.head);
+      if (!isHead && call.ops.some((o) => o.op === 'select' && o.args[0] === 'department')) return { data: [{ department: 'T' }] };
+      if (isHead && eqOf(call, 'notice_type') === 'Award Notice') return { count: 0 };
+      if (isHead && eqOf(call, 'naics_code')) return { count: 400 };
+      if (isHead) return { count: call.ops.some((o) => o.op === 'neq' && o.args[1] === 'NONE') ? 0 : 1000 };
+      return { data: sample.map((r) => ({ set_aside_code: null, ...r })) };
+    };
+    const { client } = makeClient({ resolve, rpc: fixtureRpc });
+    const h = await computeCompetitionHealth(client, 'T', 90, NOW);
+    expect(h.marketCoverage.top3).toBeNull(); // 1,200 > 1,000
+  });
+  it('the "healthy" priority only fires on a KNOWN set-aside count', () => {
+    const h = { smallBizParticipation: { activeOpps: 100, withSetAside: null, pct: 40, status: 'measured', reason: null } } as unknown as Parameters<typeof buildCompetitionPriorities>[0];
+    const pr = buildCompetitionPriorities({ ...h, marketCoverage: { distinctNaics: 0, distinctNaicsComplete: false, topNaics: [], top3: null }, competitionDepth: { grounded: false }, winners: { complete: false } } as never);
+    expect(pr.some((p) => p.title.startsWith('Small-business participation'))).toBe(false);
+  });
+  it('placeholder awardees are not winners, and the TS and SQL lists match', async () => {
+    const { isPlaceholderAwardee, PLACEHOLDER_AWARDEE_RE } = await import('./competition-health');
+    for (const n of ['See List', 'SEE LIST.', 'Various', 'Multiple Awardees', 'TBD', 'N/A', 'see attached:']) expect(isPlaceholderAwardee(n)).toBe(true);
+    for (const n of ['Seelist Corp', 'Various Systems LLC', 'Multiple Choice Inc', 'Acme']) expect(isPlaceholderAwardee(n)).toBe(false);
+    const sql = (await import('node:fs')).readFileSync('supabase/migrations/20261130_competition_health_winners_placeholders.sql', 'utf8');
+    const sqlRe = sql.match(/!~ '(\^[^']+\$)'/)![1];
+    expect(sqlRe).toBe(PLACEHOLDER_AWARDEE_RE.source.replace(/\\\//g, '/'));
+    expect(sql.match(/!~ '/g)).toHaveLength(2); // window AND prior history
+    expect(sql).toMatch(/NOT APPLIED/);
+    const rpc = (): Res => ({ data: [{ awards: 10, distinct_winners: 3, awards_with_amount: 3, total_dollars: 100, top3_dollars: 90, first_time_winners: 0, lookback_start: '2026-03-16', top_winners: [{ name: 'See List', total: 9e9, awards: 1 }, { name: 'Acme', total: 50, awards: 2 }] }] });
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.topWinners.map((w) => w.name)).toEqual(['Acme']);
+  });
+});
+
+describe('placeholder in the RPC totals withholds the concentration share (Reviewer B on #2831)', () => {
+  const rpcWith = (tw: Array<{ name: string; total: number; awards: number }>) => (): Res => ({ data: [{ awards: 10, distinct_winners: 12, awards_with_amount: 10, total_dollars: 1000, top3_dollars: 900, first_time_winners: 0, lookback_start: '2026-03-16', top_winners: tw }] });
+  it('a placeholder ranked in the top 3 → concentrationPct null with a reason; the list hides it', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc: rpcWith([{ name: 'Acme', total: 500, awards: 2 }, { name: 'See List', total: 300, awards: 1 }, { name: 'Beta', total: 100, awards: 1 }]) });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.concentrationPct).toBeNull();
+    expect(h.winners.concentrationNote).toMatch(/placeholder/);
+    expect(h.winners.topWinners.map((w) => w.name)).toEqual(['Acme', 'Beta']);
+  });
+  it('a placeholder outside the top 3 with zero dollars does not withhold the share', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc: rpcWith([{ name: 'A', total: 500, awards: 1 }, { name: 'B', total: 300, awards: 1 }, { name: 'C', total: 100, awards: 1 }, { name: 'See List', total: 0, awards: 1 }]) });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.concentrationPct).toBe(90);
+    expect(h.winners.concentrationNote).toBeNull();
+  });
+});

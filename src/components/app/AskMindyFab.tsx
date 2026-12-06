@@ -5,7 +5,7 @@
  * "Get help" button inside /app. On a tab with an Ask box it opens that box IN PLACE, so the question
  * filters the page the customer is on (owner, 2026-11-27: "open up there and change the results for
  * that page"). On a tab without one it opens the Ask Mindy chat. Public pages keep Get help; support
- * inside the app is the account menu's "Get help" row.
+ * inside the app is the account menu's "Help Desk Ticket" row (/support).
  *
  * Hidden on the chat panel itself (it would open what is already open) and over the in-app map,
  * which has its own Ask Mindy. On phones it sits bottom-left (the voice-capture button is bottom-right);

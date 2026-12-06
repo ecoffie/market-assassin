@@ -4,6 +4,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PursuitRow, ResolvedOutcome, ResolverDeps, SamNoticeRow, WarehouseAwardRow } from './resolver';
+import { memberUsabilityOf, WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 export const PURSUIT_OUTCOMES_TABLE = 'pursuit_outcomes';
 
@@ -102,12 +103,26 @@ export function supabaseResolverDeps(db: SupabaseClient): ResolverDeps {
 }
 
 /** The pursuit, only if this caller may read it (same rule as PATCH /api/pipeline: owner or workspace). */
-export async function loadOwnedPursuit(db: SupabaseClient, pursuitId: string, email: string, workspaceId: string | null): Promise<PursuitRow | null> {
+export async function loadOwnedPursuit(
+  db: SupabaseClient, pursuitId: string, email: string, workspaceId: string | null,
+  // Unknown membership throws (the route answers 503 "couldn't check access"), never "not found".
+  authorMayShare: (author: string, workspaceId: string) => Promise<boolean> = async (a, w) => {
+    const v = await memberUsabilityOf(a, w);
+    if (v === 'unknown') throw new WorkspaceAccessUnknownError();
+    return v === 'usable';
+  },
+  opts: { asClient?: boolean } = {},
+): Promise<PursuitRow | null> {
   let q = db.from('user_pipeline').select('id, user_email, workspace_id, notice_id, family_id, stage').eq('id', pursuitId);
   q = workspaceId ? q.or(`workspace_id.eq.${workspaceId},user_email.eq.${email.toLowerCase()}`) : q.eq('user_email', email.toLowerCase());
   const { data, error } = await q.maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as PursuitRow | null) ?? null;
+  const row = (data as PursuitRow | null) ?? null;
+  // Through the workspace, only a pursuit whose author may share it (canAccessPursuit rule).
+  // An authorized coach's client context reads the client's pursuits (as on main).
+  if (row && workspaceId && !opts.asClient && String(row.user_email || '').toLowerCase() !== email.toLowerCase()
+    && !(await authorMayShare(String(row.user_email || '').toLowerCase(), workspaceId))) return null;
+  return row;
 }
 
 export async function readOutcome(db: SupabaseClient, pursuitId: string): Promise<StoredOutcome | null> {

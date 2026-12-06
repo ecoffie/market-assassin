@@ -2,7 +2,7 @@
  * Competition Health — the buyer-side mirror of the Market Intelligence dashboard.
  *
  * A procurement director's scorecard: is my market competitive and healthy? Grounded ENTIRELY in
- * data we already have (sam_opportunities + recompete_opportunities + BigQuery awards), scoped to
+ * data we already have (sam_opportunities + recompete_opportunities), scoped to
  * one agency/department. Every metric is real or honestly flagged — NEVER a fabricated number.
  * (PRD: docs/strategy/PRD-buyer-competition-health.md.)
  *
@@ -118,6 +118,8 @@ export interface CompetitionHealth {
       definition: string;
     };
     concentrationPct: number | null;        // % of $ captured by the top 3 winners
+    /** Why concentrationPct is null when the inputs exist (e.g. a placeholder awardee sits inside the RPC's totals). */
+    concentrationNote: string | null;
     /**
      * The dollars behind concentrationPct and topWinners: the amount REPORTED ON THE SAM AWARD NOTICE, unaudited. For an
      * IDV or multiple-award vehicle that is often the ceiling, not obligations, so the share can overstate a firm's
@@ -171,8 +173,19 @@ function emptyWinners(
     awardsWithAwardee: null, distinctWinners: null, awardsWithAmount: null, topWinners: [],
     firstTimeVendors: null,
     firstTime: { lookbackStart: null, lookbackDays: null, historySufficient: false, definition: FIRST_TIME_DEFINITION },
-    concentrationPct: null, amountBasis: 'award_notice_reported_amount', complete: false, error,
+    concentrationPct: null, concentrationNote: null, amountBasis: 'award_notice_reported_amount', complete: false, error,
   };
+}
+
+/**
+ * Awardee names that are not a firm ("See List", "Various", "Multiple Awardees", "TBD", …). JOB 48 measured "See List"
+ * counted as a $9B WINNER. The SQL twin lives in 20261130_competition_health_winners_placeholders.sql (a test pins the
+ * two lists equal). Until that migration is applied, they are dropped from topWinners here; the RPC's distinct and
+ * dollar totals still include them.
+ */
+export const PLACEHOLDER_AWARDEE_RE = /^(see (list|attached|attachment|below|award list|awards list)|various( awardees| vendors)?|multiple( awardees| vendors| awards)?|tbd|n\/?a|none|unknown|to be determined)$/;
+export function isPlaceholderAwardee(name: string): boolean {
+  return PLACEHOLDER_AWARDEE_RE.test(name.trim().replace(/[.:]+$/, '').toLowerCase());
 }
 
 /** A numeric aggregate field: null/undefined/non-numeric stays null (unknown), never 0. */
@@ -206,7 +219,7 @@ export async function computeCompetitionHealth(
     awardedSetAside: { identity: null, total: null, note: 'not computed', basis: AWARDED_BASIS },
     marketCoverage: { distinctNaics: 0, distinctNaicsComplete: false, topNaics: [], top3: null },
     winners: emptyWinners(windowDays, nowMs),
-    competitionDepth: { agency: AG, scope: { naics: null, state: null }, resolvedAgency: null, grounded: false, sampled: 0, sampledWithData: 0, avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: '', sampleOrder: '', strength: 'insufficient' as const, singleBidMoe: null, singleBidPlain: null, note: 'not computed' },
+    competitionDepth: { agency: AG, scope: { naics: null, state: null }, resolvedAgency: null, grounded: false, sampled: 0, sampledWithData: 0, avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: '', sampleOrder: '', strength: 'insufficient' as const, singleBidMoe: null, singleBidPlain: null, detailFailed: 0, ordersContext: null, note: 'not computed' },
     supplierReach: null,
     notYetMeasurable: [
       { metric: 'Supplier reach / opportunity visibility', needs: 'the map card-view events (user_engagement) do not yet carry the listing\'s agency — the emitters must tag agency on impression/click so we can count distinct contractors who viewed THIS buyer\'s listings' },
@@ -311,7 +324,9 @@ export async function computeCompetitionHealth(
       .eq('department', AG).eq('active', true).eq('naics_code', c)));
     if (res.every((r) => !r.error && r.count != null)) {
       const count = res.reduce((a, r) => a + (r.count as number), 0);
-      base.marketCoverage.top3 = { codes, count, of: activeOpps, pct: Math.round((count / activeOpps) * 100) };
+      // The four counts are separate reads; a row moving between them could push count past `of`. That is not a share,
+      // so it stays unknown rather than printing more than 100% (Reviewer B on #2812).
+      if (count <= activeOpps) base.marketCoverage.top3 = { codes, count, of: activeOpps, pct: Math.round((count / activeOpps) * 100) };
     }
   }
 
@@ -385,6 +400,15 @@ export async function computeCompetitionHealth(
       const total = num(wRow.total_dollars);
       const distinct = num(wRow.distinct_winners);
       const top3 = num(wRow.top3_dollars);
+      // Until 20261130_competition_health_winners_placeholders.sql is applied, the RPC's totals still count placeholder
+      // awardees ("See List"). If one ranks in its top 3, or carries any dollars, the share would contradict the list
+      // that hides it: withhold the share instead (Reviewer B on #2831).
+      // An unknown placeholder total may carry dollars, so it withholds the share too (unknown is never zero).
+      const placeholderInTotals = (wRow.top_winners || []).some((w, i) => {
+        if (!isPlaceholderAwardee(String(w.name ?? ''))) return false;
+        const t = num(w.total);
+        return i < 3 || t == null || t > 0;
+      });
       const lookbackStart = wRow.lookback_start;
       const lookbackDays = lookbackStart
         ? Math.max(0, Math.floor((Date.parse(winners.window.since) - Date.parse(lookbackStart)) / 86400_000))
@@ -404,6 +428,7 @@ export async function computeCompetitionHealth(
         // A top-winner entry with an unknown total or award count is dropped rather than shown as $0 / 0 awards.
         topWinners: (wRow.top_winners || []).flatMap((w) => {
           const t = num(w.total), a = num(w.awards);
+          if (isPlaceholderAwardee(String(w.name ?? ''))) return []; // "See List" is not a winner
           return t == null || a == null ? [] : [{ name: w.name, total: t, awards: a }];
         }),
         firstTimeVendors: num(wRow.first_time_winners),
@@ -413,7 +438,10 @@ export async function computeCompetitionHealth(
           historySufficient: lookbackDays != null && lookbackDays >= MIN_FIRST_TIME_LOOKBACK_DAYS,
           definition: FIRST_TIME_DEFINITION,
         },
-        concentrationPct: total != null && top3 != null && total > 0 ? Math.round((top3 / total) * 1000) / 10 : null,
+        concentrationPct: !placeholderInTotals && total != null && top3 != null && total > 0 ? Math.round((top3 / total) * 1000) / 10 : null,
+        concentrationNote: placeholderInTotals
+          ? 'Withheld: the award record counts a placeholder awardee (e.g. "See List") among the top winners, so the top-3 share is not reliable until that is excluded at the source.'
+          : null,
         complete: true,
         error: null,
       };
@@ -444,18 +472,19 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
   const sb = h.smallBizParticipation;
 
   // Small-business participation — the OSDBU's headline.
-  if (sb.pct != null) {
+  // Guard on a KNOWN set-aside count (rule 5), never coalesce an unknown to 0.
+  if (sb.pct != null && sb.withSetAside != null) {
     if (sb.pct >= 30) {
       out.push({
         level: 'go',
-        title: 'Small-business participation is healthy',
-        body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${(sb.withSetAside ?? 0).toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
-        rec: 'Sustain it — this is the number you\'re graded on. Watch the trend quarter over quarter.',
+        title: 'Set-aside share is 30% or higher',
+        body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${sb.withSetAside.toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
+        rec: '30% is a working reference point, not an official target. This view is a snapshot with no saved history, so record today\'s figure if you want to compare later.',
       });
     } else {
       out.push({
         level: 'watch',
-        title: 'Small-business participation is low',
+        title: 'Set-aside share is under 30%',
         body: `Only ${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside.`,
         rec: 'Rule-of-two check: markets with 2+ capable small firms should be set aside. Mindy can show you which.',
       });
@@ -486,7 +515,7 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
       out.push({
         level: 'watch',
         title: 'Many awards are drawing a single bidder',
-        body: `${cd.singleBidPct}% of your recent awards received exactly one reported offer (avg ${cd.avgBidders} bidders across ${cd.sampledWithData} sampled). Under-competed markets cost more.`,
+        body: `${cd.singleBidPct}% of your recent awards received exactly one reported offer (avg ${cd.avgBidders} bidders across ${cd.sampledWithData} sampled). One-offer awards are a sign of thin competition.`,
         rec: 'These are the markets to broaden outreach on — a Rule-of-Two set-aside or an industry day can pull in more bidders.',
       });
     } else if (cd.avgBidders != null && cd.avgBidders >= 3) {

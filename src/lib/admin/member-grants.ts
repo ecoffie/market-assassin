@@ -17,6 +17,7 @@ import { createClient } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/access';
 import { provisionTeamWorkspace } from '@/lib/app/workspace';
+import { enableBriefingsDelivery } from '@/lib/supabase/briefings-entitlement';
 import { isAdvocateAccount, getAdvocateName } from '@/lib/mindy/advocate-accounts';
 import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
@@ -120,11 +121,11 @@ export interface MemberListRow {
   accessSource: string | null; // how they got access (stripe webhook, manual grant, bundle…)
 }
 
-export interface TierCounts {
-  all: number;
-  pro: number;
-  team: number;
-  free: number;
+export interface TierCounts { // null = UNKNOWN (the count failed or had no number), never 0
+  all: number | null;
+  pro: number | null;
+  team: number | null;
+  free: number | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -332,6 +333,8 @@ export async function applyMemberGrant(opts: {
   customerName?: string;
   grantSource?: GrantSource | null;
   note?: string | null;
+  /** Profile provenance stamped on grant. Defaults to the Command Center; automated paths name themselves. */
+  accessSource?: string;
 }): Promise<GrantResult> {
   const email = normalize(opts.targetEmail);
   const granting = opts.action === 'grant';
@@ -368,7 +371,7 @@ export async function applyMemberGrant(opts: {
   // 2026-09-28 on a paying $499/mo Team subscriber). Plan tier is derived from
   // the booleans (deriveTier) — it is not a stored column.
   if (granting) {
-    updates.access_source = 'command-center';
+    updates.access_source = opts.accessSource || 'command-center';
   }
 
   // The profile-flag write is SECONDARY and best-effort. It can legitimately fail
@@ -464,6 +467,19 @@ export async function applyMemberGrant(opts: {
     }
   }
 
+  // 3.6) Turn briefing DELIVERY on. Both Pro and Team grants set access_briefings, but the
+  // settings row may come from a writer that omits briefings_enabled, and since SEC-5b
+  // (20261003_briefings_enabled_default_false.sql) such rows start FALSE — entitled, never
+  // sent. enableBriefingsDelivery never creates a row and never overrides an opt-out.
+  if (granting) {
+    try {
+      const res = await enableBriefingsDelivery(supabase, email);
+      if (!res.ok) console.error('[member-grants] enable briefings delivery failed (non-fatal):', res.error);
+    } catch (err) {
+      console.error('[member-grants] enable briefings delivery failed (non-fatal):', err);
+    }
+  }
+
   // 4) Welcome email on grant (best-effort).
   let welcomeEmailSent = false;
   if (granting && opts.sendWelcome) {
@@ -531,12 +547,14 @@ export async function getRecentGrants(limit = 25): Promise<GrantLogEntry[]> {
  */
 export async function getTierCounts(): Promise<TierCounts> {
   const supabase = getSupabase();
-  if (!supabase) return { all: 0, pro: 0, team: 0, free: 0 };
-  const head = async (filter?: (q: any) => any): Promise<number> => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // No client, an error, or a missing count is UNKNOWN: a badge must never read 0 for a count that failed.
+  if (!supabase) return { all: null, pro: null, team: null, free: null };
+  const head = async (filter?: (q: any) => any): Promise<number | null> => { // eslint-disable-line @typescript-eslint/no-explicit-any
     let q = supabase.from('user_profiles').select('email', { count: 'exact', head: true });
     if (filter) q = filter(q);
-    const { count } = await q;
-    return count || 0;
+    const { count, error } = await q;
+    if (error || typeof count !== 'number') return null;
+    return count;
   };
   const [all, team, briefings] = await Promise.all([
     head(),
@@ -545,8 +563,9 @@ export async function getTierCounts(): Promise<TierCounts> {
   ]);
   // Team is a superset of Pro (granting Team also sets access_briefings), so Pro =
   // briefings minus the team rows, and Free = everyone else.
-  const pro = Math.max(0, briefings - team);
-  const free = Math.max(0, all - team - pro);
+  // A derived tier is unknown when any count it depends on is unknown.
+  const pro = briefings == null || team == null ? null : Math.max(0, briefings - team);
+  const free = all == null || team == null || pro == null ? null : Math.max(0, all - team - pro);
   return { all, pro, team, free };
 }
 

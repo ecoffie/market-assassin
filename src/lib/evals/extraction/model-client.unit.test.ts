@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { callCost, openAiCompatibleCaller, validateModelSpec, type ModelSpec } from './model-client';
+
+const spec = (over: Partial<ModelSpec> = {}): ModelSpec => ({
+  id: 'groq/llama-3.1-8b-instant', base_url: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant',
+  api_key_env: 'GROQ_API_KEY', price_in_per_m: 0.05, price_out_per_m: 0.08, ...over,
+});
+const REQ = { system: 'sys', user: 'usr', maxTokens: 4000, temperature: 0.2 };
+
+function fakeFetch(reply: { ok?: boolean; status?: number; body: unknown }) {
+  const calls: Array<{ url: string; init: { headers: Record<string, string>; body: string } }> = [];
+  const impl = async (url: string, init: { method: string; headers: Record<string, string>; body: string }) => {
+    calls.push({ url, init });
+    return {
+      ok: reply.ok ?? true,
+      status: reply.status ?? 200,
+      json: async () => reply.body,
+      text: async () => JSON.stringify(reply.body),
+    };
+  };
+  return { impl, calls };
+}
+
+let clock = 0;
+const now = () => (clock += 250);
+
+describe('openAiCompatibleCaller', () => {
+  it('sends the extraction prompt in JSON mode and records tokens, time and cost', async () => {
+    const f = fakeFetch({ body: { choices: [{ message: { content: '{"requirements":[]}' } }], usage: { prompt_tokens: 2000, completion_tokens: 500 } } });
+    const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
+    const out = await call(REQ);
+    expect(out).toEqual({ text: '{"requirements":[]}', model: 'groq/llama-3.1-8b-instant' });
+    expect(f.calls[0].url).toBe('https://api.groq.com/openai/v1/chat/completions');
+    expect(f.calls[0].init.headers.authorization).toBe('Bearer k');
+    const body = JSON.parse(f.calls[0].init.body);
+    expect(body).toMatchObject({ model: 'llama-3.1-8b-instant', max_tokens: 4000, temperature: 0.2, response_format: { type: 'json_object' } });
+    expect(body.messages).toEqual([{ role: 'system', content: 'sys' }, { role: 'user', content: 'usr' }]);
+    expect(stats).toEqual([{ ms: 250, input_tokens: 2000, output_tokens: 500, cost_usd: (2000 * 0.05 + 500 * 0.08) / 1e6, ok: true }]);
+  });
+
+  it('records a failed call and throws so the window is marked failed', async () => {
+    const f = fakeFetch({ ok: false, status: 429, body: { error: 'rate limited' } });
+    const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
+    await expect(call(REQ)).rejects.toThrow(/HTTP 429/);
+    expect(stats[0]).toMatchObject({ ok: false, cost_usd: null });
+  });
+
+  it('leaves cost unknown when the provider reports no usage', async () => {
+    const f = fakeFetch({ body: { choices: [{ message: { content: '{}' } }] } });
+    const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
+    await call(REQ);
+    expect(stats[0]).toMatchObject({ ok: true, input_tokens: null, cost_usd: null });
+  });
+
+  it('refuses to start without its key, and needs none for a local server', () => {
+    expect(() => openAiCompatibleCaller(spec(), {}, fakeFetch({ body: {} }).impl)).toThrow(/GROQ_API_KEY is not set/);
+    const local = spec({ id: 'ollama/qwen', base_url: 'http://localhost:11434/v1', api_key_env: undefined, json_mode: false });
+    expect(() => openAiCompatibleCaller(local, {}, fakeFetch({ body: {} }).impl)).not.toThrow();
+  });
+});
+
+describe('model specs and cost', () => {
+  it('rejects a bad spec and accepts an unknown price', () => {
+    expect(validateModelSpec(spec({ base_url: 'api.groq.com', price_in_per_m: -1 }))).toHaveLength(2);
+    expect(validateModelSpec(spec({ price_in_per_m: null, price_out_per_m: null }))).toEqual([]);
+  });
+  it('is null when a price is unknown', () => {
+    expect(callCost(spec({ price_out_per_m: null }), 10, 10)).toBeNull();
+    expect(callCost(spec(), 1_000_000, 1_000_000)).toBeCloseTo(0.13);
+  });
+});

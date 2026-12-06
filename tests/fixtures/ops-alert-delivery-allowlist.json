@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered ops alerts whose delivery result (sendOpsAlert → { ok }) is discarded (scripts/audit-ops-alert-delivery.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 31,
+  "count": 30,
   "entries": [
     {
       "file": "src/app/api/cron/briefing-watchdog/route.ts",
@@ -130,11 +130,6 @@
     {
       "file": "src/app/api/gov/apex-intro/route.ts",
       "pattern": "await sendOpsAlert({",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
-    },
-    {
-      "file": "src/app/api/gov/apex-intro/route.ts",
-      "pattern": "sendOpsAlert({",
       "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
     },
     {

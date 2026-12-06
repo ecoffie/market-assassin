@@ -186,6 +186,7 @@ const BODY = `
 `;
 
 const HTML = govPage({
+  canonical: 'https://getmindy.ai/pilot',
   title: 'Pilot Program — Mindy for Government',
   description:
     'Run a discovery pilot on one real requirement. Mindy surfaces the qualified small businesses your current channels are missing and measures the difference in competition. No procurement change required.',

@@ -13,6 +13,8 @@ import type {
 } from './market-scope';
 import { WORKSPACE_PROTOTYPE_BANNER } from './workspace-constants';
 import { awardAmountLabel } from './award-amount';
+import { countRelevance } from './award-relevance';
+import { extractDodaac } from './market-scope';
 import type { SupplierFunnel } from './supplier-funnel';
 import type { EvidenceRef, GroundedField, Requirement, RuleOfTwoDetermination } from './types';
 
@@ -107,6 +109,10 @@ export interface Phase1ReviewSource {
     predecessorEvidenceClass?: EvidenceClass | null;
     predecessorId?: string | null;
     predecessorText?: string | null;
+    /** The award lookup returned a full page of this many rows: the rows are not a total (MRR audit M5). */
+    awardsRetrievalCap?: number | null;
+    awardsMatchingTotal?: number | null;
+    awardsMatchingTotalEstimated?: boolean;
   };
   supplierScope?: {
     scopeLabel: string;
@@ -341,6 +347,9 @@ function historyFromLiveResult(result: Phase1ReviewSource): Phase1ReviewSource['
       retrievalManifests?: RetrievalManifest[];
       expansions?: ScopeExpansionRecord[];
       scope?: MarketScope;
+      awardsRetrievalCap?: number;
+      awardsMatchingTotal?: number;
+      awardsMatchingTotalEstimated?: boolean;
     };
   };
   const section9 = live.section9;
@@ -372,6 +381,9 @@ function historyFromLiveResult(result: Phase1ReviewSource): Phase1ReviewSource['
     predecessorEvidenceClass: section9.predecessorEvidenceClass ?? null,
     predecessorId,
     predecessorText: groundedString(section9.predecessor),
+    awardsRetrievalCap: section9.awardsRetrievalCap ?? null,
+    awardsMatchingTotal: section9.awardsMatchingTotal ?? null,
+    awardsMatchingTotalEstimated: section9.awardsMatchingTotalEstimated === true,
   };
 }
 
@@ -434,20 +446,31 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
     predecessorText: history?.predecessorText,
     supplierScopeLabel: supplierScope?.scopeLabel,
     supplierEvidenceClass: supplierScope?.evidenceClass,
+    officeQueried: Boolean(extractDodaac(result.requirement.normalized.office)),
   });
   const buyerAwardCount = evidenceBuckets.buyerHistory.rows.length;
   const awardsFindingState = history?.awardsFinding?.state;
+  const buyerHistoryUnknown = awardsFindingState === 'unknown' || awardsFindingState === 'degraded';
   const decision = buildDecisionBrief({
     determination: s12.determination,
     recommendation: s12.recommendation,
-    buyerAwardCount,
+    // No rows on an UNKNOWN finding is "not established", never "returned no in-scope awards" (MRR audit M4).
+    buyerAwardCount: buyerHistoryUnknown && buyerAwardCount === 0 ? null : buyerAwardCount,
+    buyerAwardRetrievalCap: history?.awardsRetrievalCap ?? null,
+    buyerAwardMatchingTotal: history?.awardsMatchingTotal ?? null,
+    buyerAwardMatchingTotalEstimated: history?.awardsMatchingTotalEstimated === true,
     buyerHistoryEmpty: buyerAwardCount === 0,
-    buyerHistoryUnknown: awardsFindingState === 'unknown' || awardsFindingState === 'degraded',
+    buyerHistoryUnknown,
     installationContextPresent: evidenceBuckets.installationContext.rows.length > 0,
     predecessorEvidenceClass: history?.predecessorEvidenceClass,
     supplierScopeLabel: supplierScope?.scopeLabel,
     supplierEvidenceClass: supplierScope?.evidenceClass,
     naicsMissing: s11.notRun === 'missing_naics',
+    buyerRelevance: countRelevance(evidenceBuckets.buyerHistory.rows.map((row) => ({
+      basis: row.relevanceBasis,
+      hasDescription: Boolean(row.description && row.description.trim()),
+    }))),
+    buyerOfficeQueried: Boolean(extractDodaac(result.requirement.normalized.office)),
     supplierSummary: s11.funnel?.ran ? s11.funnel.summary : null,
     pricingUnknown: result.section15.pricingEvidence.state === 'unknown',
     pricingDegraded: result.section15.pricingEvidence.state === 'degraded',

@@ -39,4 +39,16 @@ describe('queryAwardsByAwardingOffice', () => {
     expect(r.rows[0]).toMatchObject({ obligatedNet: null, currentValue: null, ceiling: null });
     expect(r.rows[1]).toMatchObject({ obligatedNet: 0, currentValue: 1000, ceiling: 5000 });
   });
+
+  it('MRR-02: total_matching (a window count before LIMIT) is returned; no rows → null, never 0 or rows.length', async () => {
+    rows = [
+      { award_id: 'CONT_AWD_A', piid: 'W900KK24C0001', total_matching: '640' },
+      { award_id: 'CONT_AWD_B', piid: 'W900KK24C0002', total_matching: '640' },
+    ];
+    const r = await queryAwardsByAwardingOffice({ officeCode: 'W900KK' } as never);
+    expect(queries.at(-1)!).toMatch(/COUNT\(\*\) OVER \(\) AS total_matching/);
+    expect(r.totalMatching).toBe(640);
+    rows = [];
+    expect((await queryAwardsByAwardingOffice({ officeCode: 'W900KK' } as never)).totalMatching).toBeNull();
+  });
 });

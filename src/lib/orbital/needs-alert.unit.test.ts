@@ -32,6 +32,20 @@ describe('approvals waiting come ONLY from a fresh Release Bay batch row with it
   });
 });
 
+describe('merged or live batch items are not waiting on Eric', () => {
+  it('Eric 2026-11-30: a batch of 15 with 14 merged counts 1, not 15', () => {
+    const items = Array.from({ length: 15 }, (_, i) => ({ pr: '#' + (2800 + i) }));
+    const merged = Array.from({ length: 14 }, (_, i) => ({ number: 2800 + i, in_prod: i % 2 === 0 }));
+    expect(waitingFrom({ needs_you_reported: true, batch: { items }, gh: { merged } })).toBe(1);
+  });
+  it('all merged = 0 (nothing waiting), unreported stays null, and no GitHub data means nothing is excluded', () => {
+    const items = [{ pr: '#2801' }, { pr: '#2802' }];
+    expect(waitingFrom({ needs_you_reported: true, batch: { items }, gh: { merged: [{ number: 2801 }, { number: 2802 }] } })).toBe(0);
+    expect(waitingFrom({ needs_you_reported: false, batch: { items }, gh: { merged: [] } })).toBeNull();
+    expect(waitingFrom({ needs_you_reported: true, batch: { items } })).toBe(2);
+  });
+});
+
 describe('alert only when the count INCREASES while the page is open', () => {
   it('the first snapshot records without alerting', () => {
     expect(nextAlert(null, 3, false)).toEqual({ alert: false, prev: 3 });
@@ -57,7 +71,7 @@ describe('alert only when the count INCREASES while the page is open', () => {
 
 describe('what Eric sees', () => {
   it('tab title is prefixed "(N) " only while approvals wait', () => {
-    expect(titleFor('Mindy', 3)).toBe('(3) Mindy');
+    expect(titleFor('Mindy', 3)).toBe('(3) Needs you \u00b7 Mindy');
     expect(titleFor('Mindy', 0)).toBe('Mindy');
     expect(titleFor('Mindy', null)).toBe('Mindy');
   });
@@ -126,7 +140,7 @@ describe('the scene is wired to these rules', () => {
   it('imports needs-alert.js and drives the count from the raw state once per poll', () => {
     expect(src).toMatch(/import \* as NA from '\.\/needs-alert\.js';/);
     expect(src).toMatch(/onWaiting\(NA\.waitingFrom\(s\)\);/);
-    expect(src).toMatch(/NA\.nextAlert\(waitPrev, n, waitPrimed\)/);
+    expect(src).toMatch(/NA\.nextAlert\(waitPrev, total, waitPrimed\)/); // total = batch + a pending Mac prompt (mac-approval.unit.test.ts)
   });
   it('never prompts on its own: requestPermission lives only in needs-alert.js, and enableAlerts runs only from the button', () => {
     expect(src).not.toMatch(/requestPermission/);
@@ -149,7 +163,7 @@ describe('the scene is wired to these rules', () => {
     expect(src).toMatch(/!batch\.items\.length \|\| !\(typeof WAITING === 'number' && WAITING > 0\)\) return;/);
   });
   it('no feed clears the alert, and leaving the page restores the tab title', () => {
-    expect(src).toMatch(/off\.hidden = false; WAITING = null; renderWaiting\(\);/);
+    expect(src).toMatch(/off\.hidden = false; WAITING = null; MAC = 'none'; renderWaiting\(\);/); // the Mac prompt clears too
     expect(src).toMatch(/stopped = true; document\.title = BASE_TITLE;/);
   });
 });

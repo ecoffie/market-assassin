@@ -159,6 +159,7 @@ const BODY = `
 `;
 
 const HTML = govPage({
+  canonical: 'https://getmindy.ai/institute',
   title: 'The Research Backlog — The Mindy Institute',
   description:
     'Research concepts awaiting the Observatory standards that would let them be published. The Institute publishes a conclusion only when the standards behind it are mature. Published work lives at /research.',

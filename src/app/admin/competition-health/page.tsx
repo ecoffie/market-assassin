@@ -32,7 +32,7 @@ interface Health {
     topWinners: { name: string; total: number; awards: number }[];
     firstTimeVendors: number | null;
     firstTime: { lookbackStart: string | null; lookbackDays: number | null; historySufficient: boolean; definition: string };
-    concentrationPct: number | null; complete: boolean; error: string | null;
+    concentrationPct: number | null; concentrationNote?: string | null; complete: boolean; error: string | null;
   };
   competitionDepth: {
     resolvedAgency: string | null; grounded: boolean; sampled: number; sampledWithData: number;
@@ -125,7 +125,8 @@ export default function CompetitionHealthDashboard() {
     if (!password) return;
     setLoading(true); setLoadError('');
     try {
-      const r = await fetch(`/api/admin/competition-health?password=${encodeURIComponent(password)}&agency=${encodeURIComponent(agency)}`);
+      // The password goes in a header, never the URL (it would land in access logs).
+      const r = await fetch(`/api/admin/competition-health?agency=${encodeURIComponent(agency)}`, { headers: { 'x-admin-password': password } });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setData(d as CHData);
@@ -192,7 +193,7 @@ export default function CompetitionHealthDashboard() {
 
           {/* SUPPLIER HEALTH + DIVERSITY */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
-            <Card title="Small-business participation" sub="% of active solicitations carrying a set-aside — the number a procurement director is graded on.">
+            <Card title="Small-business participation" sub="% of active solicitations carrying a set-aside. An early signal of openness to small business. Agencies are graded chiefly on small-business contract dollars, not on this share.">
               {sb && sb.status !== 'measured' ? (
                 <StatusNote status={sb.status} reason={sb.reason} />
               ) : (
@@ -223,7 +224,7 @@ export default function CompetitionHealthDashboard() {
               )}
             </Card>
 
-            <Card title="Award record · who actually won" sub="Set-aside mix from the recompete/award record (set_aside_enriched) — stronger signal than open notices.">
+            <Card title="Set-aside mix of recompete awards (all years)" sub="Set-aside mix across the recompete corpus (set_aside_enriched), all years, not only recent awards.">
               {h.identities && (
                 // Three agency keys feed this page. Show them side by side so a mismatch is visible, not hidden.
                 <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
@@ -293,7 +294,7 @@ export default function CompetitionHealthDashboard() {
                     label={`${h.winners.firstTime.historySufficient ? 'first-time winners' : 'not seen before (history too short)'} · record since ${h.winners.firstTime.lookbackStart ? fmtDate(h.winners.firstTime.lookbackStart) : 'unknown'}`}
                     color={h.winners.firstTime.historySufficient ? '#3ecf8e' : '#64748b'}
                   />
-                  <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={`top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
+                  <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={h.winners.concentrationNote ? 'top-3 share withheld: a placeholder awardee is in the record' : `top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
                 </div>
                 {!h.winners.firstTime.historySufficient && (
                   <div style={{ fontSize: 12, color: '#94a3b8', background: 'rgba(148,163,184,.06)', border: '1px solid #1e293b', borderRadius: 8, padding: '8px 11px', marginBottom: 12 }}>
@@ -369,7 +370,7 @@ export default function CompetitionHealthDashboard() {
                 </div>
                 {h.competitionDepth.singleBidPct != null && h.competitionDepth.singleBidPct >= 40 && (
                   <div style={{ fontSize: 13, color: '#e2e8f0', background: 'rgba(232,177,58,.10)', border: '1px solid rgba(232,177,58,.24)', borderRadius: 9, padding: '10px 13px', marginBottom: 10 }}>
-                    <b style={{ color: '#e8b13a' }}>Roughly {Math.round(h.competitionDepth.singleBidPct)}% of sampled awards drew exactly one reported offer.</b> These are under-competed markets — the ones where broadening outreach (Rule-of-Two set-asides, industry days) most improves price and participation.
+                    <b style={{ color: '#e8b13a' }}>Roughly {Math.round(h.competitionDepth.singleBidPct)}% of sampled awards drew exactly one reported offer.</b> That is thin competition. Broader outreach (Rule-of-Two set-asides, industry days) is the usual way to widen the field.
                   </div>
                 )}
                 <div style={{ fontSize: 12, color: '#64748b', paddingTop: 4 }}>{h.competitionDepth.note}</div>
