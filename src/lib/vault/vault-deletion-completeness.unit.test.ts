@@ -15,7 +15,18 @@ import { BACKUP_BUCKET } from './vault-file-backup';
 
 type Buckets = Map<string, Map<string, string>>;
 
-function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: boolean; failRemoveBucket?: string; dropOne?: boolean; dropOneBucket?: string; failListUnder?: string; failUpload?: boolean } = {}) {
+function fakeStorage(
+  seed: Record<string, string[]> = {},
+  opts: {
+    failRemove?: boolean;
+    failRemoveBucket?: string;
+    commitThenFailRemoveBucket?: string;
+    dropOne?: boolean;
+    dropOneBucket?: string;
+    failListUnder?: string;
+    failUpload?: boolean;
+  } = {},
+) {
   const buckets: Buckets = new Map();
   for (const [b, keys] of Object.entries(seed)) buckets.set(b, new Map(keys.map((k) => [k, 'x'])));
   const calls = { removed: [] as string[][] };
@@ -46,6 +57,10 @@ function fakeStorage(seed: Record<string, string[]> = {}, opts: { failRemove?: b
       },
       remove: async (paths: string[]) => {
         calls.removed.push(paths);
+        if (opts.commitThenFailRemoveBucket === b) {
+          paths.forEach((p) => { bucket(b).delete(p); });
+          return { data: null, error: { message: 'lost remove receipt after commit' } };
+        }
         if (opts.failRemove || opts.failRemoveBucket === b) return { data: null, error: { message: 'remove boom' } };
         const out: { name: string }[] = [];
         paths.forEach((p, i) => {
@@ -254,25 +269,53 @@ describe('path guards', () => {
 
 type DocRow = { id: string; user_email: string; storage_path: string | null; parent_id: string | null };
 
-function fakeDb(rows: DocRow[], opts: { failDelete?: boolean; nullCount?: boolean } = {}) {
+function fakeDb(rows: DocRow[], opts: { failDelete?: boolean; nullCount?: boolean; maxRowsCap?: number; nullKids?: boolean } = {}) {
   const deletes: string[][] = [];
   const db = {
     from: () => {
       const filters: Array<(r: DocRow) => boolean> = [];
       let mode: 'select' | 'delete' = 'select';
+      let orderCol: keyof DocRow | null = null;
+      let orderAsc = true;
+      let rangeBounds: [number, number] | null = null;
+      let isParentQuery = false;
       const q = {
         select: () => q,
         delete: () => { mode = 'delete'; return q; },
         eq: (col: keyof DocRow, val: unknown) => { filters.push((r) => r[col] === val); return q; },
-        in: (col: keyof DocRow, vals: unknown[]) => { filters.push((r) => vals.includes(r[col])); return q; },
+        in: (col: keyof DocRow, vals: unknown[]) => {
+          if (col === 'parent_id') isParentQuery = true;
+          filters.push((r) => vals.includes(r[col]));
+          return q;
+        },
+        order: (col: keyof DocRow, o?: { ascending?: boolean }) => { orderCol = col; orderAsc = o?.ascending !== false; return q; },
+        range: (from: number, to: number) => { rangeBounds = [from, to]; return q; },
         maybeSingle: async () => ({ data: rows.find((r) => filters.every((f) => f(r))) ?? null, error: null }),
         then: (resolve: (v: unknown) => void) => {
-          const hit = rows.filter((r) => filters.every((f) => f(r)));
+          let hit = rows.filter((r) => filters.every((f) => f(r)));
           if (mode === 'delete') {
             if (opts.failDelete) return resolve({ count: null, error: { message: 'db boom' } });
             deletes.push(hit.map((r) => r.id));
             for (const h of hit) rows.splice(rows.indexOf(h), 1);
             return resolve({ count: opts.nullCount ? null : hit.length, error: null });
+          }
+          if (isParentQuery && opts.nullKids) {
+            return resolve({ data: null, error: null });
+          }
+          if (orderCol) {
+            hit = [...hit].sort((a, b) => {
+              const av = String(a[orderCol!] ?? '');
+              const bv = String(b[orderCol!] ?? '');
+              return orderAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+            });
+          }
+          if (rangeBounds) {
+            const [from, to] = rangeBounds;
+            const requested = to - from + 1;
+            const capped = opts.maxRowsCap ? Math.min(requested, opts.maxRowsCap) : requested;
+            hit = hit.slice(from, from + capped);
+          } else if (opts.maxRowsCap) {
+            hit = hit.slice(0, opts.maxRowsCap);
           }
           return resolve({ data: hit, error: null });
         },
@@ -392,6 +435,74 @@ describe('single-document Delete (distinct from Archive)', () => {
     expect(r).toMatchObject({ ok: false, code: 'inconsistent' });
     expect(deletes).toHaveLength(0);
     expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+  });
+
+  // Reviewer B on #2260 item 1: remove() may commit in Storage and still return an error (lost receipt).
+  it('preserves backup purge intent when remove() commits in Storage but returns an error (lost receipt)', async () => {
+    const { rows } = docFixture();
+    const f = fakeStorage(
+      { [VAULT_STORAGE_BUCKET]: rows.map((x) => x.storage_path!) },
+      { commitThenFailRemoveBucket: VAULT_STORAGE_BUCKET },
+    );
+    const { db, deletes } = fakeDb(rows);
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toMatchObject({ ok: false, status: 500, code: 'storage_failed' });
+    expect(deletes).toHaveLength(0);
+    // Live files actually disappeared; authoritative re-read keeps the durable backup purge marker intact!
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+    const markers = f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`));
+    expect(markers).toHaveLength(1);
+    const req = JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(markers[0])!);
+    expect([...req.paths].sort()).toEqual([`${OWNER}/generated/1-v1-r.docx`, `${OWNER}/generated/2-v2-r.docx`]);
+  });
+
+  it('preserves the broad backup purge marker when remove() errors and live re-read also fails (indeterminate)', async () => {
+    const { rows } = docFixture();
+    const f = fakeStorage(
+      { [VAULT_STORAGE_BUCKET]: rows.map((x) => x.storage_path!) },
+      { commitThenFailRemoveBucket: VAULT_STORAGE_BUCKET, failListUnder: OWNER },
+    );
+    const { db, deletes } = fakeDb(rows);
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toMatchObject({ ok: false, status: 500, code: 'storage_failed' });
+    expect(deletes).toHaveLength(0);
+    // Indeterminate: live re-read failed, so the broad write-ahead marker MUST remain intact.
+    const markers = f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`));
+    expect(markers).toHaveLength(1);
+    const req = JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(markers[0])!);
+    expect([...req.paths].sort()).toEqual([`${OWNER}/generated/1-v1-r.docx`, `${OWNER}/generated/2-v2-r.docx`]);
+  });
+
+  // Reviewer B on #2260 item 2: sibling results split across a lower PostgREST server cap must all be deleted,
+  // and null data from the child query must fail closed without deleting the parent.
+  it('pages sibling revisions across a lower server row cap so no child is orphaned', async () => {
+    const siblings: DocRow[] = [
+      { id: DOC, user_email: OWNER, storage_path: `${OWNER}/generated/0-root.docx`, parent_id: null },
+      { id: '22222222-2222-4222-8222-000000000001', user_email: OWNER, storage_path: `${OWNER}/generated/1-c1.docx`, parent_id: DOC },
+      { id: '22222222-2222-4222-8222-000000000002', user_email: OWNER, storage_path: `${OWNER}/generated/2-c2.docx`, parent_id: DOC },
+      { id: '22222222-2222-4222-8222-000000000003', user_email: OWNER, storage_path: `${OWNER}/generated/3-c3.docx`, parent_id: DOC },
+      { id: '22222222-2222-4222-8222-000000000004', user_email: OWNER, storage_path: `${OWNER}/generated/4-c4.docx`, parent_id: DOC },
+      { id: '22222222-2222-4222-8222-000000000005', user_email: OWNER, storage_path: `${OWNER}/generated/5-c5.docx`, parent_id: DOC },
+      { id: '33333333-3333-4333-8333-000000000001', user_email: OWNER, storage_path: `${OWNER}/generated/6-gc1.docx`, parent_id: '22222222-2222-4222-8222-000000000005' },
+      { id: FOREIGN, user_email: 'other@x.com', storage_path: 'other@x.com/9-secret.pdf', parent_id: null },
+    ];
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: siblings.map((x) => x.storage_path!) });
+    // Server caps every response to 2 rows (far below REVISION_PAGE_SIZE = 500).
+    const { db } = fakeDb(siblings, { maxRowsCap: 2 });
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toEqual({ ok: true, receipt: { documents: 7, files: 7, filesAlreadyAbsent: 0, backupPurge: { markedFiles: 7 } } });
+    expect(siblings.map((x) => x.id)).toEqual([FOREIGN]);
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+  });
+
+  it('fails closed when child revision traversal returns null data instead of deleting the parent', async () => {
+    const { rows, f } = docFixture();
+    const { db, deletes } = fakeDb(rows, { nullKids: true });
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toMatchObject({ ok: false, status: 500, code: 'delete_failed' });
+    expect(deletes).toHaveLength(0);
+    expect(rows).toHaveLength(3);
+    expect(f.calls.removed).toHaveLength(0);
   });
 });
 

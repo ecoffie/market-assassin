@@ -20,6 +20,9 @@ export type VaultDocsDb = { from(table: string): any };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TABLE = 'user_boilerplate_docs';
 const MAX_REVISION_HOPS = 100;
+const FRONTIER_BATCH_SIZE = 100;
+const REVISION_PAGE_SIZE = 500;
+const MAX_REVISION_PAGES_PER_BATCH = 500;
 
 export interface DocumentDeleteReceipt {
   documents: number;
@@ -47,6 +50,8 @@ export async function hardDeleteVaultDocument(
   if (!doc) return { ok: false, status: 404, code: 'not_found', message: 'The document was not found.' };
 
   // Traverse the full owner-scoped revision chain (v1 -> v2 -> v3 -> ...) so no descendant survives orphaned.
+  // Each frontier batch is paged deterministically to completion (advancing by actual returned length so a
+  // lower PostgREST max-rows server cap never truncates siblings) and fails closed on null/missing results.
   const rows: Row[] = [doc as Row];
   const seen = new Set<string>([(doc as Row).id]);
   let frontier: string[] = [(doc as Row).id];
@@ -54,15 +59,33 @@ export async function hardDeleteVaultDocument(
     if (hop >= MAX_REVISION_HOPS) {
       return { ok: false, status: 500, code: 'inconsistent', message: 'Document revision chain exceeded maximum depth; nothing was deleted.' };
     }
-    const { data: kids, error: kidErr } = await deps.db.from(TABLE)
-      .select('id, storage_path').in('parent_id', frontier).eq('user_email', ownerEmail);
-    if (kidErr) return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document versions.' };
     const nextFrontier: string[] = [];
-    for (const k of (kids as Row[]) || []) {
-      if (!k?.id || seen.has(k.id)) continue;
-      seen.add(k.id);
-      rows.push(k);
-      nextFrontier.push(k.id);
+    for (let i = 0; i < frontier.length; i += FRONTIER_BATCH_SIZE) {
+      const batch = frontier.slice(i, i + FRONTIER_BATCH_SIZE);
+      let offset = 0;
+      let pages = 0;
+      while (true) {
+        if (pages++ >= MAX_REVISION_PAGES_PER_BATCH) {
+          return { ok: false, status: 500, code: 'inconsistent', message: 'Document revision listing exceeded page limit; nothing was deleted.' };
+        }
+        const { data: kids, error: kidErr } = await deps.db.from(TABLE)
+          .select('id, storage_path')
+          .in('parent_id', batch)
+          .eq('user_email', ownerEmail)
+          .order('id', { ascending: true })
+          .range(offset, offset + REVISION_PAGE_SIZE - 1);
+        if (kidErr || !Array.isArray(kids)) {
+          return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document versions.' };
+        }
+        if (kids.length === 0) break;
+        for (const k of kids as Row[]) {
+          if (!k?.id || seen.has(k.id)) continue;
+          seen.add(k.id);
+          rows.push(k);
+          nextFrontier.push(k.id);
+        }
+        offset += kids.length;
+      }
     }
     frontier = nextFrontier;
   }
@@ -96,7 +119,15 @@ export async function hardDeleteVaultDocument(
 
   const files = await removeOwnedFiles(deps.storage, VAULT_STORAGE_BUCKET, ownerEmail, paths);
   if (files.callError) {
-    backupPurge = await reconcileBackupPurgeMarker(deps.storage, ownerEmail, markerPath, paths.length, files.removedPaths, now);
+    // A remove() call that returned an error may still have committed in Storage (lost receipt).
+    // Only narrow/cancel the durable backup marker after an authoritative live re-read confirms
+    // which files are actually gone; if the live re-read itself fails (indeterminate), preserve
+    // the broad write-ahead marker intact (purgeDueBackupCopies checks live Storage before purging).
+    const after = await listAllOwnedFiles(deps.storage, VAULT_STORAGE_BUCKET, ownerEmail);
+    if (after.ok) {
+      const confirmedGone = paths.filter((p) => !after.paths.includes(p));
+      backupPurge = await reconcileBackupPurgeMarker(deps.storage, ownerEmail, markerPath, paths.length, confirmedGone, now);
+    }
     return {
       ok: false,
       status: 500,
@@ -112,8 +143,10 @@ export async function hardDeleteVaultDocument(
     const after = await listAllOwnedFiles(deps.storage, VAULT_STORAGE_BUCKET, ownerEmail);
     const remaining = after.ok ? paths.filter((p) => after.paths.includes(p)) : [];
     if (!after.ok || remaining.length > 0) {
-      const confirmedGone = after.ok ? paths.filter((p) => !after.paths.includes(p)) : files.removedPaths;
-      backupPurge = await reconcileBackupPurgeMarker(deps.storage, ownerEmail, markerPath, paths.length, confirmedGone, now);
+      if (after.ok) {
+        const confirmedGone = paths.filter((p) => !after.paths.includes(p));
+        backupPurge = await reconcileBackupPurgeMarker(deps.storage, ownerEmail, markerPath, paths.length, confirmedGone, now);
+      }
       return {
         ok: false,
         status: 500,
