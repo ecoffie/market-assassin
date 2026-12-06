@@ -83,6 +83,10 @@ export interface QueryCacheOptions<T> extends BqQueryParams {
   // ALWAYS pair a cacheOnly read with bqUnavailable(key) and render an honest
   // unavailable state + noindex. Never render a zero you cannot prove.
   cacheOnly?: boolean;
+  // When false, a live query that returns ZERO rows is not written to KV. For lookups where
+  // "not found" can be a transient artifact (a derived table behind its source), so the caller
+  // can record the negative itself with a short TTL and a version (see awards.ts). Default true.
+  cacheEmpty?: boolean;
 }
 
 function buildKey(cacheKey: string): string {
@@ -119,6 +123,9 @@ const DEGRADED = new Map<string, string>();
 const DEGRADED_MAX = 200;
 
 function markDegraded(key: string, reason: string): void {
+  // A mark describes the MOST RECENT call for the key (see bqDegraded). Clear the other kind,
+  // or a stale mark from an earlier call in this lambda instance outranks the current answer.
+  UNAVAILABLE.delete(key);
   if (DEGRADED.size >= DEGRADED_MAX) {
     const oldest = DEGRADED.keys().next().value;
     if (oldest !== undefined) DEGRADED.delete(oldest);
@@ -154,6 +161,10 @@ const UNAVAILABLE = new Map<string, string>();
 const UNAVAILABLE_MAX = 200;
 
 function markUnavailable(key: string, reason: string): void {
+  // Same rule as markDegraded. Without this, a key that FAILED once in this instance (e.g.
+  // during a quota exhaustion) read as 'failed' on every later cold cache-only read, so callers
+  // that branch on failed-vs-unavailable skipped their recovery path (2026-11-12).
+  DEGRADED.delete(key);
   if (UNAVAILABLE.size >= UNAVAILABLE_MAX) {
     const oldest = UNAVAILABLE.keys().next().value;
     if (oldest !== undefined) UNAVAILABLE.delete(oldest);
@@ -233,6 +244,11 @@ export async function queryCached<T = Record<string, unknown>>(
     try {
       const cached = await kv.get<T[]>(key);
       if (cached !== null && cached !== undefined) {
+        // A real answer: clear any mark left by an earlier cache-only miss in this instance,
+        // or a cached "no such row" would keep reading as "unknown" (2026-11-12: /awards pages
+        // for nonexistent ids said "loading" forever instead of "not found").
+        UNAVAILABLE.delete(key);
+        DEGRADED.delete(key);
         return cached;
       }
     } catch (err) {
@@ -320,7 +336,9 @@ export async function queryCached<T = Record<string, unknown>>(
   console.log(`[bq-miss] ${key}  (${Date.now() - tBq}ms, ${Array.isArray(rows) ? rows.length : '?'} rows)`);
 
   DEGRADED.delete(key);   // a successful run clears any prior degraded mark
+  UNAVAILABLE.delete(key); // ...and any cache-only miss mark from earlier in this instance
 
+  if (opts.cacheEmpty === false && Array.isArray(rows) && rows.length === 0) return rows;
   try {
     await kv.set(key, rows, { ex: ttl });
   } catch (err) {

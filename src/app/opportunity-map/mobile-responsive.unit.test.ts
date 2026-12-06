@@ -2,8 +2,9 @@
  * PERMANENT GUARD for the opportunity-map MOBILE layout (phone ≤640px).
  *
  * On a phone the desktop 3-column grid (rail · map · cards) collapses into a Zillow-style
- * single surface: the LIST is the default, a floating "Map"/"List" toggle flips to a
- * full-screen map, and the fixed icon rail is replaced by a hamburger drawer. Before this,
+ * single surface: the MAP is the default (since 2026-11-06), a bottom bar flips to the list
+ * and a floating "Map" pill flips back, a tapped pin shows a bottom card, and the fixed icon
+ * rail is replaced by a hamburger drawer. Before this,
  * the page rendered desktop-only at 390px — the rail ate 64px, the cards panel was clipped
  * off the right edge, and the map computed to width:0 (invisible).
  *
@@ -20,6 +21,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const routeSrc = readFileSync(join(__dirname, 'route.ts'), 'utf8');
+/** The route's CSS with its string concatenations joined, so a rule split across lines reads as one. */
+const joined = routeSrc.replace(/'\s*\n\s*\+\s*'/g, '');
 
 describe('opportunity-map mobile responsive invariants', () => {
   it('has a phone breakpoint that collapses the grid to one column', () => {
@@ -41,10 +44,21 @@ describe('opportunity-map mobile responsive invariants', () => {
     expect(routeSrc.includes('window.__mDrawer'), '__mDrawer wiring must exist').toBe(true);
   });
 
-  it('body.m-map flips map ↔ list (the Zillow toggle contract)', () => {
-    // Map layer shows only under body.m-map; list hides under it.
-    expect(/body\.m-map \.mapwrap\{[^}']*visibility:visible/.test(routeSrc), 'body.m-map must reveal the map').toBe(true);
-    expect(/body\.m-map \.panel\{[^}']*visibility:hidden/.test(routeSrc), 'body.m-map must hide the list').toBe(true);
+  it('map is the default; body.m-list flips to the list (the Zillow toggle contract)', () => {
+    expect(/\.panel\{grid-area:zcards[^}']*visibility:hidden/.test(joined), 'the list must be hidden by default').toBe(true);
+    expect(/body\.m-list \.panel\{[^}']*visibility:visible/.test(routeSrc), 'body.m-list must reveal the list').toBe(true);
+    expect(/body\.m-list \.mapwrap\{[^}']*visibility:hidden/.test(routeSrc), 'body.m-list must hide the map').toBe(true);
+    expect(routeSrc.includes('<span id="mToggleLbl">List</span>'), 'the toggle starts on the map, offering the list').toBe(true);
+  });
+
+  it('the bottom bar keeps the map-truth count (mirrors #mapCount, which is hidden on phones)', () => {
+    expect(routeSrc.includes('id="mToggleCount"'), 'bottom bar count slot must exist').toBe(true);
+    expect(/getElementById\("mapCount"\)[^']*mToggleCount|mToggleCount[^']*getElementById\("mapCount"\)/.test(joined), 'the bar must copy #mapCount').toBe(true);
+  });
+
+  it('a tapped pin shows a bottom card on phones', () => {
+    expect(routeSrc.includes('id="mCard"'), '#mCard must exist').toBe(true);
+    expect(routeSrc.includes('map.on("popupopen"'), 'popup content must be moved into the card on open').toBe(true);
   });
 
   it('mobile .ztop must NOT overflow-clip filter/sort menus', () => {
@@ -55,17 +69,23 @@ describe('opportunity-map mobile responsive invariants', () => {
     expect(mobileBlock, '≤640px mobile CSS block must exist').toBeTruthy();
     const block = mobileBlock![0];
     expect(block.includes("overflow:visible!important"), '.ztop must overflow:visible on mobile').toBe(true);
-    expect(block.includes('overflow-x:auto'), '.ztop must NOT use overflow-x:auto on mobile').toBe(false);
+    expect(/\.ztop\{[^}]*overflow-x:auto/.test(block), '.ztop must NOT use overflow-x:auto on mobile').toBe(false);
   });
 
-  it('mobile header keeps the account avatar (inside .zh-right) reachable', () => {
-    // Hiding ALL of .zh-right also hid .mindy-acct. We hide .zh-left + .zh-right > a only.
-    expect(routeSrc.includes(".zh-right > a{display:none!important}"), 'text links in zh-right must hide').toBe(true);
-    expect(routeSrc.includes(".mindy-acct{display:inline-flex!important}"), 'account avatar must stay visible').toBe(true);
-    expect(
-      /\.zh-left,\.zh-right\{display:none!important\}/.test(routeSrc),
-      'must NOT hide all of .zh-right (that buries the account menu)',
-    ).toBe(false);
+  it('mobile header: the homepage bar owns the account menu; the map row only hides its links', () => {
+    // Since 2026-11-12 the account menu lives in the homepage bar (siteTopHtml), whose own phone
+    // CSS shows it once signed in. The map must not force it visible (that showed it signed out).
+    expect(routeSrc.includes('+ siteTopHtml()'), 'map header must render the homepage bar').toBe(true);
+    expect(routeSrc.includes('.zh-maprow{display:flex;padding:0 12px;height:40px}'), 'phone row with the map menu button shows on phones').toBe(true);
+    expect(routeSrc.includes('.zh-maprow{display:none;'), 'the map row is hidden on desktop').toBe(true);
+    expect(routeSrc.includes('.mindy-acct{display:inline-flex!important}'), 'must not force the account menu visible').toBe(false);
+  });
+
+  it('the event banner is hidden on the map on phones only', () => {
+    const mobileBlock = routeSrc.match(/@media\(max-width:640px\)\{[\s\S]*?\n  \+   '\}'/)![0];
+    expect(mobileBlock.includes(".zhead .mp-evb-band{display:none!important}"), 'banner hidden inside the phone block').toBe(true);
+    const outside = routeSrc.replace(mobileBlock, '');
+    expect(outside.includes('.mp-evb-band{display:none'), 'banner must still show on desktop').toBe(false);
   });
 
   it('Agency/Industry/Horizons popovers escape overflow via position:fixed + __placeHznPop', () => {

@@ -65,7 +65,7 @@ Readout queries are in the #1722 PR body. Collect, by the classes above:
 
 **Decision:**
 - Weak-auth usage is only staff/test/internal → R1 proceeds through normal acceptance.
-- Any legitimate customer depends on the cookie or staff-claim path → identify those accounts and build the transition path first (see `tasks/auth-r1-migration-note-2026-09-26.md`). **No legitimate customer may silently fall from paid to Free.**
+- Any legitimate customer depends on the cookie or staff-claim path → identify those accounts and build the transition path first (see `tasks/auth-r1-migration-note-2026-09-26.md`). **No legitimate customer may silently fall from paid to Free.** (planned)
 
 ## Separate finding — migration integrity: `20260915_paywall_funnel_stages.sql`
 
@@ -118,7 +118,7 @@ Branch `fix/auth-identity-hardening` @ `b9b9de05`. The R0 commit is in main, so 
 
 **Cap:** email rows per day are 22 and 10, far below the 5,000 cap.
 
-**Early answer (directional; the window continues to size the cohort):** yes. **At least one legitimate paying customer currently relies on plaintext-cookie authentication** (legacy `/briefings` + alert preferences). **R1 cannot merge as it is.** The transition path in `tasks/auth-r1-migration-note-2026-09-26.md` (a signed httpOnly session for the legacy cookie flows, or moving `/briefings` to the MI session) must ship first. The observation window stays open to count the cohort and routes. The staff-claim usage seen so far is internal only.
+**Early answer (directional; the window continues to size the cohort):** yes. **At least one legitimate paying customer currently relies on plaintext-cookie authentication** (legacy `/briefings` + alert preferences). **R1 cannot merge as it is.** The transition path in `tasks/auth-r1-migration-note-2026-09-26.md` (a signed httpOnly session for the legacy cookie flows, or moving `/briefings` to the MI session) must ship first. The observation window stays open to count the cohort and routes. The staff-claim usage seen so far is internal only. (planned)
 
 ## Readout #2 (2026-09-28 ~14:20Z, about 34h after T0; includes about 10h of Monday traffic)
 

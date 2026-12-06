@@ -1,3 +1,5 @@
+import { resolvePlan, readCreditBalance } from '@/lib/access/current-plan';
+import { isProEmail } from '@/lib/access/require-pro';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserSession } from '@/lib/api-auth';
@@ -84,7 +86,7 @@ async function resolveProfile(email: string): Promise<MeProfile> {
   return value;
 }
 
-async function resolveCallerEmail(request: NextRequest): Promise<string | null> {
+async function resolveCallerEmail(request: NextRequest): Promise<string | null | 'unavailable'> {
   // The Maps header used to require ?email=. HMAC tokens are not JWTs, so the
   // client often sent an empty email and this route 401'd. The existing MI
   // session header already carries the email — read it.
@@ -95,19 +97,34 @@ async function resolveCallerEmail(request: NextRequest): Promise<string | null> 
   // staff address: an expired Mindy session gets 401 and the menu keeps what it painted.
   const supa = await verifyUserSession(request);
   if (supa.authenticated && supa.email) return supa.email;
+  // Supabase could not be reached: not proof of anything, but not a refusal either — the
+  // caller answers 503 so the header keeps its signed-in paint instead of flipping to signed out.
+  if (supa.reason === 'unavailable') return 'unavailable';
   return null;
 }
 
 export async function GET(request: NextRequest) {
   const email = await resolveCallerEmail(request);
+  if (email === 'unavailable') {
+    return NextResponse.json({ error: 'auth_unavailable', retryable: true }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
   if (!email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const profile = await resolveProfile(email);
+  const [profile, plan, credits, proFeatures] = await Promise.all([
+    resolveProfile(email),
+    resolvePlan(email).catch(() => null),
+    readCreditBalance(email),
+    isProEmail(email).catch(() => null),
+  ]);
 
+  // plan/credits power the signed-in header chip ("1,240 credits · Upgrade") and the pricing
+  // page's "current plan". null = could not be read; the client shows nothing rather than 0.
   return NextResponse.json(
-    { email, name: profile.name, picture: profile.picture },
+    // proFeatures = the SAME verdict the server's requirePro gate uses (Pro, Team, trial, staff), so
+    // the map's __proGate lock never disagrees with the endpoint it fronts. null = unknown.
+    { email, name: profile.name, picture: profile.picture, plan, credits, proFeatures },
     { headers: { 'cache-control': 'no-store' } }
   );
 }

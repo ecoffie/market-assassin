@@ -1141,7 +1141,7 @@ export default function ReportsDisplay({ reports, onReset, tier = 'premium', onU
           <td style="font-weight: 600;">${sp.agency}</td>
           <td>${sp.priority}</td>
           <td><span class="badge" style="background: ${sp.fundingStatus === 'funded' ? '#dcfce7' : '#fef3c7'}; color: ${sp.fundingStatus === 'funded' ? '#166534' : '#92400e'};">${sp.fundingStatus === 'funded' ? '💰 Funded' : '📋 Planned'}</span></td>
-          <td><span class="badge" style="background: ${sp.naicsRelevance === 'high' ? '#fee2e2' : sp.naicsRelevance === 'medium' ? '#fef3c7' : '#f1f5f9'}; color: ${sp.naicsRelevance === 'high' ? '#991b1b' : sp.naicsRelevance === 'medium' ? '#92400e' : '#64748b'};">${sp.naicsRelevance || 'medium'}</span></td>
+          <td><span class="badge" style="background: ${sp.naicsRelevance === 'high' ? '#fee2e2' : sp.naicsRelevance === 'medium' ? '#fef3c7' : '#f1f5f9'}; color: ${sp.naicsRelevance === 'high' ? '#991b1b' : sp.naicsRelevance === 'medium' ? '#92400e' : '#64748b'};">${sp.naicsRelevance || 'not assessed (no NAICS)'}</span></td>
         </tr>
       `).join('')}
     </tbody>
@@ -1319,7 +1319,7 @@ export default function ReportsDisplay({ reports, onReset, tier = 'premium', onU
   </table>
 
   <!-- Similar Awards Report -->
-  <h2>📊 Similar Awards in Your NAICS</h2>
+  <h2>📊 ${inputs.naicsCode ? 'Similar Awards in Your NAICS' : 'Similar Awards'}</h2>
   <div class="section-intro">Historical contract awards matching your NAICS code - use these to identify buying offices and present your capabilities.</div>
   <div class="stats-grid">
     <div class="stat-card">
@@ -1689,7 +1689,7 @@ export default function ReportsDisplay({ reports, onReset, tier = 'premium', onU
 
             {!isSectionLocked('december') && (
               <div className="print:break-after-page">
-                <h2 className="text-2xl font-bold text-slate-100 mb-6 border-b-2 border-cyan-500 pb-2">Similar Awards in Your NAICS</h2>
+                <h2 className="text-2xl font-bold text-slate-100 mb-6 border-b-2 border-cyan-500 pb-2">{reports.metadata.inputs.naicsCode ? 'Similar Awards in Your NAICS' : 'Similar Awards'}</h2>
                 <DecemberSpendReport data={reports.decemberSpend} inputs={reports.metadata.inputs} />
               </div>
             )}
@@ -3364,6 +3364,13 @@ function OSBPContactsReport({ data }: { data: any }) {
   );
 }
 
+export function shouldShowBusinessTypeSetAsideClaim(
+  inputs: Pick<CoreInputs, 'businessType'>,
+  setAsideCount: number,
+): boolean {
+  return Boolean(inputs.businessType && inputs.businessType.trim()) && setAsideCount > 0;
+}
+
 function DecemberSpendReport({ data, inputs }: { data: any; inputs: CoreInputs }) {
   // State for LIVE SAM.gov opportunities
   const [liveOpps, setLiveOpps] = useState<LiveOpportunity[]>([]);
@@ -3585,7 +3592,7 @@ function DecemberSpendReport({ data, inputs }: { data: any; inputs: CoreInputs }
 
       {/* Similar Awards */}
       <div>
-        <h3 className="text-lg font-bold text-slate-100 mb-4">📊 Similar Awards in Your NAICS</h3>
+        <h3 className="text-lg font-bold text-slate-100 mb-4">📊 {inputs.naicsCode ? 'Similar Awards in Your NAICS' : 'Similar Awards'}</h3>
         <div className="space-y-3">
           {data.opportunities.map((opp: any, idx: number) => (
             <div key={idx} className="border border-slate-700 rounded-lg p-4 hover:bg-slate-700/50">
@@ -3654,11 +3661,11 @@ function DecemberSpendReport({ data, inputs }: { data: any; inputs: CoreInputs }
               </span>
             </li>
           )}
-          {liveStats.setAsides > 0 && (
+          {shouldShowBusinessTypeSetAsideClaim(inputs, liveStats.setAsides) && (
             <li className="flex items-start">
               <span className="text-emerald-400 mr-2">✓</span>
               <span className="text-slate-300">
-                <strong className="text-emerald-400">SET-ASIDES:</strong> {liveStats.setAsides} opportunities match your business type - higher win probability
+                <strong className="text-emerald-400">SET-ASIDES:</strong> {liveStats.setAsides} live opportunities include a set-aside designation — review eligibility on SAM.gov
               </span>
             </li>
           )}
@@ -4495,22 +4502,22 @@ function LockedSectionOverlay({ sectionName, onUpgrade }: { sectionName: string;
     'Subcontracting Opportunities': {
       icon: '🔗',
       benefit: 'Find prime contractors actively seeking small business partners',
-      dataPreview: '50+ prime contractors with SBLO contacts'
+      dataPreview: 'Prime contractors with SBLO contacts'
     },
     'IDV Contracts': {
       icon: '📋',
       benefit: 'Discover BPAs, IDIQs, and GWACs you can compete on',
-      dataPreview: '100+ contract vehicles in your NAICS'
+      dataPreview: 'Contract vehicles in your NAICS'
     },
     'Similar Awards': {
       icon: '📊',
       benefit: 'See past contracts in your NAICS to identify patterns',
-      dataPreview: '200+ historical awards analyzed'
+      dataPreview: 'Historical awards in your NAICS'
     },
     'Tribal Contracting': {
       icon: '🏛️',
       benefit: 'Find tribal partnerships and 8(a) teaming opportunities',
-      dataPreview: '25+ tribal businesses in your region'
+      dataPreview: 'Tribal businesses in your region'
     }
   };
 

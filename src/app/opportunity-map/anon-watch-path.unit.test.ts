@@ -64,9 +64,12 @@ describe('it never implies alerts it will not send', () => {
     expect(h).toMatch(/_ss\.textContent='\\u2713 Watching'/);
   });
 
-  it('only a successful claim reports alerts on', () => {
+  it('only a successful claim reports alerts on, and only for the opted-in watch', () => {
     const h = SRC.slice(SRC.indexOf('_ss.onclick=function()'));
-    expect(h).toMatch(/c\.claimed>0.*ui\('__ssMsg','\\u2713 Alerts on'\)/s);
+    // Option A: the "Get alerts" answer names the ONE watch; a bare claim never says Alerts on.
+    expect(h).toMatch(/window\.__claimAnonWatches\(d\.id\)/);
+    expect(SRC).toContain("if(!optInWatchId) return;");
+    expect(SRC).toContain("ui('__ssMsg', c.alertsOn>0 ? (c.comingBackExcluded>0 ?");
   });
 });
 

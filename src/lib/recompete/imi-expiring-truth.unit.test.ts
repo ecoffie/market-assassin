@@ -29,14 +29,16 @@ import {
 const NOW = new Date(FROZEN_NOW);
 const TODAY = FROZEN_NOW.slice(0, 10);
 
-// Hermetic stand-in for the Supabase query builder: every filter is chainable, `.limit()` resolves
+// Hermetic stand-in for the Supabase query builder: every filter is chainable, `.limit()` / `.range()` resolve
 // with the frozen in-window rows (the fixture helper already applies the tool's own predicate).
 const sb = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => {
     const b: Record<string, unknown> = {};
-    for (const m of ['from', 'select', 'lte', 'gt', 'gte', 'is', 'like', 'eq', 'or', 'order']) b[m] = () => b;
+    for (const m of ['from', 'select', 'lte', 'lt', 'gt', 'gte', 'is', 'like', 'eq', 'or', 'order']) b[m] = () => b;
     b.limit = async () => ({ data: sb.rows, count: sb.rows.length, error: null });
+    // The primary query pages with .range(from, to); the frozen rows are the whole matched set.
+    b.range = async (from: number, to: number) => ({ data: sb.rows.slice(from, to + 1), count: sb.rows.length, error: null });
     return b;
   },
 }));
@@ -221,7 +223,11 @@ describe('(7) place of performance is exposed as reported by USASpending — not
         text: async () => JSON.stringify({
           results: [{
             'Award ID': 'FA805126F0034', 'Recipient Name': 'APEX FSE JV LLC', 'Recipient UEI': 'PZNLVGANJ3U3',
-            'Awarding Agency': 'Department of Defense', 'Award Amount': 157000, 'End Date': '2026-10-28',
+            'Awarding Agency': 'Department of Defense', 'Award Amount': 157000,
+            // RELATIVE, not a literal: this case runs fetchExpiringForNaics on the REAL clock, whose
+            // client-side window drops past end dates. A literal '2026-10-28' expired on that day and
+            // turned main red. 90 days out stays inside the 18-month window on any run date.
+            'End Date': new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10),
             'NAICS Code': '238220', 'Place of Performance State Code': 'FL',
             // Present in the payload to prove it is ignored even if the API ever returned it.
             'Recipient State Code': 'GA',

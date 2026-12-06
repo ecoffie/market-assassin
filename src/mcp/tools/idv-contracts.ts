@@ -7,6 +7,7 @@
  * metered). credits: 5 (live USASpending search). `_meta` always ships; `_ai_hint`
  * OFF by default.
  */
+import { awardRowStatus } from '@/lib/usaspending/award-status';
 import { searchIDVContracts, type IDVContract } from '@/lib/idv-search';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { searchScopedTaskOrders, validMinValue, normalizeStates, MAX_MIN_VALUE, type ScopedTaskOrderResult, type ScopedTaskOrderRow } from '@/lib/vehicles/task-order-search';
@@ -38,13 +39,17 @@ export interface IdvContractsToolInput {
   lead_months?: number;
 }
 
-type ScopedContract = IDVContract & Pick<ScopedTaskOrderRow, 'parent' | 'work_evidence' | 'on_map'> & { contractId: string };
+/**
+ * A scoped task order. awardAmount is the order's potential_total_value: null = NOT REPORTED, never $0 (CLAUDE.md
+ * rule 5; audit 2026-11-29). Local to this tool, so the shared IDVContract type is unchanged.
+ */
+type ScopedContract = Omit<IDVContract, 'awardAmount'> & { awardAmount: number | null } & Pick<ScopedTaskOrderRow, 'parent' | 'work_evidence' | 'on_map'> & { contractId: string; award_status?: 'current' | 'ended' | 'not_started' | 'unknown' };
 
 export interface IdvContractsToolResult {
   queried: Record<string, string | number>;
   search_type: 'idv_contracts' | 'task_orders';
-  contracts: IDVContract[] | ScopedContract[];
-  has_next_page: boolean;
+  contracts: Array<IDVContract & { award_status?: 'current' | 'ended' | 'not_started' | 'unknown' }> | ScopedContract[];
+  has_next_page: boolean | null;
   /** Vehicle/parent-scoped searches only. */
   status?: ScopedTaskOrderResult['status'];
   reason?: string | null;
@@ -70,10 +75,11 @@ function toScopedContract(r: ScopedTaskOrderRow): ScopedContract {
     contractId: r.contract_id,
     recipientName: r.recipient_name ?? '',
     recipientUei: r.recipient_uei ?? '',
-    awardAmount: r.potential_total_value ?? 0,
+    awardAmount: r.potential_total_value ?? null,
     description: r.description ?? '',
     startDate: '',
     endDate: r.period_end ?? '',
+    award_status: awardRowStatus(null, r.period_end ?? null),
     agency: r.agency ?? '',
     subAgency: r.sub_agency ?? '',
     naicsCode: r.naics_code ?? '',
@@ -215,7 +221,8 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
     degraded = true;
   }
 
-  const contracts = res?.contracts ?? [];
+  // Each vehicle row says whether it is still running: a holder on an ENDED vehicle is not a current holder.
+  const contracts = (res?.contracts ?? []).map((c) => ({ ...c, award_status: awardRowStatus(c.startDate || null, c.endDate || null) }));
   const grounded = contracts.length > 0;
   const queried: Record<string, string | number> = {};
   for (const [k, v] of Object.entries({
@@ -232,8 +239,9 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
     queried,
     search_type: res?.searchType ?? (input.search_type === 'task' ? 'task_orders' : 'idv_contracts'),
     contracts,
-    has_next_page: res?.hasNextPage ?? false,
-    _meta: { grounded, degraded, count: contracts.length, total: res?.totalCount ?? contracts.length },
+    has_next_page: typeof res?.hasNextPage === 'boolean' ? res.hasNextPage : null,
+    // spending_by_award has no total. totalCount is this page's length, so it is not published.
+    _meta: { grounded, degraded, count: contracts.length, total: null },
   };
 
   if (mcpFlags.aiHint) {
@@ -243,7 +251,7 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
       summary: degraded
         ? 'IDV search errored — retry; do not state there are no vehicles.'
         : grounded
-        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} of ~${res!.totalCount} matching. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
+        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} returned${result.has_next_page ? '; more exist beyond this page' : ''}. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
         : `No ${isTask ? 'task orders' : 'IDVs'} matched. Broaden the NAICS/PSC or drop the agency filter.`,
       how_to_use: grounded
         ? isTask

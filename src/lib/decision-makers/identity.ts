@@ -35,6 +35,12 @@ export interface DecisionMakerIdentity {
   lastObservedAt: string | null;
   /** Display only. NEVER an identity key — stored names include "Telephone: 7176053992". */
   latestObservedName: string | null;
+  /**
+   * The name to SHOW: the most frequent stored name that passes decision_maker_clean_name(), or null when
+   * none does (null = no presentable name established, never "has no name"). Display only, never a key.
+   * Null too when the view predates migration 20261129_decision_maker_display_name.sql.
+   */
+  displayName: string | null;
   latestObservedTitle: string | null;
 }
 
@@ -61,6 +67,7 @@ interface IdentityRow {
   last_observed_at: string | null;
   latest_observed_name: string | null;
   latest_observed_title: string | null;
+  display_name?: string | null;
 }
 
 const asKind = (k: string): IdentityKind =>
@@ -78,6 +85,7 @@ function toIdentity(r: IdentityRow): DecisionMakerIdentity {
     lastObservedAt: r.last_observed_at,
     latestObservedName: r.latest_observed_name,
     latestObservedTitle: r.latest_observed_title,
+    displayName: r.display_name ?? null,
   };
 }
 
@@ -106,7 +114,7 @@ export async function getIdentityByEmail(
 /**
  * PEOPLE for an agency.
  *
- * Defaults to `person` only. A role mailbox is not a person: `dibbsbsm@dla.mil`
+ * Defaults to `person` only. A role mailbox is not a person: `<government contact email>`
  * carries 45,924 upstream slots and its "name" is a paragraph of filing
  * instructions. Pass `includeKinds` to widen deliberately — never by accident.
  */

@@ -1,0 +1,409 @@
+{
+  "suite": "search-plan",
+  "description": "What the canonical discovery planner understands from a customer's words (src/lib/discovery buildDiscoveryPlan, MCP policy, fixed clock). Claims, not snapshots: buyer / region / set-aside resolved, capability words required, and filler a host passes through never a REQUIRED concept (a required filler word drops every record that lacks it). Synthetic public phrasings only. Cases tagged known-gap fail today and are recorded in the baseline as the gap (none since the customer-framing fix).",
+  "source": "Potato P2 broad-intent phrasings + solicitation-intent classes (MCP initialize instructions) + canonical discovery rules (src/lib/discovery), 2026-12-06",
+  "cases": [
+    {
+      "id": "host-what-they-sell-plus-agency",
+      "blocker": true,
+      "input": {
+        "query": "janitorial services",
+        "agency": "VA"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "VA"
+        ],
+        "required": [
+          "janitorial"
+        ],
+        "not_required": [
+          "services"
+        ]
+      }
+    },
+    {
+      "id": "host-cyber-socom",
+      "blocker": true,
+      "input": {
+        "query": "cybersecurity services",
+        "agency": "SOCOM"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "SOCOM"
+        ],
+        "required": [
+          "cybersecurity"
+        ],
+        "not_required": [
+          "services"
+        ]
+      }
+    },
+    {
+      "id": "two-word-capability",
+      "blocker": true,
+      "input": {
+        "query": "commercial roofing"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [],
+        "required": [
+          "roofing"
+        ]
+      }
+    },
+    {
+      "id": "service-in-agency-free-text",
+      "blocker": true,
+      "input": {
+        "query": "Navy shipyard welding"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "NAVY"
+        ],
+        "required": [
+          "shipyard",
+          "welding"
+        ]
+      }
+    },
+    {
+      "id": "capability-in-state",
+      "blocker": true,
+      "input": {
+        "query": "snow removal in Alaska"
+      },
+      "expect": {
+        "status": "ok",
+        "states": [
+          "AK"
+        ],
+        "required": [
+          "snow",
+          "removal"
+        ]
+      }
+    },
+    {
+      "id": "agency-and-state-in-one-sentence",
+      "input": {
+        "query": "medical staffing for VA hospitals in Florida"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "VA"
+        ],
+        "states": [
+          "FL"
+        ],
+        "required": [
+          "staffing"
+        ]
+      }
+    },
+    {
+      "id": "forecast-hint-with-agency",
+      "blocker": true,
+      "input": {
+        "query": "upcoming forecast for IT help desk at Army"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "ARMY"
+        ],
+        "horizon_hint": "forecast",
+        "required": [
+          "information technology"
+        ],
+        "not_required": [
+          "upcoming",
+          "forecast"
+        ]
+      }
+    },
+    {
+      "id": "set-aside-capability-state",
+      "blocker": true,
+      "input": {
+        "query": "SDVOSB cybersecurity opportunities in Virginia"
+      },
+      "expect": {
+        "status": "ok",
+        "states": [
+          "VA"
+        ],
+        "set_asides": [
+          "sdvosb"
+        ],
+        "required": [
+          "cybersecurity"
+        ],
+        "not_required": [
+          "opportunities"
+        ]
+      }
+    },
+    {
+      "id": "anchored-exclusion",
+      "input": {
+        "query": "grounds maintenance -mowing"
+      },
+      "expect": {
+        "status": "ok",
+        "exclusions": [
+          "mowing"
+        ],
+        "required": [
+          "grounds"
+        ]
+      }
+    },
+    {
+      "id": "acronym-it",
+      "input": {
+        "query": "IT"
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "information technology"
+        ]
+      }
+    },
+    {
+      "id": "nothing-but-a-wrapper",
+      "blocker": true,
+      "input": {
+        "query": "opportunities"
+      },
+      "expect": {
+        "status": "needs_refinement"
+      }
+    },
+    {
+      "id": "who-buys-question",
+      "held_out": true,
+      "input": {
+        "query": "Who buys commercial roofing in the federal government?"
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "roofing"
+        ],
+        "not_required": [
+          "who",
+          "buys",
+          "federal",
+          "government"
+        ]
+      }
+    },
+    {
+      "id": "we-do-list",
+      "held_out": true,
+      "input": {
+        "query": "we do drone mapping and surveying"
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "mapping"
+        ],
+        "not_required": [
+          "we",
+          "do"
+        ]
+      }
+    },
+    {
+      "id": "full-sentence-i-sell-to-buyer",
+      "blocker": true,
+      "input": {
+        "query": "I sell janitorial services and want to sell to the VA"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "VA"
+        ],
+        "required": [
+          "janitorial"
+        ],
+        "not_required": [
+          "sell",
+          "want",
+          "i"
+        ]
+      }
+    },
+    {
+      "id": "full-sentence-want-to-work-with",
+      "blocker": true,
+      "input": {
+        "query": "I sell cybersecurity services and want to work with SOCOM"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "SOCOM"
+        ],
+        "required": [
+          "cybersecurity"
+        ],
+        "not_required": [
+          "sell",
+          "want",
+          "work"
+        ]
+      }
+    },
+    {
+      "id": "wheres-the-money",
+      "blocker": true,
+      "input": {
+        "query": "Where's the money for HVAC maintenance?"
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "hvac"
+        ],
+        "not_required": [
+          "money",
+          "where"
+        ]
+      }
+    },
+    {
+      "id": "help-where-do-i-start",
+      "input": {
+        "query": "Help me, where do I start? I do landscaping."
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "landscaping"
+        ],
+        "not_required": [
+          "help",
+          "start"
+        ],
+        "alternatives": 1
+      }
+    },
+    {
+      "id": "recompete-coming-up-in-state",
+      "input": {
+        "query": "HVAC maintenance contracts coming up for recompete in Texas"
+      },
+      "expect": {
+        "status": "ok",
+        "states": [
+          "TX"
+        ],
+        "horizon_hint": "recompete",
+        "required": [
+          "hvac"
+        ],
+        "not_required": [
+          "coming",
+          "up",
+          "contracts"
+        ]
+      }
+    },
+    {
+      "id": "set-aside-words-not-a-concept",
+      "input": {
+        "query": "women-owned small business set-asides for translation services"
+      },
+      "expect": {
+        "status": "ok",
+        "set_asides": [
+          "wosb"
+        ],
+        "required": [
+          "translation"
+        ],
+        "not_required": [
+          "set asides",
+          "set-asides"
+        ]
+      }
+    },
+    {
+      "id": "help-me-alone",
+      "input": {
+        "query": "help me"
+      },
+      "expect": {
+        "status": "needs_refinement"
+      }
+    },
+    {
+      "id": "guard-money-as-capability",
+      "held_out": true,
+      "input": {
+        "query": "money transmitter services"
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "money"
+        ]
+      }
+    },
+    {
+      "id": "guard-help-desk-keeps-help",
+      "held_out": true,
+      "input": {
+        "query": "help desk support for the Army"
+      },
+      "expect": {
+        "status": "ok",
+        "buyers": [
+          "ARMY"
+        ],
+        "required": [
+          "desk"
+        ]
+      }
+    },
+    {
+      "id": "guard-selling-mid-sentence",
+      "held_out": true,
+      "input": {
+        "query": "surplus property sales"
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "surplus"
+        ]
+      }
+    },
+    {
+      "id": "guard-coming-soon-not-stripped-as-capability",
+      "held_out": true,
+      "input": {
+        "query": "homecoming event planning"
+      },
+      "expect": {
+        "status": "ok",
+        "required": [
+          "homecoming"
+        ]
+      }
+    }
+  ]
+}

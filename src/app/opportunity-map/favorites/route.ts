@@ -30,14 +30,17 @@
  * NO EMOJI anywhere — every icon is an inline sized SVG (the old fire-char urgency glyph is gone; the
  * lifecycle header carries urgency in words, "N DAYS LEFT", exactly like the map card).
  */
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
 import { NextResponse } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { WATCH_BADGE_LABEL_JS } from '@/lib/saved-searches/badge-label';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Saved — Mindy</title>
 <style>
@@ -112,6 +115,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .grp.soon .gdot{background:var(--warm)}
   .grp.watch .gdot{background:var(--blue)}
   .grp.closed .gdot{background:var(--faint)}
+  .grptoggle{background:none;border:0;padding:0;cursor:pointer;font:inherit;text-align:left}
+  .grptoggle:hover .gtitle{color:var(--sub)}
+  .gchev{width:14px;height:14px;flex:none;fill:none;stroke:var(--faint);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+  .gchev.open{transform:rotate(90deg)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
   /* ── The DECISION CARD (copied behavior from the map's cardHTML family) ── */
   .dcard{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;transition:box-shadow .16s,border-color .16s,transform .16s}
@@ -186,7 +193,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .signin{padding:40px 20px;text-align:center;color:var(--sub)}
   .signin a{color:var(--blue);font-weight:600;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
-</style><style>${LOGIN_MODAL_CSS}</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <g id="dna-landmark"><path d="M4 8 12 4l8 4"/><line x1="4" y1="8" x2="20" y2="8"/><line x1="6" y1="11" x2="6" y2="17"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/><line x1="18" y1="11" x2="18" y2="17"/><line x1="4" y1="20" x2="20" y2="20"/></g>
   <g id="dna-check"><path d="M20 6 9 17l-5-5"/></g>
@@ -201,6 +208,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -210,6 +218,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span><b class="railbadge" id="savedBadge" hidden></b></a>
   <a class="on" href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -227,7 +236,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   var t=tok(), em=email(), list=document.getElementById('list');
   function h(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
   if(!t||!em){ document.getElementById('lede').style.display='none';
-    list.innerHTML='<div class="signin">Please <a href="#" onclick="return window.__mapsSignIn()">sign in</a> to see your saved opportunities.</div>'; return; }
+    list.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your saved opportunities', body: 'Opportunities you save from the map are kept here.' }))}; return; }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   // ── Behavioral analytics (mirrors opportunity-map/route.ts _track). Fire-and-forget: signed-out
@@ -345,9 +354,9 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       _urgent=_dOpen===0?'DUE TODAY':_dOpen===1?'1 DAY LEFT':_dOpen+' DAYS LEFT';
     }
     var closedOpen=(o.src!=='RECOMPETE'&&o.src!=='FORECAST'&&isFinite(_dOpen)&&_dOpen<0);
-    var kind = o.src==='FORECAST' ? {c:'fore',t:'Forecast',when:(o.estRange?'':'')}
+    var kind = o.src==='FORECAST' ? {c:'fore',t:'Coming Soon',when:(o.estRange?'':'')}
       : (closedOpen ? {c:'closed',t:'Closed',when:o.close?('Closed '+shortDate(o.close)):''}
-        : {c:'open',t:'Open now',when:_urgent});
+        : {c:'open',t:'Open Now',when:_urgent});
     var whenCls=(kind.c==='open'&&_urgent)?(_dOpen<=3?'lcwhen urg':'lcwhen soon'):'lcwhen';
     return '<div class="lchdr '+kind.c+'"><span class="lcdot"></span>'+kind.t
       + (kind.when?'<span class="'+whenCls+'">'+esc(kind.when)+'</span>':'')+'</div>';
@@ -454,8 +463,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     attn:{cls:'attn',title:'Needs Attention'},
     soon:{cls:'soon',title:'Closing Soon'},
     watch:{cls:'watch',title:'Watching'},
-    closed:{cls:'closed',title:'Closed'}
+    closed:{cls:'closed',title:'Closed or past due'}
   };
+  // Closed / past-due saves sit in a COLLAPSED group (owner, 2026-12-03): one click opens it.
+  var CLOSED_OPEN=false;
+  window.toggleClosedGroup=function(){ CLOSED_OPEN=!CLOSED_OPEN; render(); };
   var GROUP_ORDER=['attn','soon','watch','closed'];
 
   // Raw saved rows + the current workflow filter drive the rendered inbox.
@@ -502,12 +514,40 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     if(c.attn)opts.push(['attn','Needs Attention',c.attn]);
     if(c.soon)opts.push(['soon','Closing Soon',c.soon]);
     if(c.watch)opts.push(['watch','Watching',c.watch]);
-    if(c.forecast)opts.push(['forecast','Forecasts',c.forecast]);
+    if(c.forecast)opts.push(['forecast','Coming Soon',c.forecast]);
     bar.innerHTML=opts.map(function(o){
       return '<button class="fchip'+(o[0]===FILTER?' on':'')+'" data-f="'+o[0]+'">'+h(o[1])+' <span class="fct">'+o[2]+'</span></button>';
     }).join('');
     bar.querySelectorAll('.fchip').forEach(function(b){ b.onclick=function(){ FILTER=b.getAttribute('data-f'); filters(); render(); }; });
   }
+
+  // ── RECORD LINK per saved kind (docs/engineering/record-links-vs-market-links.md) ──
+  // The Saved list holds more than SAM notices: the company / buyer / recompete drawers save here
+  // too (source company_map / buyer_map / recompete_map, opportunity_data.entityType), keyed on a
+  // UEI, a federal_contacts id or a recompete contract_id. Every card used to link ?opp=<id>, which
+  // asks the map's opportunity-detail endpoint for a notice that does not exist. Each kind needs its
+  // own record param. MIRRORS src/lib/maps/map-links.ts (mapLinkForOpportunity / ForCompany /
+  // ForBuyer / ForRecompete) — favorites-map-links.unit.test.ts pins both to the same output.
+  function recordKind(r){
+    var od=(r&&r.opportunity_data&&typeof r.opportunity_data==='object')?r.opportunity_data:{};
+    var et=String(od.entityType||'').toLowerCase();
+    if(et==='company'||et==='buyer'||et==='recompete')return et;
+    var src=String((r&&r.source)||'').toLowerCase();
+    if(src==='company_map')return 'company';
+    if(src==='buyer_map')return 'buyer';
+    if(src==='recompete_map')return 'recompete';
+    return 'opp';
+  }
+  function mapLinkFor(r){
+    var id=String((r&&r.notice_id)||'').trim(); if(!id)return null;
+    var k=recordKind(r), p;
+    if(k==='company'){ p='company'; id=id.toUpperCase(); }
+    else if(k==='buyer')p='buyer';
+    else if(k==='recompete')p='recompete';
+    else p=/^fc-/i.test(id)?'forecast':'opp';
+    return '/opportunity-map?'+p+'='+encodeURIComponent(id);
+  }
+  // end record link
 
   function cardHTML(r){
     var o=toO(r), col=srcColor(o), grp=groupOf(r);
@@ -534,7 +574,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var noteLine=unavailable?('<div class="cnote">Details unavailable \\u2014 this notice may have been archived or removed.</div>'):'';
     var closedCls=(grp==='closed')?' closedcard':'';
     return '<div class="dcard'+closedCls+'" data-nid="'+h(o.nid)+'">'
-      + '<a class="viewlink" href="/opportunity-map?opp='+encodeURIComponent(o.nid)+'">'
+      + '<a class="viewlink" href="'+h(mapLinkFor(r)||'/opportunity-map')+'">'
       +   lcHeader(o)
       +   '<div class="cstrip" style="background:'+col+'"></div>'
       +   '<div class="cbody">'
@@ -577,6 +617,13 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       var b=buckets[k]; if(!b.length)return;
       b.sort(soonestFirst);
       var m=GROUP_META[k];
+      if(k==='closed'){
+        html+='<section class="grp closed" data-testid="closed-section"><button type="button" class="grphdr grptoggle" aria-expanded="'+(CLOSED_OPEN?'true':'false')+'" onclick="toggleClosedGroup()">'
+          + '<svg class="gchev'+(CLOSED_OPEN?' open':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span class="gdot"></span>'
+          + '<span class="gtitle">'+h(m.title)+'</span><span class="gcount">('+b.length+')</span></button>'
+          + (CLOSED_OPEN?'<div class="grid">'+b.map(cardHTML).join('')+'</div>':'')+'</section>';
+        return;
+      }
       html+='<section class="grp '+m.cls+'"><div class="grphdr"><span class="gdot"></span>'
         + '<span class="gtitle">'+h(m.title)+'</span><span class="gcount">'+b.length+'</span></div>'
         + '<div class="grid">'+b.map(cardHTML).join('')+'</div></section>';
@@ -605,21 +652,30 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     btn.disabled=true; btn.querySelector('span').textContent='Starting\\u2026';
     var vr=(r.intel_value_range&&typeof r.intel_value_range==='object')?r.intel_value_range:null;
     var val=(vr&&typeof vr.median==='number'&&vr.median>0)?String(vr.median):(r.estimated_value!=null?String(r.estimated_value):'');
+    // A recompete favorite is saved under its contract_id (CONT_AWD_...), which the pipeline writer
+    // rejects as a notice id: the pursuit would get no notice_id and no duplicate protection. Key it
+    // on the PIID instead, the same id the map's "Track this recompete" uses.
+    var _pnid=nid, _rec='';
+    try{ if(typeof recordKind==='function'&&recordKind(r)==='recompete'){ var _od=r.opportunity_data||{}; var _piid=String(_od.solicitationNumber||'').replace(/\\s*\\(\\+\\d+\\s*more\\)\\s*$/i,'').trim(); if(_piid){ _pnid=_piid; _rec=_piid; } } }catch(e){}
     var body={
       user_email: em,
-      notice_id: nid,
-      title: realTitle(r)||o.sol||('Saved opportunity '+nid),
+      notice_id: _pnid,
+      // Recompetes get the same title and source as the map's "Track this recompete"
+      // (src/lib/recompete/pursuit-key.ts), whichever surface creates the row first.
+      title: _rec ? ('Recompete: '+(realTitle(r)||'Awarded contract')+' \\u00b7 '+_rec) : (realTitle(r)||o.sol||('Saved opportunity '+nid)),
       agency: r.agency||'',
       naics_code: o.naics||'',
       set_aside: o.set||'',
       response_deadline: r.response_deadline||null,  // unknown = null, never '' (#1705: '' 500s the TIMESTAMPTZ insert)
       value_estimate: val,
       notice_type: r.notice_type||'',
-      source: 'saved_inbox'
+      source: _rec ? 'recompete_map' : 'saved_inbox'
     };
     // 1) CREATE the pursuit. 2) ONLY on 2xx, DELETE the favorite. Never remove-first.
     fetch('/api/pipeline',{method:'POST',headers:hdrs(),body:JSON.stringify(body)})
-      .then(function(res){ if(!res.ok)throw new Error('pipeline '+res.status); return res.json(); })
+      // 409 = already in My Pursuits (e.g. "Track this recompete" created it). The pursuit
+      // exists, so finish the MOVE: drop the favorite instead of showing an error.
+      .then(function(res){ if(res.status===409)return {}; if(!res.ok)throw new Error('pipeline '+res.status); return res.json(); })
       .then(function(){
         // GROUNDED: the Saved->Pursuit funnel hop, emitted only after the pipeline POST succeeded.
         track('start_pursuit_clicked', { notice_id:nid, journey_id:journeyId(nid) });
@@ -647,14 +703,17 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   // Watchlist (Updates) badge on THIS page's rail.
   fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:hdrs()})
     .then(function(r){return r.json();}).then(function(d){
-      var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-      if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+      var lbl=(${WATCH_BADGE_LABEL_JS})(d); var b=document.getElementById('savedBadge');
+      if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
     }).catch(function(){});
 })();
 </script>
 ${ACCOUNT_MENU_JS}
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your saved opportunities';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/favorites');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: Request) {
+  // ?shell=app — shown inside the signed-in app (/app?panel=watchlist|saved): hides only .zhead/.zrail.
+  const shell = request ? isAppShellRequest(new URL(request.url)) : false;
+  const html = shell ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

@@ -13,10 +13,10 @@
  */
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { McpPublicNav } from '../public-ui';
 import { listPublicMcpTools } from '@/lib/mcp/public-catalog';
 
 export const metadata: Metadata = {
+  alternates: { canonical: '/mcp/about' },
   title: 'What is Mindy MCP? — Federal contracting intelligence for your AI agent',
   description:
     'Plug real federal-contracting intelligence into Claude, Cursor, ChatGPT, or any agent you build — grounded in SAM.gov, USASpending, SEC EDGAR, GSA CALC, and 8 years of proprietary GovCon data, with a contract that never fabricates.',
@@ -33,7 +33,7 @@ const LAYERS: { k: string; title: string; blurb: string; tools: { n: string; d: 
     tools: [
       { n: 'search_sam_opportunities', d: 'Open solicitations by keyword / NAICS / set-aside' },
       { n: 'get_expiring_contracts', d: 'Contracts expiring soon — your recompete targets' },
-      { n: 'get_agency_forecasts', d: 'Planned buys 6–18 months before they hit SAM' },
+      { n: 'get_agency_forecasts', d: 'Planned buys before they hit SAM' },
       { n: 'get_solicitation_documents', d: 'The full RFP — SOW/PWS and attachments as text' },
     ],
   },
@@ -53,7 +53,7 @@ const LAYERS: { k: string; title: string; blurb: string; tools: { n: string; d: 
     title: 'Agency & award intelligence',
     blurb: 'The buyer beneath the department label — the specific buying office, its budget trend, its set-aside behavior, and the named people who actually buy.',
     tools: [
-      { n: 'search_federal_contacts', d: 'Named POCs at a specific buying office (~167K rows)' },
+      { n: 'search_federal_contacts', d: 'Named POCs at a specific buying office' },
       { n: 'get_sba_goaling_share', d: 'Small-business goals vs. actual set-aside obligations' },
       { n: 'search_agency_opps_by_office', d: 'Opportunities anchored to one buying office' },
       { n: 'get_agency_intel', d: 'The buyer brief — priorities, spend and angles' },
@@ -64,7 +64,6 @@ const LAYERS: { k: string; title: string; blurb: string; tools: { n: string; d: 
     title: 'Proprietary & proposal',
     blurb: 'The moat — 8 years of GovCon coaching no public API holds, plus a full stateless bid loop: bid/no-bid → compliance matrix → draft → independent referee.',
     tools: [
-      { n: 'get_winning_playbook', d: 'Grounded "how to win this" coaching — the moat' },
       { n: 'evaluate_bid_decision', d: 'The 5-gate / 10-factor bid/no-bid, scored' },
       { n: 'extract_compliance_matrix', d: 'Every shall/must + Section L/M/C requirement' },
       { n: 'referee_proposal_compliance', d: 'An independent model reviews the draft vs. the matrix' },
@@ -93,8 +92,6 @@ export default function McpAboutPage() {
   return (
     <main className="min-h-dvh bg-(--mp-paper) text-(--mp-ink)">
       <div className="mx-auto max-w-4xl px-5 py-8 sm:px-6">
-        <McpPublicNav active="about" />
-
         {/* HERO */}
         <section className="mt-14 text-center">
           <span className="inline-block rounded-none border border-(--mp-line) bg-(--mp-surface) px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-(--mp-muted)">
@@ -109,14 +106,17 @@ export default function McpAboutPage() {
             GovCon tools — so the answers come from real federal data, not the model&apos;s imagination.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/mcp" className="rounded-none bg-(--mp-navy) px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-(--mp-navy-hover)">
-              Connect free — 100 credits
+            <Link href="/pricing" className="rounded-none bg-(--mp-navy) px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-(--mp-navy-hover)">
+              Start 14-day free trial
             </Link>
             <Link href="/mcp/pricing" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-5 py-2.5 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
               See pricing
             </Link>
+            <Link href="/mcp/setup" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-5 py-2.5 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
+              Step-by-step setup guide
+            </Link>
           </div>
-          <p className="mx-auto mt-3 text-[12px] text-(--mp-muted)">No API key — you sign in through your browser. No card.</p>
+          <p className="mx-auto mt-3 text-[12px] text-(--mp-muted)">No API key — you sign in through your browser. 14-day free trial.</p>
         </section>
 
         {/* THE PROBLEM — flying blind */}
@@ -152,10 +152,8 @@ export default function McpAboutPage() {
           </p>
           <ul className="mt-5 grid gap-3 sm:grid-cols-2">
             {[
-              ['The winning-playbook corpus', '8 years of course, proposal-template & podcast content that answers "how do I actually win this" — no public API has it.'],
               ['Office-level buying contacts', 'The named contracting officers & small-business POCs at a specific buying office — not the whole-department firehose.'],
-              ['A curated SBLO teaming roster', 'The Small Business Liaison at 200 primes, re-researched and verified — so an agent knows who to call to team.'],
-              ['The podcast lesson corpus', 'Real lessons from real contractor & agency guests, matched by topic, agency, or set-aside.'],
+              ['A curated SBLO teaming roster', 'The Small Business Liaison at major primes, re-researched and verified — so an agent knows who to call to team.'],
             ].map(([t, d]) => (
               <li key={t} className="rounded-none border border-(--mp-line) bg-(--mp-wash) p-4">
                 <div className="text-[13.5px] font-semibold text-(--mp-navy)">{t}</div>
@@ -215,14 +213,14 @@ export default function McpAboutPage() {
             your agent can run a real BD task — find the opportunity, size the market, vet the incumbent, draft the response.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/mcp" className="rounded-none bg-(--mp-navy) px-6 py-3 text-sm font-semibold text-white transition hover:bg-(--mp-navy-hover)">
-              Connect your agent — free
+            <Link href="/pricing" className="rounded-none bg-(--mp-navy) px-6 py-3 text-sm font-semibold text-white transition hover:bg-(--mp-navy-hover)">
+              Start 14-day free trial
             </Link>
             <Link href="/mcp/pricing" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-6 py-3 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
               See pricing
             </Link>
           </div>
-          <p className="mx-auto mt-4 text-[12px] text-(--mp-muted)">100 free credits on your first connect — no card required.</p>
+          <p className="mx-auto mt-4 text-[12px] text-(--mp-muted)">14-day free trial of Pro or Team. Already a member? <Link href="/mcp" className="underline underline-offset-2">Connect your agent</Link>.</p>
           {/*
             Developers vetting a dependency check the source before they adopt it. This
             page is where that vetting happens, so the repo link belongs here as well as

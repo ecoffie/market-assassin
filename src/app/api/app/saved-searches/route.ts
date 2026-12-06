@@ -6,13 +6,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { getAppSupabase, normalizeEmail } from '@/lib/app/workspace';
-import { parseMapFilters, applyMapFilters } from '@/lib/opportunities/map-filters';
+import { parseMapFilters, applyMapFilters, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
 import {
   createSavedSearch,
   deleteSavedSearch,
   getSavedSearch,
   listSavedSearches,
   updateSavedSearch,
+  readRecipientSuppression,
+  searchAlertBlock,
   LAST_SEEN_NOTICE_IDS_CAP,
 } from '@/lib/saved-searches';
 
@@ -52,7 +54,7 @@ export async function GET(request: NextRequest) {
       // sapBuyer:true row). Report THAT search as unknown — never 0, which would claim "nothing new".
       let f: ReturnType<typeof parseMapFilters>;
       try {
-        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+        f = parseMapFilters(withMergedNoticeType(withMergedSetAside((k) => (sf.filters as Record<string, string>)?.[k] ?? null)));
       } catch {
         perSearch.push({ id: sf.id, count: null, invalidFilters: true });
         continue;
@@ -61,14 +63,24 @@ export async function GET(request: NextRequest) {
       let q = supabase.from('sam_opportunities').select('notice_id').limit(200);
       q = applyMapFilters(q, f);
       const { data: opps, error: qErr } = await q.order('posted_date', { ascending: false });
-      if (qErr) { perSearch.push({ id: sf.id, count: 0 }); continue; }
+      // A failed query is UNKNOWN for this search, never 0 ("nothing new") — Rule #11.
+      if (qErr) { perSearch.push({ id: sf.id, count: null }); continue; }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const ids = (opps || []).map((o: any) => o.notice_id).filter((x: string) => x && !seen.has(x));
       const n = seen.size ? ids.length : 0;
       ids.forEach((x: string) => n && fresh.add(x));
       perSearch.push({ id: sf.id, count: n });
     }
-    return NextResponse.json({ success: true, count: fresh.size, perSearch });
+    // Unknown is never zero (#3038): if ANY search's count is unknown (failed query or unreadable filters), the
+    // total is unknown too — `count: null`, with the known floor in `knownCount` and how many are unknown.
+    const unknownSearches = perSearch.filter((p) => p.count === null).length;
+    return NextResponse.json({
+      success: true,
+      count: unknownSearches ? null : fresh.size,
+      knownCount: fresh.size,
+      unknownSearches,
+      perSearch,
+    });
   }
 
   // ?id=<uuid> — ONE saved search, for the Map's ?ss= deep link. Owner-scoped: a deleted id and
@@ -89,11 +101,22 @@ export async function GET(request: NextRequest) {
   const listed = await listSavedSearches(email);
   if (!listed.ok) {
     if (listed.code === 'scheduler_unavailable') {
-      return NextResponse.json({ success: true, searches: [] });
+      // The read FAILED: this is unknown, not "no saved searches". Older callers only check
+      // `searches` and keep working; callers that can show an error read `unavailable`.
+      return NextResponse.json({ success: true, searches: [], unavailable: true, error: 'Saved searches could not be loaded right now.' });
     }
     return NextResponse.json({ success: false, error: listed.message }, { status: 500 });
   }
-  return NextResponse.json({ success: true, searches: listed.data.searches });
+  // A blocked search looks identical to a quiet market unless its owner is told. Read once per
+  // account; a failed lookup withholds the recipient notice rather than guessing (NAICS still shows).
+  const suppressed = listed.data.searches.length ? await readRecipientSuppression(email) : null;
+  return NextResponse.json({
+    success: true,
+    searches: listed.data.searches.map((s) => ({
+      ...s,
+      alert_block: searchAlertBlock(s, suppressed)?.ownerMessage ?? null,
+    })),
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -124,7 +147,7 @@ export async function POST(request: NextRequest) {
       // interval it never delivered (2026-10-01 sapBuyer:true row). Skip it and report it.
       let f: ReturnType<typeof parseMapFilters>;
       try {
-        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+        f = parseMapFilters(withMergedNoticeType(withMergedSetAside((k) => (sf.filters as Record<string, string>)?.[k] ?? null)));
       } catch {
         skipped.push(String(sf.id));
         continue;
@@ -163,18 +186,28 @@ export async function POST(request: NextRequest) {
 
   if (!created.ok) {
     if (created.code === 'scheduler_unavailable') {
-      return NextResponse.json({ success: false, error: created.message }, { status: 503 });
+      return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 503 });
     }
     if (
       created.code === 'invalid_filters' ||
       created.code === 'invalid_mode' ||
       created.code === 'invalid_frequency' ||
       created.code === 'unsupported_alert_scope' ||
+      created.code === 'no_deliverable_horizon' ||
       created.code === 'profile_scope_unavailable'
     ) {
-      return NextResponse.json({ success: false, error: created.message }, { status: 400 });
+      // `code` is additive: lets a client explain a deliberate refusal instead of "Couldn't save".
+      // `reason` + `refused_keys` (invalid_filters only) are additive too: the Map turns them into
+      // customer copy and logs the key NAMES. `error` stays the agent-facing text for other callers.
+      return NextResponse.json({
+        success: false,
+        error: created.message,
+        code: created.code,
+        ...(created.reason ? { reason: created.reason } : {}),
+        ...(created.refusedKeys ? { refused_keys: created.refusedKeys } : {}),
+      }, { status: 400 });
     }
-    return NextResponse.json({ success: false, error: created.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 500 });
   }
 
   return NextResponse.json({
