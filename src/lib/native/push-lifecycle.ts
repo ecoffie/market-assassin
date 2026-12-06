@@ -110,6 +110,7 @@ export async function unregisterStoredNativePush(opts: {
   try {
     const res = await fetchFn('/api/app/push-token', {
       method: 'DELETE',
+      keepalive: true,
       headers: opts.getHeaders(targetEmail),
       body: JSON.stringify({ email: targetEmail, token: binding.token }),
     });
@@ -125,6 +126,7 @@ export class NativePushLifecycle {
   private deviceToken: string | null = null;
   private registered: StoredPushBinding | null = null;
   private syncSeq = 0;
+  private inFlightRegister: Promise<void> | null = null;
 
   constructor(private readonly deps: NativePushLifecycleDeps) {
     const stored = readStoredPushBinding(deps.storage);
@@ -192,6 +194,11 @@ export class NativePushLifecycle {
   }
 
   private async unregisterPrevious(email: string | null, capturedHeaders: HeadersInit | null): Promise<void> {
+    // Wait for any in-flight registration POST to finish first so a delayed POST cannot
+    // recreate the server-side binding after this DELETE completes.
+    if (this.inFlightRegister) {
+      await this.inFlightRegister.catch(() => {});
+    }
     const stored = readStoredPushBinding(this.deps.storage);
     const binding = this.registered ?? stored;
     const targetEmail = email ?? binding?.email ?? null;
@@ -206,6 +213,7 @@ export class NativePushLifecycle {
     try {
       await this.deps.fetchFn('/api/app/push-token', {
         method: 'DELETE',
+        keepalive: true,
         headers,
         body: JSON.stringify({ email: targetEmail, token }),
       });
@@ -215,22 +223,32 @@ export class NativePushLifecycle {
   }
 
   private async registerForActive(email: string, token: string, expectedSeq?: number): Promise<void> {
+    if (expectedSeq !== undefined && expectedSeq !== this.syncSeq) return;
+    if (this.activeEmail !== email) return;
     const stored = readStoredPushBinding(this.deps.storage);
     if (stored && stored.email === email && stored.token === token && this.registered?.email === email && this.registered?.token === token) {
       return;
     }
     const headers = this.deps.getHeaders(email);
     this.activeHeaders = headers;
-    const res = await this.deps.fetchFn('/api/app/push-token', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ email, token, platform: this.deps.platform }),
-    }).catch(() => null);
-    if (expectedSeq !== undefined && expectedSeq !== this.syncSeq) return;
-    if (this.activeEmail !== email) return;
-    if (res?.ok) {
-      this.registered = { email, token };
-      writeStoredPushBinding(this.deps.storage, this.registered);
+    const run = (async () => {
+      const res = await this.deps.fetchFn('/api/app/push-token', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ email, token, platform: this.deps.platform }),
+      }).catch(() => null);
+      if (expectedSeq !== undefined && expectedSeq !== this.syncSeq) return;
+      if (this.activeEmail !== email) return;
+      if (res?.ok) {
+        this.registered = { email, token };
+        writeStoredPushBinding(this.deps.storage, this.registered);
+      }
+    })();
+    this.inFlightRegister = run;
+    try {
+      await run;
+    } finally {
+      if (this.inFlightRegister === run) this.inFlightRegister = null;
     }
   }
 }

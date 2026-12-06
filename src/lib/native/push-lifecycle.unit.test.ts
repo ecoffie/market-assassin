@@ -194,4 +194,49 @@ describe('NativePushLifecycle (sign-in, sign-out, opt-out, account switch)', () 
     expect(fetchFn).not.toHaveBeenCalled();
     expect(readStoredPushBinding(storage)).toBeNull();
   });
+
+  it('sign-out waits for an in-flight registration POST before sending DELETE so POST cannot recreate the binding', async () => {
+    const storage = makeStorage();
+    const order: string[] = [];
+    let resolvePost!: (r: Response) => void;
+    const fetchFn = vi.fn((_url: string | URL | Request, init?: RequestInit) => {
+      const method = String(init?.method || 'GET');
+      order.push(`${method}:start`);
+      if (method === 'POST') {
+        return new Promise<Response>((r) => { resolvePost = r; }).then((res) => {
+          order.push('POST:end');
+          return res;
+        });
+      }
+      order.push(`${method}:end`);
+      return Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    }) as unknown as typeof fetch;
+
+    const plugin = {
+      checkPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      requestPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      register: vi.fn(async () => {}),
+    };
+    const lc = new NativePushLifecycle({
+      platform: 'ios',
+      storage,
+      fetchFn,
+      getHeaders: (email) => ({ 'Content-Type': 'application/json', 'x-user-email': email, 'x-mi-auth-token': 'mi-alice' }),
+      plugin,
+    });
+
+    await lc.syncAccount('alice@example.com');
+    const postPromise = lc.onDeviceToken(TOKEN);
+    const signOutPromise = lc.syncAccount(null);
+
+    // DELETE must not fire while POST is still in flight.
+    await Promise.resolve();
+    expect(order).toEqual(['POST:start']);
+
+    resolvePost(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    await Promise.all([postPromise, signOutPromise]);
+
+    expect(order).toEqual(['POST:start', 'POST:end', 'DELETE:start', 'DELETE:end']);
+    expect(readStoredPushBinding(storage)).toBeNull();
+  });
 });

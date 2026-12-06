@@ -182,8 +182,11 @@ export async function GET(request: NextRequest) {
         if (sampleErrors.length < 5) sampleErrors.push(errText);
       }
 
+      const updateFields: Record<string, unknown> = { status, error: errText };
+      // Unknown is never zero: on an ambiguous throw we do not know how many devices received the push.
+      if (status !== 'ambiguous') updateFields.sent_count = sentForUser;
       const { error: updErr } = await db.from('mobile_push_log')
-        .update({ status, sent_count: sentForUser, error: errText })
+        .update(updateFields)
         .eq('user_email', email).eq('push_date', date).eq('push_type', PUSH_TYPE);
       if (updErr) console.error('[send-mobile-push] status update failed', updErr.message);
     }
