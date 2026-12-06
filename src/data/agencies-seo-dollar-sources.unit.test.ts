@@ -184,7 +184,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('pendingBatchSlugs never includes audited Batch 1 slugs or entries slugs and cannot grow past 30', () => {
+  it('pendingBatchSlugs is empty (all 49 agencies audited) and never overlaps audited entries', () => {
     const pending = new Set<string>(registry.pendingBatchSlugs ?? []);
     const entrySlugs = new Set<string>(registry.entries.map((e) => e.slug));
     for (const slug of AUDITED_BATCH1_SLUGS) {
@@ -193,7 +193,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     for (const slug of entrySlugs) {
       expect(pending.has(slug), `entries slug ${slug} must not also be in pendingBatchSlugs`).toBe(false);
     }
-    expect(pending.size).toBeLessThanOrEqual(30);
+    expect(pending.size).toBe(0);
   });
 
   it('generator FAILS if an unsourced $ figure appears in priorities, painPoints, tips, or secondarySources.notes (including $.5B and Unicode ＄)', async () => {
