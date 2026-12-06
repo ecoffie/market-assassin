@@ -47,9 +47,9 @@ function sign(payload: string) {
   return createHmac('sha256', getSigningSecret()).update(payload).digest('base64url');
 }
 
-// True if `signature` is a valid HMAC of `payload` under ANY accepted secret.
-// Constant-time per-secret comparison; iterates so a legacy-signed token still
-// verifies after TWO_FACTOR_SECRET is pinned.
+// True if `signature` is a valid HMAC of `payload` under TWO_FACTOR_SECRET (the only accepted
+// secret; legacy ADMIN_PASSWORD-signed tokens are REJECTED). Constant-time comparison. With no secret
+// configured the loop is empty and every token is rejected (fail closed).
 function signatureMatches(payload: string, signature: string): boolean {
   const signatureBuffer = Buffer.from(signature);
   for (const secret of getVerifySecrets()) {
