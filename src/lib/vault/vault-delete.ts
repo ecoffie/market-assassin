@@ -71,8 +71,10 @@ export async function listAllOwnedFiles(storage: VaultStorageLike, bucket: strin
     const folder = folders.shift()!;
     for (let offset = 0; ; offset += LIST_PAGE) {
       const { data, error } = await storage.from(bucket).list(folder, { limit: LIST_PAGE, offset, sortBy: { column: 'name', order: 'asc' } });
-      if (error) return { ok: false, error: `could not list ${folder === root ? 'the vault folder' : 'a vault sub-folder'}: ${error.message || 'unknown'}`, paths: files };
-      const page = data || [];
+      if (error || !Array.isArray(data)) {
+        return { ok: false, error: `could not list ${folder === root ? 'the vault folder' : 'a vault sub-folder'}: ${error?.message || 'missing listing data'}`, paths: files };
+      }
+      const page = data;
       for (const e of page) {
         if (!e?.name) continue;
         const full = `${folder}/${e.name}`;

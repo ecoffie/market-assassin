@@ -33,7 +33,7 @@ export interface DocumentDeleteReceipt {
 
 export type DocumentDeleteResult =
   | { ok: true; receipt: DocumentDeleteReceipt }
-  | { ok: false; status: number; code: 'not_found' | 'invalid' | 'storage_failed' | 'delete_failed' | 'inconsistent'; message: string; partial?: Omit<Partial<DocumentDeleteReceipt>, 'documents'> & { documents?: number | null } };
+  | { ok: false; status: number; code: 'not_found' | 'invalid' | 'storage_failed' | 'delete_failed' | 'inconsistent'; message: string; partial?: Omit<Partial<DocumentDeleteReceipt>, 'documents' | 'files'> & { documents?: number | null; files?: number | null } };
 
 type Row = { id: string; storage_path: string | null };
 
@@ -124,8 +124,8 @@ export async function hardDeleteVaultDocument(
     // which files are actually gone; if the live re-read itself fails (indeterminate), preserve
     // the broad write-ahead marker intact (purgeDueBackupCopies checks live Storage before purging).
     const after = await listAllOwnedFiles(deps.storage, VAULT_STORAGE_BUCKET, ownerEmail);
-    if (after.ok) {
-      const confirmedGone = paths.filter((p) => !after.paths.includes(p));
+    const confirmedGone = after.ok ? paths.filter((p) => !after.paths.includes(p)) : null;
+    if (confirmedGone) {
       backupPurge = await reconcileBackupPurgeMarker(deps.storage, ownerEmail, markerPath, paths.length, confirmedGone, now);
     }
     return {
@@ -133,7 +133,8 @@ export async function hardDeleteVaultDocument(
       status: 500,
       code: 'storage_failed',
       message: 'The file could not be deleted. Nothing else was changed. Try again.',
-      partial: { files: files.removed, backupPurge },
+      // On a lost remove receipt, report confirmed-absent count when live re-read succeeded, else null (unknown, never 0).
+      partial: { files: confirmedGone ? confirmedGone.length : null, backupPurge },
     };
   }
 

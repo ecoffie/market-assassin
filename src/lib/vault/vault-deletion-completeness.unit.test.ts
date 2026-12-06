@@ -447,6 +447,8 @@ describe('single-document Delete (distinct from Archive)', () => {
     const { db, deletes } = fakeDb(rows);
     const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
     expect(r).toMatchObject({ ok: false, status: 500, code: 'storage_failed' });
+    if (r.ok) throw new Error('expected failure');
+    expect(r.partial?.files).toBe(2);
     expect(deletes).toHaveLength(0);
     // Live files actually disappeared; authoritative re-read keeps the durable backup purge marker intact!
     expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
@@ -465,12 +467,27 @@ describe('single-document Delete (distinct from Archive)', () => {
     const { db, deletes } = fakeDb(rows);
     const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
     expect(r).toMatchObject({ ok: false, status: 500, code: 'storage_failed' });
+    if (r.ok) throw new Error('expected failure');
+    expect(r.partial?.files).toBeNull();
     expect(deletes).toHaveLength(0);
     // Indeterminate: live re-read failed, so the broad write-ahead marker MUST remain intact.
     const markers = f.keys(BACKUP_BUCKET).filter((k) => k.startsWith(`${PURGE_PREFIX}/`));
     expect(markers).toHaveLength(1);
     const req = JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(markers[0])!);
     expect([...req.paths].sort()).toEqual([`${OWNER}/generated/1-v1-r.docx`, `${OWNER}/generated/2-v2-r.docx`]);
+  });
+
+  it('listAllOwnedFiles fails closed when Storage list() returns null data without an error', async () => {
+    const nullListStorage = {
+      from: () => ({
+        list: async () => ({ data: null, error: null }),
+        remove: async () => ({ data: [], error: null }),
+        upload: async () => ({ error: null }),
+        download: async () => ({ data: null, error: { message: 'none' } }),
+      }),
+    };
+    const res = await listAllOwnedFiles(nullListStorage, VAULT_STORAGE_BUCKET, OWNER);
+    expect(res.ok).toBe(false);
   });
 
   // Reviewer B on #2260 item 2: sibling results split across a lower PostgREST server cap must all be deleted,
