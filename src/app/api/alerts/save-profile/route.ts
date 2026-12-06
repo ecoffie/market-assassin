@@ -6,6 +6,7 @@ import { getNAICSForPSC } from '@/lib/utils/psc-crosswalk';
 import { grantBriefingsAccess } from '@/lib/briefings/access';
 import { sendEmail } from '@/lib/send-email';
 import { fetchSamOpportunitiesFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { resolveSaveProfileIdentity, SIGN_IN_REQUIRED, type InvitationRow } from '@/lib/alerts/save-profile-identity';
 import {
@@ -55,8 +56,13 @@ interface AlertProfileRequest {
  * Save or update a daily alert profile.
  */
 export async function POST(request: NextRequest) {
+  // The request's email, kept for the catch-all failure log: an email-less failure event survives the health
+  // check's per-email cleanup AND signup-health's reserved-domain filter, so a synthetic probe's crash would
+  // count as a real customer failure. (It is the address being signed up, not an identity claim.)
+  let requestEmail: string | undefined;
   try {
     const body: AlertProfileRequest = await request.json();
+    requestEmail = typeof body?.email === 'string' ? body.email.trim().toLowerCase() || undefined : undefined;
     const {
       email,
       naicsCodes,
@@ -444,7 +450,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('[Alerts] Error:', error);
     // Log catch-all error
-    logSignupFailed('unknown', error, undefined).catch(() => {});
+    logSignupFailed('unknown', error, requestEmail).catch(() => {});
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
@@ -464,12 +470,16 @@ async function sendWelcomeEmailWithOpportunities(
   console.log(`[Alerts] Sending welcome email to ${email} with ${naicsCodes.length} NAICS codes`);
 
   // Fetch opportunities matching their profile (top 8)
-  const { opportunities } = await fetchSamOpportunitiesFromCache({
+  const result = await fetchSamOpportunitiesFromCache({
     naicsCodes: naicsCodes.slice(0, 10), // Use top 10 NAICS codes
     agencies: agencies.length > 0 ? agencies : undefined,
     limit: 8,
   });
+  if (result.queryStatus === 'error') {
+    throw new Error(openSearchFailureReason(result.queryError));
+  }
 
+  const { opportunities } = result;
   const oppCount = opportunities.length;
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
@@ -570,7 +580,7 @@ async function sendWelcomeEmailWithOpportunities(
       <div style="background:linear-gradient(135deg,#1e3a8a 0%,#7c3aed 100%);border-radius:12px;padding:24px;margin:24px 0;text-align:center;">
         <h3 style="margin:0 0 8px;color:#ffffff;font-size:18px;">🚀 Want More Intelligence?</h3>
         <p style="margin:0 0 16px;color:#e0e7ff;font-size:14px;">
-          Upgrade to <strong>Market Intelligence Pro</strong> for AI briefings, win probability scoring, and weekly deep dives.
+          Upgrade to <strong>Market Intelligence Pro</strong> for daily briefings, win probability scoring, and weekly deep dives.
         </p>
         <a href="https://getmindy.ai/market-intelligence"
            style="display:inline-block;background:#ffffff;color:#7c3aed;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">

@@ -11,7 +11,7 @@
  * shortly after the daily alert batch — and alerts ONLY when something is
  * wrong. Silence means healthy.
  *
- * Written 2026-08-04 after marketresearch@xcelligen.com (Xcelligen — most
+ * Written 2026-08-04 after <customer email> (Xcelligen — most
  * active user, actively sending feedback) reported that alert opportunities
  * didn't appear in Today's Intel. Root cause was a matching mismatch
  * (mi-dashboard read NAICS only; daily-alerts reads NAICS + PSC + keywords),
@@ -34,6 +34,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { findBriefingsDrift, type DriftRow } from '@/lib/supabase/briefings-entitlement';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -91,11 +92,11 @@ function todayUtcDate(): string {
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const passwordOk = request.nextUrl.searchParams.get('password') === process.env.ADMIN_PASSWORD;
   const hasCronSecret =
     !!process.env.CRON_SECRET &&
-    request.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
+    hasValidCronSecret(request);
   if (!isVercelCron && !passwordOk && !hasCronSecret) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

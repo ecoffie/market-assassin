@@ -9,9 +9,8 @@
  * it excluded UNRESTRICTED work (the largest pool) too. Net effect: a user's own
  * certification HID the work reserved for them.
  *
- * info@lcmanagementsolutions.com was skipped daily 07-12 -> 07-17 with
- * "no_new_or_active_opportunities" while her profile matched 145 live
- * opportunities. Fixed + extracted to src/lib/market/set-aside-eligibility.ts;
+ * A customer was skipped daily for six days with "no_new_or_active_opportunities"
+ * while their profile matched live opportunities. Fixed + extracted to src/lib/market/set-aside-eligibility.ts;
  * all 5 copies of the map converted.
  *
  * ── Why this is a script and not a memory ───────────────────────────────────
@@ -20,6 +19,8 @@
  *
  * Usage:  node scripts/check-zero-alert-drop.mjs
  *         node scripts/check-zero-alert-drop.mjs 2026-07-19   (a specific day)
+ *         node scripts/check-zero-alert-drop.mjs --email=customer@example.com
+ *             (also show one user's last 3 alert_log rows; no address is kept in the repo)
  */
 import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
@@ -33,6 +34,9 @@ if (!url || !key) {
   process.exit(1);
 }
 const sb = createClient(url, key);
+
+const emailArg = process.argv.slice(2).find((a) => a.startsWith('--email='));
+const checkEmail = emailArg ? emailArg.slice('--email='.length).trim().toLowerCase() : null;
 
 /**
  * PRE-FIX BASELINE — measured 2026-07-17, before the fix deployed (~11:30 UTC).
@@ -70,7 +74,7 @@ const count = async (filters) => {
   return n;
 };
 
-const target = process.argv[2] || new Date(Date.now() - 86400_000).toISOString().split('T')[0];
+const target = process.argv.slice(2).find((a) => !a.startsWith('--')) || new Date(Date.now() - 86400_000).toISOString().split('T')[0];
 
 (async () => {
   console.log(`\n  Zero-alert check — did PR #332 drop the noOpps count?\n`);
@@ -101,22 +105,26 @@ const target = process.argv[2] || new Date(Date.now() - 86400_000).toISOString()
     console.log(`    NAICS (the zero-alert-nudge cron already targets those).`);
   }
 
-  // The reported user — must send NATURALLY, not via the forced send of 2026-07-17.
-  // Bind `error`. The pre-push gate caught this exact line ignoring it — a
-  // swallowed-error read, in the script written to catch silent zeros. A renamed
-  // column would null the WHOLE query and print "she has no rows", which reads
-  // identically to "she wasn't sent an alert". Caught only because #311 unblinded
-  // scripts/ this morning; before today it would have shipped.
-  const { data: her, error: herErr } = await sb
-    .from('alert_log')
-    .select('alert_date, opportunities_count, delivery_status, sent_at, error_message')
-    .eq('user_email', 'info@lcmanagementsolutions.com')
-    .order('alert_date', { ascending: false })
-    .limit(3);
-  if (herErr) throw new Error(`her alert_log lookup failed: ${herErr.message}`);
-  console.log(`\n  info@lcmanagementsolutions.com — skipped daily 07-12 -> 07-17, forced send 07-17 11:36 UTC:`);
-  for (const r of her ?? []) {
-    console.log(`    ${r.alert_date}  count=${String(r.opportunities_count).padStart(3)}  ${String(r.delivery_status).padEnd(8)} ${r.error_message || ''}`);
+  // Optional: one reported user's recent alerts. The address comes from --email=, never from the
+  // repo (it is public; customer addresses do not belong in it).
+  if (checkEmail) {
+    // The reported user — must send NATURALLY, not via the forced send of 2026-07-17.
+    // Bind `error`. The pre-push gate caught this exact line ignoring it — a
+    // swallowed-error read, in the script written to catch silent zeros. A renamed
+    // column would null the WHOLE query and print "she has no rows", which reads
+    // identically to "she wasn't sent an alert". Caught only because #311 unblinded
+    // scripts/ this morning; before today it would have shipped.
+    const { data: her, error: herErr } = await sb
+      .from('alert_log')
+      .select('alert_date, opportunities_count, delivery_status, sent_at, error_message')
+      .eq('user_email', checkEmail)
+      .order('alert_date', { ascending: false })
+      .limit(3);
+    if (herErr) throw new Error(`her alert_log lookup failed: ${herErr.message}`);
+    console.log(`\n  ${checkEmail} — last 3 alert_log rows:`);
+    for (const r of her ?? []) {
+      console.log(`    ${r.alert_date}  count=${String(r.opportunities_count).padStart(3)}  ${String(r.delivery_status).padEnd(8)} ${r.error_message || ''}`);
+    }
   }
   console.log();
 })().catch((e) => {

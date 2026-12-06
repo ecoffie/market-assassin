@@ -76,7 +76,7 @@ export default function McpToolsReference() {
           setSignedIn(true);
           fetch('/api/mcp/account', { headers: getMIApiHeaders() })
             .then((r) => r.json())
-            .then((a) => { if (a?.success) setBalance(a.balance ?? 0); })
+            .then((a) => { if (a?.success) setBalance(typeof a.balance === 'number' ? a.balance : null); })
             .catch(() => { /* chip just omits the number */ });
         }
       } catch { /* logged-out is the default */ }

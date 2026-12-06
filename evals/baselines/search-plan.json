@@ -1,0 +1,129 @@
+{
+  "suite": "search-plan",
+  "config": null,
+  "sha": "91f34c7970a05656e61ae7f7ee78c8763974285d",
+  "recorded_at": "2026-12-06T03:36:59.203Z",
+  "runs_per_case": 1,
+  "cases": {
+    "host-what-they-sell-plus-agency": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "host-cyber-socom": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "two-word-capability": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "service-in-agency-free-text": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "capability-in-state": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "agency-and-state-in-one-sentence": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "forecast-hint-with-agency": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "set-aside-capability-state": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "anchored-exclusion": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "acronym-it": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "nothing-but-a-wrapper": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "who-buys-question": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "we-do-list": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "full-sentence-i-sell-to-buyer": {
+      "pass": false,
+      "blocker": true,
+      "held_out": false
+    },
+    "full-sentence-want-to-work-with": {
+      "pass": false,
+      "blocker": true,
+      "held_out": false
+    },
+    "wheres-the-money": {
+      "pass": false,
+      "blocker": true,
+      "held_out": false
+    },
+    "help-where-do-i-start": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "recompete-coming-up-in-state": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "set-aside-words-not-a-concept": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "help-me-alone": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "guard-money-as-capability": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-help-desk-keeps-help": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-selling-mid-sentence": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "guard-coming-soon-not-stripped-as-capability": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    }
+  }
+}

@@ -25,6 +25,7 @@ import { preflightPaidInput } from '@/lib/mcp/credit-integrity';
 import { classifyCallOutcome } from '@/lib/mcp/call-outcome';
 import { chatToolPolicy, isChatOfferable, type ChatToolPolicy } from './chat-tool-policy';
 import { redactToolArgs } from './redact-args';
+import { withTimeout, ChatTimeoutError } from './turn-deadlines';
 
 export const MAX_CALLS_PER_ROUND = 8;
 export const MAX_WRITES_PER_ROUND = 1;
@@ -87,24 +88,65 @@ export interface ChatToolExecutorOptions {
    */
   allowedToolNames?: ReadonlySet<string>;
   /**
+   * Optional NARROWING deny-list: these names are never offered nor executed this turn (e.g. the direct saved-search
+   * writes on a turn where the confirmed app actions own them). Like the allow-list, it can only remove tools.
+   */
+  blockedToolNames?: ReadonlySet<string>;
+  /**
    * Whose Vault grounds Vault-reading registry tools (drafting) when a coach is acting in an
    * authorized client workspace. Unset = the caller's own (unchanged). See chat-acting-scope.ts.
    */
   vaultEmail?: string;
   /** True when the acting workspace could not be resolved: Vault-reading tools refuse. */
   privateScopeUnavailable?: boolean;
+  /**
+   * A7: how long one call to a tool may run (ms). Unset = no limit (the previous behavior, kept for
+   * callers that bound the whole operation themselves). The Ask Mindy route always sets it.
+   */
+  toolTimeoutMs?: (name: string) => number;
+  /**
+   * Ask Mindy research mode: every registry tool runs with McpToolContext.samCacheOnly, so SAM-backed tools read
+   * Mindy's caches only and never call live SAM (Eric, 2026-11-25). Hosted MCP never sets it.
+   */
+  samCacheOnly?: boolean;
+  /**
+   * Called with every SUCCESSFUL call's name and result content (the JSON string the model sees). Ask Mindy app actions
+   * use it as this turn's evidence: map.open_record may only name a notice id a tool returned. Errors are swallowed.
+   */
+  onResult?: (name: string, content: string) => void;
+}
+
+/** A logging call may never hold up a turn: telemetry waits at most this long. */
+export const LOG_TIMEOUT_MS = 5_000;
+
+/** Per-round limits passed by the caller. */
+export interface RoundOptions {
+  /** Epoch ms after which no further call in this round starts, and running calls are cut off. */
+  deadlineAt?: number;
+  /** True once the turn has ended for the customer (watchdog): no further call starts, writes included. */
+  isCancelled?: () => boolean;
 }
 
 /** Registry tools that read the acting user's Vault (bound to the acting scope in chat). */
-export const VAULT_GROUNDED_TOOLS: ReadonlySet<string> = new Set(['draft_proposal', 'draft_proposal_section']);
+export const VAULT_GROUNDED_TOOLS: ReadonlySet<string> = new Set(['draft_proposal', 'draft_proposal_section', 'create_document']);
 
 function refusal(category: string, message: string): Record<string, unknown> {
   return { ok: false, state: 'unavailable', error_category: category, message };
 }
 
+/**
+ * Chat tools that are free by design (an action or a lookup, not a new intelligence answer). Their log rows
+ * carry billing_outcome 'nonbillable_free_tool', so they stay free if per-answer billing (#2110) is ever
+ * enabled, whatever their result looks like. The success/failure outcome is still classified normally.
+ */
+export const CHAT_FREE_TOOLS: ReadonlySet<string> = new Set(['create_document', 'find_my_documents', 'create_email_draft']);
+
 /** Outcome telemetry is best-effort: a classifier error must not cost the log row. */
-function safeOutcome(result: unknown): { outcome?: ReturnType<typeof classifyCallOutcome> } {
-  try { return { outcome: classifyCallOutcome(result) }; } catch { return {}; }
+function safeOutcome(name: string, result: unknown): { outcome?: ReturnType<typeof classifyCallOutcome> } {
+  try {
+    const o = classifyCallOutcome(result);
+    return { outcome: CHAT_FREE_TOOLS.has(name) ? { ...o, billingOutcome: 'nonbillable_free_tool' } : o };
+  } catch { return {}; }
 }
 
 /** JSON for the model; survives BigInt / circular values instead of throwing after a write. */
@@ -144,7 +186,8 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
 
   const isRegistered = (name: string) => tier0.names.has(name) || deps.isMcpTool(name);
   const allowed = opts.allowedToolNames;
-  const inAllowList = (name: string) => !allowed || allowed.has(name);
+  const blocked = opts.blockedToolNames;
+  const inAllowList = (name: string) => (!allowed || allowed.has(name)) && !(blocked && blocked.has(name));
   const policyFor = (name: string) => chatToolPolicy(name, isRegistered(name));
 
   // Tool JSON schemas, so redaction can validate enum fields against the declared values.
@@ -189,14 +232,14 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
     },
   ) {
     const isRegistry = deps.isMcpTool(name);
-    await deps.logCall({
+    const write = deps.logCall({
       userEmail: opts.userEmail,
       toolName: name || '(empty)',
       status,
       creditsCharged: 0, // observation period: price recorded, nothing deducted
       latencyMs: fields.latencyMs,
       channel: 'app_chat',
-      ...(fields.result !== undefined ? safeOutcome(fields.result) : {}),
+      ...(fields.result !== undefined ? safeOutcome(name, fields.result) : {}),
       trace: {
         executionId,
         chatSessionId: opts.chatSessionId,
@@ -208,12 +251,19 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
         errorCategory: fields.errorCategory ?? null,
       },
     });
+    try {
+      await withTimeout(Promise.resolve(write), LOG_TIMEOUT_MS, 'execution_log');
+    } catch (err) {
+      if (!(err instanceof ChatTimeoutError)) throw err;
+      console.error('[chat] execution log timed out (non-fatal):', name);
+    }
   }
 
   async function executeOne(
     call: ChatToolCall,
     budget: { calls: number; writes: number },
     planner: PlannerIdentity,
+    round: RoundOptions = {},
   ): Promise<ChatToolResult> {
     const executionId = randomUUID();
     const toolCallId = call.id || `call_${executionId.slice(0, 8)}`;
@@ -238,6 +288,21 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
       await log(planner, name, 'blocked_policy', executionId, { errorCategory: 'round_budget_exceeded' });
       return done('blocked_policy', 'not_evaluated', 'round_budget_exceeded',
         refusal('round_budget_exceeded', `Only ${MAX_CALLS_PER_ROUND} lookups run per step; this one was skipped. Do not treat it as an empty result.`));
+    }
+
+    // 1a) Turn cancelled (A7 watchdog): the customer has already been told the turn timed out, so nothing
+    // further may run on their behalf — above all no write.
+    if (round.isCancelled?.()) {
+      await log(planner, name, 'blocked_policy', executionId, { errorCategory: 'turn_cancelled' });
+      return done('blocked_policy', 'not_evaluated', 'turn_cancelled',
+        refusal('turn_cancelled', 'The turn ended before this lookup could run, so it did not run.'));
+    }
+
+    // 1b) Round deadline (A7): once the round's time is spent, later calls are refused, never started.
+    if (round.deadlineAt != null && Date.now() >= round.deadlineAt) {
+      await log(planner, name, 'blocked_policy', executionId, { errorCategory: 'round_deadline_exceeded' });
+      return done('blocked_policy', 'not_evaluated', 'round_deadline_exceeded',
+        refusal('round_deadline_exceeded', 'The lookups for this step ran out of time, so this one did not run. Do not treat it as an empty result.'));
     }
 
     // 2) Arguments. Refuse unparseable input instead of running it as {}.
@@ -307,15 +372,34 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
 
     // 6) Execute with per-tool error capture. ONLY the tool call itself is inside this try:
     // once the tool has returned (possibly after a write), nothing below may report it as failed.
+    // A7: the call is bounded by its own timeout and by the round deadline, whichever is sooner. A
+    // timed-out call keeps running in the background (tools take no abort signal); its late result is
+    // discarded, and a write's outcome is reported as UNKNOWN, never as done or not done.
     let result: Record<string, unknown> | undefined;
+    const limits = [
+      opts.toolTimeoutMs ? opts.toolTimeoutMs(name) : null,
+      round.deadlineAt != null ? round.deadlineAt - Date.now() : null,
+    ].filter((n): n is number => n != null);
+    const limitMs = limits.length ? Math.max(0, Math.min(...limits)) : null;
     try {
-      result = tier0.names.has(name)
+      const run = (async () => tier0.names.has(name)
         ? await tier0.execute(name, args)
         : (await deps.runMcpTool(name, args, {
             userEmail: opts.userEmail,
             ...(opts.vaultEmail && VAULT_GROUNDED_TOOLS.has(name) ? { vaultEmail: opts.vaultEmail } : {}),
-          })).result;
+            ...(opts.samCacheOnly ? { samCacheOnly: true } : {}),
+          })).result)();
+      result = limitMs == null ? await run : await withTimeout(run, limitMs, `tool:${name}`);
     } catch (err) {
+      if (err instanceof ChatTimeoutError) {
+        const latencyMs = Date.now() - started;
+        console.error(`[chat] tool ${name} timed out after ${err.ms} ms`);
+        await safeLog(planner, name, 'failed', executionId, { args, latencyMs, errorCategory: 'tool_timeout' });
+        return done('failed', policy.decision, 'tool_timeout', refusal('tool_timeout',
+          policy.decision === 'allowed_write'
+            ? 'This change did not confirm in time. It may still complete: tell the user to check before trying again, and do not say it was or was not made.'
+            : 'This lookup timed out, so its data is unavailable. Do not treat it as an empty result.'));
+      }
       const latencyMs = Date.now() - started;
       console.error(`[chat] tool ${name} failed:`, err);
       await safeLog(planner, name, 'failed', executionId, { args, latencyMs, errorCategory: 'tool_error' });
@@ -327,7 +411,9 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
     const latencyMs = Date.now() - started;
     const resourceIds = policy.decision === 'allowed_write' ? safeResourceIds(name, result) : null;
     await safeLog(planner, name, 'success', executionId, { args, latencyMs, resourceIds, result });
-    return { ...done('success', policy.decision, null, {}), content: safeStringify(result ?? {}, resourceIds) };
+    const content = safeStringify(result ?? {}, resourceIds);
+    if (opts.onResult) { try { opts.onResult(name, content); } catch (err) { console.error('[chat] onResult failed (non-fatal):', err); } }
+    return { ...done('success', policy.decision, null, {}), content };
   }
 
   /** logCall never throws by contract; this keeps a broken logger from ever affecting results. */
@@ -336,7 +422,7 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
   }
 
   /** Run one model round of tool calls. Always returns one result per call, in order. */
-  async function executeRound(calls: ChatToolCall[], planner: PlannerIdentity): Promise<ChatToolResult[]> {
+  async function executeRound(calls: ChatToolCall[], planner: PlannerIdentity, round: RoundOptions = {}): Promise<ChatToolResult[]> {
     const budget = { calls: 0, writes: 0 };
     const out: ChatToolResult[] = [];
     // Sequential, as before (parallel execution of independent calls is Phase 2). Each call is
@@ -345,7 +431,7 @@ export function createChatToolExecutor(opts: ChatToolExecutorOptions) {
     for (let i = 0; i < calls.length; i++) {
       const call = calls[i];
       try {
-        out.push(await executeOne(call, budget, planner));
+        out.push(await executeOne(call, budget, planner, round));
       } catch (err) {
         console.error('[chat] unexpected executor error (isolated to one call):', err);
         out.push({

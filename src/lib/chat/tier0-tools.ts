@@ -26,6 +26,7 @@ import { vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE, type ChatActingScope } from 
 import { matchRequirementsToEvidence } from '@/lib/proposal/evidence-match';
 import { parseRetrieveArgs, retrieveVault, RETRIEVAL_POOL_LIMITS, type VaultRetrievalDeps } from './vault-retrieval';
 import { selectPursuitDocExcerpts, type PursuitDocText } from '@/lib/proposal/pursuit-doc-excerpts';
+import { visiblePipelineRows, pipelineCounts, type PipelineCounts, type PipelineVisibilityRow } from '@/lib/pipeline/visibility';
 
 /** Production retrieval deps: the shared loader (all sections) + the shared hybrid matcher. */
 const defaultVaultDeps: VaultRetrievalDeps = {
@@ -68,7 +69,7 @@ export const TIER0_TOOL_DEFS = [
     function: {
       name: 'get_my_pipeline',
       description:
-        "Return the signed-in user's OWN tracked pursuits (their pipeline). Call this whenever they ask about their pipeline, their pursuits, their deadlines, what they're bidding/tracking, or 'which of mine is due first'. Returns their real rows only.",
+        "Return the signed-in user's OWN tracked pursuits (their pipeline). Call this whenever they ask about their pipeline, their pursuits, their deadlines, what they're bidding/tracking, or 'which of mine is due first'. Returns their real rows only. Each item carries pursuit_id and notice_id; pass notice_id to the solicitation tools (lookup_solicitation, get_solicitation_documents, get_solicitation_incumbent) when the user asks about one of their pursuits. notice_id is null when the pursuit has no SAM notice.",
       parameters: {
         type: 'object',
         properties: {
@@ -150,8 +151,40 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const PIPELINE_STAGES = new Set(['tracking', 'pursuing', 'bidding', 'submitted', 'won', 'lost']);
 
-interface PipelineRow {
-  id?: string;
+/** Items returned to the model (deadline-first). The total is counted separately and never capped. */
+export const PIPELINE_ITEM_CAP = 25;
+/** Rows in scope read for the visibility rule + counts. A full page leaves the counts unknown. */
+const PIPELINE_SCAN_CAP = 2000;
+
+/**
+ * Pure. total / showing / stage_counts / active_total / completed_total for get_my_pipeline.
+ * Unknown is never zero: a failed or missing count leaves total null unless the item list itself was not capped.
+ */
+export function pipelineTotals(shown: number, counts: PipelineCounts | null, scopeKind: 'own' | 'client' = 'own'): Record<string, unknown> {
+  // Own scope reads only the user's own rows; the Pipeline page also shows team-workspace pursuits. Say so on every
+  // count, so a lower number is never presented as the page's total (Agent 4, 2026-11-28).
+  const whose = scopeKind === 'client' ? "This client workspace's pursuits" : 'Your own pursuits';
+  const gap = scopeKind === 'client' ? '' : ' Team-workspace pursuits, if you have any, are counted only on the Pipeline page.';
+  if (!counts) {
+    return {
+      total: null, showing: shown, truncated: null, stage_counts: null, active_total: null, completed_total: null,
+      count_note: `${whose}: showing ${shown} (soonest deadlines first). The total and stage breakdown could not be counted — do not state a total or per-stage counts; point to the Pipeline page for them.`,
+    };
+  }
+  return {
+    total: counts.total,
+    showing: shown,
+    truncated: counts.total > shown,
+    stage_counts: counts.stage_counts,
+    active_total: counts.active_total,
+    completed_total: counts.completed_total,
+    count_note: counts.total > shown
+      ? `${whose}: showing ${shown} of ${counts.total} (soonest deadlines first; ${counts.active_total} active, ${counts.completed_total} completed), counted the way the Pipeline page counts (duplicates and archived pursuits excluded).${gap} Use total, stage_counts, active_total and completed_total — never the number of items.`
+      : `${whose}: all ${counts.total} are listed (${counts.active_total} active, ${counts.completed_total} completed; duplicates and archived pursuits excluded, as on the Pipeline page).${gap}`,
+  };
+}
+
+interface PipelineRow extends PipelineVisibilityRow {
   title?: string;
   agency?: string;
   stage?: string;
@@ -190,26 +223,38 @@ export function makeTier0Tools(
     const stage =
       typeof args?.stage === 'string' && PIPELINE_STAGES.has(args.stage) ? args.stage : null;
 
+    // The page's visibility fields come along so the SAME rule (src/lib/pipeline/visibility.ts) decides what counts.
     const cols =
-      'id, title, agency, stage, response_deadline, value_estimate, naics_code, set_aside, priority, next_action';
+      'id, notice_id, owner_email, user_email, created_at, is_archived, title, agency, stage, response_deadline, value_estimate, naics_code, set_aside, priority, next_action';
     if (scope.kind === 'unavailable') return unavailable;
-    // Client workspace: that workspace's pursuits only (pipeline GET's asClient branch).
-    let q = scope.kind === 'client'
+    // Scope unchanged: client workspace = that workspace's pursuits (pipeline GET's asClient branch); otherwise the
+    // signed-in user's own rows. (The page also ORs in team-workspace rows; widening that here is an access review.)
+    const q = scope.kind === 'client'
       ? db.from('user_pipeline').select(cols).eq('workspace_id', scope.workspaceId)
       : db.from('user_pipeline').select(cols).eq('user_email', boundEmail);
-    // deadline-ascending so "due first" is row 0; nulls last.
-    const base = q.order('response_deadline', { ascending: true, nullsFirst: false });
-    const runnable = stage ? base.eq('stage', stage).order('response_deadline', { ascending: true, nullsFirst: false }) : base;
-    const { data, error } = await runnable.limit(25);
+    // All rows in scope (archived included): the page de-dupes BEFORE hiding archived rows, and the order matters.
+    const { data, error } = await q.order('response_deadline', { ascending: true, nullsFirst: false }).limit(PIPELINE_SCAN_CAP);
 
     if (error) {
       return { ok: false, error: 'pipeline_unavailable', count: 0, items: [], ...workspaceNote };
     }
-    const rows = (data || []) as PipelineRow[];
+    const all = (data || []) as PipelineRow[];
+    const visible = visiblePipelineRows(all);
+    const inStage = stage ? visible.filter((r) => r.stage === stage) : visible;
+    // Soonest deadline first, nulls last (the de-dupe keeps first-seen order; re-sort to be exact).
+    const sorted = [...inStage].sort((a, b) => {
+      const da = a.response_deadline ? Date.parse(a.response_deadline) : Number.POSITIVE_INFINITY;
+      const dbb = b.response_deadline ? Date.parse(b.response_deadline) : Number.POSITIVE_INFINITY;
+      return da - dbb;
+    });
+    const rows = sorted.slice(0, PIPELINE_ITEM_CAP);
+    // A full scan page means rows may exist past it: counts are then unknown (null), never a floor read as a total.
+    const totals = pipelineTotals(rows.length, all.length >= PIPELINE_SCAN_CAP ? null : pipelineCounts(inStage), scope.kind === 'client' ? 'client' : 'own');
     if (rows.length === 0) {
       return {
         ok: true,
         count: 0,
+        ...totals,
         items: [],
         note: scope.kind === 'client'
           ? (stage ? `This client workspace has no pursuits in the "${stage}" stage.` : 'This client workspace has no pursuits yet.')
@@ -225,8 +270,16 @@ export function makeTier0Tools(
       ok: true,
       ...workspaceNote,
       count: rows.length,
+      ...totals,
       items: rows.map((r) => ({
+        // pursuit_id (user_pipeline.id) is the handle Proposal AI opens a pursuit by;
+        // notice_id is the SAM id the solicitation tools take (lookup_solicitation,
+        // get_solicitation_documents, get_solicitation_incumbent). Both are already on
+        // the row; exposing them lets the model chain from "my pursuit" to its notice
+        // instead of asking the user to retype the number. notice_id is null for a
+        // pursuit saved without a SAM notice; never guess one.
         pursuit_id: r.id ?? null,
+        notice_id: r.notice_id ?? null,
         title: r.title ?? null,
         agency: r.agency ?? null,
         stage: r.stage ?? null,
