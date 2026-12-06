@@ -105,6 +105,35 @@ describe('POST /api/stripe-webhook retry safety and secret logging', () => {
     expect(h.applyCreditOnce).toHaveBeenCalledTimes(2);
   });
 
+  it('overlapping retry while delivery 1 is still in flight awaits the real outcome (never returns premature 200 duplicate if delivery 1 fails)', async () => {
+    const { POST } = await import('./route');
+    const evt = piSucceededEvent('evt_inflight_overlap_1', 'pi_overlap_1');
+
+    let rejectFirst!: (err: Error) => void;
+    h.applyCreditOnce.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+        }),
+    );
+
+    const p1 = POST(makeRequest(evt));
+    const p2 = POST(makeRequest(evt));
+    // Give microtasks a tick so p2 attaches to inFlightEvents
+    await new Promise((r) => setTimeout(r, 0));
+    rejectFirst(new Error('db write failed mid-flight'));
+
+    await expect(p1).rejects.toThrow(/db write failed mid-flight/);
+    await expect(p2).rejects.toThrow(/db write failed mid-flight/);
+
+    // Subsequent retry after both failed must run and grant credits cleanly
+    h.applyCreditOnce.mockResolvedValueOnce({ applied: true, newBalance: 1000 });
+    const res3 = await POST(makeRequest(evt));
+    expect(res3.status).toBe(200);
+    expect(await res3.json()).toMatchObject({ received: true, mcp_autorecharge: true });
+    expect(h.applyCreditOnce).toHaveBeenCalledTimes(2);
+  });
+
   it('never logs any prefix or substring of live or test Stripe webhook signing secrets', async () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const { POST } = await import('./route');

@@ -57,8 +57,10 @@ function getStripe(testMode = false) {
   return new Stripe(testMode ? testKey : liveKey);
 }
 
-// Idempotency check
+// Idempotency: completed 2xx events stay in processedEvents; in-flight attempts are tracked
+// separately so an overlapping Stripe retry awaits the real outcome (never a premature 200 duplicate).
 const processedEvents = new Set<string>();
+const inFlightEvents = new Map<string, Promise<{ status: number; body: string; contentType: string }>>();
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
@@ -110,23 +112,38 @@ export async function POST(request: NextRequest) {
   if (processedEvents.has(event.id)) {
     return NextResponse.json({ received: true, duplicate: true });
   }
-  processedEvents.add(event.id);
-  if (processedEvents.size > 1000) {
-    const first = processedEvents.values().next().value;
-    if (first) processedEvents.delete(first);
+  const existingInFlight = inFlightEvents.get(event.id);
+  if (existingInFlight) {
+    const settled = await existingInFlight;
+    return new NextResponse(settled.body, {
+      status: settled.status,
+      headers: { 'content-type': settled.contentType },
+    });
   }
 
-  try {
+  const work = (async () => {
     const response = await handleVerifiedStripeEvent(event, isTestMode);
-    if (response.status >= 400) {
-      // Non-2xx asks Stripe to retry — release warm-instance dedup so the retry is not dropped.
-      processedEvents.delete(event.id);
+    const body = await response.text();
+    const contentType = response.headers.get('content-type') || 'application/json';
+    if (response.status < 400) {
+      processedEvents.add(event.id);
+      if (processedEvents.size > 1000) {
+        const first = processedEvents.values().next().value;
+        if (first) processedEvents.delete(first);
+      }
     }
-    return response;
-  } catch (err) {
-    // Thrown error during fulfillment — release warm-instance dedup so Stripe retries are not dropped as duplicates.
-    processedEvents.delete(event.id);
-    throw err;
+    return { status: response.status, body, contentType };
+  })();
+
+  inFlightEvents.set(event.id, work);
+  try {
+    const settled = await work;
+    return new NextResponse(settled.body, {
+      status: settled.status,
+      headers: { 'content-type': settled.contentType },
+    });
+  } finally {
+    inFlightEvents.delete(event.id);
   }
 }
 
