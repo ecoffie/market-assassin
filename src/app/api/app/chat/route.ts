@@ -28,6 +28,9 @@
  */
 
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
+import { kv } from '@vercel/kv';
+import { insertExchangeMessages } from '@/lib/chat/insert-exchange-messages';
+import { hasPrivateDocsMarker, privateDocsKvKey } from '@/lib/chat/private-docs-marker';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -415,18 +418,19 @@ USER PROFILE (use to personalize answers when relevant; if blank, write generica
  * the turn that read them.) A failed lookup answers TRUE: web search stays off when it can't be proven safe.
  */
 async function sessionHasReadPrivateDocs(sessionId: string): Promise<boolean> {
-  try {
-    const { data, error } = await getSupabase()
-      .from('mindy_chat_messages')
-      .select('id')
-      .eq('session_id', sessionId)
-      .eq('trace->>private_docs_read', 'true')
-      .limit(1);
-    if (error) return true;
-    return (data ?? []).length > 0;
-  } catch {
-    return true;
-  }
+  return hasPrivateDocsMarker(sessionId, {
+    dbHasMarker: async (sid) => {
+      const { data, error } = await getSupabase()
+        .from('mindy_chat_messages')
+        .select('id')
+        .eq('session_id', sid)
+        .eq('trace->>private_docs_read', 'true')
+        .limit(1);
+      if (error) throw new Error(error.message);
+      return (data ?? []).length > 0;
+    },
+    kvGet: (key) => kv.get(key),
+  });
 }
 
 async function persistExchange(params: {
@@ -473,9 +477,7 @@ async function persistExchange(params: {
     });
   }
 
-  // Insert both messages. The trace column is additive (migration
-  // 20261114_ask_mindy_execution_trace); if it is absent, retry without it so the
-  // conversation itself is never lost to a telemetry column.
+  // Insert both messages (retry + private-docs fail-closed rules live in insertExchangeMessages).
   const userRow = {
     session_id: params.sessionId,
     role: 'user',
@@ -490,16 +492,8 @@ async function persistExchange(params: {
     tokens_used: params.tokensUsed,
     latency_ms: params.latencyMs,
   };
-  const { error: insertErr } = await supabase
-    .from('mindy_chat_messages')
-    .insert([userRow, params.trace ? { ...assistantRow, trace: params.trace } : assistantRow]);
-  if (insertErr) {
-    console.error('[chat] message insert rejected:', insertErr.message);
-    if (params.trace) {
-      const { error: retryErr } = await supabase.from('mindy_chat_messages').insert([userRow, assistantRow]);
-      if (retryErr) console.error('[chat] message insert retry rejected:', retryErr.message);
-    }
-  }
+  await insertExchangeMessages(supabase.from('mindy_chat_messages'), userRow, assistantRow, params.trace,
+    () => kv.set(privateDocsKvKey(params.sessionId), '1'));
 }
 
 export async function POST(request: NextRequest) {

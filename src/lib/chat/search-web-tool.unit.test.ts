@@ -223,7 +223,10 @@ describe('web search is OFF for the rest of a conversation that read private doc
     expect(route).toContain('if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;');
     expect(route).toContain('disabled: () => privateDocsReadFlag.read,');
     expect(route).toContain("trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,");
-    expect(route).toMatch(/\.eq\('trace->>private_docs_read', 'true'\)[\s\S]{0,80}\.limit\(1\);\s*\n\s*if \(error\) return true;/);
+    // A DB error throws into hasPrivateDocsMarker, which answers TRUE (fail closed; private-docs-marker.unit.test.ts).
+    expect(route).toMatch(/\.eq\('trace->>private_docs_read', 'true'\)[\s\S]{0,80}\.limit\(1\);\s*\n\s*if \(error\) throw new Error/);
+    expect(route).toContain('return hasPrivateDocsMarker(sessionId, {');
+    expect(route).toContain('kvGet: (key) => kv.get(key),');
   });
 });
 
