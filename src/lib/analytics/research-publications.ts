@@ -89,7 +89,7 @@ export const PUBLICATIONS: Publication[] = [
     audience: ['government', 'contractor', 'research', 'press'],
     edition: '2026', version: null, slug: null,
     url: null, publishedDate: null,
-    gate: 'Planned. Not ready: the supply-side counts (OBS-001/002) are under review, and the behavioral standards (OBS-003..007) are not yet publishable. The report ships only when the standards it cites are.',
+    gate: 'Planned. Not ready: the supply-side standards (OBS-001/002) are in Production, but the behavioral standards (OBS-003..007) are not yet publishable. The report ships only when every standard it cites is.',
   },
   {
     id: 'RES-003',
