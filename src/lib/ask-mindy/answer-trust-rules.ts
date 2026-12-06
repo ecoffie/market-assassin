@@ -11,10 +11,11 @@
  */
 
 import { DEFENSE_LAG_LINE } from './outreach-rules';
+import { CURRENT_END_LABEL } from '@/lib/recompete/current-end-label';
 
 export const DATE_KIND_RULES = [
   'DATE KINDS: every date in an answer says what kind of date it is.',
-  '- Contract end date (period of performance ends): "the current contract ends <date>". It is NOT a recompete or release date; a follow-on, if any, is usually solicited months before, and the date is not announced.',
+  `- Contract end date (period of performance ends): write "${CURRENT_END_LABEL} <date>" (the same label the tools use). It is the end of the CURRENT period of performance, not necessarily the end of the contract: options can run later. It is NOT a recompete or release date; a follow-on, if any, is usually solicited months before, and the date is not announced.`,
   '- Forecast date: the agency\'s planned quarter or date to solicit or award: "the agency plans to <solicit/award> around <date> (a plan, not a solicitation; plans move)".',
   '- Solicitation dates: posted date and response deadline from the notice ("responses due <date>").',
   '- Award date: when the award was signed.',

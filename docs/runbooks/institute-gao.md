@@ -51,7 +51,7 @@ coerced to one department. Phrase map: `src/lib/institute/document-agency.ts`.
 - Delete `agency-pain-points.json`
 - Start Federal Register or CRS from this runbook without an explicit task
 - Walk oversight.gov past the first page whose source ids are all already held, or past 8 pages, or past 200 new Institute rows. That is the whole backfill guard.
-- Delete or rewrite `agency_pain_points_db` rows, the 278 legacy `(Source: GAO)` strings, the replacement candidates, or `gao_high_risk`
+- Delete or rewrite `agency_pain_points_db` rows, the 265 legacy `(Source: GAO)` strings (13 mis-attributed copies were retired with approval on 2026-12-04), the replacement candidates, or `gao_high_risk`
 - Present AI `build-pain-points` output as SOURCE_FACT
 
 ## Verify

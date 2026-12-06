@@ -136,7 +136,9 @@ describe('help-answers: content rules', () => {
     expect(HELP_ENTRIES.write_proposal.offer?.name).toBe('draft_proposal');
     expect(HELP_ENTRIES.cancel_subscription.answer).toContain('**Manage / cancel**');
     expect(HELP_ENTRIES.cancel_subscription.answer).toContain('(https://getmindy.ai/account/cancel)');
-    expect(HELP_ENTRIES.cancel_subscription.answer).toContain('**Manage or cancel subscription**');
+    // The account menu has no cancel row since 2026-12-03 (five items); the route is Settings, Billing & credits.
+    expect(HELP_ENTRIES.cancel_subscription.answer).toContain('**Settings**, then **Billing & credits**');
+    expect(HELP_ENTRIES.cancel_subscription.answer).not.toContain('Manage or cancel subscription');
   });
 });
 

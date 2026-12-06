@@ -465,6 +465,10 @@ async function saveWorkspaceDefaults(
           agencies: defaults.target_agencies,
           alerts_enabled: true,
           updated_at: new Date().toISOString(),
+          // briefings_enabled deliberately omitted (SEC-5b): workspace membership never grants
+          // access_briefings, so a new member row takes the column default (false). An entitled
+          // member gets the flag from their own paid provisioning (ensure-notification-settings /
+          // briefings-entitlement), and an update here never turns an existing row's flag off.
         };
         if (cur) {
           await sb.from('user_notification_settings').update(patch).eq('user_email', memberEmail);

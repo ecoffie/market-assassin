@@ -219,3 +219,19 @@ describe('research mode streams tool evidence on traced previews only (benchmark
     vi.resetModules();
   });
 });
+
+describe('research mode traces for an exact trace account on production (scheduled regression)', () => {
+  const traces = (ev: SseEvent[]) => ev.filter((e) => e.type === 'trace');
+  it('listed verified email: traced on production; unlisted or "*": not', async () => {
+    flagOn();
+    vi.stubEnv('VERCEL_ENV', 'production'); vi.stubEnv('ASK_MINDY_TRACE_EVENTS', '');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', EMAIL);
+    vi.resetModules();
+    expect(traces(await ask(Q)).length).toBeGreaterThan(0);
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', '*');
+    vi.resetModules();
+    expect(traces(await ask(Q))).toEqual([]);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+});

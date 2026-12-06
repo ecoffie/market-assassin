@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import {
   getTwoFactorTokenFromRequest,
   verifyTwoFactorSessionToken,
@@ -20,6 +21,10 @@ import {
  * has rotated.
  */
 export async function POST(request: NextRequest) {
+  // Sessions are signed with TWO_FACTOR_SECRET only; fail closed with a clean 503 (not a 500) if it is missing.
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   try {
     const token = getTwoFactorTokenFromRequest(request);
     const result = verifyTwoFactorSessionToken(token);
