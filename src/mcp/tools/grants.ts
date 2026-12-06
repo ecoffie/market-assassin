@@ -30,6 +30,8 @@ export interface GrantsToolResult {
     total: number | null;
     /** Grants.gov statuses this call searched. No status asked → posted AND forecasted (spec: include forecasted programs). */
     statuses_searched: GrantStatus[];
+    /** Per-status upstream totals (null when a status call failed or its total is unknown). */
+    status_totals?: Partial<Record<GrantStatus, number | null>>;
     /** Forecasted rows returned (plans, not open opportunities), or null when forecasted was not searched or failed. */
     forecasted_count: number | null;
     /** Statuses whose Grants.gov call failed; present only when degraded. */
@@ -50,20 +52,16 @@ function parseGrantDateMs(value: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function dedupeGrants(grants: GrantResult[]): { items: GrantResult[]; duplicateCount: number } {
+function dedupeGrants(grants: GrantResult[]): GrantResult[] {
   const seen = new Set<string>();
   const items: GrantResult[] = [];
-  let duplicateCount = 0;
   for (const g of grants) {
     const key = g.oppNumber || g.url;
-    if (key && seen.has(key)) {
-      duplicateCount++;
-      continue;
-    }
+    if (key && seen.has(key)) continue;
     if (key) seen.add(key);
     items.push(g);
   }
-  return { items, duplicateCount };
+  return items;
 }
 
 export async function grantsSearch(input: GrantsToolInput): Promise<GrantsToolResult> {
@@ -76,9 +74,9 @@ export async function grantsSearch(input: GrantsToolInput): Promise<GrantsToolRe
   const runs: GrantSearchResult[] = await Promise.all(statuses.map((s) => searchGrants({
     keyword: input.keyword, agency: input.agency, category: input.category, status: s, limit,
   })));
-  const { items: deduped, duplicateCount } = statuses.length > 1
+  const deduped = statuses.length > 1
     ? dedupeGrants(runs.flatMap((r) => r.grants))
-    : { items: runs[0].grants, duplicateCount: 0 };
+    : runs[0].grants;
   const dateOrdered = statuses.length > 1
     ? deduped
       .map((g, i) => ({ g, i, ms: parseGrantDateMs(g.postedDate) }))
@@ -98,12 +96,19 @@ export async function grantsSearch(input: GrantsToolInput): Promise<GrantsToolRe
   const degraded = failedStatuses.length > 0;
   const anyUnknownTotal = runs.some((r) => r.degraded || r.total === null);
   const allRunsFullyCovered = !anyUnknownTotal && runs.every((r) => r.grants.length >= (r.total as number));
-  // If cross-status duplicates occurred on truncated pages, uninspected overlap makes the unique total unknown.
+  // Single status: upstream total (or null if unknown).
+  // Multi-status: only report a unique merged total when every status returned its full set so
+  // deduplication inspected all rows; otherwise report null and expose honest per-status totals.
   const total = anyUnknownTotal
     ? null
-    : duplicateCount > 0
-      ? (allRunsFullyCovered ? deduped.length : null)
-      : runs.reduce((n, r) => n + (r.total as number), 0);
+    : statuses.length === 1
+      ? runs[0].total
+      : allRunsFullyCovered
+        ? deduped.length
+        : null;
+  const statusTotals: Partial<Record<GrantStatus, number | null>> | undefined = statuses.length > 1
+    ? Object.fromEntries(statuses.map((s, i) => [s, runs[i].degraded ? null : runs[i].total]))
+    : undefined;
   const forecastedIdx = statuses.indexOf('forecasted');
   const forecastedCount = forecastedIdx === -1 || runs[forecastedIdx].degraded
     ? null
@@ -129,6 +134,7 @@ export async function grantsSearch(input: GrantsToolInput): Promise<GrantsToolRe
       count: res.grants.length,
       total: res.total,
       statuses_searched: statuses,
+      ...(statusTotals ? { status_totals: statusTotals } : {}),
       forecasted_count: forecastedCount,
       ...(failedStatuses.length > 0
         ? {

@@ -46,13 +46,13 @@ describe('rankGrantsByRelevance', () => {
     ]);
   });
 
-  it('matches complete title tokens rather than arbitrary prefixes', () => {
+  it('matches complete title tokens rather than arbitrary prefixes, treating trailing periods as boundaries', () => {
     const ranked = rankGrantsByRelevance([
       g('Rural Broadbanding Workforce Training'),
-      g('Rural Broadband Deployment'),
+      g('Expanding Rural Broadband.'),
     ], 'rural broadband');
     expect(ranked.map((x) => [x.title, x.match])).toEqual([
-      ['Rural Broadband Deployment', 'title'],
+      ['Expanding Rural Broadband.', 'title'],
       ['Rural Broadbanding Workforce Training', 'title_partial'],
     ]);
   });
@@ -229,17 +229,18 @@ describe('search_grants tool', () => {
     ]);
   });
 
-  it('cross-status overlap on truncated pages reports total=null instead of guessing unique total', async () => {
+  it('truncated multi-status pages report total=null and expose per-status totals (never assuming disjointness)', async () => {
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
       const body = JSON.parse(init.body) as Record<string, unknown>;
-      const status = body.oppStatuses === 'forecasted' ? 'forecasted' : 'posted';
+      const isForecast = body.oppStatuses === 'forecasted';
       return new Response(JSON.stringify({
-        oppHits: [hit('dup1', 'Rural Broadband Deployment', { oppStatus: status })],
-        hitCount: 50,
+        oppHits: [hit(isForecast ? 'f1' : 'p1', 'Rural Broadband Deployment', { oppStatus: isForecast ? 'forecasted' : 'posted' })],
+        hitCount: isForecast ? 40 : 60,
       }), { status: 200 });
     }));
     const r = await grantsSearch({ keyword: 'rural broadband', limit: 10 });
-    expect(r.grants).toHaveLength(1);
+    expect(r.grants).toHaveLength(2);
     expect(r._meta.total).toBeNull();
+    expect(r._meta.status_totals).toEqual({ posted: 60, forecasted: 40 });
   });
 });

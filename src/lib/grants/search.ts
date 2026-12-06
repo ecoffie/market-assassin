@@ -67,7 +67,15 @@ const GRANT_STOPWORDS = new Set(['and', 'for', 'the', 'with', 'from', 'into', 'p
 const ALN = /^\d{2}\.\d{3}$/;
 
 function normalizeGrantText(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim();
+  // Preserve dots only inside numeric codes like Assistance Listing numbers (e.g. "10.886");
+  // treat sentence-ending or punctuation periods as token boundaries.
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, ' ')
+    .replace(/(^|\s)\.+|\.+(\s|$)/g, ' ')
+    .replace(/(?<!\d)\.(?!\d)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function escapeRegExp(value: string): string {
@@ -76,7 +84,7 @@ function escapeRegExp(value: string): string {
 
 /** Keyword terms that can carry meaning in a title (3+ letters, not filler). */
 export function grantKeywordTerms(keyword: string): string[] {
-  return [...new Set(keyword.toLowerCase().split(/[^a-z0-9.]+/).filter((t) => t.length >= 3 && !GRANT_STOPWORDS.has(t)))];
+  return [...new Set(normalizeGrantText(keyword).split(' ').filter((t) => t.length >= 3 && !GRANT_STOPWORDS.has(t)))];
 }
 
 /**
