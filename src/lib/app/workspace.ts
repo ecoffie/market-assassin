@@ -322,10 +322,9 @@ export async function ensureWorkspaceMember(email: string) {
     .select('*')
     .eq('user_email', normalized)
     .order('created_at', { ascending: true });
-  // A failed lookup is unknown: the user's own workspace, writing nothing (never the brand-new-user upsert).
-  if (membershipsErr) {
-    return { workspaceId: personalWorkspaceId, member: { workspace_id: personalWorkspaceId, user_email: normalized, role: 'owner', status: 'active', id: '' } };
-  }
+  // A failed lookup is UNKNOWN: raise (no write). A route answers 503 "couldn't check access" (or 500), never a
+  // personal-only, fake-complete answer and never the brand-new-user upsert.
+  if (membershipsErr) throw new WorkspaceAccessUnknownError();
 
   const all = (memberships || []) as MembershipRow[];
 
@@ -353,7 +352,9 @@ export async function ensureWorkspaceMember(email: string) {
   const isExplicit = (m: MembershipRow) => !!m.invited_by || /^team-[^.@]+$/.test(m.workspace_id)
     || (!m.workspace_id.includes('@') && (normalized.split('@')[1] || '') !== m.workspace_id);
   for (const m of [...candidates.filter(isExplicit), ...candidates.filter((x) => !isExplicit(x))]) {
-    if (await membershipIsUsable(m, normalized, supabase)) return { workspaceId: m.workspace_id, member: m };
+    const v = await membershipUsability(m, normalized, supabase);
+    if (v === 'unknown') throw new WorkspaceAccessUnknownError(); // never fall back to personal on an unknown
+    if (v === 'usable') return { workspaceId: m.workspace_id, member: m };
   }
 
   // The user's own workspace, if it already exists.
@@ -442,7 +443,9 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
       if (m.workspace_id !== normalized) continue;
       const { data: invited, error: invErr } = await supabase.from('mi_beta_team_members').select('id')
         .eq('workspace_id', m.workspace_id).eq('invited_by', normalized).neq('user_email', normalized).limit(1);
-      if (!invErr && Array.isArray(invited) && invited.length) { existingTeam = m; break; }
+      // A failed lookup is unknown (503 upstream), never "no team" (creating a new one would split the team).
+      if (invErr) throw new WorkspaceAccessUnknownError();
+      if (Array.isArray(invited) && invited.length) { existingTeam = m; break; }
       continue;
     }
     if (await membershipIsUsable(m, normalized, supabase)) { existingTeam = m; break; }
@@ -468,25 +471,45 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
       accepted_at: new Date().toISOString(),
     }, { onConflict: 'workspace_id,user_email' });
 
-  // Concurrent upgrades for the same buyer must converge on ONE team: re-read this buyer's provisioned team-<id> owner
-  // memberships; the earliest wins, a newer duplicate is removed (it is this call's own, just-created row).
-  const { data: mine, error: mineErr } = await supabase.from('mi_beta_team_members').select('id, workspace_id, created_at')
-    .eq('user_email', normalized).eq('role', 'owner');
-  if (!mineErr && Array.isArray(mine)) {
-    const teams = (mine as Array<{ id: string; workspace_id: string; created_at?: string | null }>)
-      .filter((m) => /^team-[^.@]+$/.test(m.workspace_id))
-      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)));
-    const winner = teams[0];
-    if (winner && winner.workspace_id !== teamWorkspaceId) {
-      await supabase.from('mi_beta_team_members').delete().eq('workspace_id', teamWorkspaceId).eq('user_email', normalized);
-      await migratePersonalDataToWorkspace(normalized, winner.workspace_id);
-      return { workspaceId: winner.workspace_id, created: false };
-    }
+  // Concurrent upgrades for the same buyer converge on ONE team, idempotently: every call picks the same winner (the
+  // earliest ACTIVE team-<id> owner membership), moves the buyer's own records out of any losing team into the winner,
+  // and removes a losing owner row only when nobody else has joined that team. Whichever call finishes last repairs.
+  const winner = await convergeBuyerTeams(normalized, supabase);
+  if (winner && winner !== teamWorkspaceId) {
+    await migratePersonalDataToWorkspace(normalized, winner);
+    return { workspaceId: winner, created: false };
   }
 
   await migratePersonalDataToWorkspace(normalized, teamWorkspaceId);
 
   return { workspaceId: teamWorkspaceId, created: true };
+}
+
+/**
+ * Idempotent convergence for a buyer's duplicate provisioned teams (see provisionTeamWorkspace). Returns the winning
+ * team id (earliest active team-<id> owner membership), or null when there is none. Read failures are unknown (throw).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function convergeBuyerTeams(normalized: string, supabase: any): Promise<string | null> {
+  const { data: mine, error: mineErr } = await supabase.from('mi_beta_team_members').select('id, workspace_id, created_at, status')
+    .eq('user_email', normalized).eq('role', 'owner').eq('status', 'active');
+  if (mineErr) throw new WorkspaceAccessUnknownError();
+  const teams = ((mine || []) as Array<{ id: string; workspace_id: string; created_at?: string | null }>)
+    .filter((m) => /^team-[^.@]+$/.test(m.workspace_id))
+    .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)));
+  if (!teams.length) return null;
+  const winner = teams[0].workspace_id;
+  for (const loser of teams.slice(1)) {
+    // Move the buyer's own records out of the losing team (idempotent: a no-op once moved).
+    for (const table of ['user_pipeline', 'user_teaming_partners', 'user_target_list']) {
+      // truncation-ok: the update's returned payload is never read or counted (fire-and-forget re-stamp).
+      try { await supabase.from(table).update({ workspace_id: winner }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id); } catch { /* best-effort */ }
+    }
+    const { data: others, error: othersErr } = await supabase.from('mi_beta_team_members').select('id').eq('workspace_id', loser.workspace_id).neq('user_email', normalized).limit(1);
+    if (othersErr) throw new WorkspaceAccessUnknownError();
+    if (!others || !others.length) await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized);
+  }
+  return winner;
 }
 
 /**

@@ -66,10 +66,22 @@ async function getHandler(request: NextRequest) {
   // The caller's own focuses are read on their own (never crowded out of the limit by rows the access filter drops);
   // the workspace's focuses are read separately and filtered to members who may share it (Coach Mode: the client's).
   const supa = getAppSupabase();
-  const own = context.asClient
-    ? { data: [] as Array<Record<string, unknown>>, error: null }
-    : await supa.from('mi_beta_market_focuses').select('*').eq('user_email', context.email).order('updated_at', { ascending: false }).limit(25);
-  if (own.error) return NextResponse.json({ success: false, error: own.error.message }, { status: 500 });
+  // The caller's own focuses, minus those saved inside ANOTHER client's workspace (a coach's), filtered BEFORE the
+  // limit (paged), so excluded rows never crowd out the caller's own.
+  const ownRows: Array<Record<string, unknown>> = [];
+  if (!context.asClient) {
+    for (let page = 0; page < 10 && ownRows.length < 25; page++) {
+      const ownRes: { data: Array<Record<string, unknown>> | null; error: { message: string } | null } = await supa.from('mi_beta_market_focuses').select('*').eq('user_email', context.email)
+        .order('updated_at', { ascending: false }).range(page * 100, page * 100 + 99);
+      const ownPage = ownRes.data; const ownErr = ownRes.error;
+      if (ownErr) return NextResponse.json({ success: false, error: ownErr.message }, { status: 500 });
+      for (const r of (ownPage || [])) {
+        const ws: string = String(r.workspace_id || '');
+        if (ws === context.workspaceId || !(await isClientWorkspace(ws))) ownRows.push(r);
+      }
+      if (!ownPage || ownPage.length < 100) break;
+    }
+  }
   // The workspace's shared focuses, filtered BEFORE the limit: page through until 25 visible rows (or the end), so rows
   // the access filter drops never crowd out visible ones. Bounded at 10 pages of 100.
   const sharedVisible: Array<Record<string, unknown>> = [];
@@ -79,12 +91,6 @@ async function getHandler(request: NextRequest) {
     if (wsErr) return NextResponse.json({ success: false, error: wsErr.message }, { status: 500 });
     sharedVisible.push(...(await rowsVisibleToCaller((wsRows || []) as Array<Record<string, unknown> & { user_email?: string | null }>, context.email, context.workspaceId, { asClient: context.asClient })));
     if (!wsRows || wsRows.length < 100) break;
-  }
-  // The caller's own focuses saved inside ANOTHER client's workspace (a coach's) never show here.
-  const ownRows: Array<Record<string, unknown>> = [];
-  for (const r of (own.data || []) as Array<Record<string, unknown>>) {
-    const ws = String(r.workspace_id || '');
-    if (ws === context.workspaceId || !(await isClientWorkspace(ws))) ownRows.push(r);
   }
   const byId = new Map<unknown, Record<string, unknown>>();
   for (const r of [...ownRows, ...(sharedVisible as Array<Record<string, unknown>>)]) byId.set(r.id, r);

@@ -44,7 +44,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-import { canCallerTouchRow, isClientWorkspace, provisionTeamWorkspace, WorkspaceAccessUnknownError } from './workspace';
+import { canCallerTouchRow, convergeBuyerTeams, ensureWorkspaceMember, getAppSupabase, isClientWorkspace, provisionTeamWorkspace, WorkspaceAccessUnknownError } from './workspace';
 import { withAccessCheck } from './workspace-access-response';
 import { loadOwnedPursuit } from '@/lib/outcomes/store';
 
@@ -106,3 +106,53 @@ describe('workspace follow-ups', () => {
     expect(db.tables.mi_beta_team_members.filter((m) => m.user_email === 'buyer@corp.example' && String(m.workspace_id).startsWith('team-'))).toHaveLength(1);
   });
 });
+
+describe('follow-ups round 2 (Codex pre-check + Reviewers A/B)', () => {
+  it('F1: a failed membership lookup raises from ensureWorkspaceMember (no write, no personal fallback)', async () => {
+    db.tables.mi_beta_team_members.push(member('acme.example', 'boss@acme.example', { role: 'owner' }), member('acme.example', 'mate@acme.example', { invited_by: 'boss@acme.example' }));
+    db.failMemberLookup = true; // the per-workspace member lookups fail
+    db.failNeq = true;          // and so do the peer lookups (an unknown candidate)
+    await expect(ensureWorkspaceMember('boss@acme.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+    expect(db.writes).toEqual([]);
+  });
+  it('a failed legacy-team lookup during provisioning is unknown (never a new, split workspace)', async () => {
+    db.tables.mi_beta_team_members.push(member('owner@solo.example', 'owner@solo.example', { role: 'owner' }));
+    db.failNeq = true;
+    await expect(provisionTeamWorkspace('owner@solo.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+  });
+  it('F2 + winner rule: the earliest ACTIVE team wins; the buyer\'s rows stamped with the losing team move to it; an inactive older row never wins', async () => {
+    db.tables.mi_beta_team_members.push(
+      member('team-oldinactive', 'buyer@corp.example', { role: 'owner', status: 'removed', created_at: '2014-01-01T00:00:00Z' }),
+      member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+    );
+    db.tables.user_pipeline.push({ id: 'p1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
+    const winner = await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+    expect(winner).toBe('team-aaa111');
+    expect(db.tables.user_pipeline[0].workspace_id).toBe('team-aaa111');
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222')).toBe(false);
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-oldinactive')).toBe(true); // untouched
+  });
+  it('a losing team someone else already joined is never removed (only the buyer\'s rows move)', async () => {
+    db.tables.mi_beta_team_members.push(
+      member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+      member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+      member('team-bbb222', 'mate@corp.example', { invited_by: 'buyer@corp.example' }),
+    );
+    await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+    expect(db.tables.mi_beta_team_members.filter((m) => m.workspace_id === 'team-bbb222')).toHaveLength(2);
+  });
+  it('F4: remove-pursuit raises on an unknown membership (503), never "not found"', async () => {
+    const { removeOwnedPursuit } = await import('@/lib/pipeline/remove-pursuit');
+    const row = { id: 'p1', title: 't', stage: 'tracking', user_email: 'boss@acme.example' };
+    const fakeDb = { from: () => { const b: Record<string, unknown> = { select: () => b, eq: () => b, or: () => b, limit: async () => ({ data: [row], error: null }) }; return b; } } as never;
+    db.failMemberLookup = true;
+    await expect(removeOwnedPursuit(fakeDb, { workspaceId: 'acme.example', email: 'mate@acme.example' }, { id: 'p1' })).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+  });
+  it('coach\'s own focuses are filtered before the limit; contact lookups are chunked (source checks)', () => {
+    const mf = read('src/app/api/app/market-focus/route.ts');
+    expect(mf).toMatch(/for \(let page = 0; page < 10 && ownRows\.length < 25; page\+\+\)/);
+    expect(read('src/app/api/app/relationships/route.ts')).toMatch(/for \(let i = 0; i < contactIds\.length; i \+= 200\)/);
+  });
+});
+

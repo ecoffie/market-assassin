@@ -1,0 +1,73 @@
+/**
+ * Route-level (Codex pre-check on the workspace follow-ups): GET /api/app/relationships returns a contact link only
+ * when the contact is the caller's own or sits in the CURRENT workspace. A link left in client A's workspace after
+ * the contact moved to client B is never returned to a coach working in client A.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+type Row = Record<string, unknown>;
+const t = vi.hoisted(() => ({ tables: {} as Record<string, Row[]> }));
+
+vi.mock('@/lib/two-factor-session', () => ({ requireMIAuthSession: () => ({ ok: true }) }));
+vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
+vi.mock('@/lib/contractor-database', () => ({ searchContractors: async () => ({ contractors: [], total: 0 }) }));
+vi.mock('@/lib/utils/command-info', () => ({ getAllCommands: () => [], getEnhancedAgencyInfo: () => null }));
+vi.mock('@/lib/gov-contacts/contact-quality', () => ({ displayContactName: (x: unknown) => x }));
+vi.mock('@/lib/proposal/pursuit-access', () => ({ canAccessPursuit: async () => true }));
+vi.mock('@/lib/app/workspace', async (orig) => ({
+  ...(await orig<typeof import('@/lib/app/workspace')>()),
+  // a coach authorized for client A
+  resolveActiveWorkspace: async () => ({ workspaceId: 'client-a', asClient: true }),
+  ensureWorkspaceMember: async () => ({ workspaceId: 'coach@coaching.example', member: null }),
+  recordAppActivity: async () => {},
+}));
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    rpc: async () => ({ error: null }),
+    from: (table: string) => {
+      const filters: Array<(r: Row) => boolean> = [];
+      const rows = () => (t.tables[table] || []).filter((r) => filters.every((f) => f(r)));
+      const b: Record<string, unknown> = {
+        select: () => b, order: () => b, limit: () => b, range: () => b, not: () => b,
+        eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return b; },
+        in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return b; },
+        or: (expr: string) => {
+          const parts = expr.split(',').map((p) => p.split('.eq.'));
+          filters.push((r) => parts.some(([c, v]) => String(r[c]) === v));
+          return b;
+        },
+        maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
+        then: (res: (v: unknown) => unknown) => res({ data: rows(), error: null }),
+      };
+      return b;
+    },
+  }),
+}));
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost';
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'x';
+const pursuit = { id: 'p1', title: 'Roof repair', agency: 'Navy', stage: 'tracking', user_email: 'client@biz.example', workspace_id: 'client-a' };
+
+beforeEach(() => {
+  t.tables = {
+    mi_beta_contacts: [
+      { id: 'c-moved', user_email: 'client@biz.example', workspace_id: 'client-b', full_name: 'Moved' },
+      { id: 'c-here', user_email: 'client@biz.example', workspace_id: 'client-a', full_name: 'Here' },
+    ],
+    mi_beta_contact_opportunity_links: [
+      { id: 'l-moved', workspace_id: 'client-a', contact_id: 'c-moved', pipeline_id: 'p1', relationship_role: 'contact', user_pipeline: pursuit },
+      { id: 'l-here', workspace_id: 'client-a', contact_id: 'c-here', pipeline_id: 'p1', relationship_role: 'contact', user_pipeline: pursuit },
+    ],
+  };
+});
+
+describe('GET /api/app/relationships: links follow the contact\'s CURRENT workspace', () => {
+  it('a link whose contact moved to another client is not returned; a contact still here is', async () => {
+    const { GET } = await import('./route');
+    const res = await GET(new NextRequest('http://localhost/api/app/relationships?email=coach@coaching.example'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.links.map((l: { id: string }) => l.id)).toEqual(['l-here']);
+  });
+});

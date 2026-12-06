@@ -4,7 +4,7 @@
  * workspace from resolveActiveWorkspace). Never authenticates: the caller passes an already-verified identity.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isUsableMemberOf } from '@/lib/app/workspace';
+import { memberUsabilityOf, WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 /** PostgREST filter-value quoting: wrap in double quotes, escape backslash and double quote. */
 export function pgrstQuote(v: string): string {
@@ -22,7 +22,12 @@ export async function removeOwnedPursuit(
   target: { id?: string | null; noticeId?: string | null },
   // A pursuit found through the workspace is removable only if its author may share that workspace (never a record the
   // old email-domain auto-join put there). Injectable for tests.
-  authorMayShare: (author: string, workspaceId: string) => Promise<boolean> = (a, w) => isUsableMemberOf(a, w),
+  // Unknown membership raises (the route answers 503 "couldn't check access"), never "not found".
+  authorMayShare: (author: string, workspaceId: string) => Promise<boolean> = async (a, w) => {
+    const v = await memberUsabilityOf(a, w);
+    if (v === 'unknown') throw new WorkspaceAccessUnknownError();
+    return v === 'usable';
+  },
 ): Promise<RemovePursuitResult> {
   const email = owner.email.toLowerCase();
   // Values are double-quoted (PostgREST reserved-character quoting) so an email containing ',', '.', '(' or ')'

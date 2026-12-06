@@ -528,9 +528,19 @@ async function getHandler(request: NextRequest) {
     const contactIds = [...new Set(((links || []) as LinkRow[]).map((l) => String(l.contact_id || '')).filter(Boolean))];
     let visibleContactIds = new Set<string>();
     if (contactIds.length) {
-      const { data: contactRows, error: contactErr } = await getSupabase().from('mi_beta_contacts').select('id, user_email').in('id', contactIds).range(0, 999);
-      if (contactErr) throw contactErr;
-      visibleContactIds = new Set((await rowsVisibleToCaller((contactRows || []) as Array<{ id: string; user_email?: string | null }>, normalizedEmail, workspaceId, { asClient })).map((c) => String(c.id)));
+      // Chunked: every linked contact is checked (no silent 1,000-row cut).
+      const contactRows: Array<{ id: string; user_email?: string | null; workspace_id?: string | null }> = [];
+      for (let i = 0; i < contactIds.length; i += 200) {
+        // truncation-ok: at most 200 ids per query (chunked by primary key), far under the 1,000-row cap.
+        const { data: chunk, error: contactErr } = await getSupabase().from('mi_beta_contacts').select('id, user_email, workspace_id').in('id', contactIds.slice(i, i + 200));
+        if (contactErr) throw contactErr;
+        contactRows.push(...((chunk || []) as typeof contactRows));
+      }
+      // The contact must be the caller's own or sit in the CURRENT workspace (a link left behind after the contact moved
+      // to another client never reveals it), and pass the author rule.
+      const here = ((contactRows || []) as Array<{ id: string; user_email?: string | null; workspace_id?: string | null }>)
+        .filter((c) => c.workspace_id === workspaceId || normalizeEmail(String(c.user_email || '')) === normalizedEmail);
+      visibleContactIds = new Set((await rowsVisibleToCaller(here, normalizedEmail, workspaceId, { asClient })).map((c) => String(c.id)));
     }
     const pursuitOk = new Map<string, boolean>();
     const visibleLinks: LinkRow[] = [];

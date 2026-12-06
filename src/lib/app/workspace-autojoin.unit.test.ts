@@ -130,10 +130,10 @@ describe('Codex hardening', () => {
     db.tables.mi_beta_team_members.push(member('team-example.com', 'a@team-example.com', { role: 'owner' }), member('team-example.com', 'b@team-example.com'));
     expect((await resolveActiveWorkspace('b@team-example.com', noHeaders)).workspaceId).toBe('b@team-example.com');
   });
-  it('a failed peer lookup is never "solo" (fail closed)', async () => {
+  it('a failed peer lookup is never "solo": it is UNKNOWN and raises (the route answers 503), never a personal fallback', async () => {
     db.tables.mi_beta_team_members.push(member('solo.example', 'me@solo.example', { role: 'owner' }));
     db.failNeq = true;
-    expect((await resolveActiveWorkspace('me@solo.example', noHeaders)).workspaceId).toBe('me@solo.example');
+    await expect(resolveActiveWorkspace('me@solo.example', noHeaders)).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
   });
   it('buying Team never claims a domain workspace other people are already in (a fresh team-<id>)', async () => {
     db.tables.mi_beta_team_members.push(member('corp.example', 'auto@corp.example', { role: 'owner' }));
