@@ -29,6 +29,9 @@ import { addonById } from '@/lib/billing/pro-credit-addons';
 import { isMindyAppSubscription, MINDY_APP_PRODUCT } from '@/lib/billing/app-subscription-end';
 import { TRIAL_AGAIN_URL } from '@/lib/billing/trial-repeat-guard';
 import { resolvePlan } from '@/lib/access/current-plan';
+import { isProEmail } from '@/lib/access/require-pro';
+import { resolveAccessTriState } from '@/lib/access/resolve-access';
+import { resolvePayer } from '@/lib/mcp/payer';
 import { verifyUserSession } from '@/lib/api-auth';
 import { getLinkedEmails } from '@/lib/mindy/linked-emails';
 import { getTwoFactorTokenFromRequest, verifyTwoFactorSessionToken } from '@/lib/two-factor-session';
@@ -88,15 +91,46 @@ async function checkCallerTrialEligibility(
   }
   if (!callerEmail) return { status: 'anonymous' };
 
-  // 1) Check Mindy plan state — Pro / Team / Enterprise members are never eligible for a new trial.
-  try {
-    const plan = await resolvePlan(callerEmail);
-    if (plan !== 'free') {
-      return { status: 'ineligible', redirectTo: BILLING_URL, reason: `plan_${plan}` };
-    }
-  } catch (e) {
-    console.error('[checkout:pro-credits] resolvePlan failed; failing closed:', e);
-    return { status: 'unreadable', reason: 'plan_lookup_failed' };
+  // 1) Check all Mindy entitlement / trial sources (same fail-closed checks as /api/app/me):
+  //    plan, isProEmail, resolveAccessTriState (KV / user_profiles / user_notification_settings),
+  //    and pooled Team seat membership. Any confirmed paid/trial/team member goes to Billing;
+  //    any unreadable source fails closed (unknown is never "free").
+  const [plan, proFeatures, accessTri, teamSeat] = await Promise.all([
+    resolvePlan(callerEmail).catch((e) => {
+      console.error('[checkout:pro-credits] resolvePlan failed; failing closed:', e);
+      return null;
+    }),
+    isProEmail(callerEmail).catch((e) => {
+      console.error('[checkout:pro-credits] isProEmail failed; failing closed:', e);
+      return null;
+    }),
+    resolveAccessTriState(callerEmail).catch((e) => {
+      console.error('[checkout:pro-credits] resolveAccessTriState failed; failing closed:', e);
+      return { level: 'unknown' as const, source: 'unknown' as const, trialEndsAt: null };
+    }),
+    resolvePayer(callerEmail)
+      .then((p) =>
+        p.kind === 'pool' || p.kind === 'selection_required' || p.kind === 'pool_unavailable'
+          ? true
+          : p.kind === 'personal'
+            ? false
+            : null,
+      )
+      .catch((e) => {
+        console.error('[checkout:pro-credits] resolvePayer failed; failing closed:', e);
+        return null;
+      }),
+  ]);
+  const isConfirmedPaidOrTrial =
+    (plan !== null && plan !== 'free') ||
+    proFeatures === true ||
+    accessTri.level === 'pro' ||
+    teamSeat === true;
+  if (isConfirmedPaidOrTrial) {
+    return { status: 'ineligible', redirectTo: BILLING_URL, reason: `plan_${plan ?? 'paid'}` };
+  }
+  if (plan !== 'free' || proFeatures !== false || accessTri.level !== 'free' || teamSeat !== false) {
+    return { status: 'unreadable', reason: 'entitlement_lookup_incomplete' };
   }
 
   // 2) Check Stripe subscriptions across the caller's verified email + verified linked emails.

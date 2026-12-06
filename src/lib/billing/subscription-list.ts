@@ -9,7 +9,7 @@
  * (/api/app/billing/portal), opened on the customer that holds the subscription.
  */
 import type Stripe from 'stripe';
-import { resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
+import { listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES, resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
 import { subscriptionGrantForPriceId } from '@/lib/mcp/packages';
 import { MCP_SUBSCRIPTION_TYPE } from '@/lib/mcp/stripe-subscription';
 import { appTierForAmount } from '@/lib/mcp/app-tier-subscription';
@@ -37,7 +37,7 @@ export interface SubscriptionRow {
   trialUpgradeEligible: boolean;
 }
 
-const LIVE = new Set(['active', 'trialing', 'past_due', 'unpaid']);
+const LIVE = new Set<Stripe.Subscription.Status>(MANAGEABLE_SUB_STATUSES);
 
 /** MCP credit plans are recognised by their Stripe price id, else by checkout metadata. */
 export function subscriptionKind(sub: Pick<Stripe.Subscription, 'metadata' | 'items'>): SubscriptionKind {
@@ -95,13 +95,10 @@ export async function listLiveSubscriptions(stripe: Stripe, emails: string[]): P
   for (const email of emails) {
     const { customer } = await resolveStripeCustomerByEmail(stripe, email);
     if (!customer) continue;
-    const subs = await stripe.subscriptions.list({
-      customer: customer.id,
-      status: 'all',
-      limit: 20,
+    const subs = await listCustomerSubscriptions(stripe, customer.id, {
       expand: ['data.items.data.price'],
     });
-    for (const sub of subs.data) {
+    for (const sub of subs) {
       if (!LIVE.has(sub.status) || seen.has(sub.id)) continue;
       seen.add(sub.id);
       const price = primaryItem(sub)?.price;

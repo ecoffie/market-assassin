@@ -98,11 +98,13 @@ describe('/pricing Pro credit add-on picker', () => {
   });
 
   it.each([
-    ['desktop', 1280],
-    ['mobile', 390],
-  ] as const)('%s (%dpx): fails closed on both forms when a signed-in user has an unreadable /api/app/me eligibility result', async (_label, width) => {
+    ['desktop', 1280, 'HTTP 503', () => new Response(JSON.stringify({ error: 'auth_unavailable' }), { status: 503 })],
+    ['mobile', 390, 'HTTP 503', () => new Response(JSON.stringify({ error: 'auth_unavailable' }), { status: 503 })],
+    ['desktop', 1280, 'degraded trialCheckoutEligible=null', () => new Response(JSON.stringify({ email: 'u@example.com', plan: 'free', proFeatures: false, trialCheckoutEligible: null }), { status: 200 })],
+    ['mobile', 390, 'degraded trialCheckoutEligible=null', () => new Response(JSON.stringify({ email: 'u@example.com', plan: 'free', proFeatures: false, trialCheckoutEligible: null }), { status: 200 })],
+  ] as const)('%s (%dpx): fails closed on both forms when a signed-in user has an unreadable /api/app/me eligibility result (%s)', async (_label, width, _case, mkResponse) => {
     window.localStorage.setItem('mi_beta_auth_token', 'signed.token');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'auth_unavailable' }), { status: 503 })));
+    vi.stubGlobal('fetch', vi.fn(async () => mkResponse()));
     await mount(width);
     await act(async () => { pickAddon('+5,000 credits').click(); });
 

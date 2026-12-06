@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, TEAM_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
 import {
-  clearTrialStarted, isPostCheckoutPage, isTrialCheckoutHref, markTrialStarted, TRIAL_STARTED_KEY, trialStartedRecently,
+  clearTrialStarted, confirmSessionPlan, decideRepeatTrialClick, isPostCheckoutPage, readSessionToken, isTrialCheckoutHref, markTrialStarted, TRIAL_STARTED_KEY, trialStartedRecently,
 } from './trial-repeat-guard';
 
 function mem() {
@@ -64,5 +64,54 @@ describe('trial started record', () => {
     expect(() => markTrialStarted(blocked)).not.toThrow();
     expect(() => clearTrialStarted(blocked)).not.toThrow();
     expect(trialStartedRecently(blocked)).toBe(false);
+  });
+});
+
+describe('readSessionToken', () => {
+  it('returns the token or null, and never throws', () => {
+    const s = mem();
+    expect(readSessionToken(s)).toBeNull();
+    s.setItem('mi_beta_auth_token', 'tok');
+    expect(readSessionToken(s)).toBe('tok');
+    expect(readSessionToken({ getItem: () => { throw new Error('blocked'); } })).toBeNull();
+  });
+});
+
+describe('confirmSessionPlan: only a server-verified plan counts; unknown is null, never "free"', () => {
+  const resp = (status: number, body: unknown) => (async () => ({ ok: status < 300, status, json: async () => body })) as unknown as typeof fetch;
+  it('returns the plan /api/app/me verified', async () => {
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: false, trialCheckoutEligible: true }))).toBe('free');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'pro', proFeatures: true, trialCheckoutEligible: false }))).toBe('pro');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'team', proFeatures: true, trialCheckoutEligible: false }))).toBe('team');
+  });
+  it('treats proFeatures=true or trialCheckoutEligible=false as paid even if plan degraded to free (never fails open)', async () => {
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: true, trialCheckoutEligible: false }))).toBe('pro');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: null, proFeatures: true, trialCheckoutEligible: false }))).toBe('pro');
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: false, trialCheckoutEligible: false }))).toBe('pro');
+  });
+  it('null for no token, a rejected/expired token, a failed lookup, unknown proFeatures/trialCheckoutEligible on free, or missing plan', async () => {
+    expect(await confirmSessionPlan(null, resp(200, { email: 'a@b.com', plan: 'free', proFeatures: false, trialCheckoutEligible: true }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(401, { error: 'unauthorized' }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(503, { error: 'auth_unavailable' }))).toBeNull();
+    expect(await confirmSessionPlan('tok', (async () => { throw new Error('offline'); }) as unknown as typeof fetch)).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: null, proFeatures: false, trialCheckoutEligible: null }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: null, trialCheckoutEligible: null }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: false, trialCheckoutEligible: null }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free', proFeatures: false }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: 'free' }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { email: 'a@b.com', plan: '   ', proFeatures: false, trialCheckoutEligible: true }))).toBeNull();
+    expect(await confirmSessionPlan('tok', resp(200, { plan: 'free', proFeatures: false, trialCheckoutEligible: true }))).toBeNull();
+  });
+  it('bounds a stalled /api/app/me lookup and falls back to unknown (null)', async () => {
+    const neverSettles = (() => new Promise(() => {})) as unknown as typeof fetch;
+    expect(await confirmSessionPlan('tok', neverSettles, undefined, 15)).toBeNull();
+  });
+});
+
+describe('decideRepeatTrialClick', () => {
+  it('Free → checkout; any confirmed paid/trial plan → billing; unknown → finish account', () => {
+    expect(decideRepeatTrialClick('free')).toBe('checkout');
+    for (const p of ['pro', 'team', 'enterprise']) expect(decideRepeatTrialClick(p)).toBe('billing');
+    expect(decideRepeatTrialClick(null)).toBe('again');
   });
 });

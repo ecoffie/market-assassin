@@ -27,6 +27,9 @@ const h = vi.hoisted(() => ({
   customersList: vi.fn(),
   subscriptionsList: vi.fn(),
   resolvePlan: vi.fn(),
+  isProEmail: vi.fn(),
+  resolveAccessTriState: vi.fn(),
+  resolvePayer: vi.fn(),
   verifyUserSession: vi.fn(),
   getLinkedEmails: vi.fn(),
   verifyTwoFactorSessionToken: vi.fn(),
@@ -42,6 +45,15 @@ vi.mock('@/lib/stripe', () => ({
 }));
 vi.mock('@/lib/access/current-plan', () => ({
   resolvePlan: (...args: unknown[]) => h.resolvePlan(...args),
+}));
+vi.mock('@/lib/access/require-pro', () => ({
+  isProEmail: (...args: unknown[]) => h.isProEmail(...args),
+}));
+vi.mock('@/lib/access/resolve-access', () => ({
+  resolveAccessTriState: (...args: unknown[]) => h.resolveAccessTriState(...args),
+}));
+vi.mock('@/lib/mcp/payer', () => ({
+  resolvePayer: (...args: unknown[]) => h.resolvePayer(...args),
 }));
 vi.mock('@/lib/api-auth', () => ({
   verifyUserSession: (...args: unknown[]) => h.verifyUserSession(...args),
@@ -64,6 +76,9 @@ beforeEach(() => {
   h.verifyTwoFactorSessionToken.mockReturnValue({ valid: false });
   h.verifyUserSession.mockResolvedValue({ authenticated: false, email: null, reason: 'missing' });
   h.resolvePlan.mockResolvedValue('free');
+  h.isProEmail.mockResolvedValue(false);
+  h.resolveAccessTriState.mockResolvedValue({ level: 'free', source: 'none', trialEndsAt: null });
+  h.resolvePayer.mockResolvedValue({ kind: 'personal' });
   h.getLinkedEmails.mockImplementation(async (email: string) => [email]);
   h.customersList.mockResolvedValue({ data: [], has_more: false });
   h.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
@@ -237,7 +252,15 @@ describe('/api/checkout/pro-credits', () => {
     expect(resPlan.headers.get('location')).toBe('https://getmindy.ai/pricing?trial_check=unavailable');
     expect(h.sessionsCreate).not.toHaveBeenCalled();
 
-    // 3) Stripe subscriptions lookup throws
+    // 3) Entitlement source returns unknown (e.g. resolveAccessTriState degraded while plan says free)
+    h.resolvePlan.mockResolvedValueOnce('free');
+    h.resolveAccessTriState.mockResolvedValueOnce({ level: 'unknown', source: 'unknown', trialEndsAt: null });
+    const resUnknown = await POST(formPost({ addon: 'mid', billing: 'monthly', mi_token: 'signed.tok' }));
+    expect(resUnknown.status).toBe(303);
+    expect(resUnknown.headers.get('location')).toBe('https://getmindy.ai/pricing?trial_check=unavailable');
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+
+    // 4) Stripe subscriptions lookup throws
     h.resolvePlan.mockResolvedValueOnce('free');
     h.customersList.mockResolvedValueOnce({ data: [{ id: 'cus_err', deleted: false }], has_more: false });
     h.subscriptionsList.mockRejectedValueOnce(new Error('stripe 503'));

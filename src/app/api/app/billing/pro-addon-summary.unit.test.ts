@@ -16,7 +16,12 @@ vi.mock('@/lib/mindy/linked-emails', () => ({
   getLinkedEmails: vi.fn(async (email: string) => [email]),
 }));
 vi.mock('@/lib/stripe/resolve-customer', () => ({
-  resolveStripeCustomerByEmail: vi.fn(async () => ({ customer: { id: 'cus_1', email: 'pro@example.com' } })),
+  MANAGEABLE_SUB_STATUSES: ['active', 'trialing', 'past_due', 'unpaid', 'paused'],
+  resolvePreferredLinkedCustomer: vi.fn(async () => ({
+    customer: { id: 'cus_1', email: 'pro@example.com' },
+    resolvedVia: 'pro@example.com',
+  })),
+  listCustomerSubscriptions: vi.fn(async () => h.subs),
 }));
 vi.mock('stripe', () => {
   class FakeStripe {

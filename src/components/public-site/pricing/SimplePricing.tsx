@@ -170,7 +170,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   const [me, setMe] = useState<MePlan | null>(null);
   const [meEmail, setMeEmail] = useState<string | null>(null);
   const [meToken, setMeToken] = useState<string | null>(null);
-  const [meStatus, setMeStatus] = useState<'anonymous' | 'loading' | 'known' | 'unreadable'>('anonymous');
+  const [meStatus, setMeStatus] = useState<'anonymous' | 'loading' | 'known' | 'ineligible' | 'unreadable'>('anonymous');
   const [trialBlockNotice, setTrialBlockNotice] = useState<string | null>(null);
   useEffect(() => {
     let t: string | null = null;
@@ -180,7 +180,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
     setMeToken(token);
     setMeStatus('loading');
     let live = true;
-    fetch('/api/app/me', { headers: { 'x-mi-auth-token': token }, credentials: 'same-origin' })
+    fetch('/api/app/me', { headers: { 'x-mi-auth-token': token }, credentials: 'same-origin', cache: 'no-store' })
       .then(async (r) => {
         if (!live) return;
         if (r.status === 401) {
@@ -198,8 +198,19 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
           setMeStatus('unreadable');
           return;
         }
-        setMe(d.plan as MePlan);
+        const plan = d.plan as MePlan;
+        setMe(plan);
         setMeEmail(String(d.email));
+        if (plan === 'free') {
+          if (d.proFeatures === true || d.trialCheckoutEligible === false) {
+            setMeStatus('ineligible');
+            return;
+          }
+          if (d.proFeatures !== false || d.trialCheckoutEligible !== true) {
+            setMeStatus('unreadable');
+            return;
+          }
+        }
         setMeStatus('known');
       })
       .catch(() => {
@@ -210,8 +221,8 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
 
   /**
    * Repeat-trial + unreadable-eligibility guard for Pro + add-on POST forms (desktop & mobile).
-   * Matches TrialRepeatGuard on trial links, and fails closed when a signed-in user's plan could
-   * not be verified so they cannot reach a duplicate 14-day trial.
+   * Matches TrialRepeatGuard on trial links, and fails closed when a signed-in user's plan or
+   * trial eligibility could not be verified so they cannot reach a duplicate 14-day trial.
    */
   const handleAddonTrialSubmit = (
     e: React.FormEvent<HTMLFormElement>,
@@ -220,7 +231,13 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   ) => {
     let recentTrial = false;
     try { recentTrial = trialStartedRecently(window.localStorage); } catch { recentTrial = false; }
-    if (recentTrial) {
+    if (meStatus === 'ineligible') {
+      e.preventDefault();
+      e.stopPropagation();
+      trialNav.go(BILLING_URL);
+      return;
+    }
+    if (recentTrial && !(meStatus === 'known' && me === 'free')) {
       e.preventDefault();
       e.stopPropagation();
       trialNav.go(TRIAL_AGAIN_URL);
