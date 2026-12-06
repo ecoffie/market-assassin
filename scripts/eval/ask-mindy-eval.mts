@@ -161,9 +161,9 @@ async function runConfig(config: string): Promise<EvalItem[]> {
     const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
     let judged: EvalItem['judge'] = null;
     // Deterministic first: the judge runs only on items the deterministic gates did not already fail.
-    // Never start a paid judge call after an unmeasured turn (the budget is no longer enforceable).
-    if (judge && detPass && unmeasuredTurns > 0) {
-      row = { ...row, error: `judge not run: cost unmeasured on ${unmeasuredTurns} turn(s)` };
+    // Never start a paid judge call after an unmeasured turn, or once the chat turns have used up the budget.
+    if (judge && detPass && (unmeasuredTurns > 0 || spent >= budget)) {
+      row = { ...row, error: unmeasuredTurns > 0 ? `judge not run: cost unmeasured on ${unmeasuredTurns} turn(s)` : `judge not run: budget $${budget} reached` };
       judged = 'error';
     } else if (judge && detPass) {
       const answerModel = turnUsage(t.usage).answer_model;
@@ -196,9 +196,9 @@ for (const c of configs) {
       fingerprint: fingerprints[c] ?? null,
       results: items.map((i) => ({
         // A chat or judge error is UNGRADED, never a fail.
-        // A fallback-answered item is not the config under test (this runner's pass rule): ungraded, never a pass.
+        // A fallback-answered item is not the config under test: a FAIL, exactly as the shared ask-mindy suite records it.
         // Same id prefixes as this row's fingerprint (r10 / comp / bench), so results and fingerprint match by id.
-        id: `${({ r10: 'r10', competition: 'comp', benchmark: 'bench' } as const)[i.suite]}:${i.id}`, pass: i.error || i.label === 'error' || i.usage.fallback ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
+        id: `${({ r10: 'r10', competition: 'comp', benchmark: 'bench' } as const)[i.suite]}:${i.id}`, pass: i.error || i.label === 'error' ? null : i.usage.fallback ? false : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
         // A trace with no token counts is an UNMEASURED cost, not $0.
         // Tokens priced at $0 (an unpriced model) are unmeasured too.
         cost_usd: isUnmeasuredUsage(i.usage) ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,

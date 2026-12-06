@@ -41,6 +41,9 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
   if (!e) return empty;
   const steps = [e.planner as StepIn | null, e.answer as StepIn | null].filter((s): s is StepIn => !!s && typeof s === 'object');
   let cached: number | null = null, reasoning: number | null = null, cost = 0, pIn = 0, pOut = 0, unpriced = 0;
+  // Every turn has an answer step; one that is absent from the report (e.g. every answer attempt failed without
+  // reporting usage) leaves the turn's cost partial, never complete.
+  if (!e.answer || typeof e.answer !== 'object') unpriced++;
   for (const s of steps) {
     // The route sends normalized TokenUsage (#2971); normalizeUsage also accepts a raw provider object.
     const u = normalizeUsage(s.usage);

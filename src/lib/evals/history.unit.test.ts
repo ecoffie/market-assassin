@@ -258,3 +258,22 @@ describe('pre-check @ 4983becf: legacy totals and per-run axes', () => {
     expect(c.axes).toEqual({ grounding: false, trajectory: false });
   });
 });
+
+describe('pre-check @ d1ff9b09: a missing answer step is unmeasured; readHistory checks the row shape', () => {
+  it('planner usage but NO answer step in the report → unmeasured (planner-only cost is partial)', async () => {
+    const { turnUsage } = await import('../chat/eval/eval-run');
+    const { isUnmeasuredUsage } = await import('./history');
+    const u = turnUsage([{ planner: { model: 'gpt-4o', usage: { prompt_tokens: 100, completion_tokens: 10 } } }]);
+    expect(u.unpriced_steps).toBe(1);
+    expect(isUnmeasuredUsage(u)).toBe(true);
+  });
+
+  it('a JSON line with only v/suite/cases is not a history row', async () => {
+    const { writeFileSync, mkdirSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'eval-history-shape-'));
+    const p = historyPath(dir, 'ask-mindy');
+    mkdirSync(join(dir, 'evals', 'history'), { recursive: true });
+    writeFileSync(p, JSON.stringify({ v: 1, suite: 'ask-mindy', cases: [] }) + '\n');
+    expect(() => readHistory(p)).toThrow(/line 1 is not a history row/);
+  });
+});

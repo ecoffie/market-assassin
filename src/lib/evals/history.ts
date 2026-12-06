@@ -172,7 +172,8 @@ export function readHistory(path: string): HistoryRow[] {
     let v: unknown;
     try { v = JSON.parse(l); } catch { throw new Error(`${path}: line ${i + 1} is not valid JSON`); }
     const r = v as Partial<HistoryRow> | null;
-    if (!r || typeof r !== 'object' || r.v !== HISTORY_VERSION || typeof r.suite !== 'string' || !Array.isArray(r.cases)) {
+    if (!r || typeof r !== 'object' || r.v !== HISTORY_VERSION || typeof r.suite !== 'string' || !Array.isArray(r.cases)
+      || !r.totals || typeof r.totals !== 'object' || !r.cost || typeof r.cost !== 'object' || typeof r.at !== 'string') {
       throw new Error(`${path}: line ${i + 1} is not a history row (v${HISTORY_VERSION})`);
     }
     rows.push(r as HistoryRow);
