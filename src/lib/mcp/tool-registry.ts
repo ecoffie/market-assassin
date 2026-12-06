@@ -3147,8 +3147,8 @@ async function dispatchMcpTool(
     const signedIn = {
       account: ctx.userEmail,
       account_hint:
-        'If this is not the Mindy account you expected, disconnect and reconnect Mindy in your AI app\'s ' +
-        'connector settings while signed into the right Mindy account.',
+        'If this is not the Mindy account you expected: in an AI app, disconnect and reconnect Mindy in its ' +
+        'connector settings while signed into the right Mindy account; with an API key, use a key issued to that account.',
     };
     // The balance the next call actually spends (credit-account.ts): a pooled Team member's
     // calls bill the TEAM pool and never their personal balance, so reporting the personal
