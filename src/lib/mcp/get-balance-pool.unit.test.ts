@@ -88,5 +88,12 @@ describe('get_balance', () => {
     expect(JSON.stringify(result)).not.toMatch(/"balance":null/);
     expect((result as { _meta?: Record<string, unknown> })._meta).toMatchObject({ degraded: true, result_state: 'unavailable' });
   });
+
+  it('a failed PAYER lookup: the readable personal balance is NOT shown as balance (the next call would be refused)', async () => {
+    account = { personalBalance: 0, payer: 'unavailable', pool: null, spendable: null };
+    const { result } = await runMcpTool('get_balance', {}, ctx);
+    expect(result).toMatchObject({ balance: 'unknown', account: 'owner@example.com' });
+    expect((result as { _meta?: Record<string, unknown> })._meta).toMatchObject({ degraded: true, degraded_reason: 'payer_unresolved' });
+  });
 });
 

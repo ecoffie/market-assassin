@@ -3157,7 +3157,10 @@ async function dispatchMcpTool(
     if (!account.pool) {
       // Unknown is never 0 (#1975): a failed balance read reports "unknown", never "0 credits". It still names the
       // verified account, so a wrong-account connection can be spotted even while the balance read is down.
-      if (account.personalBalance === null) {
+      // Keyed on SPENDABLE, not the personal read: when the payer lookup fails (a Team member's pool cannot be
+      // resolved) the personal balance is readable but is NOT what the next call spends, so it must not be shown
+      // as `balance` (Codex round 3 on #2998).
+      if (account.spendable === null || account.personalBalance === null) {
         // Marked DEGRADED per the registry's result contract (grounded:false + degraded:true → result_state
         // 'unavailable'), so metering logs a system failure, never a success (Codex on #2998).
         return {
@@ -3165,7 +3168,7 @@ async function dispatchMcpTool(
             balance: 'unknown',
             ...signedIn,
             note: 'Your credit balance is temporarily unavailable. Please try again in a moment.',
-            _meta: { grounded: false, degraded: true, degraded_reason: 'balance_read_failed', result_state: 'unavailable' },
+            _meta: { grounded: false, degraded: true, degraded_reason: account.personalBalance === null ? 'balance_read_failed' : 'payer_unresolved', result_state: 'unavailable' },
           },
           credits,
         };
