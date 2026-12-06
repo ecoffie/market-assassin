@@ -4,10 +4,6 @@ import { consumeAccessLink } from '@/lib/access-links';
 import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 
 export async function POST(request: NextRequest) {
-  // Sessions are signed with TWO_FACTOR_SECRET only; fail closed with a clean 503 (not a 500) if it is missing.
-  if (!twoFactorSecret()) {
-    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
-  }
   try {
     const { token } = await request.json() as { token?: string };
     if (!token) {
@@ -30,6 +26,11 @@ export async function POST(request: NextRequest) {
     // identity legacy /briefings readers were missing — they relied on the plaintext
     // ma_access_email cookie. Mint the signed Mindy session here so /briefings authenticates from
     // it. The session names the LINK's email, never anything the request body claims.
+    // Only the briefings destination mints a session (signed with TWO_FACTOR_SECRET only). If the secret
+    // is missing, fail closed with a clean 503 for that destination; preference links never mint and work.
+    if (payload.destination === 'briefings' && !twoFactorSecret()) {
+      return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+    }
     const sessionToken = payload.destination === 'briefings' ? createMIAuthSessionToken(payload.email) : undefined;
 
     return NextResponse.json({
