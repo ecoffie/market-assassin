@@ -124,6 +124,26 @@ const SET_ASIDE_PHRASES: Array<{ phrase: string; key: SetAsideKey }> = [
 
 /** Leading imperative wrappers — only at the START of the query. */
 const WRAPPERS = ['show me', 'show', 'find me', 'find', 'get me', 'give me', 'list', 'search for', 'search', 'looking for', 'i want', 'i need', 'what are', 'are there any', 'any'];
+/**
+ * Customer framing a host passes through with the capability (Potato P2 first turns: "I sell X and want to sell to Y",
+ * "Where's the money for X?", "Help me, where do I start? I do X."). Only at the START of the query, repeatedly, and a
+ * separating comma goes with it. Never a capability: left in, "sell" / "money" / "help" became REQUIRED concepts and
+ * dropped every record without that word (evals/cases/search-plan.json, 2026-12-06). Whole phrases only; "help desk"
+ * keeps "help" because only "help me" is a frame.
+ */
+const LEADING_FRAMES = [
+  'where s the money for', 'where s the money in', 'where s the money', 'where is the money for', 'where is the money in', 'where is the money',
+  'who buys', 'who is buying', 'who are buying',
+  'where do i start', 'where should i start', 'help me',
+  'i sell', 'we sell', 'i provide', 'we provide', 'i offer', 'we offer', 'i do', 'we do',
+  'to sell', 'to work with',
+].sort((a, b) => b.length - a.length);
+/** "… and want to sell to / work with Y": the clause words go, the buyer after them is still extracted. */
+const INTENT_CLAUSE = / and (?:i |we )?(?:want|would like|am looking|are looking|hope|plan|need) to (?:sell|work|do business|contract|partner)(?: with| to| for| at| in)?(?= )/g;
+/** Timing filler with no capability or horizon meaning of its own ("contracts coming up for recompete"). */
+const TIMING_FILLER = ['coming up'];
+/** The words of a set-aside the set-aside phrase already captured. */
+const SET_ASIDE_WORDS = ['set asides', 'set aside'];
 /** Opportunity nouns — never a capability. */
 const OPP_NOUNS = ['opportunities', 'opportunity', 'opps', 'opp', 'solicitations', 'solicitation', 'bids', 'rfps', 'rfp', 'rfqs', 'rfq', 'notices'];
 /** "contract(s)" routes to opportunities only when another structured intent was found (Maps rule). */
@@ -183,6 +203,17 @@ export function extractStructuredIntent(raw: string): StructuredIntent {
   for (const w of WRAPPERS) {
     if (p.startsWith(` ${w} `)) { out.stripped.push(w); p = ` ${p.slice(w.length + 2)}`; wrapped = true; break; }
   }
+  // Leading customer framing (repeatedly, with a separating comma), then a trailing sales-intent clause.
+  for (let changed = true; changed;) {
+    changed = false;
+    p = p.replace(/^ ,(?= )/, '');
+    for (const f of LEADING_FRAMES) {
+      if (p.startsWith(` ${f} `)) { out.stripped.push(f); p = ` ${p.slice(f.length + 2)}`; changed = true; break; }
+    }
+  }
+  p = p.replace(INTENT_CLAUSE, (m) => { out.stripped.push(m.trim()); return ' '; });
+  for (const w of TIMING_FILLER) { const r = takePhrase(p, w); if (r.hit) { p = r.rest; out.stripped.push(w); } }
+
   // A leading "<word> me <opportunity noun>" is an imperative addressed to the user WHATEVER the verb —
   // "shoe me opportunities in the Virgin Islands" is a request, not a search for shoes (saved search
   // c3f908e3, 2026-09-23: "shoe" became a required concept ∧ VI → 0 while VI had live notices).
@@ -202,6 +233,7 @@ export function extractStructuredIntent(raw: string): StructuredIntent {
     const r = takePhrase(p, s.phrase);
     if (r.hit) { p = r.rest; if (!out.setAsides.includes(s.key)) out.setAsides.push(s.key); }
   }
+  if (out.setAsides.length) for (const w of SET_ASIDE_WORDS) { const r = takePhrase(p, w); if (r.hit) { p = r.rest; out.stripped.push(w); } }
   // "in XX" with a 2-letter code is a LOCATION ("janitorial in va"); a bare "va" stays an agency.
   p = p.replace(/ in ([a-z]{2})(?= )/g, (m, code: string) => {
     const c = code.toUpperCase();
