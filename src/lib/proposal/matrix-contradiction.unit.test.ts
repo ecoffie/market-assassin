@@ -49,6 +49,11 @@ describe('contradictedTerms', () => {
     expect(contradictedTerms('The contractor should respond within 2 hours.', 'The contractor shall respond within 2 hours.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Offerors must include an executive summary.', 'Offerors may include an executive summary.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Offerors can submit proposals electronically.', 'Offerors will submit proposals electronically.').length).toBeGreaterThan(0);
+    // Multi-deliverable swapped modality sharing the same verb ("submit").
+    expect(contradictedTerms(
+      'Contractors must submit invoices and may submit progress reports.',
+      'Contractors may submit invoices and must submit progress reports.',
+    ).length).toBeGreaterThan(0);
   });
 
   // Codex P0 (a): swapped proposal & questions deadlines must NOT verify.
@@ -61,6 +66,15 @@ describe('contradictedTerms', () => {
     expect(contradictedTerms(
       'Proposals are due by 10:00 AM Eastern Time.',
       source,
+    ).length).toBeGreaterThan(0);
+    // Dotted meridiems ("2 p.m." / "10 a.m.") and 24-hour times ("10:00" / "14:00") also catch swaps.
+    expect(contradictedTerms(
+      'Questions due 2 p.m. and proposals due 10 a.m.',
+      'Questions due 10 a.m. and proposals due 2 p.m.',
+    ).length).toBeGreaterThan(0);
+    expect(contradictedTerms(
+      'Questions due 14:00 and proposals due 10:00.',
+      'Questions due 10:00 and proposals due 14:00.',
     ).length).toBeGreaterThan(0);
     // Reordered but faithful assignment still verifies.
     expect(contradictedTerms(

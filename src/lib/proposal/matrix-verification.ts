@@ -376,8 +376,17 @@ function obligationStrength(text: string): {
       const target = isMand ? mandatoryByVerb : permissiveByVerb;
       for (let j = i + 1; j < Math.min(toks.length, i + 5); j++) {
         if (!isContent(toks[j]) || MODAL_AUX.has(toks[j])) continue;
-        const k = stem(toks[j]);
-        if (!target.has(k)) target.set(k, { modal: t, verb: toks[j] });
+        const verb = toks[j];
+        const vk = stem(verb);
+        if (!target.has(vk)) target.set(vk, { modal: t, verb });
+        // Also bind (verb + first object) so multi-deliverable clauses sharing one verb
+        // ("must submit invoices and may submit progress reports") do not cancel each other out.
+        for (let m = j + 1; m < Math.min(toks.length, j + 4); m++) {
+          if (!isContent(toks[m]) || MODAL_AUX.has(toks[m])) continue;
+          const ok = `${vk}:${stem(toks[m])}`;
+          if (!target.has(ok)) target.set(ok, { modal: t, verb: `${verb} ${toks[m]}` });
+          break;
+        }
         break;
       }
       return;
@@ -423,6 +432,17 @@ function polarity(text: string): { pos: Map<string, string>; neg: Map<string, st
 const clockTimes = (s: string) => (normalize(s).match(/\b\d{1,2}(?::\d{2})?\s?(?:a\.?m\.?|p\.?m\.?)(?![a-z])/g) || [])
   .map((t) => t.replace(/[\s.]/g, '').replace(/:00/, ''));
 
+/** Meridiem times plus bare 24-hour times ("10:00", "14:00") for clause-level deadline binding. */
+function clauseTimes(s: string): string[] {
+  const cleaned = normalize(s).replace(/\b([ap])\.m\.(?!\w)/g, '$1m');
+  const meridiem = clockTimes(cleaned);
+  // Strip meridiem-qualified clock times before reading bare 24-hour HH:MM tokens.
+  const withoutMeridiem = cleaned.replace(/\b\d{1,2}(?::\d{2})?\s?(?:am|pm)(?![a-z])/g, ' ');
+  const bare24 = (withoutMeridiem.match(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/g) || [])
+    .map((t) => t.replace(/^0(?=\d:)/, ''));
+  return [...new Set([...meridiem, ...bare24])];
+}
+
 const CLAUSE_GENERIC_STEMS = new Set([
   'due', 'later', 'date', 'time', 'clos', 'deadli', 'betwee', 'from', 'until', 'throug',
   'before', 'after', 'prior', 'day', 'hour', 'minut', 'easter', 'centra', 'mounta', 'pacifi',
@@ -443,16 +463,18 @@ interface TimeClause {
  * proposals due 10 AM" against "questions due 10 AM and proposals due 2 PM").
  */
 function extractTimeClauses(norm: string): TimeClause[] {
-  const sentences = norm.split(/[.;\n]+/).map((s) => s.trim()).filter(Boolean);
+  // Collapse dotted meridiems ("2 p.m.", "10 a.m.") before splitting on periods.
+  const safeNorm = norm.replace(/\b([ap])\.m\.(?!\w)/g, '$1m');
+  const sentences = safeNorm.split(/[.;\n]+/).map((s) => s.trim()).filter(Boolean);
   const rawClauses: string[] = [];
   for (const sent of sentences) {
     const parts = sent.split(/(?:,\s*)?\b(?:and|while|whereas)\b\s+/);
     let buf = parts[0] ?? '';
     for (let i = 1; i < parts.length; i++) {
       const next = parts[i];
-      // Do NOT split "between 6:00 pm and 2:00 am" — it is a single time range.
-      const isTimeRangeJoin = /\bbetween\s+\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?$/.test(buf.trim());
-      if (!isTimeRangeJoin && clockTimes(buf).length > 0 && clockTimes(next).length > 0) {
+      // Do NOT split "between 6:00 pm and 2:00 am" or "between 10:00 and 14:00" — single time range.
+      const isTimeRangeJoin = /\bbetween\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?$/.test(buf.trim());
+      if (!isTimeRangeJoin && clauseTimes(buf).length > 0 && clauseTimes(next).length > 0) {
         rawClauses.push(buf);
         buf = next;
       } else {
@@ -463,7 +485,7 @@ function extractTimeClauses(norm: string): TimeClause[] {
   }
   const clauses: TimeClause[] = [];
   for (const c of rawClauses) {
-    const times = [...new Set(clockTimes(c))];
+    const times = clauseTimes(c);
     if (!times.length) continue;
     const subjects = new Set(
       contentWords(c).filter((w) => !/\d/.test(w) && !CLAUSE_GENERIC_STEMS.has(w)),
