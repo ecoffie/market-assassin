@@ -300,4 +300,46 @@ describe('computeAllClassifications read-error safety (unknown is never zero)', 
       has_active_subscription: true,
     });
   });
+
+  it('does not let an expired $997 Pro Giant bundle override a live $52 Pro Member subscription on a duplicate ID', async () => {
+    state.customers = [
+      { id: 'cus_a_bundle_old', email: 'bundle-sub@example.com' },
+      { id: 'cus_b_sub_live', email: 'bundle-sub@example.com' },
+    ];
+    state.chargesByCustomer = new Map([
+      [
+        'cus_a_bundle_old',
+        {
+          data: [
+            {
+              status: 'succeeded',
+              amount: 99700,
+              amount_refunded: 0,
+              livemode: true,
+              description: 'Pro Giant Bundle',
+              created_at: '2022-01-15T00:00:00Z',
+            },
+          ],
+          error: null,
+        },
+      ],
+    ]);
+    state.subsByCustomer = new Map([
+      ['cus_b_sub_live', { data: [{ status: 'active', plan_amount: 5200, plan_interval: 'month' }], error: null }],
+    ]);
+
+    const res = await GET(classifyReq());
+    const json = await res.json();
+
+    expect(json.success).toBe(true);
+    expect(state.upsertedRows).toHaveLength(1);
+    expect(state.upsertedRows[0]).toMatchObject({
+      email: 'bundle-sub@example.com',
+      customer_id: 'cus_b_sub_live',
+      classification: 'pro_member_active',
+      briefings_access: 'subscription',
+      briefings_expiry: null,
+      has_active_subscription: true,
+    });
+  });
 });

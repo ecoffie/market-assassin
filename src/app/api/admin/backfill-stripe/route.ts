@@ -694,6 +694,14 @@ function classifyCustomer(charges: any[], subscriptions: any[]) {
     return result;
   }
 
+  const isLiveSub = (s: any) => s.status === 'active' || s.status === 'trialing';
+  const isProMemberSub = (s: any) =>
+    s.plan_amount >= 5100 && s.plan_amount <= 5300 && s.plan_interval === 'month';
+  const isMiSub = (s: any) =>
+    s.plan_amount >= 4800 && s.plan_amount <= 5000 && s.plan_interval === 'month';
+  const hasLiveProMember = subscriptions.some((s) => isLiveSub(s) && isProMemberSub(s));
+  const hasLiveMi = subscriptions.some((s) => isLiveSub(s) && isMiSub(s));
+
   // Check for Pro Giant Bundle ($997)
   const proGiantCharges = validCharges.filter(c => {
     const amount = c.amount;
@@ -701,31 +709,29 @@ function classifyCustomer(charges: any[], subscriptions: any[]) {
   });
 
   if (proGiantCharges.length > 0) {
-    result.type = 'pro_giant';
-    result.briefingsAccess = '1_year';
-    result.bundleTier = 'Pro Giant Bundle';
     const purchaseDate = new Date(proGiantCharges[0].created_at);
     purchaseDate.setFullYear(purchaseDate.getFullYear() + 1);
-    result.briefingsExpiry = purchaseDate.toISOString();
-    return result;
+    const bundleStillActive = Number.isFinite(purchaseDate.getTime()) && purchaseDate.getTime() >= Date.now();
+    // An expired 1-year Pro Giant bundle on an earlier ID must never override a live subscription.
+    if (bundleStillActive || (!hasLiveProMember && !hasLiveMi)) {
+      result.type = 'pro_giant';
+      result.briefingsAccess = '1_year';
+      result.bundleTier = 'Pro Giant Bundle';
+      result.briefingsExpiry = purchaseDate.toISOString();
+      return result;
+    }
   }
-
-  const isLiveSub = (s: any) => s.status === 'active' || s.status === 'trialing';
-  const isProMemberSub = (s: any) =>
-    s.plan_amount >= 5100 && s.plan_amount <= 5300 && s.plan_interval === 'month';
-  const isMiSub = (s: any) =>
-    s.plan_amount >= 4800 && s.plan_amount <= 5000 && s.plan_interval === 'month';
 
   // Prefer live (active/trialing) subscriptions before churned matches so a canceled subscription
   // on an earlier duplicate Stripe customer ID never overrides an active subscription on a later ID.
-  if (subscriptions.some((s) => isLiveSub(s) && isProMemberSub(s))) {
+  if (hasLiveProMember) {
     result.type = 'pro_member_active';
     result.briefingsAccess = 'subscription';
     result.subscriptionType = 'pro_member';
     return result;
   }
 
-  if (subscriptions.some((s) => isLiveSub(s) && isMiSub(s))) {
+  if (hasLiveMi) {
     result.type = 'mi_subscription';
     result.briefingsAccess = 'subscription';
     result.subscriptionType = 'mi';
