@@ -47,6 +47,8 @@ const FACT: Record<FactId, string> = {
   T5a_8a_ownership_or_control_relinquished: 'Did the individuals on whom 8(a) eligibility was based relinquish ownership or control?',
   T5b_8a_waiver_status: 'Status of any 124.515 waiver (granted / denied / pending / not requested)',
   F_partial_set_aside_portion: 'Which portion (reserved or unrestricted) of a partial set-aside MAC does the holder occupy?',
+  F_unexercised_options_value: 'Are there unexercised options on the order?',
+  F_period_of_performance: 'What are the start and potential end dates including options?',
   F_g2_option_conditions: 'Are the 125.12(g)(2) conditions met (disqualifying recertification before end of year five; options exercised before 2026-01-17)?',
   F_pending_offers: 'Were offers pending at the triggering event?',
   I_options_on_existing_orders: 'INTERPRETATION — does 125.12(e)(2)(iii)(B) reach options on orders already awarded under a set-aside MAC?',

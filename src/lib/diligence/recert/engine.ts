@@ -252,6 +252,9 @@ export function resolveFact(fact: FactId, ff: FederalFact | null, d: DealFacts, 
       return use(d.eight_a_waiver_status, asOf, mode, (v) => v);
     case 'F_partial_set_aside_portion':
       return ff ? use(d.partial_portion_by_award?.[ff.award_key], asOf, mode, (v) => v) : null;
+    case 'F_unexercised_options_value':
+    case 'F_period_of_performance':
+      return null; // These federal inputs are checked separately for applicability.
     case 'F_g2_option_conditions':
       return ff ? use(d.g2_option_conditions_by_award?.[ff.award_key], asOf, mode, (v) => v) : null;
     case 'F_pending_offers':
