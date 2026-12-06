@@ -12,6 +12,7 @@
  * One retry: a request that fails in transport, or a response that misses only its latency budget, is tried once
  * more (a cold start or a network blip is not a regression). Any other failure is final on the first try.
  */
+import { safeHost } from '../fingerprint';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
@@ -75,6 +76,8 @@ export function liveSurfacesSuite(root = process.cwd(), get: HttpGet = httpGet, 
   const all = () => (cases ??= (JSON.parse(readFileSync(join(root, 'evals/cases/live-surfaces.json'), 'utf8')) as { cases: SurfaceCase[] }).cases);
   return {
     name: 'live-surfaces',
+    // Two deployments must never share a fingerprint: the target origins (origin only, never a token) and the mode.
+    fingerprintInputs: (ctx) => ({ settings: { base: safeHost(ctx.args.base), mcp_base: safeHost(ctx.args['mcp-base']), post_deploy: ctx.args['post-deploy'] === 'true' } }),
     kind: 'http',
     description: 'Read-only GET checks of public surfaces (health, MCP OAuth discovery and auth challenge, main pages) on --base.',
     cases: all,

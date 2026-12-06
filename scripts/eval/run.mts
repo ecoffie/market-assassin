@@ -10,6 +10,8 @@
  *   npm run eval -- --suite verify-oracles | recompete-parity
  *   npm run eval -- --suite live-surfaces --base https://getmindy.ai --post-deploy     # after a deploy (gap G1)
  *
+ * Every run appends one public row to evals/history/<suite>.jsonl (Q14; --no-history to skip).
+ *
  * --post-deploy runs only the suite's declared no-write subset (Suite.postDeploy), compares it with the committed
  * baseline in strict mode and exits 1 on ANY regression. It is the only mode that accepts a production --base; a suite
  * without a post-deploy subset refuses to run in it.
@@ -26,6 +28,7 @@ import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
 import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
+import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
@@ -83,10 +86,14 @@ writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind:
 
 const results: SuiteRun[] = [];
 for (const config of configs.length ? configs : [null]) {
+  const spentBefore = spend.spentUsd();
+  const unmeasuredBefore = spend.unmeasuredCalls();
   const run = await runSuite(suite, ctxFor(config), { runs, only, sha, fingerprint: fingerprints[config ?? 'default'] });
   results.push(run);
   writeFileSync(join(outDir, `run-${config ?? 'default'}.json`), JSON.stringify(run, null, 2));
   writeFileSync(join(outDir, `summary-${config ?? 'default'}.json`), JSON.stringify({ ...summarize(run), fingerprint: run.fingerprint }, null, 2));
+  // Q14: every run appends one PUBLIC row to evals/history/<suite>.jsonl (opt out with --no-history).
+  if (!flag('no-history')) { const hp = historyPath(process.cwd(), name); appendHistory(hp, historyRow(run, { runSpendUsd: suite.kind === 'model' && spend.unmeasuredCalls() === unmeasuredBefore ? spend.spentUsd() - spentBefore : null })); console.log(`history: +1 row → ${hp}`); }
   console.log(summaryMarkdown(summarize(run), run.fingerprint) + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }
