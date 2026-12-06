@@ -27,24 +27,27 @@ cloud servers (Akamai "Access Denied"). The email subscription delivers the full
    signing secret.
 4. **Production env vars** (Vercel): `RESEND_INBOUND_WEBHOOK_SECRET` (that secret) and `DOD_ANNOUNCEMENTS_INBOX`
    (the address). Until both are set the route returns 503 and stores nothing. Leave
-   `DOD_ANNOUNCEMENT_SENDER_DOMAINS` unset until step 6.
+   `DOD_ANNOUNCEMENT_SENDER_DOMAINS` and `DOD_ANNOUNCEMENT_AUTHSERV_ID` unset during initial verification.
+   Deliveries remain quarantined and produce no awards.
 5. **Subscribe the address** to contract announcement emails on war.gov (News → Contracts → email updates).
    Confirm the subscription from the Resend inbox if a confirmation email arrives (it will be quarantined: its
    subject is not "Contracts for …"; read it in Resend's dashboard).
 
 ## First email: verify before trusting
 
-The parser and sender check were built from the published style, not from a received email. On the first one:
+Keep award ingestion disabled until Resend confirms that the Receiving API's Authentication-Results value comes
+from its trusted receiving service and that sender-supplied copies cannot be returned as that service's result.
+The observed header value alone is insufficient evidence. Resend's public inbound documentation describes payload
+delivery without establishing that provenance. If the receiver cannot confirm it, leave both settings unset.
 
-1. `select status, quarantine_reason, from_address, paragraphs_total, paragraphs_parsed, paragraphs_partial, paragraphs_unparsed from dod_contract_announcements order by received_at desc limit 1;`
-2. If quarantined for the sender or DKIM: read the real From domain and `Authentication-Results` header in Resend,
-   set `DOD_ANNOUNCEMENT_SENDER_DOMAINS` to the real sending domain, and re-deliver the webhook from Resend.
-3. Compare 5 parsed rows with the email text by hand (amount, contract number, completion date, offers).
-4. Save the email text as `src/lib/dod-contracts/__fixtures__/` (planned) and replace the synthetic fixtures in
-   `parse.unit.test.ts` with it. Then bump `PARSER_VERSION` for any rule change.
+1. Read the first legitimate message in the Resend dashboard and confirm the expected From domain and receiver's
+   service ID against the receiver's guidance. Do not copy inbox addresses or internal header data into a public PR.
+2. Only after that confirmation, Eric sets `DOD_ANNOUNCEMENT_SENDER_DOMAINS` and `DOD_ANNOUNCEMENT_AUTHSERV_ID`
+   and redelivers the verified message. ARC headers cannot substitute for Authentication-Results.
+3. Compare five parsed rows with the message (amount, contract number, completion date, offers). The quarantine
+   record remains separate. Retain only an approved, sanitized fixture for future parser tests.
 
-Healthy: every business day one accepted row, `paragraphs_unparsed` small (footers), no quarantined rows except
-non-announcement mail.
+[Resend inbound documentation](https://www.resend.com/features/inbound)
 
 ## Using it
 

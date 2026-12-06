@@ -17,9 +17,9 @@ const ID = (c: string) => c.repeat(32);
 const db = new PGlite();
 const exists = async (t: string) => (await db.query<{ t: string | null }>(`SELECT to_regclass('public.${t}')::text AS t`)).rows[0].t !== null;
 const ledger = async () => (await db.query<{ version: string }>('SELECT version FROM public.schema_migrations ORDER BY version')).rows.map((r) => r.version);
-const announcement = (id: string, status = 'accepted', reason: string | null = null) => db.query(
+const announcement = (id: string, status = 'accepted', reason: string | null = null, messageId = `<${id}>`) => db.query(
   `INSERT INTO public.dod_contract_announcements (id, message_id, provider_email_id, from_address, subject, received_at, status, quarantine_reason, body_text, parser_version, paragraphs_total, paragraphs_parsed, paragraphs_partial, paragraphs_unparsed)
-   VALUES ($1, $2, 'em', 'a@govdelivery.com', 'Contracts for March 4, 2025', now(), $3, $4, 'body', 'v1', $5, $5, $6, $6)`, [id, `<${id}>`, status, reason, status === 'accepted' ? 1 : null, status === 'accepted' ? 0 : null]);
+   VALUES ($1, $2, 'em', 'a@govdelivery.com', 'Contracts for March 4, 2025', now(), $3, $4, 'body', 'v1', $5, $5, $6, $6)`, [id, messageId, status, reason, status === 'accepted' ? 1 : null, status === 'accepted' ? 0 : null]);
 
 beforeAll(async () => {
   for (const r of ['anon', 'authenticated', 'service_role']) await db.exec(`CREATE ROLE ${r}`);
@@ -41,6 +41,10 @@ describe('20261206 dod_contract_announcements', () => {
     await db.query('INSERT INTO public.schema_migrations (version) VALUES ($1)', [LEDGER_ROW]);
     expect(await exists('dod_contract_announcements')).toBe(true);
     await announcement(ID('a'));
+    await announcement(ID('f'), 'quarantined', 'unverified delivery', `<${ID('a')}>`);
+    await expect(announcement(ID('0'), 'accepted', null, `<${ID('a')}>`)).rejects.toThrow();
+    await announcement(ID('1'), 'accepted', null, '');
+    await announcement(ID('2'), 'accepted', null, '');
     await db.query(`INSERT INTO public.dod_contract_awards (id, announcement_id, ordinal, raw_text, parse_status, parser_version, contract_numbers)
       VALUES ($1, $2, 0, 'para', 'parsed', 'v1', '{N00024-26-C-4312}')`, [ID('b'), ID('a')]);
     // quarantined needs a reason, and a reason needs quarantined

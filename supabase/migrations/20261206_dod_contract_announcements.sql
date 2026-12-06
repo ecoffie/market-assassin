@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS public.dod_contract_announcements (
          AND paragraphs_total = paragraphs_parsed + paragraphs_partial + paragraphs_unparsed))
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS dod_contract_announcements_message_id_key ON public.dod_contract_announcements (message_id);
+CREATE UNIQUE INDEX IF NOT EXISTS dod_contract_announcements_message_id_key
+  ON public.dod_contract_announcements (message_id) WHERE status = 'accepted' AND message_id <> '';
 CREATE INDEX IF NOT EXISTS dod_contract_announcements_date_idx ON public.dod_contract_announcements (announcement_date);
 
 CREATE TABLE IF NOT EXISTS public.dod_contract_awards (
