@@ -106,8 +106,21 @@ export async function GET(request: NextRequest) {
 
   // Members, activity and reminders show only people who may share this workspace (and the caller): never the email
   // or activity of someone the old email-domain auto-join put here.
-  const visibleMembers = await rowsVisibleToCaller((members || []) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId);
-  const visibleActivity = await rowsVisibleToCaller((activity || []) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId);
+  // Pending invitees stay listed for the team (an invite someone sent is not an auto-join); active rows follow the rule.
+  const memberRows = (members || []) as Array<{ user_email?: string | null; status?: string; invited_by?: string | null }>;
+  const activeVisible = await rowsVisibleToCaller(memberRows.filter((m) => m.status !== 'invited'), normalizedEmail, workspaceId);
+  // A pending invite shows when its SENDER is the caller or a member who may share the workspace.
+  const invitedRows = memberRows.filter((m) => m.status === 'invited' && !!m.invited_by);
+  const invitedVisible = (await rowsVisibleToCaller(invitedRows.map((m) => ({ row: m, user_email: m.invited_by ?? null })), normalizedEmail, workspaceId)).map((x) => x.row);
+  const visibleMembers = [...activeVisible, ...invitedVisible];
+  // Activity: the record's owner must be visible, AND the actor's email shows only for the caller or a member who may
+  // share the workspace (a historical action by an auto-joined user keeps the event but blanks who did it).
+  const ownerVisible = await rowsVisibleToCaller((activity || []) as Array<{ user_email?: string | null; actor_email?: string | null }>, normalizedEmail, workspaceId);
+  const actorOk = new Set((await rowsVisibleToCaller(
+    [...new Set(ownerVisible.map((a) => String(a.actor_email || '').toLowerCase()).filter(Boolean))].map((e) => ({ user_email: e })),
+    normalizedEmail, workspaceId,
+  )).map((x) => x.user_email));
+  const visibleActivity = ownerVisible.map((a) => (a.actor_email && !actorOk.has(String(a.actor_email).toLowerCase()) ? { ...a, actor_email: null } : a));
   return NextResponse.json({
     success: true,
     workspace: {

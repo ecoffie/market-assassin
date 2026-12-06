@@ -202,23 +202,39 @@ export async function membershipIsUsable(
   return (await membershipUsability(m, email, supabase)) === 'usable';
 }
 
-/** Is `email` a member of `workspaceId` whose membership may share it (see membershipIsUsable)? */
-export async function isUsableMemberOf(
+/** A membership lookup failed: who may see a row is UNKNOWN (never "nobody", never a confident 0). */
+export class WorkspaceAccessUnknownError extends Error {
+  constructor(message = 'Workspace membership could not be checked right now.') { super(message); this.name = 'WorkspaceAccessUnknownError'; }
+}
+
+/** Three-way: may `email` share `workspaceId`? A failed lookup is 'unknown'. */
+export async function memberUsabilityOf(
   email: string,
   workspaceId: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any = getAppSupabase(),
-): Promise<boolean> {
+): Promise<MembershipUsability> {
   const normalized = normalizeEmail(email);
-  if (workspaceId === normalized) return true;
-  const { data } = await supabase
+  if (workspaceId === normalized) return 'usable';
+  const { data, error } = await supabase
     .from('mi_beta_team_members')
     .select('*')
     .eq('workspace_id', workspaceId)
     .eq('user_email', normalized)
     .eq('status', 'active')
     .maybeSingle();
-  return data ? membershipIsUsable(data as MembershipRow, normalized, supabase) : false;
+  if (error) return 'unknown';
+  return data ? membershipUsability(data as MembershipRow, normalized, supabase) : 'not_usable';
+}
+
+/** Is `email` a member of `workspaceId` whose membership may share it? Unknown fails closed (false). */
+export async function isUsableMemberOf(
+  email: string,
+  workspaceId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any = getAppSupabase(),
+): Promise<boolean> {
+  return (await memberUsabilityOf(email, workspaceId, supabase)) === 'usable';
 }
 
 /**
@@ -230,20 +246,24 @@ export async function rowsVisibleToCaller<T extends { user_email?: string | null
   rows: T[],
   callerEmail: string,
   workspaceId: string,
-  opts: { asClient?: boolean } = {},
+  opts: { asClient?: boolean; alsoAllow?: Array<string | null | undefined> } = {},
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any = getAppSupabase(),
 ): Promise<T[]> {
   if (opts.asClient) return rows;
   const me = normalizeEmail(callerEmail);
-  const verdict = new Map<string, boolean>();
+  const allowed = new Set([me, ...(opts.alsoAllow || []).filter(Boolean).map((e) => normalizeEmail(String(e)))]);
+  const verdict = new Map<string, MembershipUsability>();
   const out: T[] = [];
   for (const r of rows) {
     const author = normalizeEmail(String(r.user_email || ''));
-    if (author === me) { out.push(r); continue; }
+    if (allowed.has(author)) { out.push(r); continue; }
     if (!author) continue;
-    if (!verdict.has(author)) verdict.set(author, await isUsableMemberOf(author, workspaceId, supabase));
-    if (verdict.get(author)) out.push(r);
+    if (!verdict.has(author)) verdict.set(author, await memberUsabilityOf(author, workspaceId, supabase));
+    const v = verdict.get(author);
+    // A failed lookup is UNKNOWN: throw rather than silently hide rows (a list would read as fewer, a count as 0).
+    if (v === 'unknown') throw new WorkspaceAccessUnknownError();
+    if (v === 'usable') out.push(r);
   }
   return out;
 }

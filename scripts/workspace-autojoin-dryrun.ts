@@ -50,7 +50,9 @@ async function main() {
   // Every domain-keyed workspace (a legacy "team-example.com" is a domain too; only team-<generated> ids are teams).
   for (const m of members) if (!m.workspace_id.includes('@') && !/^team-[^.@]+$/.test(m.workspace_id)) (byWs.get(m.workspace_id) || byWs.set(m.workspace_id, []).get(m.workspace_id)!).push(m);
   const shared = [...byWs.values()].filter((ms) => ms.length >= 2);
-  let unusable = 0; let wsAffected = 0; const moves: Record<string, number> = {}; let unknownCounts = 0; let unknownMembers = 0;
+  const TABLES = ['user_pipeline', 'user_teaming_partners', 'user_target_list'];
+  let wsWithTeamBuyer = 0; let wsFree = 0; let wsBuyerUnknown = 0;
+  let unusable = 0; let wsAffected = 0; const moves: Record<string, number> = {}; const failed: Record<string, number> = {}; let unknownMembers = 0;
   for (const ms of shared) {
     let hit = false;
     for (const m of ms) {
@@ -58,20 +60,31 @@ async function main() {
       if (u === 'usable') continue;
       if (u === 'unknown') { unknownMembers++; continue; } // a failed lookup is never counted as auto-joined
       unusable++; hit = true;
-      for (const t of ['user_pipeline', 'user_teaming_partners', 'user_target_list']) {
+      for (const t of TABLES) {
         const n = await ownedRows(t, m.user_email, m.workspace_id);
-        if (n == null) unknownCounts++; else moves[t] = (moves[t] || 0) + n;
+        if (n == null) failed[t] = (failed[t] || 0) + 1; else moves[t] = (moves[t] || 0) + n;
       }
     }
-    if (hit) wsAffected++;
+    if (hit) {
+      wsAffected++;
+      // For support re-invites: does this workspace include a paid Team buyer (access_team)? Counts only.
+      const { data: profs, error: profErr } = await sb.from('user_profiles').select('access_team').in('email', ms.map((m) => m.user_email)).range(0, 999); // one workspace's members
+      if (profErr) wsBuyerUnknown++;
+      else if ((profs || []).some((p: { access_team?: boolean | null }) => p.access_team === true)) wsWithTeamBuyer++;
+      else wsFree++;
+    }
   }
   console.log('DRY RUN (no writes). Counts only.');
   console.log(`active memberships read: ${members.length}`);
   console.log(`domain workspaces with >= 2 active members: ${shared.length}`);
   console.log(`  of which contain auto-joined (not invited / not team) memberships: ${wsAffected}`);
+  console.log(`    with a paid Team buyer among the members: ${wsWithTeamBuyer} · free: ${wsFree}${wsBuyerUnknown ? ` · unknown (lookup failed): ${wsBuyerUnknown}` : ''}`);
   console.log(`auto-joined memberships a cleanup would move to the member's own workspace: ${unusable}`);
-  for (const [t, n] of Object.entries(moves)) console.log(`  ${t} rows owned by those members, stamped with the shared workspace: ${n}`);
-  if (unknownCounts) console.log(`  row counts that could not be read (unknown, not zero): ${unknownCounts}`);
+  // A table with ANY failed count prints "unknown": a partial sum is never shown as the total.
+  for (const t of TABLES) {
+    const total = failed[t] ? `unknown (${failed[t]} count(s) could not be read; a partial sum is not a total)` : String(moves[t] || 0);
+    console.log(`  ${t} rows owned by those members, stamped with the shared workspace: ${total}`);
+  }
   if (unknownMembers) console.log(`memberships whose status could not be determined (unknown, not counted): ${unknownMembers}`);
 }
 

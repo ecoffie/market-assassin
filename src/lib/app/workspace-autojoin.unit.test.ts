@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 type Row = Record<string, unknown>;
-const db = vi.hoisted(() => ({ tables: {} as Record<string, Array<Record<string, unknown>>>, writes: [] as string[], failNeq: false }));
+const db = vi.hoisted(() => ({ tables: {} as Record<string, Array<Record<string, unknown>>>, writes: [] as string[], failNeq: false, failMemberLookup: false }));
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -35,7 +35,7 @@ vi.mock('@supabase/supabase-js', () => ({
         limit: (n: number) => { lim = n; return b; },
         update: (payload: Row) => { pending = { kind: 'update', payload }; return b; },
         upsert: (payload: Row) => { pending = { kind: 'upsert', payload }; return b; },
-        maybeSingle: async () => ({ data: apply()[0] ?? null, error: null }),
+        maybeSingle: async () => (db.failMemberLookup && table === 'mi_beta_team_members' ? { data: null, error: { message: 'boom' } } : { data: apply()[0] ?? null, error: null }),
         single: async () => ({ data: apply()[0] ?? null, error: null }),
         then: (res: (v: unknown) => unknown) => res(b.__fail ? { data: null, error: { message: 'boom' } } : { data: apply(), error: null }),
       };
@@ -44,13 +44,13 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-import { canCallerTouchRow, ensureWorkspaceMember, provisionTeamWorkspace, resolveActiveWorkspace, rowsVisibleToCaller } from './workspace';
+import { canCallerTouchRow, ensureWorkspaceMember, provisionTeamWorkspace, resolveActiveWorkspace, rowsVisibleToCaller, WorkspaceAccessUnknownError } from './workspace';
 import { canAccessPursuit } from '@/lib/proposal/pursuit-access';
 
 const noHeaders = { headers: { get: () => null } };
 const member = (workspace_id: string, user_email: string, o: Row = {}) => ({ id: `${workspace_id}:${user_email}`, workspace_id, user_email, role: 'member', status: 'active', invited_by: null, created_at: '2015-01-01T00:00:00Z', ...o });
 
-beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [] }; db.writes = []; db.failNeq = false; });
+beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; });
 
 describe('new users are never auto-joined to a domain workspace', () => {
   it('a brand-new user on a shared provider gets their OWN workspace (the email), not the domain', async () => {
@@ -209,6 +209,37 @@ describe('round 2 (Codex + Reviewers A/B)', () => {
     const admin = read('src/app/api/admin/provision-team-workspace/route.ts');
     expect(admin).toMatch(/ownedTeamWorkspaceId\(owner\)\) \?\? freshTeamWorkspaceId\(\)/);
     expect(admin).not.toMatch(/= getWorkspaceId\(owner\)/);
+  });
+});
+
+describe('round 3 (Codex round 2 + Reviewer B)', () => {
+  const team = () => db.tables.mi_beta_team_members.push(member('acme.example', 'boss@acme.example', { role: 'owner' }), member('acme.example', 'mate@acme.example', { invited_by: 'boss@acme.example' }), member('acme.example', 'stranger@acme.example'));
+  it('(1) comments: an auto-joined stranger\'s comment (and email) is hidden; the pursuit owner\'s always shows', async () => {
+    team();
+    const comments = [{ id: 'c1', user_email: 'stranger@acme.example' }, { id: 'c2', user_email: 'owner@solo.example' }, { id: 'c3', user_email: 'boss@acme.example' }];
+    const out = await rowsVisibleToCaller(comments, 'mate@acme.example', 'acme.example', { alsoAllow: ['owner@solo.example'] });
+    expect(out.map((c) => c.id)).toEqual(['c2', 'c3']);
+  });
+  it('(3) a failed membership lookup is UNKNOWN: rowsVisibleToCaller throws, never silently hides rows (no confident 0)', async () => {
+    team();
+    db.failMemberLookup = true;
+    await expect(rowsVisibleToCaller([{ user_email: 'boss@acme.example' }], 'mate@acme.example', 'acme.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+    // the caller's own rows need no lookup and still show
+    expect(await rowsVisibleToCaller([{ user_email: 'mate@acme.example' }], 'mate@acme.example', 'acme.example')).toHaveLength(1);
+    // a write guard on unknown denies
+    db.tables.mi_beta_market_focuses = [{ id: 'f9', user_email: 'boss@acme.example', workspace_id: 'acme.example' }];
+    expect(await canCallerTouchRow('mi_beta_market_focuses', 'f9', 'mate@acme.example', 'acme.example')).toBe(false);
+  });
+  it('(2) links re-check the pursuit\'s CURRENT access; (4) the dry run never prints a partial sum; (R1) a stranger actor is blanked; comments use the owner allowance', async () => {
+    const { readFileSync } = await import('node:fs');
+    const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
+    const rel = read('src/app/api/app/relationships/route.ts');
+    expect(rel).toMatch(/user_pipeline\(id,title,agency,stage,user_email,workspace_id\)/);
+    expect(rel).toMatch(/await canAccessPursuit\(\{ user_email: p\.user_email \?\? null, workspace_id: p\.workspace_id \?\? null \}/);
+    expect(read('scripts/workspace-autojoin-dryrun.ts')).toMatch(/unknown \(\$\{failed\[t\]\} count\(s\) could not be read; a partial sum is not a total\)/);
+    const ws = read('src/app/api/app/workspace/route.ts');
+    expect(ws).toMatch(/actor_email && !actorOk\.has\(String\(a\.actor_email\)\.toLowerCase\(\)\) \? \{ \.\.\.a, actor_email: null \}/);
+    expect(read('src/app/api/app/comments/route.ts')).toMatch(/alsoAllow: \[pipelineItem\.user_email\]/);
   });
 });
 

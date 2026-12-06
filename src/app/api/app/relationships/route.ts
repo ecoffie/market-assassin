@@ -516,13 +516,21 @@ export async function GET(request: NextRequest) {
     const { data: links, error: linksErr } = await getSupabase()
       .from('mi_beta_contact_opportunity_links')
       // truncation-ok: one workspace's contact links (unchanged query; only the pursuit author was added for the access filter).
-      .select('id,contact_id,pipeline_id,relationship_role,user_pipeline(id,title,agency,stage,user_email)')
+      .select('id,contact_id,pipeline_id,relationship_role,user_pipeline(id,title,agency,stage,user_email,workspace_id)')
       .eq('workspace_id', workspaceId);
     if (linksErr) console.error('[relationships] links query error:', linksErr.message);
-    type LinkRow = { user_pipeline?: { user_email?: string | null } | null; user_email?: string | null };
-    const linkRows = ((links || []) as LinkRow[]).map((l) => ({ ...l, user_email: l.user_pipeline?.user_email ?? null }));
-    const visibleLinks = (await rowsVisibleToCaller(linkRows, normalizedEmail, workspaceId, { asClient }))
-      .map(({ user_email: _author, ...l }) => { void _author; return l; });
+    // A link shows its pursuit only if the caller may access that pursuit NOW (its current owner and workspace), whatever
+    // workspace the link itself was saved in.
+    type LinkRow = { pipeline_id?: string; user_pipeline?: { user_email?: string | null; workspace_id?: string | null } | null };
+    const pursuitOk = new Map<string, boolean>();
+    const visibleLinks: LinkRow[] = [];
+    for (const l of (links || []) as LinkRow[]) {
+      const p = l.user_pipeline;
+      if (!p) continue;
+      const key = String(l.pipeline_id || '');
+      if (!pursuitOk.has(key)) pursuitOk.set(key, await canAccessPursuit({ user_email: p.user_email ?? null, workspace_id: p.workspace_id ?? null }, normalizedEmail, request));
+      if (pursuitOk.get(key)) visibleLinks.push(l);
+    }
 
     return NextResponse.json({
       success: true,

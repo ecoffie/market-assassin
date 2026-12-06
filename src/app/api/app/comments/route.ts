@@ -13,7 +13,7 @@ import {
   ensureAppWorkspaceSchema,
   ensureWorkspaceMember,
   getAppSupabase,
-  normalizeEmail,
+  normalizeEmail, rowsVisibleToCaller,
   recordAppActivity,
   resolveActiveWorkspace,
 } from '@/lib/app/workspace';
@@ -71,7 +71,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, comments: comments || [] });
+  // Comments (and their authors' emails) only from the pursuit's owner, the caller, or members who may share the
+  // workspace: never someone the old email-domain auto-join put there.
+  const visible = await rowsVisibleToCaller((comments || []) as Array<{ user_email?: string | null }>, normalizeEmail(email), String(pipelineItem.workspace_id || ''), { alsoAllow: [pipelineItem.user_email] });
+  return NextResponse.json({ success: true, comments: visible });
 }
 
 export async function POST(request: NextRequest) {

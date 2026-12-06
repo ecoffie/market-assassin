@@ -60,18 +60,22 @@ export async function GET(request: NextRequest) {
   const context = await requireFocusContext(request, email);
   if ('error' in context) return context.error;
 
-  const { data, error } = await getAppSupabase()
-    .from('mi_beta_market_focuses')
-    .select('*')
-    // the user's own focuses stay visible after a workspace change (Coach Mode keeps the client scope only)
-    .or(context.asClient ? `workspace_id.eq.${context.workspaceId}` : `workspace_id.eq.${context.workspaceId},user_email.eq.${context.email}`)
-    .order('updated_at', { ascending: false })
-    .limit(25);
-
+  // The caller's own focuses are read on their own (never crowded out of the limit by rows the access filter drops);
+  // the workspace's focuses are read separately and filtered to members who may share it (Coach Mode: the client's).
+  const supa = getAppSupabase();
+  const [own, ws] = await Promise.all([
+    context.asClient
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null })
+      : supa.from('mi_beta_market_focuses').select('*').eq('user_email', context.email).order('updated_at', { ascending: false }).limit(25),
+    supa.from('mi_beta_market_focuses').select('*').eq('workspace_id', context.workspaceId).order('updated_at', { ascending: false }).limit(100),
+  ]);
+  const error = own.error || ws.error;
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
 
-  // Only the caller's own focuses and those of members who may share this workspace (Coach Mode: the client's).
-  const focuses = await rowsVisibleToCaller((data || []) as Array<{ user_email?: string | null }>, context.email, context.workspaceId, { asClient: context.asClient });
+  const sharedVisible = await rowsVisibleToCaller((ws.data || []) as Array<{ user_email?: string | null; id?: unknown; updated_at?: unknown }>, context.email, context.workspaceId, { asClient: context.asClient });
+  const byId = new Map<unknown, Record<string, unknown>>();
+  for (const r of [...((own.data || []) as Array<Record<string, unknown>>), ...(sharedVisible as Array<Record<string, unknown>>)]) byId.set(r.id, r);
+  const focuses = [...byId.values()].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? ''))).slice(0, 25);
   return NextResponse.json({ success: true, focuses });
 }
 
