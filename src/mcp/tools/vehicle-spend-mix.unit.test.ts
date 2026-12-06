@@ -158,4 +158,18 @@ describe('classification rules', () => {
     const dod = await getVehicleSpendMix({ naics: '561320', agency: 'Department of Defense' }, { bq: bqDeps().d, lookupParentTypes: lookup }, NOW);
     expect(dod._meta.defense_lag).toMatchObject({ applies: true, lag_days: 90, evidence: expect.stringContaining('agency filter') });
   });
+
+  // #3081 (2): no agency breakdown, so an UNFILTERED total over a recent window may hold Defense dollars: never "checked, no Defense".
+  it('Defense lag: an unfiltered recent window is unknown (not false); an old window or a civilian filter is false', async () => {
+    const { lagNoteFor } = await import('@/lib/mcp/lag-note');
+    const none = await getVehicleSpendMix({ naics: '561320' }, { bq: bqDeps().d, lookupParentTypes: lookup }, NOW);
+    expect('defense_lag' in none._meta).toBe(false);
+    expect(lagNoteFor('get_vehicle_spend_mix', none, {})?.applies).toBe('unknown');
+    const old = await getVehicleSpendMix({ naics: '561320', fiscal_year: 2020 }, { bq: bqDeps().d, lookupParentTypes: lookup }, NOW);
+    expect(old._meta.defense_lag).toBeNull();
+    expect(lagNoteFor('get_vehicle_spend_mix', old, {})?.applies).toBe(false);
+    const va = await getVehicleSpendMix({ naics: '561320', agency: 'VA' }, { bq: bqDeps().d, lookupParentTypes: lookup }, NOW);
+    expect(va._meta.defense_lag).toBeNull();
+    expect(lagNoteFor('get_vehicle_spend_mix', va, {})?.applies).toBe(false);
+  });
 });

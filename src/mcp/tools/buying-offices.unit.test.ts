@@ -344,5 +344,18 @@ describe('get_buying_offices: window vs warehouse currency (EFS Digital chip, 20
     expect(complete._meta.defense_lag).toBeNull();
     expect(lagNoteFor('get_buying_offices', complete, {})?.applies).toBe(false);
   });
+
+  // #3081 (4): a partial page over a window that ENDS before the delay: false is provable from the dates alone.
+  it('a partial page over an old fiscal year keeps defense_lag null (applies false), not unknown', async () => {
+    const civ = [
+      { code: 'N00189', name: 'VA OFFICE A', agency: 'Department of Veterans Affairs', sub_agency: 'Veterans Affairs' },
+      { code: 'W912EQ', name: 'GSA OFFICE B', agency: 'General Services Administration', sub_agency: 'Public Buildings Service' },
+    ];
+    const { d } = deps({ names: civ });
+    const old = await getBuyingOffices({ state: 'Tennessee', fiscal_year: 2020 }, d, NOW);
+    expect(old._meta.defense_lag).toBeNull();
+    const { lagNoteFor } = await import('@/lib/mcp/lag-note');
+    expect(lagNoteFor('get_buying_offices', old, {})?.applies).toBe(false);
+  });
 });
 

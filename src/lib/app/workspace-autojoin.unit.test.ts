@@ -130,10 +130,10 @@ describe('Codex hardening', () => {
     db.tables.mi_beta_team_members.push(member('team-example.com', 'a@team-example.com', { role: 'owner' }), member('team-example.com', 'b@team-example.com'));
     expect((await resolveActiveWorkspace('b@team-example.com', noHeaders)).workspaceId).toBe('b@team-example.com');
   });
-  it('a failed peer lookup is never "solo" (fail closed)', async () => {
+  it('a failed peer lookup is never "solo": it is UNKNOWN and raises (the route answers 503), never a personal fallback', async () => {
     db.tables.mi_beta_team_members.push(member('solo.example', 'me@solo.example', { role: 'owner' }));
     db.failNeq = true;
-    expect((await resolveActiveWorkspace('me@solo.example', noHeaders)).workspaceId).toBe('me@solo.example');
+    await expect(resolveActiveWorkspace('me@solo.example', noHeaders)).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
   });
   it('buying Team never claims a domain workspace other people are already in (a fresh team-<id>)', async () => {
     db.tables.mi_beta_team_members.push(member('corp.example', 'auto@corp.example', { role: 'owner' }));
@@ -226,9 +226,9 @@ describe('round 3 (Codex round 2 + Reviewer B)', () => {
     await expect(rowsVisibleToCaller([{ user_email: 'boss@acme.example' }], 'mate@acme.example', 'acme.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
     // the caller's own rows need no lookup and still show
     expect(await rowsVisibleToCaller([{ user_email: 'mate@acme.example' }], 'mate@acme.example', 'acme.example')).toHaveLength(1);
-    // a write guard on unknown denies
+    // a write guard on unknown raises too (the route answers 503 "couldn't check access", never "not found")
     db.tables.mi_beta_market_focuses = [{ id: 'f9', user_email: 'boss@acme.example', workspace_id: 'acme.example' }];
-    expect(await canCallerTouchRow('mi_beta_market_focuses', 'f9', 'mate@acme.example', 'acme.example')).toBe(false);
+    await expect(canCallerTouchRow('mi_beta_market_focuses', 'f9', 'mate@acme.example', 'acme.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
   });
   it('(2) links re-check the pursuit\'s CURRENT access; (4) the dry run never prints a partial sum; (R1) a stranger actor is blanked; comments use the owner allowance', async () => {
     const { readFileSync } = await import('node:fs');
