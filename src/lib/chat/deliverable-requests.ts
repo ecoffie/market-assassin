@@ -21,11 +21,14 @@
  *   file        = deliverable AND an explicit format ("as/in/to/into a PDF|Word|DOCX|Excel|…", or "a PDF").
  * "attach(ment)", bare "export" and bare "download" are never triggers.
  */
-const PRODUCE = /\b(give\s+me|make|create|build|write|draft|put\s+together|prepare|generate|produce|send\s+me|turn\s+(?:this|that|it)\s+into|i\s+(?:need|want|'d\s+like))\b/i;
+const PRODUCE = /\b(give\s+me|make|create|build|write|rewrite|redo|revise|replace|draft|put\s+together|prepare|generate|produce|send\s+me|turn\s+(?:this|that|it)\s+into|i\s+(?:need|want|'d\s+like))\b/i;
 const STRONG_NOUN = /\b(plan|roadmap|road\s*map|report|checklist|one[\s-]?pager|memo|capability\s+statement|playbook)\b/i;
 const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline)\b/i;
-const FORMAT_WORD = '(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadsheet|powerpoint|pptx|slide\\s*deck)';
+// "in a PDF viewer" / "an Excel template link" name a tool or a thing, not the format to deliver in (Codex pre-check).
+const NOT_A_FORMAT_USE = '(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)';
+const FORMAT_WORD = `(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadsheet|powerpoint|pptx|slide\\s*deck)${NOT_A_FORMAT_USE}`;
 const FORMAT = new RegExp(`\\b(?:as|in|to|into)\\s+(?:an?\\s+)?${FORMAT_WORD}\\b|\\b(?:a|an)\\s+${FORMAT_WORD}(?:\\s+(?:file|version|copy))?\\b`, 'i');
+const DAY_PLAN_ALL = /\b(\d{2,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|timeline)\b/gi;
 const CONCEPT_QUESTION = /^\s*(?:what|why|how)\s+(?:is|are|does|do|should)\s+(?:a|an|the)?\s*(?:\d{2,3}[\s-]?day\s+)?(?:plan|roadmap|report|checklist|capability\s+statement|strategy)\b/i;
 const DAY_PLAN = /\b(\d{2,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|timeline)\b/i;
 // The noun must be the verb's OBJECT: at most 4 words after the verb (plus an optional me/us), none of them a
@@ -48,7 +51,9 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   const t = String(text || '');
   // A question ABOUT a deliverable ("What is a 90-day plan?") is answered, not produced.
   if (CONCEPT_QUESTION.test(t)) return null;
-  const dayPlanMatch = t.match(DAY_PLAN);
+  // The LAST N-day plan named is the one wanted: "Replace the 90-day plan with a 30-day plan" is a 30-day plan.
+  const dayPlanMatches = [...t.matchAll(DAY_PLAN_ALL)];
+  const dayPlanMatch = dayPlanMatches.length ? dayPlanMatches[dayPlanMatches.length - 1] : null;
   const fm = t.match(FORMAT);
   // "export" is a production verb ONLY with an explicit format ("Export this plan to Word"); bare "export"
   // ("export control", "export-controlled items") never is.

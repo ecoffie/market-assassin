@@ -1471,6 +1471,7 @@ export async function POST(request: NextRequest) {
               }));
               return { id: c.id, content, isError: r.record.status !== 'success' };
             };
+            // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
             const client = researchClient();
             try {
               const loop = await runResearchLoop({
@@ -1479,7 +1480,7 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
                 conversation,
                 tools: rmTools,
                 effort: process.env.ASK_MINDY_RESEARCH_EFFORT || 'high',

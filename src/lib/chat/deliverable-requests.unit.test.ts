@@ -36,6 +36,15 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
     expect(detectDeliverableRequest('Make me a PDF of the answer above')).toMatchObject({ wantsFile: true, format: 'PDF' });
     expect(detectDeliverableRequest('Can you create a Word doc with those contacts?')).toMatchObject({ wantsFile: true, format: 'WORD' });
   });
+  it('the LAST N-day plan named wins (Codex P0): "Replace the 90-day plan with a 30-day plan" is 30 days', () => {
+    expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day plan')).toMatchObject({ dayPlan: 30 });
+    expect(deliverableNote('Replace the 90-day plan with a 30-day plan', '2030-11-17')).toContain('It is a 30-day plan');
+    expect(detectDeliverableRequest('Instead of the 90-day plan, write a 30-day plan')).toMatchObject({ dayPlan: 30 });
+  });
+  it('a format word naming a tool is not a file request (Codex): "in a PDF viewer"', () => {
+    expect(detectDeliverableRequest('Write a checklist for reviewing bids in a PDF viewer')).toMatchObject({ wantsFile: false, format: null });
+    expect(detectDeliverableRequest('Write a checklist in a PDF file')).toMatchObject({ wantsFile: true, format: 'PDF' });
+  });
   it('questions ABOUT a deliverable and ordinary questions are not requests', () => {
     expect(detectDeliverableRequest('What is a 90-day plan?')).toBeNull();
     expect(detectDeliverableRequest('Who are the top buyers in Texas?')).toBeNull();
