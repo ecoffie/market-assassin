@@ -40,6 +40,8 @@ const token = arg('token', process.env.MI_AUTH_TOKEN);
 const bypass = arg('bypass', process.env.VERCEL_PROTECTION_BYPASS);
 const configs = (arg('configs', 'current,terra-low,luna-low,luna-medium') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const suites = (arg('suites', 'r10,competition') ?? '').split(',').map((s) => s.trim()).filter(Boolean) as SuiteName[];
+// Only known suite names (an unknown --suites value never reaches a manifest or the public history).
+for (const s of suites) if (!['r10', 'competition', 'benchmark'].includes(s)) { console.error(`unknown suite ${s} (known: r10, competition, benchmark)`); process.exit(2); }
 const only = arg('only') ? new Set(arg('only')!.split(',')) : null;
 const budget = Number(arg('budget-usd', '10'));
 const judge = flag('judge');
@@ -182,7 +184,8 @@ for (const c of configs) {
       fingerprint: fingerprints[c] ?? null,
       results: items.map((i) => ({
         // A chat or judge error is UNGRADED, never a fail.
-        id: `${i.suite}:${i.id}`, pass: i.error || i.label === 'error' ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
+        // A fallback-answered item is not the config under test (this runner's pass rule): ungraded, never a pass.
+        id: `${i.suite}:${i.id}`, pass: i.error || i.label === 'error' || i.usage.fallback ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
         // A trace with no token counts is an UNMEASURED cost, not $0.
         // Tokens priced at $0 (an unpriced model) are unmeasured too.
         cost_usd: isUnmeasuredUsage(i.usage) ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
@@ -205,6 +208,6 @@ const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(
 const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? judgeModel : 'off'} · estimated spend $${spent.toFixed(4)}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
 // spent_usd is the run's spend only when every turn was measured; otherwise null (unknown), never a partial or $0.
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns ? null : spent, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints }, null, 2));
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns || judge ? null : spent, judge_calls_excluded: judge, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints }, null, 2));
 console.log(`\n${md}\nOutput: ${outDir}`);
 process.exit(stopped ? 3 : 0);
