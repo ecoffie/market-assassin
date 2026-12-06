@@ -224,7 +224,16 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     expect(dod.dollarSources?.[spaceForce]?.sourceUrl).toMatch(/3703322\/daf-releases-2025-budget-proposal\/$/);
   });
 
-  it('pendingBatchSlugs never includes audited Batch 1 slugs or entries slugs and cannot grow past 30', () => {
+  it('publishes audited benefit payments and research awards with their funding bases', () => {
+    const ssa = AGENCIES_SEO.find(({ slug }) => slug === 'social-security-administration');
+    const sba = AGENCIES_SEO.find(({ slug }) => slug === 'small-business-administration');
+    const benefits = Object.entries(ssa?.dollarSources ?? {}).find(([claim]) => claim.includes('annual OASDI and SSI benefit payments'));
+    const awards = Object.entries(sba?.dollarSources ?? {}).find(([claim]) => claim.includes('$4.73B in FY2022 federal SBIR/STTR'));
+    expect(benefits && publicFundingBasis(benefits[1])).toBe('Payments or disbursements');
+    expect(awards && publicFundingBasis(awards[1])).toBe('Award totals');
+  });
+
+  it('pendingBatchSlugs is empty and never overlaps audited entries', () => {
     const pending = new Set<string>(registry.pendingBatchSlugs ?? []);
     const entrySlugs = new Set<string>(registry.entries.map((e) => e.slug));
     for (const slug of AUDITED_BATCH1_SLUGS) {
@@ -233,7 +242,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     for (const slug of entrySlugs) {
       expect(pending.has(slug), `entries slug ${slug} must not also be in pendingBatchSlugs`).toBe(false);
     }
-    expect(pending.size).toBeLessThanOrEqual(30);
+    expect(pending.size).toBe(0);
   });
 
   it('generator FAILS if an unsourced $ figure appears in priorities, painPoints, tips, or secondarySources.notes (including $.5B and Unicode ＄)', async () => {

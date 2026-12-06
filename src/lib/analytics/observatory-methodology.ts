@@ -63,7 +63,7 @@ export const METHODOLOGY: Record<string, Methodology> = {
   sb_participation: {
     id: 'OBS-001', name: 'Small-business participation',
     definition: 'The share of a buyer’s active solicitations that are set aside — in whole or in part — for small businesses.',
-    whyItMatters: 'Small-business participation is the headline number an agency’s small-business office is graded on. It is the clearest public signal of whether a market is genuinely open to small firms or effectively closed to them.',
+    whyItMatters: 'Agencies are graded chiefly on small-business contract dollars, not on this share. The share of solicitations set aside is an earlier public signal of whether a market is genuinely open to small firms or effectively closed to them.',
     calculation: 'Of all solicitations a buyer currently has open, count how many carry a small-business set-aside of any kind, then divide by the total. "Solicitations" means notices of type Solicitation or Combined Synopsis/Solicitation; sources sought, special notices, presolicitations, award notices, justification and approval (J&A) notices, surplus sales and any other notice type are not counted. "Open" excludes notices whose deadline and archive date have both passed and that SAM.gov has stopped returning for seven days, even if our mirror has not yet marked them closed. Full-and-open solicitations (no set-aside) are excluded from the numerator but counted in the denominator.',
     dataSources: ['SAM.gov active solicitations (mirrored in our opportunity corpus)'],
     limitations: ['Measures set-aside INTENT at solicitation time, not dollars ultimately awarded to small firms.', 'Reflects the current open set only; a year-over-year trend requires the Observatory’s daily snapshot (roadmapped).'],
@@ -105,7 +105,7 @@ export const METHODOLOGY: Record<string, Methodology> = {
     whyItMatters: 'This is a signal no public source has: not what agencies POST, but where suppliers actually LOOK. It reveals demand-side interest ahead of the award record.',
     calculation: 'Across opportunity-view events that carry a buying agency, tally views and count distinct viewers per agency, then rank agencies by attention.',
     dataSources: ['Platform engagement events tagged with the listing’s agency (behavioral corpus)'],
-    limitations: ['Ranked from a bounded sample of recent events, so treat the ordering as directional, not an exact leaderboard.', 'Attention is not intent to bid — a viewed opportunity is not a pursued one.', 'GATE 2 BLOCKED (measured 2026-11-30): map events in the last 14 days carry notice ids, but none carries the agency (with_agency = 0 on every action). Until the map emitters tag the department on each event, agency attention cannot be computed from them.'],
+    limitations: ['Not cited: the ranking cannot be computed until attention events carry the agency (Gate 2, below).', 'Attention is not intent to bid — a viewed opportunity is not a pursued one.', 'GATE 2 BLOCKED (measured 2026-11-30): map events in the last 14 days carry notice ids, but none carries the agency (with_agency = 0 on every action). Until the map emitters tag the department on each event, agency attention cannot be computed from them.'],
     interpretation: 'A concentration signal: where supplier attention piles up versus which markets go unwatched. Directional while the corpus is early.',
     lifecycle: 'beta',
     versionHistory: [{ version: 'v1.0', date: '2026-08', change: 'Initial definition over agency-tagged attention events.' }],
