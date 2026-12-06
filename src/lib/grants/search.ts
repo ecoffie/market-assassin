@@ -66,6 +66,14 @@ export interface GrantResult {
 const GRANT_STOPWORDS = new Set(['and', 'for', 'the', 'with', 'from', 'into', 'program', 'programs', 'grant', 'grants', 'federal', 'funding', 'services']);
 const ALN = /^\d{2}\.\d{3}$/;
 
+function normalizeGrantText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** Keyword terms that can carry meaning in a title (3+ letters, not filler). */
 export function grantKeywordTerms(keyword: string): string[] {
   return [...new Set(keyword.toLowerCase().split(/[^a-z0-9.]+/).filter((t) => t.length >= 3 && !GRANT_STOPWORDS.has(t)))];
@@ -74,21 +82,28 @@ export function grantKeywordTerms(keyword: string): string[] {
 /**
  * Rank grants by what the keyword actually names (Ask Mindy Backend Spec: "rank by grant title and assistance
  * listing"). Grants.gov's search endpoint accepts only date sorts, so a grant whose synopsis merely mentions
- * the word outranked one titled for it. Tiers: all terms in title → assistance listing number → some terms
- * in title → synopsis only. Within a tier the upstream (newest-first) order is kept. Pure.
+ * the word outranked one titled for it. Tiers: exact normalized title or assistance listing number → all
+ * keyword terms in title → some terms in title → synopsis only. Within a tier the upstream (newest-first)
+ * order is kept. Pure.
  */
 export function rankGrantsByRelevance(grants: GrantResult[], keyword: string): GrantResult[] {
   const k = keyword.trim();
   if (!k) return grants;
+  const normK = normalizeGrantText(k);
   const terms = grantKeywordTerms(k);
   const aln = ALN.test(k) ? k : null;
   const tier = (g: GrantResult): { match: NonNullable<GrantResult['match']>; rank: number } => {
     const title = (g.title || '').toLowerCase();
-    const hits = terms.filter((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(title)).length;
+    const normTitle = normalizeGrantText(g.title || '');
     if (aln && g.cfdaList.includes(aln)) return { match: 'assistance_listing', rank: 0 };
-    if (terms.length && hits === terms.length) return { match: 'title', rank: 0 };
-    if (hits > 0) return { match: 'title_partial', rank: 1 };
-    return { match: 'description', rank: 2 };
+    if (normK.length > 0 && normTitle === normK) return { match: 'title', rank: 0 };
+    const hits = terms.filter((t) => new RegExp(`\\b${escapeRegExp(t)}`).test(title)).length;
+    if (terms.length > 0 && hits === terms.length) return { match: 'title', rank: 1 };
+    if (terms.length === 0 && normK.length > 0 && new RegExp(`\\b${escapeRegExp(normK)}\\b`).test(normTitle)) {
+      return { match: 'title', rank: 1 };
+    }
+    if (hits > 0) return { match: 'title_partial', rank: 2 };
+    return { match: 'description', rank: 3 };
   };
   return grants
     .map((g, i) => ({ g, i, t: tier(g) }))
@@ -98,7 +113,8 @@ export function rankGrantsByRelevance(grants: GrantResult[], keyword: string): G
 
 export interface GrantSearchResult {
   grants: GrantResult[];
-  total: number;
+  /** Total matching grants reported by Grants.gov, or null when unknown (failed/omitted/truncated agency filter). */
+  total: number | null;
   agencyFiltered: boolean;
   degraded: boolean;
 }
@@ -144,16 +160,16 @@ export async function searchGrants(input: GrantSearchInput): Promise<GrantSearch
     });
     if (!res.ok) {
       console.error('[grants:search] Grants.gov returned', res.status);
-      return { grants: [], total: 0, agencyFiltered: !!agencyFilter, degraded: true };
+      return { grants: [], total: null, agencyFiltered: !!agencyFilter, degraded: true };
     }
     data = (await res.json()) as GrantsGovResponse;
   } catch (err) {
     console.error('[grants:search] fetch failed:', err);
-    return { grants: [], total: 0, agencyFiltered: !!agencyFilter, degraded: true };
+    return { grants: [], total: null, agencyFiltered: !!agencyFilter, degraded: true };
   }
 
   const raw = data.oppHits || data.totalHits || [];
-  const totalAvailable = typeof data.hitCount === 'number' ? data.hitCount : raw.length;
+  const totalAvailable = typeof data.hitCount === 'number' && Number.isFinite(data.hitCount) ? data.hitCount : null;
 
   let grants: GrantResult[] = raw.map((opp) => ({
     oppNumber: opp.number,
@@ -165,7 +181,7 @@ export async function searchGrants(input: GrantSearchInput): Promise<GrantSearch
       typeof opp.awardCeiling === 'string' ? parseFloat(opp.awardCeiling) || null : opp.awardCeiling ?? null,
     postedDate: opp.openDate ?? null,
     closeDate: opp.closeDate ?? null,
-    status: opp.oppStatus ?? null,
+    status: opp.oppStatus?.trim() || status,
     cfdaList: opp.cfdaList || [],
     url: `https://www.grants.gov/search-results-detail/${opp.id}`,
   }));
@@ -175,10 +191,14 @@ export async function searchGrants(input: GrantSearchInput): Promise<GrantSearch
     grants = grants.filter((g) => (g.agencyCode || '').toUpperCase().startsWith(agencyFilter));
     agencyFiltered = true;
   }
+  const postFilterCount = grants.length;
   grants = rankGrantsByRelevance(grants, keyword).slice(0, limit);
 
-  // When agency-filtered the upstream hitCount is the UNfiltered total, so report
-  // the honest post-filter count for this page instead of an inflated number.
-  const total = agencyFiltered ? grants.length : totalAvailable;
+  // When agency-filtered, upstream hitCount is the UNfiltered total: only report an exact
+  // post-filter total when the fetched window covered the full upstream hitCount; otherwise
+  // the true filtered total is unknown (null, never a fabricated count).
+  const total = agencyFiltered
+    ? (totalAvailable !== null && raw.length >= totalAvailable ? postFilterCount : null)
+    : totalAvailable;
   return { grants, total, agencyFiltered, degraded: false };
 }
