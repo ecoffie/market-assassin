@@ -92,6 +92,7 @@ interface ChatMessage {
   citations?: CitedSource[];
   isStreaming?: boolean;
   errored?: boolean;
+  excludeFromHistory?: boolean;
   followups?: string[]; // contextual "what next?" chips, fetched after the answer completes
   notices?: string[];   // server notices: data tools unavailable, a lookup failed, answer cut off
   /** P3: the compact source ledger returned with this answer; re-sent with history so "#12" resolves. */
@@ -334,7 +335,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
 
     // Build the history payload from existing messages BEFORE we mutate state
     const historyForServer = messages
-      .filter(m => !m.errored)
+      .filter(m => !m.errored && !m.excludeFromHistory)
       .slice(-6)
       .map(m => ({ role: m.role, content: m.content, ...(m.role === 'assistant' && m.ledger ? { sources: m.ledger } : {}) }));
 
@@ -510,9 +511,20 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 m.id === assistantMsg.id ? { ...m, progress: addProgress(m.progress ?? startProgress(at), evt, at) } : m
               ));
             } else if (evt.type === 'notice' && typeof evt.message === 'string') {
-              setMessages(prev => prev.map(m =>
-                m.id === assistantMsg.id ? { ...m, notices: [...(m.notices || []), evt.message] } : m
-              ));
+              if (evt.code === 'private_docs_marker_unpersisted') {
+                // #3111: if both DB and KV failed to lock this private-docs conversation, keep the answer visible
+                // with the warning notice, but stop forwarding prior history and start a fresh session next turn.
+                setSessionId(null);
+                setMessages(prev => prev.map(m => ({
+                  ...m,
+                  excludeFromHistory: true,
+                  ...(m.id === assistantMsg.id ? { notices: [...(m.notices || []), evt.message] } : {}),
+                })));
+              } else {
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id ? { ...m, notices: [...(m.notices || []), evt.message] } : m
+                ));
+              }
             } else if (evt.type === 'error') {
               turnErrored = true;
               setMessages(prev => prev.map(m =>

@@ -29,8 +29,17 @@
 
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { kv } from '@vercel/kv';
-import { insertExchangeMessages } from '@/lib/chat/insert-exchange-messages';
-import { hasPrivateDocsMarker, privateDocsKvKey } from '@/lib/chat/private-docs-marker';
+import {
+  persistChatExchange,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+  type InsertExchangeResult,
+} from '@/lib/chat/insert-exchange-messages';
+import {
+  awaitPrivateDocsMarkerBeforeDone,
+  hasPrivateDocsMarker,
+  privateDocsKvKey,
+} from '@/lib/chat/private-docs-marker';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -443,41 +452,13 @@ async function persistExchange(params: {
   latencyMs: number;
   /** Per-turn trace: models, tool execution ids/statuses, notices. No arguments or bodies. */
   trace?: Record<string, unknown>;
-}) {
+}): Promise<InsertExchangeResult> {
   const supabase = getSupabase();
-
-  // Upsert session (create if missing, bump updated_at + message_count if present)
-  const { data: existing, error: existingErr } = await supabase
-    .from('mindy_chat_sessions')
-    .select('id, message_count')
-    .eq('id', params.sessionId)
-    .maybeSingle();
-  if (existingErr) console.error('[chat] session query error:', existingErr.message);
-
   // Titled from the customer's typed words, never the Map view preamble stored with the message.
   const sessionTitle = sessionTitleFrom(params.userMessage) || null;
   const nowIso = new Date().toISOString();
 
-  if (existing) {
-    await supabase
-      .from('mindy_chat_sessions')
-      .update({
-        message_count: (existing.message_count || 0) + 2,
-        updated_at: nowIso,
-      })
-      .eq('id', params.sessionId);
-  } else {
-    await supabase.from('mindy_chat_sessions').insert({
-      id: params.sessionId,
-      user_email: params.email,
-      title: sessionTitle,
-      message_count: 2,
-      created_at: nowIso,
-      updated_at: nowIso,
-    });
-  }
-
-  // Insert both messages (retry + private-docs fail-closed rules live in insertExchangeMessages).
+  // Insert both messages (retry, private-docs fail-closed, and post-insert message_count rules live in persistChatExchange).
   const userRow = {
     session_id: params.sessionId,
     role: 'user',
@@ -492,8 +473,47 @@ async function persistExchange(params: {
     tokens_used: params.tokensUsed,
     latency_ms: params.latencyMs,
   };
-  await insertExchangeMessages(supabase.from('mindy_chat_messages'), userRow, assistantRow, params.trace,
-    () => kv.set(privateDocsKvKey(params.sessionId), '1'));
+  return persistChatExchange(
+    {
+      findSession: async (sid) => {
+        const { data, error } = await supabase
+          .from('mindy_chat_sessions')
+          .select('id, message_count')
+          .eq('id', sid)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data;
+      },
+      createSession: async (row) => {
+        const { error } = await supabase.from('mindy_chat_sessions').insert(row);
+        return { error };
+      },
+      updateSessionCount: async (sid, messageCount, updatedAt) => {
+        await supabase
+          .from('mindy_chat_sessions')
+          .update({ message_count: messageCount, updated_at: updatedAt })
+          .eq('id', sid);
+      },
+      deleteEmptySession: async (sid) => {
+        await supabase
+          .from('mindy_chat_sessions')
+          .delete()
+          .eq('id', sid)
+          .eq('message_count', 0);
+      },
+      messagesTable: supabase.from('mindy_chat_messages'),
+      onPrivateDocsMarkerLost: () => kv.set(privateDocsKvKey(params.sessionId), '1'),
+    },
+    {
+      email: params.email,
+      sessionId: params.sessionId,
+      title: sessionTitle,
+      nowIso,
+      userRow,
+      assistantRow,
+      trace: params.trace,
+    },
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -729,22 +749,52 @@ export async function POST(request: NextRequest) {
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
       };
+      // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
+      const privateDocsReadFlag = { read: false };
+      // True ONLY when THIS turn loaded private pursuit documents (so a durable marker must be written before `done`).
+      let privateDocsReadThisTurn = false;
+      let pendingPrivateDocsPersist: Promise<InsertExchangeResult> | null = null;
+      let privateDocsNoticeSent = false;
+      const notifyPrivateDocsMarkerLost = () => {
+        if (privateDocsNoticeSent) return;
+        privateDocsNoticeSent = true;
+        send({
+          type: 'notice',
+          code: PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+          message: PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+        });
+      };
       // A7 turn watchdog: whatever is still waiting (a provider, a tool, a database read), the customer gets
       // an error and the stream ends before the platform limit. A card turn is released (free, re-askable)
       // instead of staying locked in progress for its lease.
+      // #3111: if this turn read private documents, wait (bounded) for the durable marker before sending `done`.
       const watchdog = setTimeout(() => {
-        if (ended) return;
+        if (ended || turnTimedOut) return;
         turnTimedOut = true;
         console.error('[chat] turn deadline reached after', deadlines.turnMs, 'ms');
         try { answerAbort?.abort(new ChatTimeoutError('turn', deadlines.turnMs)); } catch { /* already done */ }
         void answerReader?.cancel().catch(() => {});
-        send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') });
-        send({ type: 'done' });
-        closeStream();
         if (claimToken && turnId && !turnSettled) {
           turnSettled = true;
           void failCardTurn({ turnId, claimToken, reason: 'turn_timeout' })
             .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+        }
+        const finalizeTimeout = () => {
+          send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') });
+          send({ type: 'done' });
+          closeStream();
+        };
+        if (privateDocsReadThisTurn) {
+          void awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          }).then(({ durable }) => {
+            if (!durable) notifyPrivateDocsMarkerLost();
+            finalizeTimeout();
+          });
+        } else {
+          finalizeTimeout();
         }
       }, researchTurn ? RESEARCH_TURN_MS : deadlines.turnMs);
 
@@ -1188,8 +1238,6 @@ export async function POST(request: NextRequest) {
         let toolUsageForCost: TokenUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
-        // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
-        const privateDocsReadFlag = { read: false };
         const turnTrace: {
           planner: { provider: string; model: string } | null;
           planner_attempts: Array<{ provider: string; model: string; ok: boolean; status: number | null }>;
@@ -1300,6 +1348,7 @@ export async function POST(request: NextRequest) {
               const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
               for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
               if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
+              if ((kept ?? []).length > 0) privateDocsReadThisTurn = true;
               return { data: kept, error, truncated };
             },
           };
@@ -1462,12 +1511,22 @@ export async function POST(request: NextRequest) {
               const rmCited = citationsFromSources(sources);
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
-              const persistRm = () => persistExchange({
-                email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
-                latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
-              }).catch((err) => console.error('[chat] persist failed:', err));
+              const persistRm = async (): Promise<InsertExchangeResult> => {
+                const p = persistExchange({
+                  email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
+                  latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
+                }).catch((err): InsertExchangeResult => {
+                  console.error('[chat] persist failed:', err);
+                  return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+                });
+                if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+                const res = await p;
+                if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable) notifyPrivateDocsMarkerLost();
+                return res;
+              };
               // Same ordering rule: a turn that read private documents is stored before the stream closes.
               if (privateDocsReadFlag.read) await persistRm();
+              if (turnTimedOut) return;
               send({ type: 'done' });
               closeStream();
               if (!privateDocsReadFlag.read) await persistRm();
@@ -3285,20 +3344,30 @@ export async function POST(request: NextRequest) {
         }
         turnTrace.notices.push(...(creditsCharged ? [`credits_charged:${creditsCharged}`] : []));
         const latencyMs = Date.now() - startedAt;
-        const persistTurn = () => persistExchange({
-          email: auth.email!,
-          sessionId,
-          userMessage: message,
-          assistantMessage: assistantContent,
-          citedSources,
-          tokensUsed,
-          latencyMs,
-          // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
-          trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
-        }).catch(err => console.error('[chat] persist failed:', err));
+        const persistTurn = async (): Promise<InsertExchangeResult> => {
+          const p = persistExchange({
+            email: auth.email!,
+            sessionId,
+            userMessage: message,
+            assistantMessage: assistantContent,
+            citedSources,
+            tokensUsed,
+            latencyMs,
+            // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
+            trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
+          }).catch((err): InsertExchangeResult => {
+            console.error('[chat] persist failed:', err);
+            return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+          });
+          if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+          const res = await p;
+          if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable) notifyPrivateDocsMarkerLost();
+          return res;
+        };
         // A turn that read private documents is persisted BEFORE the stream closes, so the private_docs_read flag is
         // stored before the client can send a follow-up (which must not search the web). Other turns stay fire-and-forget.
         if (privateDocsReadFlag.read) await persistTurn();
+        if (turnTimedOut) return;
         send({ type: 'done' });
         closeStream();
 
@@ -3309,7 +3378,16 @@ export async function POST(request: NextRequest) {
         if (!privateDocsReadFlag.read) void persistTurn(); // fire-and-forget (no await — don't block response close)
       } catch (err) {
         console.error('[chat] stream error:', err);
+        if (turnTimedOut || ended) return;
         // B2: never forward the exception text (it can carry provider bodies) to the customer.
+        if (privateDocsReadThisTurn) {
+          const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          });
+          if (!durable) notifyPrivateDocsMarkerLost();
+        }
         send({ type: 'error', code: 'stream_failed', message: customerErrorMessage('stream_failed') });
         send({ type: 'done' });
         closeStream();
