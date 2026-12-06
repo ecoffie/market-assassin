@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
+import { listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES, resolvePreferredLinkedCustomer } from '@/lib/stripe/resolve-customer';
 import { getLinkedEmails } from '@/lib/mindy/linked-emails';
 
 export const runtime = 'nodejs';
@@ -59,18 +59,11 @@ export async function GET(request: NextRequest) {
     // getLinkedEmails returns the signed-in address FIRST, so the user's own billing still
     // wins; a linked address is only consulted when their own has nothing live.
     const candidateEmails = await getLinkedEmails(userEmail);
-    let customer: Stripe.Customer | null = null;
-    let resolvedVia: string = userEmail;
-    for (const candidate of candidateEmails) {
-      const r = await resolveStripeCustomerByEmail(stripe, candidate);
-      if (!r.customer) continue;
-      // Prefer a candidate that actually has a LIVE subscription; otherwise remember the first
-      // customer found and keep looking, so "has a record but no plan" never masks a real plan
-      // sitting on a linked address.
-      const live = await stripe.subscriptions.list({ customer: r.customer.id, status: 'active', limit: 1 });
-      if (live.data.length) { customer = r.customer; resolvedVia = candidate; break; }
-      if (!customer) { customer = r.customer; resolvedVia = candidate; }
-    }
+    // Prefer a candidate with an active/trialing subscription first, then other manageable
+    // statuses (past_due/unpaid/paused), then the first customer record found (#2228).
+    const preferred = await resolvePreferredLinkedCustomer(stripe, candidateEmails);
+    const customer = preferred.customer;
+    const resolvedVia: string = preferred.resolvedVia ?? userEmail;
     if (!customer) {
       return NextResponse.json({ success: true, hasCustomer: false, hasSubscription: false });
     }
@@ -79,16 +72,17 @@ export async function GET(request: NextRequest) {
     // NOTE: Stripe caps expand at 4 levels deep, so we can't expand
     // data.items.data.price.product here (5 levels). Expand the price only,
     // then fetch the product name separately below if needed.
-    const subs = await stripe.subscriptions.list({
-      customer: customer.id,
-      status: 'all',
-      limit: 10,
+    const subs = await listCustomerSubscriptions(stripe, customer.id, {
       expand: ['data.items.data.price'],
+      stopWhen: (s) => s.status === 'active',
     });
 
-    // Prefer an active/trialing/past_due sub; else the newest.
-    const live = subs.data.find(s => ['active', 'trialing', 'past_due'].includes(s.status));
-    const sub = live || subs.data[0] || null;
+    // Prefer active, then trialing, then any other manageable status (past_due/unpaid/paused), else newest.
+    const live =
+      subs.find(s => s.status === 'active') ||
+      subs.find(s => s.status === 'trialing') ||
+      subs.find(s => MANAGEABLE_SUB_STATUSES.includes(s.status));
+    const sub = live || subs[0] || null;
 
     if (!sub) {
       return NextResponse.json({
