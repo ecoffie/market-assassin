@@ -31,7 +31,7 @@ Production needs exact guest quotes WITH timestamps from the podcast archive (gu
   - `scripts/transcribe-govcon-podcast.js` (verbose_json, `saveSegments`, `--segments-only`, segment claim)
   - `scripts/queue-podcast-transcriptions.js` (`--min-seconds`, `--include-tagged`, `--dry-run`, stores `episode_published_at`)
 - Queue dry run (writes nothing): 934 candidates, **589 new**, 2 to refresh, rest already completed.
-- `node_modules` is a symlink to `../market-assassin/node_modules`; `.env.local` is copied in. Never print keys.
+- `node_modules` is a real install made with Node 24 (`export PATH="/opt/homebrew/opt/node@24/bin:$PATH"`; the repo requires 24.x and the pre-push gate refuses a symlink). Use that PATH for every command. `.env.local` is copied in. Never print keys.
 
 ## Hard rules
 
@@ -63,7 +63,7 @@ git commit -m "podcast: timed transcript segments, search function, segments-onl
 git push -u origin feat/podcast-transcript-segments
 ```
 
-Do not commit `node_modules` (symlink) or `.env.local`.
+Do not commit `node_modules` or `.env.local`. The pre-push gate runs checks; if it fails, fix and re-push.
 
 ## Step 2 · Apply the migration through the runner
 
