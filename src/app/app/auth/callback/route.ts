@@ -8,17 +8,21 @@ import { logToolError, ToolNames, ErrorTypes } from '@/lib/tool-errors';
  * exchange the code and persist the session.
  */
 /**
- * Mindy iOS/Android app: OAuth ran in the SYSTEM browser (Google blocks WebView sign-in),
- * so the session must be handed back to the app instead of landing in Safari/Chrome.
- * `native=1` is added by src/lib/supabase/auth.ts only inside the app. We send the browser
- * to /app/auth/native-return, which deep-links `ai.getmindy.app://auth?to=<dest>#<tokens>`.
- * The #access_token fragment survives each 302 (browsers carry it across redirects).
+ * Mindy iOS/Android app: OAuth ran in the SYSTEM browser (Google blocks WebView sign-in), so the
+ * result is handed back to the app instead of landing in Safari/Chrome. `native=1` is added by
+ * src/lib/supabase/auth.ts only inside the app, whose OAuth client uses PKCE: Supabase returns a
+ * one-time `?code=`, never tokens. The code is lifted OUT of the destination and passed alone to
+ * /app/auth/native-return, which deep-links `ai.getmindy.app://auth?to=<dest>&code=<code>`. The code
+ * is useless without the code_verifier held in the app's own WebView (src/lib/native/oauth-pkce.ts).
  */
 function finish(request: NextRequest, native: boolean, dest: URL): NextResponse {
   if (!native) return NextResponse.redirect(dest);
+  const code = dest.searchParams.get('code');
   dest.searchParams.delete('native');
+  dest.searchParams.delete('code');
   const bounce = new URL('/app/auth/native-return', request.url);
   bounce.searchParams.set('to', `${dest.pathname}${dest.search}`);
+  if (code) bounce.searchParams.set('code', code);
   return NextResponse.redirect(bounce);
 }
 

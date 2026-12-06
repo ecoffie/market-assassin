@@ -16,9 +16,12 @@ describe('native app helpers', () => {
     expect(u.searchParams.get('next')).toBe('/welcome');
   });
 
-  it('builds the deep link with the token fragment and a sanitized path', () => {
-    expect(nativeReturnUrl('/welcome', '#access_token=abc')).toBe('ai.getmindy.app://auth?to=%2Fwelcome#access_token=abc');
-    expect(nativeReturnUrl('https://evil.com', '')).toBe('ai.getmindy.app://auth?to=%2Fapp');
+  it('deep link carries only a safe path and a one-time code, never a fragment or token', () => {
+    expect(nativeReturnUrl('/welcome', 'abc12345-6789')).toBe('ai.getmindy.app://auth?to=%2Fwelcome&code=abc12345-6789');
+    expect(nativeReturnUrl('https://evil.com', null)).toBe('ai.getmindy.app://auth?to=%2Fapp');
+    // A malformed or token-shaped value is dropped rather than forwarded.
+    expect(nativeReturnUrl('/app', 'eyJhbGciOi.JIUzI1NiJ9.sig')).toBe('ai.getmindy.app://auth?to=%2Fapp');
+    expect(nativeReturnUrl('/app', 'x')).not.toContain('#');
   });
 
   it('is not native outside the app', () => {

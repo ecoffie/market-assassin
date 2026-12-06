@@ -1,5 +1,6 @@
 -- Mindy iOS/Android app push notifications.
--- Hand-run (see CLAUDE.md: migrations are applied with `npm run migrate -- --only <file> --go`).
+-- NOT APPLIED. Apply only with approval: `npm run migrate -- --go --only 20261106_mobile_push.sql`.
+-- Rollback: supabase/rollbacks/20261106_mobile_push.down.sql
 
 create table if not exists mobile_push_tokens (
   id            bigserial primary key,
@@ -28,5 +29,18 @@ create table if not exists mobile_push_log (
   unique (user_email, push_date, push_type)
 );
 
+-- Service-role only. Device tokens and push history are never readable or writable from the browser:
+-- RLS forced (no policies = no rows for anyone but the service role) and table grants revoked.
 alter table mobile_push_tokens enable row level security;
+alter table mobile_push_tokens force row level security;
 alter table mobile_push_log enable row level security;
+alter table mobile_push_log force row level security;
+
+revoke all on mobile_push_tokens from public;
+revoke all on mobile_push_tokens from anon;
+revoke all on mobile_push_tokens from authenticated;
+revoke all on mobile_push_log from public;
+revoke all on mobile_push_log from anon;
+revoke all on mobile_push_log from authenticated;
+revoke all on sequence mobile_push_tokens_id_seq from public, anon, authenticated;
+revoke all on sequence mobile_push_log_id_seq from public, anon, authenticated;

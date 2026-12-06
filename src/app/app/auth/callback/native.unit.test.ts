@@ -24,6 +24,21 @@ describe('/app/auth/callback native bounce', () => {
     expect(to).not.toContain('native=');
   });
 
+  it('the PKCE code is lifted out of the destination and passed on its own', async () => {
+    const res = await GET(new NextRequest('https://getmindy.ai/app/auth/callback?native=1&next=%2Fwelcome&code=abc12345-6789'));
+    const loc = new URL(res.headers.get('location')!);
+    expect(loc.pathname).toBe('/app/auth/native-return');
+    expect(loc.searchParams.get('code')).toBe('abc12345-6789');
+    expect(loc.searchParams.get('to')).not.toContain('code=');
+  });
+
+  it('web sign-in still forwards its code to the destination (unchanged)', async () => {
+    const res = await GET(new NextRequest('https://getmindy.ai/app/auth/callback?next=%2Fwelcome&code=abc12345-6789'));
+    const loc = new URL(res.headers.get('location')!);
+    expect(loc.pathname).not.toBe('/app/auth/native-return');
+    expect(loc.searchParams.get('code')).toBe('abc12345-6789');
+  });
+
   it('native OAuth errors also come back to the app', async () => {
     const res = await GET(new NextRequest('https://getmindy.ai/app/auth/callback?native=1&error=access_denied&error_description=nope'));
     const loc = new URL(res.headers.get('location')!);

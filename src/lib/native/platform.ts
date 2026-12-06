@@ -49,11 +49,15 @@ export function withNativeFlag(redirectTo: string): string {
   }
 }
 
-/** Build the deep link the system browser uses to hand the session back to the app. */
-export function nativeReturnUrl(to: string, hash: string): string {
-  const path = safeReturnPath(to);
-  const frag = hash && hash.startsWith('#') ? hash : '';
-  return `${NATIVE_SCHEME}://auth?to=${encodeURIComponent(path)}${frag}`;
+/**
+ * Build the deep link the system browser uses to hand sign-in back to the app.
+ * Carries ONLY a same-site path and the one-time PKCE code — never a URL fragment, so session
+ * tokens can never ride the custom scheme even if a provider returned them.
+ */
+export function nativeReturnUrl(to: string, code: string | null | undefined): string {
+  const params = new URLSearchParams({ to: safeReturnPath(to) });
+  if (typeof code === 'string' && /^[A-Za-z0-9-]{8,128}$/.test(code)) params.set('code', code);
+  return `${NATIVE_SCHEME}://auth?${params.toString()}`;
 }
 
 /**

@@ -2,16 +2,16 @@
 
 /**
  * Last hop of native-app OAuth (see /app/auth/callback `finish`). This page opens in the
- * SYSTEM browser, not the app. It hands the session back to the Mindy app via the custom
- * scheme; the app's NativeBridge closes the browser and loads `to` + the token fragment
- * inside the WebView, where the Supabase client picks the session up as usual.
+ * SYSTEM browser, not the app. It hands the one-time PKCE code back to the Mindy app via the
+ * custom scheme; the app's NativeBridge closes the browser, redeems the code with the verifier
+ * stored in its own WebView, and opens `to`. No token or URL fragment is ever forwarded.
  */
 import { useEffect } from 'react';
 import { nativeReturnUrl } from '@/lib/native/platform';
 
 function returnToApp() {
-  const to = new URLSearchParams(window.location.search).get('to');
-  window.location.href = nativeReturnUrl(to || '/app', window.location.hash);
+  const params = new URLSearchParams(window.location.search);
+  window.location.href = nativeReturnUrl(params.get('to') || '/app', params.get('code'));
 }
 
 export default function NativeReturnPage() {
