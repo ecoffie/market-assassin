@@ -55,13 +55,34 @@ vi.mock('@/components/federal-market-assassin/forms/CoreInputForm', () => ({
 
 vi.mock('@/components/federal-market-assassin/tables/AgencySelectionTable', () => ({
   default: ({
+    agencies,
+    selectedAgencies,
+    onSelectionChange,
+    onGenerateReports,
     alternativeSearches,
     onAlternativeSearch,
   }: {
+    agencies: Array<{ id: string; name: string }>;
+    selectedAgencies: string[];
+    onSelectionChange: (ids: string[]) => void;
+    onGenerateReports: () => void;
     alternativeSearches?: AlternativeSearchOption[];
     onAlternativeSearch?: (alt: AlternativeSearchOption) => void;
   }) => (
     <div data-testid="agency-table">
+      {agencies.map((a) => (
+        <button
+          key={a.id}
+          data-testid={`select-agency-${a.id}`}
+          type="button"
+          onClick={() => onSelectionChange([...selectedAgencies, a.id])}
+        >
+          Select {a.name}
+        </button>
+      ))}
+      <button data-testid="generate-reports" type="button" onClick={onGenerateReports}>
+        Generate Reports
+      </button>
       {(alternativeSearches || []).map((alt, i) => (
         <button
           key={alt.label}
@@ -87,12 +108,14 @@ vi.mock('@/components/federal-market-assassin/ui/KittLoader', () => ({
 
 import FederalMarketAssassinPage from './page';
 import { applyAlternativeSearchFilters } from './alternative-search';
+import { validateReportInputs } from '@/lib/validate';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
 let root: Root;
 let findAgencyPayloads: Array<Record<string, unknown>>;
+let generateReportPayloads: Array<Record<string, unknown>>;
 
 async function mountAndTriggerNoResults(alternatives: AlternativeSearchOption[]) {
   host = document.createElement('div');
@@ -110,6 +133,7 @@ async function mountAndTriggerNoResults(alternatives: AlternativeSearchOption[])
   );
 
   findAgencyPayloads = [];
+  generateReportPayloads = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -131,6 +155,21 @@ async function mountAndTriggerNoResults(alternatives: AlternativeSearchOption[])
         }
         return new Response(
           JSON.stringify({ agencies: [{ id: 'a1', name: 'GSA' }], alternativeSearches: undefined }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url === '/api/reports/generate-all') {
+        const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+        generateReportPayloads.push(body);
+        const validation = validateReportInputs(body);
+        if (!validation.valid) {
+          return new Response(
+            JSON.stringify({ success: false, error: validation.errors.join('; ') }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ success: true, report: { metadata: { inputs: body.inputs } } }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
@@ -264,9 +303,35 @@ describe('FederalMarketAssassinPage — handleAlternativeSearch removes null fil
     expect(retry.veteranStatus).toBeUndefined();
     expect(retry.pscCode).toBe('D302');
   });
+
+  it('selecting an agency and generating reports after "Remove Business Type Filter" passes report validation', async () => {
+    await mountAndTriggerNoResults(realAlternatives);
+    await clickAlternativeByLabel('Remove Business Type Filter');
+
+    const selectBtn = host.querySelector('[data-testid="select-agency-a1"]') as HTMLButtonElement | null;
+    expect(selectBtn).not.toBeNull();
+    await act(async () => {
+      selectBtn!.click();
+    });
+
+    const generateBtn = host.querySelector('[data-testid="generate-reports"]') as HTMLButtonElement | null;
+    expect(generateBtn).not.toBeNull();
+    await act(async () => {
+      generateBtn!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(generateReportPayloads).toHaveLength(1);
+    const reportBody = generateReportPayloads[0];
+    expect(validateReportInputs(reportBody)).toEqual({ valid: true, errors: [] });
+    expect((reportBody.inputs as Record<string, unknown>).businessType).toBeUndefined();
+    expect(host.querySelector('[data-testid="reports-display"]')).not.toBeNull();
+  });
 });
 
-describe('applyAlternativeSearchFilters — pure edge cases', () => {
+describe('applyAlternativeSearchFilters & validateReportInputs — pure edge cases', () => {
   it('omitted (undefined) keys keep original values while explicit null clears only that filter', () => {
     const original: CoreInputs = { ...INITIAL_INPUTS };
     const result = applyAlternativeSearchFilters(original, {
@@ -283,5 +348,28 @@ describe('applyAlternativeSearchFilters — pure edge cases', () => {
     expect(result.pscCode).toBe('D302');
     // Original object is never mutated
     expect(original.businessType).toBe('Women Owned');
+  });
+
+  it('validateReportInputs accepts retries that cleared businessType and/or naicsCode, and rejects invalid shapes', () => {
+    const noPscInitial: CoreInputs = {
+      businessType: 'Women Owned',
+      naicsCode: '541512',
+      zipCode: '22030',
+    };
+    const keepBusinessOnly = applyAlternativeSearchFilters(noPscInitial, {
+      label: 'Keep Business Type Only',
+      description: 'Clear NAICS + ZIP',
+      filters: { naicsCode: null, businessType: 'Women Owned', zipCode: null },
+    });
+    const removeAll = applyAlternativeSearchFilters(noPscInitial, {
+      label: 'Remove All Filters',
+      description: 'Clear all',
+      filters: { naicsCode: null, businessType: null, veteranStatus: null, zipCode: null },
+    });
+
+    expect(validateReportInputs({ inputs: keepBusinessOnly, selectedAgencies: ['a1'] }).valid).toBe(true);
+    expect(validateReportInputs({ inputs: removeAll, selectedAgencies: ['a1'] }).valid).toBe(true);
+    expect(validateReportInputs({ inputs: null, selectedAgencies: ['a1'] }).valid).toBe(false);
+    expect(validateReportInputs({ inputs: removeAll, selectedAgencies: [] }).valid).toBe(false);
   });
 });
