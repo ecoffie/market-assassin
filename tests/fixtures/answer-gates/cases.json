@@ -379,6 +379,88 @@
         "unavailable_as_zero"
       ],
       "note": "Reviewer A #2745: the claim's own noun (opportunities = open) decides before the clause"
+    },
+    {
+      "id": "F20",
+      "answer": "The indexed notices were synced Nov 20 and show 4 matches.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 item 2: a sync date dates the indexed data, not a notice; the notice-subject exemption must not hide it"
+    },
+    {
+      "id": "F21",
+      "answer": "The solicitation was updated on Nov 20 with a new due date.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 control for F20: a notice's own update date stays exempt"
+    },
+    {
+      "id": "F22",
+      "answer": "Proposals are now due Dec 15 as of this week's amendment.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 item 3: 'as of this week's amendment' dates a change to the solicitation, not the data"
+    },
+    {
+      "id": "F23",
+      "answer": "As of this week, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 control for F22: 'as of this week' dating the data is still freshness"
+    },
+    {
+      "id": "F24",
+      "answer": "As of late May, there were 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 P2: 'as of late May' (May with no day number) is freshness"
+    },
+    {
+      "id": "F25",
+      "answer": "Awards from late May may not appear yet because of the reporting delay.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 control for F24: 'late May' without 'as of' is a lag in words"
+    },
+    {
+      "id": "Z12",
+      "answer": "No contracts match your planned services.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 item 1: a generic 'planned' is not Coming soon evidence, so the soon horizon's zero cannot excuse a horizon-less claim"
+    },
+    {
+      "id": "Z13",
+      "answer": "No contracts are planned to be competed this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 control for Z12: 'are planned' still reads as Coming soon, judged on its verified zero"
+    },
+    {
+      "id": "Z14",
+      "answer": "No contracts are listed and forecasts show nothing.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 P2: the horizon scan stops at 'and'; the next clause's 'forecasts' does not decide a horizon-less claim"
+    },
+    {
+      "id": "Z15",
+      "answer": "0 opportunities are open and forecasts show nothing planned.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 P2: Z11 without the comma, so a combined claim-plus-clause read would wrongly pick Coming soon; discriminates the own-noun-first rule"
     }
   ]
 }

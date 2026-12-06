@@ -28,10 +28,10 @@ const BARE_UPDATED = new RegExp(`\\b(?:updated|refreshed|synced|checked)(?: on)?
  * The notice noun must be the immediate subject: "the (open VA) solicitation was updated". A data word in the noun phrase
  * ("the data", "SAM.gov notices", "records") or no "was/were/has been" means it is about the data (Reviewer A on #2745).
  */
-const NOTICE_SUBJECT = /\b(?:the|this|that|its|their|each|an?)\s+(?:(?!data\b|records?\b|results?\b|figures?\b|sam\.gov\b|numbers?\b)[\w&-]+\s+){0,3}?(?:solicitations?|notices?|amendments?|rfps?|rfqs?|rfis?|sources sought|postings?|synopsis|presolicitations?)\s+(?:was|were|has been|have been|had been)\s+$/i;
+const NOTICE_SUBJECT = /\b(?:the|this|that|its|their|each|an?)\s+(?:(?!data\b|records?\b|results?\b|figures?\b|sam\.gov\b|numbers?\b|indexed\b|cached\b|stored\b|tracked\b|mindy\b|our\b)[\w&-]+\s+){0,3}?(?:solicitations?|notices?|amendments?|rfps?|rfqs?|rfis?|sources sought|postings?|synopsis|presolicitations?)\s+(?:was|were|has been|have been|had been)\s+$/i;
 
 const FRESHNESS: ReadonlyArray<RegExp> = [
-  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ]${MON}|(?:this|last) (?:month|week|quarter)|${WHEN})`, 'gi'),
+  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ](?:${MON}|may\\b)|(?:this|last) (?:month|week|quarter)(?!['\u2019]s\\b)|${WHEN})`, 'gi'),
   /\b(?:data|records?|information|results?|figures?) (?:is |are )?(?:current|updated|complete) (?:through|as of|to)\b/gi,
   /\b(?:is|are) current (?:through|as of)\b/gi,
   /\bdata through\b/gi,
@@ -49,7 +49,9 @@ export function freshnessViolations(answer: string): string[] {
   for (const re of FRESHNESS) {
     for (const m of answer.matchAll(re)) {
       const at = m.index ?? 0;
-      if (re === BARE_UPDATED && NOTICE_SUBJECT.test(answer.slice(Math.max(0, at - 80), at))) continue;
+      // Only a notice that was UPDATED is exempt. "refreshed / synced / checked" are things Mindy does to its copy of the
+      // data, so "the indexed notices were synced Nov 20" dates the data, never the notice (#3085).
+      if (re === BARE_UPDATED && /^updated\b/i.test(m[0]) && NOTICE_SUBJECT.test(answer.slice(Math.max(0, at - 80), at))) continue;
       spans.push([at, at + m[0].length, m[0]]);
     }
   }
@@ -161,12 +163,16 @@ function claimHorizon(claim: string, after = ''): Horizon {
   // expire ..."), so "0 opportunities are open, and forecasts show nothing" stays an Open claim (Reviewer A on #2745).
   const own = horizonOf(claim.toLowerCase());
   if (own !== 'any' || !after) return own;
-  return horizonOf(after.split(/[.;!?,\n]/)[0].slice(0, 60).toLowerCase());
+  // The clause ends at punctuation or a coordinating "and"/"but": "No contracts are listed and forecasts show nothing"
+  // is a horizon-less claim, never a Coming soon one (#3085).
+  return horizonOf(after.split(/[.;!?,\n]|\s(?:and|but)\s/i)[0].slice(0, 60).toLowerCase());
 }
 
 function horizonOf(c: string): Horizon {
   if (/recompet|expir|coming back|come back|coming up for/.test(c)) return 'back';
-  if (/forecast|upcoming|coming soon|planned/.test(c)) return 'soon';
+  // "planned" counts only as a planned BUY ("planned procurements", "are planned"), never a generic "your planned
+  // services", which let the soon horizon's zero excuse a claim about something else (#3085).
+  if (/forecast|upcoming|coming soon|planned (?:procure|acquisition|buy|purchase|award|solicitation|requirement|contract|opportunit)|\b(?:is|are|being) planned\b/.test(c)) return 'soon';
   if (/opportunit|notice|solicitation|\bopen\b|\bactive\b/.test(c)) return 'open';
   return 'any';
 }
