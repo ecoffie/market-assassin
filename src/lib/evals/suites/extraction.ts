@@ -155,7 +155,8 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
       return {
         prompts: { ...EXTRACTION_PROMPTS },
         tools: null,
-        models: ctx.config ? [ctx.config] : null,
+        // Only publish resolved, validated model IDs (never raw unvalidated --config strings into public history).
+        models: spec ? [spec.id] : null,
         settings: {
           ...extractionThresholds(ctx.args),
           draft: on(ctx.args.draft),

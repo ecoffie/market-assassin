@@ -145,7 +145,7 @@ if (flag('compare') || postDeploy) {
 if (results.length > 1) {
   // Model-config comparison: every later config vs the first, strict, plus the latency budget (when applicable).
   const cc = compareConfigs(results, { only, checkTtft: suite.configLatencyBudget !== 'none' });
-  for (const v of cc.verdicts) console.log(`\n### ${v.config} vs ${results[0].config}: ${v.pass ? 'PASS' : 'fail'}${v.ttftOver ? ' (median TTFT over budget or unknown)' : ''}${v.stopped ? ' (run stopped)' : ''}\n${v.table}`);
+  for (const v of cc.verdicts) console.log(`\n### ${v.config} vs ${results[0].config}: ${v.pass ? 'PASS' : 'fail'}${v.ungraded ? ' (no graded cases)' : ''}${v.ttftOver ? ' (median TTFT over budget or unknown)' : ''}${v.stopped ? ' (run stopped)' : ''}\n${v.table}`);
   exit = Math.max(exit, cc.exit);
 }
 

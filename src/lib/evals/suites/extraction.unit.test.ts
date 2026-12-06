@@ -120,7 +120,7 @@ describe('extraction suite', () => {
     expect(missingKey.pass).toBeNull();
     expect(missingKey.error).toMatch(/OPENAI_API_KEY is not set/);
   });
-  it('compareConfigs with checkTtft=false passes two extraction models without false TTFT failures', async () => {
+  it('compareConfigs with checkTtft=false passes two extraction models when graded, and fails when ungraded/0-case', async () => {
     setup(true);
     const s = suite();
     expect(s.configLatencyBudget).toBe('none');
@@ -130,6 +130,13 @@ describe('extraction suite', () => {
     expect(cc.exit).toBe(0);
     expect(cc.verdicts[0]?.pass).toBe(true);
     expect(cc.verdicts[0]?.ttftOver).toBe(false);
+    // Missing key → ungraded on both sides must NEVER return PASS.
+    const u1 = await runSuite(suite({}), ctx('test/finder'), { runs: 1 });
+    const u2 = await runSuite(suite({}), ctx('test/finder'), { runs: 1 });
+    const ucc = compareConfigs([u1, u2], { checkTtft: s.configLatencyBudget !== 'none' });
+    expect(ucc.exit).toBe(1);
+    expect(ucc.verdicts[0]?.pass).toBe(false);
+    expect(ucc.verdicts[0]?.ungraded).toBe(true);
   });
   it('all-failed calls report unknown (null) cost, never $0', async () => {
     setup(true);
@@ -166,6 +173,9 @@ describe('extraction suite', () => {
     expect(typeof f.settings?.extraction_pipeline_version).toBe('string');
     expect((f.settings?.extraction_pipeline_version as string).length).toBeGreaterThan(0);
     expect(typeof f.settings?.gold_and_snapshots).toBe('string');
+    // Unvalidated --config strings never enter fingerprint.models (prevents accidental secret persistence in public history).
+    const unknownFp = suite().fingerprintInputs!(ctx('sk-not-a-valid-model-id'));
+    expect(unknownFp.models).toBeNull();
   });
 });
 
