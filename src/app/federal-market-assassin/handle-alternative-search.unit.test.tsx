@@ -61,6 +61,7 @@ vi.mock('@/components/federal-market-assassin/tables/AgencySelectionTable', () =
     onGenerateReports,
     alternativeSearches,
     onAlternativeSearch,
+    hasSetAsideFilter,
   }: {
     agencies: Array<{ id: string; name: string }>;
     selectedAgencies: string[];
@@ -68,8 +69,9 @@ vi.mock('@/components/federal-market-assassin/tables/AgencySelectionTable', () =
     onGenerateReports: () => void;
     alternativeSearches?: AlternativeSearchOption[];
     onAlternativeSearch?: (alt: AlternativeSearchOption) => void;
+    hasSetAsideFilter?: boolean;
   }) => (
-    <div data-testid="agency-table">
+    <div data-testid="agency-table" data-has-set-aside-filter={String(hasSetAsideFilter)}>
       {agencies.map((a) => (
         <button
           key={a.id}
@@ -241,6 +243,7 @@ describe('FederalMarketAssassinPage — handleAlternativeSearch removes null fil
     expect(retry.pscCode).toBe('D302');
     expect(retry.goodsOrServices).toBe('Services');
     expect(retry.excludeDOD).toBe(true);
+    expect(host.querySelector('[data-testid="agency-table"]')?.getAttribute('data-has-set-aside-filter')).toBe('false');
   });
 
   it('clicking "Expand to All Locations" clears zipCode while keeping NAICS and businessType', async () => {
@@ -253,6 +256,7 @@ describe('FederalMarketAssassinPage — handleAlternativeSearch removes null fil
     expect(retry.naicsCode).toBe('541512');
     expect(retry.businessType).toBe('Women Owned');
     expect(retry.veteranStatus).toBe('Veteran Owned');
+    expect(host.querySelector('[data-testid="agency-table"]')?.getAttribute('data-has-set-aside-filter')).toBe('true');
   });
 
   it('clicking "Keep NAICS Only" clears businessType, veteranStatus, and zipCode while keeping NAICS', async () => {

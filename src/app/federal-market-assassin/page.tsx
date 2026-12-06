@@ -854,6 +854,10 @@ function FederalMarketAssassinContent() {
               loading={loading}
               alternativeSearches={alternativeSearches}
               onAlternativeSearch={handleAlternativeSearch}
+              hasSetAsideFilter={Boolean(
+                coreInputs?.businessType
+                || (coreInputs?.veteranStatus && coreInputs.veteranStatus !== 'Not Applicable'),
+              )}
             />
           )}
 

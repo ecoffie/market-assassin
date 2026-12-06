@@ -387,17 +387,22 @@ export async function POST(request: NextRequest) {
     };
 
     // Get keywords for user's NAICS
-    const userNaics = inputs.naicsCode || '';
+    const userNaics = (inputs.naicsCode || '').trim();
     const userKeywords: string[] = [];
-    // Check full code, 3-digit prefix, 2-digit sector
-    for (const prefix of [userNaics, userNaics.substring(0, 3), userNaics.substring(0, 2)]) {
-      if (naicsKeywords[prefix]) {
-        userKeywords.push(...naicsKeywords[prefix]);
+    // Check full code, 3-digit prefix, 2-digit sector (only when a NAICS code was provided)
+    if (userNaics) {
+      for (const prefix of [userNaics, userNaics.substring(0, 3), userNaics.substring(0, 2)]) {
+        if (naicsKeywords[prefix]) {
+          userKeywords.push(...naicsKeywords[prefix]);
+        }
       }
     }
 
-    // Score priority NAICS relevance
+    // Score priority NAICS relevance — when no NAICS code was supplied (e.g., after
+    // "Keep Business Type Only" or "Remove All Filters"), NAICS relevance is unassessed
+    // so never claim NAICS alignment or count priorities as NAICS-relevant.
     const scorePriorityRelevance = (priorityText: string): 'high' | 'medium' | 'low' => {
+      if (!userNaics) return 'low';
       if (userKeywords.length === 0) return 'medium';
       const lower = priorityText.toLowerCase();
       const matchCount = userKeywords.filter(kw => lower.includes(kw.toLowerCase())).length;
