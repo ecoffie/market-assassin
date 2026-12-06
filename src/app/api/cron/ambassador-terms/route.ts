@@ -32,10 +32,12 @@ import {
   clearPendingTermRevoke,
   endTermIfUnchanged,
   getAmbassador,
+  isPendingTermRevokeStale,
   listAmbassadors,
   listPendingTermRevokes,
   markPendingTermRevokeRestoreAttempted,
   markTermNoticeSent,
+  ownsPendingTermRevoke,
   recordPendingTermRevoke,
   termStatus,
   type PendingTermRevokePhase,
@@ -211,13 +213,13 @@ export async function GET(request: NextRequest) {
         await clearPendingOrRecordError(pending.email, pending.run_id, errors);
       } else if (outcome.status === 'error') {
         errors.push(outcome.error);
-      } else if (outcome.status === 'same_term' && phase === 'revoke') {
+      } else if (outcome.status === 'same_term' && phase === 'revoke' && isPendingTermRevokeStale(pending, now.getTime())) {
         reclaimableRevokes.set(pending.email.trim().toLowerCase(), {
           runId: pending.run_id,
           selectedDecidedAt: pending.selected_decided_at,
         });
       }
-      // status === 'same_term': the expired term is still approved with the old decided_at; the loop below finishes it.
+      // status === 'same_term': if stale, reclaimable below; if live (within lease), recordPendingTermRevoke refuses takeover.
     }
   }
 
@@ -251,6 +253,7 @@ export async function GET(request: NextRequest) {
             selectedDecidedAt,
             runId,
             reclaimableRevokes.get(row.email.trim().toLowerCase()),
+            now.getTime(),
           );
           if (!claimed) {
             errors.push(`${row.email}: pending term-revoke recovery already in progress; Pro not revoked`);
@@ -259,6 +262,21 @@ export async function GET(request: NextRequest) {
           pendingRecorded = true;
         } catch (err) {
           errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
+          continue;
+        }
+        // Fence the entitlement mutation by current lease ownership (Reviewer B on #2084):
+        // even if this run stalled past the lease and another tick reclaimed, closed the old term, and
+        // cleared the marker before we resumed, verify we still own our (runId, selectedDecidedAt) revoke
+        // lease right before touching Pro.
+        let stillOwns: boolean;
+        try {
+          stillOwns = await ownsPendingTermRevoke(row.email, runId, selectedDecidedAt);
+        } catch (err) {
+          errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
+          continue;
+        }
+        if (!stillOwns) {
+          errors.push(`${row.email}: pending term-revoke ownership lost before revoke; Pro not revoked`);
           continue;
         }
         const grant = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador twelve-month term ended' });

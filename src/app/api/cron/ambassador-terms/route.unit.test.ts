@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const rows: Array<Record<string, unknown>> = [];
-const pendingRevokes = new Map<string, { email: string; selected_decided_at: string; run_id: string; started_at: string; phase?: 'revoke' | 'restore_attempted' }>();
+const pendingRevokes = new Map<string, { email: string; selected_decided_at: string; run_id: string; started_at: string; started_at_ms: number; phase?: 'revoke' | 'restore_attempted' }>();
 vi.mock('@/lib/ambassadors/store', async () => {
   const real = await vi.importActual<typeof import('@/lib/ambassadors/store')>('@/lib/ambassadors/store');
   return {
     termStatus: real.termStatus,
+    PENDING_REVOKE_LEASE_MS: real.PENDING_REVOKE_LEASE_MS,
+    isPendingTermRevokeStale: real.isPendingTermRevokeStale,
     listAmbassadors: vi.fn(async () => rows),
     // The run re-reads each due row before acting (Release Bay on #2084); by default nothing changed since the list.
     getAmbassador: vi.fn(async (email: string) => rows.find((r) => r.email === email) ?? null),
@@ -23,6 +25,8 @@ vi.mock('@/lib/ambassadors/store', async () => {
         selected_decided_at: string,
         run_id: string,
         reclaim?: { runId: string; selectedDecidedAt: string },
+        nowMs = Date.now(),
+        leaseMs = real.PENDING_REVOKE_LEASE_MS,
       ) => {
         const cur = pendingRevokes.get(email);
         if (cur) {
@@ -30,15 +34,21 @@ vi.mock('@/lib/ambassadors/store', async () => {
           if (
             cur.phase === 'restore_attempted' ||
             cur.run_id !== reclaim.runId ||
-            cur.selected_decided_at !== reclaim.selectedDecidedAt
+            cur.selected_decided_at !== reclaim.selectedDecidedAt ||
+            nowMs - cur.started_at_ms < leaseMs
           ) {
             return false;
           }
         }
-        pendingRevokes.set(email, { email, selected_decided_at, run_id, started_at: new Date().toISOString(), phase: 'revoke' });
+        pendingRevokes.set(email, { email, selected_decided_at, run_id, started_at: new Date(nowMs).toISOString(), started_at_ms: nowMs, phase: 'revoke' });
         return true;
       },
     ),
+    ownsPendingTermRevoke: vi.fn(async (email: string, expectedRunId: string, expectedDecidedAt: string) => {
+      const cur = pendingRevokes.get(email);
+      if (!cur) return false;
+      return cur.run_id === expectedRunId && cur.selected_decided_at === expectedDecidedAt && (cur.phase ?? 'revoke') === 'revoke';
+    }),
     markPendingTermRevokeRestoreAttempted: vi.fn(async (email: string, expectedRunId: string) => {
       const cur = pendingRevokes.get(email);
       if (!cur || cur.run_id !== expectedRunId) return false;
@@ -79,6 +89,7 @@ beforeEach(() => {
   rows.length = 0;
   pendingRevokes.clear();
   vi.clearAllMocks();
+  vi.mocked(store.getAmbassador).mockImplementation(async (email: string) => (rows.find((r) => r.email === email) ?? null) as never);
   vi.stubEnv('CRON_SECRET', 'test-cron-token');
   vi.stubEnv('ADMIN_PASSWORD', 'test-admin-token');
   vi.useFakeTimers({ now: new Date('2026-11-16T12:00:00Z') });
@@ -132,7 +143,8 @@ describe('ambassador-terms cron', () => {
     const res = await call();
     expect(res.status).toBe(500);
     expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
-    // Tomorrow's run retries the revoke and, once it lands, ends the term.
+    // Tomorrow's run retries the revoke (after the prior run's lease expired) and, once it lands, ends the term.
+    vi.advanceTimersByTime(86_400_000);
     const retry = await call();
     expect(retry.status).toBe(200);
     expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(2);
@@ -529,6 +541,55 @@ describe('ambassador-terms cron', () => {
     expect(tick3.status).toBe(200);
     expect(pendingRevokes.has('a@x.com')).toBe(false);
     expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['revoke', 'grant', 'revoke', 'revoke']);
+  });
+
+  // Reviewer B on #2084: live revoke owner must not be reclaimed, and even after lease expiry + renewal a resumed run A must never revoke the renewed grant.
+  it('blocks live-owner takeover and fences a stalled run A after run B finishes and an admin renews', async () => {
+    const oldRow = row('a@x.com', 366);
+    rows.push(oldRow);
+
+    // Run A claims the revoke marker and pauses right after claim, BEFORE its ownership fence & applyMemberGrant.
+    let releaseRunA!: () => void;
+    let runAClaimed!: () => void;
+    const claimedPromise = new Promise<void>((resolve) => { runAClaimed = resolve; });
+    const origOwns = vi.mocked(store.ownsPendingTermRevoke).getMockImplementation()!;
+    vi.mocked(store.ownsPendingTermRevoke).mockImplementationOnce(async (email, runId, decidedAt) => {
+      runAClaimed();
+      await new Promise<void>((r) => { releaseRunA = r; });
+      return origOwns(email, runId, decidedAt);
+    });
+
+    const runAPromise = call();
+    await claimedPromise;
+    const runAMarker = pendingRevokes.get('a@x.com');
+    expect(runAMarker?.phase).toBe('revoke');
+
+    // Part 1: Run B arrives 1 minute later while Run A's lease is STILL LIVE → Run B MUST NOT reclaim, revoke, or end term.
+    vi.advanceTimersByTime(60_000);
+    const runBLive = await call();
+    expect(runBLive.status).toBe(500);
+    expect(pendingRevokes.get('a@x.com')?.run_id).toBe(runAMarker!.run_id);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
+
+    // Part 2: Run A stays stalled past PENDING_REVOKE_LEASE_MS. Run B legitimately reclaims, revokes old term, ends it, clears marker.
+    vi.advanceTimersByTime(store.PENDING_REVOKE_LEASE_MS);
+    const runBExpired = await call();
+    expect(runBExpired.status).toBe(200);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+    expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(store.endTermIfUnchanged)).toHaveBeenCalledTimes(1);
+
+    // Admin renews the ambassador before stalled Run A resumes.
+    rows[0] = { ...oldRow, status: 'approved', decided_at: new Date().toISOString() };
+
+    // Now Run A resumes: its pre-revoke ownership fence MUST abort BEFORE applyMemberGrant, leaving the renewed Pro grant untouched.
+    releaseRunA();
+    const runAResult = await runAPromise;
+    expect(runAResult.status).toBe(500);
+    expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(1); // ONLY Run B's revoke; Run A never touched the renewed grant!
+    expect(vi.mocked(store.endTermIfUnchanged)).toHaveBeenCalledTimes(1);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
   });
 
   it('preview changes nothing', async () => {

@@ -19,12 +19,19 @@ vi.mock('@vercel/kv', () => ({
     // Emulates the Lua scripts in store.ts (END_TERM_IF_UNCHANGED_LUA, RECORD_PENDING_REVOKE_LUA, CLEAR_PENDING_REVOKE_LUA).
     eval: vi.fn(async (script: string, keys: string[], args: string[]) => {
       if (script.includes('SADD')) {
-        const cur = mem.get(keys[0]) as { run_id?: string; phase?: string; selected_decided_at?: string } | undefined;
+        const cur = mem.get(keys[0]) as { run_id?: string; phase?: string; selected_decided_at?: string; started_at_ms?: number } | undefined;
         if (cur) {
           const expectedRunId = args[2] ?? '';
           const expectedDecidedAt = args[3] ?? '';
-          if (!expectedRunId) return 0;
-          if (cur.phase === 'restore_attempted' || cur.run_id !== expectedRunId || cur.selected_decided_at !== expectedDecidedAt) {
+          const nowMs = Number(args[4]);
+          const leaseMs = Number(args[5]);
+          if (!expectedRunId || !Number.isFinite(nowMs) || !Number.isFinite(leaseMs) || typeof cur.started_at_ms !== 'number') return 0;
+          if (
+            cur.phase === 'restore_attempted' ||
+            cur.run_id !== expectedRunId ||
+            cur.selected_decided_at !== expectedDecidedAt ||
+            nowMs - cur.started_at_ms < leaseMs
+          ) {
             return 0;
           }
         }
@@ -283,23 +290,43 @@ describe('twelve-month term', () => {
       expect(await store.listPendingTermRevokes()).toEqual([]);
     });
 
-    it('reclaims a stale same_term revoke marker only when prior run_id and selected_decided_at match', async () => {
-      expect(await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-1')).toBe(true);
-      // Wrong prior run_id is refused.
+    it('refuses to reclaim a live revoke marker within its lease, and reclaims only after lease expiry when prior run_id and selected_decided_at match', async () => {
+      const t0 = Date.parse('2026-11-16T12:00:00.000Z');
+      expect(await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-1', undefined, t0)).toBe(true);
+      expect(await store.ownsPendingTermRevoke('ann@example.com', 'run-1', '2025-11-15T00:00:00.000Z')).toBe(true);
+      // Even with matching prior run_id + decided_at, a live owner (within lease) MUST NOT be reclaimed.
       expect(
-        await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-2', {
-          runId: 'run-other',
-          selectedDecidedAt: '2025-11-15T00:00:00.000Z',
-        }),
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-2',
+          { runId: 'run-1', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          t0 + store.PENDING_REVOKE_LEASE_MS - 1_000,
+        ),
       ).toBe(false);
-      // Matching prior run_id + decided_at in phase 'revoke' transfers the claim atomically.
+      // Wrong prior run_id is still refused after lease expiry.
       expect(
-        await store.recordPendingTermRevoke('ann@example.com', '2025-11-15T00:00:00.000Z', 'run-2', {
-          runId: 'run-1',
-          selectedDecidedAt: '2025-11-15T00:00:00.000Z',
-        }),
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-2',
+          { runId: 'run-other', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          t0 + store.PENDING_REVOKE_LEASE_MS + 1_000,
+        ),
+      ).toBe(false);
+      // After lease expiry, matching prior run_id + decided_at in phase 'revoke' transfers the claim atomically.
+      expect(
+        await store.recordPendingTermRevoke(
+          'ann@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-2',
+          { runId: 'run-1', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          t0 + store.PENDING_REVOKE_LEASE_MS + 1_000,
+        ),
       ).toBe(true);
       expect((await store.listPendingTermRevokes())[0]).toMatchObject({ run_id: 'run-2', phase: 'revoke' });
+      expect(await store.ownsPendingTermRevoke('ann@example.com', 'run-1', '2025-11-15T00:00:00.000Z')).toBe(false);
+      expect(await store.ownsPendingTermRevoke('ann@example.com', 'run-2', '2025-11-15T00:00:00.000Z')).toBe(true);
     });
 
     it('throws (unknown) when an indexed marker is missing or malformed instead of skipping it', async () => {

@@ -79,16 +79,30 @@ export interface PendingTermRevoke {
   selected_decided_at: string;
   run_id: string;
   started_at: string;
+  /** Epoch ms when this run claimed the revoke lease; enforced atomically by RECORD_PENDING_REVOKE_LUA. */
+  started_at_ms?: number;
   /** Durable recovery phase: `'restore_attempted'` means renewal recovery may have granted Pro and must recheck/undo if removed. */
   phase?: PendingTermRevokePhase;
 }
 
+/** Lease duration before an interrupted `phase: 'revoke'` marker becomes reclaimable (5× route maxDuration=120s). */
+export const PENDING_REVOKE_LEASE_MS = 10 * 60 * 1000;
+
+export function isPendingTermRevokeStale(
+  rec: Pick<PendingTermRevoke, 'started_at' | 'started_at_ms'>,
+  nowMs = Date.now(),
+  leaseMs = PENDING_REVOKE_LEASE_MS,
+): boolean {
+  const startedMs = typeof rec.started_at_ms === 'number' ? rec.started_at_ms : Date.parse(rec.started_at);
+  return Number.isFinite(startedMs) && (nowMs - startedMs) >= leaseMs;
+}
+
 /**
  * Atomically claim the per-account pending-revoke marker before revoking Pro (Reviewer B on #2084).
- * Never overwrites an existing marker from another overlapping run, and NEVER overwrites a marker
- * already in `phase: 'restore_attempted'`. A subsequent tick may reclaim a stale `phase: 'revoke'`
- * marker for the exact same expired term ONLY when it presents the prior `run_id` + `selected_decided_at`
- * it just reconciled as `same_term`.
+ * Never overwrites an existing marker from another overlapping run, NEVER overwrites a marker
+ * already in `phase: 'restore_attempted'`, and NEVER reclaims a live owner whose lease has not expired.
+ * A subsequent tick may reclaim a stale `phase: 'revoke'` marker for the exact same expired term ONLY
+ * when it presents the prior `run_id` + `selected_decided_at` AND `(nowMs - cur.started_at_ms) >= leaseMs`.
  */
 const RECORD_PENDING_REVOKE_LUA = `
 local raw = redis.call('GET', KEYS[1])
@@ -100,7 +114,12 @@ if raw then
   if not ok or type(cur) ~= 'table' then
     return 0
   end
-  if cur.phase == 'restore_attempted' or cur.run_id ~= ARGV[3] or cur.selected_decided_at ~= ARGV[4] then
+  local nowMs = tonumber(ARGV[5])
+  local leaseMs = tonumber(ARGV[6])
+  if not nowMs or not leaseMs or type(cur.started_at_ms) ~= 'number' then
+    return 0
+  end
+  if cur.phase == 'restore_attempted' or cur.run_id ~= ARGV[3] or cur.selected_decided_at ~= ARGV[4] or (nowMs - cur.started_at_ms) < leaseMs then
     return 0
   end
 end
@@ -139,18 +158,46 @@ export async function recordPendingTermRevoke(
   selectedDecidedAt: string,
   runId: string,
   reclaim?: { runId: string; selectedDecidedAt: string },
+  nowMs = Date.now(),
+  leaseMs = PENDING_REVOKE_LEASE_MS,
 ): Promise<boolean> {
   const e = norm(email);
-  const rec: PendingTermRevoke = { email: e, selected_decided_at: selectedDecidedAt, run_id: runId, started_at: new Date().toISOString(), phase: 'revoke' };
+  const rec: PendingTermRevoke = {
+    email: e,
+    selected_decided_at: selectedDecidedAt,
+    run_id: runId,
+    started_at: new Date(nowMs).toISOString(),
+    started_at_ms: nowMs,
+    phase: 'revoke',
+  };
   try {
     const claimed = await kv.eval(
       RECORD_PENDING_REVOKE_LUA,
       [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX],
-      [JSON.stringify(rec), e, reclaim?.runId ?? '', reclaim?.selectedDecidedAt ?? ''],
+      [JSON.stringify(rec), e, reclaim?.runId ?? '', reclaim?.selectedDecidedAt ?? '', String(nowMs), String(leaseMs)],
     );
     return Number(claimed) === 1;
   } catch (err) {
     throw new Error(`ambassadors pending-revoke write failed: ${(err as Error).message}`);
+  }
+}
+
+export async function ownsPendingTermRevoke(
+  email: string,
+  expectedRunId: string,
+  expectedDecidedAt: string,
+): Promise<boolean> {
+  const e = norm(email);
+  try {
+    const rec = await kv.get<PendingTermRevoke>(PENDING_REVOKE_KEY(e));
+    if (!rec || typeof rec !== 'object') return false;
+    return (
+      rec.run_id === expectedRunId &&
+      rec.selected_decided_at === expectedDecidedAt &&
+      (rec.phase ?? 'revoke') === 'revoke'
+    );
+  } catch (err) {
+    throw new Error(`ambassadors pending-revoke ownership check failed: ${(err as Error).message}`);
   }
 }
 
