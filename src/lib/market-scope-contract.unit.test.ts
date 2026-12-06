@@ -73,8 +73,9 @@ describe('C5 — scope=profile is honoured or skipped, never silently widened', 
     // Hop 2: that evaluator threads it into BOTH engines' parsers (legacy parseMapFilters, canonical
     // mapsOpenRequest). Behaviour is proven in open-evaluator.unit.test.ts (profile scope cases).
     const EV = strip(read('src/lib/saved-searches/open-evaluator.ts'));
-    expect(EV).toMatch(/parseMapFilters\(raw, profile\)/);
-    expect(EV).toMatch(/mapsOpenRequest\(savedFilterGetter\(savedFilters\), profile\)/);
+    // Both getters are wrapped with the Filters-panel merges (#2339); the profile is still the second argument.
+    expect(EV).toMatch(/parseMapFilters\(withMergedNoticeType\(withMergedSetAside\(raw\)\), profile\)/);
+    expect(EV).toMatch(/mapsOpenRequest\(withMergedNoticeType\(withMergedSetAside\(savedFilterGetter\(savedFilters\)\)\), profile\)/);
   });
 
   it('SKIPS rather than running unscoped when the profile has no codes', () => {

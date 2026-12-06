@@ -205,6 +205,9 @@ describe('Filters-panel set-aside / notice type reach BOTH engines (#2339 × #20
       expect(run({ ...base, setAsideMulti: 'SBA' })).not.toBe(run(base));
       expect(run({ ...base, noticeMulti: 'o' })).toBe(run({ ...base, noticeType: 'o' }));
       expect(run({ ...base, noticeMulti: 'o' })).not.toBe(run(base));
+      // both keys populated at once: the union, exactly as the Map browser merges them
+      expect(run({ ...base, setAside: 'SBA', setAsideMulti: 'WOSB' })).toBe(run({ ...base, setAside: 'SBA,WOSB' }));
+      expect(run({ ...base, noticeType: 'o', noticeMulti: 'p' })).toBe(run({ ...base, noticeType: 'o,p' }));
     });
   }
 });
