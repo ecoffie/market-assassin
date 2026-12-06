@@ -14,6 +14,7 @@
  * (median time to first token <= the first config's + 1.5 s). --budget-usd stops before the next paid call once the
  * estimated spend reaches it. Per-case artifacts go to --out (default a temp dir), never into the repo.
  * Every run appends one public-only line to evals/history/<suite>.jsonl (history.ts); --no-history skips it.
+ *   npm run eval -- --explain <suite>:<case> [--config <name>] [--isolate]   # why did this case start failing? (explain.mts)
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,6 +30,12 @@ const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const flag = (k: string) => argv.includes(`--${k}`);
 const die = (m: string, code = 2): never => { console.error(m); process.exit(code); };
+
+// Q15: `--explain <suite>:<case>` reads the run history; it needs no --suite.
+if (argv.includes('--explain')) {
+  const { explain } = await import('./explain.mjs');
+  process.exit(await explain(argv));
+}
 
 const registry = suiteRegistry();
 if (flag('list')) {
