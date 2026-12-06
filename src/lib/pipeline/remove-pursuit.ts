@@ -4,6 +4,7 @@
  * workspace from resolveActiveWorkspace). Never authenticates: the caller passes an already-verified identity.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isUsableMemberOf } from '@/lib/app/workspace';
 
 /** PostgREST filter-value quoting: wrap in double quotes, escape backslash and double quote. */
 export function pgrstQuote(v: string): string {
@@ -17,8 +18,11 @@ export type RemovePursuitResult =
 
 export async function removeOwnedPursuit(
   db: Pick<SupabaseClient, 'from'>,
-  owner: { workspaceId: string; email: string },
+  owner: { workspaceId: string; email: string; asClient?: boolean },
   target: { id?: string | null; noticeId?: string | null },
+  // A pursuit found through the workspace is removable only if its author may share that workspace (never a record the
+  // old email-domain auto-join put there). Injectable for tests.
+  authorMayShare: (author: string, workspaceId: string) => Promise<boolean> = (a, w) => isUsableMemberOf(a, w),
 ): Promise<RemovePursuitResult> {
   const email = owner.email.toLowerCase();
   // Values are double-quoted (PostgREST reserved-character quoting) so an email containing ',', '.', '(' or ')'
@@ -26,16 +30,19 @@ export async function removeOwnedPursuit(
   const ownership = `workspace_id.eq.${pgrstQuote(owner.workspaceId)},user_email.eq.${pgrstQuote(email)}`;
   if (!target.id && !target.noticeId) return { kind: 'not_found' };
 
-  let find = db.from('user_pipeline').select('id,title,stage');
+  let find = db.from('user_pipeline').select('id,title,stage,user_email');
   find = target.id ? find.eq('id', target.id) : find.eq('notice_id', String(target.noticeId));
   const { data: rows, error: findErr } = await find.or(ownership).limit(2);
   if (findErr) return { kind: 'error', message: findErr.message };
-  const list = (rows || []) as Array<{ id: string; title: string; stage: string | null }>;
+  const list = (rows || []) as Array<{ id: string; title: string; stage: string | null; user_email?: string | null }>;
   if (!list.length) return { kind: 'not_found' };
   // A notice id should map to one pursuit (UNIQUE(user_email, notice_id)); if a workspace somehow holds two, refuse
   // rather than guess which to delete.
   if (list.length > 1) return { kind: 'error', message: 'More than one pursuit matches this notice; remove it from My Pursuits.' };
-  const row = list[0];
+  const found = list[0];
+  const author = String(found.user_email || '').toLowerCase();
+  if (author !== email && !owner.asClient && !(author && (await authorMayShare(author, owner.workspaceId)))) return { kind: 'not_found' };
+  const row = { id: found.id, title: found.title, stage: found.stage };
 
   const { error } = await db.from('user_pipeline').delete().eq('id', row.id).or(ownership);
   if (error) return { kind: 'error', message: error.message };
