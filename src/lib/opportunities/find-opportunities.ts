@@ -1055,7 +1055,12 @@ async function queryOpenNow(
     const evidence_counts: EvidenceCounts = openEvidenceCounts(ranked);
     if (p.company) evidence_counts.COMPANY_REGISTERED_CODE = ranked.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
     // C2: full-result groups ONLY when the classified window is the whole result (no extra query, never 0 for unknown).
-    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: count ?? null, windowLimit: fetchCap, companyUnion: !!p.basePlan });
+    // Under a company anchor the rows are a UNION (anchored + base). The anchored count is normally a superset, but a
+    // statement-timeout retry narrows only the anchored query's text columns while the base query still searches every
+    // column, so base rows can exceed it ("0 open now (… 2 related-market)"; Release Bay 2026-12-06). The total then
+    // covers at least every row shown (a floor), never fewer than the split it heads.
+    const openMatched = count == null ? null : p.basePlan ? Math.max(count, rows.length) : count;
+    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
     const sliced = ranked.slice(offset, offset + limit);
     const phrase = p.searchText || 'this work';
 
@@ -1101,7 +1106,7 @@ async function queryOpenNow(
 
     return {
       status: 'grounded',
-      matched_count: count ?? null,
+      matched_count: openMatched,
       returned_count: items.length,
       window_size: ranked.length,
       items,
