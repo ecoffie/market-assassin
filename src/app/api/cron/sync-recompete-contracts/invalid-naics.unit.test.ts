@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/cron/cron-request-auth', () => ({ hasValidCronSecret: () => true }));
 vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: vi.fn(async () => undefined) }));
-vi.mock('@/lib/recompete/find-followon', () => ({ findFollowOnAward: vi.fn(async () => null) }));
+vi.mock('@/lib/recompete/find-followon-any', () => ({ findFollowOnAnyWinner: vi.fn(async () => ({ status: 'ok', outcome: 'unknown', award: null })), followOnRow: vi.fn(() => null) }));
 vi.mock('@/lib/recompete/usaspending-sync', () => ({
   fetchExpiringForNaics: vi.fn(async ({ naics }: { naics: string }) => {
     h.fetched.push(naics);

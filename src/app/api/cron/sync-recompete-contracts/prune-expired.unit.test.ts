@@ -42,9 +42,11 @@ describe('sync-recompete cron prunes expired rows', () => {
 });
 
 describe('sync-recompete cron captures follow-ons for expiring contracts', () => {
-  it('looks up each expiring row\'s successor via findFollowOnAward (UEI-anchored) before pruning', () => {
-    expect(route).toContain('findFollowOnAward');
-    expect(route).toContain(".not('incumbent_uei', 'is', null)"); // only rows we can anchor
+  it('looks up each expiring row\'s successor with ANY winner before pruning, and counts failed lookups apart', () => {
+    expect(route).toContain('findFollowOnAnyWinner');
+    expect(route).not.toContain('findFollowOnAward'); // UEI-anchored: could never see a loss
+    expect(route).toContain("found.status === 'failed'");
+    expect(route).toContain('followOnLookupsFailed');
   });
   it('upserts a captured follow-on as a live row, counts it, and is fail-soft (never blocks prune)', () => {
     expect(route).toContain("upsert(followOn, { onConflict: 'contract_id' })");

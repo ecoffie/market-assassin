@@ -36,7 +36,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchExpiringForNaics, type SyncedContract } from '@/lib/recompete/usaspending-sync';
 import { diffContracts, TRACKED_FIELDS, type ExistingRow } from '@/lib/recompete/change-log';
-import { findFollowOnAward, type FollowOnParent } from '@/lib/recompete/find-followon';
+import { findFollowOnAnyWinner, followOnRow } from '@/lib/recompete/find-followon-any';
 import { carryKnownAmounts, preserveRicherEnrichment, type EnrichmentFields } from '@/lib/recompete/preserve-enrichment';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
@@ -301,6 +301,7 @@ export async function GET(request: NextRequest) {
   // per run → the table stays self-pruning and never re-accumulates dead rows.
   let expiredPruned = 0;
   let followOnsCaptured = 0;
+  let followOnLookupsFailed = 0;
   if (mode === 'execute') {
     const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -315,15 +316,18 @@ export async function GET(request: NextRequest) {
     try {
       const { data: expiring, error: expErr } = await supabase
         .from('recompete_opportunities')
-        .select('piid, incumbent_uei, naics_code, awarding_agency, period_of_performance_current_end')
+        .select('piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_current_end')
         .is('quality_flag', null)
         .lt('period_of_performance_current_end', todayStr)
-        .not('incumbent_uei', 'is', null)         // no UEI → can't anchor safely → skip
         .limit(FOLLOWON_CAP);
       if (expErr) throw expErr;                    // surface, don't swallow (silent-failure gate)
+      // Any winner, not only the incumbent (src/lib/recompete/followon-match.ts): the UEI-anchored finder could never
+      // see a loss and took the incumbent's award at ANOTHER site as the follow-on (18 of 37 labelled losses).
       for (const parent of expiring ?? []) {
         try {
-          const followOn = await findFollowOnAward(parent as FollowOnParent);
+          const found = await findFollowOnAnyWinner(parent);
+          if (found.status === 'failed') { followOnLookupsFailed += 1; continue; }
+          const followOn = followOnRow(parent, found, new Date().toISOString());
           if (!followOn) continue;
           const { error: upErr } = await supabase
             .from('recompete_opportunities')
@@ -386,6 +390,7 @@ export async function GET(request: NextRequest) {
       changesLogged,
       expiredPruned,
       followOnsCaptured,
+      followOnLookupsFailed,
       truncated,
       failed,
       ...(incomplete
