@@ -47,6 +47,9 @@ const EXPORT_OBJECT = new RegExp(`\\bexport${OBJECT_GAP}(?:${STRONG_SRC}|${WEAK_
 const FORMAT_OBJECT = new RegExp(`${PRODUCE_SRC}(?:\\s+(?:me|us))?\\s+(?:a|an)\\s+${FORMAT_WORD}\\b`, 'i');
 // Every N-day duration in the message (1–3 digits; "a 30-day one" counts). See the single-duration rule below.
 const ANY_DURATION = /\b(\d{1,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|timeline|one)\b/gi;
+// …and the N-day plan must be what the verb PRODUCES: "Draft a checklist for reviewing our 90-day plan" makes a
+// checklist, not a 90-day plan, so it gets no dates (Codex pre-check on #2114).
+const DAY_OBJECT = new RegExp(`(?:${PRODUCE_SRC}|\\bexport)(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by|and)\\b)(?!\\d{1,3}[\\s-]?day\\b)[\\w'’-]+){0,3}?\\s+\\d{1,3}[\\s-]?day\\s+(?:action\\s+)?(?:plan|road\\s*map|timeline)\\b`, 'i');
 
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
@@ -69,7 +72,7 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   // prescribed and the model writes the plan from the customer's own words. Picking one by position or grammar was
   // wrong in a new phrasing every review round (Codex pre-checks on #2114); no dates is never a wrong number.
   const durations = new Set([...t.matchAll(ANY_DURATION)].map((m) => Number(m[1])));
-  const dayPlan = durations.size === 1 ? [...durations][0] : null;
+  const dayPlan = durations.size === 1 && DAY_OBJECT.test(t) ? [...durations][0] : null;
   const fmObj = t.match(FORMAT_OBJECT);
   const fmOut = t.match(FORMAT);
   const fmText = fmOut?.[0] ?? fmObj?.[0] ?? null;
@@ -104,7 +107,8 @@ export function deliverableNote(text: string, todayIso: string): string | null {
   lines.push('- Ground it in THIS conversation: name the specific opportunities, agencies, deadlines and contacts already found (by title and solicitation number) instead of generic advice. If nothing has been found yet, run the search first, then build the deliverable on what it returned.');
   if (req.dayPlan) {
     const n = req.dayPlan;
-    const marks = n >= 90 ? [30, 60, n] : n >= 60 ? [30, n] : [Math.round(n / 2), n];
+    // Strictly increasing phase ends; a 1-day plan is one phase (never "days 2–1").
+    const marks = (n >= 90 ? [30, 60, n] : n >= 60 ? [30, n] : n >= 2 ? [Math.floor(n / 2), n] : [n]).filter((m, i, a) => m >= 1 && (i === 0 || m > a[i - 1]));
     // Day 1 is today; day k is today + (k - 1). Phases are inclusive day ranges.
     const day = (k: number) => addDays(todayIso, k - 1);
     const phases = marks.map((end, i) => { const start = i === 0 ? 1 : marks[i - 1] + 1; return `${day(start)} to ${day(end)} (days ${start}–${end})`; });

@@ -38,6 +38,14 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   });
   it('dated phases only when ONE duration is named; several durations get no dates, never a wrong one (Codex P0s)', () => {
     expect(detectDeliverableRequest('Write me a 7-day plan')).toMatchObject({ dayPlan: 7 });
+    expect(detectDeliverableRequest('Draft a checklist for reviewing our 90-day plan')).toMatchObject({ dayPlan: null });
+    for (const n of [1, 2, 3, 7, 45, 60, 90, 120]) {
+      const note = deliverableNote(`Write me a ${n}-day plan`, '2030-11-17')!;
+      const ranges = [...note.matchAll(/\(days (\d+)–(\d+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      expect(ranges.length, String(n)).toBeGreaterThan(0);
+      ranges.forEach(([a, b], i) => { expect(a).toBeLessThanOrEqual(b); if (i) expect(a).toBe(ranges[i - 1][1] + 1); });
+      expect(ranges[0][0]).toBe(1); expect(ranges[ranges.length - 1][1]).toBe(n);
+    }
     for (const t of [
       'Replace the 90-day plan with a 30-day plan',
       'Replace the 90-day plan with a 30-day one',
