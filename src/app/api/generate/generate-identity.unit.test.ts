@@ -190,4 +190,127 @@ describe('/api/generate: auth before the body', () => {
       expect((await res.json()).error).toMatch(/JSON object/);
       expect(contentCalls).toEqual([]);
     });
+
+  it('an unauthenticated request with a stalled body stream returns 401 without ever reading the body', async () => {
+    const stalledStream = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise(() => {}); // never resolves
+      },
+    });
+    const req = new NextRequest('http://localhost/api/generate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: stalledStream,
+      duplex: 'half',
+    });
+    const textSpy = vi.spyOn(req, 'text');
+    const jsonSpy = vi.spyOn(req, 'json');
+    const arrayBufferSpy = vi.spyOn(req, 'arrayBuffer');
+    const getReaderSpy = req.body ? vi.spyOn(req.body, 'getReader') : null;
+
+    const res = await POST(req);
+    expect(res.status).toBe(401);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(textSpy).not.toHaveBeenCalled();
+    expect(jsonSpy).not.toHaveBeenCalled();
+    expect(arrayBufferSpy).not.toHaveBeenCalled();
+    expect(getReaderSpy).not.toHaveBeenCalled();
+    expect(req.bodyUsed).toBe(false);
+    expect(contentCalls).toEqual([]);
+  });
+
+  it('an invalid session token or expired signed-link query with a stalled body returns 401 without reading the body', async () => {
+    const makeStalled = (url: string, headers: Record<string, string>) => {
+      const stalledStream = new ReadableStream<Uint8Array>({
+        pull() { return new Promise(() => {}); },
+      });
+      return new NextRequest(url, { method: 'POST', headers, body: stalledStream, duplex: 'half' });
+    };
+
+    const badTokenReq = makeStalled('http://localhost/api/generate', {
+      'content-type': 'application/json',
+      'x-mi-auth-token': 'bogus.signature',
+    });
+    const r1 = await POST(badTokenReq);
+    expect(r1.status).toBe(401);
+    expect(badTokenReq.bodyUsed).toBe(false);
+
+    const expiredTs = Math.floor(Date.now() / 1000) - 90_000;
+    const expiredLinkReq = makeStalled(
+      `http://localhost/api/generate?token=${'a'.repeat(32)}&ts=${expiredTs}`,
+      { 'content-type': 'application/json' },
+    );
+    const r2 = await POST(expiredLinkReq);
+    expect(r2.status).toBe(401);
+    expect(expiredLinkReq.bodyUsed).toBe(false);
+  });
+
+  it('retains the signed-link flow (body claimed email verified via HMAC) and rejects bad signatures', async () => {
+    process.env.EMAIL_ACTION_SECRET = 'test-email-action-secret-for-unit-tests';
+    const { generateEmailToken } = await import('@/lib/api-auth');
+    const { token, ts } = generateEmailToken(ME);
+
+    const okReq = new NextRequest(`http://localhost/api/generate?token=${token}&ts=${ts}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userEmail: ME, targetAgencies: [] }),
+    });
+    const okRes = await POST(okReq);
+    expect(okRes.status).toBe(400); // passed signed-link auth + Content Reaper grant; stopped at empty agencies
+    expect(grantChecks).toEqual([ME]);
+
+    const badSigReq = new NextRequest(`http://localhost/api/generate?token=${'0'.repeat(32)}&ts=${ts}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userEmail: ME, targetAgencies: [] }),
+    });
+    const badRes = await POST(badSigReq);
+    expect(badRes.status).toBe(401);
+    expect(contentCalls).toEqual([]);
+  });
+
+  it('readBoundedBodyText fails closed on stalled streams and oversized bodies', async () => {
+    const { readBoundedBodyText } = await import('./pre-body-auth');
+
+    let canceled = false;
+    const stalled = new ReadableStream<Uint8Array>({
+      pull() { return new Promise(() => {}); },
+      cancel() { canceled = true; },
+    });
+    const timedOut = await readBoundedBodyText(
+      new Request('http://localhost/api/generate', { method: 'POST', body: stalled, duplex: 'half' } as RequestInit),
+      { maxBytes: 1024, timeoutMs: 25 },
+    );
+    expect(timedOut).toBeNull();
+    expect(canceled).toBe(true);
+
+    // Oversized via Content-Length header
+    const tooLargeHeader = await readBoundedBodyText(
+      new Request('http://localhost/api/generate', {
+        method: 'POST',
+        headers: { 'content-length': '2048' },
+        body: 'x'.repeat(2048),
+      }),
+      { maxBytes: 1024, timeoutMs: 1000 },
+    );
+    expect(tooLargeHeader).toBeNull();
+
+    // Oversized via streamed chunks without Content-Length
+    let chunkCanceled = false;
+    let chunksSent = 0;
+    const bigStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksSent++;
+        controller.enqueue(new Uint8Array(600));
+        if (chunksSent >= 3) controller.close();
+      },
+      cancel() { chunkCanceled = true; },
+    });
+    const tooLargeStream = await readBoundedBodyText(
+      new Request('http://localhost/api/generate', { method: 'POST', body: bigStream, duplex: 'half' } as RequestInit),
+      { maxBytes: 1024, timeoutMs: 1000 },
+    );
+    expect(tooLargeStream).toBeNull();
+    expect(chunkCanceled).toBe(true);
+  });
 });

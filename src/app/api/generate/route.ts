@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPainPointsForAgency, categorizePainPoints } from '@/lib/utils/pain-points';
 import { getContentUsage, rateLimitResponse, refundContentGeneration, reserveContentGeneration, type ContentReservation } from '@/lib/rate-limit';
-import { identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
+import { getVerifiedIdentity, identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
+import { hasViableSignedLinkParams, readBoundedBodyText } from './pre-body-auth';
 import { trackGeneration } from '@/lib/abuse-detection';
 import { hasContentGeneratorAccess } from '@/lib/access-codes';
 import { humanizePost } from '@/lib/utils/humanize-post';
@@ -193,11 +194,29 @@ export async function POST(request: NextRequest) {
   // A content-quota slot reserved for this request and not yet settled (refunded on failure).
   let reservation: { email: string; r: ContentReservation } | null = null;
   try {
-    // Auth BEFORE the body is trusted (Release Bay, 2026-12-06): an empty or malformed body used to throw in
-    // request.json() and answer 500 "Unexpected end of JSON input" to a caller with no session. The body is read
-    // as text and parsed without throwing; the claimed email (compared only) comes from it when it parses. No
-    // session → 401 whatever the body; a verified caller with a body that is not a JSON object → 400.
-    const rawBody = await request.text().catch(() => '');
+    // Auth BEFORE reading the body (Release Bay, 2026-12-06; Reviewer B on #3108):
+    // 1. Verify header-based identity (signed Mindy session or Supabase Bearer JWT) without touching request.body.
+    // 2. If no header identity is verified, reject immediately with 401 without reading the body unless viable
+    //    signed-link query params (?token=<32hex>&ts=<fresh epoch>) are present; for that signed-link path, read
+    //    the body through a bounded size+timeout reader and verify the claimed address before trusting anything.
+    const headerIdentity = await getVerifiedIdentity(request);
+    let rawBody: string | null;
+    if (headerIdentity) {
+      rawBody = await request.text().catch(() => '');
+    } else {
+      if (!hasViableSignedLinkParams(request)) {
+        const res = identityFailureResponse({ status: 'anonymous' });
+        for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
+        return res;
+      }
+      rawBody = await readBoundedBodyText(request);
+      if (rawBody === null) {
+        const res = identityFailureResponse({ status: 'anonymous' });
+        for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
+        return res;
+      }
+    }
+
     let parsed: unknown = undefined;
     try { parsed = rawBody ? JSON.parse(rawBody) : undefined; } catch { parsed = undefined; }
     const bodyIsObject = !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
@@ -218,16 +237,24 @@ export async function POST(request: NextRequest) {
     // verified Supabase Bearer, or signed link). The body `userEmail` used to pick whose quota to spend and whose
     // library to write, and a request with no email fell back to an IP limit with no session at all, so the
     // content generator's "require sign-in" was enforced only in the browser. A claimed email is compared only.
-    const identity = await verifyClaimedIdentity(
-      request,
-      typeof claimedEmail === 'string' && claimedEmail.trim() ? claimedEmail : null,
-    );
-    if (identity.status !== 'verified') {
-      const res = identityFailureResponse(identity);
-      for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
-      return res;
+    const normalizedClaim = typeof claimedEmail === 'string' && claimedEmail.trim() ? claimedEmail.trim().toLowerCase() : null;
+    let userEmail: string;
+    if (headerIdentity) {
+      if (normalizedClaim && normalizedClaim !== headerIdentity.email) {
+        const res = identityFailureResponse({ status: 'mismatch' });
+        for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
+        return res;
+      }
+      userEmail = headerIdentity.email;
+    } else {
+      const identity = await verifyClaimedIdentity(request, normalizedClaim);
+      if (identity.status !== 'verified') {
+        const res = identityFailureResponse(identity);
+        for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
+        return res;
+      }
+      userEmail = identity.email;
     }
-    const userEmail = identity.email;
     if (!bodyIsObject) {
       return NextResponse.json({ success: false, error: 'Request body must be a JSON object' }, { status: 400, headers: corsHeaders });
     }
