@@ -100,7 +100,7 @@ before it is published as Mindy's score. On 1,451 other sampled records the chec
   TEAMS IV; one stayed unclear) — follow-ons often change PSC or move to a task order.
 - 4 of the 10 losses and 6 of 16 keeps were on a different vehicle or split; 3 keeps went to an affiliate or parent
   company (G4S JV, Amentum for PAE), so the key matches on corporate family, not only UEI.
-- Mindy's UEI-anchored follow-on finder would see 13 of 16 keeps and 0 of 10 losses.
+- Mindy's follow-on finder (same UEI + same NAICS) can see at most 14 of 16 keeps (2 went to a JV/parent with another UEI; several changed NAICS, so fewer in practice) and 0 of 10 losses by design.
 - Sampler now drops USAID and PSC J9xx/V1xx. Next: full set (~280 parents → ~150 scored), then the prediction run
   (facts as of 6 months before end → P(keep)), graded by AUC/Brier against the 62%-style base rate.
 
