@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { findOpportunities } from './find-opportunities';
+import { findOpportunities, openEvidenceHeadline } from './find-opportunities';
 import { openEvidenceSummary, evidenceMarket, evidenceCapability } from './evidence-group-map';
 import { buildDiscoveryPlan } from '@/lib/discovery/plan';
 import { MCP_POLICY } from '@/lib/discovery/policy';
@@ -121,5 +121,55 @@ describe('find_opportunities open_now carries the scope and the totals (flag on)
   it('matched_count unknown: groups null, reason total_unknown, never 0', async () => {
     const res = await findOpportunities({ query: 'janitorial services' }, { client: fakeClient({ sam_opportunities: OPEN, recompete_opportunities: [], agency_forecasts: [] }, { sam_opportunities: null }) });
     expect(res.horizons.open_now.evidence_totals).toMatchObject({ complete: false, total: null, direct: null, reason: 'total_unknown' });
+  });
+});
+
+// ── C2 slice 2 renderer: the shared headline + summary Ask Mindy and MCP hosts read ────────────────────────────────
+const run = (counts?: Record<string, number | null>) =>
+  findOpportunities({ query: 'janitorial services' }, { client: fakeClient({ sam_opportunities: OPEN, recompete_opportunities: [], agency_forecasts: [] }, counts) });
+
+describe('flag off: headline and summary are byte-identical to before C2', () => {
+  const prev = process.env.OPEN_EVIDENCE_GROUPS;
+  afterEach(() => { if (prev === undefined) delete process.env.OPEN_EVIDENCE_GROUPS; else process.env.OPEN_EVIDENCE_GROUPS = prev; });
+  it.each([undefined, 'false', 'TRUE'])('flag %s', async (v) => {
+    if (v === undefined) delete process.env.OPEN_EVIDENCE_GROUPS; else process.env.OPEN_EVIDENCE_GROUPS = v;
+    const res = await run({ sam_opportunities: 1279 });
+    expect(Object.keys(res.summary.open_now)).toEqual(['status', 'matched_count']);
+    // The pre-C2 wording: the full total next to a window-only split (the gap the flag closes).
+    expect(res.summary.headline).toMatch(/^1,279 open now \(\d+ direct · \d+ related-market\) · /);
+  });
+});
+
+describe('flag on: the Open headline names what its split covers', () => {
+  const prev = process.env.OPEN_EVIDENCE_GROUPS;
+  beforeEach(() => { process.env.OPEN_EVIDENCE_GROUPS = 'true'; });
+  afterEach(() => { if (prev === undefined) delete process.env.OPEN_EVIDENCE_GROUPS; else process.env.OPEN_EVIDENCE_GROUPS = prev; });
+  it('complete: full-result groups including "other", summing to the total', async () => {
+    const res = await run();
+    const t = res.horizons.open_now.evidence_totals!;
+    expect(t.complete).toBe(true);
+    if (!t.complete) return;
+    expect(res.summary.headline.startsWith(`${t.total} open now (${t.direct} direct · ${t.related} related-market · ${t.other} other) · `)).toBe(true);
+    expect(res.summary.open_now.evidence_totals).toEqual(t);
+  });
+  it('more matches than the window: the split is labelled as the window, never as the 1,279', async () => {
+    const res = await run({ sam_opportunities: 1279 });
+    const ev = res.horizons.open_now.evidence_counts!;
+    const rows = res.horizons.open_now.evidence_counts_scope!.rows_classified;
+    expect(res.summary.headline.startsWith(`1,279 open now (first ${rows} by deadline: ${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market)`)).toBe(true);
+    expect(res.summary.open_now.evidence_totals).toMatchObject({ complete: false, direct: null, reason: 'not_computed_over_window' });
+  });
+  it('unknown total: says so, never a number', async () => {
+    const res = await run({ sam_opportunities: null });
+    expect(res.summary.headline).toMatch(/^unknown number of open now \(first \d+ by deadline: /);
+    expect(res.summary.open_now.evidence_totals).toMatchObject({ complete: false, total: null, reason: 'total_unknown' });
+  });
+});
+
+describe('openEvidenceHeadline', () => {
+  const base = { status: 'grounded', items: [], matched_count: 0 } as unknown as Parameters<typeof openEvidenceHeadline>[0];
+  it('falls back (null) without C2 fields, or with a zero result', () => {
+    expect(openEvidenceHeadline(base, 'open now')).toBeNull();
+    expect(openEvidenceHeadline({ ...base, evidence_totals: { complete: true, unit: 'rows', total: 0, direct: 0, related: 0, other: 0 } }, 'open now')).toBeNull();
   });
 });

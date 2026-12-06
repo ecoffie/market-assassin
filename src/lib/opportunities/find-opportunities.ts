@@ -344,7 +344,12 @@ export interface FindOpportunitiesResult {
   company?: FindCompanySummary;
   horizons: Record<HorizonKey, HorizonResult>;
   summary: {
-    open_now: { status: HorizonStatus; matched_count: number | null };
+    open_now: {
+      status: HorizonStatus;
+      matched_count: number | null;
+      /** C2, flag OPEN_EVIDENCE_GROUPS only: the same object as horizons.open_now.evidence_totals (null groups + reason when not complete). */
+      evidence_totals?: EvidenceTotals | null;
+    };
     coming_back: {
       status: HorizonStatus;
       matched_count: number | null;
@@ -1726,13 +1731,35 @@ export function comingBackHostClaim(
   return `I found ${ev.DIRECT_MATCH} coming-back contracts with direct ${p} evidence.` + holder;
 }
 
-export function headlineFor(horizons: Record<HorizonKey, HorizonResult>): string {
+/**
+ * C2 slice 2 (flag OPEN_EVIDENCE_GROUPS only): the Open headline names what its split covers. Complete totals give the
+ * full-result groups including "other"; otherwise the window counts are labelled as the window, so a 2,341-row result
+ * never reads as "269 direct · 38 related-market" of 2,341. null = no C2 wording (the existing headline applies).
+ */
+export function openEvidenceHeadline(h: HorizonResult, label: string): string | null {
+  const t = h.evidence_totals;
+  const scope = h.evidence_counts_scope;
+  const n = h.matched_count;
+  if (t?.complete) {
+    if (t.total === 0) return null;
+    return `${t.total.toLocaleString()} ${label} (${t.direct} direct · ${t.related} related-market · ${t.other} other)`;
+  }
+  const ev = h.evidence_counts;
+  if (!t || !scope || !ev || scope.rows_classified === 0) return null;
+  return `${n == null ? 'unknown number of' : n.toLocaleString()} ${label} (first ${scope.rows_classified.toLocaleString()} by deadline: ${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market)`;
+}
+
+export function headlineFor(horizons: Record<HorizonKey, HorizonResult>, opts: { evidenceGroups?: boolean } = {}): string {
   const part = (key: HorizonKey, label: string) => {
     const h = horizons[key];
     if (h.status === 'unavailable') return `${label} unavailable`;
     if (h.status === 'empty') return `0 ${label}`;
     const n = h.matched_count;
     const ev = h.evidence_counts;
+    if (key === 'open_now' && opts.evidenceGroups) {
+      const c2 = openEvidenceHeadline(h, label);
+      if (c2) return c2;
+    }
     if (ev && (ev.DIRECT_MATCH + ev.RELATED_MARKET_CANDIDATE + (ev.HOLDER_SIGNAL ?? 0)) > 0) {
       return `${n == null ? '?' : n.toLocaleString()} ${label} (${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market${ev.HOLDER_SIGNAL ? ` · ${ev.HOLDER_SIGNAL} holder-name only` : ''})`;
     }
@@ -1926,11 +1953,15 @@ export async function findOpportunities(
         .join(' '),
     horizons,
     summary: {
-      open_now: { status: open_now.status, matched_count: open_now.matched_count },
+      open_now: {
+        status: open_now.status,
+        matched_count: open_now.matched_count,
+        ...(evidenceGroupsEnabled() ? { evidence_totals: open_now.evidence_totals ?? null } : {}),
+      },
       coming_back: comingBackSummary(coming_back),
       coming_soon: { status: coming_soon.status, matched_count: coming_soon.matched_count },
       respond_early: respondEarly,
-      headline: headlineFor(horizons),
+      headline: headlineFor(horizons, { evidenceGroups: evidenceGroupsEnabled() }),
       claim_hygiene:
         relatedNote +
         'Counts are per-horizon matches under this query — not unique procurements across horizons. Do not call combined raw rows unique opportunities. ' +
