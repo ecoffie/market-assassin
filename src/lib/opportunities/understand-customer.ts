@@ -15,6 +15,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { getUnifiedAgencyIntelligence } from '@/lib/agency-intelligence';
 import { LEGACY_GAO_MAX_AGE_YEARS } from '@/lib/agency-intelligence/legacy-gao-currency';
+import { isCitedFinding } from '@/lib/agency-intelligence/cited-findings';
 import { getAgency } from '@/lib/agency-hierarchy/unified-search';
 import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 
@@ -44,7 +45,8 @@ export function citedAgencyFindings(intel: {
 }): { pain_points: string[]; cited_findings: CitedFinding[]; withheld_unsourced: number } {
   const citations = intel.painPointCitations ?? [];
   const cited: CitedFinding[] = citations
-    .filter((c) => c.provenance === 'SOURCE_FACT' && !!c.source_url && c.claim.trim().length > 0)
+    // The shared rule (src/lib/agency-intelligence/cited-findings.ts), same as get_agency_intel.
+    .filter((c) => isCitedFinding({ provenance: c.provenance, source_url: c.source_url, text: c.claim }))
     .map((c) => ({ claim: c.claim, document_number: c.document_number, published_at: c.published_at, source_url: c.source_url as string }));
   const display = cited.map((c) => {
     if (c.document_number) return c.claim.includes(c.document_number) ? c.claim : `${c.claim} (Source: ${c.document_number})`;

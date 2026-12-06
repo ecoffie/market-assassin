@@ -23,6 +23,7 @@ import {
   type ClaimProvenance,
 } from '@/lib/strategic-intel/sourced-pain-points';
 import { mcpFlags } from '@/lib/mcp/flags';
+import { isCitedFinding } from '@/lib/agency-intelligence/cited-findings';
 import {
   getLegislativeEvidenceForAgency,
   type LegislativeEvidence,
@@ -194,8 +195,9 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
           break;
         }
       }
-      // Only cited findings are returned. SOURCE_FACT already requires an Institute id + URL.
-      const cited = bundle.painPoints.filter((p) => p.provenance === 'SOURCE_FACT' && !!p.source_url);
+      // Only cited findings are returned: the shared rule (src/lib/agency-intelligence/cited-findings.ts), the same
+      // one understand_customer uses.
+      const cited = bundle.painPoints.filter((p) => isCitedFinding({ provenance: p.provenance, source_url: p.source_url, text: p.pain_point }));
       const citedRows = cited
         .map((p) => ({ citation: toCitation(p), display: formatPainPointForDisplay(p) }))
         .filter((r) => r.citation.claim.length > 0 && r.display.trim().length > 0);
