@@ -58,7 +58,7 @@ import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info'
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { excludeDodRows, type CategoryRowIdentity } from '@/lib/market/category-dod-filter';
-import { emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
+import { countCategoryActivityRows, emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
@@ -106,6 +106,32 @@ function categoryTotalForAgency(
   const lookups = isDeptRow ? [subAgency, parentAgency, name] : [subAgency, name];
   const keys = lookups.map((s) => normalizeAgencyKey(s || '')).filter(Boolean);
   return keys.reduce((best, k) => Math.max(best, categoryTotalByKey[k] || 0), 0);
+}
+
+/**
+ * Look up a category value while preserving ABSENCE (`undefined`) vs a REPORTED
+ * non-positive amount (`0` or negative deobligation). Used for set-aside so
+ * `resolveTmrSetAside` can distinguish a reported $0 from an absent buyer.
+ */
+function categoryValueForAgency(
+  categoryByKey: Record<string, number>,
+  subAgency?: string,
+  parentAgency?: string,
+  name?: string,
+): number | undefined {
+  const subKey = normalizeAgencyKey(subAgency || '');
+  const parentKey = normalizeAgencyKey(parentAgency || '');
+  const isDeptRow = !subKey || subKey === parentKey;
+  const lookups = isDeptRow ? [subAgency, parentAgency, name] : [subAgency, name];
+  const keys = lookups.map((s) => normalizeAgencyKey(s || '')).filter(Boolean);
+  let best: number | undefined;
+  for (const k of keys) {
+    if (Object.prototype.hasOwnProperty.call(categoryByKey, k)) {
+      const v = categoryByKey[k];
+      best = best === undefined ? v : Math.max(best, v);
+    }
+  }
+  return best;
 }
 
 // Derive SEARCH KEYWORDS moved to @/lib/market/keyword-coverage (deriveCoverageKeywords).
@@ -263,6 +289,12 @@ interface TargetMarketResearchRow {
    * the merged ranking value. null for office rows and when the tier entry is absent or ambiguous.
    */
   savedTotalSpending: number | null;
+  /**
+   * Row's own award-sample total from find-agencies (null when not sampled, e.g. `cat:` roster rows).
+   * Shown in the drawer/modal for `agency_sampled` rollups whose tier/parent check rejected the
+   * merged category total — never the rejected merged `totalSpending`.
+   */
+  sampledTotalSpending?: number | null;
   /** Response-time only (never cached): the signed snapshot carries a saved total. */
   snapshot_has_total?: boolean;
   /** Response-time only (never cached): what this response's category totals were measured for. */
@@ -568,7 +600,10 @@ export async function POST(request: NextRequest) {
     // tracked under their bare agency name again, as before sv18.
     // sv21 = a sub-agency rollup's saved total requires the category entry's parent to agree with the
     // row's parent (a same-named sub-agency under another department is not this buyer).
-    const SPEND_SCHEMA_VERSION = 'sv21';
+    // sv22 = rows carry sampledTotalSpending (own award sample, never the merged category total) so
+    // agency_sampled rollups never show a rejected merged total, and setAsideSpending is capped against
+    // the reconciled display total (tierTotal when established) so set-aside never exceeds displayed total.
+    const SPEND_SCHEMA_VERSION = 'sv22';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -879,8 +914,9 @@ export async function POST(request: NextRequest) {
           const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
           const tierMap = category === 'awarding_subagency' ? subagencyTierByKey : departmentTierByKey;
           for (const r of catResults) {
+            if (!r || typeof r !== 'object') continue;
             const k = normalizeAgencyKey(r.name || '');
-            if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);
+            if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0);
             if (k && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
               const slot = `${category}|${k}`;
               const identity = JSON.stringify([
@@ -895,16 +931,23 @@ export async function POST(request: NextRequest) {
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
             for (const r of catResults) {
-              if (r.name && (r.amount || 0) > 0) subagencyCategoryTotals.push({ name: r.name, amount: r.amount });
+              if (r && r.name && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
+                subagencyCategoryTotals.push({ name: r.name, amount: r.amount });
+              }
             }
-            rosterOutcome = { count: subagencyCategoryTotals.length };
+            // Assess emptiness from raw category rows (post Exclude-DoD), never the
+            // display-filtered roster: unnamed rows with spend, unparsed/missing amounts,
+            // and negative net obligations are NOT evidence of an empty market.
+            rosterOutcome = { count: countCategoryActivityRows(catResults) };
           }
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
-            // A row whose amount is missing is NOT evidence of no spend: count it, so
-            // only rows that explicitly report $0 can leave the department empty.
-            departmentOutcome = { count: catResults.filter((r) => typeof r.amount !== 'number' || r.amount > 0).length };
-            authoritativeMarketTotal = catResults.reduce((s, r) => s + (r.amount || 0), 0);
+            // Same raw-row emptiness rule: only explicit finite $0 rows leave it empty.
+            departmentOutcome = { count: countCategoryActivityRows(catResults) };
+            authoritativeMarketTotal = catResults.reduce(
+              (s, r) => s + (r && typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0),
+              0,
+            );
             authoritativeTotalObtained = authoritativeMarketTotal > 0;
           }
         }
@@ -1349,7 +1392,7 @@ export async function POST(request: NextRequest) {
       // logic as the total. This is the real set-aside number ($3M for NPS wood),
       // vs the find-agencies SAMPLED a.setAsideSpending which over-counted to equal
       // the total ($43M/$43M was the Jul 8 bug — total == setaside on rollup rows).
-      const accurateSetAside = categoryTotalForAgency(
+      const accurateSetAside = categoryValueForAgency(
         setAsideCatByKey,
         a.subAgency,
         a.parentAgency,
@@ -1407,9 +1450,19 @@ export async function POST(request: NextRequest) {
       // authoritative per-office set-aside source (FPDS rows carry unfiltered
       // obligations, static-expanded commands are a weighted split, sampled rows may
       // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
+      // Cap set-aside against the reconciled displayed total (tierTotal when established,
+      // else the row's own sampled total when present, never solely the larger merged
+      // department/category total) so Set-Aside Spend can never exceed Total Spend in the drawer.
+      const setAsideTotalCap = isOfficeLevel
+        ? totalSpending
+        : tierTotal !== null
+          ? tierTotal
+          : (officeOwnTotal > 0
+            ? (totalSpending > 0 ? Math.min(totalSpending, officeOwnTotal) : officeOwnTotal)
+            : totalSpending);
       const resolvedSetAside = resolveTmrSetAside({
         isOfficeLevel,
-        totalSpending,
+        totalSpending: setAsideTotalCap,
         categorySetAside: accurateSetAside,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
@@ -1437,6 +1490,7 @@ export async function POST(request: NextRequest) {
         totalSpending,
         totalSpendingBasis,
         savedTotalSpending: tierTotal,
+        sampledTotalSpending: officeOwnTotal > 0 ? officeOwnTotal : null,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: a.contractCount || 0,
         satSpending: a.satSpending || 0,
@@ -1579,6 +1633,7 @@ export async function POST(request: NextRequest) {
         // total is that tier's own (null when two distinct buyers collapsed onto this key).
         totalSpendingBasis: subagencyTierByKey.get(key) != null ? 'agency_category' : 'agency_sampled',
         savedTotalSpending: subagencyTierByKey.get(key) ?? null,
+        sampledTotalSpending: null,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: 0,
         satSpending,

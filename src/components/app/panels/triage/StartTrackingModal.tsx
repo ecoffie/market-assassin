@@ -31,6 +31,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { authedFetch } from '../../authHeaders';
+import { displayTotalSpending } from '@/lib/market/tmr-set-aside';
 
 // Mirrors the AgencyTableRow shape from MarketResearchPanel. We accept
 // a loose subset here so the modal stays decoupled from the parent's
@@ -60,6 +61,10 @@ export interface TriageAgencyCard {
   target_snapshot?: string | null;
   /** Rollups: the tier-specific total a saved target stores (null when not established). */
   savedTotalSpending?: number | null;
+  /** Row's own award-sample total (null when unsampled, e.g. `cat:` rows). */
+  sampledTotalSpending?: number | null;
+  /** How totalSpending was measured (only 'agency_category' is a complete total). */
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
 }
 
 interface StartTrackingModalProps {
@@ -196,8 +201,9 @@ export default function StartTrackingModal({
   const moneyDisplay = useMemo(() => {
     if (!current) return { total: '—', setAside: '—' };
     return {
-      // A rollup shows its tier-specific amount (what Track saves); otherwise the existing figure.
-      total: formatMoney(current.savedTotalSpending != null ? current.savedTotalSpending : current.totalSpending),
+      // A rollup shows its tier-specific amount (what Track saves); rejected tier checks show only
+      // the row's own sample or "—" (unknown), never the rejected merged category total.
+      total: formatMoney(displayTotalSpending(current)),
       setAside: formatMoney(current.setAsideSpending),
     };
   }, [current]);

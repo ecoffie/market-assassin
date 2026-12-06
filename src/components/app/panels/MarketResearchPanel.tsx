@@ -39,6 +39,8 @@ import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
 
+import { displayTotalSpending } from '@/lib/market/tmr-set-aside';
+export { displayTotalSpending };
 import { mapLinkForOpportunity } from '@/lib/maps/map-links';
 import { samNoticeIdFrom } from '../mapRecordIds';
 
@@ -4163,6 +4165,8 @@ interface AgencyTableRow {
   target_snapshot?: string | null;
   /** Rollups: the tier-specific total (null when not established). */
   savedTotalSpending?: number | null;
+  /** Row's own award-sample total (null when unsampled, e.g. `cat:` rows). */
+  sampledTotalSpending?: number | null;
   /** Server: the row's signed snapshot actually carries a saved total. */
   snapshot_has_total?: boolean;
   /** Server: what this response's category totals were measured for (e.g. 'NAICS 484230'). */
@@ -4822,6 +4826,8 @@ export function AgencyTable({
         topPrimes: r.topPrimes,
         target_snapshot: r.target_snapshot ?? null,
         savedTotalSpending: r.savedTotalSpending ?? null,
+        sampledTotalSpending: r.sampledTotalSpending ?? null,
+        totalSpendingBasis: r.totalSpendingBasis ?? null,
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
 
@@ -6604,16 +6610,6 @@ function ReportViewer({
 }
 
 /**
- * Total Spend shown in the drawer and the Start Tracking modal: a rollup's tier-specific amount (the
- * value a saved target stores) when established, so the number means the same before and after saving;
- * otherwise the row's existing figure (which is not what gets saved). The merged figure still drives
- * ranking and sorting.
- */
-export function displayTotalSpending(row: { totalSpending?: number | null; savedTotalSpending?: number | null }): number {
-  return row.savedTotalSpending != null ? row.savedTotalSpending : (row.totalSpending || 0);
-}
-
-/**
  * Drawer hint for Total Spending. Names the server-derived scope (NAICS / PSC / keyword) instead of
  * assuming NAICS, and promises "saved if you track it" only when the row's signed snapshot actually
  * carries that total (snapshot_has_total, set by the server).
@@ -6621,9 +6617,15 @@ export function displayTotalSpending(row: { totalSpending?: number | null; saved
 export function totalSpendingHint(row: {
   spend_scope_label?: string | null;
   snapshot_has_total?: boolean;
+  sampledTotalSpending?: number | null;
   totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
 }): string {
   const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
+  // An agency_sampled rollup with explicitly no award sample (sampledTotalSpending === null, e.g.
+  // ambiguous category collision on a cat: row) displays "—" (unknown), never "Sampled from awards".
+  if (row.totalSpendingBasis === 'agency_sampled' && row.sampledTotalSpending === null) {
+    return `Not established for this buyer in ${scope}`;
+  }
   // Only an authoritative rollup (spending_by_category) is "all contracts". An office's figure and a
   // rollup with no category match are built from the award SAMPLE (capped, possibly the set-aside pass).
   const base = row.totalSpendingBasis === 'agency_category'
