@@ -300,7 +300,9 @@ server.registerTool(
       'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. Returns ' +
       'grounded=false when no award matches — do not invent figures. Also returns status (active | expired | ' +
       'not_started | unknown vs today), days_until_end, and a successor probe (likely follow-ons with evidence, ' +
-      'or none_found with what was checked) when expired or ending within 180 days.',
+      'or none_found with what was checked) when expired or ending within 180 days. record_checks lists what Mindy ' +
+      'checked in the record (codes vs work, place of performance vs site, placeholder recipients and offer counts), ' +
+      'issues as recorded vs likely, and the fields passed through unverified.',
     inputSchema: {
       piid: z.string().optional().describe('Contract number (PIID), e.g. "140F0822D0024".'),
       id: z.string().optional().describe('USASpending generated_internal_id, if already known (skips the resolve).'),
