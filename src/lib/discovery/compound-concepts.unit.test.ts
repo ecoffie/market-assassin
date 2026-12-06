@@ -236,6 +236,8 @@ describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Rev
     expect(namesRoadBridgeWork('road network maintenance')).toBe(true);
     expect(namesRoadBridgeWork('road network infrastructure repair')).toBe(true);
     expect(namesRoadBridgeWork('It needs road repair near the bridge')).toBe(true);
+    // a sentence-initial pronoun followed by a verb that is ALSO an IT noun still pins (Codex on the follow-up)
+    expect(namesRoadBridgeWork('It contracts for road repair near the bridge')).toBe(true);
   });
   it('IT and IT networks still veto', async () => {
     const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
