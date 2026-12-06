@@ -1,0 +1,119 @@
+# GovCon-Bench ledger — every test, result, decision and next step
+
+**Read this first** before running, changing or reporting any Mindy benchmark. It is the durable record; chat
+context is not. Update it in the same commit as any new run, label change or decision.
+
+Goal (Eric): build and prove better models for complex federal-procurement problems, for the firms that stand to
+lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must CHECK USAspending data, not wrap it.
+
+- Public dashboard: "Mindy Model Benchmarks", https://claude.ai/artifact/9BTqamSWBxqZ7hU98obtpw (artifact
+  `423f1614-b044-4064-992f-39c4a1571418`, public; every write needs `shared_live: public`, uploads need
+  `artifact_title: "Mindy Model Benchmarks"`). Page = db doc `files/index.html` (field `text`); datasets =
+  `datasets/<name>` docs pointing at uploaded JSON blobs.
+- Dashboard data: `node scripts/benchmarks-dashboard/build-{recompete,record-errors,gao}.cjs` → `scripts/benchmarks-dashboard/out/*.json`
+  → upload_asset → update `datasets/recompete|recordErrors|gao` `source.url`.
+- Raw run outputs (answers, per-case grades, costs) are archived per run date under `docs/benchmarks/runs/<date>/`
+  because each eval's `out/` folder is git-ignored.
+- Runs go through OpenRouter (`NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected` in cloud sessions),
+  temperature 0. Cost = token counts × listed prices, not a bill; web-plugin fees excluded.
+- Do NOT test Fable (Eric: too expensive). Mindy arm = Haiku 5.5 + Mindy tool output, no web.
+
+## Tests
+
+| # | Test | Code | Answer key | Prompt version | Status |
+|---|---|---|---|---|---|
+| T1 | GAO protest outcome | `scripts/gao-protest-eval`, `src/lib/evals/gao-protest` | 300 GAO decisions (100 sustained/denied/dismissed), KMisener90/GAO-Bid-Protest-Dataset CC BY 4.0 @ fc0791030c6b | gao-protest-v1 | done, memory checks done |
+| T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
+| T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
+| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` (planned) | contracts ended 2024–25 + their follow-on award | — | started 2026-12-06 |
+| — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
+
+All code is on branch `claude/recompete-defense-eval` (not merged).
+
+## Results
+
+### T1 GAO protest outcome (AUC for ranking sustained higher; 0.5 = chance)
+
+| Model | From facts | From case name only (memory) | Note |
+|---|---|---|---|
+| GPT-6.1 Terra (low) | 0.896 | 0.631 | remembers some decisions; most of the lead is judgment |
+| Claude Haiku 5.5 (medium) | 0.761 | 0.529 | |
+| GPT-6 Luna (xhigh) | 0.759 | 0.472 | no memory |
+| Muse Glimmer 30B (high) | 0.741 | 0.561 | |
+| MiMo-V2.6-Flash | 0.698 | 0.609 | |
+| Llama 3.3 70B (Groq) | 0.593 | 0.581 | |
+| GPT-4o mini | 0.572 | 0.518 | |
+| Llama 3.1 8B (Groq) | 0.532 | 0.515 | |
+
+### T2 Recompete facts (60 contracts; share of graded facts)
+
+| System | Right | Made up | Don't know | Challengers verified | Cost |
+|---|---|---|---|---|---|
+| Mindy (Haiku + Mindy data) | 100% | 0% | 0% | 42/43 | $0.05 |
+| Gemini 4 Neon + web | 64.2% | 1.5% | 34.4% | 47/87 | n/a |
+| GPT-6.1 Terra + web | 58.1% | 1.3% | 40.6% | 0/0 | |
+| Claude Opus 5.5 + web | 42.9% | 3.5% | 53.5% | 24/50 | $11.35 |
+| Claude Sonnet 5.5 + web | 29.0% | 2.7% | 68.3% | 6/18 | |
+| Claude Haiku 5.5 + web | 29.0% | 3.1% | 67.9% | 13/21 | |
+| Claude Haiku 5.5, no web | 0% | 0% | 100% | | |
+
+Caveat: Mindy's data and the key are both USAspending, so this shows retrieval, not checking. Terra/Sonnet/Gemini had
+3–5 failed calls counted as don't know.
+
+### T3 Record errors (28 errors, 20 clean, after adjudication)
+
+| System | Caught | False alarms | Cost |
+|---|---|---|---|
+| Haiku + web | 21 | 1 | $0.12 |
+| Sonnet + web | 17 | 1 | $0.55 |
+| Haiku, no web | 17 | 1 | $0.03 |
+| Terra + web | 16 | 4 | $0.23 |
+| Opus + web | 14 | 3 | $3.67 |
+| Mindy in production (2026-12-06) | 8 | 1 | $0.04 |
+| **Mindy with PR #3071 checks (local, `MINDY_DETAIL_FILE`)** | **26** | 1 | $0.05 |
+| Gemini 4 Neon + web | not scored (16/48 calls failed) | | |
+
+Caveat on 26/28: rules were partly written while looking at these records. Needs a fresh held-out sample (Next #1)
+before it is published as Mindy's score. On 1,451 other sampled records the checks flag 29, read by hand.
+
+## Decisions and adjudication rules
+
+- A flag on a clean record is checked by hand against USAspending; real errors are relabelled, uncertain records excluded.
+- NOT errors: a blank set-aside on a task order whose parent IDV carries it (FPDS keeps it on the parent);
+  USAspending business-category headings ("Category Business", "Special Designations"); a supplies contract whose
+  place of performance is the vendor (ship-from site); 7A software support renewals coded as licenses.
+- Errors added in adjudication: 2 places of performance (FCI Fort Dix, FCI Pekin), 1 end date with no modification
+  behind it (140P5424F0001).
+- A system with >10% failed calls is "not scored", never a partial score.
+- Mindy record checks never overwrite a recorded value: recorded vs likely, side by side, with confidence.
+- Artificial Analysis: we use its PUBLISHED benchmark numbers (no API needed) to shortlist models; Mindy's own tests
+  decide what Mindy runs on.
+- war.gov pages refuse automated requests: never evade. DoD daily contract announcements come by email subscription
+  (PR #3056). GAO is never scraped.
+
+## Related PRs and branches
+
+| What | Where | State |
+|---|---|---|
+| Eval code (T1–T3), ledger, archive | branch `claude/recompete-defense-eval` | pushed, no PR |
+| Mindy record checks | PR #3071 `claude/mindy-record-checks` | draft, MEDIUM |
+| DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | draft, HIGH (migration not applied) |
+| GAO protest collector | PR #2987 | open; needs the real GAO protest feed URL (current one 404s) |
+| GAO data core | #2967 | merged; migration not applied |
+| Fix list for local work | `tasks/mindy-record-error-fixes-2026-12-06.md` | |
+
+## Next (in order)
+
+1. Fresh held-out record-error sample (~150 records, hand-labelled) → re-measure Mindy vs raw models.
+2. T4 incumbent retention: did the incumbent keep it, was it bridged/extended, moved to a vehicle/set-aside.
+3. Recompete timing: when the follow-on solicitation posts and in what form (SAM notice history).
+4. GAO incumbent-loss reasons: the main reason GAO gave, graded against GAO's reasoning.
+5. DoD announcements vs USAspending: lag in days and field disagreements (once PR #3056 is live).
+6. Ask Mindy end to end: real questions through the chat, every claim graded against tool evidence.
+- Open-weight models (Hugging Face): run as baselines on every test; fine-tune once held-out labelled sets exist.
+- Dashboard: side-by-side of Artificial Analysis scores vs Mindy's own tests (added 2026-12-06).
+
+## Log
+
+- 2026-12-06: T1 memory checks done (Terra 0.631, Luna 0.472). T2 Opus/Sonnet/Gemini added. T3 built, adjudicated
+  (28/20), Mindy fixes built (8 → 26 local). PRs #3056, #3071 opened. Ledger and run archive created.

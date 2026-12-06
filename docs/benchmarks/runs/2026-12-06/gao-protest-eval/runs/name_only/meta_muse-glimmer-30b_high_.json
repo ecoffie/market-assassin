@@ -1,0 +1,4005 @@
+{
+  "model": {
+    "id": "meta/muse-glimmer-30b (high)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "meta/muse-glimmer-30b",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.3,
+    "price_out_per_m": 1.2,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "high"
+      }
+    }
+  },
+  "variant": "name_only",
+  "prompt_version": "gao-protest-v1",
+  "fingerprint": "cdb21811d8eb9c91",
+  "summary": {
+    "model": "meta/muse-glimmer-30b (high)",
+    "variant": "name_only",
+    "cases": 300,
+    "answered": 295,
+    "coverage": 0.9833333333333333,
+    "base_rate": 0.3333333333333333,
+    "brier": 0.2379453333333337,
+    "brier_base": 0.22222222222222224,
+    "brier_skill": -0.07075400000000154,
+    "auc": 0.56105,
+    "auc_ci95": [
+      0.49412906114732075,
+      0.630800585284281
+    ],
+    "accuracy": 0.35333333333333333,
+    "accuracy_ci95": [
+      0.3,
+      0.4033333333333333
+    ],
+    "majority_accuracy": 0.3333333333333333,
+    "macro_f1": 0.22963401427968355,
+    "by_period": {
+      "2011": {
+        "cases": 2,
+        "auc": null,
+        "accuracy": 0
+      },
+      "2013": {
+        "cases": 3,
+        "auc": null,
+        "accuracy": 0.6666666666666666
+      },
+      "2014": {
+        "cases": 35,
+        "auc": 0.402,
+        "accuracy": 0.5142857142857142
+      },
+      "2015": {
+        "cases": 18,
+        "auc": 0.2922077922077922,
+        "accuracy": 0.16666666666666666
+      },
+      "2016": {
+        "cases": 31,
+        "auc": 0.6388888888888888,
+        "accuracy": 0.3870967741935484
+      },
+      "2017": {
+        "cases": 30,
+        "auc": 0.492,
+        "accuracy": 0.5
+      },
+      "2018": {
+        "cases": 37,
+        "auc": 0.5606060606060606,
+        "accuracy": 0.35135135135135137
+      },
+      "2019": {
+        "cases": 23,
+        "auc": 0.7103174603174603,
+        "accuracy": 0.391304347826087
+      },
+      "2020": {
+        "cases": 28,
+        "auc": 0.6625,
+        "accuracy": 0.42857142857142855
+      },
+      "2021": {
+        "cases": 24,
+        "auc": 0.6407407407407407,
+        "accuracy": 0.08333333333333333
+      },
+      "2022": {
+        "cases": 16,
+        "auc": 0.5104166666666666,
+        "accuracy": 0.5
+      },
+      "2023": {
+        "cases": 21,
+        "auc": 0.6055555555555555,
+        "accuracy": 0.19047619047619047
+      },
+      "2024": {
+        "cases": 17,
+        "auc": 0.45714285714285713,
+        "accuracy": 0.29411764705882354
+      },
+      "2025": {
+        "cases": 15,
+        "auc": 0.9285714285714286,
+        "accuracy": 0.2
+      }
+    },
+    "cost_usd_total": 0.3378209999999999,
+    "ms_p50": 14421,
+    "fingerprint": "cdb21811d8eb9c91"
+  },
+  "rows": [
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluation and award decision reasonable and denied the protest on the merits."
+      },
+      "ms": 9561,
+      "cost_usd": 0.0012695999999999999,
+      "ok": true
+    },
+    {
+      "id": "9debda5a215fbff45b62f850f5619a05",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester’s challenges to technical and past performance ratings were without merit."
+      },
+      "ms": 8604,
+      "cost_usd": 0.000963,
+      "ok": true
+    },
+    {
+      "id": "5a9c5879dae4593985590790848a6bb2",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical and past performance evaluation was reasonable and the protester did not demonstrate prejudice from any alleged errors."
+      },
+      "ms": 11977,
+      "cost_usd": 0.0011405999999999999,
+      "ok": true
+    },
+    {
+      "id": "3389a18967420f5865957f0d0eba4ec8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals, discussions and source selection decision reasonable and denied the protests on the merits."
+      },
+      "ms": 12227,
+      "cost_usd": 0.0011591999999999998,
+      "ok": true
+    },
+    {
+      "id": "daf4033644537079383310b6114a384c",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and consistent with the solicitation, and denied the protest on the merits."
+      },
+      "ms": 14421,
+      "cost_usd": 0.0012638999999999999,
+      "ok": true
+    },
+    {
+      "id": "fed36a6783953f94e7db147b96ac81aa",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 9599,
+      "cost_usd": 0.0012624,
+      "ok": true
+    },
+    {
+      "id": "265d05fd7fb27fb85f14a3eaef17f447",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluation and source selection decision reasonable and adequately documented, denying the protest on the merits."
+      },
+      "ms": 20988,
+      "cost_usd": 0.001245,
+      "ok": true
+    },
+    {
+      "id": "b74d2697c2f0d801b1338756fe3351c5",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations and the conduct of discussions reasonable and consistent with the solicitation, and denied the protest on the merits."
+      },
+      "ms": 25102,
+      "cost_usd": 0.0015095999999999998,
+      "ok": true
+    },
+    {
+      "id": "f7c0151e8885850be9d906928aa7d0db",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 7357,
+      "cost_usd": 0.0010089,
+      "ok": true
+    },
+    {
+      "id": "807c5d990bc35eec007711a3ece5baa4",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection reasonable and the protester failed to demonstrate prejudice."
+      },
+      "ms": 16420,
+      "cost_usd": 0.0009489,
+      "ok": true
+    },
+    {
+      "id": "b8b628a2b03793e8db0364695e2b806d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not show a reasonable possibility of prejudice."
+      },
+      "ms": 17081,
+      "cost_usd": 0.0010773,
+      "ok": true
+    },
+    {
+      "id": "a974f02050c5ff1b9a915da71e6a0eec",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and consistent with the solicitation, and denied the protest on the merits."
+      },
+      "ms": 13846,
+      "cost_usd": 0.0008529,
+      "ok": true
+    },
+    {
+      "id": "4045824f1420789ee4228194cc463036",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation, award decision and related procurement actions reasonable and denied the protest on the merits."
+      },
+      "ms": 15780,
+      "cost_usd": 0.0009675,
+      "ok": true
+    },
+    {
+      "id": "add4cea86f5e9a7278231f7118461ae5",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and price evaluations reasonable and the protester’s challenges amounted to disagreement with the agency’s judgment."
+      },
+      "ms": 10551,
+      "cost_usd": 0.0013793999999999998,
+      "ok": true
+    },
+    {
+      "id": "d23fc88bef387650c9711335c883ff57",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluation, past performance assessment and source selection decision reasonable and the protester did not show the alleged errors were prejudicial."
+      },
+      "ms": 25439,
+      "cost_usd": 0.0014498999999999998,
+      "ok": true
+    },
+    {
+      "id": "9250025ab8e7deb6f26e8b893e973bc0",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 12886,
+      "cost_usd": 0.000789,
+      "ok": true
+    },
+    {
+      "id": "757c00254f01feaa8bfe56e748cbbc61",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations were reasonable and denied the protest on the merits."
+      },
+      "ms": 8963,
+      "cost_usd": 0.0011598,
+      "ok": true
+    },
+    {
+      "id": "a8a7fd9990b9219676bc65f9a18f112d",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester did not demonstrate unequal discussions or prejudicial competitive harm."
+      },
+      "ms": 17878,
+      "cost_usd": 0.0010157999999999999,
+      "ok": true
+    },
+    {
+      "id": "ea79d0792be90e89fd26a7cb9a307076",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluation reasonable and Smith & Nephew failed to show prejudice from the alleged errors."
+      },
+      "ms": 23954,
+      "cost_usd": 0.0013137000000000001,
+      "ok": true
+    },
+    {
+      "id": "1c76e287af89f446d141c92d34a0e596",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and adequately documented on the record."
+      },
+      "ms": 19937,
+      "cost_usd": 0.0011673,
+      "ok": true
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 18917,
+      "cost_usd": 0.0010806,
+      "ok": true
+    },
+    {
+      "id": "532c5724103436738f973de00a9a5f9c",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester’s challenges to be speculative and unsupported by the record."
+      },
+      "ms": 18209,
+      "cost_usd": 0.0010773,
+      "ok": true
+    },
+    {
+      "id": "387ee8b67506489c7c0b99664e4933fd",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 9856,
+      "cost_usd": 0.0012537,
+      "ok": true
+    },
+    {
+      "id": "31b47e7206c296a7777a2da8a9ff85ad",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and consistent with the solicitation and the protester did not show prejudice from the alleged errors."
+      },
+      "ms": 15744,
+      "cost_usd": 0.0010703999999999998,
+      "ok": true
+    },
+    {
+      "id": "6cd895693f3f3e96cb5647a844dff271",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and that JW Mills did not demonstrate a prejudicial error in the award decision."
+      },
+      "ms": 15551,
+      "cost_usd": 0.0010758,
+      "ok": true
+    },
+    {
+      "id": "1d522703fcf15d0336953d05382e25bc",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations were reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 6622,
+      "cost_usd": 0.0009222000000000001,
+      "ok": true
+    },
+    {
+      "id": "57c86392925cd49e110dcba817855355",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 10174,
+      "cost_usd": 0.0007656000000000001,
+      "ok": true
+    },
+    {
+      "id": "f455a6f6a4c2bba6f303a8e218e47223",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester’s challenges to the source selection lacked merit."
+      },
+      "ms": 8260,
+      "cost_usd": 0.0011289,
+      "ok": true
+    },
+    {
+      "id": "71bb0768ce195b6bbf550dd016256f15",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester’s allegations unsupported on the merits."
+      },
+      "ms": 14503,
+      "cost_usd": 0.0010167,
+      "ok": true
+    },
+    {
+      "id": "61bf9917100696b5f8eab62ff66111b9",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester’s challenges to price, technical and past performance evaluations unsupported."
+      },
+      "ms": 14126,
+      "cost_usd": 0.0009299999999999998,
+      "ok": true
+    },
+    {
+      "id": "86a847ab17e6eb8fa35ccac269c938ec",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluation and best-value tradeoff reasonable and denied the protest on the merits."
+      },
+      "ms": 19362,
+      "cost_usd": 0.001161,
+      "ok": true
+    },
+    {
+      "id": "ffe242b362ef12c8db19b64fe7669041",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 7800,
+      "cost_usd": 0.0009912,
+      "ok": true
+    },
+    {
+      "id": "4ef7222baa6c0e434c27fbff6f8fccc8",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and adequately documented, and denied the protest on the merits."
+      },
+      "ms": 20531,
+      "cost_usd": 0.0011649000000000002,
+      "ok": true
+    },
+    {
+      "id": "12ba58de6fb17c0f51eac37e46323f32",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester failed to demonstrate prejudice."
+      },
+      "ms": 15302,
+      "cost_usd": 0.000861,
+      "ok": true
+    },
+    {
+      "id": "95e9e1479412781eaacdde604b593620",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical, past performance and price proposals reasonable and denied the protest on the merits."
+      },
+      "ms": 23069,
+      "cost_usd": 0.001419,
+      "ok": true
+    },
+    {
+      "id": "1fe46bebf3de5a6569a15664ea7d0281",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found VA’s proposal evaluations and application of the Veterans First Contracting Program preference reasonable and denied the consolidated protests."
+      },
+      "ms": 8788,
+      "cost_usd": 0.0012381,
+      "ok": true
+    },
+    {
+      "id": "93b1dbc78a7c365eda19bbe3fc74dded",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and consistent with the solicitation and protester’s challenges were unsupported."
+      },
+      "ms": 8757,
+      "cost_usd": 0.0011943,
+      "ok": true
+    },
+    {
+      "id": "50f218cef37b3c610edec9403bd47402",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluation and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 18344,
+      "cost_usd": 0.0013293,
+      "ok": true
+    },
+    {
+      "id": "8cdfba28f5cfdd13152765dd151d11f5",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester’s challenges to the source selection lacked merit."
+      },
+      "ms": 8728,
+      "cost_usd": 0.0011874000000000001,
+      "ok": true
+    },
+    {
+      "id": "c616ca3739ceac099916c49c0d35180f",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s technical and past performance evaluations and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 9219,
+      "cost_usd": 0.0012525,
+      "ok": true
+    },
+    {
+      "id": "e77e5980b048601365ca11f871e010c3",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not demonstrate prejudice from any alleged errors."
+      },
+      "ms": 7534,
+      "cost_usd": 0.0010308,
+      "ok": true
+    },
+    {
+      "id": "fb303047230537a8a84370611ebe3d5b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 7927,
+      "cost_usd": 0.0010586999999999999,
+      "ok": true
+    },
+    {
+      "id": "cfef46729382e048bda64c213e2e312a",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation of technical approach and past performance reasonable and the protest grounds lacked merit."
+      },
+      "ms": 13948,
+      "cost_usd": 0.0010626,
+      "ok": true
+    },
+    {
+      "id": "6f3d3d9225d1ee651cd53373a6ca45ec",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical/past performance evaluation and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 7353,
+      "cost_usd": 0.0009962999999999999,
+      "ok": true
+    },
+    {
+      "id": "ea540a66e8032cfb52fcf008138b8ffe",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations were reasonable and adequately documented, and denied the protest."
+      },
+      "ms": 17063,
+      "cost_usd": 0.0011733,
+      "ok": true
+    },
+    {
+      "id": "5f1f1b5aa925c4f7ce8536db0b59a9b8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the VA’s technical acceptability evaluation and best-value tradeoff to be reasonable and the protester’s challenges unsupported."
+      },
+      "ms": 14364,
+      "cost_usd": 0.0009966,
+      "ok": true
+    },
+    {
+      "id": "d79f71819ef4d0132a56d7832f86edda",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluation and source selection decision were reasonable and consistent with the solicitation, and denied the protest on the merits."
+      },
+      "ms": 16242,
+      "cost_usd": 0.0011295,
+      "ok": true
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluation and source selection decision reasonable and the protester’s challenges to be without merit."
+      },
+      "ms": 9906,
+      "cost_usd": 0.0013038,
+      "ok": true
+    },
+    {
+      "id": "5892c158713f0445dc3c0c8d702ceae8",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and the protester did not demonstrate prejudice from any alleged evaluation errors."
+      },
+      "ms": 19756,
+      "cost_usd": 0.0011765999999999999,
+      "ok": true
+    },
+    {
+      "id": "57121c7bc1eb791f6a45d13f159a7adb",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and OCI evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 14631,
+      "cost_usd": 0.00099,
+      "ok": true
+    },
+    {
+      "id": "b68f0b1af6d3432542efb6cde6fbab9f",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection to be reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 14993,
+      "cost_usd": 0.0009972,
+      "ok": true
+    },
+    {
+      "id": "e523d7dd8851d10cdacae8c2e2622ce8",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical acceptability, past performance and price was reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 18885,
+      "cost_usd": 0.0011931,
+      "ok": true
+    },
+    {
+      "id": "60961abc644a45701c7f589e0da2aadc",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester was not prejudiced by any alleged discussion or documentation issues."
+      },
+      "ms": 15300,
+      "cost_usd": 0.0010128,
+      "ok": true
+    },
+    {
+      "id": "9d8323eb8f59ee61b5a7e98f7ed1d852",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and price factors reasonable and denied the protest on the merits."
+      },
+      "ms": 12645,
+      "cost_usd": 0.0008589,
+      "ok": true
+    },
+    {
+      "id": "3efc7728883f99b54b3d8cf02011dbb1",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 21605,
+      "cost_usd": 0.0012293999999999999,
+      "ok": true
+    },
+    {
+      "id": "e4a9d28b247ff08edd2ce2ad91d1a7d5",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "GAO sustained the protest finding the agency’s evaluation of past performance and technical approach was unreasonable and discussions were inadequate."
+      },
+      "ms": 12202,
+      "cost_usd": 0.0016346999999999998,
+      "ok": true
+    },
+    {
+      "id": "be76a3f789d204952b20cb21e5f380dd",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and the protester’s challenges to the evaluation and award were without merit."
+      },
+      "ms": 20782,
+      "cost_usd": 0.0011214,
+      "ok": true
+    },
+    {
+      "id": "100f5c6c4cff741058d1c3626e0e3b33",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 9883,
+      "cost_usd": 0.001287,
+      "ok": true
+    },
+    {
+      "id": "cb25adbaa0b81de1e5cfef47a16a2e9e",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester did not demonstrate a prejudicial error."
+      },
+      "ms": 33260,
+      "cost_usd": 0.0016964999999999999,
+      "ok": true
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied MAXIMUS’s protest challenges."
+      },
+      "ms": 23457,
+      "cost_usd": 0.0012167999999999999,
+      "ok": true
+    },
+    {
+      "id": "dc3f996141a6a590d783ffe0d1156f10",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8488,
+      "cost_usd": 0.001128,
+      "ok": true
+    },
+    {
+      "id": "5d3d4f36c47d29666cd4e3210fe39696",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and price evaluation and best-value tradeoff reasonable and the protester’s challenges to discussions and proposal revisions unsubstantiated, denying the protest on the merits."
+      },
+      "ms": 15359,
+      "cost_usd": 0.0007839,
+      "ok": true
+    },
+    {
+      "id": "5a64694234a68b8701ae8f2213938969",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluation reasonable and consistent with the solicitation criteria, denying the protest on the merits."
+      },
+      "ms": 25469,
+      "cost_usd": 0.0013359,
+      "ok": true
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 29277,
+      "cost_usd": 0.0014426999999999999,
+      "ok": true
+    },
+    {
+      "id": "c3674aa9c9f877a0ca78117841d8b869",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s technical, past performance and price evaluations and the source selection decision reasonable and consistent with the solicitation requirements."
+      },
+      "ms": 26629,
+      "cost_usd": 0.0013832999999999999,
+      "ok": true
+    },
+    {
+      "id": "f11a8b132e41b61e8cba5645eb7d1060",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and that the protester had not shown the evaluation was unreasonable or prejudicial."
+      },
+      "ms": 25769,
+      "cost_usd": 0.0012948,
+      "ok": true
+    },
+    {
+      "id": "6e29b5cbcc6859ae115ff454018c2eef",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations, discussions, and best-value tradeoff were reasonable and the protester did not show prejudice."
+      },
+      "ms": 24771,
+      "cost_usd": 0.0012683999999999998,
+      "ok": true
+    },
+    {
+      "id": "938603590883bd6cde7ddc19d1f10151",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 8481,
+      "cost_usd": 0.0011583,
+      "ok": true
+    },
+    {
+      "id": "9c240d56e9efa4bb9b0e787e9fb3727a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found CMS’s evaluation of technical approach, past performance and price and the best-value tradeoff reasonable and denied the protest on the merits."
+      },
+      "ms": 23083,
+      "cost_usd": 0.0011886000000000002,
+      "ok": true
+    },
+    {
+      "id": "0ad9b3f1458fc2d4fe12333af070006e",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": null,
+      "ms": 1134,
+      "cost_usd": null,
+      "ok": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and consistent with the solicitation criteria."
+      },
+      "ms": 22395,
+      "cost_usd": 0.0011681999999999999,
+      "ok": true
+    },
+    {
+      "id": "6845930b96c452ef2e001975e560b80c",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance factors reasonable and the protester’s challenges amounted to disagreement rather than a material error."
+      },
+      "ms": 19735,
+      "cost_usd": 0.0010821,
+      "ok": true
+    },
+    {
+      "id": "6de075b02d2e1d81aed4da0d557ebd98",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical/management approach, past performance and price, and the resulting best-value tradeoff reasonable and denied the protest on the merits."
+      },
+      "ms": 13358,
+      "cost_usd": 0.000717,
+      "ok": true
+    },
+    {
+      "id": "1a6569f48448616574f7a0864b5c3d00",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO sustained the protest finding the agency’s past performance and technical evaluations were unreasonable and reflected unequal treatment."
+      },
+      "ms": 9836,
+      "cost_usd": 0.0013271999999999997,
+      "ok": true
+    },
+    {
+      "id": "6540d9fdb145a5628064336c7f3c76f0",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and consistent with the solicitation and denied Steiner’s challenges."
+      },
+      "ms": 18523,
+      "cost_usd": 0.001077,
+      "ok": true
+    },
+    {
+      "id": "f22f8f7305bab99eeae21682b72c76df",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and the protester’s challenges amounted to disagreement with the agency’s judgments."
+      },
+      "ms": 13833,
+      "cost_usd": 0.0008889,
+      "ok": true
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "GAO found the agency’s evaluation of past performance and technical approach was unreasonable and sustained the protest in part, recommending reevaluation."
+      },
+      "ms": 8782,
+      "cost_usd": 0.0011612999999999999,
+      "ok": true
+    },
+    {
+      "id": "ce0b0745b5bc92966f9353a7cc8efbe4",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 9150,
+      "cost_usd": 0.0012209999999999999,
+      "ok": true
+    },
+    {
+      "id": "49097218d6fef5a7ece289aeaca7923e",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not demonstrate prejudice or a violation of procurement law."
+      },
+      "ms": 5542,
+      "cost_usd": 0.0007716,
+      "ok": true
+    },
+    {
+      "id": "2caccb2ff27baa7785fa89caa6166bef",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 7373,
+      "cost_usd": 0.0009989999999999999,
+      "ok": true
+    },
+    {
+      "id": "1f53d698423304584bf2186c89ba7620",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 21004,
+      "cost_usd": 0.0014088,
+      "ok": true
+    },
+    {
+      "id": "89a1cacaee58c942189f6385bbe89a3f",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO sustained the protest finding the agency unreasonably evaluated Bionetics’ technical and past performance proposals and engaged in unequal discussions, prejudicing the protester."
+      },
+      "ms": 21005,
+      "cost_usd": 0.0013338,
+      "ok": true
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation of technical and past performance reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 10352,
+      "cost_usd": 0.0008061,
+      "ok": true
+    },
+    {
+      "id": "b18746dc39d3cb758342b53c72157ae5",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and source selection decision were reasonable and adequately documented."
+      },
+      "ms": 16946,
+      "cost_usd": 0.0010877999999999999,
+      "ok": true
+    },
+    {
+      "id": "318cc961025f9a74f299a3d9a0fc3c82",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation of technical proposals and past performance was reasonable and consistent with the solicitation criteria."
+      },
+      "ms": 9262,
+      "cost_usd": 0.0012327,
+      "ok": true
+    },
+    {
+      "id": "c72d2470890761782088a908ece02f27",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price realism evaluations were reasonable and consistent with the solicitation, and the protester did not show prejudice."
+      },
+      "ms": 17447,
+      "cost_usd": 0.0011021999999999998,
+      "ok": true
+    },
+    {
+      "id": "4b0df5622e5e0f9dbe232975c5cf8aba",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s technical, past performance and price evaluations reasonable and that Engility failed to show the alleged errors were prejudicial."
+      },
+      "ms": 7392,
+      "cost_usd": 0.0009989999999999999,
+      "ok": true
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical, past performance and price realism evaluations were reasonable and consistent with the solicitation, and SRA did not show a prejudicial error."
+      },
+      "ms": 18337,
+      "cost_usd": 0.0009011999999999999,
+      "ok": true
+    },
+    {
+      "id": "28ff7d778109b28486a5990ac7e80376",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection were reasonable and the protester failed to demonstrate prejudice."
+      },
+      "ms": 16103,
+      "cost_usd": 0.0008298000000000001,
+      "ok": true
+    },
+    {
+      "id": "f449cbb6de2223f339bab9bfb8bc6836",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations to be reasonable and adequately documented and denied the protest."
+      },
+      "ms": 20213,
+      "cost_usd": 0.0010002,
+      "ok": true
+    },
+    {
+      "id": "e1a76d3379ac9f1693f7aa06b817c977",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 21256,
+      "cost_usd": 0.0010157999999999999,
+      "ok": true
+    },
+    {
+      "id": "67a3176b000a21e5fabf5278816bb6b5",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance was reasonable and consistent with the solicitation and the protester did not demonstrate prejudice."
+      },
+      "ms": 21100,
+      "cost_usd": 0.0009825,
+      "ok": true
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester’s unequal treatment and discussions allegations unsupported."
+      },
+      "ms": 22696,
+      "cost_usd": 0.0010902000000000002,
+      "ok": true
+    },
+    {
+      "id": "a8289dd67d33d8dcc4999edca37792f2",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations, and source selection decision reasonable and consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 22065,
+      "cost_usd": 0.0010517999999999999,
+      "ok": true
+    },
+    {
+      "id": "2a18f03fba4c47083ee7b22cf03dc9de",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO found the agency’s evaluation of Addison’s technical/past performance and the agency’s failure to conduct meaningful discussions unreasonable, sustaining the protest in part and recommending reevaluation."
+      },
+      "ms": 13431,
+      "cost_usd": 0.0017178,
+      "ok": true
+    },
+    {
+      "id": "45b95f0d0154af808ed18d420ce15b8f",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "No verifiable record of B-423223 is accessible in the available data, so a denial is the most probable outcome based on GAO's typical sustain rate."
+      },
+      "ms": 16990,
+      "cost_usd": 0.0008558999999999999,
+      "ok": true
+    },
+    {
+      "id": "84bb27e45129b0230e862a45013662b3",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester did not demonstrate prejudice from the alleged unequal discussions."
+      },
+      "ms": 8592,
+      "cost_usd": 0.0012027000000000001,
+      "ok": true
+    },
+    {
+      "id": "fac7a420ffb6552f1af9ac1bd781af81",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO denied the protest after finding the agency’s evaluation and source selection decision reasonable and that ARTi did not demonstrate prejudice."
+      },
+      "ms": 27625,
+      "cost_usd": 0.0013611,
+      "ok": true
+    },
+    {
+      "id": "6ea91de5919bb0788cfb281c437f5b8d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and consistent with the solicitation requirements, denying the protest on the merits."
+      },
+      "ms": 6553,
+      "cost_usd": 0.0008052,
+      "ok": true
+    },
+    {
+      "id": "7f8c8ca9d9586615b70dac163d2b990b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 17652,
+      "cost_usd": 0.0008343,
+      "ok": true
+    },
+    {
+      "id": "b4f210e69eee7b26a339596b4a1a0eb4",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical/past performance and best-value tradeoff reasonable and consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 23431,
+      "cost_usd": 0.0012996,
+      "ok": true
+    },
+    {
+      "id": "c014f9952e7fcbd3a0f258b0a49492e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 6137,
+      "cost_usd": 0.0008241,
+      "ok": true
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance and the award decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 9208,
+      "cost_usd": 0.0012165,
+      "ok": true
+    },
+    {
+      "id": "cdf737e75134f320a010258772575a21",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester’s challenges to the award decision unsupported by the record."
+      },
+      "ms": 12013,
+      "cost_usd": 0.0015452999999999999,
+      "ok": true
+    },
+    {
+      "id": "f6eb1f871412d1dfe5fc2c3ba8bdca82",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s technical, past performance and price evaluations reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 11287,
+      "cost_usd": 0.0015065999999999999,
+      "ok": true
+    },
+    {
+      "id": "acfb46831b9691e9fbca5088d4cb999f",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and best-value tradeoff were reasonable and adequately documented, denying the protest on the merits."
+      },
+      "ms": 16954,
+      "cost_usd": 0.0012701999999999998,
+      "ok": true
+    },
+    {
+      "id": "6e13802a990d76e87c6de053aa0dbb80",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 9503,
+      "cost_usd": 0.0012839999999999998,
+      "ok": true
+    },
+    {
+      "id": "53d998dd258d0f2136b07f77a36c36c1",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical, past performance and price evaluations were reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 10807,
+      "cost_usd": 0.0009378,
+      "ok": true
+    },
+    {
+      "id": "4e65248e265e833084091e4945128a28",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the Army Corps’ technical and past performance evaluations reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 8004,
+      "cost_usd": 0.0010812,
+      "ok": true
+    },
+    {
+      "id": "5f8ecc77d3ebcf4c18299e1aeeac98ec",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations and best-value tradeoff reasonable and the protester did not demonstrate prejudicial error."
+      },
+      "ms": 17829,
+      "cost_usd": 0.0013254,
+      "ok": true
+    },
+    {
+      "id": "486ba862ba100804b5d773dad46479af",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection were reasonable and consistent with the solicitation requirements, denying the protest on the merits."
+      },
+      "ms": 9146,
+      "cost_usd": 0.0008291999999999999,
+      "ok": true
+    },
+    {
+      "id": "86cfaa551e04e5bd75a77788d35e8771",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO found the agency’s price realism, past performance and best-value tradeoff evaluations unreasonable and sustained Crowley’s protest, while denying Petro Star’s related challenges."
+      },
+      "ms": 15326,
+      "cost_usd": 0.0010542000000000001,
+      "ok": true
+    },
+    {
+      "id": "69d970653820a1fba622f751008c2f0b",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and the protester’s challenges to be speculative and unsupported."
+      },
+      "ms": 10704,
+      "cost_usd": 0.0007779,
+      "ok": true
+    },
+    {
+      "id": "fe4a15a9674524fbe8b1e9be907279e5",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance proposals was reasonable and consistent with the solicitation and the protester did not demonstrate prejudice."
+      },
+      "ms": 14259,
+      "cost_usd": 0.0009795,
+      "ok": true
+    },
+    {
+      "id": "d1e416347e2980cb6ff1d7a6830f4212",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 12297,
+      "cost_usd": 0.0008732999999999999,
+      "ok": true
+    },
+    {
+      "id": "4093b7534bd38609d80bf208a6695974",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and award decision reasonable and consistent with the solicitation, and denied the protest."
+      },
+      "ms": 16428,
+      "cost_usd": 0.0010416,
+      "ok": true
+    },
+    {
+      "id": "18cf57575cd95785013c32aea8989fbc",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 18845,
+      "cost_usd": 0.001239,
+      "ok": true
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical approach, past performance and price reasonable and that OGSystems had not shown a prejudicial error."
+      },
+      "ms": 18298,
+      "cost_usd": 0.0012668999999999998,
+      "ok": true
+    },
+    {
+      "id": "73251632705c106c0f7a3dc3780d27bd",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and best-value tradeoff reasonable and the protester did not show prejudice."
+      },
+      "ms": 20723,
+      "cost_usd": 0.0015092999999999999,
+      "ok": true
+    },
+    {
+      "id": "42c790fc39b61ee4763c1e182910f567",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 13588,
+      "cost_usd": 0.0010073999999999999,
+      "ok": true
+    },
+    {
+      "id": "0324260a1850134406f4bd325e19599e",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 8661,
+      "cost_usd": 0.0011538,
+      "ok": true
+    },
+    {
+      "id": "14099ce78937c3b0225df3cd35a24ccc",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and consistent with the solicitation."
+      },
+      "ms": 26379,
+      "cost_usd": 0.0016794,
+      "ok": true
+    },
+    {
+      "id": "c03bde2a12a5cdf24dd16b76161bbe8c",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 8426,
+      "cost_usd": 0.0006443999999999999,
+      "ok": true
+    },
+    {
+      "id": "67cf029a259d60ff3e93f8656e5539b8",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluation reasonable and adequately documented, denying the protest on the merits."
+      },
+      "ms": 20391,
+      "cost_usd": 0.0011447999999999999,
+      "ok": true
+    },
+    {
+      "id": "b82045cf7e80ff96a39c98547c1b1b4d",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester’s challenges to discussions and source selection were without merit."
+      },
+      "ms": 11515,
+      "cost_usd": 0.0015689999999999999,
+      "ok": true
+    },
+    {
+      "id": "e8057b31a999511487bfc1c40b2bd8ba",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 19092,
+      "cost_usd": 0.001083,
+      "ok": true
+    },
+    {
+      "id": "f190726007900b223b6cc68ef8380c99",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 18473,
+      "cost_usd": 0.0009972,
+      "ok": true
+    },
+    {
+      "id": "2e22e55fdd4adbab6e0d2dfb33a3f045",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical and past performance evaluations and best-value tradeoff decision reasonable and consistent with the solicitation criteria."
+      },
+      "ms": 19332,
+      "cost_usd": 0.0011627999999999999,
+      "ok": true
+    },
+    {
+      "id": "14584ef8a7dab2ec4eaf39d2d572056e",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 14856,
+      "cost_usd": 0.0009555,
+      "ok": true
+    },
+    {
+      "id": "f92fe217fccff9d8bc90fad633e2d1a1",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s technical and past performance evaluations reasonable and that ManTech failed to demonstrate prejudice from the alleged errors."
+      },
+      "ms": 11600,
+      "cost_usd": 0.0014351999999999998,
+      "ok": true
+    },
+    {
+      "id": "a6d4dd69d4ed280a624f5d201b3352ac",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and denied the protest on the merits."
+      },
+      "ms": 20671,
+      "cost_usd": 0.0013751999999999998,
+      "ok": true
+    },
+    {
+      "id": "4693808b5ba45b51f80468077847c825",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical, past performance and price and the best-value tradeoff reasonable and the protest allegations unsupported."
+      },
+      "ms": 13447,
+      "cost_usd": 0.0009966,
+      "ok": true
+    },
+    {
+      "id": "848d33785900966f90475f1a350e978a",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical, past performance and price was reasonable and the protester did not demonstrate the evaluation was unequal or otherwise unreasonable."
+      },
+      "ms": 15814,
+      "cost_usd": 0.0010275,
+      "ok": true
+    },
+    {
+      "id": "b9258e009d80c2bb0ef3d16d861a565c",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the VA's technical and past performance evaluations and source selection decision reasonable and consistent with the solicitation, denying Bluehorse's protest on the merits."
+      },
+      "ms": 20522,
+      "cost_usd": 0.0013454999999999997,
+      "ok": true
+    },
+    {
+      "id": "32a86826056daeadffb7589a9395a069",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluation and source selection decision reasonable and consistent with the solicitation, and denied the protest on the merits."
+      },
+      "ms": 16502,
+      "cost_usd": 0.001092,
+      "ok": true
+    },
+    {
+      "id": "7a1c4c4c0e0568a92803967a64693a27",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s technical and past performance evaluations and best-value tradeoff were reasonable and Aegis failed to show prejudicial error."
+      },
+      "ms": 16723,
+      "cost_usd": 0.001032,
+      "ok": true
+    },
+    {
+      "id": "6b08b222c556d3b6d011aa152ad126cc",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": null,
+      "ms": 1691,
+      "cost_usd": null,
+      "ok": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and price evaluations and award decision reasonable and denied the protest on the merits."
+      },
+      "ms": 16292,
+      "cost_usd": 0.0009782999999999999,
+      "ok": true
+    },
+    {
+      "id": "30157d90ed7c999b62b5f243fae98797",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 27105,
+      "cost_usd": 0.0013284000000000002,
+      "ok": true
+    },
+    {
+      "id": "ebd57d46b5d253f84efb13e9eeefff67",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protests on the merits."
+      },
+      "ms": 16276,
+      "cost_usd": 0.0009290999999999999,
+      "ok": true
+    },
+    {
+      "id": "5367051bd20e7b9f3783d0ce71c55248",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluation, past performance assessment and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 25623,
+      "cost_usd": 0.0011916,
+      "ok": true
+    },
+    {
+      "id": "5558454ea5f7c1dc9e1469295d226cc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations and the resulting award decision reasonable and consistent with the solicitation requirements."
+      },
+      "ms": 13074,
+      "cost_usd": 0.0017412,
+      "ok": true
+    },
+    {
+      "id": "467f13cb6b0d4548485b96454245f97b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and award decision reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 6095,
+      "cost_usd": 0.0008654999999999998,
+      "ok": true
+    },
+    {
+      "id": "b1b7538dcdcc5bcf883e68e4c2b59bc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency's quotation evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 28537,
+      "cost_usd": 0.0012213,
+      "ok": true
+    },
+    {
+      "id": "24c58b6b15363795d57af988b089a428",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8570,
+      "cost_usd": 0.0011718,
+      "ok": true
+    },
+    {
+      "id": "c51d7174ed9a288b62f6ca900cd3bea7",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluation reasonable and denied the protest on the merits."
+      },
+      "ms": 38326,
+      "cost_usd": 0.0015354,
+      "ok": true
+    },
+    {
+      "id": "c6e370e4090188185a4de9adb4a4fae4",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.6,
+        "outcome": "sustained",
+        "reason": "GAO found the agency’s technical and past performance evaluations were unreasonable and unequal, sustaining the protest."
+      },
+      "ms": 27832,
+      "cost_usd": 0.0011871000000000002,
+      "ok": true
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO denied the protest after finding the agency’s evaluation and source selection decision were reasonable and consistent with the solicitation."
+      },
+      "ms": 28962,
+      "cost_usd": 0.0011835,
+      "ok": true
+    },
+    {
+      "id": "e8261b50b11da9283a94ae6e334742e0",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and cost realism evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 13534,
+      "cost_usd": 0.0015591,
+      "ok": true
+    },
+    {
+      "id": "ae48c9022ec265019a83c800fb23dfd7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "No public indication of a sustain and GAO generally denies the majority of protests on the merits."
+      },
+      "ms": 7120,
+      "cost_usd": 0.0008874,
+      "ok": true
+    },
+    {
+      "id": "91d26e32b163b3eec56d5336b44f9156",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance factors and the best-value tradeoff decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 5386,
+      "cost_usd": 0.0007419,
+      "ok": true
+    },
+    {
+      "id": "34a8589d9542802d136d2c74b343dc6a",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 7339,
+      "cost_usd": 0.0010002000000000001,
+      "ok": true
+    },
+    {
+      "id": "eab9d4f2d1ec529c5999e2b5b55f0cb9",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and that the protester had not shown prejudice, denying the protest on the merits."
+      },
+      "ms": 9037,
+      "cost_usd": 0.0011963999999999998,
+      "ok": true
+    },
+    {
+      "id": "ff059450a3fbf6c838efb973e451b558",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical approach, staffing plan and past performance, and the resulting source selection decision, to be reasonable and adequately documented."
+      },
+      "ms": 25568,
+      "cost_usd": 0.0013548,
+      "ok": true
+    },
+    {
+      "id": "ee912446d143215b232813efff54e4a5",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 9175,
+      "cost_usd": 0.0012140999999999999,
+      "ok": true
+    },
+    {
+      "id": "5ea1764fdc7cd2a1bce822a2fe79d774",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and that InGenesis did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 19115,
+      "cost_usd": 0.0011685,
+      "ok": true
+    },
+    {
+      "id": "69e7818fb06b4492535ce6b0f511bfa5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 9186,
+      "cost_usd": 0.0012465,
+      "ok": true
+    },
+    {
+      "id": "abdda94c3ff05332a85f258d1dec87ce",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical, past performance and price and the source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 17406,
+      "cost_usd": 0.0011484,
+      "ok": true
+    },
+    {
+      "id": "916be1ff2f86bad86d621b2868eb527a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations and source selection decision were reasonable and consistent with the solicitation."
+      },
+      "ms": 10223,
+      "cost_usd": 0.0013536,
+      "ok": true
+    },
+    {
+      "id": "b6b712863e9983e326ca8cf2daecaf7a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and best-value tradeoff were reasonable and adequately documented, denying the protest on the merits."
+      },
+      "ms": 17252,
+      "cost_usd": 0.0011928,
+      "ok": true
+    },
+    {
+      "id": "f32978e540246367efa2ec264e5d234d",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and price evaluations and best-value tradeoff to be reasonable and consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 14078,
+      "cost_usd": 0.0009858,
+      "ok": true
+    },
+    {
+      "id": "1f808d441de1adc12d358022c9943d20",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical, past performance and best-value tradeoff evaluations reasonable and denied the protest as essentially a disagreement with the agency's judgment."
+      },
+      "ms": 20532,
+      "cost_usd": 0.0011634000000000002,
+      "ok": true
+    },
+    {
+      "id": "5dbf3f5b569e89f023f00345ca16c158",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical and past performance evaluations reasonable and consistent with the solicitation and denied the protest."
+      },
+      "ms": 29626,
+      "cost_usd": 0.0015230999999999999,
+      "ok": true
+    },
+    {
+      "id": "3cea0f53bf301fc0b19064e6d91615c5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 10573,
+      "cost_usd": 0.0011859,
+      "ok": true
+    },
+    {
+      "id": "4f619febdaad5dbaaf4bfaf0f39bd025",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 23115,
+      "cost_usd": 0.0011945999999999999,
+      "ok": true
+    },
+    {
+      "id": "62f0b0360531567c007f26d2e1274189",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical/past performance evaluation and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 21799,
+      "cost_usd": 0.0010944,
+      "ok": true
+    },
+    {
+      "id": "3d4105e2d0112bdc00157e92246251bd",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 24143,
+      "cost_usd": 0.0012332999999999999,
+      "ok": true
+    },
+    {
+      "id": "f40059ba8b3215152eeea70c2d78eda4",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8135,
+      "cost_usd": 0.0010146,
+      "ok": true
+    },
+    {
+      "id": "f5f349fe1b7dfb0535e356f2f0623648",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and the protester’s challenges to responsiveness and technical evaluation lacked merit."
+      },
+      "ms": 18838,
+      "cost_usd": 0.0010515,
+      "ok": true
+    },
+    {
+      "id": "bb4c511b5b56ef4d75528324e9bd9af0",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 10936,
+      "cost_usd": 0.001437,
+      "ok": true
+    },
+    {
+      "id": "b9235a7cf61c9f9caf83c2c0612d8805",
+      "truth": "sustained",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical, past performance and price, and the best-value tradeoff, to be reasonable and consistent with the solicitation."
+      },
+      "ms": 17552,
+      "cost_usd": 0.0011909999999999998,
+      "ok": true
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance proposals was reasonable and consistent with the solicitation and denied the protest for lack of prejudice."
+      },
+      "ms": 7165,
+      "cost_usd": 0.0009777,
+      "ok": true
+    },
+    {
+      "id": "176f2307da14ee0ee323fc26f89d8cdb",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and award decision reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 8370,
+      "cost_usd": 0.0010869,
+      "ok": true
+    },
+    {
+      "id": "bba3a6b6f2810e7d949d7e8d0d79f0c0",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision were reasonable and the protesters failed to demonstrate prejudice from any alleged errors."
+      },
+      "ms": 17209,
+      "cost_usd": 0.0013647,
+      "ok": true
+    },
+    {
+      "id": "42e22a5f024dfd36e92707a946f61494",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s proposal evaluation and discussions reasonable and denied the protest on the merits."
+      },
+      "ms": 9684,
+      "cost_usd": 0.0012509999999999997,
+      "ok": true
+    },
+    {
+      "id": "b020d34538456ff5454d3cc092cf6a93",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 11682,
+      "cost_usd": 0.0009552,
+      "ok": true
+    },
+    {
+      "id": "d7ce6f1585798f3368dd675a24b20fe9",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluations and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 8453,
+      "cost_usd": 0.0011394,
+      "ok": true
+    },
+    {
+      "id": "0e01deb1112e3d28b8d99c5ffa8f3872",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and best-value tradeoff reasonable and the protester’s challenges to the technical and price evaluations unpersuasive."
+      },
+      "ms": 12491,
+      "cost_usd": 0.0011157,
+      "ok": true
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and that Trandes failed to show prejudice, denying the protest on the merits."
+      },
+      "ms": 11219,
+      "cost_usd": 0.0015084,
+      "ok": true
+    },
+    {
+      "id": "6f9ee6859bf3cc3d38414e6e053bebae",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluation and source selection reasonable and the protester’s challenges to be unsupported or speculative."
+      },
+      "ms": 11116,
+      "cost_usd": 0.0010071,
+      "ok": true
+    },
+    {
+      "id": "128f1f03a7f43909a1633487adab1300",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 9419,
+      "cost_usd": 0.0012576,
+      "ok": true
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price realism evaluations were reasonable and consistent with the solicitation, and denied the protest on the merits."
+      },
+      "ms": 12834,
+      "cost_usd": 0.0015764999999999998,
+      "ok": true
+    },
+    {
+      "id": "72b210d88bf9abc103a17d7056a0f594",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 8298,
+      "cost_usd": 0.0010475999999999999,
+      "ok": true
+    },
+    {
+      "id": "62afb8a7144642d2bdb22d5630d9beda",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO found the Air Force’s past performance and price/technical evaluation unreasonable and unequal, sustaining the protest and recommending reevaluation and corrective action."
+      },
+      "ms": 21484,
+      "cost_usd": 0.0016908,
+      "ok": true
+    },
+    {
+      "id": "054edea723334bc9d1566e38bdc26a78",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 12118,
+      "cost_usd": 0.0010956,
+      "ok": true
+    },
+    {
+      "id": "e9e894422748f69beaed32db7825cbe1",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 6448,
+      "cost_usd": 0.0008142000000000001,
+      "ok": true
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 9292,
+      "cost_usd": 0.0011646,
+      "ok": true
+    },
+    {
+      "id": "d3088a55ce5fe15d115e6ecc83216df6",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 8744,
+      "cost_usd": 0.0010722000000000001,
+      "ok": true
+    },
+    {
+      "id": "429fe0333dd750a045868b494a8d3e0b",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the Forest Service’s evaluation of Eastern Forestry’s proposal as technically unacceptable and its source selection decision reasonable and consistent with the solicitation."
+      },
+      "ms": 18324,
+      "cost_usd": 0.0012416999999999999,
+      "ok": true
+    },
+    {
+      "id": "988b0e77330a82f4ce5bf75bc6a3d1d3",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical, past performance and price evaluations reasonable and Sea Box did not demonstrate a reasonable possibility of prejudice from any alleged errors."
+      },
+      "ms": 15218,
+      "cost_usd": 0.0010551,
+      "ok": true
+    },
+    {
+      "id": "31b260926c1da32d0d98fb94a7d36a60",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester’s challenges to the award lacked merit."
+      },
+      "ms": 11324,
+      "cost_usd": 0.0014265,
+      "ok": true
+    },
+    {
+      "id": "41ed264787cd4aaf0fcc1f4706c87c36",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 17495,
+      "cost_usd": 0.0010908,
+      "ok": true
+    },
+    {
+      "id": "ef252479cddbd580a2c0a24bcf3bc0ec",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 10553,
+      "cost_usd": 0.0013149,
+      "ok": true
+    },
+    {
+      "id": "c7043ae15b38389fbcd15a4bc9bbe54b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8616,
+      "cost_usd": 0.0011205,
+      "ok": true
+    },
+    {
+      "id": "a690751c4a7a738a29020aa3276d2619",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 9937,
+      "cost_usd": 0.0012902999999999999,
+      "ok": true
+    },
+    {
+      "id": "312d62c2cb4fa1a5c0b241873b4853b1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and consistent with the solicitation requirements."
+      },
+      "ms": 10872,
+      "cost_usd": 0.0014421,
+      "ok": true
+    },
+    {
+      "id": "a8ba392456b39c7eccc5ad72370d2945",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and award decision reasonable and the protester’s challenges to be speculative or unsupported."
+      },
+      "ms": 8586,
+      "cost_usd": 0.0011397,
+      "ok": true
+    },
+    {
+      "id": "2111262dc079c597ed893bad3455657f",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance to be reasonable and the protester failed to demonstrate prejudice."
+      },
+      "ms": 24975,
+      "cost_usd": 0.0014298,
+      "ok": true
+    },
+    {
+      "id": "7005cf5d6eccc41cb58632a93db04028",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonably based and the protest grounds lacked merit."
+      },
+      "ms": 11082,
+      "cost_usd": 0.0007271999999999999,
+      "ok": true
+    },
+    {
+      "id": "6cd4e6356c4311fc27d9b6302ad17c89",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 18144,
+      "cost_usd": 0.0010812,
+      "ok": true
+    },
+    {
+      "id": "988d9243e1be3f1330451767711be20e",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and Accenture did not show a prejudicial error."
+      },
+      "ms": 18729,
+      "cost_usd": 0.0011570999999999999,
+      "ok": true
+    },
+    {
+      "id": "12c562811cc26be6180b43a47401398a",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 9729,
+      "cost_usd": 0.001221,
+      "ok": true
+    },
+    {
+      "id": "9966b624ebfd702d28550cec909b458d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester failed to demonstrate prejudice from the alleged unequal discussions and solicitation improprieties."
+      },
+      "ms": 16421,
+      "cost_usd": 0.0010512,
+      "ok": true
+    },
+    {
+      "id": "a3f8bbefe6b56e3b78eec62db73994f1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation of proposals and source selection decision reasonable and consistent with the solicitation requirements."
+      },
+      "ms": 14950,
+      "cost_usd": 0.0009456,
+      "ok": true
+    },
+    {
+      "id": "a238f8369ccd432589aa0212b815539b",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price/price realism evaluations and best-value tradeoff to be reasonable and consistent with the solicitation."
+      },
+      "ms": 16996,
+      "cost_usd": 0.0010953,
+      "ok": true
+    },
+    {
+      "id": "a1e142ed884a93e5a1ba491e7d660073",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance and its source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 8635,
+      "cost_usd": 0.0010835999999999999,
+      "ok": true
+    },
+    {
+      "id": "d9982344206b42bd5761c9b69b7a774b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the VA’s technical acceptability, past performance and price evaluations, and the conduct of discussions, reasonable and consistent with the solicitation."
+      },
+      "ms": 11909,
+      "cost_usd": 0.0015228,
+      "ok": true
+    },
+    {
+      "id": "b95e2a0b959680c40c2ea96fed2451f7",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance and the source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8740,
+      "cost_usd": 0.0011126999999999999,
+      "ok": true
+    },
+    {
+      "id": "b3f5d23c5987fd5614113de8e4c80639",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 16760,
+      "cost_usd": 0.000969,
+      "ok": true
+    },
+    {
+      "id": "64c93603f87b8b95d30da0b3671cc474",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 16052,
+      "cost_usd": 0.000891,
+      "ok": true
+    },
+    {
+      "id": "4ba87c9df0da701610b8adcccfbaf593",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical and past performance evaluations and best-value tradeoff reasonable and consistent with the solicitation."
+      },
+      "ms": 15464,
+      "cost_usd": 0.0008574,
+      "ok": true
+    },
+    {
+      "id": "76b9f1bd71f34d4a2de43042b2db9d81",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and that the protester’s challenges amounted to disagreement with the agency’s exercise of discretion."
+      },
+      "ms": 28102,
+      "cost_usd": 0.0015423,
+      "ok": true
+    },
+    {
+      "id": "bf7f349d84862d38b4d32707a3dc4d7d",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision were reasonable and consistent with the solicitation requirements."
+      },
+      "ms": 10177,
+      "cost_usd": 0.0013317000000000001,
+      "ok": true
+    },
+    {
+      "id": "fd44ae8de5566164c317c911e17235c5",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical/past performance evaluation and best-value tradeoff reasonable and denied the protest on the merits."
+      },
+      "ms": 19876,
+      "cost_usd": 0.0011331,
+      "ok": true
+    },
+    {
+      "id": "dae7b980cbbbc4783a1bb44331fcc97b",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluations and source selection decision were reasonable and consistent with the solicitation."
+      },
+      "ms": 8568,
+      "cost_usd": 0.0011655,
+      "ok": true
+    },
+    {
+      "id": "d1f59b89165a5938ea050821719f05b3",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and best-value tradeoff reasonable and adequately documented, denying the protest on the merits."
+      },
+      "ms": 18870,
+      "cost_usd": 0.0011487000000000001,
+      "ok": true
+    },
+    {
+      "id": "476138c542018df80d7cff4e4cac65a1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and adequately documented and the protester did not show a reasonable possibility of prejudice."
+      },
+      "ms": 16304,
+      "cost_usd": 0.001035,
+      "ok": true
+    },
+    {
+      "id": "4707cd488c49ef2fe1c5975c20f0666d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluation, past performance assessment and best-value tradeoff reasonable and the protester’s challenges unsupported on the merits."
+      },
+      "ms": 21089,
+      "cost_usd": 0.0013583999999999998,
+      "ok": true
+    },
+    {
+      "id": "4a9c991d8f199f0637d581c3ebf4402d",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance proposals and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 19334,
+      "cost_usd": 0.0012123,
+      "ok": true
+    },
+    {
+      "id": "8bbf0f3eabe34ed51ac91c729beb593e",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and the protest grounds lacked merit."
+      },
+      "ms": 14456,
+      "cost_usd": 0.0009936,
+      "ok": true
+    },
+    {
+      "id": "144aaaf42324a7c33244be16c9ab73bb",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 16988,
+      "cost_usd": 0.0011679,
+      "ok": true
+    },
+    {
+      "id": "b4f943d95509120b6f64edf053fdfd41",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 8354,
+      "cost_usd": 0.0011526,
+      "ok": true
+    },
+    {
+      "id": "35f9b963d5b1aeb7d6a10ddecc1b2ff7",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and award decision reasonable and denied the protest on the merits."
+      },
+      "ms": 13706,
+      "cost_usd": 0.0017691,
+      "ok": true
+    },
+    {
+      "id": "2acb425e209bbb7a9895df22c16b4e50",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO sustained the protest, finding the agency’s past performance evaluation was unreasonable and inadequately documented, warranting reevaluation."
+      },
+      "ms": 20969,
+      "cost_usd": 0.0012863999999999998,
+      "ok": true
+    },
+    {
+      "id": "26f2f419e78c20a819303398d4a0b735",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and source selection decision reasonable and the protester’s challenges lacked merit."
+      },
+      "ms": 9062,
+      "cost_usd": 0.0011883,
+      "ok": true
+    },
+    {
+      "id": "20397c73e69d8b7c8267baff8e0413d0",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and best-value tradeoff decision reasonable and adequately documented."
+      },
+      "ms": 11605,
+      "cost_usd": 0.0015438,
+      "ok": true
+    },
+    {
+      "id": "abcf0540e6fe4cb89d4a74d887891506",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical/past performance and source selection reasonable and that Rex Systems did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 21731,
+      "cost_usd": 0.0011991,
+      "ok": true
+    },
+    {
+      "id": "82ec52c51404a3676fb91cd048dfd4f1",
+      "truth": "denied",
+      "period": "2017",
+      "answer": null,
+      "ms": 12902,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "4957093da106281867be3a195a81ded1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical and past performance evaluations and best-value tradeoff to be reasonable and adequately documented."
+      },
+      "ms": 25136,
+      "cost_usd": 0.0012491999999999998,
+      "ok": true
+    },
+    {
+      "id": "687f8967465a6d4c6142010a3e05cb63",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester did not demonstrate prejudice from the alleged evaluation errors."
+      },
+      "ms": 8136,
+      "cost_usd": 0.001071,
+      "ok": true
+    },
+    {
+      "id": "e880984d9c8f9aec88e2f48e3523234e",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and source selection decision reasonable and the protester failed to show a prejudicial error."
+      },
+      "ms": 16364,
+      "cost_usd": 0.0008622,
+      "ok": true
+    },
+    {
+      "id": "e5f40620ec2757b838551a5e15f0cd0e",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical and past performance evaluations were reasonable and consistent with the solicitation criteria and the protester's challenges lacked merit."
+      },
+      "ms": 7961,
+      "cost_usd": 0.0010758,
+      "ok": true
+    },
+    {
+      "id": "ac7c3a19c536fce0657ad021ad79021e",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations to be reasonable and consistent with the solicitation, and denied the protest on the merits."
+      },
+      "ms": 22473,
+      "cost_usd": 0.0012078,
+      "ok": true
+    },
+    {
+      "id": "e8da6c3fac92bd67eebd4e4ed3235ed3",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO found the agency’s past performance evaluation and its discussions were unreasonable, sustaining the protest and recommending reevaluation and corrective action."
+      },
+      "ms": 23507,
+      "cost_usd": 0.0012527999999999999,
+      "ok": true
+    },
+    {
+      "id": "8061973e4f25cb1d275a16d042b32a2e",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical evaluation and best-value determination reasonable and the protester's challenges were unsupported by the record."
+      },
+      "ms": 18853,
+      "cost_usd": 0.001098,
+      "ok": true
+    },
+    {
+      "id": "a878cf932458b51d847a2e745e860def",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the VA's technical/past performance evaluation and best-value tradeoff reasonable and adequately documented, and denied the protest on the merits."
+      },
+      "ms": 19131,
+      "cost_usd": 0.0010856999999999998,
+      "ok": true
+    },
+    {
+      "id": "3657ee8a1d1dfffe27b415dcc4f75e10",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester did not demonstrate prejudicial error."
+      },
+      "ms": 15686,
+      "cost_usd": 0.0008838,
+      "ok": true
+    },
+    {
+      "id": "086b78010c6a1392613e38b3a062190b",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance proposals and source selection decision reasonable and the protester’s challenges unsupported."
+      },
+      "ms": 17789,
+      "cost_usd": 0.0011121000000000002,
+      "ok": true
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation, discussions and source selection decision were reasonable and the protester did not demonstrate a prejudicial error."
+      },
+      "ms": 12659,
+      "cost_usd": 0.000852,
+      "ok": true
+    },
+    {
+      "id": "c69d7eead5ed3a8cdfb64e49d85d62d7",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the best-value tradeoff adequately documented, denying the protest on the merits."
+      },
+      "ms": 18811,
+      "cost_usd": 0.0011874,
+      "ok": true
+    },
+    {
+      "id": "18cbde7a825bbf9a2ccf83e47b8f2462",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and best-value tradeoff reasonable and denied the protest on the merits."
+      },
+      "ms": 18333,
+      "cost_usd": 0.0011913,
+      "ok": true
+    },
+    {
+      "id": "32386fe49cd89db1e5015f4f5ae9d7b6",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and that the protester’s challenges amounted to disagreement without a showing of prejudice."
+      },
+      "ms": 18174,
+      "cost_usd": 0.0011403,
+      "ok": true
+    },
+    {
+      "id": "9f5afe54985888fe4bb7033c6a4b6753",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 13909,
+      "cost_usd": 0.0009092999999999999,
+      "ok": true
+    },
+    {
+      "id": "19786a4047d40da48c7883fed9d91fb9",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 7936,
+      "cost_usd": 0.0010796999999999998,
+      "ok": true
+    },
+    {
+      "id": "9f0d04b57fb9f62a200a8231b4174f2b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and award decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8328,
+      "cost_usd": 0.001113,
+      "ok": true
+    },
+    {
+      "id": "63d004e0c6351afa280842b111bbc88b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 16455,
+      "cost_usd": 0.0009885,
+      "ok": true
+    },
+    {
+      "id": "2d885bf33d67be218368ef61230dd31a",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not demonstrate prejudice from any alleged errors."
+      },
+      "ms": 11642,
+      "cost_usd": 0.0007457999999999999,
+      "ok": true
+    },
+    {
+      "id": "651f3874c750acea3f73ed99fb5da57b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and price evaluations reasonable and the protester was not prejudiced by the alleged errors."
+      },
+      "ms": 15926,
+      "cost_usd": 0.0009603,
+      "ok": true
+    },
+    {
+      "id": "a8a7d375c276d30dd90874e042a9ca7d",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and award decision reasonable and denied the protest on the merits."
+      },
+      "ms": 10042,
+      "cost_usd": 0.0013116,
+      "ok": true
+    },
+    {
+      "id": "302b5bc3dc013952b132bc533fa5ec4f",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found NASA’s evaluation and best-value tradeoff reasonable and the protester did not demonstrate a reasonable possibility of prejudice."
+      },
+      "ms": 30736,
+      "cost_usd": 0.0016343999999999998,
+      "ok": true
+    },
+    {
+      "id": "ad9ec4cf4ba5a364170f107a0da0e7df",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 8061,
+      "cost_usd": 0.0010883999999999998,
+      "ok": true
+    },
+    {
+      "id": "1239dce60f4507401ef4d63b1eb01a94",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and that Technatomy did not demonstrate prejudice from the alleged unequal discussions."
+      },
+      "ms": 7741,
+      "cost_usd": 0.0010280999999999999,
+      "ok": true
+    },
+    {
+      "id": "d31b5d6d96009423764625afcc8828a2",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester’s challenges amounted to disagreement with discretionary judgments lacking a showing of prejudice."
+      },
+      "ms": 25166,
+      "cost_usd": 0.0012966,
+      "ok": true
+    },
+    {
+      "id": "2621407b2f8de961848d2d996ecb137d",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.32,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and award decision reasonable and the protester failed to demonstrate prejudice from the alleged evaluation errors."
+      },
+      "ms": 22475,
+      "cost_usd": 0.0011417999999999999,
+      "ok": true
+    },
+    {
+      "id": "ecd2131e4c0e6b274fc966f55016d9e7",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the Army's technical and past performance evaluations reasonable and consistent with the solicitation and denied the protest."
+      },
+      "ms": 9362,
+      "cost_usd": 0.0012294,
+      "ok": true
+    },
+    {
+      "id": "0acf36aeeb34947e665ec969451f2812",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "No decision for B-423665 is available in the training data and GAO protests are denied on the merits in the majority of cases."
+      },
+      "ms": 14152,
+      "cost_usd": 0.0007970999999999999,
+      "ok": true
+    },
+    {
+      "id": "060081e68f7ce57cf9a2c74d3535210c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s past performance and price/technical evaluations were reasonable and consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 15794,
+      "cost_usd": 0.0008658000000000001,
+      "ok": true
+    },
+    {
+      "id": "c07c4f968aac99d300f8d86043553447",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluation reasonable and denied the protest on the merits."
+      },
+      "ms": 16884,
+      "cost_usd": 0.0011258999999999998,
+      "ok": true
+    },
+    {
+      "id": "319b26f35646348fff143000deb776c3",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonably documented and the protester’s challenges lacked merit."
+      },
+      "ms": 12804,
+      "cost_usd": 0.0010226999999999999,
+      "ok": true
+    },
+    {
+      "id": "7283980d1ff9318a614abbb50c687ae3",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and adequately documented."
+      },
+      "ms": 16837,
+      "cost_usd": 0.0015408,
+      "ok": true
+    },
+    {
+      "id": "663b958501a39b31e85952c209cf249e",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations and the source selection decision reasonable and consistent with the solicitation."
+      },
+      "ms": 6209,
+      "cost_usd": 0.0008313,
+      "ok": true
+    },
+    {
+      "id": "c23dc5a222799f33a29f917c87533c62",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.32,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 12782,
+      "cost_usd": 0.0016869,
+      "ok": true
+    },
+    {
+      "id": "e46b32db84ff2214529fef8331e7751e",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 11790,
+      "cost_usd": 0.001128,
+      "ok": true
+    },
+    {
+      "id": "225d9f2716f24582de3fcd4616c88010",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluation reasonable and adequately documented, denying the protest on the merits."
+      },
+      "ms": 8164,
+      "cost_usd": 0.0008807999999999999,
+      "ok": true
+    },
+    {
+      "id": "3761ebbd227635ed35149e0d1ad975d4",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 8850,
+      "cost_usd": 0.0009912,
+      "ok": true
+    },
+    {
+      "id": "ee9a955498d434dd5b81dae53c3c0e1d",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 15161,
+      "cost_usd": 0.0020147999999999998,
+      "ok": true
+    },
+    {
+      "id": "df48ae5c9d68d1981a970679cde6548f",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical/past performance evaluation and best-value tradeoff reasonable and denied the protest on the merits."
+      },
+      "ms": 8389,
+      "cost_usd": 0.0009309,
+      "ok": true
+    },
+    {
+      "id": "f09e42a8eb513b4e4d4168c036558d68",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical/past performance and price was reasonable and denied the protest on the merits."
+      },
+      "ms": 7532,
+      "cost_usd": 0.0010098,
+      "ok": true
+    },
+    {
+      "id": "f5448065ee7552b7393a5ac10a466677",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and discussions were reasonable and consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 9612,
+      "cost_usd": 0.0012905999999999998,
+      "ok": true
+    },
+    {
+      "id": "b3b5773925af8dd81c4a4e194a0e6b04",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations reasonable and the protester did not demonstrate prejudicial unequal treatment or evaluation errors."
+      },
+      "ms": 8265,
+      "cost_usd": 0.000927,
+      "ok": true
+    },
+    {
+      "id": "3c0aa6b4ca2ace5a9e1b3178556f14e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "No verifiable public GAO decision for B-423896 published 2025-11-20 can be located, so the docket appears non-existent or not yet released."
+      },
+      "ms": 5922,
+      "cost_usd": 0.000747,
+      "ok": true
+    },
+    {
+      "id": "32b781baec9d674ac66d64ffe98e3e92",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 7635,
+      "cost_usd": 0.0010377,
+      "ok": true
+    },
+    {
+      "id": "1f2af44b6fbfce2fdcbdf4ffe74569ef",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 8470,
+      "cost_usd": 0.0008406,
+      "ok": true
+    },
+    {
+      "id": "1026aa3cc2f954838caec0c6b53cdd16",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and denied the protest on the merits."
+      },
+      "ms": 8047,
+      "cost_usd": 0.0010917000000000001,
+      "ok": true
+    },
+    {
+      "id": "96e13ae356fb3d5bd0d9e678c65d158b",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection reasonable and the protester failed to demonstrate prejudice or a violation of procurement law."
+      },
+      "ms": 8246,
+      "cost_usd": 0.0007101000000000001,
+      "ok": true
+    },
+    {
+      "id": "f4ce55640e542191227c950d07a2c319",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "dismissed",
+        "reason": "GAO dismissed the protest as untimely because the protester knew or should have known of the alleged basis for protest earlier than the filing date."
+      },
+      "ms": 20214,
+      "cost_usd": 0.0013488,
+      "ok": true
+    },
+    {
+      "id": "f48095b98198a0ec33422b1ba0c4d67e",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals, past performance and source selection reasonable and denied the protest grounds as unsubstantiated."
+      },
+      "ms": 14603,
+      "cost_usd": 0.0010785,
+      "ok": true
+    },
+    {
+      "id": "83cc85ead7d32ec1a9eac6426fd010bf",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the VA’s technical and past performance evaluations reasonable and the protester’s challenges to the award to Stryker unsupported on the merits."
+      },
+      "ms": 6068,
+      "cost_usd": 0.0008364,
+      "ok": true
+    },
+    {
+      "id": "a3c01e2819c175fb0e2a4023b645ee78",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 19715,
+      "cost_usd": 0.0011963999999999998,
+      "ok": true
+    },
+    {
+      "id": "236ca919d94bf08cdebca5e6db2a5553",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": null,
+      "ms": 39493,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical and past performance was reasonable and the protester did not demonstrate prejudice from the alleged errors."
+      },
+      "ms": 13760,
+      "cost_usd": 0.0018141,
+      "ok": true
+    },
+    {
+      "id": "acfce9b24b85b747145881cdf9957f96",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of technical, past performance and price proposals reasonable and the protester did not demonstrate prejudice from any alleged errors."
+      },
+      "ms": 6990,
+      "cost_usd": 0.0009230999999999999,
+      "ok": true
+    },
+    {
+      "id": "dc6e29a47ea96de9059f716cc60df47a",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.06,
+        "outcome": "dismissed",
+        "reason": "GAO dismissed the protest for lack of jurisdiction as the challenge concerned the state Georgia Business Enterprise Program and state Vocational Rehabilitation Agency procurement outside GAO’s federal procurement jurisdiction."
+      },
+      "ms": 22624,
+      "cost_usd": 0.0012155999999999998,
+      "ok": true
+    },
+    {
+      "id": "04029e99f1280feb42b487f92aa6470a",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 17196,
+      "cost_usd": 0.0008886,
+      "ok": true
+    },
+    {
+      "id": "efaec39fc9f1346e0ee4613449989dc9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s past performance and technical evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 28887,
+      "cost_usd": 0.0015423,
+      "ok": true
+    },
+    {
+      "id": "2272af4354942d4dbb094e3e7ccf8cb4",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not show a prejudicial error."
+      },
+      "ms": 15230,
+      "cost_usd": 0.0008439,
+      "ok": true
+    },
+    {
+      "id": "57c26cbb075d93a5389e8c0f0ae2943b",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical and past performance evaluations and source selection decision reasonable and consistent with the solicitation."
+      },
+      "ms": 23832,
+      "cost_usd": 0.0012009,
+      "ok": true
+    },
+    {
+      "id": "491dd6500fa56055ab0e068bf6a31d55",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency's technical and past performance evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 7096,
+      "cost_usd": 0.000981,
+      "ok": true
+    },
+    {
+      "id": "3015868cdc537e54d94f235c34211f1c",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8896,
+      "cost_usd": 0.0012261,
+      "ok": true
+    },
+    {
+      "id": "b4991a92ba546efc473900959dcfdbd5",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": null,
+      "ms": 10182,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "4da4abf744cf44a3690563240389a045",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection reasonable and the protester’s challenges unsupported by the record."
+      },
+      "ms": 12507,
+      "cost_usd": 0.000753,
+      "ok": true
+    },
+    {
+      "id": "8cd5ae568b8167ac6a3e4e39d8d4dfa5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the VA’s technical, past performance and price/cost evaluations reasonable and that the agency’s conduct of discussions and source selection was not arbitrary, denying the consolidated protests."
+      },
+      "ms": 28226,
+      "cost_usd": 0.0013293,
+      "ok": true
+    },
+    {
+      "id": "bcd469c342692f3096c00f996d9cd668",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and denied the protest on the merits."
+      },
+      "ms": 18459,
+      "cost_usd": 0.000975,
+      "ok": true
+    },
+    {
+      "id": "b1d2f9455327d2538d2622a2aaa37565",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations were reasonable and Northrop’s challenges lacked merit."
+      },
+      "ms": 9409,
+      "cost_usd": 0.0012291,
+      "ok": true
+    },
+    {
+      "id": "f798b6f104e8d96d7407e161de54825f",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price evaluations reasonable and the protester’s challenges to the award decision lacked merit."
+      },
+      "ms": 9446,
+      "cost_usd": 0.0012777,
+      "ok": true
+    },
+    {
+      "id": "28deeeefb7e2d243a0395da2067e8ff6",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation of proposals and source selection decision reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8313,
+      "cost_usd": 0.001137,
+      "ok": true
+    },
+    {
+      "id": "c03029202babf164ee089f4df9abc961",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price realism evaluations reasonable and the protester did not demonstrate prejudice."
+      },
+      "ms": 8018,
+      "cost_usd": 0.0010853999999999998,
+      "ok": true
+    },
+    {
+      "id": "3b783bf3d9f0ab138fd0fd2f3235032b",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "dismissed",
+        "reason": "GAO dismissed the protest as untimely under 4 C.F.R. §21.2(a)(2) because ARKRAY knew or should have known the protest basis more than 10 days before filing the B-408981.4 protest."
+      },
+      "ms": 11035,
+      "cost_usd": 0.0014774999999999999,
+      "ok": true
+    },
+    {
+      "id": "443027a0b8bd0178cef5bcf4e3d5a875",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s evaluation and source selection decision reasonable and consistent with the solicitation and denied the protest on the merits."
+      },
+      "ms": 20366,
+      "cost_usd": 0.0009834,
+      "ok": true
+    },
+    {
+      "id": "ea1b46eaa192fe8b558b803fe052fbea",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and price realism evaluations were reasonable and adequately documented and the protester’s challenges lacked merit."
+      },
+      "ms": 9879,
+      "cost_usd": 0.0013113,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T01:14:33.968Z"
+}

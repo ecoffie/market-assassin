@@ -1,0 +1,200 @@
+{
+ "rows": [
+  {
+   "model": "GPT-6.1 Terra (Low)",
+   "model_id": "openai/gpt-6.1-terra (low)",
+   "status": "scored",
+   "auc": 0.896,
+   "auc_lo": 0.856,
+   "auc_hi": 0.933,
+   "accuracy": 0.623,
+   "acc_lo": 0.567,
+   "acc_hi": 0.673,
+   "brier_skill": 0.446,
+   "macro_f1": 0.616,
+   "answered": 300,
+   "cases": 300,
+   "cost_usd": 0.594,
+   "p50_s": 3.1,
+   "memory_auc": 0.631,
+   "memory_lo": 0.565,
+   "memory_hi": 0.696
+  },
+  {
+   "model": "Claude Haiku 5.5 (Medium)",
+   "model_id": "anthropic/claude-haiku-5.5 (medium)",
+   "status": "scored",
+   "auc": 0.761,
+   "auc_lo": 0.701,
+   "auc_hi": 0.817,
+   "accuracy": 0.497,
+   "acc_lo": 0.44,
+   "acc_hi": 0.55,
+   "brier_skill": 0.181,
+   "macro_f1": 0.479,
+   "answered": 299,
+   "cases": 300,
+   "cost_usd": 0.14,
+   "p50_s": 3.5,
+   "memory_auc": 0.529,
+   "memory_lo": 0.462,
+   "memory_hi": 0.601
+  },
+  {
+   "model": "GPT-6 Luna (Xhigh)",
+   "model_id": "openai/gpt-6-luna (xhigh)",
+   "status": "scored",
+   "auc": 0.759,
+   "auc_lo": 0.696,
+   "auc_hi": 0.816,
+   "accuracy": 0.517,
+   "acc_lo": 0.457,
+   "acc_hi": 0.57,
+   "brier_skill": 0.067,
+   "macro_f1": 0.487,
+   "answered": 296,
+   "cases": 300,
+   "cost_usd": 0.528,
+   "p50_s": 18.5,
+   "memory_auc": 0.472,
+   "memory_lo": 0.406,
+   "memory_hi": 0.543
+  },
+  {
+   "model": "Muse Glimmer 30B (High)",
+   "model_id": "meta/muse-glimmer-30b (high)",
+   "status": "scored",
+   "auc": 0.741,
+   "auc_lo": 0.678,
+   "auc_hi": 0.8,
+   "accuracy": 0.463,
+   "acc_lo": 0.41,
+   "acc_hi": 0.517,
+   "brier_skill": 0.097,
+   "macro_f1": 0.445,
+   "answered": 293,
+   "cases": 300,
+   "cost_usd": 0.606,
+   "p50_s": 18.1,
+   "memory_auc": 0.561,
+   "memory_lo": 0.494,
+   "memory_hi": 0.631
+  },
+  {
+   "model": "MiMo-V2.6-Flash",
+   "model_id": "xiaomi/mimo-v2.6-flash",
+   "status": "scored",
+   "auc": 0.698,
+   "auc_lo": 0.633,
+   "auc_hi": 0.756,
+   "accuracy": 0.44,
+   "acc_lo": 0.387,
+   "acc_hi": 0.5,
+   "brier_skill": 0.086,
+   "macro_f1": 0.388,
+   "answered": 294,
+   "cases": 300,
+   "cost_usd": 0.13,
+   "p50_s": 4.4,
+   "memory_auc": 0.609,
+   "memory_lo": 0.544,
+   "memory_hi": 0.677
+  },
+  {
+   "model": "Llama 3.3 70B (Groq)",
+   "model_id": "baseline/groq-llama-3.3-70b",
+   "status": "scored",
+   "auc": 0.593,
+   "auc_lo": 0.529,
+   "auc_hi": 0.65,
+   "accuracy": 0.427,
+   "acc_lo": 0.367,
+   "acc_hi": 0.483,
+   "brier_skill": -0.458,
+   "macro_f1": 0.376,
+   "answered": 299,
+   "cases": 300,
+   "cost_usd": 0.223,
+   "p50_s": 0.5,
+   "memory_auc": 0.581,
+   "memory_lo": 0.515,
+   "memory_hi": 0.651
+  },
+  {
+   "model": "GPT-4o mini",
+   "model_id": "baseline/openai-gpt-4o-mini",
+   "status": "scored",
+   "auc": 0.572,
+   "auc_lo": 0.519,
+   "auc_hi": 0.629,
+   "accuracy": 0.367,
+   "acc_lo": 0.313,
+   "acc_hi": 0.423,
+   "brier_skill": -0.487,
+   "macro_f1": 0.28,
+   "answered": 300,
+   "cases": 300,
+   "cost_usd": 0.061,
+   "p50_s": 1,
+   "memory_auc": 0.518,
+   "memory_lo": 0.465,
+   "memory_hi": 0.572
+  },
+  {
+   "model": "Llama 3.1 8B (Groq)",
+   "model_id": "baseline/groq-llama-3.1-8b",
+   "status": "scored",
+   "auc": 0.532,
+   "auc_lo": 0.47,
+   "auc_hi": 0.593,
+   "accuracy": 0.34,
+   "acc_lo": 0.29,
+   "acc_hi": 0.393,
+   "brier_skill": -0.728,
+   "macro_f1": 0.188,
+   "answered": 300,
+   "cases": 300,
+   "cost_usd": 0.019,
+   "p50_s": 0.4,
+   "memory_auc": 0.515,
+   "memory_lo": 0.495,
+   "memory_hi": 0.534
+  }
+ ],
+ "meta": [
+  {
+   "label": "Test",
+   "value": "GAO protest outcome test, prompt gao-protest-v1: each model reads a protest’s facts and the protester’s arguments, with GAO’s reasoning and ruling removed, and predicts sustained, denied or dismissed with a sustain probability."
+  },
+  {
+   "label": "Cases",
+   "value": "300 published GAO bid protest decisions, 100 sustained, 100 denied, 100 dismissed, seeded sample."
+  },
+  {
+   "label": "Answer key",
+   "value": "GAO’s own ruling line, kept only when the closing ruling agrees."
+  },
+  {
+   "label": "Data",
+   "value": "KMisener90/GAO-Bid-Protest-Dataset (CC BY 4.0), commit fc0791030c6b; decisions are GAO’s."
+  },
+  {
+   "label": "Memory check",
+   "value": "The same cases with only case name, file number and date. Near 0.5 means the model does not remember the case."
+  },
+  {
+   "label": "Run",
+   "value": "Through OpenRouter, temperature 0, 2026-12-06. Cost from token counts times listed prices, not a bill."
+  },
+  {
+   "label": "Code",
+   "value": "scripts/gao-protest-eval and src/lib/evals/gao-protest in the market-assassin repository."
+  },
+  {
+   "label": "build-gao.cjs",
+   "value": "// Builds gao-results.json for the benchmarks dashboard from the GAO protest test's compare files.\n// A model whose run is mostly failed calls (answered < 90%) is shown as not scored, never as a score.\nconst fs = require('fs');\nconst out = require('path').join(__dirname, '..', 'gao-protest-eval/out');\nconst F = JSON.parse(fs.readFileSync(out + '/compare-facts.json', 'utf8')).runs;\nconst N = JSON.parse(fs.readFileSync(out + '/compare-name_only.json', 'utf8')).runs;\nconst names = {\n  'anthropic/claude-haiku-5.5 (medium)': 'Claude Haiku 5.5 (Medium)',\n  'meta/muse-glimmer-30b (high)': 'Muse Glimmer 30B (High)',\n  'xiaomi/mimo-v2.6-flash': 'MiMo-V2.6-Flash',\n  'baseline/groq-llama-3.3-70b': 'Llama 3.3 70B (Groq)',\n  'baseline/openai-gpt-4o-mini': 'GPT-4o mini',\n  'baseline/groq-llama-3.1-8b': 'Llama 3.1 8B (Groq)',\n  'openai/gpt-6.1-terra (low)': 'GPT-6.1 Terra (Low)',\n  'openai/gpt-6-luna (xhigh)': 'GPT-6 Luna (Xhigh)',\n};\nconst r3 = (v) => v == null ? null : Math.round(v * 1000) / 1000;\nconst ok = (s) => s && s.answered / s.cases >= 0.9;\nconst rows = Object.keys(names).map((id) => {\n  const f = F.find((x) => x.model === id), n = N.find((x) => x.model === id);\n  const fo = ok(f), no = ok(n);\n  return {\n    model: names[id], model_id: id,\n    status: fo ? (no ? 'scored' : 'scored; memory check not run (out of OpenRouter credit)') : 'not scored yet (rate-limited, re-running)',\n    auc: fo ? r3(f.auc) : null, auc_lo: fo ? r3(f.auc_ci95[0]) : null, auc_hi: fo ? r3(f.auc_ci95[1]) : null,\n    accuracy: fo ? r3(f.accuracy) : null, acc_lo: fo ? r3(f.accuracy_ci95[0]) : null, acc_hi: fo ? r3(f.accuracy_ci95[1]) : null,\n    brier_skill: fo ? r3(f.brier_skill) : null, macro_f1: fo ? r3(f.macro_f1) : null,\n    answered: fo ? f.answered : null, cases: f ? f.cases : null,\n    cost_usd: fo && f.cost_usd_total != null ? Math.round(f.cost_usd_total * 1000) / 1000 : null,\n    p50_s: fo ? Math.round(f.ms_p50 / 100) / 10 : null,\n    memory_auc: no ? r3(n.auc) : null, memory_lo: no ? r3(n.auc_ci95[0]) : null, memory_hi: no ? r3(n.auc_ci95[1]) : null,\n  };\n}).sort((a, b) => (b.auc ?? -1) - (a.auc ?? -1));\nconst meta = [\n  { label: 'Test', value: 'GAO protest outcome test, prompt gao-protest-v1: each model reads a protest’s facts and the protester’s arguments, with GAO’s reasoning and ruling removed, and predicts sustained, denied or dismissed with a sustain probability.' },\n  { label: 'Cases', value: '300 published GAO bid protest decisions, 100 sustained, 100 denied, 100 dismissed, seeded sample.' },\n  { label: 'Answer key', value: 'GAO’s own ruling line, kept only when the closing ruling agrees.' },\n  { label: 'Data', value: 'KMisener90/GAO-Bid-Protest-Dataset (CC BY 4.0), commit fc0791030c6b; decisions are GAO’s.' },\n  { label: 'Memory check', value: 'The same cases with only case name, file number and date. Near 0.5 means the model does not remember the case.' },\n  { label: 'Run', value: 'Through OpenRouter, temperature 0, ' + new Date().toISOString().slice(0, 10) + '. Cost from token counts times listed prices, not a bill.' },\n  { label: 'Code', value: 'scripts/gao-protest-eval and src/lib/evals/gao-protest in the market-assassin repository.' },\n  { label: 'build-gao.cjs', value: fs.readFileSync(__filename, 'utf8'), type: 'code', lang: 'javascript' },\n];\nfs.mkdirSync(__dirname + '/out', { recursive: true });\nfs.writeFileSync(__dirname + '/out/gao-results.json', JSON.stringify({ rows, meta }, null, 1));\nconsole.log(rows.map((r) => `${r.model} ${r.auc} ${r.memory_auc} ${r.status}`).join('\\n'));\n",
+   "type": "code",
+   "lang": "javascript"
+  }
+ ]
+}
