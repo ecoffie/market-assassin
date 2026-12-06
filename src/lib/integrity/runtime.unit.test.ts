@@ -171,6 +171,12 @@ describe('INT-004 — too little data is UNKNOWN, not a failure', () => {
     expect(h).toMatchObject({ unknown: true, healthy: true, sampled: 21, unclassifiable: 379 });
     expect(h.detail).toMatch(/^UNKNOWN: feature-usage: only 21 classifiable row\(s\) \(need 50\)/);
   });
+  it('patterns match whole tokens: /sitemap is not the "map" feature, teaming is not "team"', () => {
+    const rows = [...Array.from({ length: 200 }, () => '/sitemap.xml'), ...Array.from({ length: 200 }, () => 'teaming-partners')];
+    const h = checkClassifier('feature-usage', rows, { map: ['map'], team: ['team'] });
+    expect(h.matched).toBe(0);
+  });
+
   it('zero classifiable rows is UNKNOWN too (never reported as a pass)', () => {
     const h = checkClassifier('feature-usage', Array.from({ length: 400 }, () => ''), { a: ['alerts'] });
     expect(h).toMatchObject({ unknown: true, sampled: 0, unclassifiable: 400 });

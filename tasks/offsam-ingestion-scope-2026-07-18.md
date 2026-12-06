@@ -13,7 +13,7 @@ adapter. This doc is the plan for sign-off before any build.
 > **Workstream 2 (Ariba Discovery adapter) is still UNSTARTED** — the spike findings below
 > stand; the build has not begun.
 
-Companion strategy: `docs/strategy/OPPORTUNITY-DATA-LANDSCAPE.md`. Source registry:
+Companion strategy: `docs/strategy/OPPORTUNITY-DATA-LANDSCAPE.md`. Source registry: (planned)
 `src/data/agency-procurement-sources.json` (v2, PR #382).
 
 ---

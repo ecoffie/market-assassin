@@ -208,7 +208,7 @@ doesn't strip it. Worth re-setting with `printf '%s' | vercel env add` at some p
 
 **What NOT to do**
 * Don't REINDEX the primary — the primary is not mismatched. (An earlier draft of
-  `docs/collation-mismatch-runbook.md` assumed a primary-side glibc change; that
+  `docs/collation-mismatch-runbook.md` assumed a primary-side glibc change; that (planned)
   premise was wrong. `datlocprovider = 'i'` — these are ICU collations, which do
   not shift with the host glibc. Keep the runbook only as a reference for a REAL
   primary-side mismatch.)

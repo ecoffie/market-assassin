@@ -17,6 +17,10 @@ import {
   igReportStatesProblem,
   isBareLegacyGaoCitation,
   laneFromFetch,
+  loadOversightLanes,
+  OVERSIGHT_FEDERAL_REPORTS_URL,
+  OVERSIGHT_OPEN_RECOMMENDATIONS_URL,
+  OVERSIGHT_REQUEST_HEADERS,
   oversightPageUrl,
   parseOversightFederalReports,
   parseOversightOpenRecommendations,
@@ -186,6 +190,97 @@ describe('a source that is down is not a quiet zero', () => {
     expect(result.ok).toBe(false);
     expect(result.status).toBe(403);
     expect(result.error).toBe('HTTP 403');
+  });
+
+  it('a 406 is a failed fetch, even when the body looks like a recommendations page', async () => {
+    const html = fixture('oversight-open-recommendations.html');
+    const fetchImpl = (async () => new Response(html, { status: 406 })) as typeof fetch;
+    const fetched = await fetchTextSource(OVERSIGHT_OPEN_RECOMMENDATIONS_URL, fetchImpl);
+    expect(fetched.ok).toBe(false);
+    expect(fetched.status).toBe(406);
+    expect(fetched.error).toBe('HTTP 406');
+
+    const lane = laneFromFetch('oversight_open_recommendations', fetched, parseOversightOpenRecommendations);
+    expect(lane.ok).toBe(false);
+    expect(lane.httpStatus).toBe(406);
+    expect(lane.error).toBe('HTTP 406');
+    expect(lane.documents).toEqual([]);
+
+    const walked = await collectOpenRecommendations({
+      fetchImpl,
+      heldIds: async () => ({ ids: new Set<string>(), error: null }),
+    });
+    expect(walked.stop).toBe('source_down');
+    expect(walked.error).toBe('HTTP 406');
+    expect(walked.httpStatus).toBe(406);
+    expect(walked.documents).toEqual([]);
+  });
+});
+
+describe('oversight.gov requests use the User-Agent Azure Front Door accepts', () => {
+  const BLOCKED_UA = 'Mindy-Institute (hello@getmindy.ai)';
+
+  function recordingFetch() {
+    const calls: { url: string; method: string; headers: Headers }[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      calls.push({
+        url: String(url),
+        method: init?.method ?? 'GET',
+        headers: new Headers(init?.headers),
+      });
+      return new Response('Bad request.', { status: 406 });
+    }) as typeof fetch;
+    return { calls, fetchImpl };
+  }
+
+  function expectAcceptedRequest(call: { url: string; method: string; headers: Headers }, url: string) {
+    const ua = call.headers.get('user-agent') ?? '';
+    expect(call.url).toBe(url);
+    expect(call.method).toBe('GET');
+    expect(ua).toBe(OVERSIGHT_REQUEST_HEADERS['User-Agent']);
+    expect(ua).toMatch(/Chrome\/|Safari\//);
+    expect(ua).not.toBe(BLOCKED_UA);
+    expect(call.headers.get('accept')).toBe(OVERSIGHT_REQUEST_HEADERS.Accept);
+    expect(call.headers.get('accept')).toContain('text/html');
+  }
+
+  it('fetchTextSource sends the measured headers to the URL it was given', async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const result = await fetchTextSource(OVERSIGHT_FEDERAL_REPORTS_URL, fetchImpl);
+    expect(result).toMatchObject({ ok: false, status: 406, error: 'HTTP 406' });
+    expect(calls).toHaveLength(1);
+    expectAcceptedRequest(calls[0], OVERSIGHT_FEDERAL_REPORTS_URL);
+  });
+
+  it('both listing collectors request their pages with those headers, and a 406 is not success', async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const lanes = await loadOversightLanes(fetchImpl);
+    expect(calls.map((call) => call.url).sort()).toEqual([
+      OVERSIGHT_FEDERAL_REPORTS_URL,
+      OVERSIGHT_OPEN_RECOMMENDATIONS_URL,
+    ].sort());
+    expectAcceptedRequest(calls.find((call) => call.url === OVERSIGHT_OPEN_RECOMMENDATIONS_URL)!, OVERSIGHT_OPEN_RECOMMENDATIONS_URL);
+    expectAcceptedRequest(calls.find((call) => call.url === OVERSIGHT_FEDERAL_REPORTS_URL)!, OVERSIGHT_FEDERAL_REPORTS_URL);
+    expect(lanes).toEqual([
+      expect.objectContaining({
+        name: 'oversight_open_recommendations', ok: false, httpStatus: 406, error: 'HTTP 406', documents: [],
+      }),
+      expect.objectContaining({
+        name: 'oversight_federal_reports', ok: false, httpStatus: 406, error: 'HTTP 406', documents: [],
+      }),
+    ]);
+  });
+
+  it('the open-recommendations walk requests page 0 with those headers', async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const walked = await collectOpenRecommendations({
+      fetchImpl,
+      heldIds: async () => ({ ids: new Set<string>(), error: null }),
+    });
+    expect(walked.stop).toBe('source_down');
+    expect(calls).toHaveLength(1);
+    expectAcceptedRequest(calls[0], OVERSIGHT_OPEN_RECOMMENDATIONS_URL);
+    expect(calls[0].url).not.toContain('page=');
   });
 });
 

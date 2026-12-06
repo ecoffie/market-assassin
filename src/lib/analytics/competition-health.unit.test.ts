@@ -371,3 +371,167 @@ describe('winner counts: measured vs genuine zero vs unavailable/unsupported (ne
   });
 });
 
+
+describe('correctness fixes (2026-11-30 audit)', () => {
+  /** A department of `active` notices whose sample (≤1,000 rows) spans 3+ NAICS, with exact per-code counts. */
+  function naicsResolver(active: number, perCode: Record<string, number | null>, sampleRows: Array<{ naics_code: string }>) {
+    return (call: Call): Res => {
+      if (call.table !== 'sam_opportunities') return { count: 0 };
+      const isHead = call.ops.some((o) => o.op === 'select' && (o.args[1] as { head?: boolean } | undefined)?.head);
+      if (!isHead && call.ops.some((o) => o.op === 'select' && o.args[0] === 'department')) return { data: [{ department: 'TEST DEPT' }] };
+      if (isHead && eqOf(call, 'notice_type') === 'Award Notice') return { count: 0 };
+      const code = eqOf(call, 'naics_code') as string | undefined;
+      if (isHead && code) { const n = perCode[code]; return n == null ? { count: null, error: { message: 'timeout' } } : { count: n }; }
+      if (isHead) return { count: call.ops.some((o) => o.op === 'neq' && o.args[1] === 'NONE') ? 0 : active };
+      return { data: sampleRows.map((r) => ({ set_aside_code: null, ...r })) };
+    };
+  }
+  // The sample is 1,000 of 5,000 active notices; 700 of the sampled rows sit in 3 codes.
+  const sample = [
+    ...Array(300).fill({ naics_code: '111111' }), ...Array(250).fill({ naics_code: '222222' }), ...Array(150).fill({ naics_code: '333333' }),
+    ...Array.from({ length: 300 }, (_, i) => ({ naics_code: String(400000 + i) })),
+  ];
+
+  it('NAICS top-3 share is population over population (the old code divided a 1,000-row sample by the full count)', async () => {
+    const { client } = makeClient({ resolve: naicsResolver(5000, { '111111': 1500, '222222': 1250, '333333': 750 }, sample), rpc: fixtureRpc });
+    const h = await computeCompetitionHealth(client, 'TEST DEPT', 90, NOW);
+    // Old: 700 / 5,000 = 14% → the priority could never fire. Exact: 3,500 / 5,000 = 70%.
+    expect(h.marketCoverage.top3).toEqual({ codes: ['111111', '222222', '333333'], count: 3500, of: 5000, pct: 70 });
+    expect(h.marketCoverage.distinctNaicsComplete).toBe(false);
+    const p = buildCompetitionPriorities(h).find((x) => x.title === 'Your market is concentrated in a few codes');
+    expect(p?.body).toMatch(/^70% of your active solicitations sit in just 3 NAICS\./);
+    expect(p?.body).not.toContain('you buy across'); // the sample's distinct count is a lower bound: not quoted
+  });
+
+  it('a failed per-code count leaves top3 unknown and fires no concentration call', async () => {
+    const { client } = makeClient({ resolve: naicsResolver(5000, { '111111': 1500, '222222': null, '333333': 750 }, sample), rpc: fixtureRpc });
+    const h = await computeCompetitionHealth(client, 'TEST DEPT', 90, NOW);
+    expect(h.marketCoverage.top3).toBeNull();
+    expect(buildCompetitionPriorities(h).some((x) => x.title === 'Your market is concentrated in a few codes')).toBe(false);
+  });
+
+  it('a null aggregate field stays unknown, never 0 (num() used to coerce null to 0)', async () => {
+    const rpc = (): Res => ({ data: [{ awards: 40, distinct_winners: 12, awards_with_amount: null, total_dollars: null, top3_dollars: null, first_time_winners: null, lookback_start: null, top_winners: [{ name: 'A', total: null, awards: 3 }, { name: 'B', total: 10, awards: 1 }] }] });
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 40 }), rpc });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.status).toBe('measured');
+    expect(h.winners.awardsWithAmount).toBeNull();
+    expect(h.winners.firstTimeVendors).toBeNull();
+    expect(h.winners.concentrationPct).toBeNull();
+    expect(h.winners.topWinners).toEqual([{ name: 'B', total: 10, awards: 1 }]);
+    expect(h.winners.amountBasis).toBe('award_notice_reported_amount');
+  });
+
+  it('a null winner count is unavailable, not a genuine zero', async () => {
+    const rpc = (): Res => ({ data: [{ awards: 40, distinct_winners: null, awards_with_amount: 0, total_dollars: 0, top3_dollars: 0, first_time_winners: 0, lookback_start: null, top_winners: [] }] });
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 40 }), rpc });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.status).toBe('unavailable');
+    expect(h.winners.distinctWinners).toBeNull();
+  });
+
+  it('the award-record card counts SERVED rows only and states its scope', async () => {
+    const { client, calls } = makeClient({ resolve: fixtureResolver('DEPT OF DEFENSE'), rpc: fixtureRpc });
+    const h = await computeCompetitionHealth(client, 'DEPT OF DEFENSE', 90, NOW);
+    const rec = calls.filter((c) => c.table === 'recompete_opportunities');
+    expect(rec.length).toBeGreaterThan(0);
+    expect(rec.every((c) => c.ops.some((o) => o.op === 'is' && o.args[0] === 'quality_flag' && o.args[1] === null))).toBe(true);
+    expect(h.awardedSetAside.basis).toEqual({ corpus: 'recompete_opportunities', servedOnly: true, window: 'all_records_on_file', keyedBy: 'usaspending_awarding_agency' });
+  });
+
+  it('the depth card names its real source (USASpending), not FPDS', async () => {
+    const { readFileSync } = await import('node:fs');
+    const page = readFileSync('src/app/admin/competition-health/page.tsx', 'utf8');
+    expect(page).not.toMatch(/FPDS offers-received/);
+  });
+});
+
+describe('audit R5/R8/R12 (2026-11-30)', () => {
+  it('R5: a failed set-aside count leaves withSetAside null (unknown), never 0', async () => {
+    const { client } = makeClient({
+      resolve: (c) => (c.ops.some((o) => o.op === 'neq' && o.args[1] === 'NONE') ? { count: null, error: { message: 'timeout' } } : { count: 500, data: [{ department: 'X' }] }),
+      rpc: fixtureRpc,
+    });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.smallBizParticipation.withSetAside).toBeNull();
+    expect(h.smallBizParticipation.pct).toBeNull();
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/app/admin/competition-health/page.tsx', 'utf8')).toContain("sb?.withSetAside == null ? 'unknown'");
+  });
+  it('R8: the three agency identities are returned side by side', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('DEPT OF DEFENSE'), rpc: fixtureRpc });
+    const h = await computeCompetitionHealth(client, 'DEPT OF DEFENSE', 90, NOW);
+    expect(h.identities.samDepartment).toBe('DEPT OF DEFENSE');
+    expect(h.identities.awardRecord).toEqual({ name: 'Department of Defense', tier: 'toptier' });
+    expect('depthAgency' in h.identities).toBe(true);
+  });
+  it('R12: the first-time KPI label states the lookback start', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/app/admin/competition-health/page.tsx', 'utf8')).toMatch(/record since \$\{h\.winners\.firstTime\.lookbackStart/);
+  });
+});
+
+describe('JOB 48 follow-ups', () => {
+  it('the depth cache key is the resolved identity: three spellings of the Navy share one entry', async () => {
+    const { depthCacheParams } = await import('./competition-depth');
+    const { resolveAgencyIdentity } = await import('./competition-depth');
+    const keys = ['DEPT OF THE NAVY', 'Department of the Navy', 'DEPARTMENT OF THE NAVY'].map((a) => {
+      const id = resolveAgencyIdentity(a);
+      return JSON.stringify(depthCacheParams({ identity: `${id.tier}:${id.name}`, sampleSize: 100 }));
+    });
+    expect(new Set(keys).size).toBe(1);
+    const src = (await import('node:fs')).readFileSync('src/lib/analytics/competition-depth.ts', 'utf8');
+    expect(src).not.toMatch(/\{ agency: AG, sampleSize/); // the old per-spelling key
+    expect(src).toContain('return { ...value, agency: AG };');
+  });
+  it('top3 is unknown when separate counts overshoot the active total (never > 100%)', async () => {
+    const sample = [...Array(400).fill({ naics_code: '111111' }), ...Array(300).fill({ naics_code: '222222' }), ...Array(300).fill({ naics_code: '333333' })];
+    const resolve = (call: Call): Res => {
+      const isHead = call.ops.some((o) => o.op === 'select' && (o.args[1] as { head?: boolean } | undefined)?.head);
+      if (!isHead && call.ops.some((o) => o.op === 'select' && o.args[0] === 'department')) return { data: [{ department: 'T' }] };
+      if (isHead && eqOf(call, 'notice_type') === 'Award Notice') return { count: 0 };
+      if (isHead && eqOf(call, 'naics_code')) return { count: 400 };
+      if (isHead) return { count: call.ops.some((o) => o.op === 'neq' && o.args[1] === 'NONE') ? 0 : 1000 };
+      return { data: sample.map((r) => ({ set_aside_code: null, ...r })) };
+    };
+    const { client } = makeClient({ resolve, rpc: fixtureRpc });
+    const h = await computeCompetitionHealth(client, 'T', 90, NOW);
+    expect(h.marketCoverage.top3).toBeNull(); // 1,200 > 1,000
+  });
+  it('the "healthy" priority only fires on a KNOWN set-aside count', () => {
+    const h = { smallBizParticipation: { activeOpps: 100, withSetAside: null, pct: 40, status: 'measured', reason: null } } as unknown as Parameters<typeof buildCompetitionPriorities>[0];
+    const pr = buildCompetitionPriorities({ ...h, marketCoverage: { distinctNaics: 0, distinctNaicsComplete: false, topNaics: [], top3: null }, competitionDepth: { grounded: false }, winners: { complete: false } } as never);
+    expect(pr.some((p) => p.title.startsWith('Small-business participation'))).toBe(false);
+  });
+  it('placeholder awardees are not winners, and the TS and SQL lists match', async () => {
+    const { isPlaceholderAwardee, PLACEHOLDER_AWARDEE_RE } = await import('./competition-health');
+    for (const n of ['See List', 'SEE LIST.', 'Various', 'Multiple Awardees', 'TBD', 'N/A', 'see attached:']) expect(isPlaceholderAwardee(n)).toBe(true);
+    for (const n of ['Seelist Corp', 'Various Systems LLC', 'Multiple Choice Inc', 'Acme']) expect(isPlaceholderAwardee(n)).toBe(false);
+    const sql = (await import('node:fs')).readFileSync('supabase/migrations/20261130_competition_health_winners_placeholders.sql', 'utf8');
+    const sqlRe = sql.match(/!~ '(\^[^']+\$)'/)![1];
+    expect(sqlRe).toBe(PLACEHOLDER_AWARDEE_RE.source.replace(/\\\//g, '/'));
+    expect(sql.match(/!~ '/g)).toHaveLength(2); // window AND prior history
+    expect(sql).toMatch(/NOT APPLIED/);
+    const rpc = (): Res => ({ data: [{ awards: 10, distinct_winners: 3, awards_with_amount: 3, total_dollars: 100, top3_dollars: 90, first_time_winners: 0, lookback_start: '2026-03-16', top_winners: [{ name: 'See List', total: 9e9, awards: 1 }, { name: 'Acme', total: 50, awards: 2 }] }] });
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.topWinners.map((w) => w.name)).toEqual(['Acme']);
+  });
+});
+
+describe('placeholder in the RPC totals withholds the concentration share (Reviewer B on #2831)', () => {
+  const rpcWith = (tw: Array<{ name: string; total: number; awards: number }>) => (): Res => ({ data: [{ awards: 10, distinct_winners: 12, awards_with_amount: 10, total_dollars: 1000, top3_dollars: 900, first_time_winners: 0, lookback_start: '2026-03-16', top_winners: tw }] });
+  it('a placeholder ranked in the top 3 → concentrationPct null with a reason; the list hides it', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc: rpcWith([{ name: 'Acme', total: 500, awards: 2 }, { name: 'See List', total: 300, awards: 1 }, { name: 'Beta', total: 100, awards: 1 }]) });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.concentrationPct).toBeNull();
+    expect(h.winners.concentrationNote).toMatch(/placeholder/);
+    expect(h.winners.topWinners.map((w) => w.name)).toEqual(['Acme', 'Beta']);
+  });
+  it('a placeholder outside the top 3 with zero dollars does not withhold the share', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc: rpcWith([{ name: 'A', total: 500, awards: 1 }, { name: 'B', total: 300, awards: 1 }, { name: 'C', total: 100, awards: 1 }, { name: 'See List', total: 0, awards: 1 }]) });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.concentrationPct).toBe(90);
+    expect(h.winners.concentrationNote).toBeNull();
+  });
+});

@@ -1,19 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { runBatch, diffRuns, shouldAlert, regressionReport, remaining, gradeTurn, regressionPrompts, type RegressionStore, type RegressionResult, type RegressionRun, type RegressionPrompt, type AskResult } from './regression-run';
+import { ANSWER_CAP, runBatch, diffRuns, shouldAlert, alertDecision, NO_EVIDENCE_ERROR, regressionReport, remaining, gradeTurn, regressionPrompts, type RegressionStore, type RegressionResult, type RegressionRun, type RegressionPrompt, type AskResult } from './regression-run';
 import type { CompetitionPrompt } from './competition-grade';
 import type { BenchmarkPrompt } from './benchmark-run';
 
 function memoryStore(): RegressionStore & { runs: RegressionRun[]; rows: RegressionResult[] } {
   const runs: RegressionRun[] = [];
   const rows: RegressionResult[] = [];
+  const abandoned = new Set<string>();
   return {
     runs, rows,
-    async openRun() { return runs.find((r) => !r.completed_at) ?? null; },
+    async openRun() { return runs.find((r) => !r.completed_at && !abandoned.has(r.run_id)) ?? null; },
     async startRun(run_id, started_at) { const r = { run_id, started_at, completed_at: null }; runs.push(r); return r; },
     async results(id) { return rows.filter((r) => r.run_id === id); },
     async saveResult(r) { rows.push(r); },
     async completeRun(id, at) { runs.find((r) => r.run_id === id)!.completed_at = at; },
     async lastCompletedRun(before) { return [...runs].reverse().find((r) => r.run_id !== before && r.completed_at) ?? null; },
+    async latestRun() { return runs.at(-1) ?? null; },
+    async abandonRun(id) { abandoned.add(id); },
   };
 }
 
@@ -50,6 +53,19 @@ describe('regression run planning', () => {
     const ask = async (p: RegressionPrompt, history: unknown[], session: string | null) => { seen.push({ id: p.id, history, session }); c.tick(1); return answer(GOOD); };
     await runBatch({ store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 10_000_000 });
     expect(seen[1]).toEqual({ id: 'C31', history: [{ role: 'user', content: 'prompt C1' }, { role: 'assistant', content: GOOD }], session: 'sess-1' });
+  });
+  it('the whole answer is stored (capped), and a resumed run gives a follow-up its parent\'s full answer', async () => {
+    const long = `${GOOD}\n${'Row detail. '.repeat(400)}`; // ~4.9k chars: past the old 600 cut
+    expect(gradeTurn(PROMPTS[0], answer(long), 'r').answer_excerpt).toBe(long);
+    expect(gradeTurn(PROMPTS[0], answer('x'.repeat(ANSWER_CAP + 50)), 'r').answer_excerpt).toHaveLength(ANSWER_CAP);
+    const store = memoryStore();
+    const c = clock();
+    const seen: Array<{ id: string; history: Array<{ content: string }> }> = [];
+    const ask = async (p: RegressionPrompt, history: Array<{ role: 'user' | 'assistant'; content: string }>) => { seen.push({ id: p.id, history }); c.tick(100_000); return answer(p.id === 'C1' ? long : GOOD); };
+    const opts = { store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 150_000, estimateMs: 100_000 };
+    await runBatch(opts); // C1 only, then the budget stops the fire
+    await runBatch(opts); // resumes: C31's parent history comes from the stored row
+    expect(seen.find((x) => x.id === 'C31')?.history[1]?.content).toBe(long);
   });
   it('a thrown request is stored as an ungraded error, never a pass', async () => {
     const store = memoryStore();
@@ -113,3 +129,103 @@ describe('requireEvidence (production runs)', () => {
     expect(ok.pass).toBe(true);
   });
 });
+
+describe('per-turn deadline and save/plan evidence (stuck run, 2026-11-30)', () => {
+  it('each ask gets the time left; no turn starts with less than minTurnMs before the hard deadline', async () => {
+    const store = memoryStore();
+    const c = clock();
+    const seen: number[] = [];
+    const ask = async (_p: RegressionPrompt, _h: unknown[], _s: string | null, limits?: { timeLeftMs: number }) => { seen.push(limits!.timeLeftMs); c.tick(700_000); return answer(GOOD); };
+    const out = await runBatch({ store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 1e12, hardDeadlineMs: 755_000, minTurnMs: 60_000 });
+    expect(seen).toEqual([755_000]); // 55 s left after the first turn: under minTurnMs, so the next turn waits for the next fire
+    expect(out).toMatchObject({ completed: false, ran: ['competition:C1'] });
+  });
+  it('a save follow-up with no tool evidence is graded on its save card; any other prompt with none is not graded', () => {
+    const save = regressionPrompts([C('C1'), C('C35', { follow_up_of: 'C1', kind: 'save' })], [])[1];
+    const carded = { ...answer('I set up the search; confirm it with the button.'), evidence: [], actions: [{ name: 'save_search', needs_confirm: true }] };
+    const notCarded = { ...answer('Saved it for you.'), evidence: [], actions: [] };
+    expect(gradeTurn(save, carded, 'r', { requireEvidence: true })).toMatchObject({ pass: true, error: null });
+    expect(gradeTurn(save, notCarded, 'r', { requireEvidence: true })).toMatchObject({ pass: false, error: null });
+    expect(gradeTurn(PROMPTS[0], { ...answer(GOOD), evidence: [] }, 'r', { requireEvidence: true })).toMatchObject({ pass: null, error: expect.stringMatching(/no tool evidence/) });
+  });
+  it('a plan answer with empty evidence can never pass vacuously: coverage and lag are "does not apply", and the turn is not graded (Reviewer A on #2802)', async () => {
+    const { gradeCompetition } = await import('./competition-grade');
+    const planP = C('C34', { follow_up_of: 'C1', kind: 'plan' });
+    const planAnswer = 'Action plan: 1. Call the base contracting office. 2. Register in SAM. Defense data has a 90-day delay.';
+    const g = gradeCompetition(planP, { answer: planAnswer, evidence: '', tools: [], actions: [] });
+    expect(g.checks.find((c) => c.check === 'coverage')?.pass).toBeNull();
+    // a lag MENTION without its source link fails; it is never a vacuous pass
+    expect(g.checks.find((c) => c.check === 'sourced_lag_line')?.pass).toBe(false);
+    const plan = regressionPrompts([C('C1'), planP], [])[1];
+    const quiet = { ...answer('Action plan: call the base contracting office this week.'), evidence: [] };
+    expect(gradeTurn(plan, quiet, 'r', { requireEvidence: true })).toMatchObject({ pass: null, error: 'no tool evidence and nothing substantive to grade' });
+  });
+});
+
+describe('nightly cadence (a full run + alert every 10 minutes inside the 02:00–04:59 window)', () => {
+  const H = 60 * 60 * 1000;
+  it('reproduction: back-to-back fires after a completed run do NOT start a new run within the minimum interval', async () => {
+    const store = memoryStore();
+    let t = Date.parse('2025-01-10T03:31:00Z');
+    let asks = 0;
+    let id = 0;
+    const opts = { store, prompts: PROMPTS, ask: async () => { asks++; return answer(GOOD); }, now: () => t, newRunId: () => `run-${++id}`, budgetMs: 10_000_000, minRunIntervalMs: 20 * H };
+    expect(await runBatch(opts)).toMatchObject({ run_id: 'run-1', completed: true });
+    const askedFirst = asks;
+    t += 10 * 60 * 1000; // the next fire, 10 minutes later
+    const next = await runBatch(opts);
+    expect(next).toMatchObject({ skipped: 'recent_run', completed: false, ran: [] });
+    expect(asks).toBe(askedFirst);
+    expect(store.runs).toHaveLength(1);
+    t += 21 * H; // the next night
+    expect(await runBatch(opts)).toMatchObject({ run_id: 'run-2', completed: true });
+  });
+  it('an OPEN run still resumes inside the interval (batch-resume is unchanged)', async () => {
+    const store = memoryStore();
+    const c = clock();
+    const ask = async () => { c.tick(100_000); return answer(GOOD); };
+    const opts = { store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'run-1', budgetMs: 250_000, estimateMs: 100_000, minRunIntervalMs: 20 * H };
+    expect(await runBatch(opts)).toMatchObject({ completed: false, remaining: 1 });
+    expect(await runBatch(opts)).toMatchObject({ run_id: 'run-1', completed: true });
+  });
+  it('a run whose first turns all arrive without tool evidence is abandoned: no more chat calls, nothing graded', async () => {
+    const store = memoryStore();
+    const many = regressionPrompts([C('C1'), C('C2'), C('C3'), C('C4'), C('C5')], []);
+    let asks = 0;
+    const out = await runBatch({ store, prompts: many, ask: async () => { asks++; return answer(GOOD); }, now: () => 0, newRunId: () => 'run-1', budgetMs: 10_000_000, requireEvidence: true, noEvidenceProbe: 3 });
+    expect(out).toMatchObject({ run_id: 'run-1', cannot_grade: true, completed: false });
+    expect(asks).toBe(3);
+    expect(await store.openRun()).toBeNull();
+  });
+  it('one turn WITH evidence among the first ones keeps the run going', async () => {
+    const store = memoryStore();
+    const many = regressionPrompts([C('C1'), C('C2'), C('C3'), C('C4')], []);
+    let n = 0;
+    const ask = async () => ({ ...answer(GOOD), evidence: ++n === 2 ? [{ tool: 'find_opportunities', status: 'ok' }] : [] });
+    const out = await runBatch({ store, prompts: many, ask, now: () => 0, newRunId: () => 'run-1', budgetMs: 10_000_000, requireEvidence: true, noEvidenceProbe: 3 });
+    expect(out).toMatchObject({ completed: true });
+    expect(n).toBe(4);
+  });
+});
+
+describe('alertDecision', () => {
+  const R = (id: string, pass: boolean | null, extra: Partial<RegressionResult> = {}): RegressionResult => ({ run_id: 'x', set: 'competition', prompt_id: id, pass, failed_checks: [], error: null, answer_excerpt: '', engine: 'research', ms: 1, ...extra });
+  const noEv = (id: string) => R(id, null, { error: NO_EVIDENCE_ERROR });
+  it('reproduction: 42/43 ungraded for no evidence is ONE "can\'t grade" signal, not a regression list', () => {
+    const curr = [...Array.from({ length: 42 }, (_, i) => noEv(`C${i}`)), R('C99', true)];
+    expect(alertDecision(diffRuns(null, curr))).toBe('cannot_grade');
+    expect(alertDecision(diffRuns(curr, curr))).toBe('cannot_grade');
+  });
+  it('0 regressions and nothing changed vs the last run: no alert', () => {
+    const curr = [R('C1', true), R('C2', null, { error: 'HTTP 500' }), R('C3', null, { error: 'HTTP 500' })];
+    expect(alertDecision(diffRuns(curr, curr))).toBe('none');
+    expect(alertDecision(diffRuns([R('C1', true)], [R('C1', true)]))).toBe('none');
+  });
+  it('a regression alerts; a mostly-ungraded run alerts when it is new or changed', () => {
+    expect(alertDecision(diffRuns([R('C1', true)], [R('C1', false)]))).toBe('regression');
+    const broken = [R('C1', null, { error: 'x' }), R('C2', null, { error: 'x' }), R('C3', true)];
+    expect(alertDecision(diffRuns(null, broken))).toBe('ungraded');
+    expect(alertDecision(diffRuns([R('C1', false), R('C2', false), R('C3', false)], broken))).toBe('ungraded'); // changed, no pass→fail
+  });
+});
+
