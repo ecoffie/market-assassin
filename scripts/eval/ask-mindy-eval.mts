@@ -204,6 +204,7 @@ const summaries = [...results.entries()].map(([c, items]) => summarize(c, items)
 const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(([c, items]) => applyPassRule(baseline, items, c));
 const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? judgeModel : 'off'} · estimated spend $${spent.toFixed(4)}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: spent, stopped, summaries, verdicts, fingerprints }, null, 2));
+// spent_usd is the run's spend only when every turn was measured; otherwise null (unknown), never a partial or $0.
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns ? null : spent, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints }, null, 2));
 console.log(`\n${md}\nOutput: ${outDir}`);
 process.exit(stopped ? 3 : 0);

@@ -215,3 +215,13 @@ describe('pre-check @ f8fc9a3f: a step without usage makes the turn unmeasured',
     expect(isUnmeasuredUsage(u)).toBe(true);
   });
 });
+
+describe('pre-check @ 1a75529c: an answer step reporting usage {} is unmeasured', () => {
+  it('a priced planner + an answer with usage {} → unmeasured', async () => {
+    const { turnUsage } = await import('../chat/eval/eval-run');
+    const { isUnmeasuredUsage } = await import('./history');
+    const u = turnUsage([{ planner: { model: 'gpt-4o', usage: { prompt_tokens: 100, completion_tokens: 10 } }, answer: { model: 'gpt-4o', usage: {} } }]);
+    expect(u.unpriced_steps).toBe(1);
+    expect(isUnmeasuredUsage(u)).toBe(true);
+  });
+});

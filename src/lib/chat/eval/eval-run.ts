@@ -45,7 +45,7 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     // The route sends normalized TokenUsage (#2971); normalizeUsage also accepts a raw provider object.
     const u = normalizeUsage(s.usage);
     // A step that ran but reported no usage leaves the turn's cost partial: count it unpriced.
-    if (!u) { unpriced++; continue; }
+    if (!u || (u.prompt_tokens || 0) + (u.completion_tokens || 0) === 0) { unpriced++; continue; } // no usage or `usage: {}`
     pIn += u.prompt_tokens || 0; pOut += u.completion_tokens || 0;
     if (has(u.cached_input_tokens)) cached = (cached ?? 0) + u.cached_input_tokens;
     if (has(u.reasoning_tokens)) reasoning = (reasoning ?? 0) + u.reasoning_tokens;
