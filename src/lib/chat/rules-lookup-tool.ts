@@ -37,8 +37,9 @@ export const LOOKUP_RULES_TOOL_DEF = {
     description:
       'Look up Mindy\'s verified register of current federal buying rules (set-aside order of precedence, Rule of Two, VA Veterans First, thresholds, '
       + 'PAEs, other transactions) and of OTA consortia (which consortium covers a technology area, its sponsor, its site). Call it for "what is the rule on …" '
-      + 'and before naming an OTA consortium. Each claim says how it may be used today: as_written, or not_currently_confirmed (then say "Not currently '
-      + 'confirmed." and never state it as current). For a consortium marked not_currently_confirmed you may name it, its sponsor and its site, but never '
+      + 'and before naming an OTA consortium. Each claim says how it may be used today: as_written; as_written_with_caveats (state the rule, but never '
+      + 'state a caveated detail as fact; say it was not checked); or not_currently_confirmed (then say "Not currently '
+      + 'confirmed." and never state it as current). For a consortium marked not_currently_confirmed you may name it and its sponsor (and its site only when one is given), but never '
       + 'say it is issuing calls. Cite the source URLs. Never give a verification date.',
     parameters: {
       type: 'object',
@@ -63,29 +64,46 @@ const DEFAULT_DEPS: RulesLookupDeps = {
   today: () => new Date().toISOString().slice(0, 10),
 };
 
-type Use = 'as_written' | 'not_currently_confirmed';
+type Use = 'as_written' | 'as_written_with_caveats' | 'not_currently_confirmed';
+
+export function isConsortiumRow(r: Pick<RegisterRow, 'part' | 'legal_status'>): boolean {
+  return r.part === 'D' && r.legal_status === 'operational_fact';
+}
 
 function shape(r: RegisterRow, use: Use, state: string) {
-  const consortium = r.part === 'D' && r.legal_status === 'operational_fact';
+  const consortium = isConsortiumRow(r);
+  const usable = use !== 'not_currently_confirmed';
+  // A consortium's own site is a consortium_primary source. Secondary hosts (a vendor list, a consultant's blog) are
+  // never "its site": a row without one must not send the customer to a site (ERDC, DATC; Codex on #2683).
+  const site = consortium ? ((r.sources ?? []).find((s) => s.kind === 'consortium_primary')?.url ?? null) : undefined;
   return {
     claim_id: r.claim_id,
     kind: consortium ? 'consortium' as const : 'rule' as const,
     // A claim not usable as written today is NOT sent as a present-tense statement: it travels as the wording last
     // verified, so the answer cannot repeat stale activity ("MTEC is issuing requests") as current (Codex on #2683).
-    ...(use === 'as_written' ? { claim: r.claim } : { claim_as_last_verified: r.claim }),
-    // The register's "change" line carries the current figure where a rule moved (e.g. a threshold). Never drop it.
-    ...(r.change ? { change: r.change } : {}),
+    ...(usable ? { claim: r.claim } : { claim_as_last_verified: r.claim }),
+    // The register's "change" line carries the current figure where a rule moved (e.g. a threshold). Never dropped,
+    // but on an unconfirmed claim it is labelled as last verified, like the claim.
+    ...(r.change ? (usable ? { change: r.change } : { change_as_last_verified: r.change }) : {}),
     use,
+    ...(consortium ? { site } : {}),
+    ...(use === 'as_written_with_caveats'
+      ? { use_note: 'State this rule as current, but never state a caveated detail as fact: say that part was not checked and point the customer to the official source.' }
+      : {}),
     ...(use === 'not_currently_confirmed'
       ? {
           use_note: consortium
-            ? `${NOT_CURRENTLY_CONFIRMED} You may name this consortium, its sponsor and its site; do not say it is issuing calls now. Send the customer to its site to confirm (${state}).`
+            ? (site
+              ? `${NOT_CURRENTLY_CONFIRMED} You may name this consortium, its sponsor and its site; do not say it is issuing calls now. Send the customer to its site to confirm (${state}).`
+              : `${NOT_CURRENTLY_CONFIRMED} You may name this consortium and its sponsor; do not say it is issuing calls now. No consortium site is on record: do not give a site link; send the customer to SAM.gov and the sponsoring office to confirm (${state}).`)
             : `${NOT_CURRENTLY_CONFIRMED} Do not state this rule as current (${state}).`,
         }
       : {}),
     ...(r.legal_status && !consortium ? { legal_status: r.legal_status } : {}),
-    ...(r.how_to_use ? { how_to_use: r.how_to_use } : {}),
-    ...(r.common_mistake ? { common_mistake: r.common_mistake } : {}),
+    // how_to_use / common_mistake are instructions to APPLY the rule ("Use these figures…"). On a claim not usable today
+    // they would contradict "Not currently confirmed", so they travel only with a usable claim (Codex on #2683).
+    ...(usable && r.how_to_use ? { how_to_use: r.how_to_use } : {}),
+    ...(usable && r.common_mistake ? { common_mistake: r.common_mistake } : {}),
     ...(r.caveats?.length ? { caveats: r.caveats } : {}),
     ...(r.notes ? { notes: r.notes } : {}),
     sources: (r.sources ?? []).map((s) => ({ url: s.url, kind: s.kind })),
@@ -113,14 +131,18 @@ export function makeRulesLookupTool(deps: Partial<RulesLookupDeps> = {}) {
       const checks = new Map(checkClaims(found.claims.map((c) => c.claim_id), found.claims, d.today()).map((c) => [c.claim_id, c]));
       const claims = found.claims.map((r) => {
         const c = checks.get(r.claim_id);
-        // An entry marked [Not fully verified] (verified:false) is never usable as written, even with status 'current'.
-        const state = r.verified === false ? 'unverified' : (c?.state ?? 'unknown_claim');
-        return shape(r, state === 'ok' ? 'as_written' : 'not_currently_confirmed', state === 'stale' ? 'due for re-verification' : state.replace('_', ' '));
+        // A HEADING-level [Not fully verified] is status 'unverified' (checkClaims → not confirmed). A FIELD-level caveat on
+        // a rule (VA Veterans First: "VA's own dollar limits were not checked") keeps the rule usable, as rules-kb
+        // designs it, but never plain as_written: the caveats travel and the caveated detail is never stated as fact
+        // (Codex on #2683, both rounds). A consortium row with verified:false is never confirmed.
+        const state = isConsortiumRow(r) && r.verified === false ? 'unverified' : (c?.state ?? 'unknown_claim');
+        const use: Use = state !== 'ok' ? 'not_currently_confirmed' : (r.verified === false || r.caveats?.length ? 'as_written_with_caveats' : 'as_written');
+        return shape(r, use, state === 'stale' ? 'due for re-verification' : state.replace('_', ' '));
       });
       return {
         ok: true,
         status: 'found',
-        coverage: `${claims.length} matching register entr${claims.length === 1 ? 'y' : 'ies'}; ${claims.filter((c) => c.use === 'as_written').length} usable as written today.`,
+        coverage: `${claims.length} matching register entr${claims.length === 1 ? 'y' : 'ies'}; ${claims.filter((c) => c.use !== 'not_currently_confirmed').length} usable today.`,
         claims,
       };
     },

@@ -34,7 +34,7 @@ describe('lookup_govcon_rules', () => {
     expect(c).toMatchObject({ claim_id: 'KB-C7', kind: 'consortium', use: 'not_currently_confirmed' });
     expect(String(c.use_note)).toMatch(/^Not currently confirmed\. You may name this consortium, its sponsor and its site; do not say it is issuing calls now\./);
     expect(c.sources).toEqual([{ url: 'https://www.mtec-sc.org/', kind: 'consortium_primary' }]);
-    expect(r.coverage).toBe('1 matching register entry; 0 usable as written today.');
+    expect(r.coverage).toBe('1 matching register entry; 0 usable today.');
   });
   it('a rule past its recheck interval, or unverified, is not currently confirmed', async () => {
     const stale = await makeRulesLookupTool({ db: db([RULE()]), today: () => '2027-06-01' }).execute({ query: 'Rule of Two' });
@@ -62,9 +62,14 @@ describe('lookup_govcon_rules', () => {
     expect(LOOKUP_RULES_TOOL_DEF.function.parameters.required).toEqual(['query']);
   });
 
-  it('Codex on #2683: verified:false is never usable as written, even when status is current', async () => {
+  it('Codex on #2683: verified:false is never PLAIN as_written; a field-level caveat travels and is never stated as fact', async () => {
     const r = await makeRulesLookupTool({ db: db([RULE({ status: 'current', verified: false, caveats: ['[Not fully verified: x]'] })]), today: () => '2015-11-28' }).execute({ query: 'Rule of Two' });
-    expect((r.claims as Array<Record<string, unknown>>)[0]).toMatchObject({ use: 'not_currently_confirmed' });
+    const c = (r.claims as Array<Record<string, unknown>>)[0];
+    expect(c).toMatchObject({ use: 'as_written_with_caveats', caveats: ['[Not fully verified: x]'] });
+    expect(String(c.use_note)).toMatch(/never state a caveated detail as fact/);
+    // a consortium row with verified:false is never confirmed at all
+    const m = await makeRulesLookupTool({ db: db([{ ...MTEC, verified: false }]), today: () => '2015-11-27' }).execute({ query: 'MTEC' });
+    expect((m.claims as Array<Record<string, unknown>>)[0]).toMatchObject({ use: 'not_currently_confirmed' });
   });
 
   it('a not-currently-confirmed claim is sent only as the wording last verified, never as a present-tense claim', async () => {
@@ -84,6 +89,50 @@ describe('lookup_govcon_rules', () => {
   it('card chat offers the lookup its OTA answer rule requires', async () => {
     const { CARD_CHAT_TOOLS } = await import('./card-chat');
     expect(CARD_CHAT_TOOLS.has('lookup_govcon_rules')).toBe(true);
+  });
+});
+
+// The three guidance bugs from the independent Codex review of #2683, on the REAL register rows.
+describe('lookup_govcon_rules on the real register (Codex on #2683)', async () => {
+  const { readFileSync } = await import('fs');
+  const { buildRegisterRows, buildVerificationRows, parseRulesKb, RULES_KB_CHECKED_ON, RULES_KB_DOC } = await import('@/lib/knowledge/rules-kb');
+  const read = (p: string) => readFileSync(p, 'utf8');
+  const rows = [
+    ...buildRegisterRows(parseRulesKb(read(RULES_KB_DOC)), JSON.parse(read('docs/knowledge/how-government-buys-now-2026-11-27.sources.json'))),
+    ...buildVerificationRows(JSON.parse(read('docs/knowledge/consortia-status-2026-11-27.json'))),
+  ] as unknown as Row[];
+  const run = (query: string, today: string) => makeRulesLookupTool({ db: db(rows), today: () => today }).execute({ query });
+  const byId = async (query: string, id: string, today: string) =>
+    ((await run(query, today)).claims as Array<Record<string, unknown>>).find((c) => c.claim_id === id)!;
+
+  it('VA Veterans First is a statute in force: usable, with the dollar-limit caveat carried (not the whole rule unconfirmed)', async () => {
+    const c = await byId('VA Veterans First rule of two', 'KB-4', RULES_KB_CHECKED_ON);
+    expect(c.use).toBe('as_written_with_caveats');
+    expect(c.claim).toBeTruthy();
+    expect(JSON.stringify(c.caveats)).toMatch(/sole-source dollar limits were not checked/);
+  });
+
+  it('a STALE threshold row never tells the model to "use these figures" and labels its figures as last verified', async () => {
+    const c = await byId('simplified acquisition threshold', 'KB-6', '2035-01-01');
+    expect(c.use).toBe('not_currently_confirmed');
+    expect(JSON.stringify(c)).not.toMatch(/Use these figures|Use the new ones/);
+    expect(c.how_to_use).toBeUndefined();
+    expect(c.change).toBeUndefined();
+    expect(String(c.change_as_last_verified)).toMatch(/\$350,000/);
+    // and when current, the guidance is still there
+    const ok = await byId('simplified acquisition threshold', 'KB-6', RULES_KB_CHECKED_ON);
+    expect(String(ok.how_to_use)).toMatch(/Use these figures/);
+  });
+
+  it('ERDC has no consortium site on record: the note never sends the customer to one', async () => {
+    const c = await byId('ERDC', 'KB-C12', RULES_KB_CHECKED_ON);
+    expect(c.site).toBeNull();
+    expect(String(c.use_note)).toMatch(/No consortium site is on record: do not give a site link/);
+    expect(String(c.use_note)).not.toMatch(/Send the customer to its site/);
+    // a consortium WITH its own site still names it
+    const m = await byId('MTEC medical prototype consortium', 'KB-C7', '2035-01-01'); // past its re-verify date → note
+    expect(m.site).toBe('https://www.mtec-sc.org/');
+    expect(String(m.use_note)).toMatch(/Send the customer to its site to confirm/);
   });
 });
 
