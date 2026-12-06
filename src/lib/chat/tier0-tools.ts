@@ -135,7 +135,8 @@ export const TIER0_TOOL_DEFS = [
  */
 export interface PursuitDocsReader {
   authorize(pipelineId: string): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'error' }>;
-  load(pipelineId: string): Promise<{ data: PursuitDocText[] | null; error: { message?: string } | null }>;
+  /** `truncated`: more documents exist than were read (the load is capped); the answer must say it is PARTIAL. */
+  load(pipelineId: string): Promise<{ data: PursuitDocText[] | null; error: { message?: string } | null; truncated?: boolean }>;
 }
 
 export interface Tier0Options {
@@ -393,19 +394,24 @@ export function makeTier0Tools(
         ? denied('pursuit_unavailable', 'The pursuit could not be checked right now. Do not treat this as "no documents".')
         : denied('pursuit_not_found', 'No pursuit with that id in this workspace. Use a pursuit_id from get_my_pipeline.');
     }
-    const { data, error } = await options.pursuitDocs.load(pursuitId);
+    const { data, error, truncated: loadCapped } = await options.pursuitDocs.load(pursuitId);
+    // A capped load is a PARTIAL set: say so, never imply the documents read are all of them.
+    const partial = loadCapped
+      ? { documents_partial: true, partial_note: 'Only some of this pursuit\'s documents were read (the read is capped). Do not say a term is absent from the documents; say it was not found in the documents read.' }
+      : {};
     if (error) {
       return denied('documents_unavailable', 'The documents could not be read right now. Do not treat this as "no documents".');
     }
     const docs = (data || []).filter((d) => (d.extracted_text || '').trim().length > 0);
     if (docs.length === 0) {
-      return { ok: true, ...workspaceNote, document_count: 0, count: 0, excerpts: [],
+      return { ok: true, ...workspaceNote, ...partial, document_count: 0, count: 0, excerpts: [],
         note: 'This pursuit has no readable documents stored yet (none fetched, or text could not be extracted).' };
     }
     const { excerpts, terms, truncated } = selectPursuitDocExcerpts(docs, question);
     return {
       ok: true,
       ...workspaceNote,
+      ...partial,
       document_count: docs.length,
       documents: docs.map((d) => ({ filename: d.filename, doc_kind: d.doc_kind ?? null })),
       searched_terms: terms,

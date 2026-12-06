@@ -204,6 +204,9 @@ import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } 
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
 import { parseTurnId, claimCardTurn, completeCardTurn, failCardTurn, type ClaimResult } from '@/lib/chat/card-chat-turns';
 
+/** Ask Mindy reads at most this many documents of one pursuit; more than this is reported as a PARTIAL set. */
+const PURSUIT_DOC_LOAD_CAP = 60;
+
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 // A7: an explicit platform limit. Must equal CHAT_ROUTE_MAX_DURATION_S (turn-deadlines.ts): the turn
@@ -1272,10 +1275,13 @@ export async function POST(request: NextRequest) {
                 .select('filename, doc_kind, extracted_text')
                 .eq('pipeline_id', pipelineId)
                 .not('extracted_text', 'is', null)
-                .limit(60);
+                .limit(PURSUIT_DOC_LOAD_CAP + 1); // one extra row tells us more exist than we read
               if (error) console.error('[chat] pursuit_documents query error:', error.message);
-              for (const d of (data as PursuitDocText[] | null) ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
-              return { data: (data as PursuitDocText[] | null) ?? null, error };
+              const rows = (data as PursuitDocText[] | null) ?? null;
+              const truncated = !!rows && rows.length > PURSUIT_DOC_LOAD_CAP;
+              const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
+              for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
+              return { data: kept, error, truncated };
             },
           };
           const tier0Runtime = makeTier0Tools(getSupabase(), actingScope, undefined, { pursuitDocs, strongAuth: true });

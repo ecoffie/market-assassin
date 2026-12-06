@@ -10,7 +10,7 @@
  * first, because the service-role key bypasses RLS.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isUsableMemberOf, memberUsabilityOf, resolveActiveWorkspace, WorkspaceAccessUnknownError } from '@/lib/app/workspace';
+import { isUsableMemberOf, memberUsabilityOf, resolveActiveWorkspace } from '@/lib/app/workspace';
 
 type HeaderSource = { headers: { get(name: string): string | null } };
 
@@ -108,8 +108,8 @@ export async function authorizePursuitDocumentRead(
   let ws: { workspaceId: string; asClient?: boolean };
   try {
     ws = await (deps.resolveWorkspace ?? resolveActiveWorkspace)(caller, request) as { workspaceId: string; asClient?: boolean };
-  } catch (e) {
-    if (e instanceof WorkspaceAccessUnknownError) return { ok: false, reason: 'error' };
+  } catch {
+    // Unknown membership (WorkspaceAccessUnknownError) or any other failure: 'error', never "not found".
     return { ok: false, reason: 'error' };
   }
   if (!ws.workspaceId || ws.workspaceId !== row.workspace_id) return { ok: false, reason: 'not_found' };

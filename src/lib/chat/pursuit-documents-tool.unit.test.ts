@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 /**
  * search_my_pursuit_documents — Ask Mindy's owner-checked pursuit-document read.
  *
@@ -200,6 +201,29 @@ describe('pursuit document text joins search_web\'s document-copy guard', () => 
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(route).toMatch(/pursuitDocTexts\.push\(String\(d\.extracted_text\)\)/);
     expect(route).toMatch(/documentText: \(\) => \[\.\.\.turnDocumentTexts, \.\.\.pursuitDocTexts\]\.join/);
+  });
+});
+
+describe('search_my_pursuit_documents — a capped load is reported as PARTIAL', () => {
+  it('when more documents exist than were read, the answer says it saw a partial set (with excerpts or without)', async () => {
+    const r = reader(new Set([PID]));
+    r.load.mockResolvedValue({ data: fixtureDocs, error: null, truncated: true });
+    const hit = await tools(r, true).execute('search_my_pursuit_documents', { pursuit: PID, question: 'What is the page limit for the technical volume?' });
+    expect(hit).toMatchObject({ ok: true, documents_partial: true });
+    expect(String((hit as { partial_note?: string }).partial_note)).toMatch(/not found in the documents read/);
+    const miss = await tools(r, true).execute('search_my_pursuit_documents', { pursuit: PID, question: 'cybersecurity maturity certification' });
+    expect(miss).toMatchObject({ ok: true, count: 0, documents_partial: true });
+  });
+  it('a complete load carries no partial flag', async () => {
+    const r = reader(new Set([PID]));
+    const out = await tools(r, true).execute('search_my_pursuit_documents', { pursuit: PID, question: 'page limit' });
+    expect(out).not.toHaveProperty('documents_partial');
+  });
+  it('the chat route reads one row past the cap to detect a partial set, and keeps only the cap', () => {
+    const src = readFileSync(`${process.cwd()}/src/app/api/app/chat/route.ts`, 'utf8');
+    expect(src).toMatch(/\.limit\(PURSUIT_DOC_LOAD_CAP \+ 1\)/);
+    expect(src).toMatch(/const truncated = !!rows && rows\.length > PURSUIT_DOC_LOAD_CAP;/);
+    expect(src).toMatch(/return \{ data: kept, error, truncated \};/);
   });
 });
 
