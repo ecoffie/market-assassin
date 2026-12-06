@@ -6,6 +6,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const queryMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/recompete/query', () => ({ queryExpiringContracts: queryMock }));
+// HERMETIC: when a caller passes no competition option but an intent (max_offers) turns lookups on, expiringContracts
+// falls back to the LIVE usaspendingCompetitionLookup, which reached api.usaspending.gov and tripped the no-network
+// guard. Replace ONLY that default with the "unknown" result a failed live fetch returns (null); every other export
+// is the real module, and tests that inject their own lookup are unaffected.
+vi.mock('@/lib/opportunities/competition-facts', async (orig) => ({
+  ...(await orig<typeof import('@/lib/opportunities/competition-facts')>()),
+  usaspendingCompetitionLookup: async () => null,
+}));
 
 import { expiringContracts, COMPETITION_LOOKUP_CAP, orderLookupCandidates, intentMatch } from './expiring-contracts';
 import type { AwardCompetitionFields } from '@/lib/opportunities/competition-facts';
