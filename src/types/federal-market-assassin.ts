@@ -261,7 +261,7 @@ export interface AgencyPainPointsReport {
     priority: string;
     fundingStatus: 'funded' | 'planned';
     actionItem: string;
-    naicsRelevance?: 'high' | 'medium' | 'low';
+    naicsRelevance?: 'high' | 'medium' | 'low' | 'not assessed (no NAICS)';
   }>;
   highOpportunityMatches: Array<{
     agency: string;
@@ -269,7 +269,7 @@ export interface AgencyPainPointsReport {
     matchingPriority: string;
     area: string;
     fundingStatus: 'funded' | 'planned';
-    naicsRelevant: boolean;
+    naicsRelevant: boolean | null;
   }>;
   summary: {
     totalPainPoints: number;
@@ -277,7 +277,7 @@ export interface AgencyPainPointsReport {
     highPriority: number;
     fundedPriorities: number;
     highOpportunityMatches: number;
-    naicsRelevantPriorities: number;
+    naicsRelevantPriorities: number | null;
   };
   recommendations: string[];
 }
@@ -517,6 +517,8 @@ export interface USASpendingResponse {
   totalSpending: number;
   naicsCorrectionMessage?: string | null;
   alternativeSearches?: AlternativeSearchOption[];
+  /** True only when all returned agency spending figures came from a set-aside-filtered query. */
+  setAsideFilterApplied?: boolean;
 }
 
 export interface GenerateReportsRequest {

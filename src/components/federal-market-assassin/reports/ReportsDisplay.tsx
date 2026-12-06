@@ -1141,7 +1141,7 @@ export default function ReportsDisplay({ reports, onReset, tier = 'premium', onU
           <td style="font-weight: 600;">${sp.agency}</td>
           <td>${sp.priority}</td>
           <td><span class="badge" style="background: ${sp.fundingStatus === 'funded' ? '#dcfce7' : '#fef3c7'}; color: ${sp.fundingStatus === 'funded' ? '#166534' : '#92400e'};">${sp.fundingStatus === 'funded' ? '💰 Funded' : '📋 Planned'}</span></td>
-          <td><span class="badge" style="background: ${sp.naicsRelevance === 'high' ? '#fee2e2' : sp.naicsRelevance === 'medium' ? '#fef3c7' : '#f1f5f9'}; color: ${sp.naicsRelevance === 'high' ? '#991b1b' : sp.naicsRelevance === 'medium' ? '#92400e' : '#64748b'};">${sp.naicsRelevance || 'medium'}</span></td>
+          <td><span class="badge" style="background: ${sp.naicsRelevance === 'high' ? '#fee2e2' : sp.naicsRelevance === 'medium' ? '#fef3c7' : '#f1f5f9'}; color: ${sp.naicsRelevance === 'high' ? '#991b1b' : sp.naicsRelevance === 'medium' ? '#92400e' : '#64748b'};">${sp.naicsRelevance || 'not assessed (no NAICS)'}</span></td>
         </tr>
       `).join('')}
     </tbody>
@@ -3364,6 +3364,13 @@ function OSBPContactsReport({ data }: { data: any }) {
   );
 }
 
+export function shouldShowBusinessTypeSetAsideClaim(
+  inputs: Pick<CoreInputs, 'businessType'>,
+  setAsideCount: number,
+): boolean {
+  return Boolean(inputs.businessType && inputs.businessType.trim()) && setAsideCount > 0;
+}
+
 function DecemberSpendReport({ data, inputs }: { data: any; inputs: CoreInputs }) {
   // State for LIVE SAM.gov opportunities
   const [liveOpps, setLiveOpps] = useState<LiveOpportunity[]>([]);
@@ -3654,7 +3661,7 @@ function DecemberSpendReport({ data, inputs }: { data: any; inputs: CoreInputs }
               </span>
             </li>
           )}
-          {liveStats.setAsides > 0 && (
+          {shouldShowBusinessTypeSetAsideClaim(inputs, liveStats.setAsides) && (
             <li className="flex items-start">
               <span className="text-emerald-400 mr-2">✓</span>
               <span className="text-slate-300">

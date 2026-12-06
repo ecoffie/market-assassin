@@ -11,11 +11,13 @@
  *   - "Keep Business Type Only" clears naicsCode + zipCode while keeping businessType + veteranStatus.
  *   - "Expand to 541xx Industry" replaces naicsCode with "541" while keeping all other filters.
  */
+import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlternativeSearchOption, CoreInputs } from '@/types/federal-market-assassin';
 import { generateAlternativeSearchOptions } from '@/lib/utils/usaspending-helpers';
+import { shouldShowBusinessTypeSetAsideClaim } from '@/components/federal-market-assassin/reports/ReportsDisplay';
 
 const INITIAL_INPUTS: CoreInputs = {
   businessType: 'Women Owned',
@@ -100,9 +102,13 @@ vi.mock('@/components/federal-market-assassin/tables/AgencySelectionTable', () =
   ),
 }));
 
-vi.mock('@/components/federal-market-assassin/reports/ReportsDisplay', () => ({
-  default: () => <div data-testid="reports-display" />,
-}));
+vi.mock('@/components/federal-market-assassin/reports/ReportsDisplay', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/federal-market-assassin/reports/ReportsDisplay')>();
+  return {
+    ...actual,
+    default: () => <div data-testid="reports-display" />,
+  };
+});
 
 vi.mock('@/components/federal-market-assassin/ui/KittLoader', () => ({
   default: () => <div data-testid="kitt-loader" />,
@@ -118,8 +124,12 @@ let host: HTMLDivElement;
 let root: Root;
 let findAgencyPayloads: Array<Record<string, unknown>>;
 let generateReportPayloads: Array<Record<string, unknown>>;
+let mockInitialSetAsideApplied: boolean | undefined;
 
-async function mountAndTriggerNoResults(alternatives: AlternativeSearchOption[]) {
+async function mountAndTriggerNoResults(
+  alternatives: AlternativeSearchOption[],
+  initialAgencies: Array<{ id: string; name: string }> = [],
+) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -151,12 +161,20 @@ async function mountAndTriggerNoResults(alternatives: AlternativeSearchOption[])
         findAgencyPayloads.push(body);
         if (findAgencyPayloads.length === 1) {
           return new Response(
-            JSON.stringify({ agencies: [], alternativeSearches: alternatives }),
+            JSON.stringify({
+              agencies: initialAgencies,
+              alternativeSearches: alternatives,
+              ...(mockInitialSetAsideApplied !== undefined ? { setAsideFilterApplied: mockInitialSetAsideApplied } : {}),
+            }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
         }
         return new Response(
-          JSON.stringify({ agencies: [{ id: 'a1', name: 'GSA' }], alternativeSearches: undefined }),
+          JSON.stringify({
+            agencies: [{ id: 'a1', name: 'GSA' }],
+            alternativeSearches: undefined,
+            setAsideFilterApplied: Boolean(body.businessType || (body.veteranStatus && body.veteranStatus !== 'Not Applicable')),
+          }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
@@ -219,6 +237,7 @@ describe('FederalMarketAssassinPage — handleAlternativeSearch removes null fil
 
   beforeEach(() => {
     localStorage.clear();
+    mockInitialSetAsideApplied = undefined;
   });
 
   afterEach(async () => {
@@ -333,9 +352,16 @@ describe('FederalMarketAssassinPage — handleAlternativeSearch removes null fil
     expect((reportBody.inputs as Record<string, unknown>).businessType).toBeUndefined();
     expect(host.querySelector('[data-testid="reports-display"]')).not.toBeNull();
   });
+
+  it('uses the API-applied setAsideFilterApplied flag even when the user requested a businessType (sparse search broadened to unrestricted)', async () => {
+    mockInitialSetAsideApplied = false;
+    await mountAndTriggerNoResults([], [{ id: 'a1', name: 'GSA' }]);
+    // User requested Women Owned, but the API broadened to unrestricted awards → table must NOT say "Set-Aside Spending".
+    expect(host.querySelector('[data-testid="agency-table"]')?.getAttribute('data-has-set-aside-filter')).toBe('false');
+  });
 });
 
-describe('applyAlternativeSearchFilters & validateReportInputs — pure edge cases', () => {
+describe('applyAlternativeSearchFilters, validateReportInputs & Similar Awards claims', () => {
   it('omitted (undefined) keys keep original values while explicit null clears only that filter', () => {
     const original: CoreInputs = { ...INITIAL_INPUTS };
     const result = applyAlternativeSearchFilters(original, {
@@ -375,5 +401,23 @@ describe('applyAlternativeSearchFilters & validateReportInputs — pure edge cas
     expect(validateReportInputs({ inputs: removeAll, selectedAgencies: ['a1'] }).valid).toBe(true);
     expect(validateReportInputs({ inputs: null, selectedAgencies: ['a1'] }).valid).toBe(false);
     expect(validateReportInputs({ inputs: removeAll, selectedAgencies: [] }).valid).toBe(false);
+  });
+
+  it('drops the Similar Awards business-type set-aside match claim when businessType is removed', () => {
+    const cleared = applyAlternativeSearchFilters(INITIAL_INPUTS, {
+      label: 'Remove Business Type Filter',
+      description: 'Clear businessType',
+      filters: { businessType: null, veteranStatus: null },
+    });
+    expect(shouldShowBusinessTypeSetAsideClaim(cleared, 5)).toBe(false);
+    expect(shouldShowBusinessTypeSetAsideClaim({ businessType: undefined }, 12)).toBe(false);
+    expect(shouldShowBusinessTypeSetAsideClaim({ businessType: 'Women Owned' }, 5)).toBe(true);
+    expect(shouldShowBusinessTypeSetAsideClaim({ businessType: 'Women Owned' }, 0)).toBe(false);
+
+    // Ensure ReportsDisplay actually gates the business-type match bullet and never defaults naicsRelevance to "medium".
+    const src = readFileSync(`${process.cwd()}/src/components/federal-market-assassin/reports/ReportsDisplay.tsx`, 'utf8');
+    expect(src).toContain('shouldShowBusinessTypeSetAsideClaim(inputs, liveStats.setAsides)');
+    expect(src).toContain("sp.naicsRelevance || 'not assessed (no NAICS)'");
+    expect(src).not.toContain("sp.naicsRelevance || 'medium'");
   });
 });

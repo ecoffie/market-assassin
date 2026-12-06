@@ -93,6 +93,7 @@ function FederalMarketAssassinContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alternativeSearches, setAlternativeSearches] = useState<AlternativeSearchOption[] | undefined>(undefined);
+  const [setAsideFilterApplied, setSetAsideFilterApplied] = useState<boolean>(true);
   const [naicsError, setNaicsError] = useState<string | null>(null);
   const [suggestedNaicsCodes, setSuggestedNaicsCodes] = useState<Array<{ code: string; name: string }>>([]);
 
@@ -223,6 +224,14 @@ function FederalMarketAssassinContent() {
       setCoreInputs(inputs);
       setAgencies(data.agencies || []);
       setAlternativeSearches(data.alternativeSearches);
+      setSetAsideFilterApplied(
+        typeof data.setAsideFilterApplied === 'boolean'
+          ? data.setAsideFilterApplied
+          : Boolean(
+              inputs.businessType
+              || (inputs.veteranStatus && inputs.veteranStatus !== 'Not Applicable'),
+            ),
+      );
       setStep('agencies');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
@@ -257,6 +266,14 @@ function FederalMarketAssassinContent() {
       setCoreInputs(searchInputs);
       setAgencies(data.agencies || []);
       setAlternativeSearches(data.alternativeSearches);
+      setSetAsideFilterApplied(
+        typeof data.setAsideFilterApplied === 'boolean'
+          ? data.setAsideFilterApplied
+          : Boolean(
+              searchInputs.businessType
+              || (searchInputs.veteranStatus && searchInputs.veteranStatus !== 'Not Applicable'),
+            ),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -339,6 +356,7 @@ function FederalMarketAssassinContent() {
     setSelectedAgencies([]);
     setReports(null);
     setError(null);
+    setSetAsideFilterApplied(true);
   };
 
   // Show loading screen while checking access
@@ -854,10 +872,7 @@ function FederalMarketAssassinContent() {
               loading={loading}
               alternativeSearches={alternativeSearches}
               onAlternativeSearch={handleAlternativeSearch}
-              hasSetAsideFilter={Boolean(
-                coreInputs?.businessType
-                || (coreInputs?.veteranStatus && coreInputs.veteranStatus !== 'Not Applicable'),
-              )}
+              hasSetAsideFilter={setAsideFilterApplied}
             />
           )}
 
