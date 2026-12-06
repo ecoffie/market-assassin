@@ -15,7 +15,11 @@
  */
 import data from '@/data/national-lab-suppliers.json';
 
-export interface Sourced<T> { value: T | null; source_url: string | null; retrieved_on: string | null }
+export interface Sourced<T> {
+  value: T | null; source_url: string | null; retrieved_on: string | null;
+  /** Set when the page exists but could not be verified (e.g. refused automated loading): reads "not verified", never "not published". */
+  unverified?: string;
+}
 
 export interface LabSupplierEntry {
   id: string;
@@ -71,7 +75,7 @@ export function findLabs(query: string): LabSupplierEntry[] {
 
 /** The answer shape for Ask Mindy: entries (unpublished fields marked), plus the coverage statement. */
 export function labDirectoryAnswer(query: string | null | undefined): Record<string, unknown> {
-  const generic = !query || (/\b(national )?labs?\b|ffrdcs?\b|laboratories/i.test(query) && findLabs(query).length === 0);
+  const generic = !query || (/\b(national )?labs?\b|ffrdcs?\b|laboratories|federally funded research/i.test(query) && findLabs(query).length === 0);
   // A generic "national labs" ask lists the DOE labs (as before); "FFRDC" or no query lists both.
   const wantsFfrdc = !query || /ffrdc|federally funded research/i.test(query);
   const hits = generic ? [...LAB_ENTRIES, ...(wantsFfrdc ? FFRDC_ENTRIES : [])] : findLabs(query || '');
@@ -89,7 +93,7 @@ export function labDirectoryAnswer(query: string | null | undefined): Record<str
         ...(l.unchecked ? { unchecked: l.unchecked } : {}),
         ...Object.fromEntries(fields.map((k) => {
           const f = l[k] as Sourced<unknown> | undefined;
-          return [k, present(f) ? { value: f!.value, source_url: f!.source_url } : { value: null, note: missing }];
+          return [k, present(f) ? { value: f!.value, source_url: f!.source_url } : { value: null, note: f?.unverified ? 'not verified' : missing }];
         })),
       };
     }),

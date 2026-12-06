@@ -17,6 +17,9 @@ const REVIEWED_OFFICE_EMAILS = new Set([
 // (src/data is the repo-hygiene allowlist for public reference contacts) so this test file carries no address list.
 const REVIEWED_FFRDC_EMAILS = new Set((labData as { ffrdc_reviewed_role_mailboxes: string[] }).ffrdc_reviewed_role_mailboxes);
 
+import RAW_DATA from '@/data/national-lab-suppliers.json';
+const RAW_ALL = [...(RAW_DATA as { labs: Array<{ id: string }> }).labs, ...(RAW_DATA as { ffrdcs: Array<{ id: string }> }).ffrdcs];
+
 describe('national lab supplier directory — data integrity', () => {
   it('every published field carries an https source_url and a retrieved_on date', () => {
     expect(unsourcedFields()).toEqual([]);
@@ -71,7 +74,9 @@ describe('national lab supplier directory — answer', () => {
     const a = labDirectoryAnswer(null) as { labs: Array<Record<string, { value: unknown; note?: string; source_url?: string }>> };
     for (const lab of a.labs) for (const k of LAB_FIELDS) {
       const f = lab[k];
-      if (f.value == null) expect(f.note).toBe(lab.unchecked ? 'not verified' : 'not published');
+      // "not verified" only for an unchecked entry or a field that records WHY it could not be verified.
+      const raw = (RAW_ALL.find((e) => e.id === (lab.id as unknown as string)) as Record<string, { unverified?: string }> | undefined)?.[k];
+      if (f.value == null) expect(f.note).toBe(lab.unchecked || raw?.unverified ? 'not verified' : 'not published');
       else expect(f.source_url).toMatch(/^https:\/\//);
     }
   });
@@ -174,5 +179,28 @@ describe('non-DOE FFRDCs (NSF NCSES Master Government List, Feb 2026)', () => {
     const a = labDirectoryAnswer('Frederick National Lab') as { labs: Array<Record<string, unknown>> };
     expect(a.labs[0]).toMatchObject({ id: 'fnlcr', kind: 'ffrdc' });
     expect((a.labs[0].sponsor as { value: string }).value).toMatch(/National Institutes of Health/);
+  });
+});
+
+describe('Codex pre-check on the #2662 refresh', () => {
+  it('the spelled-out "federally funded research and development centers" lists the directory (not zero)', async () => {
+    const { labDirectoryAnswer } = await import('./lab-directory');
+    const r = labDirectoryAnswer('List federally funded research and development centers') as { matched: number };
+    expect(r.matched).toBeGreaterThan(25);
+  });
+  it('a page that refused automated loading reads "not verified", never "not published" (Aerospace)', async () => {
+    const { labDirectoryAnswer } = await import('./lab-directory');
+    const r = labDirectoryAnswer('Aerospace FFRDC') as { labs: Array<{ id: string; supplier_portal_url: { value: unknown; note?: string } }> };
+    const a = r.labs.find((l) => l.id === 'aerospace-ffrdc');
+    expect(a?.supplier_portal_url).toEqual({ value: null, note: 'not verified' });
+  });
+  it('Lincoln: the $250k is labelled as the Laboratory’s own figure (FAR SAT is $350k); no unsourced SPRS claim', async () => {
+    const data = (await import('@/data/national-lab-suppliers.json')).default as { ffrdcs: Array<{ id: string; buying_rules: { value: string[] }; small_business_office: { value: string } }> };
+    const l = data.ffrdcs.find((e) => e.id === 'mit-lincoln-lab')!;
+    const rules = l.buying_rules.value.join(' ');
+    expect(rules).toMatch(/Laboratory's page states as < \$250k/);
+    expect(rules).toMatch(/\$350,000/);
+    expect(JSON.stringify(l)).not.toMatch(/SPRS/);
+    expect(l.small_business_office.value).toMatch(/NIST SP 800-171/);
   });
 });

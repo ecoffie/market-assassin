@@ -1068,7 +1068,7 @@
     "retrieved_on": null
    },
    "small_business_office": {
-    "value": "Small Business Program Office (no generic mailbox on the pages loaded)",
+    "value": "Small Business Program Office (no generic mailbox on the pages loaded). The program page asks suppliers handling CUI to keep implementing NIST SP 800-171 and be prepared for a CMMC Level 2 (Self) assessment",
     "source_url": "https://www.ll.mit.edu/partner-us/small-business-program",
     "retrieved_on": "2026-11-29"
    },
@@ -1079,7 +1079,7 @@
    },
    "buying_rules": {
     "value": [
-     "Contracting and Logistics solicits proposals, negotiates cost and issues purchase orders. Unison reverse auctions are used below the simplified acquisition threshold (< $250k). Suppliers handling CUI must follow NIST SP 800-171, be ready for CMMC Level 2 (Self) and keep a current SPRS score. Small businesses may email their capabilities to be considered for future solicitations"
+     "Contracting and Logistics solicits proposals, negotiates cost and issues purchase orders. Unison reverse auctions are used below the simplified acquisition threshold, which the Laboratory's page states as < $250k (the FAR threshold has been $350,000 since 2025-10-01; confirm the current figure with the Laboratory). Small businesses may email their capabilities to be considered for future solicitations"
     ],
     "source_url": "https://www.ll.mit.edu/partner-us/small-business-program/general-contracting-information/procedures-contracting-goods",
     "retrieved_on": "2026-11-29"
@@ -1193,7 +1193,8 @@
    "supplier_portal_url": {
     "value": null,
     "source_url": null,
-    "retrieved_on": null
+    "retrieved_on": null,
+    "unverified": "aerospace.org/suppliers exists but refused automated loading (HTTP 403, checked 2026-12-06); not verified, not 'not published'"
    },
    "registration_system": {
     "value": "Supplier Profile Form P910 (dated Aug 2017; may be out of date): NAICS, size and ownership classification, core competencies; returned to the Small Business Office.",
