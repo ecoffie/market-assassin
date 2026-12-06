@@ -401,7 +401,10 @@ const AWARD_DETAIL_TOOL_DEF = {
       'from the same awarding office PIID prefix with the same NAICS or PSC starting near the old end date, each ' +
       'with its evidence; or state none_found with exactly what was checked). If you only have a description ' +
       '("the Navy ID card order in Millington"), first find the PIID with search_past_contracts (keyword + agency, ' +
-      'e.g. keyword "identification card"), then call this.',
+      'e.g. keyword "identification card"), then call this. ' +
+      'record_checks: Mindy checks the record against itself (NAICS/PSC vs the work described, place of performance ' +
+      'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
+      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact.',
     parameters: {
       type: 'object',
       properties: {

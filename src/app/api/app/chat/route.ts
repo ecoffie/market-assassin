@@ -201,6 +201,7 @@ import { isVaultChatDocumentsEnabled, loadChatDocumentTexts, loadVaultDocumentTe
 import { buildDocumentContext, buildPlannerDocumentContext, type DocumentBlock } from '@/lib/chat/document-context';
 import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } from '@/lib/chat/mentioned-notice';
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
+import { deliverableNote, detectDeliverableRequest, isUnsupportedDocumentFormat } from '@/lib/chat/deliverable-requests';
 import { parseTurnId, claimCardTurn, completeCardTurn, failCardTurn, type ClaimResult } from '@/lib/chat/card-chat-turns';
 
 export const dynamic = 'force-dynamic';
@@ -395,6 +396,7 @@ SCOPE:
 WRITING STYLE:
 - NEVER use bracketed placeholders like "[Company Name]" or "[Your Business]" in responses. If you don't have the user's company name, write generic advice using "your company" or "your business" instead.
 - Default to second person ("you / your") — you're talking TO the user, not ABOUT a hypothetical bidder.
+- NEVER offer a deliverable without delivering it. If the user asks for a plan, checklist or document, write it in the same answer, unless a packaged tool owns the request (a market research report is generate_market_report; a file is create_document when available). If they ask for a file format you cannot produce here (PDF, Word, a download), say so in one line and then write the full content in the chat.
 - NEVER mention tool names, internal mechanics, or "the [X] tool" to the user. Just answer with what you found, or — if you need one more detail to search (e.g. which agency) — ask for it naturally ("Which agency did you have in mind?"). The user never sees the plumbing.
 
 ${OUTREACH_AND_PLAN_RULES}
@@ -1005,6 +1007,15 @@ export async function POST(request: NextRequest) {
         // Category caveat grounded by the work the customer named in THIS message (janitorial → AbilityOne).
         const categoryNote = abilityOneCaveat(customerWords, interpretCapabilityNaics(customerWords).codes);
         if (categoryNote) messages.push({ role: 'system', content: categoryNote });
+        // A plan / report / file request is DELIVERED in this answer; a format chat cannot produce gets one line
+        // (src/lib/chat/deliverable-requests.ts — Agent 4 S3 "offer, then nothing").
+        // Only for callers who CANNOT create files here: with create_document available (VAULT_GENERATED_FILES, not
+        // card chat) the document flow above owns the request, and "this chat cannot attach files" would be false.
+        // …except a format create_document cannot produce (PowerPoint): the note then still applies (Codex pre-check, 2026-12-06).
+        const unsupportedDocFormat = isUnsupportedDocumentFormat(detectDeliverableRequest(customerWords));
+        const docToolOwns = !cardCtx && vaultDocEnabledFor('generate', auth.email) && !unsupportedDocFormat;
+        const deliverable = docToolOwns ? null : deliverableNote(customerWords, today);
+        if (deliverable) messages.push({ role: 'system', content: deliverable });
 
         // Trim history to last HISTORY_LIMIT messages for prompt-size budget.
         const history = Array.isArray(body.history) ? body.history.slice(-HISTORY_LIMIT) : [];
@@ -1128,6 +1139,8 @@ export async function POST(request: NextRequest) {
         if (outsideWebNote) turnTrace0.push('fmp_outside_web_note');
         if (writeupNote) turnTrace0.push('fmp_writeup_note');
         if (cardContext) toolRoundMessages.push({ role: 'system', content: cardContext.block });
+        // The planner sees the deliverable request too, so it searches first when nothing has been found yet.
+        if (deliverable) toolRoundMessages.push({ role: 'system', content: deliverable });
         // The planner sees which documents exist, not their text.
         if (documentContext) toolRoundMessages.push({ role: 'system', content: documentContext.manifest });
         if (connectedFiles?.manifest) toolRoundMessages.push({ role: 'system', content: connectedFiles.manifest });
@@ -1463,6 +1476,7 @@ export async function POST(request: NextRequest) {
               }));
               return { id: c.id, content, isError: r.record.status !== 'success' };
             };
+            // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
             const client = researchClient();
             try {
               const loop = await runResearchLoop({
@@ -1471,7 +1485,7 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
                 conversation,
                 tools: rmTools,
                 effort: process.env.ASK_MINDY_RESEARCH_EFFORT || 'high',
@@ -1678,8 +1692,9 @@ export async function POST(request: NextRequest) {
           let plannerMaxTokens = createOffered
             ? (federalMarketProfileAsk ? FMP_DOC_TOOL_ROUND_MAX_TOKENS : DOC_TOOL_ROUND_MAX_TOKENS)
             : TOOL_ROUND_MAX_TOKENS;
-          const forceCreate = (!!revision || sectionedDocument) && createOffered;
-          if (sectionedDocument && createOffered) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
+          // A format create_document can't produce (PowerPoint) is never forced into it: it would make PDF/Word instead.
+          const forceCreate = (!!revision || sectionedDocument) && createOffered && !unsupportedDocFormat;
+          if (sectionedDocument && createOffered && !unsupportedDocFormat) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
           const forceMarketReport = !forceCreate && !cardCtx && toolOffer.marketResearch && marketReportOffered;
           // FMP phase machine owns the forced tool (usually award history on round 1).
           const forceAwardHistory = !forceCreate && !forceMarketReport && !cardCtx && !!fmpPhaseForce && awardHistoryOffered && fmpPhaseForce === AWARD_HISTORY_TOOL;

@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { getStripe } from '@/lib/stripe';
 import { chargeMirrorRow, enrichChargeMetadata } from '@/lib/stripe/charge-sync';
+import { isInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -11,13 +13,25 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const BATCH_SIZE = 100;
 const DELAY_BETWEEN_BATCHES = 1000; // 1 second
 
+function matchesAdminPassword(candidate: string | null | undefined, expected: string | undefined): boolean {
+  if (!candidate || !expected) return false;
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const password = searchParams.get('password');
+  const headerPw = request.headers.get('x-admin-password');
+  const queryPw = searchParams.get('password');
   const mode = searchParams.get('mode') || 'preview'; // preview | backfill | classify
   const type = searchParams.get('type') || 'all'; // all | customers | charges | subscriptions | classify
 
-  if (password !== process.env.ADMIN_PASSWORD) {
+  const hasValidAdminPw =
+    matchesAdminPassword(headerPw, process.env.ADMIN_PASSWORD) ||
+    matchesAdminPassword(queryPw, process.env.ADMIN_PASSWORD);
+  if (!isInternalBackfillRequest(request) && !hasValidAdminPw) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
