@@ -62,10 +62,18 @@ function snapshotDateFrom(zip: string): string {
 }
 const AS_OF = snapshotDateFrom(ZIP);
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-);
+let _supabase: ReturnType<typeof createClient> | null = null;
+function getSupabase() {
+  if (_supabase) return _supabase;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) {
+    console.error('  ✗ --go requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.local');
+    process.exit(1);
+  }
+  _supabase = createClient(url, key);
+  return _supabase;
+}
 
 const PURPOSE = 6, UEI = 0, CERTS = 117;
 
@@ -103,8 +111,10 @@ async function flush(batch: Row[]): Promise<void> {
   // (measured: the DB count was byte-identical at 887,227 after the second pass).
   //
   // Without this, "failed: 85" is permanent and the backfill can never close at zero.
+  const supabase = getSupabase();
   const attempt = async (row: Row) =>
-    supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase as any)
       .from('sam_entities')
       // INT-005 is about counting a RETURNING payload as a WRITE TOTAL across a large matching
       // set. Here the update is scoped by `.eq('uei', ...)` and uei is UNIQUE, so it affects at
