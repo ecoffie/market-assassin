@@ -20,14 +20,20 @@ export function validateReportInputs(body: Record<string, unknown>): ValidationR
   const inputs = body.inputs as Record<string, unknown> | undefined;
   const selectedAgencies = body.selectedAgencies as unknown[];
 
-  if (!inputs || typeof inputs !== 'object') {
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
     errors.push('inputs object is required');
   } else {
-    if (!inputs.businessType) {
-      errors.push('inputs.businessType is required');
+    // Alternative searches ("Remove Business Type Filter", "Keep Business Type Only",
+    // "Remove All Filters") legitimately clear businessType and/or naicsCode; allow
+    // omitted/empty filter fields while rejecting non-string values.
+    if (inputs.businessType !== undefined && inputs.businessType !== null && typeof inputs.businessType !== 'string') {
+      errors.push('inputs.businessType must be a string');
     }
-    if (!inputs.naicsCode && !inputs.pscCode) {
-      errors.push('Either inputs.naicsCode or inputs.pscCode is required');
+    if (inputs.naicsCode !== undefined && inputs.naicsCode !== null && typeof inputs.naicsCode !== 'string') {
+      errors.push('inputs.naicsCode must be a string');
+    }
+    if (inputs.pscCode !== undefined && inputs.pscCode !== null && typeof inputs.pscCode !== 'string') {
+      errors.push('inputs.pscCode must be a string');
     }
   }
 
