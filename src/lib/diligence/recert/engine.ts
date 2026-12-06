@@ -113,8 +113,8 @@ export interface DiligenceRequest {
   rules: string[];
   instruments: string[];
   instrument_count: number;
-  public_obligated_attributable: number;
-  public_ceiling_attributable: number;
+  public_obligated_attributable: number | null;
+  public_ceiling_attributable: number | null;
 }
 
 export interface RecertReview {
@@ -126,7 +126,7 @@ export interface RecertReview {
   boundary: string;
   deal_rules: RuleReview[];
   instruments: InstrumentReview[];
-  summary: Array<{ rule_id: string; title: string; status: ReviewStatus; instruments: number; awards: number; vehicles: number; public_obligated: number; public_ceiling: number; ceiling_not_yet_obligated: number }>;
+  summary: Array<{ rule_id: string; title: string; status: ReviewStatus; instruments: number; awards: number; vehicles: number; public_obligated: number | null; public_ceiling: number | null; ceiling_not_yet_obligated: number | null }>;
   diligence_requests: DiligenceRequest[];
   informational_context: Record<string, unknown>;
 }
@@ -210,6 +210,16 @@ export function classify(row: RegisterRow, vehicles: Map<string, RegisterRow>): 
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function sumKnown(values: Array<number | null>): number | null {
+  let total = 0;
+  for (const value of values) {
+    if (value === null) return null;
+    total += value;
+  }
+  return round2(total);
+}
+
 
 // ---------------- fact resolution ----------------
 type Resolved = { value: string; source: string } | null;
@@ -414,8 +424,8 @@ function buildRequests(instruments: InstrumentReview[], deal: RuleReview[]): Dil
         rules: [...e.rules].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))),
         instruments: inst.map((x) => x.piid).sort(),
         instrument_count: inst.length,
-        public_obligated_attributable: round2(att.reduce((s, x) => s + (x.values.obligated ?? 0), 0)),
-        public_ceiling_attributable: round2(att.reduce((s, x) => s + (x.values.ceiling_base_and_all_options ?? 0), 0)),
+        public_obligated_attributable: sumKnown(att.map((x) => x.values.obligated)),
+        public_ceiling_attributable: sumKnown(att.map((x) => x.values.ceiling_base_and_all_options)),
       };
     });
 }
@@ -462,9 +472,9 @@ export function reviewRecertification(input: { rows: RegisterRow[]; facts: DealF
       summary.push({
         rule_id: rule.id, title: rule.title, status: st, instruments: xs.length,
         awards: att.length, vehicles: xs.length - att.length,
-        public_obligated: round2(att.reduce((s, x) => s + (x.values.obligated ?? 0), 0)),
-        public_ceiling: round2(att.reduce((s, x) => s + (x.values.ceiling_base_and_all_options ?? 0), 0)),
-        ceiling_not_yet_obligated: round2(att.reduce((s, x) => s + (x.values.ceiling_not_yet_obligated ?? 0), 0)),
+        public_obligated: sumKnown(att.map((x) => x.values.obligated)),
+        public_ceiling: sumKnown(att.map((x) => x.values.ceiling_base_and_all_options)),
+        ceiling_not_yet_obligated: sumKnown(att.map((x) => x.values.ceiling_not_yet_obligated)),
       });
     }
   }

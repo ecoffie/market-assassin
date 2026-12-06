@@ -34,9 +34,30 @@ describe('Halvik regression (all deal facts unknown, as of 2026-01-21)', () => {
   it('public values for the reviewed awards match the register', () => {
     const r2 = summary(r, 'R2')[0];
     expect(r2.awards).toBe(46);
-    expect(Math.round(r2.public_obligated)).toBe(547168054);
-    expect(Math.round(r2.public_ceiling)).toBe(795503576);
-    expect(Math.round(r2.ceiling_not_yet_obligated)).toBe(248335523);
+    expect(r2.public_obligated).toBeCloseTo(547168054, 0);
+    expect(r2.public_ceiling).toBeCloseTo(795503576, 0);
+    expect(r2.ceiling_not_yet_obligated).toBeCloseTo(248335523, 0);
+  });
+
+  it('leaves award totals unknown when even one attributable value is unavailable', () => {
+    const award = ROWS.find((row) => row.kind === 'award')!;
+    const rows = ROWS.map((row) => row === award ? {
+      ...row,
+      obligated: { ...row.obligated, value: null },
+      base_and_all_options: { ...row.base_and_all_options, value: null },
+    } : row);
+    const review = reviewRecertification({ rows, facts: BASE, asOf: AS_OF });
+    expect(summary(review, 'R2')[0]).toMatchObject({
+      awards: 46,
+      public_obligated: null,
+      public_ceiling: null,
+      ceiling_not_yet_obligated: null,
+    });
+    expect(review.diligence_requests.some((request) => request.instruments.includes(award.piid))).toBe(true);
+    for (const request of review.diligence_requests.filter((entry) => entry.instruments.includes(award.piid))) {
+      expect(request.public_obligated_attributable).toBeNull();
+      expect(request.public_ceiling_attributable).toBeNull();
+    }
   });
 
   it('the only FLAG is R11 (a federal-fact-only rule); everything transaction-dependent is NEEDS_REVIEW', () => {
@@ -47,7 +68,7 @@ describe('Halvik regression (all deal facts unknown, as of 2026-01-21)', () => {
     }
     expect(summary(r, 'R5')[0].vehicles).toBe(6);
     expect(summary(r, 'R13')[0]).toMatchObject({ awards: 8, vehicles: 2 });
-    expect(Math.round(summary(r, 'R13')[0].public_obligated)).toBe(173715900);
+    expect(summary(r, 'R13')[0].public_obligated).toBeCloseTo(173715900, 0);
   });
 
   it('NASA SITSS is an existing order under a set-aside MAC with an 8(a) basis', () => {
