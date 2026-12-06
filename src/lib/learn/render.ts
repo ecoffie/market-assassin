@@ -121,7 +121,7 @@ ${opts.script || ''}
 }
 
 // "Free · sign in" used to be a static <span> everywhere, so the one label that names an action
-// did nothing when clicked (Joseph Boyd, 2026-10-25). Outside a card it is now a real sign-in link
+// did nothing when clicked (a customer report, 2026-10-25). Outside a card it is now a real sign-in link
 // that returns to this tutorial. Inside a card it stays a label — the whole card is already a link
 // to the tutorial, and an <a> may not nest inside another <a>. LEARN_AUTH_JS relabels both for a
 // visitor whose session is live, since this page is static and cannot know who is reading it.

@@ -127,3 +127,15 @@ export function teamSeatPlanForPriceId(priceId: string | null | undefined): { pl
   }
   return null;
 }
+
+/**
+ * provisionPooledOrg overrides for a checkout's price ids: a seat plan's seat limit + shared
+ * monthly credits, or {} (classic Team keeps POOLED_PLAN_DEFAULTS). Same rule as the invoice.paid
+ * path in src/lib/mcp/app-tier-subscription.ts, so whichever Stripe event lands first agrees.
+ */
+export function pooledOrgOverridesForPriceIds(
+  priceIds: Array<string | null | undefined>,
+): { seatLimit: number; monthlyCredits: number } | Record<string, never> {
+  const seat = priceIds.map((id) => teamSeatPlanForPriceId(id)).find(Boolean) ?? null;
+  return seat ? { seatLimit: seat.plan.seats, monthlyCredits: seat.plan.credits } : {};
+}

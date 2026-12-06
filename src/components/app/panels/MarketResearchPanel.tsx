@@ -20,10 +20,25 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
+import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
-import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
+import {
+  agenciesToReviewDisplay,
+  agencySearchKey,
+  stateSetKey,
+  statusForSearch,
+  formatKnownCount,
+  fpdsEmptyCardMessage,
+  knownCount,
+  teamingEmptyMessage,
+  type AgencyFetchOutcome,
+  type AgencyFetchStatus,
+} from '@/lib/market/research-panel-display';
 import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
+import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
+
 import { mapLinkForOpportunity } from '@/lib/maps/map-links';
 import { samNoticeIdFrom } from '../mapRecordIds';
 
@@ -82,6 +97,8 @@ interface WorkspaceData {
 }
 
 interface AlertPreferencesData {
+  alertsEnabled?: boolean;
+  frequency?: string;
   naicsCodes?: string[];
   pscCodes?: string[];
   targetAgencies?: string[];
@@ -666,6 +683,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // market but it never reached my alerts."
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
+  // C-5: the user's real email-alert state. Copy may claim delivery only when it is 'on'.
+  const [alertState, setAlertState] = useState<AlertState>('unknown');
   // Has a report been explicitly run since entering Sport? Gates the whole
   // results area so the saved-profile report never shows in Sport (Eric).
   const [sportReportRan, setSportReportRan] = useState(false);
@@ -709,6 +728,13 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // The TMR endpoint is independently cacheable (24h) and idempotent
   // so firing it eagerly costs nothing.
   const [tmrRows, setTmrRows] = useState<AgencyTableRow[]>([]);
+  // The search (agencySearchKey) that produced tmrRows: a headline count is only ever
+  // taken from rows of the CURRENT search.
+  const [tmrRowsKey, setTmrRowsKey] = useState<string | null>(null);
+  const handleTmrRows = useCallback((rows: AgencyTableRow[], key?: string) => {
+    setTmrRows(rows);
+    setTmrRowsKey(key ?? null);
+  }, []);
   // bootstrapRows — the SAME TMR row set, but fetched at the parent level so the
   // charts can paint BEFORE the AgencyTable mounts (it only mounts inside the
   // {reportData && (...)} gate). CRITICAL: this is a chart-only fallback, NOT a
@@ -725,10 +751,21 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // the moving "Loading agency data" indicator next to the panel title so users
   // know the page isn't fully rendered yet (Eric, Jun 23 2026).
   const [agencyLoading, setAgencyLoading] = useState(false);
+  // Settled outcome of the same fetch, keyed by the search — lets "Agencies to review"
+  // tell "still coming" from "failed" (it used to show "…" forever when the fetch
+  // failed in Sport mode). Held HERE so it survives AgencyTable unmounting on Map → Reports.
+  const [agencyOutcome, setAgencyOutcome] = useState<AgencyFetchOutcome | null>(null);
+  const handleAgencyStatus = useCallback(
+    (status: AgencyFetchStatus, key: string) => setAgencyOutcome({ key, status }),
+    [],
+  );
   const [marketCoverage, setMarketCoverage] = useState<MarketCoverage | null>(null);  // #59
   // Authoritative "Relevant spending" from spending_by_category (department total)
   // + the window label, so the headline figure reconciles with the table/leaderboards.
   const [tmrRelevantSpending, setTmrRelevantSpending] = useState<number | null>(null);
+  // Evidence the chart rows are the WHOLE set-aside market: not row-limited (Free)
+  // and the set-aside category pass was complete. Without it the mix is a subset.
+  const [tmrSetAsideFullCoverage, setTmrSetAsideFullCoverage] = useState(false);
   const [spendWindowLabel, setSpendWindowLabel] = useState<string | null>(null);
   // Agencies the user STARRED in the agency table. When non-empty, the
   // reports (pain points / OSBP / buyers / needs) generate for THESE
@@ -1162,14 +1199,14 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
       const data = await res.json().catch(() => null);
       if (res.ok && data && !data.error) {
         setProfileSaved(true);
-        showToast({ message: '✅ Saved to your profile — your alerts now track this market.', variant: 'success' });
+        showToast({ message: profileSavedMessage(alertState, keyword || 'this market'), variant: 'success' });
       } else {
         showToast({ message: data?.error || 'Could not save to your profile.', variant: 'error' });
       }
     } catch {
       showToast({ message: 'Could not save to your profile — try again.', variant: 'error' });
     } finally { setSavingProfile(false); }
-  }, [email, getAuthHeaders, formData.businessType, showToast]);
+  }, [email, getAuthHeaders, formData.businessType, showToast, alertState]);
 
   // Deep-link: ?keyword=drones (from the global lookup bar) → open Sport mode,
   // pre-fill the keyword, and auto-build the market map. Runs once.
@@ -1324,6 +1361,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
 
         const workspaceProfile = workspace?.success ? buildSavedResearchProfile(workspace as WorkspaceData) : null;
         const prefsData = (prefs?.data || {}) as AlertPreferencesData;
+        setAlertState(prefs?.data ? alertStateFrom(prefsData) : 'unknown');
         const naicsCodes = uniqueStrings([
           ...(workspaceProfile?.naicsCodes || []),
           ...(prefsData.naicsCodes || []),
@@ -1452,6 +1490,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           setBootstrapRows((data.agencies || []) as AgencyTableRow[]);
           setMarketCoverage(data.keyword_coverage || null);   // #59 — the coverage lesson
           setTmrRelevantSpending(typeof data.relevant_spending === 'number' ? data.relevant_spending : null);
+          setTmrSetAsideFullCoverage(data.set_aside_complete === true && !data.free_tier_limited);
           setSpendWindowLabel(data.spend_window_label || null);
         }
       })
@@ -1778,13 +1817,19 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // the "Your Selected Agencies" table render from the exact same rows → they
   // can never diverge again (see bootstrapRows declaration comment).
   const chartRows = tmrRows.length > 0 ? tmrRows : bootstrapRows;
-  // agencySpendLoading — keep the Spending by Agency chart in its loading state
-  // until the AUTHORITATIVE AgencyTable rows have landed (tmrRows populated AND
-  // not re-fetching). This prevents the jarring "data changed" swap Eric saw: the
-  // chart used to flash the parent bootstrap rows, then replace them with the
-  // table's rows. Now it shows "Searching agency spend…" until the real,
-  // deterministic (24h-cached) result is in, then renders once and stays put.
-  const agencySpendLoading = agencyLoading || (sportKeywordActive && tmrRows.length === 0);
+  // "Agencies to review" waits for the AUTHORITATIVE AgencyTable rows (no flash of
+  // bootstrap counts — the Jul 8 45 → 111 → 147 bug) but stops waiting when that
+  // fetch fails or cannot run: see agenciesToReviewDisplay.
+  const agencyTableKeyword = researchMode === 'sport' && (sportReportRan || sportBuildActive) && !isBareNaicsCode(sportKeyword) ? sportKeyword.trim() : undefined;
+  const agencyTableSearchKey = agencySearchKey([
+    email, formData.naicsCode, formData.pscCode, formData.businessType, formData.veteranStatus,
+    formData.zipCode, formData.excludeDOD, agencyTableKeyword, (savedProfile?.keywords || []).join('|'),
+    // The States filter scopes the table's rows, so a state-only change is a different search.
+    stateSetKey(formData.locationStates),
+  ]);
+  // Mirrors the gate AgencyTable renders under (map view only).
+  const agencyTableMounted = showResults && viewMode === 'map' && !!reportData;
+  const agencyFetchStatus = statusForSearch(agencyOutcome, agencyTableSearchKey);
   const chartBuyers: BuyerLike[] = chartRows.length > 0
     ? rollupChartBuyers(chartRows)
     : sportKeywordActive ? [] : buyers;
@@ -1827,23 +1872,39 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // e.g. $14.5M) — producing "13935% of $14.5M" (Jul 8). Fix: derive the base
   // (sum of setAsideSpending over the exact rows the numerator uses) here, and
   // feed THAT to the donut as the total. Guarantees 0 ≤ share ≤ 100%.
-  const sbShareForRow = (row: typeof chartRows[number]) =>
+  // null = no SBA Goaling match (unknown share), not 0%.
+  const sbShareForRow = (row: typeof chartRows[number]): number | null =>
     parentSbShareMap[row.parentAgency] ??
     parentSbShareMap[row.subAgency] ??
     parentSbShareMap[row.name] ??
-    0;
+    null;
   const hasSbShareData = Object.keys(parentSbShareMap).length > 0;
-  const chartSatTotal = chartRows.length > 0 && hasSbShareData
-    ? chartRows.reduce((sum, row) => sum + (row.setAsideSpending || 0) * sbShareForRow(row), 0)
+  // Set-aside $ can be null (not established) on office rows. Sum the weighted
+  // amount AND its denominator over the SAME measured rows, and carry whether that
+  // is the whole row set, a subset, or nothing at all (smallBusinessMix).
+  const chartSbMix = chartRows.length > 0 && hasSbShareData
+    ? smallBusinessMix(chartRows, sbShareForRow, { fullCoverage: tmrSetAsideFullCoverage })
+    : null;
+  const chartSatTotal = chartSbMix
+    ? chartSbMix.weighted
     : chartRows.length > 0
-      ? chartRows.reduce((sum, row) => sum + (row.satSpending || 0), 0)
+      // coveredByRollup offices are a subset of their sub-agency's rollup row:
+      // sum the rollup OR its offices, never both.
+      ? chartRows.reduce((sum, row) => (row.coveredByRollup ? sum : sum + (row.satSpending || 0)), 0)
       : 0;
   // Matching denominator: total spend over the SAME rows (only when we applied the
   // SB-share weighting above). Falls back to the authoritative market total so the
   // donut still renders sanely before SBA data lands.
-  const chartSatBase = chartRows.length > 0 && hasSbShareData
-    ? chartRows.reduce((sum, row) => sum + (row.setAsideSpending || 0), 0)
-    : 0;
+  const chartSatBase = chartSbMix ? chartSbMix.base : 0;
+  // The narrative may only cite a MARKET-WIDE small-business figure: a subset or an
+  // unavailable mix is withheld (0 = omitted by market-narrative) rather than
+  // substituted with SAT spending from the report.
+  const narrativeSatTotal = chartSbMix
+    ? (chartSbMix.status === 'complete' ? chartSbMix.weighted : 0)
+    : (chartSatTotal || reportData?.simplifiedAcquisition?.summary?.totalSATSpending || 0);
+  const narrativeSatBase = chartSbMix
+    ? (chartSbMix.status === 'complete' ? chartSbMix.base || undefined : undefined)
+    : (chartSatBase || undefined);
   const painSummary = reportData?.agencyPainPoints?.summary;
   const primeSummary = reportData?.primeContractor?.summary;
   const vehicleSummary = reportData?.idvContracts?.summary;
@@ -2113,7 +2174,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                           for "I researched my market but my alerts never changed." */}
                       {profileSaved ? (
                         <div className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 text-center">
-                          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2} /> Saved — your daily alerts now track &ldquo;{sportKeyword || 'this market'}&rdquo;
+                          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2} /> {profileSavedMessage(alertState, sportKeyword || 'this market')}
                         </div>
                       ) : (
                         <button
@@ -2123,7 +2184,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                           className="mt-2 w-full inline-flex items-center gap-1.5 justify-center rounded-lg border border-purple-500/40 bg-purple-500/10 px-3 py-2 text-xs font-semibold text-purple-200 hover:bg-purple-500/20 disabled:opacity-60"
                           title="Replaces your current NAICS with this market's codes and adds the keyword to your alerts"
                         >
-                          {savingProfile ? 'Saving…' : <><Star className="h-4 w-4 shrink-0" strokeWidth={2} /> Save this market to my profile (updates my alerts)</>}
+                          {savingProfile ? 'Saving…' : <><Star className="h-4 w-4 shrink-0" strokeWidth={2} /> {saveToProfileLabel(alertState)}</>}
                         </button>
                       )}
                     </div>
@@ -2422,13 +2483,19 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 Once settled, chartBuyers is the distinct rolled-up agency count. */}
             <MetricCard
               label={`Agencies to review${stateScopeLabel}`}
-              value={agencySpendLoading
-                ? '…'
-                : (chartBuyers.length || buyerSummary?.totalAgencies || buyers.length).toLocaleString()}
+              value={agenciesToReviewDisplay({
+                status: agencyFetchStatus,
+                sportKeywordActive,
+                tmrRowCount: tmrRows.length,
+                tmrRowsKey,
+                searchKey: agencyTableSearchKey,
+                tableMounted: agencyTableMounted,
+                fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
+              })}
             />
             <MetricCard label={`Relevant spending${stateScopeLabel}`} value={formatCurrency(chartTotalSpending || buyerSummary?.totalSpending)} tone="green" hint={spendWindowLabel ? `Total federal contract obligations in this market${stateScopeLabel ? ` in ${formData.locationStates.join(', ')}` : ''}, ${spendWindowLabel}` : undefined} />
-            <MetricCard label="Incumbent primes" value={(primeSummary?.totalPrimes || vehicleSummary?.totalContracts || 0).toLocaleString()} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-            <MetricCard label="Upcoming opportunities" value={(forecastSummary?.totalForecasts || painSummary?.highOpportunityMatches || 0).toLocaleString()} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
+            <MetricCard label="Incumbent primes" value={formatKnownCount(knownCount(primeSummary?.totalPrimes, vehicleSummary?.totalContracts))} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <MetricCard label="Upcoming opportunities" value={formatKnownCount(knownCount(forecastSummary?.totalForecasts, painSummary?.highOpportunityMatches))} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
           </section>
 
           {/* Industry engagement — upcoming events you can still attend + past-event BEHAVIOR
@@ -2448,11 +2515,12 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <SetAsideMixChart
                 buyers={chartBuyers}
-                satTotal={chartSatTotal || (reportData?.simplifiedAcquisition?.summary?.totalSATSpending) || 0}
-                // Denominator must match the satTotal row set — use chartSatBase
-                // (sum of the same rows' spend) so the share is a true 0–100%.
-                // Only fall back to the market total when the SB weighting didn't run.
-                totalSpend={chartSatBase || chartTotalSpending || buyerSummary?.totalSpending || 0}
+                // Once the SB weighting runs (chartSbMix), numerator and denominator
+                // both come from the same measured rows — no fallback to SAT spend or
+                // the market total, which would mix sources.
+                satTotal={chartSbMix ? chartSbMix.weighted : (chartSatTotal || (reportData?.simplifiedAcquisition?.summary?.totalSATSpending) || 0)}
+                totalSpend={chartSbMix ? chartSbMix.base : (chartSatBase || chartTotalSpending || buyerSummary?.totalSpending || 0)}
+                mix={chartSbMix}
               />
             </section>
           )}
@@ -2471,6 +2539,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 region: t.region,
               }))}
               email={email}
+              sectionsIncluded={Boolean(reportData?.primeContractor || reportData?.tier2Subcontracting || reportData?.tribalContracting)}
             />
           </div>
 
@@ -2512,13 +2581,16 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               veteranStatus={formData.veteranStatus}
               zipCode={formData.zipCode}
               excludeDOD={formData.excludeDOD}
-              keyword={researchMode === 'sport' && (sportReportRan || sportBuildActive) && !isBareNaicsCode(sportKeyword) ? sportKeyword.trim() : undefined}
+              locationStates={formData.locationStates}
+              keyword={agencyTableKeyword}
               profileKeywords={savedProfile?.keywords}
-              onRowsChange={setTmrRows}
+              onRowsChange={handleTmrRows}
               onSelectedAgenciesChange={setStarredAgencies}
               parentAgencyFilter={parentAgencyFilter}
               onClearParentFilter={() => setParentAgencyFilter(null)}
               onLoadingChange={setAgencyLoading}
+              searchKey={agencyTableSearchKey}
+              onStatusChange={handleAgencyStatus}
             />
           </div>
 
@@ -2531,11 +2603,11 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             naicsCode={formData.naicsCode}
             businessType={formData.businessType}
             totalSpending={chartTotalSpending || buyerSummary?.totalSpending || 0}
-            satTotal={chartSatTotal || reportData?.simplifiedAcquisition?.summary?.totalSATSpending || 0}
+            satTotal={narrativeSatTotal}
             // Base for the small-business SHARE % — the same row set as satTotal
             // (see chartSatBase). Keeps the % ≤ 100 even though the headline
             // "tracked spend" sentence still uses the market total above.
-            satBase={chartSatBase || undefined}
+            satBase={narrativeSatBase}
             agencyCount={chartBuyers.length}
             topAgencies={chartBuyers}
             topPrimes={reportData?.primeContractor?.suggestedPrimes || []}
@@ -2556,13 +2628,19 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 Once settled, chartBuyers is the distinct rolled-up agency count. */}
             <MetricCard
               label={`Agencies to review${stateScopeLabel}`}
-              value={agencySpendLoading
-                ? '…'
-                : (chartBuyers.length || buyerSummary?.totalAgencies || buyers.length).toLocaleString()}
+              value={agenciesToReviewDisplay({
+                status: agencyFetchStatus,
+                sportKeywordActive,
+                tmrRowCount: tmrRows.length,
+                tmrRowsKey,
+                searchKey: agencyTableSearchKey,
+                tableMounted: agencyTableMounted,
+                fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
+              })}
             />
             <MetricCard label={`Relevant spending${stateScopeLabel}`} value={formatCurrency(chartTotalSpending || buyerSummary?.totalSpending)} tone="green" hint={spendWindowLabel ? `Total federal contract obligations in this market${stateScopeLabel ? ` in ${formData.locationStates.join(', ')}` : ''}, ${spendWindowLabel}` : undefined} />
-            <MetricCard label="Incumbent primes" value={(primeSummary?.totalPrimes || vehicleSummary?.totalContracts || 0).toLocaleString()} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-            <MetricCard label="Upcoming opportunities" value={(forecastSummary?.totalForecasts || painSummary?.highOpportunityMatches || 0).toLocaleString()} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
+            <MetricCard label="Incumbent primes" value={formatKnownCount(knownCount(primeSummary?.totalPrimes, vehicleSummary?.totalContracts))} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <MetricCard label="Upcoming opportunities" value={formatKnownCount(knownCount(forecastSummary?.totalForecasts, painSummary?.highOpportunityMatches))} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
           </section>
 
           {/* Industry engagement — upcoming events you can still attend + past-event BEHAVIOR
@@ -3177,16 +3255,31 @@ function SetAsideMixChart({
   buyers,
   satTotal,
   totalSpend,
+  mix,
 }: {
   buyers: BuyerLike[];
   satTotal: number;  // now: small-business dollars (weighted)
   totalSpend: number;
+  // Present once the SB weighting ran: says whether the figure is market-wide,
+  // a subset of rows, or unavailable (no row has an established set-aside $).
+  mix?: SmallBusinessMix | null;
 }) {
   const fallbackTotal = useMemo(
     () => (buyers || []).reduce((sum, b) => sum + (b.spending || 0), 0),
     [buyers]
   );
-  const total = totalSpend || fallbackTotal;
+  // With a mix, the denominator is the measured rows' base — never the buyer sum.
+  const total = mix ? totalSpend : (totalSpend || fallbackTotal);
+
+  if (mix && (mix.status === 'unavailable' || mix.base <= 0)) {
+    return (
+      <ChartShell title="Small Business Mix" subtitle="% of NAICS spend going to small businesses">
+        <div className="flex items-center justify-center h-full text-xs text-faint text-center px-4">
+          Unavailable: set-aside spend isn&apos;t established for {mix.status === 'unavailable' ? 'any of these agencies' : 'enough of these agencies'} yet.
+        </div>
+      </ChartShell>
+    );
+  }
   const nonSb = Math.max(0, total - satTotal);
 
   if (total === 0) {
@@ -3249,7 +3342,15 @@ function SetAsideMixChart({
     <ChartShell
       title="Small Business Mix"
       subtitle="% of NAICS spend going to small businesses (SBA Goaling FY23)"
-      footer={footerMessage}
+      footer={mix?.status === 'subset' ? (
+        <>
+          {footerMessage}
+          <p className="text-[11px] text-amber-300/80">
+            Subset: measured over {mix.measuredRows} of {mix.totalRows} agencies with an
+            established set-aside $, not the whole market.
+          </p>
+        </>
+      ) : footerMessage}
     >
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
@@ -3306,9 +3407,12 @@ interface TopPrimesChartProps {
   tier2?: PrimeLike[];      // Tier 2 subcontractors — prioritized FIRST
   tribal?: PrimeLike[];     // Tribal contractors — prioritized FIRST alongside tier 2
   email: string | null;
+  /** False when the returned report carries NONE of the teaming sections (not included,
+   *  e.g. Free report) — the empty state must say so instead of "build the report". */
+  sectionsIncluded?: boolean;
 }
 
-function TopPrimesChart({ primes, tier2 = [], tribal = [], email }: TopPrimesChartProps) {
+function TopPrimesChart({ primes, tier2 = [], tribal = [], email, sectionsIncluded = true }: TopPrimesChartProps) {
   // Reframed May 22 → rebuilt for user context May 25, 2026 per Eric:
   // "the teaming candidates are the same names over and over again,
   // this is not helpful once I've called all 9." Old behavior: top 5
@@ -3425,7 +3529,7 @@ function TopPrimesChart({ primes, tier2 = [], tribal = [], email }: TopPrimesCha
     return (
       <ChartShell title="Teaming Candidates" subtitle="Tribal + Tier 2 partners you can pursue first">
         <div className="flex items-center justify-center h-full text-xs text-faint">
-          {!targetsLoaded ? 'Loading…' : 'No teaming data yet. Build the report to populate.'}
+          {!targetsLoaded ? 'Loading…' : teamingEmptyMessage(sectionsIncluded)}
         </div>
       </ChartShell>
     );
@@ -3557,10 +3661,12 @@ interface FpdsResponse {
   top_contracting?: FpdsRow[];
   top_vendors?: FpdsRow[];
   top_funding_agencies?: FpdsRow[];
-  total_obligation?: number;
+  /** Categories whose USAspending request FAILED — their empty list means unknown, not "no data". */
+  failed_categories?: string[];
+  total_obligation?: number | null;
 }
 
-function FpdsLeaderboards({
+export function FpdsLeaderboards({
   naicsCode,
   keyword,
   pscCode,
@@ -3587,6 +3693,11 @@ function FpdsLeaderboards({
   const [data, setData] = useState<FpdsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by a failed card's Retry. The page's Refresh rebuilds the report but does
+  // not re-run this effect when the inputs are unchanged, so a transient upstream
+  // failure needs its own way back. (Failed results are never cached server-side.)
+  const [retryNonce, setRetryNonce] = useState(0);
+  const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
 
   // Keyword-first: use market filter. Legacy NAICS mode uses first code.
   const primaryNaics = (naicsCode || '').split(',')[0]?.trim() || '';
@@ -3631,7 +3742,7 @@ function FpdsLeaderboards({
       });
 
     return () => { cancelled = true; };
-  }, [primaryNaics, keyword, pscCode, excludeDOD, useKeyword]);
+  }, [primaryNaics, keyword, pscCode, excludeDOD, useKeyword, retryNonce]);
 
   if (!useKeyword && !primaryNaics) return null;
 
@@ -3656,7 +3767,7 @@ function FpdsLeaderboards({
             {data?.cached ? ' · cached' : ''}
           </p>
         </div>
-        {data?.total_obligation !== undefined && data.total_obligation > 0 && (
+        {typeof data?.total_obligation === 'number' && data.total_obligation > 0 && (
           <div className="text-right">
             <div className="text-xs text-faint">Tracked total · {primaryNaics}{multiCode ? ' only' : ''}</div>
             <div className="text-sm font-bold text-emerald-400">{chartMoney(data.total_obligation)}</div>
@@ -3666,7 +3777,8 @@ function FpdsLeaderboards({
 
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-900/10 p-3 text-xs text-red-300">
-          {error}. Try Refresh.
+          {error}.{' '}
+          <button type="button" onClick={retry} className="underline hover:text-red-200">Retry</button>
         </div>
       )}
 
@@ -3682,6 +3794,8 @@ function FpdsLeaderboards({
           subtitle="Parent agencies buying in this NAICS (click to filter table below)"
           rows={data?.top_departments || []}
           loading={loading}
+          failed={!!data?.failed_categories?.includes('awarding_agency')}
+          onRetry={retry}
           onAgencyClick={onAgencyClick}
         />
         <FpdsLeaderboardCard
@@ -3689,6 +3803,8 @@ function FpdsLeaderboards({
           subtitle="Sub-agencies awarding the contracts (click to filter table below)"
           rows={data?.top_contracting || []}
           loading={loading}
+          failed={!!data?.failed_categories?.includes('awarding_subagency')}
+          onRetry={retry}
           onAgencyClick={onAgencyClick}
         />
         <FpdsLeaderboardCard
@@ -3696,6 +3812,8 @@ function FpdsLeaderboards({
           subtitle="The incumbents to KNOW — too big to team with. For partners, see Tier 2 below."
           rows={data?.top_vendors || []}
           loading={loading}
+          failed={!!data?.failed_categories?.includes('recipient')}
+          onRetry={retry}
           linkVendor
           email={email}
         />
@@ -3709,6 +3827,8 @@ function FpdsLeaderboardCard({
   subtitle,
   rows,
   loading,
+  failed,
+  onRetry,
   linkVendor,
   email,
   onAgencyClick,
@@ -3717,6 +3837,10 @@ function FpdsLeaderboardCard({
   subtitle: string;
   rows: FpdsRow[];
   loading: boolean;
+  /** The upstream request for this card FAILED: render a failure, never "No data". */
+  failed?: boolean;
+  /** Re-fetch the leaderboards (shown only on a failed card). */
+  onRetry?: () => void;
   linkVendor?: boolean;
   email?: string | null;
   /** Agency-card click handler. Wired only on the 3 agency cards
@@ -3740,7 +3864,15 @@ function FpdsLeaderboardCard({
       )}
 
       {!loading && rows.length === 0 && (
-        <p className="text-xs text-faint italic">No data for this NAICS + filter.</p>
+        <p className={failed ? 'text-xs text-amber-300' : 'text-xs text-faint italic'}>
+          {fpdsEmptyCardMessage(failed)}
+          {failed && onRetry && (
+            <>
+              {' '}
+              <button type="button" onClick={onRetry} className="underline hover:text-amber-200">Retry</button>
+            </>
+          )}
+        </p>
       )}
 
       {rows.length > 0 && (
@@ -4003,12 +4135,15 @@ interface AgencyTableRow {
   parentAgency: string;
   officeId: string;
   location: string;
-  setAsideSpending: number;
+  // null = not established for this row (office rows have no authoritative
+  // per-office set-aside source). Renders "—", never $0.
+  setAsideSpending: number | null;
   totalSpending: number;          // All contracts (no set-aside filter)
   contractCount: number;
   satSpending: number;
   satContractCount: number;
-  metric_top_spending: number;
+  // null = set-aside not established (NAICS search, office row). Never rank/show as $0.
+  metric_top_spending: number | null;
   metric_top_total: number;       // For "Top Total $" sort lens
   metric_contracts: number;
   metric_easy_entry: number;
@@ -4018,11 +4153,22 @@ interface AgencyTableRow {
   upcomingEventCount: number;
   satRatio: number;
   isSubAgency: boolean;
+  coveredByRollup?: boolean;      // office row whose sub-agency also has a rollup row
   // Triage decision intel added 2026-05-25 (v1 card upgrade)
   avgBidders?: number | null;     // Avg # offers per contract; null when no data
   uniqueVendorCount?: number;     // Distinct primes who won at this office
   smallBizPercent?: number | null;  // 0..1 from SBA Goaling FY23 (parent level)
   topPrimes?: Array<{ name: string; contractCount?: number; totalValue?: number }>;
+  /** Server-signed snapshot for saving THIS row (Total spend + incumbents). Sent as-is; never rebuilt client-side. */
+  target_snapshot?: string | null;
+  /** Rollups: the tier-specific total (null when not established). */
+  savedTotalSpending?: number | null;
+  /** Server: the row's signed snapshot actually carries a saved total. */
+  snapshot_has_total?: boolean;
+  /** Server: what this response's category totals were measured for (e.g. 'NAICS 484230'). */
+  spend_scope_label?: string | null;
+  /** Server: how totalSpending was measured (only 'agency_category' is a complete total). */
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
 }
 
 // Sort lenses surfaced to the user. Slimmed May 23, 2026 per Eric:
@@ -4079,14 +4225,16 @@ function isDodAgency(row: AgencyTableRow): boolean {
   return DOD_AGENCY_PATTERNS.some(p => haystack.includes(p));
 }
 
-function formatRowCurrency(amount: number): string {
+function formatRowCurrency(amount: number | null | undefined): string {
+  // Unknown is not zero (Bug Prevention Rule #11).
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
   if (amount >= 1_000_000_000) return `$${(amount / 1_000_000_000).toFixed(1)}B`;
   if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
   if (amount >= 1_000) return `$${(amount / 1_000).toFixed(0)}K`;
   return `$${amount.toFixed(0)}`;
 }
 
-function AgencyTable({
+export function AgencyTable({
   email,
   naicsCode,
   pscCode,
@@ -4094,6 +4242,7 @@ function AgencyTable({
   veteranStatus,
   zipCode,
   excludeDOD,
+  locationStates,
   keyword,
   profileKeywords,
   onRowsChange,
@@ -4101,6 +4250,8 @@ function AgencyTable({
   parentAgencyFilter,
   onClearParentFilter,
   onLoadingChange,
+  searchKey,
+  onStatusChange,
 }: {
   email: string | null;
   naicsCode: string;
@@ -4109,6 +4260,9 @@ function AgencyTable({
   veteranStatus: string;
   zipCode: string;
   excludeDOD: boolean;
+  /** The research profile's States filter. Sent with the table's own request so its rows (and the
+   *  totals a saved target stores) are measured for the SAME states as the parent's headline. */
+  locationStates?: string[];
   /** Sport-mode keyword — drives keyword-first NAICS coverage on the server. */
   keyword?: string;
   /** Saved profile keywords — unioned into agency discovery in Auto mode. */
@@ -4117,7 +4271,7 @@ function AgencyTable({
   // set so the upstream charts (Spending by Agency, Set-Aside Mix)
   // can render from the same 96-row data this table uses, not the
   // legacy 7-row reportData.governmentBuyers path.
-  onRowsChange?: (rows: AgencyTableRow[]) => void;
+  onRowsChange?: (rows: AgencyTableRow[], searchKey?: string) => void;
   /** Fires with the parent-agency names the user has STARRED, so the
    *  parent can scope report generation to the user's selection. */
   onSelectedAgenciesChange?: (agencies: string[]) => void;
@@ -4130,9 +4284,35 @@ function AgencyTable({
   /** Bubbles the agency-fetch loading state up so the panel header can show a
    *  moving indicator while the slow find-agencies call is still in flight. */
   onLoadingChange?: (loading: boolean) => void;
+  /** Bubbles the settled outcome (ok / error / skipped) so the parent can stop
+   *  showing "…" when the fetch failed instead of waiting forever. */
+  onStatusChange?: (status: AgencyFetchStatus, searchKey: string) => void;
+  /** Identifies the current search; reported with each status so the parent never
+   *  applies one search's outcome to another. */
+  searchKey?: string;
 }) {
   const [rows, setRows] = useState<AgencyTableRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [fetchStatus, setFetchStatus] = useState<AgencyFetchStatus>('idle');
+  const reportersRef = useRef({ onLoadingChange, onStatusChange, searchKey: searchKey || '', fetchStatus });
+  // Synced in an effect (not during render); declared first so it runs before the
+  // reporting effect below.
+  useEffect(() => {
+    reportersRef.current = { onLoadingChange, onStatusChange, searchKey: searchKey || '', fetchStatus };
+  });
+  // Report on status CHANGE only, tagged with the search it belongs to.
+  useEffect(() => {
+    reportersRef.current.onStatusChange?.(fetchStatus, reportersRef.current.searchKey);
+  }, [fetchStatus]);
+  // On unmount, never leave the parent's header spinner / "…" stuck on a fetch that
+  // this component will no longer finish (its finally is skipped once cancelled).
+  // A SETTLED outcome is kept (the parent holds it across Map → Reports); only an
+  // in-flight fetch becomes 'interrupted'.
+  useEffect(() => () => {
+    const r = reportersRef.current;
+    r.onLoadingChange?.(false);
+    if (r.fetchStatus === 'loading') r.onStatusChange?.('interrupted', r.searchKey);
+  }, []);
   // Bubble the agency-fetch loading state to the panel header so it can show a
   // moving indicator (the find-agencies call runs ~3-8s after the leaderboards
   // already rendered — users couldn't tell more was still coming).
@@ -4215,10 +4395,23 @@ function AgencyTable({
   // The endpoint itself does the 24h cache layer — we just call it.
   useEffect(() => {
     const sportKw = (keyword || '').trim();
-    if (!email || (!naicsCode.trim() && !sportKw)) return;
+    if (!email || (!naicsCode.trim() && !sportKw)) {
+      // A previous run may have been cancelled mid-flight (its finally is skipped),
+      // so loading must be reset here or the spinner never stops.
+      setLoading(false);
+      setFetchStatus(email ? 'idle' : 'skipped');
+      return;
+    }
 
     let cancelled = false;
+    // The search this request belongs to (the ref-sync effect above has already run).
+    const requestKey = reportersRef.current.searchKey;
     setLoading(true);
+    setFetchStatus('loading');
+    // Report the start WITH this request's key even when status was already
+    // 'loading' (a search change mid-flight does not re-run the status effect), so
+    // the parent never keeps the previous search's outcome.
+    reportersRef.current.onStatusChange?.('loading', requestKey);
     setError(null);
     setNaicsSuggestions([]);
 
@@ -4234,6 +4427,7 @@ function AgencyTable({
         businessType,
         veteranStatus,
         zipCode,
+        locationStates: locationStates || [],
         excludeDOD,
       }),
     })
@@ -4262,20 +4456,26 @@ function AgencyTable({
             // agency breakdown timed out on a market too big for the budget.
             setError(data.message || 'This market is too large to break down all at once. Narrow it down — pick a state, add a set-aside, or use a more specific NAICS/PSC — then try again.');
           } else {
-            setError(data?.error || 'Could not load research data');
+            // upstream_error carries a readable message; show it, not the token.
+            setError(data?.message || data?.error || 'Could not load research data');
           }
+          // Only the server's explicit confirmed-empty outcome is a settled zero
+          // (rendered as the calm broaden-filters state below); everything else,
+          // including an upstream outage, is a failure = unknown.
+          setFetchStatus(data?.empty_confirmed === true ? 'ok' : 'error');
           setRows([]);
-          onRowsChange?.([]);
+          onRowsChange?.([], requestKey);
           return;
         }
         const nextRows = (data.agencies || []) as AgencyTableRow[];
         setRows(nextRows);
+        setFetchStatus('ok');
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
         // Bubble the full row set to the parent for chart rendering.
         // Done inside the success branch so we never send the parent
         // a stale array during an error retry.
-        onRowsChange?.(nextRows);
+        onRowsChange?.(nextRows, requestKey);
 
         // Bulk-fetch SBA Goaling small-business share for the
         // unique parent agencies in this row set. ONE network call
@@ -4321,15 +4521,16 @@ function AgencyTable({
         } else {
           setError('Network error loading research data');
         }
+        setFetchStatus('error');
         setRows([]);
-        onRowsChange?.([]);
+        onRowsChange?.([], requestKey);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
 
     return () => { cancelled = true; };
-  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, keyword, profileKeywords?.join('|'), onRowsChange]);
+  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, (locationStates || []).join(','), keyword, profileKeywords?.join('|'), onRowsChange]);
 
   // Slice 3B — fetch my saved target list once per email change. We
   // store (office_name → target_id) so the row ★ indicator and the
@@ -4406,6 +4607,9 @@ function AgencyTable({
           pain_point_count: row.painPointCount,
           open_opp_count: row.openOppCount,
           upcoming_event_count: row.upcomingEventCount,
+          // THIS row's own server-signed snapshot (captured with the row, so a later results refresh
+          // cannot pair it with another row's data). Total spend + incumbents come only from it.
+          target_snapshot: row.target_snapshot ?? null,
           // Provenance — the active search filters that surfaced this
           // office. naicsCode/pscCode are AgencyTable props. Lets My
           // Target List show "surfaced from PSC D316" (roadmap Slice 5b).
@@ -4539,7 +4743,7 @@ function AgencyTable({
         copy.sort((a, b) => b.metric_top_total - a.metric_top_total);
         break;
       case 'top_spending':
-        copy.sort((a, b) => b.metric_top_spending - a.metric_top_spending);
+        copy.sort(compareTopSpendingDesc);
         break;
       case 'civilian_first':
         // Civilians first, then DOD. Within each group, sort by
@@ -4550,7 +4754,7 @@ function AgencyTable({
           const aDod = isDodAgency(a) ? 1 : 0;
           const bDod = isDodAgency(b) ? 1 : 0;
           if (aDod !== bDod) return aDod - bDod;  // civilians (0) come before DOD (1)
-          return b.metric_top_spending - a.metric_top_spending;
+          return compareTopSpendingDesc(a, b);
         });
         break;
       case 'easy_entry':
@@ -4616,6 +4820,8 @@ function AgencyTable({
         uniqueVendorCount: r.uniqueVendorCount,
         smallBizPercent: r.smallBizPercent,
         topPrimes: r.topPrimes,
+        target_snapshot: r.target_snapshot ?? null,
+        savedTotalSpending: r.savedTotalSpending ?? null,
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
 
@@ -4692,15 +4898,19 @@ function AgencyTable({
   const quickPicks = useMemo(() => {
     const pickBy = (lens: SortLens, mode: 'high' | 'low' = 'high'): AgencyTableRow | undefined => {
       if (rows.length === 0) return undefined;
+      // Set-aside lenses: only rows with MEASURED, positive spend can win. Unknown
+      // (null) is excluded rather than ranked as $0, and when nothing has measured
+      // spend there is no winner (the card shows "—"). Keyword searches carry the
+      // keyword-grounded TOTAL in metric_top_spending, so they still rank on total.
+      if (lens === 'top_spending') return pickTopSpending(rows);
+      // civilian_first: top civilian agency; DoD only when no civilian has spend.
+      if (lens === 'civilian_first') {
+        return pickTopSpending(rows, (r) => !isDodAgency(r)) ?? pickTopSpending(rows);
+      }
       const copy = [...rows];
       const metric = (r: AgencyTableRow): number => {
         switch (lens) {
           case 'top_total':      return r.metric_top_total;
-          case 'top_spending':   return r.metric_top_spending;
-          // civilian_first ranks DOD lower by giving them a
-          // negative spend signal — quick-pick still picks the
-          // top civilian agency.
-          case 'civilian_first': return isDodAgency(r) ? -1 : r.metric_top_spending;
           // easy_entry now sorts by SBA Goaling SB% per parent agency.
           // metric_easy_entry on the row is the legacy SAT-based score,
           // which is still useful as a tie-breaker but no longer the
@@ -4709,6 +4919,7 @@ function AgencyTable({
           // main table sort uses sbShareFor() instead.
           case 'easy_entry':     return r.metric_easy_entry;
           case 'contracts':      return r.metric_contracts;
+          default:               return r.metric_top_total;
         }
       };
       copy.sort((a, b) => mode === 'high' ? metric(b) - metric(a) : metric(a) - metric(b));
@@ -4752,7 +4963,10 @@ function AgencyTable({
   // failure — show it as a calm "broaden your filters" state, not an alarming red
   // banner that contradicts the FPDS leaderboard above (Eric, Jun 23). A genuine
   // server/validation error (with replacement code suggestions) still shows red.
-  const isEmptyResult = !!error && !naicsSuggestions.length && /no matching agencies|no agencies/i.test(error);
+  // Decided by the response OUTCOME (fetchStatus 'ok' with an error = confirmed
+  // empty), never by matching the copy: an outage message must not render as
+  // "change your filters".
+  const isEmptyResult = !!error && !naicsSuggestions.length && fetchStatus === 'ok';
   if (isEmptyResult) {
     return (
       <section className="rounded-xl border border-surface bg-ground/40 p-5 text-sm text-muted">
@@ -4845,7 +5059,11 @@ function AgencyTable({
           title="BIGGEST SPENDER"
           winner={quickPicks.biggest_spender}
           metricLabel="Spend"
-          metricValue={quickPicks.biggest_spender ? formatRowCurrency(quickPicks.biggest_spender.metric_top_spending) : '—'}
+          metricValue={quickPicks.biggest_spender
+            ? formatRowCurrency(quickPick.biggest_spender === 'top_total'
+              ? quickPicks.biggest_spender.metric_top_total
+              : quickPicks.biggest_spender.metric_top_spending)
+            : '—'}
           selectedLens={quickPick.biggest_spender}
           onLensChange={(lens) => setQuickPick(prev => ({ ...prev, biggest_spender: lens }))}
           rule="Highest tracked spending in your NAICS"
@@ -4986,7 +5204,7 @@ function AgencyTable({
                 <th className="text-right px-4 py-2 font-medium">Contracts</th>
                 <th
                   className="text-right px-4 py-2 font-medium"
-                  title="% of this agency's FY23 contracting that went to small businesses. Source: SBA Small Business Goaling Report."
+                  title="% of the PARENT DEPARTMENT's FY23 contracting that went to small businesses (department-level, not this office). Source: SBA Small Business Goaling Report."
                 >% SB</th>
                 <th className="text-right px-4 py-2 font-medium">Open Opps</th>
                 <th className="text-right px-4 py-2 font-medium">Events</th>
@@ -5211,7 +5429,7 @@ function sbaCategoryShortLabel(category: string): string {
     .replace(/Not a Small Business$/, 'Not SB');
 }
 
-function SbaMixSection({ agencyName }: { agencyName: string }) {
+export function SbaMixSection({ agencyName }: { agencyName: string }) {
   const [data, setData] = useState<SbaGoalingResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -5278,7 +5496,7 @@ function SbaMixSection({ agencyName }: { agencyName: string }) {
             </div>
             <div className="text-xs text-faint mt-1">
               of {(data.funding_department || agencyName).toLowerCase().replace(/(^|\s)\S/g, (s) => s.toUpperCase())}&apos;s
-              {' '}${(data.total || 0 / 1e9).toFixed(2)}B FY{data.fiscal_year} spend went to small businesses
+              {' '}{formatReportedAmount(data.total)} FY{data.fiscal_year} spend went to small businesses
             </div>
           </div>
 
@@ -5289,7 +5507,7 @@ function SbaMixSection({ agencyName }: { agencyName: string }) {
                 key={c.category}
                 className={SBA_CATEGORY_COLORS[c.category] || 'bg-slate-600'}
                 style={{ width: `${(c.pct * 100).toFixed(2)}%` }}
-                title={`${c.category}: $${(c.dollars / 1e6).toFixed(1)}M (${(c.pct * 100).toFixed(1)}%)`}
+                title={`${c.category}: ${formatReportedAmount(c.dollars)} (${(c.pct * 100).toFixed(1)}%)`}
               />
             ))}
           </div>
@@ -5307,7 +5525,7 @@ function SbaMixSection({ agencyName }: { agencyName: string }) {
                 </span>
                 <span className="shrink-0 text-muted tabular-nums">
                   {(c.pct * 100).toFixed(1)}%
-                  <span className="text-slate-600 ml-2">${(c.dollars / 1e6).toFixed(0)}M</span>
+                  <span className="text-faint ml-2">{formatReportedAmount(c.dollars)}</span>
                 </span>
               </li>
             ))}
@@ -5369,7 +5587,7 @@ function AgencyDrawer({
         {/* Header — sticky so the close button is always reachable */}
         <div className="sticky top-0 bg-ground border-b border-surface px-6 py-4 flex justify-between items-start gap-4 rounded-t-xl">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold text-white truncate">{row.contractingOffice || row.name}</h2>
+            <h2 className="text-xl font-bold text-ink truncate">{row.contractingOffice || row.name}</h2>
             {row.subAgency && (
               <p className="text-xs text-faint mt-0.5 truncate">
                 {row.subAgency}
@@ -5393,15 +5611,17 @@ function AgencyDrawer({
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <DrawerStat
               label="Total Spending"
-              value={formatRowCurrency(row.totalSpending)}
+              value={formatRowCurrency(displayTotalSpending(row))}
               tone="slate"
-              hint="All contracts in your NAICS (no set-aside filter)"
+              hint={totalSpendingHint(row)}
             />
             <DrawerStat
               label="Set-Aside Spending"
               value={formatRowCurrency(row.setAsideSpending)}
               tone="emerald"
-              hint="Filtered to contracts matching your business type"
+              hint={row.setAsideSpending === null
+                ? 'Not established for this office — set-aside $ is measured at the agency level'
+                : 'Filtered to contracts matching your business type'}
             />
             <DrawerStat
               label="Total Contracts"
@@ -5489,7 +5709,7 @@ function AgencyDrawer({
                 className="flex items-center justify-between bg-ground hover:bg-surface border border-hairline rounded-lg p-3 transition-colors"
               >
                 <div>
-                  <div className="text-sm font-semibold text-white">SAM.gov Opportunities</div>
+                  <div className="text-sm font-semibold text-ink">SAM.gov Opportunities</div>
                   <div className="text-xs text-faint">Search active contracts at this office</div>
                 </div>
                 <span className="text-faint">↗</span>
@@ -5501,7 +5721,7 @@ function AgencyDrawer({
                 className="flex items-center justify-between bg-ground hover:bg-surface border border-hairline rounded-lg p-3 transition-colors"
               >
                 <div>
-                  <div className="text-sm font-semibold text-white">USAspending.gov</div>
+                  <div className="text-sm font-semibold text-ink">USAspending.gov</div>
                   <div className="text-xs text-faint">View historical spending</div>
                 </div>
                 <span className="text-faint">↗</span>
@@ -5541,7 +5761,7 @@ function AgencyDrawer({
             ) : (
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-white">Add to my target list</div>
+                  <div className="text-sm font-semibold text-ink">Add to my target list</div>
                   <p className="text-xs text-faint">
                     Save this office to a persistent list you can work over months.
                   </p>
@@ -6381,4 +6601,33 @@ function ReportViewer({
       )}
     </div>
   );
+}
+
+/**
+ * Total Spend shown in the drawer and the Start Tracking modal: a rollup's tier-specific amount (the
+ * value a saved target stores) when established, so the number means the same before and after saving;
+ * otherwise the row's existing figure (which is not what gets saved). The merged figure still drives
+ * ranking and sorting.
+ */
+export function displayTotalSpending(row: { totalSpending?: number | null; savedTotalSpending?: number | null }): number {
+  return row.savedTotalSpending != null ? row.savedTotalSpending : (row.totalSpending || 0);
+}
+
+/**
+ * Drawer hint for Total Spending. Names the server-derived scope (NAICS / PSC / keyword) instead of
+ * assuming NAICS, and promises "saved if you track it" only when the row's signed snapshot actually
+ * carries that total (snapshot_has_total, set by the server).
+ */
+export function totalSpendingHint(row: {
+  spend_scope_label?: string | null;
+  snapshot_has_total?: boolean;
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+}): string {
+  const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
+  // Only an authoritative rollup (spending_by_category) is "all contracts". An office's figure and a
+  // rollup with no category match are built from the award SAMPLE (capped, possibly the set-aside pass).
+  const base = row.totalSpendingBasis === 'agency_category'
+    ? `All contracts in ${scope} (no set-aside filter)`
+    : `Sampled from awards in ${scope}, not a complete total`;
+  return row.snapshot_has_total ? `${base}. This is the total saved if you track it.` : base;
 }

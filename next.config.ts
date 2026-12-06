@@ -559,6 +559,23 @@ const nextConfig: NextConfig = {
           '/?utm_source=youtube&utm_medium=video&utm_campaign=:slug',
         permanent: false,
       },
+      // Team tracking links (weekly meeting, 2026-11-30): one short, ad-free link per team member to
+      // the homepage and one to pricing, e.g. getmindy.ai/go/usama and getmindy.ai/go/usama/pricing.
+      // utm_content = the person, so sign-ups and trials are attributable per person in gca_attr.
+      // 307 so the params can change later. Replaces free Bitly links, which show an ad first.
+      // The /pricing rule must precede the bare /go/:person rule.
+      {
+        source: '/go/:person/pricing',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination: '/pricing?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person',
+        permanent: false,
+      },
+      {
+        source: '/go/:person',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination: '/?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person',
+        permanent: false,
+      },
       // Legacy onboarding pages RETIRED — the real onboarding is /app/onboarding.
       // Nothing in the app linked to these; only old bookmarks/emails could hit them.
       // 301 (permanent) so any stale link lands on the real flow, no dead form, no lost
