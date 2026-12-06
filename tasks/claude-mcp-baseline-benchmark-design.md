@@ -108,7 +108,8 @@ Each dimension is graded per prompt as `better` / `same` / `worse` against the b
 
 `tasks/ask-mindy-vs-claude-mcp-<YYYY-MM-DD>.md`, committed with the PR whose release it gates:
 
-1. Header: the Ask Mindy commit and preview URL, the baseline set version, the flags in effect.
+1. Header: the full reviewed Ask Mindy commit, a share-safe preview URL without bypass credentials or private
+   parameters, the baseline set version, and the flags in effect.
 2. Gate table: prompt × hard dimension, showing `better` / `same` / `worse` with a one-line reason and the evidence
    pointer.
 3. Soft table: the same shape, for the soft signals.
@@ -117,7 +118,9 @@ Each dimension is graded per prompt as `better` / `same` / `worse` against the b
 5. **Where Ask Mindy is better**: so a change does not regress our own strengths.
 6. Baseline errors found (unsupported baseline claims), so they are never copied.
 
-The report holds only synthetic company data and public federal records, the same rule as the fixtures.
+Review the generated report and its evidence pointers before any public commit. Remove private records, customer
+identifiers, account addresses, credentials and private links. The public report holds only synthetic company data and
+public federal records, the same rule as the fixtures. Record evidence that cannot be shared as blocked in the PR Proof.
 
 ## 6. Release bar
 

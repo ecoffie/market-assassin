@@ -46,9 +46,22 @@ changes Ask Mindy answers, the same fixed prompts answered by Claude with the Mi
 misses; the dates policy; sourcing and attribution. **Soft signals** (reported, not blocking): structure, tone, length,
 approach. Each run writes `tasks/ask-mindy-vs-claude-mcp-<date>.md` with a learnings section. Design:
 `tasks/claude-mcp-baseline-benchmark-design.md`. **Built** (runner, graders, judge, report: #2636 #2637 #2642 #2655
-#2658): run `--set claude-mcp-baseline` from `verify-ask-mindy` alongside R1–R10. **The operator baseline transcripts
-are not recorded yet**, so until they are, B-prompts are graded absolutely and the missed-facts gate cannot run: also
-attach a manual side-by-side with a Claude + MCP answer for the changed behavior.
+#2658). Run R1–R10 from `verify-ask-mindy` and run the full baseline against the preview for the reviewed SHA:
+
+```bash
+npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline \
+  --host "$REVIEWED_PREVIEW_URL" --email "$INTERNAL_TEST_ACCOUNT" \
+  --judge --commit "$REVIEWED_PR_SHA" --flags "$REVIEWED_PREVIEW_FLAGS" \
+  --report "$LOCAL_REPORT_PATH"
+```
+
+Use the full reviewed SHA and a share-safe preview URL. Review the local report for private data before saving it
+as the PR's release artifact. For the normal gate, confirm every hard check ran and inspect the report as well as the exit
+status. Report any unavailable check as `BLOCKED` in the PR Proof with the affected prompts, reason and next step.
+
+**Until the operator transcripts are recorded**, run the same command with the judge and report enabled. B-prompts are
+graded absolutely. Record baseline-supported missed facts as `BLOCKED (baseline transcripts unavailable)` and attach a
+manual Claude + MCP side-by-side for the changed behavior. The manual comparison is interim evidence.
 
 **Panel renders what the API returns** (rendered rows == API rows): `/verify-panel <name>`.
 
