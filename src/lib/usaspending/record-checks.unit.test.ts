@@ -119,6 +119,26 @@ describe('fields the record does not report are not_checked, never checked-clean
     expect(c.checked).not.toContain('psc');
     expect(c.not_checked).toContain('psc');
   });
+  // Reviewer A on #3071 @7bfeb0e4: two overclaims.
+  it('place_of_performance with no recipient city/state to compare against is not_checked (never "no conflicts")', () => {
+    const c = checkAwardRecord({ ...base, pscCode: 'R408', naicsCode: '541611', description: 'PROGRAM SUPPORT', recipientCity: null, recipientState: null });
+    expect(c.checked).not.toContain('place_of_performance');
+    expect(c.not_checked).toContain('place_of_performance');
+    expect(recordChecksNote(c)).toMatch(/not checked: place_of_performance/);
+  });
+  it('place_of_performance with only the recipient state but no PoP state is not_checked', () => {
+    const c = checkAwardRecord({ ...base, recipientCity: null, recipientState: 'CO', popState: null });
+    expect(c.not_checked).toContain('place_of_performance');
+  });
+  it('place_of_performance stays checked when the recipient state and PoP state can be compared', () => {
+    const c = checkAwardRecord({ ...base, recipientCity: null, recipientState: 'CO', popState: 'CO' });
+    expect(c.checked).toContain('place_of_performance');
+  });
+  it('naics with no PSC is not_checked: only the utility check could run, not the PSC/NAICS sector check', () => {
+    const c = checkAwardRecord({ ...base, pscCode: null, naicsCode: '541611', description: 'PROGRAM SUPPORT' });
+    expect(c.checked).not.toContain('naics');
+    expect(c.not_checked).toContain('naics');
+  });
 });
 
 // Codex pre-check on #3071 (Builder 1): false conflicts the host is told never to repeat as fact.
