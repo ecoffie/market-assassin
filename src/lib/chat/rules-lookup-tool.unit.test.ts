@@ -168,6 +168,15 @@ describe('lookup_govcon_rules on the real register (Codex on #2683)', async () =
     for (const c of r.claims as Array<Record<string, unknown>>) if (c.kind === 'consortium') expect(JSON.stringify(c).toLowerCase()).toMatch(/medic/);
   });
 
+  it('status/filler words never qualify a consortium: "open medical prototype consortium" does not return ERDC ("continuously open")', async () => {
+    for (const q of ['open medical prototype consortium', 'which consortium is currently open for medical work', 'any active medical consortium']) {
+      const r = await run(q, RULES_KB_CHECKED_ON);
+      const ids = ((r.claims ?? []) as Array<Record<string, unknown>>).map((c) => c.claim_id);
+      expect(ids, q).not.toContain('KB-C12');
+      for (const c of (r.claims ?? []) as Array<Record<string, unknown>>) if (c.kind === 'consortium') expect(JSON.stringify(c).toLowerCase(), q).toMatch(/medic/);
+    }
+  });
+
   it('a register outage and an empty query are never billed as a success', async () => {
     const { classifyBillingOutcome } = await import('@/lib/mcp/credit-integrity');
     const down = await makeRulesLookupTool({ db: () => null }).execute({ query: 'Rule of Two' });

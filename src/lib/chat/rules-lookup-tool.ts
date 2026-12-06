@@ -127,19 +127,31 @@ function shape(r: RegisterRow, use: Use, state: string) {
 }
 
 /** Words every OTA consortium query shares: they never make a consortium RELEVANT on their own. */
-const GENERIC_CONSORTIUM_WORDS = new Set(['consortium', 'consortia', 'prototype', 'prototypes', 'prototyping', 'ota', 'otas', 'other', 'transaction', 'transactions', 'authority', 'agreement', 'agreements', 'technology', 'technologies', 'area', 'areas', 'the', 'a', 'an', 'for', 'of', 'and', 'in', 'on', 'with', 'to', 'which', 'what', 'who', 'is', 'are', 'covers', 'cover', 'runs', 'run', 'call', 'calls', 'project', 'projects']);
+const GENERIC_CONSORTIUM_WORDS = new Set(['consortium', 'consortia', 'prototype', 'prototypes', 'prototyping', 'ota', 'otas', 'other', 'transaction', 'transactions', 'authority', 'agreement', 'agreements', 'technology', 'technologies', 'area', 'areas', 'the', 'a', 'an', 'for', 'of', 'and', 'in', 'on', 'with', 'to', 'which', 'what', 'who', 'is', 'are', 'covers', 'cover', 'runs', 'run', 'call', 'calls', 'project', 'projects',
+  // Status and filler words a customer adds to any consortium question. They describe the ASK, never the topic, so they
+  // must not qualify a consortium: "open medical prototype consortium" returned ERDC on "continuously open" (Codex on #2683).
+  'open', 'opened', 'opening', 'current', 'currently', 'active', 'now', 'today', 'new', 'latest', 'recent', 'issuing', 'accepting',
+  'available', 'any', 'all', 'some', 'there', 'that', 'this', 'these', 'those', 'where', 'how', 'when', 'why', 'does', 'do', 'did',
+  'can', 'could', 'should', 'would', 'will', 'i', 'me', 'my', 'we', 'us', 'our', 'you', 'your', 'it', 'its', 'find', 'list', 'show',
+  'tell', 'about', 'join', 'joining', 'member', 'members', 'membership', 'work', 'works', 'working', 'related', 'like', 'or', 'by',
+  'at', 'from', 'be', 'has', 'have', 'get', 'good', 'best', 'top', 'government', 'federal', 'contract', 'contracts', 'contracting',
+  'opportunity', 'opportunities', 'sell', 'selling']);
 
 /**
  * A consortium row is returned only when a DISTINCTIVE query word (not "consortium", "prototype", "OTA"…) appears in it,
- * so "medical prototype consortium" never returns ERDC on the generic words alone (Codex on #2683). Rule rows are not
- * filtered. A query made only of generic words keeps the ranker's order.
+ * so "medical prototype consortium" never returns ERDC on the generic words alone (Codex on #2683). Status/filler words
+ * ("open", "current", "any") are generic too, matching is whole-word, and at least half the distinctive words must
+ * appear. Rule rows are not filtered. A query made only of generic words keeps the ranker's order.
  */
 export function consortiumMatches(query: string, r: Pick<RegisterRow, 'search_text' | 'claim' | 'keywords'>): boolean {
   const words = query.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   const distinctive = words.filter((w) => w.length > 1 && !GENERIC_CONSORTIUM_WORDS.has(w));
   if (!distinctive.length) return true;
   const hay = ` ${[r.search_text, r.claim, ...(r.keywords ?? [])].join(' ').toLowerCase()} `;
-  return distinctive.some((w) => new RegExp(`[^a-z0-9]${w}`).test(hay));
+  // Whole words only (a plural "s"/"es" allowed), so "med" never matches "medical" text and "cyber" never matches inside an
+  // unrelated token. At least half the distinctive words must appear: one stray word is not topical relevance.
+  const hits = distinctive.filter((w) => new RegExp(`[^a-z0-9]${w}(?:e?s)?[^a-z0-9]`).test(hay)).length;
+  return hits >= Math.ceil(distinctive.length / 2);
 }
 
 /** A register outage is a system failure, never a billable success (Codex on #2683). */
