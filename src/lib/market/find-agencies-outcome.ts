@@ -56,6 +56,31 @@ export function isMarketConfirmedEmpty(e: EmptyMarketEvidence): boolean {
     && answeredEmpty(e.roster) && answeredEmpty(e.department);
 }
 
+/**
+ * Count raw spending_by_category rows that are NOT provably $0.
+ *
+ * Confirmed-empty must inspect raw category results rather than display-filtered
+ * rows (which drop unnamed rows and non-positive amounts):
+ *  - unnamed rows with non-zero spend still represent market activity;
+ *  - negative net obligations (deobligations) represent contract activity;
+ *  - missing / non-numeric / non-finite amounts are unknown, never $0.
+ *
+ * Only rows that explicitly report finite `amount === 0` do not count as evidence
+ * of market activity.
+ */
+export function countCategoryActivityRows(
+  rows: ReadonlyArray<{ amount?: unknown } | null | undefined>,
+): number {
+  let count = 0;
+  for (const r of rows) {
+    const amount = r && typeof r === 'object' ? r.amount : undefined;
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount !== 0) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 /** What TMR answers when it produced no agency rows. */
 export function emptyMarketResponse(e: EmptyMarketEvidence) {
   if (isMarketConfirmedEmpty(e)) {

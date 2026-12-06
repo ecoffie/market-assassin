@@ -8,6 +8,7 @@ import {
 import { listMcpTools } from '@/lib/mcp/tool-registry';
 import { TIER0_TOOL_NAMES } from './tier0-tools';
 import { chatToolPolicy, isChatOfferable } from './chat-tool-policy';
+import { LOOKUP_RULES } from './rules-lookup-tool';
 
 const NID = '6ba812a7e0284f79bc44c4932777c340';
 const ctx = { kind: 'opportunity' as const, noticeId: NID };
@@ -195,8 +196,9 @@ describe('describeDeadline — time zones are converted in code, never by the mo
 
 describe('CARD_CHAT_TOOLS — a narrowing list of real, chat-allowed tools', () => {
   it('every name is a registered tool and passes the chat tool policy', () => {
-    // find_my_documents is a private tool registered by the chat route when VAULT_ASK_MINDY_UPLOADS is on.
-    const registered = new Set<string>([...listMcpTools().map((d) => String((d.function as { name?: string }).name)), ...TIER0_TOOL_NAMES, FIND_MY_DOCUMENTS]);
+    // find_my_documents is a private tool registered by the chat route when VAULT_ASK_MINDY_UPLOADS is on;
+    // lookup_govcon_rules is a chat-private tool registered by the chat route on both engines.
+    const registered = new Set<string>([...listMcpTools().map((d) => String((d.function as { name?: string }).name)), ...TIER0_TOOL_NAMES, FIND_MY_DOCUMENTS, LOOKUP_RULES]);
     for (const n of CARD_CHAT_TOOLS) {
       expect(registered.has(n), n).toBe(true);
       expect(isChatOfferable(chatToolPolicy(n, true)), n).toBe(true);

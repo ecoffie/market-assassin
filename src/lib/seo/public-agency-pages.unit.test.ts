@@ -200,7 +200,9 @@ describe('public agency directory', () => {
 
     const usitc = getPublicAgencyBySlug('us-international-trade-commission');
     expect(usitc?.cgac).toBe('034');
-    expect(getAgencyBySlug('us-international-trade-commission')?.cgac).toBe('061');
+    // The generated snapshot is regenerated from the corrected toptier codes (#3094), so it now carries 034 itself; the
+    // overlay's correction stays idempotent.
+    expect(getAgencyBySlug('us-international-trade-commission')?.cgac).toBe('034');
 
     const codes = new Map<string, string[]>();
     for (const agency of listPublicAgencies()) {
@@ -336,15 +338,19 @@ describe('agency pages', () => {
     expect(html.slice(sourcedAt, snapshotAt)).not.toContain('Claims processing automation');
     expect(html.slice(sourcedAt, snapshotAt)).not.toContain('Electronic health records (EHR) modernization');
     expect(html.indexOf('Claims processing automation')).toBeGreaterThan(snapshotAt);
-    expect(html).toContain('$5.1B allocated for Electronic Health Record Modernization');
-    expect(html).toContain(PUBLIC_PRIORITY_DOLLAR_NOTE);
+    expect(html).not.toContain('$5.1B allocated for Electronic Health Record Modernization');
+    expect(html).toContain('$3.5B requested in VA FY2026 Budget Submission across Electronic Health Record Modernization (EHRM)');
+    expect(html).toContain('https://www.va.gov/budget/products.asp');
     expect(html).not.toContain('Where the money is moving');
-    expect(html).toContain('Not an obligation and not spending');
+    const obligations = html.match(/<li\b[^>]*>\$45\.8B estimated FY2025 obligations[\s\S]*?<\/li>/)?.[0];
+    expect(obligations).toContain('Estimated obligations.');
+    expect(html).toContain('budget request, estimated obligations');
+    expect(html).not.toMatch(/not an obligation|not obligations/i);
   });
 });
 
 describe('public priority dollars stay curated figures', () => {
-  it('keeps the dollar text and marks it as not an obligation', () => {
+  it('keeps the dollar text and identifies the unverified figure', () => {
     const line = classifyPublicPriority(
       '$5.1B allocated for Electronic Health Record Modernization (EHRM)',
     );
