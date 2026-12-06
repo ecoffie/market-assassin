@@ -144,3 +144,14 @@ export function warehouseDefenseLag(opts: {
     note: `Defense (DoD, including Navy, Army and Air Force) contract actions are published with a ~${a.lag_days}-day delay, so Defense dollars after about ${a.dod_complete_through} may not be in these totals yet; the window runs through ${windowEnd}.`,
   };
 }
+
+/**
+ * Does a fiscal-year / date window reach the Defense publication delay? Dates only, no Defense evidence: true means
+ * the delay CAN apply to this window, false means the window ends before it (provable from the dates alone).
+ * Same cutoff as warehouseDefenseLag (#3081).
+ */
+export function windowReachesDefenseLag(opts: {
+  fyFrom?: number | null; fyTo?: number | null; dateFrom?: string | null; dateTo?: string | null; now?: Date;
+}): boolean {
+  return warehouseDefenseLag({ ...opts, defenseEvidence: 'window check' }) !== null;
+}
