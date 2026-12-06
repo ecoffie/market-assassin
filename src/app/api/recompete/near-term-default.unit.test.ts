@@ -254,12 +254,19 @@ describe('/api/recompete #3100 follow-ups (same-day fresh Show-all count & Jan-3
     });
   });
 
-  it('countNearTerm >= months is a clear 400 (near-term window must be strictly narrower than months)', async () => {
-    for (const q of ['months=3&monthsMin=0&countNearTerm=3', 'months=6&monthsMin=0&countNearTerm=9']) {
+  it('invalid countNearTerm (non-integer, <=0, >= months, or combined with nonzero monthsMin) returns 400', async () => {
+    for (const [q, pattern] of [
+      ['months=3&monthsMin=0&countNearTerm=3', /countNearTerm must be less than months/],
+      ['months=6&monthsMin=0&countNearTerm=9', /countNearTerm must be less than months/],
+      ['months=24&monthsMin=0&countNearTerm=0.5', /countNearTerm must be a positive integer/],
+      ['months=24&monthsMin=0&countNearTerm=0', /countNearTerm must be a positive integer/],
+      ['months=24&monthsMin=0&countNearTerm=abc', /countNearTerm must be a positive integer/],
+      ['months=24&monthsMin=3&countNearTerm=2', /countNearTerm cannot be combined with a nonzero monthsMin/],
+    ] as const) {
       calls.length = 0;
       const res = await GET(new NextRequest(`http://localhost/api/recompete?naics=541512&${q}`));
       expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/countNearTerm must be less than months/);
+      expect((await res.json()).error).toMatch(pattern);
       expect(calls).toHaveLength(0);
     }
   });

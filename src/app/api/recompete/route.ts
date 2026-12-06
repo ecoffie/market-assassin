@@ -234,16 +234,20 @@ export async function GET(request: NextRequest) {
 // Build the last-good snapshot key from a filter's query params. Shared by the
 // happy path (save), the returned-error path, and the thrown-error guard above.
 function recompeteSnapshotKey(sp: URLSearchParams): string {
-  return `recompete:${new URLSearchParams({
+  const entries: Record<string, string> = {
     naics: sp.get('naics') || '', agency: sp.get('agency') || '', state: sp.get('state') || '',
     months: sp.get('months') || '18', monthsMin: sp.get('monthsMin') || '',
-    countNearTerm: sp.get('countNearTerm') || '',
     minValue: sp.get('minValue') || '', maxValue: sp.get('maxValue') || '',
     incumbent: sp.get('incumbent') || '', setAside: sp.get('setAside') || '',
     eligibleFor: sp.get('eligibleFor') || '',
     likelihood: sp.get('likelihood') || '', limit: sp.get('limit') || '50', offset: sp.get('offset') || '0',
     sort: sp.get('sort') || 'value', order: sp.get('order') || 'desc',
-  }).toString()}`;
+  };
+  // Only include countNearTerm when explicitly requested so existing KV snapshots for
+  // callers omitting countNearTerm stay reachable on deploy.
+  const countNearTerm = sp.get('countNearTerm') || '';
+  if (countNearTerm) entries.countNearTerm = countNearTerm;
+  return `recompete:${new URLSearchParams(entries).toString()}`;
 }
 
 async function handleRecompeteGet(request: NextRequest) {
@@ -347,19 +351,32 @@ async function handleRecompeteGet(request: NextRequest) {
   }
   const effectiveMonthsMin = explicitMonthsMin ?? 0;
   const nearTermDefault = effectiveMonthsMin > 0 && effectiveMonthsMin < monthsAhead;
-  const parsedCountNearTerm = countNearTermParam !== null && countNearTermParam !== '' ? Number(countNearTermParam) : NaN;
-  const explicitCountNearTerm = Number.isFinite(parsedCountNearTerm) && parsedCountNearTerm > 0
-    ? Math.floor(parsedCountNearTerm)
-    : undefined;
-  if (explicitCountNearTerm !== undefined && explicitCountNearTerm >= monthsAhead) {
-    return NextResponse.json(
-      { success: false, error: 'countNearTerm must be less than months (near-term window must be strictly narrower than months)' },
-      { status: 400 },
-    );
+  let explicitCountNearTerm: number | undefined;
+  if (countNearTermParam !== null && countNearTermParam !== '') {
+    const trimmed = countNearTermParam.trim();
+    if (!/^\d+$/.test(trimmed) || Number(trimmed) <= 0) {
+      return NextResponse.json(
+        { success: false, error: 'countNearTerm must be a positive integer' },
+        { status: 400 },
+      );
+    }
+    if (effectiveMonthsMin > 0) {
+      return NextResponse.json(
+        { success: false, error: 'countNearTerm cannot be combined with a nonzero monthsMin (near_term already reports the excluded count)' },
+        { status: 400 },
+      );
+    }
+    explicitCountNearTerm = Number(trimmed);
+    if (explicitCountNearTerm >= monthsAhead) {
+      return NextResponse.json(
+        { success: false, error: 'countNearTerm must be less than months (near-term window must be strictly narrower than months)' },
+        { status: 400 },
+      );
+    }
   }
   // Opt-in fresh near-term count for Show-all calls (monthsMin=0&countNearTerm=3): avoids
   // carrying a potentially stale pre-sync count across same-day data updates (#3100).
-  const shouldCountNearTerm = !nearTermDefault && explicitCountNearTerm !== undefined && explicitCountNearTerm < monthsAhead;
+  const shouldCountNearTerm = explicitCountNearTerm !== undefined;
 
   // One Eastern-day clock (federalToday) and clamped calendar-month math (addMonthsIso) shared across
   // ALL callers — including callers omitting monthsMin, monthsMin=0, monthsMin>0, ?stats=true,
