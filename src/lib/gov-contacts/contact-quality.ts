@@ -45,7 +45,7 @@
 const PLACEHOLDER_NAME_RE = /^(telephone|phone|fax|tel|facsimile)\s*:?\s*[\d().\-\s+]{6,}$/i;
 
 // The same defect with an EMAIL payload instead of digits:
-// "ELECTRONIC MAIL: AUSTIN.SHATTO@DLA.MIL" — 873 rows, every one an address, never a person.
+// "ELECTRONIC MAIL: JANE.DOE@AGENCY.EXAMPLE" — 873 rows, every one an address, never a person.
 // Matched as a whole PREFIX label, so a person whose name merely contains "mail" is unaffected.
 const EMAIL_LABEL_NAME_RE = /^electronic\s*mail\s*:/i;
 

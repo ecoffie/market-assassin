@@ -6,7 +6,7 @@
  * national agency directory. Measured on VA `36C24226Q0857` (demolition /
  * asbestos abatement, East Orange & Lyons NJ):
  *
- *   Michael.Spivack@va.gov is named 8x IN THE PACKAGE and appeared in NONE of
+ *   Jane.Doe@agency.example is named 8x IN THE PACKAGE and appeared in NONE of
  *   the 10 returned contacts, which instead listed unrelated VA staff.
  *
  * The contracting officer written on the customer's own solicitation is the
@@ -78,8 +78,8 @@ function nameFromEmail(email: string): string | null {
  * they appear only inside a past-performance questionnaire TEMPLATE dated
  * January 2024, a stale attachment carried along with the package. Spivack is
  * the person quotes and questions actually go to:
- *   "all questions ... must be submitted in writing to Michael.Spivack@va.gov"
- *   "Quotes shall be emailed to Michael Spivack at Michael.Spivack@va.gov"
+ *   "all questions ... must be submitted in writing to Jane.Doe@agency.example"
+ *   "Quotes shall be emailed to Jane Doe at Jane.Doe@agency.example"
  * So the signal that matters is SUBMISSION CONTEXT, not the job title printed
  * nearest the address. A title makes someone plausible; being the address the
  * solicitation routes offers to makes them correct.

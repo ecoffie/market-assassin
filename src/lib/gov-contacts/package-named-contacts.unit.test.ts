@@ -2,11 +2,11 @@
  * POTETO — Pursuit Dossier Truth: CONTACT.
  *
  * Measured on VA 36C24226Q0857 (demolition/asbestos, East Orange & Lyons NJ):
- * Michael.Spivack@va.gov is named 3x in the package and was named in NONE of
+ * Jane.Doe@agency.example is named 3x in the package and was named in NONE of
  * the 10 directory contacts the dossier returned. The package routes the actual
  * work to him:
- *   "all questions ... must be submitted in writing to Michael.Spivack@va.gov"
- *   "Quotes shall be emailed to Michael Spivack at Michael.Spivack@va.gov"
+ *   "all questions ... must be submitted in writing to Jane.Doe@agency.example"
+ *   "Quotes shall be emailed to Jane Doe at Jane.Doe@agency.example"
  * while Karmazyn/McIntosh appear only inside a past-performance questionnaire
  * TEMPLATE dated January 2024 — stale, yet both literally labelled
  * "Contracting Officer". Ranking on the printed title surfaced the stale
