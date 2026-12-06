@@ -134,7 +134,7 @@ function applyStateScope(filter: Record<string, unknown>, states: string[]): Rec
  */
 function reconcileMarketTotals(opts: {
   authoritativeMarketTotal: number;
-  rows: Array<{ name?: string; totalSpending?: number; metric_top_total?: number }>;
+  rows: Array<{ name?: string; totalSpending?: number | null; metric_top_total?: number }>;
   states: string[];
 }): number {
   const { authoritativeMarketTotal, rows, states } = opts;
@@ -249,7 +249,8 @@ interface TargetMarketResearchRow {
   // USASpending money signals
   /** null = not established for this row (render "—", never $0). */
   setAsideSpending: number | null;
-  totalSpending: number;           // ALL contracts (no set-aside filter)
+  /** ALL contracts (no set-aside filter); null when the buyer appeared only in the set-aside pass (outside top-100 total). */
+  totalSpending: number | null;
   /**
    * How totalSpending was measured. Only 'agency_category' (the authoritative spending_by_category
    * total) is complete; office rows are always 'office_sampled' (find-agencies caps award pagination).
@@ -312,6 +313,10 @@ interface TargetMarketResearchRow {
   hasOSBP: boolean;                // We have an OSBP contact for this agency
   osbp: { name?: string; director?: string; email?: string; phone?: string; address?: string } | null;  // Small Business office (stable command directory)
   isSubAgency: boolean;
+  /** True for agency/sub-agency rollup rows (false for specific contracting offices). */
+  isRollup?: boolean;
+  /** True when satSpending was established (SAT category pass succeeded/covered this buyer, or sampled awards had SAT). */
+  satEstablished?: boolean;
   satRatio: number;                // 0..1, for the "Easy Entry" badge
   /** Office row whose sub-agency ALSO has a rollup row here. Sum one or the other, never both. */
   coveredByRollup?: boolean;
@@ -568,7 +573,9 @@ export async function POST(request: NextRequest) {
     // tracked under their bare agency name again, as before sv18.
     // sv21 = a sub-agency rollup's saved total requires the category entry's parent to agree with the
     // row's parent (a same-named sub-agency under another department is not this buyer).
-    const SPEND_SCHEMA_VERSION = 'sv21';
+    // sv22 = append set-aside-only sub-agencies (outside top-100 by total, with totalSpending=null) and
+    // carry rollup SAT provenance (`isRollup`, `satEstablished`) for honest SAT fallback math.
+    const SPEND_SCHEMA_VERSION = 'sv22';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -778,13 +785,14 @@ export async function POST(request: NextRequest) {
     // to anchor the agency rows so the chart/table can't be missing a real buyer just
     // because it didn't land in the sampled-award set (Eric: "it should not change
     // that drastically"). The sampled awards only ENRICH (offices, vendors, SAT).
-    const subagencyCategoryTotals: Array<{ name: string; amount: number }> = [];
+    const subagencyCategoryTotals: Array<{ name: string; amount: number; parentAgency: string }> = [];
     // Authoritative per-sub-agency SET-ASIDE $ and SAT-eligible $ (≤ SAT threshold),
     // both from spending_by_category with the matching filter — deterministic, like
     // the total. Used to fill the Set-Aside $ and Easy-Entry/SAT columns on the
     // category-anchored rows (the buyers the award sample missed). Keyed by
     // normalizeAgencyKey(name).
     const setAsideCatByKey: Record<string, number> = {};
+    const setAsideCategoryEntries: Array<{ name: string; amount: number; parentAgency: string }> = [];
     const satCatByKey: Record<string, number> = {};
     // Whether the set-aside category pass actually ran + succeeded, and whether its
     // response was complete (fewer rows than the page limit). Without these, a
@@ -792,6 +800,10 @@ export async function POST(request: NextRequest) {
     // set-aside" — see resolveTmrSetAside (unknown is never zero).
     let setAsidePassEstablished = false;
     let setAsidePassComplete = false;
+    // Same provenance for the SAT category pass so SAT fallback math never suppresses
+    // covered offices behind a rollup whose SAT pass failed or truncated without it.
+    let satPassEstablished = false;
+    let satPassComplete = false;
     // A set-aside pass was REQUESTED (this business type / veteran status maps to
     // codes). If it was requested and did not establish, the result is not cached.
     let setAsidePassRequested = false;
@@ -895,7 +907,9 @@ export async function POST(request: NextRequest) {
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
             for (const r of catResults) {
-              if (r.name && (r.amount || 0) > 0) subagencyCategoryTotals.push({ name: r.name, amount: r.amount });
+              if (r.name && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
+                subagencyCategoryTotals.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
+              }
             }
             rosterOutcome = { count: subagencyCategoryTotals.length };
           }
@@ -941,14 +955,21 @@ export async function POST(request: NextRequest) {
             // complete) AFTER every row has been folded in without throwing.
             const parsed = parseCategoryPass(await res.json(), 100);
             if (!parsed) return;
+            const filteredResults = excludeDodRows(parsed.results, marketScope.excludeDOD);
             const target = key === 'setAside' ? setAsideCatByKey : satCatByKey;
-            for (const r of parsed.results) {
+            for (const r of filteredResults) {
               const k = normalizeAgencyKey(r.name);
               if (k) target[k] = Math.max(target[k] ?? r.amount, r.amount);
+              if (key === 'setAside' && r.name && r.amount > 0) {
+                setAsideCategoryEntries.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
+              }
             }
             if (key === 'setAside') {
               setAsidePassEstablished = true;
               setAsidePassComplete = parsed.complete;
+            } else if (key === 'sat') {
+              satPassEstablished = true;
+              satPassComplete = parsed.complete;
             }
           } catch { /* best-effort; set-aside column becomes unknown (null), never 0 */ }
         }));
@@ -1485,6 +1506,8 @@ export async function POST(request: NextRequest) {
           return { osbp, hasOSBP: !!osbp };
         })(),
         isSubAgency: !!a.subAgency && a.subAgency !== a.parentAgency,
+        isRollup: isRollupRow,
+        satEstablished: (typeof a.satSpending === 'number' && a.satSpending > 0) || (typeof a.satContractCount === 'number' && a.satContractCount > 0),
         satRatio,
       };
       if (isOfficeLevel) officeLevelRows.add(row);
@@ -1517,7 +1540,15 @@ export async function POST(request: NextRequest) {
         if (k) representedKeys.add(k);
       }
     }
-    for (const { name, amount } of subagencyCategoryTotals) {
+    // Anchor rows for every sub-agency in the total roster PLUS any sub-agency that
+    // fell outside the top-100-by-total yet appeared in the set-aside category pass
+    // (Q5 Gap 1: otherwise the Set-Aside lens can crown the wrong buyer and the SB mix
+    // can claim full coverage while omitting measured set-aside spend).
+    const catRowSources: Array<{ name: string; amount: number | null; parentAgency: string }> = [
+      ...subagencyCategoryTotals.map(({ name, amount, parentAgency }) => ({ name, amount, parentAgency })),
+      ...setAsideCategoryEntries.map(({ name, parentAgency }) => ({ name, amount: null, parentAgency })),
+    ];
+    for (const { name, amount, parentAgency } of catRowSources) {
       const key = normalizeAgencyKey(name);
       if (!key || representedKeys.has(key)) continue;
       representedKeys.add(key); // guard against category-response dupes
@@ -1544,49 +1575,55 @@ export async function POST(request: NextRequest) {
         }
       }
       const naicsAligned = naicsAlignedPainAgencies.has(name.toLowerCase());
-      const topPrimes = primesForRow({ subAgency: name, parentAgency: '', name });
-      const sb = resolveOsbp('', name, '');
+      const topPrimes = primesForRow({ subAgency: name, parentAgency, name });
+      const sb = resolveOsbp('', name, parentAgency);
       const osbp = sb?.director && !/ OSBP Director$/.test(sb.director)
         ? { name: sb.name, director: sb.director, email: sb.email, phone: sb.phone, address: sb.address }
         : (sb ? { name: sb.name, email: sb.email, phone: sb.phone, address: sb.address } : null);
 
       // Authoritative dollar columns from the extra category passes (deterministic).
+      // For a set-aside-only buyer (outside top-100 total), amount is null (unknown total):
+      // pass 0 as cap so resolveTmrSetAside keeps the measured set-aside figure uncapped.
       const setAsideSpending = resolveTmrSetAside({
         isOfficeLevel: false,
-        totalSpending: amount,
+        totalSpending: amount !== null ? amount : 0,
         categorySetAside: setAsideCatByKey[key],
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
         keyIsCategoryKey: true, // `key` IS an awarding_subagency key
       });
+      const satEstablished = satPassEstablished
+        && (satPassComplete || Object.prototype.hasOwnProperty.call(satCatByKey, key));
       const satSpending = satCatByKey[key] || 0;
       // Dollar-based SAT ratio (sample-free): share of this buyer's spend that's
       // under the SAT threshold. Stands in for the count-based ratio the sampled
       // rows use (no per-agency contract-count aggregate exists in USASpending).
-      const satRatio = amount > 0 ? Math.min(1, satSpending / amount) : 0;
+      const satRatio = amount !== null && amount > 0 ? Math.min(1, satSpending / amount) : 0;
 
       rows.push({
         id: `cat:${key}`,
         name,
         contractingOffice: name,
         subAgency: name,
-        parentAgency: '',
+        parentAgency,
         officeId: '',
         location: '',
         setAsideSpending,
         totalSpending: amount,
         // A roster row IS an awarding_subagency entry (no parent of its own to disagree with): its saved
-        // total is that tier's own (null when two distinct buyers collapsed onto this key).
-        totalSpendingBasis: subagencyTierByKey.get(key) != null ? 'agency_category' : 'agency_sampled',
-        savedTotalSpending: subagencyTierByKey.get(key) ?? null,
+        // total is that tier's own (null when two distinct buyers collapsed onto this key or when the
+        // buyer appeared only in the set-aside pass with no measured total).
+        totalSpendingBasis: amount !== null && subagencyTierByKey.get(key) != null ? 'agency_category' : 'agency_sampled',
+        savedTotalSpending: amount !== null ? (subagencyTierByKey.get(key) ?? null) : null,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: 0,
         satSpending,
         satContractCount: 0,
-        // Set-Aside lens sort: real set-aside $ for NAICS searches now that we have
-        // it; keyword searches still rank on the keyword-grounded total.
+        // Set-Aside lens sort: real set-aside $ for NAICS searches; keyword searches rank
+        // consistently on keyword-grounded total (null/unknown when total was not measured —
+        // never mix set-aside dollars into an all-contracts keyword ranking).
         metric_top_spending: keywordGrounded ? amount : setAsideSpending,
-        metric_top_total: amount,
+        metric_top_total: amount !== null ? amount : 0,
         metric_contracts: 0,
         // Easy-Entry magnitude: SAT $ scaled by the SAT ratio (replaces the
         // count-based score the sampled rows use). Ranks SAT-friendly buyers up.
@@ -1598,11 +1635,13 @@ export async function POST(request: NextRequest) {
         upcomingEventCount,
         avgBidders: null,
         uniqueVendorCount: 0,
-        smallBizPercent: lookupSmallBiz(name),
+        smallBizPercent: lookupSmallBiz(parentAgency || name),
         topPrimes,
         osbp,
         hasOSBP: !!osbp,
         isSubAgency: true,
+        isRollup: true,
+        satEstablished,
         satRatio,
       });
     }
@@ -1643,7 +1682,7 @@ export async function POST(request: NextRequest) {
       const CONC = 6;
       const needCount = rows
         .filter((r) => r.id.startsWith('cat:'))
-        .sort((a, b) => b.totalSpending - a.totalSpending)
+        .sort((a, b) => (b.totalSpending !== null ? b.totalSpending : -1) - (a.totalSpending !== null ? a.totalSpending : -1))
         .slice(0, ANCHORED_COUNT_CAP);
       for (let i = 0; i < needCount.length; i += CONC) {
         // Re-check the budget between batches so a slow first round doesn't drag

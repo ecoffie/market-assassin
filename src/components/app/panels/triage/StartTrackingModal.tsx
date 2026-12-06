@@ -43,7 +43,7 @@ export interface TriageAgencyCard {
   parentAgency?: string;
   officeId?: string;
   location?: string;
-  totalSpending?: number;
+  totalSpending?: number | null;
   setAsideSpending?: number | null;
   contractCount?: number;
   satRatio?: number;

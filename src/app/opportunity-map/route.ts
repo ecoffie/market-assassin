@@ -10004,8 +10004,12 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     // Saved-search "Updates N" badge — unseen new matches across the user's saved searches.
     fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:H})
       .then(function(r){return r.json();}).then(function(d){
-        var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-        if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+        // Same rule as watchBadgeLabel (#3038): a total when every search is known, "N+" (a labelled floor) when some
+        // are unknown, nothing otherwise. An unknown count is never shown as 0 or as a confident total.
+        // VERBATIM copy of WATCH_BADGE_LABEL_JS (this template is checked without template interpolation; drift-tested)
+        var lbl=(function(d){if(!d||!d.success)return null;if(typeof d.count==='number')return d.count>0?(d.count>99?'99+':String(d.count)):null;var k=typeof d.knownCount==='number'?d.knownCount:0;return k>0?(k>99?'99':String(k))+'+':null;})(d);
+        var b=document.getElementById('savedBadge');
+        if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
       }).catch(function(){});
   };
   window.__mapBootView();

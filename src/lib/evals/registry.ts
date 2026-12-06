@@ -9,6 +9,8 @@ import { findReplaySuite } from './suites/find-replay';
 import { recompeteParitySuite } from './suites/recompete-parity';
 import { verifyOraclesSuite } from './suites/verify-oracles';
 import { liveSurfacesSuite } from './suites/live-surfaces';
+import { searchPlanSuite } from './suites/search-plan';
+import { complianceMatrixSuite } from './suites/compliance-matrix';
 
 export function suiteRegistry(root = process.cwd()): Record<string, () => Suite<EvalCase>> {
   return {
@@ -18,5 +20,7 @@ export function suiteRegistry(root = process.cwd()): Record<string, () => Suite<
     'recompete-parity': () => recompeteParitySuite(),
     'verify-oracles': () => verifyOraclesSuite(),
     'live-surfaces': () => liveSurfacesSuite(root) as unknown as Suite<EvalCase>,
+    'search-plan': () => searchPlanSuite(root) as unknown as Suite<EvalCase>,
+    'compliance-matrix': () => complianceMatrixSuite(root) as unknown as Suite<EvalCase>,
   };
 }

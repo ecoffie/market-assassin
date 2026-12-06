@@ -3,7 +3,7 @@
  *
  *   npx tsx --env-file=.env.local scripts/regenerate-weekly-templates.ts --audit
  *   npx tsx --env-file=.env.local scripts/regenerate-weekly-templates.ts \
- *     --email=adam.sokolowski01@gmail.com
+ *     --email=customer@example.com
  *   npx tsx --env-file=.env.local scripts/regenerate-weekly-templates.ts \
  *     --write --all-ungrounded
  *

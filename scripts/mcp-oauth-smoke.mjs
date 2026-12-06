@@ -17,11 +17,11 @@
  *   7. Negatives — replayed code rejected; wrong PKCE verifier rejected.
  *
  * Usage (after the migration is applied + the branch is deployed to a URL):
- *   MI_AUTH_TOKEN=<minted 2FA token> MI_EMAIL=evankoffdev@gmail.com \
+ *   MI_AUTH_TOKEN=<minted 2FA token> MI_EMAIL=you@example.com \
  *     node scripts/mcp-oauth-smoke.mjs --base https://<preview-or-prod>
  *
  * Mint MI_AUTH_TOKEN with:
- *   npx tsx -e 'import "dotenv/config"; import {createMIAuthSessionToken} from "./src/lib/two-factor-session"; console.log(createMIAuthSessionToken("evankoffdev@gmail.com"))'
+ *   npx tsx -e 'import "dotenv/config"; import {createMIAuthSessionToken} from "./src/lib/two-factor-session"; console.log(createMIAuthSessionToken("you@example.com"))'
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
