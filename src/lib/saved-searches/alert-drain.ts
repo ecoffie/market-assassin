@@ -52,6 +52,12 @@ export type SavedSearchAlertFailureClass =
   | 'state_update_failed'
   /** The STORED filters cannot be evaluated (e.g. sapBuyer saved as a boolean). Per-row; never blocks other searches. */
   | 'invalid_saved_filters'
+  /**
+   * The canonical Open evaluator REFUSES this search's text (names no capability/buyer/place/code, or only
+   * exclusions). Reported, never run as a zero; nothing is written. The owner must refine it — a config
+   * action, like invalid_saved_naics.
+   */
+  | 'search_needs_refinement'
   | 'unexpected_schedule_error';
 
 /** Most per-search failures listed individually in one invocation's result (the class counts stay complete). */
@@ -89,6 +95,8 @@ export type SavedSearchAlertEvalCounts = {
   skippedConcurrent?: number;
   failed?: number;
   failureClass?: SavedSearchAlertFailureClass;
+  /** What failed, when the evaluator knows (e.g. the PostgREST code + message). Reported with the search id. */
+  failureDetail?: string;
   /** Unknown NAICS codes stored on a search that still evaluated (it also has valid codes). Reported, never dropped. */
   invalidNaics?: string[];
   /**
@@ -124,6 +132,8 @@ export type SavedSearchAlertDueRow = {
   forecast_gap_since?: Record<string, string> | null;
   forecast_pending?: unknown;
   forecast_alert_claim_until?: string | null;
+  /** Open evaluator that last wrote last_seen_notice_ids (selected only once the column exists). */
+  open_engine?: string | null;
 };
 
 export type SavedSearchAlertDrainResult = {
@@ -146,7 +156,7 @@ export type SavedSearchAlertDrainResult = {
    * WHICH searches failed, not just how many — a class count alone made a single malformed customer search
    * indistinguishable from a systemic failure. Capped at SAVED_SEARCH_FAILED_LIST_CAP; failuresByClass is complete.
    */
-  failedSearches: Array<{ id: string; failureClass: SavedSearchAlertFailureClass }>;
+  failedSearches: Array<{ id: string; failureClass: SavedSearchAlertFailureClass; detail?: string }>;
   /** Searches that evaluated but carry unknown NAICS codes (mixed valid/invalid). Not failures; never hidden. */
   invalidNaicsSearches: Array<{ id: string; codes: string[] }>;
   /** Canonical Forecast engine only; empty under the legacy engine. */
@@ -368,7 +378,7 @@ export async function runSavedSearchAlertDrain(opts: {
       }
       addCounts(results, counts);
       if (counts.failureClass && results.failedSearches.length < SAVED_SEARCH_FAILED_LIST_CAP) {
-        results.failedSearches.push({ id: row.id, failureClass: counts.failureClass });
+        results.failedSearches.push({ id: row.id, failureClass: counts.failureClass, ...(counts.failureDetail ? { detail: counts.failureDetail } : {}) });
       }
       if (counts.invalidNaics?.length && results.invalidNaicsSearches.length < SAVED_SEARCH_FAILED_LIST_CAP) {
         results.invalidNaicsSearches.push({ id: row.id, codes: counts.invalidNaics });

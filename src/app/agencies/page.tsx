@@ -12,8 +12,10 @@
  * mapping rules.
  */
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import MeetMindyStrip from '@/components/MeetMindyStrip';
 import Link from 'next/link';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 import type { AgencySeo } from '@/data/agencies-seo';
 import { listPublicAgencies } from '@/lib/seo/public-agency-pages';
 
@@ -30,6 +32,13 @@ export const metadata: Metadata = {
       `Browse ${listPublicAgencies().length} federal agencies by spending, pain points, and procurement portals. Find the right buyer for your NAICS.`,
     type: 'website',
     url: 'https://getmindy.ai/agencies',
+    images: siteShareImages(),
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Federal Agency Directory — Contract Opportunities by Buyer | Mindy',
+    description: `Browse ${listPublicAgencies().length} federal agencies by spending, pain points, and procurement portals. Find the right buyer for your NAICS.`,
+    images: siteShareImages(),
   },
   keywords: [
     'federal agencies',
@@ -180,7 +189,7 @@ export default function AgenciesIndexPage() {
         {civilian.length > 0 && (
           <Group
             label="Cabinet — Civilian"
-            description="The other 12 cabinet departments. Strong set-aside programs at VA, USDA, and DOI."
+            description="The other cabinet departments. Strong set-aside programs at VA, USDA, and DOI."
             agencies={civilian}
           />
         )}
@@ -204,7 +213,7 @@ export default function AgenciesIndexPage() {
       <section className="px-4 pb-20">
         <div className="max-w-3xl mx-auto border border-(--mp-line) rounded-lg p-8 md:p-12 text-center bg-(--mp-wash)">
           <h2 className="text-3xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
-            Stop checking 12 portals. Let Mindy do it.
+            Stop checking portal after portal. Let Mindy do it.
           </h2>
           <p className="text-lg text-(--mp-body) mb-8 max-w-xl mx-auto">
             Mindy aggregates SAM.gov, agency forecast portals, NIH RePORTER,
@@ -215,7 +224,7 @@ export default function AgenciesIndexPage() {
             href="/pricing"
             className="inline-block px-8 py-4 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-bold text-lg transition-colors"
           >
-            Start for free
+            {TRIAL_CTA_LABEL}
           </Link>
           <p className="text-(--mp-muted) text-sm mt-4">
             14-day free trial. Cancel anytime. First briefing lands tomorrow morning.

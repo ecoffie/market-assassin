@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { getAppSupabase, normalizeEmail } from '@/lib/app/workspace';
-import { parseMapFilters, applyMapFilters } from '@/lib/opportunities/map-filters';
+import { parseMapFilters, applyMapFilters, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
 import {
   createSavedSearch,
   deleteSavedSearch,
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
       // sapBuyer:true row). Report THAT search as unknown — never 0, which would claim "nothing new".
       let f: ReturnType<typeof parseMapFilters>;
       try {
-        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+        f = parseMapFilters(withMergedNoticeType(withMergedSetAside((k) => (sf.filters as Record<string, string>)?.[k] ?? null)));
       } catch {
         perSearch.push({ id: sf.id, count: null, invalidFilters: true });
         continue;
@@ -63,7 +63,8 @@ export async function GET(request: NextRequest) {
       let q = supabase.from('sam_opportunities').select('notice_id').limit(200);
       q = applyMapFilters(q, f);
       const { data: opps, error: qErr } = await q.order('posted_date', { ascending: false });
-      if (qErr) { perSearch.push({ id: sf.id, count: 0 }); continue; }
+      // A failed query is UNKNOWN for this search, never 0 ("nothing new") — Rule #11.
+      if (qErr) { perSearch.push({ id: sf.id, count: null }); continue; }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const ids = (opps || []).map((o: any) => o.notice_id).filter((x: string) => x && !seen.has(x));
       const n = seen.size ? ids.length : 0;
@@ -137,7 +138,7 @@ export async function POST(request: NextRequest) {
       // interval it never delivered (2026-10-01 sapBuyer:true row). Skip it and report it.
       let f: ReturnType<typeof parseMapFilters>;
       try {
-        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+        f = parseMapFilters(withMergedNoticeType(withMergedSetAside((k) => (sf.filters as Record<string, string>)?.[k] ?? null)));
       } catch {
         skipped.push(String(sf.id));
         continue;
@@ -187,7 +188,15 @@ export async function POST(request: NextRequest) {
       created.code === 'profile_scope_unavailable'
     ) {
       // `code` is additive: lets a client explain a deliberate refusal instead of "Couldn't save".
-      return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 400 });
+      // `reason` + `refused_keys` (invalid_filters only) are additive too: the Map turns them into
+      // customer copy and logs the key NAMES. `error` stays the agent-facing text for other callers.
+      return NextResponse.json({
+        success: false,
+        error: created.message,
+        code: created.code,
+        ...(created.reason ? { reason: created.reason } : {}),
+        ...(created.refusedKeys ? { refused_keys: created.refusedKeys } : {}),
+      }, { status: 400 });
     }
     return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 500 });
   }

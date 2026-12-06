@@ -1,3 +1,4 @@
+import { matchesFeaturePattern } from '@/lib/analytics/feature-match';
 /**
  * INTEGRITY OS — runtime controls for INT-003 and INT-006.
  *
@@ -173,6 +174,8 @@ export interface ClassifierHealth {
   healthy: boolean;
   /** Rows that carried nothing to classify — an instrumentation gap, not classifier drift. */
   unclassifiable: number;
+  /** True when too few classifiable rows were sampled to judge (reported as UNKNOWN, never a pass or a failure). */
+  unknown: boolean;
   detail: string;
 }
 
@@ -188,6 +191,8 @@ export function checkClassifier(
   samples: string[],
   patternsByLabel: Record<string, string[]>,
   minCoverage = 0.10,
+  /** Below this many classifiable rows, coverage is UNKNOWN (too few to call the taxonomy stale or current). */
+  minSample = 50,
 ): ClassifierHealth {
   const allPatterns = Object.values(patternsByLabel).flat();
   const hit = new Set<string>();
@@ -204,7 +209,7 @@ export function checkClassifier(
   for (const s of classifiable) {
     let any = false;
     for (const p of allPatterns) {
-      if (s.includes(p)) { hit.add(p); any = true; }
+      if (matchesFeaturePattern(s, p)) { hit.add(p); any = true; }
     }
     if (any) matched++;
   }
@@ -212,13 +217,17 @@ export function checkClassifier(
   const sampled = classifiable.length;
   const coverage = sampled === 0 ? 1 : matched / sampled;
   const deadPatterns = allPatterns.filter((p) => !hit.has(p));
-  // An empty sample proves nothing — do NOT report a stale classifier as healthy on no data.
-  const healthy = sampled === 0 ? true : coverage >= minCoverage;
+  // Too few classifiable rows proves nothing either way: UNKNOWN, reported as such (not a pass, not a failure).
+  const unknown = sampled < minSample;
+  const healthy = unknown ? true : coverage >= minCoverage;
 
   return {
-    name, sampled, matched, coverage, deadPatterns, healthy, unclassifiable,
+    name, sampled, matched, coverage, deadPatterns, healthy, unclassifiable, unknown,
     detail: sampled === 0
       ? `${name}: no classifiable rows sampled — coverage unknown`
+      : unknown
+      ? `UNKNOWN: ${name}: only ${sampled} classifiable row(s) (need ${minSample}) — ${matched} matched`
+        + (unclassifiable ? ` · ${unclassifiable} row(s) carried no path/panel to classify` : '')
       : `${name}: ${matched}/${sampled} classifiable rows matched (${Math.round(coverage * 100)}%)`
         + (unclassifiable ? ` · ${unclassifiable} row(s) carried no path/panel to classify` : '')
         + (deadPatterns.length ? ` · ${deadPatterns.length} pattern(s) match nothing` : ''),

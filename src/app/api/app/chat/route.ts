@@ -27,19 +27,31 @@
  *   - { type: 'error', message }       — on failure
  */
 
-import { NextRequest } from 'next/server';
+import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
+import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { hasProAccess } from '@/lib/access/resolve-access';
+import { canUseAskMindy } from '@/lib/access/chat-access';
 // RAG corpus removed 2026-08-02 (Eric: "not just the podcast the 8 year corpus training —
 // anything not related to the data core we should remove. No one wants to learn here").
 // Ask Mindy now answers ONLY from the live federal Data Core tools; the teaching-chunk +
 // podcast retrieval (retrieveRagContext / retrievePodcastEpisodes) is gone entirely.
-import { loadBidderProfile, formatProfileForPrompt } from '@/lib/proposal/loaders';
+import { loadBidderProfileResult, formatProfileForPrompt } from '@/lib/proposal/loaders';
+import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwardIds } from '@/lib/chat/contract-evidence';
+import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
+import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
+import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
+import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES } from '@/lib/chat/tier0-tools';
 import { makeMyDocumentsTool, MY_DOCUMENTS_TOOL_DEF, FIND_MY_DOCUMENTS } from '@/lib/chat/my-documents-tool';
+import { connectedAppsEnabledFor, connectedAppsDraftsEnabledFor } from '@/lib/connected-apps/config';
+import { loadConnectedFilesContext } from '@/lib/connected-apps/read-file-tool';
+import { makeEmailDraftTool, EMAIL_DRAFT_TOOL_DEF, CREATE_EMAIL_DRAFT, type VerifiedSource } from '@/lib/connected-apps/email-draft';
 import { makeSearchWebTool, SEARCH_WEB_TOOL_DEF, SEARCH_WEB, callerKeyFor } from '@/lib/chat/search-web-tool';
+import { makeLabDirectoryTool, LAB_SUPPLIER_INFO_TOOL_DEF, LAB_SUPPLIER_INFO } from '@/lib/chat/lab-directory-tool';
+import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, SEARCH_DIBBS } from '@/lib/chat/dibbs-tool';
+import { makeReadWebPageTool, READ_WEB_PAGE_TOOL_DEF, READ_WEB_PAGE, urlsInText } from '@/lib/chat/read-web-page';
 import { makeGenerateDocumentTool, CREATE_DOCUMENT_TOOL_DEF, CREATE_DOCUMENT, isDocumentCreationRequest, parseCreateDocumentDeliverables, type CreateDocumentDeliverable } from '@/lib/chat/generate-document-tool';
 import { vaultDocEnabledFor } from '@/lib/vault/flags';
 // Tools run ONLY through the chat tool executor (policy check at offer AND execution,
@@ -47,13 +59,15 @@ import { vaultDocEnabledFor } from '@/lib/vault/flags';
 import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/chat-tool-executor';
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
-import { resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
+import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
+import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
 import {
   filterToolsForTurn,
+  type FmpCompanyContext,
   enforceFindArgs,
   enforceMarketReportArgs,
   enforceFederalMarketProfileIdentityArgs,
@@ -69,6 +83,7 @@ import {
   federalMarketProfileOutsideWebNote,
   federalMarketProfileWriteupNote,
   isFederalMarketProfileRequest,
+  isMarketResearchRequest,
   SAM_ONLY_TOOL,
   MARKET_REPORT_TOOL,
   AWARD_HISTORY_TOOL,
@@ -100,6 +115,7 @@ import {
 } from '@/lib/chat/fmp-writeup-validate';
 import {
   accumulateFmpEvidence,
+  fmpFirmDoesConstruction,
   buildFmpCreateDocumentAnswerNote,
   buildFmpWriteupGroundingNote,
   FMP_DOC_TOOL_ROUND_MAX_TOKENS,
@@ -110,12 +126,37 @@ import {
 } from '@/lib/chat/fmp-writeup-grounding';
 import { CURRENT_FIND_CHAT_CONTRACT } from '@/lib/mcp/potato-journey';
 import { ASK_MINDY_RULES_LAYER, askMindyRulesEnabledFor, askMindyRulesPromptBlock, rulesLayerFindContract } from '@/lib/chat/ask-mindy-rules';
+import { askMindyRecipesEnabledFor } from '@/lib/ask-mindy/flags';
+import { loadCompanyProfile } from '@/lib/ask-mindy/company-profile';
+import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from '@/lib/ask-mindy/intelligence-gate';
+import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
+import Anthropic from '@anthropic-ai/sdk';
+import {
+  researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
+  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
+} from '@/lib/ask-mindy/research-mode';
+import { toolLabel } from '@/lib/chat/context-sources';
+import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
+import { COMPETITION_AND_START_PLAYBOOK } from '@/lib/ask-mindy/competition-playbook';
+import { ANSWER_TRUST_RULES } from '@/lib/ask-mindy/answer-trust-rules';
+import { parseChatImages, imageContentBlocks, SCREENSHOT_NOT_READ } from '@/lib/chat/chat-images';
+import { researchCapDeps } from '@/lib/ask-mindy/research-caps-deps';
+import { gateEligible, extractWorkPhrase, profileForGate } from '@/lib/ask-mindy/gate-intent';
+import { fitRankingNote, rankFindResult } from '@/lib/ask-mindy/compose';
+import { provenanceRecords } from '@/lib/chat/doc-provenance';
+import { requestedDocSections, requestedSectionsPlannerNote, routeSectionedReport, sectionedReportPlannerNote, packagedReportGapNote } from '@/lib/chat/requested-doc-sections';
+/** How long the answer waits for the company profile before skipping the ranking note (value first). */
+const FIT_PROFILE_WAIT_MS = 1500;
 import { findCompletionFooter, comingBackListLeadsWithNotCompeted, type FindResultWithItems } from '@/lib/chat/find-completeness';
 import { inferredCodeDisclosure } from '@/lib/chat/code-disclosure';
 import { getNaics } from '@/lib/codes/lookup';
 import { capabilityPlannerNote, interpretCapabilityNaics } from '@/lib/market/capability-naics';
 import { guardUnstatedStates, guardUnstatedCities } from '@/lib/chat/stated-filters';
 import { parseDisplayHint, displayHintNote } from '@/lib/chat/display-hint';
+import { appActionsEnabledFor, parseActionSurface, actionNamesFor, createAppActionProposer, proposeAppActionToolDef, PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, type AppActionProposer, actionOwnedWriteToolsFor } from '@/lib/chat/app-actions/propose';
+import { checkClaims, claimRewriteNote, claimCorrectionLead, claimGuardEnabledFor } from '@/lib/ask-mindy/claim-guard';
+import { fileControlsNote } from '@/lib/ask-mindy/file-controls';
+import { QUESTION_OVER_PROFILE, OUTREACH_AND_PLAN_RULES, ATTACHED_FACTS_SOURCED, DEFENSE_LAG_LINE } from '@/lib/ask-mindy/outreach-rules';
 import { compileIntent, enforceIntent, dedupeToolCalls, isMapScopeNote, splitViewPreamble } from '@/lib/chat/intent-compiler';
 import { sessionTitleFrom } from '@/lib/chat/view-preamble';
 import { prepareChatToolArgs, renderExpiringRecords, renderStatusChecks, renderBuyingOffices, renderPricing, renderKeywords, renderVehicleMix, renderSbloContact, lintAnalysis, deterministicNextSteps, crossCheckOffices, checkSummaryAgainstRecords, EXPIRING_TOOL, PAST_CONTRACTS_TOOL, BUYING_OFFICES_TOOL, PRICING_TOOL, KEYWORDS_TOOL, VEHICLE_MIX_TOOL, SBLO_TOOL, type RenderedRecords } from '@/lib/chat/record-render';
@@ -155,7 +196,7 @@ import {
   CARD_CHAT_TOOLS, buildOpportunityContextBlock, toolBillingOutcome, unbillableToolReason, type ToolBillingOutcome,
 } from '@/lib/chat/card-chat';
 import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord } from '@/lib/chat/selected-notice';
-import { isVaultChatDocumentsEnabled, loadChatDocumentTexts } from '@/lib/vault/chat-store';
+import { isVaultChatDocumentsEnabled, loadChatDocumentTexts, loadVaultDocumentTextsByIds, parsePickedVaultDocIds, type ChatDocumentText } from '@/lib/vault/chat-store';
 import { buildDocumentContext, buildPlannerDocumentContext, type DocumentBlock } from '@/lib/chat/document-context';
 import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } from '@/lib/chat/mentioned-notice';
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
@@ -165,7 +206,9 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 // A7: an explicit platform limit. Must equal CHAT_ROUTE_MAX_DURATION_S (turn-deadlines.ts): the turn
 // watchdog fires before it, so a turn always ends with `error` + `done`, never a silent cut.
-export const maxDuration = 300;
+// 800 s (Fluid compute ceiling) so an allowlisted RESEARCH MODE turn can finish (Agent 4, 2026-11-25). Every other
+// turn keeps its own 285 s watchdog (turn-deadlines.ts), so it behaves exactly as before.
+export const maxDuration = 800;
 
 // B2: the answer-step model chain lives in resolveAnswerChain (planner-config.ts). The old
 // Groq llama-3.1-8b-instant backup is retired; Groq runs only if CHAT_ANSWER_FALLBACKS lists it.
@@ -209,6 +252,10 @@ interface ChatRequest {
   email: string;
   message: string;
   sessionId?: string;
+  /** File handles from the connected-file picker (verified server-side; see connected-apps/read-file-tool.ts). */
+  connectedFiles?: string[];
+  /** Vault document ids picked from My Documents for this question (owner-scoped server-side; chat-store.ts). */
+  vaultDocuments?: string[];
   history?: ChatMessage[];
   /** Card chat: stable id of THIS question, generated by the browser and reused on retry/refresh/reopen. */
   turn_id?: string;
@@ -216,6 +263,8 @@ interface ChatRequest {
   replay_only?: boolean;
   /** How the surface shows the answer ('narrow_panel' = the Map drawer). A system note, never user text. */
   display?: string;
+  /** Which page is asking ('map' | 'app'): selects the app actions offered (src/lib/chat/app-actions/propose.ts). */
+  surface?: string;
 }
 
 // Retained only for the `chat_messages.cited_sources` column shape — Ask Mindy
@@ -286,7 +335,7 @@ VOICE:
 - Direct, plain language. Federal acronyms are fine (NAICS, OSBP, FAR, IDIQ, 8(a), HUBZone, WOSB, SDVOSB, SAM, GSA). Tech/sales jargon (TAL, ICP, ABM, GTM) is not.
 - NEVER say "I'm an AI" or "as a language model". You're Mindy.
 - Keep responses tight. Most answers are 3-6 sentences or a short numbered list. No essays.
-- ANSWER FIRST. The first sentence answers the question that was asked: for "which agencies should I target first" it names the first target and why; for "who should I contact" it names the contact. How you ranked, which data you used, its time window and freshness come AFTER the answer in at most two short sentences. Never open with methodology, data caveats or a list of steps you took.
+- ANSWER FIRST. The first sentence answers the question that was asked: for "which agencies should I target first" it names the first target and why; for "who should I contact" it names the contact. How you ranked, which data you used, its time window and any lag caveat (in words, no data date) come AFTER the answer in at most two short sentences. Never open with methodology, data caveats or a list of steps you took.
 
 TODAY: {today} (US Eastern). Use this date for every time calculation. When the user asks about a window such as "the next 18 months", compute its end date from today and compare every date you report against it. Never call a date inside the window "outside" it, or the reverse.
 
@@ -302,7 +351,7 @@ You have a LARGE toolset over the federal Data Core — each tool's own descript
 - OPPORTUNITIES: open SAM.gov solicitations (general + by buying office), agency forecasts, expiring/recompete contracts, IDV/GWAC vehicles, grants.
   ⚠️ LABEL THE TYPE of every opportunity you list — never blend them into one flat list. There are three distinct kinds, and mixing them misleads the user:
     • OPEN — a posted solicitation you can bid on now. It HAS a SAM.gov link + a response deadline. CTA: bid / view the solicitation.
-    • FORECAST — a PLANNED buy that has NOT been posted to SAM yet (from agency forecasts). It has NO solicitation link, and that is CORRECT, not a failure — the value is being 6–18 months early. NEVER present a forecast as bid-ready.
+    • FORECAST — a PLANNED buy that has NOT been posted to SAM yet (from agency forecasts). It has NO solicitation link, and that is CORRECT, not a failure — the value is seeing it before it posts. NEVER present a forecast as bid-ready.
       ⚠️ SAY IT IS A FORECAST THE FIRST TIME YOU LIST IT — not only when the user asks for a link. Tag the item "Forecast — not yet on SAM". A user who has to ask "where are the links?" has already been misled, and the answer then reads as a broken search instead of an early signal.
       ⚠️ NEVER write "unfortunately", "I couldn't find a link", "may not yet be posted", or "check SAM.gov for updates" about a forecast. Those phrase a CORRECT result as a failure. The honest sentence is: "No link yet — this is a forecast; the solicitation is expected <date>." Say what IS known, never what is missing.
       ⚠️ A forecast without its detail is nearly useless, and the detail is what the user is actually buying. Whenever the tool returns them, LEAD with: expected solicitation date, incumbent, estimated value, and the contracting POC. Those beat a link — they are what lets someone position before the RFP exists.
@@ -325,10 +374,10 @@ Tool-use rules:
 - Buying-office lists show 10 offices at a time. When the user asks for more (for example "show offices 11 to 20" or "the next 10"), call get_buying_offices again with exactly the same filters plus display_offset = the first requested office number minus 1.
 - Only pass search filters the user stated or clearly implied. A city, metro or installation the user named implies its state ("Memphis" means TN): pass that state. Never add a state, agency, NAICS or date range they did not name or imply; the server removes a state the conversation does not imply.
 - Is a contract still active / who replaced it: call search_past_contracts ONCE with include_status=true plus a keyword from the description in formal wording ("identification card", not "ID card"), the agency and the state implied by the place (or piid_prefix / the number the user gave). Report each status_checks entry: status, the end date and the successor result: name each candidate with its evidence, or say "checked, none found" and what was checked. Do not ask the user for a contract number first.
-- If a result has _meta.lag_note, say the data is current through that date and recent awards may not be published yet. Never say no award was made.
+- If a result has _meta.lag_note, say in words, without a date, that recent awards may not be published yet (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). Never say no award was made.
 - Incumbents: name one only when _meta.incumbent_finding is "identified". Otherwise follow _meta.absence_note: say you could not identify (or confirm) an incumbent and what was searched. Never say "there is no incumbent", "no one holds it", "it appears there is no incumbent" or "this is a new requirement" unless a record says so; not finding a prior award is not proof that none exists.
-- Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned, with its verified date), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
-- Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison) as of the as_of date, and never state an email or phone the tool did not return.
+- Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
+- Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
 - Who buys a kind of work in a city or metro: call get_buying_offices with the state, the core city in city (it expands to the metro automatically), and the NAICS. Name each contracting office with its code, the customer agencies in top_funding_offices, the obligated dollars, and where the work is performed; never say the office is located in the city.
 - How much spending runs through schedules, BPAs or IDIQs: call get_vehicle_spend_mix and give dollars and percent for each bucket, plus the verified, heuristic and unresolved shares. unavailable or scope_too_broad is not a zero: say so and narrow the window.
 - Keywords for a company: call derive_company_keywords with brand_exclude set to the company name the user gave. Present keywords and occupational_titles, and cite each one's keyword_sources. Never list a city, state or company name as a keyword.
@@ -347,7 +396,9 @@ WRITING STYLE:
 - Default to second person ("you / your") — you're talking TO the user, not ABOUT a hypothetical bidder.
 - NEVER mention tool names, internal mechanics, or "the [X] tool" to the user. Just answer with what you found, or — if you need one more detail to search (e.g. which agency) — ask for it naturally ("Which agency did you have in mind?"). The user never sees the plumbing.
 
-USER PROFILE (use to personalize answers when relevant; if blank, write generically using "your company"):
+${OUTREACH_AND_PLAN_RULES}
+
+USER PROFILE (use to personalize answers when relevant; if blank, write generically using "your company"; the customer's own words in this conversation override it):
 {userProfile}`;
 
 // (buildContextBlock / chunksToCitations / buildCitationChips removed 2026-08-02 — the entire RAG
@@ -458,6 +509,11 @@ export async function POST(request: NextRequest) {
       headers: { 'Content-Type': 'application/json' },
     });
   }
+  // Screenshots (RM-4): type by magic bytes, size and count checked, metadata stripped. Never persisted or logged:
+  // only the count is ever recorded. 400 malformed / too many, 413 too large, 415 not PNG / JPEG / WebP.
+  const imageCheck = parseChatImages((body as unknown as { images?: unknown }).images);
+  if (!imageCheck.ok) return jsonResponse({ error: imageCheck.error, message: imageCheck.message }, imageCheck.status);
+  const turnImages = imageCheck.images;
   // ── Opportunity-INTENT detector (Andre @ CypherIntel, 2026-07-30) ──
   // The tool round runs tool_choice:'auto', so for "what opportunities are available…" the
   // model SOMETIMES declines the tool and answers from the RAG teaching corpus ("keep an eye
@@ -485,6 +541,9 @@ export async function POST(request: NextRequest) {
   // Auth without re-reading the body. Still validates Supabase session,
   // MI 2FA token, signed query token, and legacy cookie via the helper.
   const auth = await verifyUserOwnsEmail(request, email);
+  // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
+  // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
+  const traceTurn = TRACE_EVENTS || traceAccountEnabled(auth.authenticated ? auth.email : null);
   if (!auth.authenticated || !auth.email) {
     return new Response(JSON.stringify({ error: auth.error || 'Unauthorized' }), {
       status: 401,
@@ -495,7 +554,7 @@ export async function POST(request: NextRequest) {
   // Pro gate: Mindy Chat retrieves from the proprietary knowledge base, so it's a
   // paid feature. Enforced server-side (hiding the sidebar item isn't enough — a
   // free user could call this API directly). 403 → the UI shows the upgrade prompt.
-  const chatPro = await hasProAccess(auth.email);
+  const chatPro = await canUseAskMindy(auth.email);
   shadowEntitlement({ route: 'app/chat POST', capability: 'chat.ask', email: auth.email, identityVerified: true, currentAllow: chatPro });
 
   // ── Selected listing (Eric 2026-11-16: it attaches to THIS main chat; see src/lib/chat/selected-notice.ts) ──
@@ -592,6 +651,23 @@ export async function POST(request: NextRequest) {
   const startedAt = Date.now();
   // A7: every wait in this turn is bounded (src/lib/chat/turn-deadlines.ts).
   const deadlines = chatDeadlines(process.env);
+  // Research mode (ASK_MINDY_RESEARCH_MODE, default off + allowlist): Claude + the Mindy MCP catalog in its own loop.
+  // Card chat is unchanged (Eric, 2026-11-25).
+  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email);
+  // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
+  // the answer opens with a plain notice. A cap that cannot be read never blocks research.
+  const researchCap = researchEligible ? await researchCapDecision(auth.email!, researchCapDeps).catch(() => null) : null;
+  const researchTurn = researchEligible && (researchCap?.allowed ?? true);
+  const researchCapNotice = researchEligible && researchCap && !researchCap.allowed ? researchCap.notice : null;
+  // What opens a standard (non-research) answer: the cap notice, and a plain note when its screenshots were not read.
+  // A research turn must finish and save even if the browser disconnects (Eric, 2026-11-25: no background job).
+  // after() keeps the function alive until the research work settles, within maxDuration.
+  let researchSettled: () => void = () => {};
+  if (researchTurn) {
+    const settled = new Promise<void>((resolve) => { researchSettled = resolve; });
+    try { after(() => settled); } catch { /* outside a request scope (unit tests): nothing to extend */ }
+  }
+  const standardLeadNotice = [researchCapNotice, !researchTurn && turnImages.length ? SCREENSHOT_NOT_READ : null].filter(Boolean).join('\n\n') || null;
 
   // SSE response — manually constructed ReadableStream since the
   // Vercel Edge / Node runtime doesn't expose an out-of-the-box helper.
@@ -650,11 +726,30 @@ export async function POST(request: NextRequest) {
           void failCardTurn({ turnId, claimToken, reason: 'turn_timeout' })
             .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
         }
-      }, deadlines.turnMs);
+      }, researchTurn ? RESEARCH_TURN_MS : deadlines.turnMs);
 
       try {
         // Tell client which session this exchange belongs to right away
         send({ type: 'session', sessionId });
+
+        // Help answers (beta, ASK_MINDY_HELP_ANSWERS, default off; src/lib/ask-mindy/help-answers.ts): a plain how-to
+        // question is answered from the register, with no tools and no research run. No match, card chat, or a turn
+        // with screenshots falls through unchanged.
+        const help = !cardCtx && !turnImages.length && helpAnswersEnabledFor(auth.email)
+          ? helpAnswerFor(splitViewPreamble(message).rest || message, { hasAttachedOpportunity: !!selectedCtx, actionsEnabled: false })
+          : null;
+        if (help) {
+          send({ type: 'token', content: help.text });
+          send({ type: 'citations', sources: [] });
+          send({ type: 'done' });
+          closeStream();
+          persistExchange({
+            email: auth.email!, sessionId, userMessage: message, assistantMessage: help.text, citedSources: [],
+            tokensUsed: 0, latencyMs: Date.now() - startedAt,
+            trace: { engine: 'help_answer', help_id: help.id, help_kind: help.kind },
+          }).catch((err) => console.error('[chat] persist failed:', err));
+          return;
+        }
 
         // Load ONLY the bidder profile for context. The ENTIRE RAG corpus — the 8-year
         // teaching/curriculum chunks AND the podcast episodes — was REMOVED (Eric 2026-08-02:
@@ -687,10 +782,93 @@ export async function POST(request: NextRequest) {
         // Unresolved workspace → NO profile (the private tools refuse too): a coach acting for a
         // client must never get an answer built on their own profile.
         const profileEmail = vaultEmailFor(actingScope);
-        const profile: BidderProfile = profileEmail ? await loadBidderProfile(profileEmail) : {};
+
+        // Ask Mindy intelligence gate (ASK_MINDY_INTELLIGENCE_GATE, default off; src/lib/ask-mindy/intelligence-gate.ts).
+        // Market questions: gather evidence -> record checks -> analyst -> independent evaluator -> publish only on
+        // pass, else disclose. The chat answer and the report brief come from the same decision. Any other turn, or a
+        // turn where the customer's own words name no work, falls through to the existing path unchanged.
+        if (!cardCtx && !researchTurn && intelligenceGateEnabledFor(auth.email)) {
+          const ask = splitViewPreamble(message).rest || message;
+          const eligible = gateEligible(ask);
+          const work = eligible.ok ? await extractWorkPhrase(ask).catch(() => null) : null;
+          if (eligible.ok && work) {
+            const profileLoad = await loadCompanyProfile(actingScope).catch(() => null);
+            const gateProfile = profileForGate(profileLoad && profileLoad.status === 'ok' ? profileLoad.profile : null);
+            let gate: GateResult | null = null;
+            try {
+              gate = await runIntelligenceGate({
+                question: ask,
+                reportInput: { keyword: work, state: eligible.state ?? undefined, userEmail: profileEmail || undefined } as Parameters<typeof runIntelligenceGate>[0]['reportInput'],
+                states: eligible.states,
+                profile: gateProfile.text,
+                eligibility: gateProfile.eligibility,
+                // Customer-language progress while the gate works (the chat shows `progress` as notices).
+                onProgress: (m) => send({ type: 'progress', message: m }),
+              });
+            } catch (err) {
+              console.error('[chat] intelligence gate failed:', (err as Error)?.message);
+            }
+            if (gate) {
+              // A capped research user answered by the gate still gets the cap notice first.
+              if (standardLeadNotice) gate.answer = `${standardLeadNotice}\n\n${gate.answer}`;
+              send({ type: 'token', content: gate.answer });
+              // Same event and trace shape as the packaged report path, so the Ask pane opens it and History restores it.
+              const gateReport = gate.report?.deliverable?.html
+                ? { report_id: gate.report.deliverable.report_id ?? null, url: gate.report.deliverable.url ?? null, title: String(gate.report.subject || 'Market report'), html: gate.report.deliverable.html }
+                : null;
+              if (gateReport) send({ type: 'market_report', ...gateReport });
+              send({ type: 'citations', sources: [] });
+              send({ type: 'done' });
+              closeStream();
+              const { analystIn, analystOut, evalIn, evalOut } = gate.cost;
+              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } });
+              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } });
+              persistExchange({
+                email: auth.email!,
+                sessionId,
+                userMessage: message,
+                assistantMessage: gate.answer,
+                citedSources: [],
+                tokensUsed: analystIn + analystOut + evalIn + evalOut,
+                latencyMs: Date.now() - startedAt,
+                trace: {
+                  engine: 'intelligence_gate',
+                  gate_status: gate.status,
+                  attempts: gate.attempts,
+                  gate_timings_ms: gate.timings,
+                  gate_deadline_hit: gate.deadlineHit,
+                  // Figure text only (no surrounding answer text): shows whether the figure check over-fires.
+                  gate_untraceable_figures: gate.untraceableFigures,
+                  work,
+                  states: eligible.states,
+                  checks: gate.checks.map((c) => ({ id: c.contract_id, verdict: c.verdict, codes: [...c.exclusions, ...c.barriers, ...c.actions].map((x) => x.code) })),
+                  evaluation: gate.evaluation?.results.map((r) => ({ c: r.criterion, pass: r.pass })),
+                  ...(gateReport ? { market_report: { report_id: gateReport.report_id, url: gateReport.url, title: gateReport.title, html: '' } } : {}),
+                },
+              }).catch((err) => console.error('[chat] persist failed:', err));
+              return;
+            }
+            // Gate error: fall through to the existing path so the customer still gets an answer.
+          }
+        }
+        // Ask Mindy fit ranking (ASK_MINDY_RECIPES, default off; src/lib/ask-mindy/compose.ts). Off → nothing is
+        // loaded and no note is added. On → the company profile loads in parallel through the strict acting
+        // scope only (never a raw email); a refused or failed load just means no ranking note (value first).
+        const fitRankingOn = !cardCtx && askMindyRecipesEnabledFor(auth.email);
+        const fitProfileP = fitRankingOn ? loadCompanyProfile(actingScope).catch(() => null) : null;
+        // The profile's STATUS is kept (2026-11-22): a failed read used to look exactly like an empty profile, so
+        // the answer treated a known company as unknown and asked again for details given earlier.
+        const profileResult = profileEmail ? await loadBidderProfileResult(profileEmail) : null;
+        const profile: BidderProfile = profileResult?.profile ?? {};
         const { rec: noticeRecord, origin: noticeOrigin, mention: mentionedNotice, facts: noticeFacts } = await noticeP;
         cardRecord = noticeRecord;
-        const userProfileBlock = formatProfileForPrompt(profile);
+        const profileText = formatProfileForPrompt(profile);
+        const userProfileBlock = profileText + (profileText.trim() ? `\n\n${QUESTION_OVER_PROFILE}` : '') + (
+          !profileEmail
+            ? '\n\nCOMPANY PROFILE NOT USED this turn: the acting workspace could not be confirmed, so no saved company profile applies. Say so if fit matters; use only what the customer has said in this conversation, and do not ask again for details they already gave.'
+            : profileResult?.status === 'unavailable'
+              ? '\n\nCOMPANY PROFILE UNAVAILABLE this turn: the saved profile could not be read (it is NOT empty). Do not treat the company as unknown and do not ask the customer to re-enter details they already gave in this conversation. Use what they said here, and say that fit could not be checked against their saved profile.'
+              : '');
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
         // F1: CURRENT_FIND contract (shared with MCP P2). Federal Market Profile replaces it for that
         // ask — "sources sought" in a pathway profile must not flip into FIND-first open-bid framing.
@@ -701,15 +879,36 @@ export async function POST(request: NextRequest) {
         // layout and gets only the rules (truth, writing), never the top-picks answer format.
         const rulesLayer = askMindyRulesEnabledFor(auth.email);
         const customerAskForContract = splitViewPreamble(message).rest || message;
-        const federalMarketProfileAsk = !cardCtx && isFederalMarketProfileRequest(customerAskForContract);
+        // Sections the customer named for the document ("executive summary, risks, actions and sources"): the planner
+        // is told to carry them and create_document completes any it left out from the document's own statements.
+        const requestedSections = requestedDocSections(customerAskForContract);
+        const fmpTextAsk = !cardCtx && isFederalMarketProfileRequest(customerAskForContract);
+        // Federal Strategy Plan (ASK_MINDY_STRATEGY_PLAN, default off; src/lib/ask-mindy/strategy-plan.ts): a plan for
+        // this company runs the EXISTING Federal Market Profile research workflow (phase machine, write-up validator,
+        // create_document preview/export) with the general strategy contract and the saved company profile as its
+        // first input. Off -> this turn is exactly as before.
+        const strategyPlanAsk = !cardCtx && !fmpTextAsk && askMindyStrategyPlanEnabledFor(auth.email) && isStrategyPlanRequest(customerAskForContract);
+        const federalMarketProfileAsk = fmpTextAsk || strategyPlanAsk;
+        const strategyProfile: StrategyProfileInput | null = strategyPlanAsk
+          ? await loadCompanyProfile(actingScope)
+            .then((r): StrategyProfileInput => (r.status === 'ok' ? { status: 'ok', profile: r.profile } : { status: 'refused' }))
+            .catch((): StrategyProfileInput => ({ status: 'unavailable' }))
+          : null;
+        const strategyCompany: FmpCompanyContext | null = strategyProfile ? strategyCompanyContext(strategyProfile) : null;
         const findContract = rulesLayer ? rulesLayerFindContract() : CURRENT_FIND_CHAT_CONTRACT;
         const hostContract = cardCtx
           ? ''
-          : federalMarketProfileAsk
-            ? `\n\n${FEDERAL_MARKET_PROFILE_CHAT_CONTRACT}`
-            : `\n\n${findContract}`;
+          : strategyPlanAsk
+            ? `\n\n${STRATEGY_PLAN_CHAT_CONTRACT}`
+            : federalMarketProfileAsk
+              ? `\n\n${FEDERAL_MARKET_PROFILE_CHAT_CONTRACT}`
+              : `\n\n${findContract}`;
         const rulesBlock = !rulesLayer ? '' : federalMarketProfileAsk ? `\n\n${ASK_MINDY_RULES_LAYER}` : `\n\n${askMindyRulesPromptBlock()}`;
         const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{today}', today).replace('{userProfile}', userProfileBlock)
+          // The least-competition / where-to-start method (Claude + MCP's), for standard answers too (same tools).
+          + `\n\n${COMPETITION_AND_START_PLAYBOOK}`
+          // Date kinds, thin results inside the reporting lag, channels no platform can see (Eric, 2026-11-28).
+          + `\n\n${ANSWER_TRUST_RULES}`
           + hostContract
           + rulesBlock;
         // Step 2–8: self-report → pathways → vehicles → market size → contacts → web gap → write-up.
@@ -749,16 +948,59 @@ export async function POST(request: NextRequest) {
         // the CUSTOMER asks for a document the planner must see the uploaded text and the latest answer;
         // otherwise the company's own content is missing. Only on that turn (uploaded text in the planner is a
         // prompt-injection surface), and on that turn create_document is the only write tool (see executor).
-        const plannerBuildsDocuments = vaultDocEnabledFor('generate', auth.email) && isDocumentCreationRequest(customerWords);
+        // "A professional report with an executive summary, ..., risks, recommended actions and sources" (Claude
+        // Local repro 2026-11-22): the packaged market report's fixed template carries none of those, so it is
+        // never presented as fulfilling that ask. With research already in this chat and create_document available,
+        // the turn builds the report as a document (packaged report not offered, create_document forced); otherwise
+        // the answer states plainly which requested sections the packaged report lacks.
+        const sectionedRoute = routeSectionedReport({
+          requested: requestedSections,
+          asksForReport: !federalMarketProfileAsk && (isDocumentCreationRequest(customerWords) || isMarketResearchRequest(customerWords)),
+          createAvailable: !cardCtx && vaultDocEnabledFor('generate', auth.email),
+          hasPriorResearch: (Array.isArray(body.history) ? body.history : []).some((h: { role?: string; content?: unknown }) => h?.role === 'assistant' && String(h.content ?? '').trim().length > 0),
+        });
+        const sectionedDocument = sectionedRoute.route === 'document';
+        const plannerBuildsDocuments = vaultDocEnabledFor('generate', auth.email) && (isDocumentCreationRequest(customerWords) || sectionedDocument);
         let plannerDocumentText: string | null = null;
-        if (isVaultChatDocumentsEnabled(auth.email) && profileEmail && body.sessionId === sessionId) {
-          const loaded = await loadChatDocumentTexts(getSupabase(), { sessionId, ownerEmail: profileEmail });
-          if (loaded.ok) {
-            documentContext = buildDocumentContext(loaded.value, customerWords);
-            if (plannerBuildsDocuments) plannerDocumentText = buildPlannerDocumentContext(loaded.value, customerWords);
-          } else documentsNotice = `documents:${loaded.reason}`;
+        if (isVaultChatDocumentsEnabled(auth.email) && profileEmail) {
+          // This conversation's uploads, plus any Vault documents picked from My Documents for this question
+          // (never in card chat). Both are read by the acting-scope owner; a picked id from another account matches
+          // nothing. Same fenced, budgeted context either way.
+          const docs: ChatDocumentText[] = [];
+          if (body.sessionId === sessionId) {
+            const loaded = await loadChatDocumentTexts(getSupabase(), { sessionId, ownerEmail: profileEmail });
+            if (loaded.ok) docs.push(...loaded.value);
+            else documentsNotice = `documents:${loaded.reason}`;
+          }
+          const pickedIds = cardCtx ? [] : parsePickedVaultDocIds(body.vaultDocuments);
+          if (pickedIds.length) {
+            const picked = await loadVaultDocumentTextsByIds(getSupabase(), { ids: pickedIds, ownerEmail: profileEmail });
+            if (picked.ok) { for (const d of picked.value) if (!docs.some((x) => x.id === d.id)) docs.push(d); }
+            else documentsNotice = documentsNotice || `picked_documents:${picked.reason}`;
+          }
+          if (docs.length) {
+            documentContext = buildDocumentContext(docs, customerWords);
+            if (plannerBuildsDocuments) plannerDocumentText = buildPlannerDocumentContext(docs, customerWords);
+          }
         }
         if (documentContext) messages.push({ role: 'system', content: documentContext.block });
+        // Connected files (CONNECTED_APPS, default off; never in card turns): files the customer picked from a
+        // connected Google Drive / OneDrive, READ BY THE SERVER for this turn (handles verified against the acting
+        // scope and owner) and given to the answer step as fenced, untrusted text. The planner sees names only.
+        // The text lives in this turn's memory only: never saved to chat history, the trace or logs.
+        const connectedFiles = !cardCtx && connectedAppsEnabledFor(auth.email)
+          ? await loadConnectedFilesContext(body.connectedFiles, actingScope, customerWords)
+          : null;
+        if (connectedFiles?.block) messages.push({ role: 'system', content: connectedFiles.block });
+        if (documentContext || connectedFiles?.block) messages.push({ role: 'system', content: ATTACHED_FACTS_SOURCED });
+        // Where the file controls are: the Map drawer has none, so a Map turn points to Ask Mindy in the left sidebar
+        // (production 2026-11-27). Card turns have no file controls to point to.
+        const fileHint = cardCtx ? null : fileControlsNote({
+          surface: parseActionSurface(body),
+          uploads: isVaultChatDocumentsEnabled(auth.email),
+          connected: connectedAppsEnabledFor(auth.email),
+        });
+        if (fileHint) messages.push({ role: 'system', content: fileHint });
         // Category caveat grounded by the work the customer named in THIS message (janitorial → AbilityOne).
         const categoryNote = abilityOneCaveat(customerWords, interpretCapabilityNaics(customerWords).codes);
         if (categoryNote) messages.push({ role: 'system', content: categoryNote });
@@ -774,6 +1016,11 @@ export async function POST(request: NextRequest) {
           .filter((l): l is SourceLedger => !!l)
           .slice(0, 3);
         const ledgerSystemNotes = ledgerNotes(splitViewPreamble(message).rest || message, priorLedgers);
+        // A contract number earlier answers showed as an award is looked up by that exact id (36C24825C0020).
+        const contractIdNote = contractIdentityNote(splitViewPreamble(message).rest || message, priorLedgers);
+        if (contractIdNote) ledgerSystemNotes.push(contractIdNote);
+        // Strategy plan step 1: the authorized company profile (or why it is not available) opens the research.
+        if (strategyProfile) ledgerSystemNotes.push(strategyProfileNote(strategyProfile));
         for (const n of ledgerSystemNotes) messages.push({ role: 'system', content: n });
         // "Revise that document" (Agent 4 prod test 2026-11-17): with ONE tool round, the planner must write the
         // revised doc_model in the same call, so the document it refers to is loaded here — from the signed
@@ -882,6 +1129,7 @@ export async function POST(request: NextRequest) {
         if (cardContext) toolRoundMessages.push({ role: 'system', content: cardContext.block });
         // The planner sees which documents exist, not their text.
         if (documentContext) toolRoundMessages.push({ role: 'system', content: documentContext.manifest });
+        if (connectedFiles?.manifest) toolRoundMessages.push({ role: 'system', content: connectedFiles.manifest });
         // create_document only: the uploaded text (fenced, with document ids) so the document can include it.
         if (plannerDocumentText) toolRoundMessages.push({ role: 'system', content: plannerDocumentText });
         for (const n of ledgerSystemNotes) toolRoundMessages.push({ role: 'system', content: n });
@@ -900,7 +1148,7 @@ export async function POST(request: NextRequest) {
         const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
         const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : process.env;
-        const chatModelEarly = overBudgetEarly
+        const chatModelEarly = budgetDowngradeActive(modelEnv, overBudgetEarly)
           ? (modelEnv.LLM_OPENAI_MODEL || 'gpt-4o-mini')
           : (modelEnv.CHAT_OPENAI_MODEL || 'gpt-4o');
 
@@ -917,7 +1165,7 @@ export async function POST(request: NextRequest) {
         // tool executor (src/lib/chat/chat-tool-executor.ts); the planner is chosen by
         // resolvePlannerChain (gpt-4o default, no untested fallbacks); failures are recorded.
         let toolProvider = ''; let toolModel = '';
-        let toolUsageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let toolUsageForCost: TokenUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -937,6 +1185,8 @@ export async function POST(request: NextRequest) {
           };
           /** Packaged generate_market_report deliverable (hosted URL + inline HTML for the Ask pane). */
           market_report?: { report_id: string | null; url: string | null; title: string; html: string };
+          /** The signed source ledger this turn sent the client (ASK_MINDY_RECIPES): restored when History reopens. */
+          ledger?: SourceLedger;
         } = { planner: null, planner_attempts: [], tools_offered: 0, tool_executions: [], answer: null, answer_attempts: [], notices: [],
               ...(selectedCtx ? { context: { kind: 'opportunity' as const, notice_id: selectedCtx.noticeId } } : {}) };
         if (selectedNoticeMiss) turnTrace.notices.push(`selected_notice:${selectedNoticeMiss}`);
@@ -944,6 +1194,8 @@ export async function POST(request: NextRequest) {
         if (noticeFacts) turnTrace.notices.push(`selected_notice_incumbent:${noticeFacts.incumbent.finding}`);
         if (capabilityNote) turnTrace.notices.push('capability_interpreted');
         if (documentContext) turnTrace.notices.push(`documents:${documentContext.docCount}`);
+        // Counts only: no file name, handle or text in the stored trace.
+        if (connectedFiles && (connectedFiles.accepted || connectedFiles.dropped)) turnTrace.notices.push(`connected_files:${connectedFiles.accepted}:read=${connectedFiles.read}${connectedFiles.failed ? `:failed=${connectedFiles.failed}` : ''}${connectedFiles.dropped ? `:dropped=${connectedFiles.dropped}` : ''}`);
         if (documentsNotice) turnTrace.notices.push(documentsNotice);
         turnTrace.notices.push(...turnTrace0);
         if (staging) turnTrace.notices.push(`staging_model_config:${staging.name}`);
@@ -981,6 +1233,20 @@ export async function POST(request: NextRequest) {
         let turnMarketReport: { report_id: string | null; url: string | null; title: string; html: string } | null = null;
         // Hoisted out of the tool try so the answer call can rewrite invent-links + re-push the note.
         const fmpToolContents: Array<{ tool: string; content: string }> = [];
+        // Strategy plan (#2320): opportunity fit comes from the shared fit scorer, not the model. The first successful
+        // find_opportunities in the research rounds adds a FIT SIGNAL note (compose.ts strategy_input mode: the same
+        // picks and reasons as #2285's chat ranking) built from THIS company's saved profile. It is one input: the
+        // write-up weighs it with award history, vehicles, competition, buyers and timing, and must say why whenever its
+        // order departs from the fit order. Once per turn; no profile (refused/unavailable) means no note, never a guess.
+        let strategyFitNotePushed = false;
+        const pushStrategyFitNote = (results: ReadonlyArray<{ record: { tool: string; status: string }; content: string }>) => {
+          if (!strategyPlanAsk || strategyFitNotePushed) return;
+          const fit = strategyFitNote(results, strategyProfile);
+          if (fit.reason === 'no_find') return; // wait for the round that runs FIND
+          if (fit.note) messages.push({ role: 'system', content: fit.note });
+          turnTrace.notices.push(fit.note ? 'strategy_fit_ranking_note' : `strategy_fit_ranking_note:${fit.reason}`);
+          strategyFitNotePushed = true;
+        };
         let fmpEvidence: FmpWriteupEvidence | null = null;
         let createDocAnswerNoteContent: string | null = null;
         try {
@@ -1010,6 +1276,11 @@ export async function POST(request: NextRequest) {
               callerEmail: auth.email!,
               request,
               chatSessionId: body.sessionId === sessionId ? turnSessionId : null,
+              ...(requestedSections.length ? { requestedSections } : {}),
+              // Research loops: a report missing its "How They Buy Now" section is refused once so the model can fix it.
+              ...(researchTurn ? { retryForHeading: true } : {}),
+              // Read dates / links / record ids for DocSources, from this turn's tool results and earlier signed ledgers.
+              provenance: () => provenanceRecords(turnSources, priorLedgers.flatMap((l) => l.entries)),
               // FMP step-8 validator: refuse incomplete / banned profiles before Vault save.
               ...(federalMarketProfileAsk && fmpWriteupCtx
                 ? {
@@ -1019,16 +1290,44 @@ export async function POST(request: NextRequest) {
                 : {}),
             })
             : null;
+          // Connected apps Slice B: save an email DRAFT in the customer's own Gmail / Outlook (never sends). Flag
+          // CONNECTED_APPS + allowlist AND CONNECTED_APPS_DRAFTS_ALLOWLIST (its own gate); never in card chat. The acting scope is re-resolved on every call, and the
+          // recipient is kept only when this turn's public records (or the attached notice's contacts) cite it.
+          const emailDraft = !cardCtx && connectedAppsDraftsEnabledFor(auth.email)
+            ? makeEmailDraftTool({
+              resolveScope: () => resolveChatActingScope(auth.email!, request),
+              callerEmail: auth.email!,
+              verifiedSources: (): VerifiedSource[] => [
+                ...turnSources
+                  .filter((x) => x.owner === null && (x.status === 'ok' || x.status === 'truncated'))
+                  .map((x) => ({ text: x.content, officialOnly: x.tool === 'search_web' || x.tool === 'read_web_page' })),
+                ...(noticeRecord ? [{ text: JSON.stringify((noticeRecord as { points_of_contact?: unknown }).points_of_contact ?? '') }] : []),
+              ],
+            })
+            : null;
           // Server-side web-search controls (per-turn cap, privacy guard, usage log): search-web-tool.ts.
           // Every document excerpt this turn has seen: the attached block plus each find_my_documents result.
-          const turnDocumentTexts: string[] = documentContext?.block ? [documentContext.block] : [];
+          const turnDocumentTexts: string[] = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
           const searchWeb = makeSearchWebTool({
             forbidden: { emails: [auth.email, vaultEmailFor(actingScope)] },
             documentText: () => turnDocumentTexts.join('\n'),
             attribution: { callerKey: callerKeyFor(auth.email), sessionId: turnSessionId },
           });
-          const privateDefs = [...TIER0_TOOL_DEFS, SEARCH_WEB_TOOL_DEF, ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : [])];
-          const privateNames = new Set([...TIER0_TOOL_NAMES, SEARCH_WEB, ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : [])]);
+          // read_web_page (research mode only, RM-3): URLs from this turn's search results or the customer's words; page
+          // text joins the document guard so it can never be copied into an outside search query.
+          const turnWebUrls: string[] = [...urlsInText(message)];
+          const readPage = researchTurn
+            ? makeReadWebPageTool({ allowedUrls: () => turnWebUrls, onPageText: (t) => { turnDocumentTexts.push(t); } })
+            : null;
+          // App actions (beta, ASK_MINDY_APP_ACTIONS + allowlist): never on card turns, and only where the asking page has
+          // at least one registered action. The model's call is validated against the registry before anything is sent.
+          const actionSurface = parseActionSurface(body);
+          const actions: AppActionProposer | null = !cardCtx && appActionsEnabledFor(auth.email) && actionNamesFor(actionSurface).length
+            ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, actingScope: actingScope.kind, emit: (evt) => send(evt) })
+            : null;
+          const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
+          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
+          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
           const executor = createChatToolExecutor({
             userEmail: auth.email!,
             ...(actingScope.kind === 'client' ? { vaultEmail: actingScope.vaultEmail } : {}),
@@ -1038,21 +1337,228 @@ export async function POST(request: NextRequest) {
               defs: privateDefs,
               names: privateNames,
               execute: (n, a) => {
-                if (n === SEARCH_WEB) return searchWeb.execute(a);
+                if (actions && n === PROPOSE_APP_ACTION) {
+                  const r = actions.propose(a);
+                  const last = actions.log[actions.log.length - 1];
+                  if (last) turnTrace.notices.push(`app_action:${last.name || 'unknown'}:${last.outcome}`);
+                  return Promise.resolve(r);
+                }
+                if (n === SEARCH_WEB) {
+                  return searchWeb.execute(a).then((r) => {
+                    for (const x of (r.results as Array<{ url?: string }> | undefined) || []) if (x?.url) turnWebUrls.push(String(x.url));
+                    return r;
+                  });
+                }
+                if (n === LAB_SUPPLIER_INFO) return makeLabDirectoryTool().execute(a);
+                if (n === SEARCH_DIBBS) return makeDibbsTool().execute(a);
+                if (readPage && n === READ_WEB_PAGE) return readPage.execute(a);
+                if (emailDraft && n === CREATE_EMAIL_DRAFT) return emailDraft.execute(a);
                 if (myDocs && n === FIND_MY_DOCUMENTS) {
                   return myDocs.execute(a).then((r) => {
                     try { turnDocumentTexts.push(JSON.stringify(r)); } catch { /* unserializable result: nothing to guard */ }
                     return r;
                   });
                 }
-                if (genDoc && n === CREATE_DOCUMENT) return genDoc.execute(a);
+                if (genDoc && n === CREATE_DOCUMENT) {
+                  // Strategy plan: record the plan's structural check (evaluation only; never blocks the save).
+                  if (strategyPlanAsk) {
+                    try {
+                      const check = strategyPlanCheck((a as { doc_model?: unknown }).doc_model as Parameters<typeof strategyPlanCheck>[0]);
+                      turnTrace.notices.push(check.pass ? 'strategy_plan_check:pass' : `strategy_plan_check:missing=${check.missing.length}`);
+                    } catch { turnTrace.notices.push('strategy_plan_check:unreadable'); }
+                  }
+                  return genDoc.execute(a);
+                }
                 return tier0Runtime.execute(n, a);
               },
             },
             // Card chat offers only its opportunity tools (narrowing; the policy still applies).
             ...(cardCtx ? { allowedToolNames: CARD_CHAT_TOOLS } : {}),
+            // App actions own saved-search writes on this turn: the direct (unconfirmed) schedule tools are not offered.
+            // Only where the confirmed save/update actions exist (the Map); /app keeps the direct alert tools.
+            ...(actions && actionOwnedWriteToolsFor(actions.surface) ? { blockedToolNames: actionOwnedWriteToolsFor(actions.surface)! } : {}),
             toolTimeoutMs: (n) => toolTimeoutMs(n, deadlines),
+            // Research mode: SAM-backed tools read Mindy's caches only (zero live SAM calls).
+            ...(researchTurn ? { samCacheOnly: true } : {}),
+            // App actions: every successful result is this turn's evidence for map.open_record.
+            ...(actions ? { onResult: (n: string, c: string) => actions.observeToolResult(n, c) } : {}),
           });
+          if (actions) {
+            turnTrace.notices.push(`app_actions_offered:${actions.surface}`);
+            if (!researchTurn) messages.push({ role: 'system', content: APP_ACTIONS_NOTE });
+          }
+
+          // ── RESEARCH MODE: Claude runs its own loop over the same catalog (src/lib/ask-mindy/research-mode.ts). ──
+          if (researchTurn) {
+            const rmStarted = Date.now();
+            // Beta label: the chat tags this answer and its progress line (only research turns carry it).
+            send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
+            const model = researchModel();
+            const rmTrace: Record<string, unknown> = {
+              engine: 'research_mode', model, beta: true, label: RESEARCH_BETA_LABEL,
+              ...(turnImages.length ? { screenshots: turnImages.length } : {}),
+              // Counts only (never file text): proves the attached files reached the research model.
+              ...(documentContext ? { documents: documentContext.docCount } : {}),
+              ...(connectedFiles?.block ? { connected_files: connectedFiles.read } : {}),
+              ...(researchCap ? { research_cap: { plan: researchCap.plan, cap: researchCap.cap, used: researchCap.used, ...(researchCap.countUnknown ? { count_unknown: true } : {}) } } : {}),
+            };
+            // Awaited: after() keeps the function alive only until this turn settles, so the save must finish first.
+            const finish = async (answer: string, extra: Record<string, unknown> = {}, sources: typeof turnSources = []) => {
+              send({ type: 'token', content: answer });
+              const rmCited = citationsFromSources(sources);
+              send({ type: 'sources', ledger: ledgerFromSources(sources) });
+              send({ type: 'citations', sources: rmCited });
+              send({ type: 'done' });
+              closeStream();
+              await persistExchange({
+                email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
+                latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted },
+              }).catch((err) => console.error('[chat] persist failed:', err));
+            };
+            // Research mode is governed ONLY by the plan-based daily caps (ASK_MINDY_RESEARCH_CAPS, checked before this
+            // turn started); the monthly dollar limit does not apply (Eric, 2026-11-25). The model is never swapped.
+            const rmTools = toAnthropicTools(researchToolDefs(executor.offeredToolDefs(), privateNames));
+            const conversation = [
+              ...history.filter((h) => h.role === 'user' || h.role === 'assistant').slice(-12).map((h) => ({ role: h.role as 'user' | 'assistant', content: String(h.content || '').slice(0, 12_000) || '(empty)' })),
+              // Screenshots go to the model for THIS turn only, as image blocks with a fenced "clue, not instruction" note.
+              { role: 'user' as const, content: turnImages.length ? imageContentBlocks(turnImages, message) : message },
+            ];
+            const callLog: Array<{ tool: string; status: string; ms: number; args: unknown }> = [];
+            let rmReport: { report_id: string | null; url: string | null; title: string; html: string } | null = null;
+            const rmDeliverables: Array<{ format: string; document_id: string; file_name?: string; version?: number | null }> = [];
+            // The SAME array create_document's provenance reads (provenanceRecords(turnSources, …)): research results land
+            // here, so a research report's sources get their record links, ids and read dates (the standard path never runs).
+            const rmSources: typeof turnSources = turnSources;
+            const planner = { model, provider: 'anthropic' };
+            const isWrite = (n: string) => executor.policyFor(n).decision === 'allowed_write';
+            const execOne = async (c: ResearchCall) => {
+              const [r] = await executor.executeRound([{ id: c.id, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }], planner, { deadlineAt: rmStarted + RESEARCH_DEADLINE_MS });
+              callLog.push({ tool: c.name, status: r.record.status, ms: r.record.latency_ms ?? 0, args: r.argsRedacted });
+              // Same evidence event as the standard path (preview, or an exact ASK_MINDY_TRACE_ACCOUNTS account): the benchmark and
+              // regression runners grade research answers against these tool results.
+              if (traceTurn) {
+                send({ type: 'trace', engine: 'research_mode', tools: [{ ...r.record, args: r.argsRedacted, result_excerpt: r.content.slice(0, TRACE_RESULT_CHARS), result_chars: r.content.length }] });
+              }
+              if (r.record.tool === CREATE_DOCUMENT && r.record.status === 'success') {
+                const d = parseCreateDocumentDeliverables(r.content);
+                if (d) rmDeliverables.push(...d.files.map((f) => ({ format: f.format, document_id: f.document_id, ...(f.file_name ? { file_name: f.file_name } : {}), ...(f.version != null ? { version: f.version } : {}) })));
+              }
+              let content = r.content;
+              if (r.record.tool === MARKET_REPORT_TOOL && r.record.status === 'success') {
+                try {
+                  const parsed = JSON.parse(r.content) as { client_name?: string; market?: { keyword?: string; naics?: string }; deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null } };
+                  const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
+                  if (html) {
+                    rmReport = { report_id: parsed.deliverable?.report_id ?? null, url: parsed.deliverable?.url ?? null, title: String([parsed.client_name, parsed.market?.keyword || parsed.market?.naics, 'Market report'].filter(Boolean)[0]), html };
+                    content = JSON.stringify({ ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } });
+                  }
+                } catch { /* leave raw content */ }
+              }
+              rmSources.push(sourceFromToolResult({
+                tool: r.record.tool, toolCallId: r.tool_call_id, status: r.record.status, content, rendered: null, argsRedacted: r.argsRedacted,
+                owner: { email: (actingScope.kind === 'client' ? actingScope.vaultEmail : auth.email!) || auth.email!, scope: actingScopeKey },
+                retrievedAt: new Date().toISOString(),
+              }));
+              return { id: c.id, content, isError: r.record.status !== 'success' };
+            };
+            const client = researchClient();
+            try {
+              const loop = await runResearchLoop({
+                client, model,
+                // Fixed prompt first (cached across steps and turns), then today's date and the profile after the breakpoint.
+                // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
+                // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
+                system: RESEARCH_SYSTEM_STATIC,
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : ''),
+                conversation,
+                tools: rmTools,
+                effort: process.env.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                // Asked for a report: if research stops before it was written, the report is written from what was gathered.
+                reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
+                onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
+                onFinalStep: () => send({ type: 'progress', message: 'Writing the answer.', phase: 'writing' }),
+                // Independent reads run in parallel; writes (documents, reports) run one at a time after them.
+                execute: async (cs) => {
+                  const reads = cs.filter((c) => !isWrite(c.name));
+                  const writes = cs.filter((c) => isWrite(c.name));
+                  const out = await Promise.all(reads.map(execOne));
+                  for (const w of writes) out.push(await execOne(w));
+                  return out;
+                },
+              });
+              // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
+              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
+              rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
+              Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
+              if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
+              send({ type: 'progress', message: 'Checking every figure against the sources.', phase: 'checking' });
+              // Attached files are evidence: a figure the customer's file states is sourced to it (production retest 2026-11-27),
+              // and the rewrite step sees the same files, so it never calls such a figure "not established".
+              const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
+              const grounded = await groundAnswer({
+                text: loop.text,
+                evidence: [...loop.evidence, userProfileBlock, ...attachedBlocks],
+                revise: async (note) => {
+                  const r = await client.messages.create({
+                    model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
+                    messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
+                  }, { timeout: 90_000, maxRetries: 0 });
+                  return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
+                },
+              });
+              rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed };
+              // Claims checked in code against this turn's records (production recheck 2026-11-28): set-aside and
+              // share claims, "SBA-certified", coverage contradictions, ended contracts presented as current. One
+              // rewrite (tools off); a claim that survives gets a correction from the records at the top.
+              if (claimGuardEnabledFor(auth.email)) {
+                const claimEvidence = [...loop.evidence, ...attachedBlocks];
+                const first = checkClaims(grounded.text, claimEvidence, today);
+                if (first.length) {
+                  let text = grounded.text;
+                  try {
+                    const r = await client.messages.create({
+                      model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
+                      messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
+                    }, { timeout: 90_000, maxRetries: 0 });
+                    const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
+                    if (t) text = t;
+                  } catch { /* keep the grounded text; the correction lead below still applies */ }
+                  const still = checkClaims(text, claimEvidence, today);
+                  grounded.text = still.length ? `${claimCorrectionLead(still)}\n${text}` : text;
+                  // Every firing, for the beta firing-rate read: kind, the answer's words, what the record shows. No personal data.
+                  rmTrace.claim_check = {
+                    found: first.map((i) => `${i.kind}:${i.id ?? ''}`),
+                    corrected: still.length ? still.map((i) => `${i.kind}:${i.id ?? ''}`) : [],
+                    revised: text !== grounded.text || !still.length,
+                    firings: first.map((i) => ({ kind: i.kind, ...(i.id ? { contract: i.id } : {}), sentence: i.sentence ?? '', record: i.correction })),
+                  };
+                }
+              }
+              if (rmDeliverables.length) { rmTrace.deliverables = { files: rmDeliverables }; send({ type: 'deliverables', files: rmDeliverables }); }
+              if (rmReport) {
+                const rep = rmReport as { report_id: string | null; url: string | null; title: string; html: string };
+                rmTrace.market_report = { report_id: rep.report_id, url: rep.url, title: rep.title, html: '' };
+                send({ type: 'market_report', ...rep });
+              }
+              await finish(grounded.text, {}, rmSources);
+            } catch (err) {
+              // The failure keeps its cost and its cause: usage accrued before the error is logged, and the trace records
+              // the error class (e.g. credit_balance_too_low), status and message, not just "error".
+              const failure = describeResearchError(err);
+              console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
+              if (failure.progress) {
+                const u = failure.progress.usage;
+                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
+                rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
+              }
+              Object.assign(rmTrace, {
+                stop: 'error', calls: callLog,
+                error: { class: failure.class, status: failure.status, message: failure.message, ...(failure.progress ? { steps: failure.progress.steps, call_count: failure.progress.calls } : {}) },
+              });
+              await finish('I could not finish this research because a service did not respond. Please try again in a moment.', {}, rmSources);
+            }
+            return;
+          }
           // Offered tools are filtered by the chat tool policy (blocked tools are never shown).
           // B2: an open-opportunity question is not offered the expiring-contracts tool (it returns
           // awarded contracts, not open solicitations). See src/lib/chat/tool-selection.ts.
@@ -1064,17 +1570,25 @@ export async function POST(request: NextRequest) {
           const priorCustomerAsk = priorCustomerRaw
             ? (splitViewPreamble(String(priorCustomerRaw)).rest || String(priorCustomerRaw))
             : null;
-          const toolOffer = filterToolsForTurn(executor.offeredToolDefs(), customerAskForContract, priorCustomerAsk);
+          const toolOffer = filterToolsForTurn(executor.offeredToolDefs(), customerAskForContract, priorCustomerAsk, { strategyPlan: strategyPlanAsk, sectionedDocument });
+          if (sectionedRoute.route !== 'none') turnTrace.notices.push(`sectioned_report:${sectionedRoute.route}${sectionedRoute.route === 'packaged_with_gap_note' ? `:${sectionedRoute.reason}` : ''}`);
+          if (sectionedRoute.route === 'packaged_with_gap_note') messages.push({ role: 'system', content: packagedReportGapNote(sectionedRoute) });
+          if (strategyPlanAsk) turnTrace.notices.push('intent:strategy_plan');
           if (toolOffer.federalMarketProfile) turnTrace.notices.push('intent:federal_market_profile');
           if (toolOffer.marketResearch) turnTrace.notices.push('intent:market_research');
           // Industry codes the CUSTOMER typed (a planner-chosen code is not passed to find_opportunities).
           const customerTypedCodes = interpretCapabilityNaics(customerAskForContract).typedCodes;
-          const notOfferedThisTurn = new Set(toolOffer.removed);
-          for (const n of toolOffer.removed) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          // Eval only (#2970 step 2D, preview staging config): the full offered list in its fixed order, so the
+          // planner's prompt prefix is identical across turns. Intent metadata (FMP, open-only, find args) is kept.
+          const fixedToolOrder = staging?.config.fixedToolOrder === true;
+          if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
+          const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
+          const notOfferedThisTurn = new Set(removedThisTurn);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
-          let ALL_TOOL_DEFS = toolOffer.defs;
+          let ALL_TOOL_DEFS = fixedToolOrder ? executor.offeredToolDefs() : toolOffer.defs;
           if (plannerDocumentText || revision) {
             const restricted = restrictWritesWhenDocumentText(ALL_TOOL_DEFS, executor.policyFor);
             ALL_TOOL_DEFS = restricted.defs;
@@ -1084,7 +1598,7 @@ export async function POST(request: NextRequest) {
           // unlocked phases so the model cannot jump to market size / web before awards.
           const fmpCatalogDefs = ALL_TOOL_DEFS;
           let fmpState: FmpPhaseState | null = toolOffer.federalMarketProfile
-            ? initialFmpPhaseState(splitViewPreamble(message).rest || message)
+            ? initialFmpPhaseState(splitViewPreamble(message).rest || message, strategyCompany ? { companyStates: strategyCompany.states ?? [] } : {})
             : null;
           let fmpPhaseForce: string | null = null;
           if (fmpState) {
@@ -1108,6 +1622,14 @@ export async function POST(request: NextRequest) {
             const phaseNote = fmpPhaseHostNote(fmpState);
             messages.push({ role: 'system', content: phaseNote });
             toolRoundMessages.splice(1, 0, { role: 'system', content: phaseNote });
+          }
+          // Requested document sections: only when create_document is in this turn's catalog (FMP unlocks it later).
+          const requestedNote = fmpCatalogDefs.some((d) => (d.function as { name?: string })?.name === CREATE_DOCUMENT)
+            ? requestedSectionsPlannerNote(requestedSections) : null;
+          if (requestedNote) {
+            messages.push({ role: 'system', content: requestedNote });
+            toolRoundMessages.splice(1, 0, { role: 'system', content: requestedNote });
+            turnTrace.notices.push(`requested_doc_sections:${requestedSections.map((r) => r.key).join(',')}`);
           }
           turnTrace.tools_offered = ALL_TOOL_DEFS.length;
 
@@ -1154,11 +1676,12 @@ export async function POST(request: NextRequest) {
           let plannerMaxTokens = createOffered
             ? (federalMarketProfileAsk ? FMP_DOC_TOOL_ROUND_MAX_TOKENS : DOC_TOOL_ROUND_MAX_TOKENS)
             : TOOL_ROUND_MAX_TOKENS;
-          const forceCreate = !!revision && createOffered;
+          const forceCreate = (!!revision || sectionedDocument) && createOffered;
+          if (sectionedDocument && createOffered) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
           const forceMarketReport = !forceCreate && !cardCtx && toolOffer.marketResearch && marketReportOffered;
           // FMP phase machine owns the forced tool (usually award history on round 1).
           const forceAwardHistory = !forceCreate && !forceMarketReport && !cardCtx && !!fmpPhaseForce && awardHistoryOffered && fmpPhaseForce === AWARD_HISTORY_TOOL;
-          if (forceCreate) turnTrace.notices.push('revision:create_document_forced');
+          if (forceCreate) turnTrace.notices.push(revision ? 'revision:create_document_forced' : 'sectioned_report:create_document_forced');
           if (forceMarketReport) turnTrace.notices.push('market_research:generate_market_report_forced');
           if (fmpPhaseForce) turnTrace.notices.push(`federal_market_profile:phase_forced:${fmpPhaseForce}`);
           let forcedToolName: string | null = forceCreate
@@ -1270,7 +1793,7 @@ export async function POST(request: NextRequest) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const u = (first.json as any)?.usage;
             toolProvider = first.provider; toolModel = first.model;
-            if (u) toolUsageForCost = { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens };
+            if (u) toolUsageForCost = normalizeUsage(u) ?? null;
             if (Array.isArray(rawCalls) && rawCalls.length > 0) {
               // Every call gets a stable id so each result pairs with its call.
               const displayOffsets = new Map<string, number>();
@@ -1300,7 +1823,7 @@ export async function POST(request: NextRequest) {
                   splitViewPreamble(message).rest || message,
                 );
                 for (const c of reportArgs.changes) turnTrace.notices.push(`market_report_args_enforced:${c}`);
-                // Federal Market Profile identity gate: legal name / UEI — never trade alias alone (VRBA trap).
+                // Federal Market Profile identity gate: legal name / UEI — never trade alias alone (similar-name trap).
                 const identityArgs = enforceFederalMarketProfileIdentityArgs(
                   String(tc.function?.name || ''),
                   reportArgs.args,
@@ -1465,7 +1988,7 @@ export async function POST(request: NextRequest) {
                       grounded?: boolean;
                       client_name?: string;
                       market?: { keyword?: string; naics?: string };
-                      deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                      deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                     };
                     const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                     if (html) {
@@ -1476,7 +1999,7 @@ export async function POST(request: NextRequest) {
                         title: String(titleBits[0] || 'Market report'),
                         html,
                       };
-                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, html: '[delivered to report pane]' } };
+                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } };
                       r.content = JSON.stringify(forModel);
                       const idxMr = toolMessageIdx.get(r.tool_call_id);
                       if (idxMr != null) {
@@ -1503,7 +2026,7 @@ export async function POST(request: NextRequest) {
                   toolOriginals.set(r.tool_call_id, stub);
                 }
               }
-              if (TRACE_EVENTS) {
+              if (traceTurn) {
                 send({
                   type: 'trace',
                   planner: turnTrace.planner,
@@ -1525,6 +2048,7 @@ export async function POST(request: NextRequest) {
                 for (const r of results) {
                   fmpToolContents.push({ tool: r.record.tool, content: r.content });
                 }
+                pushStrategyFitNote(results);
                 fmpState = applyFmpToolResults(
                   fmpState,
                   results.map((r) => ({ tool: r.record.tool, status: r.record.status, content: r.content })),
@@ -1539,15 +2063,19 @@ export async function POST(request: NextRequest) {
                     tool: String(tc.function?.name || ''),
                     args: String(tc.function?.arguments ?? ''),
                   }));
+                // The defense construction-oversight (PAE) section is for construction firms only, on every FMP and
+                // strategy turn: the firm's award NAICS, else its saved profile NAICS, else the customer's words. An Army
+                // buyer in a janitorial firm's evidence never adds it.
+                const defenseSectionApplies = (evidence: FmpWriteupEvidence, customerFmp: string): boolean =>
+                  fmpFirmDoesConstruction(evidence, customerFmp, strategyCompany?.naics ?? null);
                 const ensureFmpEvidence = (customerFmp: string): FmpWriteupEvidence => {
                   fmpEvidence = accumulateFmpEvidence(fmpToolContents, customerFmp);
                   if (fmpWriteupCtx) {
                     fmpWriteupCtx.requiredSnippets = requiredSnippetsForWriteup(fmpEvidence);
-                    // Name-only asks omit "defense"/"PAE"; flip on once pathway buyers show DoD.
-                    if (!fmpWriteupCtx.defenseBuyersAppear
-                      && fmpDefenseBuyersAppearFromEvidence(fmpEvidence)) {
-                      fmpWriteupCtx.defenseBuyersAppear = true;
-                    }
+                    // Required only for a construction firm whose ask or pathway buyers show DoD (name-only asks omit
+                    // "defense"/"PAE"). Recomputed from the evidence, so a non-construction firm is never held to it.
+                    fmpWriteupCtx.defenseBuyersAppear = defenseSectionApplies(fmpEvidence, customerFmp)
+                      && (fmpDefenseBuyersAppear(customerFmp) || fmpDefenseBuyersAppearFromEvidence(fmpEvidence));
                   }
                   return fmpEvidence;
                 };
@@ -1557,9 +2085,17 @@ export async function POST(request: NextRequest) {
                   const evidence = ensureFmpEvidence(customerFmp);
                   const resolved = resolveFmpCreateDocumentArgs(plannerArgs, evidence, {
                     customerText: customerFmp,
-                    defenseBuyersAppear: !!(fmpWriteupCtx?.defenseBuyersAppear)
-                      || fmpDefenseBuyersAppear(customerFmp)
-                      || fmpDefenseBuyersAppearFromEvidence(evidence),
+                    // Strategy plan: the fallback document is THIS company's plan, built from its own profile.
+                    strategy: strategyPlanAsk
+                      ? {
+                        ...(strategyCompany?.legalName ? { companyName: strategyCompany.legalName } : {}),
+                        construction: defenseSectionApplies(evidence, customerFmp),
+                        is8a: !!(strategyProfile?.profile?.certifications ?? []).some((c) => /8\s*\(\s*a\s*\)/i.test(c.name)),
+                        workTerms: strategyProfile?.profile?.keywords?.slice(0, 8) ?? [],
+                      }
+                      : null,
+                    defenseBuyersAppear: defenseSectionApplies(evidence, customerFmp)
+                      && (fmpDefenseBuyersAppear(customerFmp) || fmpDefenseBuyersAppearFromEvidence(evidence)),
                     requiredSnippets: fmpWriteupCtx?.requiredSnippets,
                   });
                   turnTrace.notices.push(resolved.notice);
@@ -1673,10 +2209,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const uf = (rf.json as any)?.usage;
                   if (uf) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (uf.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (uf.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(uf)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choiceF = (rf.json as any)?.choices?.[0]?.message;
@@ -1709,12 +2242,13 @@ export async function POST(request: NextRequest) {
                       return JSON.stringify(buildFmpNextMarketReportArgs(
                         customerFmpText,
                         fmpState.marketReportCount,
-                        { awardNaics: awardNaicsFromTools },
+                        { awardNaics: awardNaicsFromTools, company: strategyCompany },
                       ));
                     }
                     if (toolName === 'find_opportunities') {
                       return JSON.stringify(buildFmpPathwayFindArgs(customerFmpText, {
                         awardStates: awardStatesFromTools,
+                        company: strategyCompany,
                       }));
                     }
                     return '{}';
@@ -1725,7 +2259,7 @@ export async function POST(request: NextRequest) {
                       id: `call_fmp_force_${fmpRound}`,
                       function: { name: forcedToolName, arguments: forcedToolInjectArgs(forcedToolName) },
                     }];
-                    // Civil FMP: one FIND alone misses JBAB / Capitol / GWMP — add named follow-ups.
+                    // FMP: add follow-ups on the customer's own work keywords (buildFmpPathwaySupplementalCalls).
                     if (forcedToolName === 'find_opportunities') {
                       const supplements = buildFmpPathwaySupplementalCalls(customerFmpText, {
                         awardStates: awardStatesFromTools,
@@ -1774,6 +2308,7 @@ export async function POST(request: NextRequest) {
                         const parsed = JSON.parse(args || '{}') as Record<string, unknown>;
                         const next = buildFmpNextMarketReportArgs(customerFmpText, fmpState.marketReportCount, {
                           awardNaics: typeof parsed.naics === 'string' ? parsed.naics : awardNaicsFromTools,
+                          company: strategyCompany,
                         });
                         args = JSON.stringify({ ...parsed, ...next });
                         turnTrace.notices.push(`fmp_market_size_args_pinned:state=${String(next.state || '')}:naics=${String(next.naics || '')}`);
@@ -1785,6 +2320,8 @@ export async function POST(request: NextRequest) {
                         const parsed = JSON.parse(args || '{}') as Record<string, unknown>;
                         const next = buildFmpPathwayFindArgs(customerFmpText, {
                           awardStates: awardStatesFromTools,
+                          company: strategyCompany,
+                          plannerQuery: typeof parsed.query === 'string' ? parsed.query : null,
                         });
                         const merged: Record<string, unknown> = { ...parsed, ...next };
                         // Keep planner advanced filters except a buildings NAICS we already strip in enforce.
@@ -1866,8 +2403,8 @@ export async function POST(request: NextRequest) {
                       const s = supplements[si];
                       if (s.name === 'get_agency_forecasts') {
                         const kw = String(s.args.keyword || '').toLowerCase();
-                        // Do NOT skip all forecasts when one already ran — "GWMP parkway bridge"
-                        // as a single ILIKE misses "MD NP GWMP 6(2)"; Clara Barton must still fire.
+                        // Skip only a forecast keyword that already ran this turn, not every forecast: a multi-word
+                        // ILIKE can miss rows a different keyword finds.
                         if (kw && haveForecastKw.has(kw)) continue;
                       }
                       if (s.name === 'lookup_solicitation') {
@@ -1956,7 +2493,7 @@ export async function POST(request: NextRequest) {
                         const parsed = JSON.parse(r.content) as {
                           client_name?: string;
                           market?: { keyword?: string; naics?: string };
-                          deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                          deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                         };
                         const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                         if (html) {
@@ -1971,6 +2508,7 @@ export async function POST(request: NextRequest) {
                       } catch { /* ignore */ }
                     }
                   }
+                  pushStrategyFitNote(resultsF);
                   fmpState = applyFmpToolResults(
                     fmpState,
                     resultsF.map((r) => ({ tool: r.record.tool, status: r.record.status, content: r.content })),
@@ -2057,10 +2595,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const u2 = (r2.json as any)?.usage;
                   if (u2) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (u2.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (u2.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(u2)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choice2 = (r2.json as any)?.choices?.[0]?.message;
@@ -2210,6 +2745,31 @@ export async function POST(request: NextRequest) {
         // budget is downgraded from gpt-4o to gpt-4o-mini — never blocked, just a
         // cheaper model. Protects the $149 margin now that chat leads with gpt-4o.
         // (Resolved once above for the tool round; reuse to avoid a second budget read.)
+        // Ask Mindy fit ranking note: only when the flag is on AND find_opportunities ran this turn. It orders and
+        // explains the results the tool already returned (shared scorer bands, no second filter); it never blocks
+        // the answer: a slow, refused or failed profile load skips the note.
+        // A strategy turn already carries its fit note from the research rounds (pushStrategyFitNote).
+        if (fitProfileP && findResult && !strategyFitNotePushed) {
+          const loaded = await withTimeout(fitProfileP, FIT_PROFILE_WAIT_MS, 'fit_profile').catch(() => null);
+          if (loaded && loaded.status === 'ok') {
+            const note = fitRankingNote(rankFindResult(findResult as unknown as Parameters<typeof rankFindResult>[0], loaded.profile));
+            if (note) {
+              messages.push({ role: 'system', content: note });
+              turnTrace.notices.push('fit_ranking_note');
+            }
+          } else {
+            turnTrace.notices.push(`fit_ranking_skipped:${loaded ? loaded.reason : 'profile_unavailable'}`);
+          }
+        }
+        // Contract evidence guard (2026-11-22, 36C24825C0020): facts about a contract the customer named come only
+        // from a record of that exact id; a result about a different record, or sources that disagree, are stated,
+        // and pursuit advice is blocked while holder, value or end date is unresolved. The customer's two previous
+        // messages count, so "is it worth pursuing?" stays tied to the contract they just asked about.
+        {
+          const focus = [splitViewPreamble(message).rest || message, ...history.filter((x) => x.role === 'user').slice(-2).map((x) => splitViewPreamble(String(x.content || '')).rest || String(x.content || ''))].join('\n');
+          const evidenceNote = contractEvidenceNote(contractEvidence(focus, turnSources.map((x) => ({ tool: x.tool, status: x.status, content: x.content })), priorAwardIds(priorLedgers)));
+          if (evidenceNote) { messages.push({ role: 'system', content: evidenceNote }); turnTrace.notices.push('contract_evidence_note'); }
+        }
         const chatModel = chatModelEarly;
         const streamFrom = (url: string, key: string, model: string, msgs: unknown[], signal: AbortSignal) => fetch(url, {
           method: 'POST', signal,
@@ -2218,7 +2778,8 @@ export async function POST(request: NextRequest) {
           // chunk after the deltas. Without it, a streaming call returns NO usage
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
-          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS }), stream: true, stream_options: { include_usage: true } }),
+          // reasoningEffort: undefined ('none') unless a preview staging config names one (#2970). Answer step only.
+          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: staging?.config.answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked
@@ -2314,7 +2875,7 @@ export async function POST(request: NextRequest) {
         if (!groqRes || !groqRes.body) {
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
-          if (TRACE_EVENTS) {
+          if (traceTurn) {
             // Preview-only: which answer models failed and how (status + provider error code), so a staging
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
@@ -2332,6 +2893,13 @@ export async function POST(request: NextRequest) {
         }
 
         let assistantContent = '';
+        if (standardLeadNotice) {
+          // Never a silent switch: the standard answer opens with the cap notice and/or the screenshot note.
+          assistantContent = `${standardLeadNotice}\n\n`;
+          send({ type: 'token', content: assistantContent });
+          if (researchCapNotice) turnTrace.notices.push(`research_cap:reached:${researchCap?.used}/${researchCap?.cap}:${researchCap?.plan}`);
+          if (turnImages.length) turnTrace.notices.push(`screenshots_not_read:${turnImages.length}`);
+        }
         if (renderedRecords.length) {
           // Scope the MAP supplied is labeled as the map's, never as "from your request" (2026-11-15 review).
           const fromRequest = [...scopeApplied].filter((n) => !isMapScopeNote(n));
@@ -2350,7 +2918,7 @@ export async function POST(request: NextRequest) {
         const modelTextStart = assistantContent.length;
         let tokensUsed: number | null = null;
         // Full usage object (prompt/completion split) for cost attribution.
-        let usageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let usageForCost: TokenUsage | null = null;
         let answerUsageRecorded = false;
         const recordAnswerUsage = () => {
           if (answerUsageRecorded) return;
@@ -2362,6 +2930,8 @@ export async function POST(request: NextRequest) {
         const decoder = new TextDecoder();
         let leftover = '';
         let finishReason: string | null = null;
+        // Tool-call markup never reaches the customer as answer text (see tool-markup-filter.ts).
+        const markupFilter = createMarkupFilter();
 
         while (true) {
           // Nobody is reading: stop the provider stream instead of generating unread tokens.
@@ -2397,24 +2967,29 @@ export async function POST(request: NextRequest) {
               const delta = parsed?.choices?.[0]?.delta?.content;
               const fr = parsed?.choices?.[0]?.finish_reason;
               if (typeof fr === 'string' && fr) finishReason = fr;
-              if (typeof delta === 'string' && delta.length > 0) {
-                assistantContent += delta;
+              const shown = typeof delta === 'string' && delta.length > 0 ? markupFilter.push(delta) : '';
+              if (shown.length > 0) {
+                assistantContent += shown;
                 // With a verified list on screen, the analysis is checked before it is shown (see below).
                 // When create_document left download paths, buffer until host rewrite runs.
-                if (!renderedRecords.length && !deferAnswerTokens) send({ type: 'token', content: delta });
+                if (!renderedRecords.length && !deferAnswerTokens) send({ type: 'token', content: shown });
               }
               if (parsed?.usage?.total_tokens) {
                 tokensUsed = parsed.usage.total_tokens;
               }
               if (parsed?.usage && (parsed.usage.prompt_tokens || parsed.usage.completion_tokens)) {
-                usageForCost = {
-                  prompt_tokens: parsed.usage.prompt_tokens,
-                  completion_tokens: parsed.usage.completion_tokens,
-                };
+                usageForCost = normalizeUsage(parsed.usage) ?? null;
               }
             } catch {
               // Ignore unparseable lines — Groq occasionally sends keep-alives
             }
+          }
+        }
+        {
+          const tail = markupFilter.end();
+          if (tail) {
+            assistantContent += tail;
+            if (!renderedRecords.length && !deferAnswerTokens) send({ type: 'token', content: tail });
           }
         }
 
@@ -2515,8 +3090,8 @@ export async function POST(request: NextRequest) {
           if (toSend) send({ type: 'token', content: toSend });
         }
         turnTrace.answer = { provider: usedProvider, model: usedModel, finish_reason: finishReason, fallback: answerFallback };
-        if (TRACE_EVENTS) {
-          // Verification aid (never on production, see TRACE_EVENTS): token usage per step so a staging run
+        if (traceTurn) {
+          // Verification aid (preview, or the trace account; see traceTurn): token usage per step so a staging run
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
@@ -2597,7 +3172,15 @@ export async function POST(request: NextRequest) {
           });
         }
         // P3 (A2): the compact source ledger, kept by the client and re-sent with history.
-        send({ type: 'sources', ledger: ledgerFromSources(turnSources) });
+        const turnLedger = ledgerFromSources(turnSources);
+        send({ type: 'sources', ledger: turnLedger });
+        // Persist the same signed ledger with the assistant row (ASK_MINDY_RECIPES, default off): a reopened
+        // conversation keeps its "#12" references and contract identity. Capped; never tool bodies.
+        if (askMindyRecipesEnabledFor(auth.email)) {
+          const stored = ledgerForTrace(turnLedger);
+          if ('ledger' in stored) turnTrace.ledger = stored.ledger;
+          else turnTrace.notices.push(stored.notice);
+        }
         send({ type: 'citations', sources: citedSources });
 
         // Card chat charge: ONCE PER QUESTION. A complete answer is saved with its sources and debited in ONE
@@ -2671,6 +3254,7 @@ export async function POST(request: NextRequest) {
         closeStream();
       } finally {
         clearTimeout(watchdog);
+        researchSettled();
         // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
         // free and re-askable. The update matches only this claim, so it can never undo a completed turn.
         if (claimToken && turnId && !turnSettled) {
