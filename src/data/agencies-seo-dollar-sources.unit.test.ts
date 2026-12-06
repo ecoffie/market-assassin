@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENCIES_SEO, type AgencySeo } from '@/data/agencies-seo';
 import registry from '@/data/agencies-seo-dollar-sources.json';
+import { publicFundingBasis } from '@/lib/seo/public-agency-pages';
 
 const DOLLAR_RE =
   /[\$\uFF04\uFE69]\s*(?:[\d,]+(?:\.\d+)?|\.\d+)\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?|\b(?:USD|US\$)\s*(?:[\d,]+(?:\.\d+)?|\.\d+)|[\$\uFF04\uFE69]\d/i;
@@ -184,7 +185,55 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('pendingBatchSlugs is empty (all 49 agencies audited) and never overlaps audited entries', () => {
+  it('publishes each corrected Batch 1 claim with its reviewed text and source', () => {
+    const audited = new Set<string>(AUDITED_BATCH1_SLUGS);
+    const corrected = registry.entries.filter((entry) => audited.has(entry.slug) && entry.verdict === 'corrected');
+    expect(corrected).toHaveLength(21);
+    for (const entry of corrected) {
+      const agency = AGENCIES_SEO.find((candidate) => candidate.slug === entry.slug);
+      expect(agency, entry.slug).toBeDefined();
+      const values = iterAgencyStrings(agency!)
+        .filter(({ field }) => field.startsWith(`${entry.field}[`))
+        .map(({ text }) => text);
+      expect(values, entry.slug).toContain(entry.emittedText);
+      expect(values, entry.slug).not.toContain(entry.originalText);
+      expect(agency!.dollarSources?.[entry.emittedText!]).toMatchObject({
+        sourceUrl: entry.sourceUrl,
+        fiscalYearOrBasis: entry.fiscalYearOrBasis,
+      });
+    }
+  });
+
+  it('labels cited obligation figures as obligations in the public funding note', () => {
+    const claims = AGENCIES_SEO.flatMap((agency) => Object.entries(agency.dollarSources ?? {}));
+    const obligations = claims.filter(([claim]) => /\bobligations?\b/i.test(claim));
+    expect(obligations.some(([claim]) => claim.includes('$45.8B'))).toBe(true);
+    for (const [, source] of obligations) {
+      expect(publicFundingBasis(source)).toBe('Estimated obligations');
+      expect(publicFundingBasis(source)).not.toMatch(/not an obligation/i);
+    }
+  });
+
+  it('uses the FY2025 requests for PDI and the Space Force service budget', () => {
+    const dod = AGENCIES_SEO.find(({ slug }) => slug === 'department-of-defense')!;
+    const pdi = dod.priorities.find((text) => text.includes('Pacific Deterrence Initiative'))!;
+    const spaceForce = dod.priorities.find((text) => text.includes('U.S. Space Force'))!;
+    expect(pdi).toMatch(/^\$9\.9B requested .* in FY2025/);
+    expect(dod.dollarSources?.[pdi]?.sourceUrl).toMatch(/FY2025_Pacific_Deterrence_Initiative\.pdf#page=4$/);
+    expect(spaceForce).toMatch(/^\$29\.4B requested .* FY2025 service budget proposal/);
+    expect(dod.dollarSources?.[spaceForce]?.sourceUrl).toMatch(/3703322\/daf-releases-2025-budget-proposal\/$/);
+  });
+
+  it('publishes audited benefit payments and research awards with their funding bases', () => {
+    const ssa = AGENCIES_SEO.find(({ slug }) => slug === 'social-security-administration');
+    const sba = AGENCIES_SEO.find(({ slug }) => slug === 'small-business-administration');
+    const benefits = Object.entries(ssa?.dollarSources ?? {}).find(([claim]) => claim.includes('annual OASDI and SSI benefit payments'));
+    const awards = Object.entries(sba?.dollarSources ?? {}).find(([claim]) => claim.includes('$4.73B in FY2022 federal SBIR/STTR'));
+    expect(benefits && publicFundingBasis(benefits[1])).toBe('Payments or disbursements');
+    expect(awards && publicFundingBasis(awards[1])).toBe('Award totals');
+  });
+
+  it('pendingBatchSlugs is empty and never overlaps audited entries', () => {
     const pending = new Set<string>(registry.pendingBatchSlugs ?? []);
     const entrySlugs = new Set<string>(registry.entries.map((e) => e.slug));
     for (const slug of AUDITED_BATCH1_SLUGS) {
@@ -236,6 +285,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           verdict: 'verified',
           emittedText: '$2B for Example Program in FY2025',
           verifiedAmounts: ['$2B'],
+          fundingBasis: 'request',
           fiscalYearOrBasis: 'FY2025 Budget',
           sourceName: 'Random Blog',
           sourceUrl: 'https://example.com/blog',
@@ -271,6 +321,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           verdict: 'verified',
           emittedText: '$2B for Example Program in FY2025',
           verifiedAmounts: ['$2B'],
+          fundingBasis: 'request',
           fiscalYearOrBasis: 'FY2025 Budget',
           sourceName: 'Example Department FY2025 Budget Justification',
           sourceUrl: 'https://www.example.gov/budget/fy2025',
@@ -304,6 +355,7 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
           verdict: 'verified',
           emittedText: '$2B for Example Program in FY2025',
           verifiedAmounts: ['$2B'],
+          fundingBasis: 'request',
           fiscalYearOrBasis: 'FY2025 President Budget Request',
           sourceName: 'Example Department FY2025 Budget Justification',
           sourceUrl: 'https://www.example.gov/budget/fy2025',

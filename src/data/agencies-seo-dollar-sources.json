@@ -35,9 +35,10 @@
       ],
       "fiscalYearOrBasis": "FY2025 President's Budget Request (DoD PDI Overview)",
       "sourceName": "DoD Comptroller FY2025 Pacific Deterrence Initiative Overview",
-      "sourceUrl": "https://comptroller.defense.gov/Budget-Materials/Budget2025/",
+      "sourceUrl": "https://comptroller.defense.gov/Portals/45/Documents/defbudget/FY2025/FY2025_Pacific_Deterrence_Initiative.pdf#page=4",
       "notes": "Original cited $9.1B (FY2024 request level); corrected to FY2025 DoD PDI request of $9.9B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-defense",
@@ -59,15 +60,16 @@
         "$30B"
       ],
       "verdict": "corrected",
-      "emittedText": "$29.4B requested for the U.S. Space Force in FY2025, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
+      "emittedText": "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
       "verifiedAmounts": [
         "$29.4B"
       ],
-      "fiscalYearOrBasis": "FY2025 President's Budget Request (DAF / DoD Comptroller)",
-      "sourceName": "DoD Comptroller FY2025 Budget Materials (U.S. Space Force)",
-      "sourceUrl": "https://comptroller.defense.gov/Budget-Materials/Budget2025/",
+      "fiscalYearOrBasis": "FY2025 Department of the Air Force service budget proposal",
+      "sourceName": "Department of the Air Force FY2025 budget proposal",
+      "sourceUrl": "https://www.vandenberg.spaceforce.mil/News/Article-Display/Article/3703322/daf-releases-2025-budget-proposal/",
       "notes": "Original rounded to $30B across FY2025-2026; corrected to FY2025 Space Force budget request of $29.4B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-defense",
@@ -77,16 +79,17 @@
         "$1.8B"
       ],
       "verdict": "corrected",
-      "emittedText": "$1B planned across FY2024–FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale.",
+      "emittedText": "$1B planned across FY2024\u2013FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale.",
       "verifiedAmounts": [
         "$1B",
         "$500M"
       ],
-      "fiscalYearOrBasis": "FY2024–FY2025 DoD Replicator Initiative funding plan",
-      "sourceName": "U.S. Department of Defense — Replicator Initiative",
+      "fiscalYearOrBasis": "FY2024\u2013FY2025 DoD Replicator Initiative funding plan",
+      "sourceName": "U.S. Department of Defense \u2014 Replicator Initiative",
       "sourceUrl": "https://www.defense.gov/Spotlights/Replicator/",
       "notes": "Original stated $1.8B; DoD planned approximately $1B total across FY2024 ($500M) and FY2025 ($500M request).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "plan"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -100,11 +103,12 @@
       "verifiedAmounts": [
         "$3.5B"
       ],
-      "fiscalYearOrBasis": "FY2026 VA President's Budget Submission (Vol. 5 — IT & EHRM, $3.495B)",
-      "sourceName": "VA FY2026 Congressional Budget Submission (Volume 5 — EHRM)",
+      "fiscalYearOrBasis": "FY2026 VA President's Budget Submission (Vol. 5 \u2014 IT & EHRM, $3.495B)",
+      "sourceName": "VA FY2026 Congressional Budget Submission (Volume 5 \u2014 EHRM)",
       "sourceUrl": "https://www.va.gov/budget/products.asp",
       "notes": "Original stated $5.1B without fiscal year or source; corrected to $3.495B ($3.5B) VA FY2026 EHRM request.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -122,7 +126,8 @@
       "sourceName": "VA FY2025 Congressional Budget Submission",
       "sourceUrl": "https://www.va.gov/budget/products.asp",
       "notes": "Original stated $22B (less than half actual FY2025 Medical Community Care obligations of $45.8B).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "estimated_obligations"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -140,7 +145,8 @@
       "sourceName": "VA FY2025 Budget in Brief",
       "sourceUrl": "https://www.va.gov/budget/products.asp",
       "notes": "Verified $583M requested for Suicide Prevention/Outreach Programs in VA FY2025 Budget in Brief; clarified wording from allocated/contracts to requested.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-veterans-affairs",
@@ -181,7 +187,7 @@
     {
       "slug": "department-of-homeland-security",
       "field": "priorities",
-      "originalText": "$3.1B for CISA’s cybersecurity programs, including Continuous Diagnostics and Mitigation (CDM), with opportunities for endpoint detection and response solutions in FY2025-2026",
+      "originalText": "$3.1B for CISA\u2019s cybersecurity programs, including Continuous Diagnostics and Mitigation (CDM), with opportunities for endpoint detection and response solutions in FY2025-2026",
       "originalAmounts": [
         "$3.1B"
       ],
@@ -194,17 +200,18 @@
       "sourceName": "DHS FY2025 Budget-in-Brief",
       "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
       "notes": "Original stated $3.1B across FY2025-2026; DHS FY2025 Budget-in-Brief requests ~$3.0B for CISA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-homeland-security",
       "field": "priorities",
-      "originalText": "$20B+ in FEMA’s Disaster Relief Fund for natural disaster response, with ongoing contracts for logistics, temporary housing, and debris removal services through FY2027",
+      "originalText": "$20B+ in FEMA\u2019s Disaster Relief Fund for natural disaster response, with ongoing contracts for logistics, temporary housing, and debris removal services through FY2027",
       "originalAmounts": [
         "$20B+"
       ],
       "verdict": "corrected",
-      "emittedText": "$22.7B requested in FY2025 for FEMA’s Disaster Relief Fund (DRF) for major disaster response, recovery, logistics, temporary housing, and debris removal.",
+      "emittedText": "$22.7B requested in FY2025 for FEMA\u2019s Disaster Relief Fund (DRF) for major disaster response, recovery, logistics, temporary housing, and debris removal.",
       "verifiedAmounts": [
         "$22.7B"
       ],
@@ -212,12 +219,13 @@
       "sourceName": "DHS FY2025 Budget-in-Brief",
       "sourceUrl": "https://www.dhs.gov/publication/fy-2025-budget-brief",
       "notes": "Original stated $20B+ through FY2027; corrected to $22.7B FY2025 DRF request in DHS Budget-in-Brief.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-homeland-security",
       "field": "priorities",
-      "originalText": "$800M for TSA’s checkpoint technology modernization, focusing on CT scanners and credential authentication systems, with procurement opportunities in FY2025",
+      "originalText": "$800M for TSA\u2019s checkpoint technology modernization, focusing on CT scanners and credential authentication systems, with procurement opportunities in FY2025",
       "originalAmounts": [
         "$800M"
       ],
@@ -266,7 +274,8 @@
       "sourceName": "HHS FY2025 Budget in Brief",
       "sourceUrl": "https://www.hhs.gov/about/budget/index.html",
       "notes": "Original overstated SAMHSA funding at $10.7B; HHS FY2025 Budget in Brief requests $8.1B for SAMHSA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-health-and-human-services",
@@ -280,11 +289,12 @@
       "verifiedAmounts": [
         "$48B"
       ],
-      "fiscalYearOrBasis": "FY2024–FY2025 NIH total funding / appropriations (~$48B range)",
-      "sourceName": "NIH Office of Budget — Appropriations Overview",
+      "fiscalYearOrBasis": "FY2024\u2013FY2025 NIH total funding / appropriations (~$48B range)",
+      "sourceName": "NIH Office of Budget \u2014 Appropriations Overview",
       "sourceUrl": "https://officeofbudget.od.nih.gov/",
       "notes": "Verified ~$48B NIH budget range per NIH Office of Budget; tightened wording to reflect official research portfolio.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "appropriations"
     },
     {
       "slug": "department-of-health-and-human-services",
@@ -301,7 +311,7 @@
     {
       "slug": "department-of-health-and-human-services",
       "field": "priorities",
-      "originalText": "$500M allocated for ONC’s TEFCA framework to mandate health data interoperability, with procurement opportunities for health IT vendors to support data exchange platforms through FY2026",
+      "originalText": "$500M allocated for ONC\u2019s TEFCA framework to mandate health data interoperability, with procurement opportunities for health IT vendors to support data exchange platforms through FY2026",
       "originalAmounts": [
         "$500M"
       ],
@@ -323,10 +333,11 @@
         "$1.7T"
       ],
       "fiscalYearOrBasis": "Federal Student Aid Loan Portfolio (~$1.7 trillion outstanding)",
-      "sourceName": "U.S. Department of Education — Federal Student Aid Data Center",
+      "sourceName": "U.S. Department of Education \u2014 Federal Student Aid Data Center",
       "sourceUrl": "https://studentaid.gov/data-center/student/portfolio",
       "notes": "Verified ~$1.7T federal student loan portfolio size per Treasury/ED Federal Student Aid reporting.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "portfolio"
     },
     {
       "slug": "department-of-education",
@@ -356,8 +367,9 @@
       "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Title I-A Grants to LEAs)",
       "sourceName": "U.S. Department of Education FY2025 Budget Summary",
       "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
-      "notes": "Original stated $500M — 37x below actual Title I funding ($18.4B enacted baseline, $18.6B FY2025 request).",
-      "verifiedAt": "2026-12-06"
+      "notes": "Original stated $500M \u2014 37x below actual Title I funding ($18.4B enacted baseline, $18.6B FY2025 request).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-education",
@@ -399,8 +411,9 @@
       "fiscalYearOrBasis": "FY2025 ED President's Budget Request (Institute of Education Sciences)",
       "sourceName": "U.S. Department of Education FY2025 Budget Justification (IES)",
       "sourceUrl": "https://www.ed.gov/about/ed-overview/annual-performance-reports/budget/budget-homepage",
-      "notes": "Original stated $250M — more than 3x below actual IES FY2025 request of $815.46M ($793.1M FY2024 enacted).",
-      "verifiedAt": "2026-12-06"
+      "notes": "Original stated $250M \u2014 more than 3x below actual IES FY2025 request of $815.46M ($793.1M FY2024 enacted).",
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-energy",
@@ -415,10 +428,11 @@
         "$8.23B"
       ],
       "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (Office of Environmental Management)",
-      "sourceName": "DOE FY2025 Congressional Budget Request — Environmental Management",
+      "sourceName": "DOE FY2025 Congressional Budget Request \u2014 Environmental Management",
       "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
       "notes": "Original stated $8.4B; corrected to DOE FY2025 discretionary request of $8.23B for Environmental Management.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-energy",
@@ -434,10 +448,11 @@
         "$19.8B"
       ],
       "fiscalYearOrBasis": "FY2025 DOE President's Budget Request (NNSA)",
-      "sourceName": "DOE FY2025 Congressional Budget Request — NNSA",
+      "sourceName": "DOE FY2025 Congressional Budget Request \u2014 NNSA",
       "sourceUrl": "https://www.energy.gov/cfo/articles/fy-2025-budget-justification",
       "notes": "Original understated NNSA at $23B; DOE FY2025 request is $25.0B total ($19.8B Weapons Activities).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-energy",
@@ -447,15 +462,16 @@
         "$10.5B"
       ],
       "verdict": "verified",
-      "emittedText": "$10.5B for the Grid Resilience and Innovation Partnerships (GRIP) Program administered by DOE’s Grid Deployment Office under the Bipartisan Infrastructure Law (PL 117-58).",
+      "emittedText": "$10.5B for the Grid Resilience and Innovation Partnerships (GRIP) Program administered by DOE\u2019s Grid Deployment Office under the Bipartisan Infrastructure Law (PL 117-58).",
       "verifiedAmounts": [
         "$10.5B"
       ],
       "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) multi-year authorization (GRIP)",
-      "sourceName": "DOE Grid Deployment Office — GRIP Program",
+      "sourceName": "DOE Grid Deployment Office \u2014 GRIP Program",
       "sourceUrl": "https://www.energy.gov/gdo/grid-resilience-and-innovation-partnerships-grip-program",
       "notes": "Verified $10.5B BIL funding for GRIP administered by DOE Grid Deployment Office.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-energy",
@@ -469,11 +485,12 @@
       "verifiedAmounts": [
         "$7B"
       ],
-      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) — H2Hubs",
-      "sourceName": "DOE Office of Clean Energy Demonstrations — Regional Clean Hydrogen Hubs",
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 H2Hubs",
+      "sourceName": "DOE Office of Clean Energy Demonstrations \u2014 Regional Clean Hydrogen Hubs",
       "sourceUrl": "https://www.energy.gov/oced/regional-clean-hydrogen-hubs-0",
       "notes": "Verified $7B BIL funding for Regional Clean Hydrogen Hubs.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-energy",
@@ -487,11 +504,12 @@
       "verifiedAmounts": [
         "$2.5B"
       ],
-      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) — ARDP",
-      "sourceName": "DOE Office of Nuclear Energy — Advanced Reactor Demonstration Program",
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 ARDP",
+      "sourceName": "DOE Office of Nuclear Energy \u2014 Advanced Reactor Demonstration Program",
       "sourceUrl": "https://www.energy.gov/ne/advanced-reactor-demonstration-program",
       "notes": "Verified $2.5B BIL funding for the Advanced Reactor Demonstration Program.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-energy",
@@ -506,10 +524,11 @@
         "$250K"
       ],
       "fiscalYearOrBasis": "LANL public procurement posting threshold (>$250K on Ariba Discovery)",
-      "sourceName": "Los Alamos National Laboratory — Procurement Opportunities",
+      "sourceName": "Los Alamos National Laboratory \u2014 Procurement Opportunities",
       "sourceUrl": "https://www.lanl.gov/engage/business/procurement-opportunities",
       "notes": "Verified LANL procurement portal states active competitive opportunities valued greater than $250K are posted on its public Ariba Discovery profile.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "threshold"
     },
     {
       "slug": "department-of-energy",
@@ -524,10 +543,11 @@
         "$250K"
       ],
       "fiscalYearOrBasis": "PNNL subcontracting / external solicitation posting threshold (>$250K)",
-      "sourceName": "Pacific Northwest National Laboratory — Procurement",
+      "sourceName": "Pacific Northwest National Laboratory \u2014 Procurement",
       "sourceUrl": "https://www.pnnl.gov/procurement",
       "notes": "Verified PNNL procurement portal threshold documentation for actions exceeding $250K.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "threshold"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -545,7 +565,8 @@
       "sourceName": "HUD FHA FY2025 Annual Report to Congress (MMI Fund)",
       "sourceUrl": "https://www.hud.gov/program_offices/housing/rmra/oe/rpts/rtc/fhartc",
       "notes": "Updated outdated $1.3T+ estimate to $1.58T ($1.583T) FY2025 single-family forward mortgage insurance in force.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "portfolio"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -560,10 +581,11 @@
         "$2.9B"
       ],
       "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (CDBG Formula Grants)",
-      "sourceName": "HUD FY2025 Congressional Justifications — Community Development Fund",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 Community Development Fund",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Original stated $1.5B (about half the real CDBG level); HUD FY2025 requested $2.9B for CDBG formula grants ($2.93B Community Development Fund).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -578,10 +600,11 @@
         "$3.2B"
       ],
       "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Public Housing Capital Fund)",
-      "sourceName": "HUD FY2025 Congressional Justifications — Public Housing Fund",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 Public Housing Fund",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Original overstated Public Housing Capital Fund at $4.8B; HUD FY2025 requested $3.2B for Capital Fund formula grants.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -596,10 +619,11 @@
         "$1.25B"
       ],
       "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (HOME Investment Partnerships)",
-      "sourceName": "HUD FY2025 Congressional Justifications — HOME Program",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 HOME Program",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Tightened $1.2B to exact HUD FY2025 request of $1.25B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -614,10 +638,11 @@
         "$4.06B"
       ],
       "fiscalYearOrBasis": "FY2025 HUD President's Budget Request (Homeless Assistance Grants)",
-      "sourceName": "HUD FY2025 Congressional Justifications — Homeless Assistance Grants",
+      "sourceName": "HUD FY2025 Congressional Justifications \u2014 Homeless Assistance Grants",
       "sourceUrl": "https://www.hud.gov/program_offices/cfo/budget",
       "notes": "Original stated $3.3B; HUD FY2025 requested $4.06B for Homeless Assistance Grants.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "request"
     },
     {
       "slug": "department-of-housing-and-urban-development",
@@ -716,10 +741,11 @@
         "$110B"
       ],
       "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) 5-year funding for roads, bridges, and major projects",
-      "sourceName": "U.S. Department of Transportation — Bipartisan Infrastructure Law",
+      "sourceName": "U.S. Department of Transportation \u2014 Bipartisan Infrastructure Law",
       "sourceUrl": "https://www.transportation.gov/bipartisan-infrastructure-law",
       "notes": "Original conflated FTA transit into the $110B road/bridge/major-project figure; clarified scope to roads, bridges, and major highway projects per DOT BIL summary.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-transportation",
@@ -735,11 +761,12 @@
         "$7.5B",
         "$2.5B"
       ],
-      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) — NEVI Formula & CFI Grant Programs",
-      "sourceName": "FHWA — Bipartisan Infrastructure Law NEVI Formula Program",
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 NEVI Formula & CFI Grant Programs",
+      "sourceName": "FHWA \u2014 Bipartisan Infrastructure Law NEVI Formula Program",
       "sourceUrl": "https://www.fhwa.dot.gov/bipartisan-infrastructure-law/nevi_formula_program.cfm",
       "notes": "Original misattributed the entire $7.5B BIL EV charging total to NEVI; NEVI is $5B and CFI discretionary grants are $2.5B.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-transportation",
@@ -753,11 +780,12 @@
       "verifiedAmounts": [
         "$66B"
       ],
-      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) — Rail Funding",
-      "sourceName": "Federal Railroad Administration — Bipartisan Infrastructure Law",
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Rail Funding",
+      "sourceName": "Federal Railroad Administration \u2014 Bipartisan Infrastructure Law",
       "sourceUrl": "https://railroads.dot.gov/BIL",
       "notes": "Verified $66B total BIL rail investment per DOT/FRA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-transportation",
@@ -771,11 +799,12 @@
       "verifiedAmounts": [
         "$12.5B"
       ],
-      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) — Bridge Investment Program",
-      "sourceName": "FHWA — Bridge Investment Program",
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 Bridge Investment Program",
+      "sourceName": "FHWA \u2014 Bridge Investment Program",
       "sourceUrl": "https://www.fhwa.dot.gov/bridge/bip/",
       "notes": "Verified $12.5B BIL Bridge Investment Program administered by FHWA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-agriculture",
@@ -790,10 +819,11 @@
         "$65B"
       ],
       "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) government-wide broadband investment",
-      "sourceName": "USDA — Broadband & Bipartisan Infrastructure Law",
+      "sourceName": "USDA \u2014 Broadband & Bipartisan Infrastructure Law",
       "sourceUrl": "https://www.usda.gov/broadband",
       "notes": "Original falsely implied USDA alone administers $65B+; $65B is the total government-wide BIL broadband investment (of which NTIA administers the largest share and USDA administers ReConnect).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-agriculture",
@@ -831,11 +861,12 @@
       "verifiedAmounts": [
         "$5.44B"
       ],
-      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) — USDA Forest Service Wildfire & Restoration",
-      "sourceName": "USDA Forest Service — Bipartisan Infrastructure Law",
+      "fiscalYearOrBasis": "Bipartisan Infrastructure Law (PL 117-58) \u2014 USDA Forest Service Wildfire & Restoration",
+      "sourceName": "USDA Forest Service \u2014 Bipartisan Infrastructure Law",
       "sourceUrl": "https://www.fs.usda.gov/managing-land/infrastructure",
       "notes": "Original cited $3.1B; USDA Forest Service received approximately $5.44B under BIL for wildfire risk reduction and restoration.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-agriculture",
@@ -900,7 +931,7 @@
     {
       "slug": "agency-for-international-development",
       "field": "priorities",
-      "originalText": "USAID’s Bureau for Resilience and Food Security has $800M budgeted for agricultural development programs, targeting contracts for agribusiness and technology solutions providers in FY2025.",
+      "originalText": "USAID\u2019s Bureau for Resilience and Food Security has $800M budgeted for agricultural development programs, targeting contracts for agribusiness and technology solutions providers in FY2025.",
       "originalAmounts": [
         "$800M"
       ],
@@ -949,7 +980,8 @@
       "sourceName": "Social Security Administration Office of the Chief Actuary (Trustees Reports)",
       "sourceUrl": "https://www.ssa.gov/oact/tr/",
       "notes": "Updated $1.4T+ to $1.5T+ per current SSA combined OASDI and SSI annual benefit disbursements.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "payments"
     },
     {
       "slug": "social-security-administration",
@@ -1061,10 +1093,11 @@
         "$1.3B"
       ],
       "fiscalYearOrBasis": "Public Law 116-152 (Great American Outdoors Act, FY2021-FY2025)",
-      "sourceName": "Department of the Interior — Great American Outdoors Act",
+      "sourceName": "Department of the Interior \u2014 Great American Outdoors Act",
       "sourceUrl": "https://www.doi.gov/gaoa",
       "notes": "Clarified statutory scope: $1.9B/yr is split across 5 bureaus (NPS receives up to $1.3B/yr) for FY2021-FY2025, not an NPS-only FY2027 figure.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-the-interior",
@@ -1091,10 +1124,11 @@
         "$11.3B"
       ],
       "fiscalYearOrBasis": "Public Law 117-58 (Bipartisan Infrastructure Law, 15-year authorization)",
-      "sourceName": "Department of the Interior — Bipartisan Infrastructure Law",
+      "sourceName": "Department of the Interior \u2014 Bipartisan Infrastructure Law",
       "sourceUrl": "https://www.doi.gov/priorities/investing-americas-infrastructure",
       "notes": "Verified $11.3B ($11.293B) statutory 15-year AML grant authorization under PL 117-58.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-the-treasury",
@@ -1135,12 +1169,12 @@
     {
       "slug": "department-of-the-treasury",
       "field": "priorities",
-      "originalText": "$500M in funding for Treasury’s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
+      "originalText": "$500M in funding for Treasury\u2019s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
       "originalAmounts": [
         "$500M"
       ],
       "verdict": "removed",
-      "emittedText": "Treasury’s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
+      "emittedText": "Treasury\u2019s Cybersecurity Enhancement Account to implement Zero Trust Architecture across financial systems, with RFPs for cybersecurity solutions anticipated in FY2025",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1171,12 +1205,12 @@
     {
       "slug": "department-of-the-treasury",
       "field": "priorities",
-      "originalText": "$150M allocated for Treasury’s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025",
+      "originalText": "$150M allocated for Treasury\u2019s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025",
       "originalAmounts": [
         "$150M"
       ],
       "verdict": "removed",
-      "emittedText": "Treasury’s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025",
+      "emittedText": "Treasury\u2019s Financial Crimes Enforcement Network (FinCEN) to enhance anti-money laundering oversight, with contracts for regulatory technology solutions expected in FY2025",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1195,12 +1229,12 @@
     {
       "slug": "department-of-state",
       "field": "priorities",
-      "originalText": "$1.2B allocated for the Department of State’s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
+      "originalText": "$1.2B allocated for the Department of State\u2019s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
       "originalAmounts": [
         "$1.2B"
       ],
       "verdict": "removed",
-      "emittedText": "The Department of State’s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
+      "emittedText": "The Department of State\u2019s Diplomatic Security Service to enhance embassy protection and security upgrades, with contracts for physical security systems and guard services expected in FY2025.",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1279,12 +1313,12 @@
     {
       "slug": "department-of-labor",
       "field": "priorities",
-      "originalText": "$650M in FY2025 budget for OSHA’s workplace safety enforcement, including contracts for inspection technology and data analytics support",
+      "originalText": "$650M in FY2025 budget for OSHA\u2019s workplace safety enforcement, including contracts for inspection technology and data analytics support",
       "originalAmounts": [
         "$650M"
       ],
       "verdict": "removed",
-      "emittedText": "OSHA’s workplace safety enforcement, including contracts for inspection technology and data analytics support",
+      "emittedText": "OSHA\u2019s workplace safety enforcement, including contracts for inspection technology and data analytics support",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1339,44 +1373,45 @@
         "$11B"
       ],
       "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022; CRS R47523)",
-      "sourceName": "Congressional Research Service — CHIPS and Science Act Funding (R47523)",
+      "sourceName": "Congressional Research Service \u2014 CHIPS and Science Act Funding (R47523)",
       "sourceUrl": "https://www.congress.gov/crs-product/R47523",
       "notes": "Corrected $52B+ to the $50B Commerce CHIPS for America Fund ($39B incentives + $11B R&D); the remaining $2.7B of the $52.7B CHIPS appropriation goes to DoD, State, and NSF.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-commerce",
       "field": "priorities",
-      "originalText": "$1.2B allocated for NOAA’s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
+      "originalText": "$1.2B allocated for NOAA\u2019s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
       "originalAmounts": [
         "$1.2B"
       ],
       "verdict": "removed",
-      "emittedText": "NOAA’s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
+      "emittedText": "NOAA\u2019s National Weather Service modernization, with contracts for weather modeling software and data analytics expected in FY2025",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
     {
       "slug": "department-of-commerce",
       "field": "priorities",
-      "originalText": "$500M in NTIA’s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
+      "originalText": "$500M in NTIA\u2019s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
       "originalAmounts": [
         "$500M"
       ],
       "verdict": "removed",
-      "emittedText": "NTIA’s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
+      "emittedText": "NTIA\u2019s Broadband Equity, Access, and Deployment (BEAD) program funding, with grant opportunities for telecom contractors through state broadband offices in FY2025-2026",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
     {
       "slug": "department-of-commerce",
       "field": "priorities",
-      "originalText": "$400M budgeted for NIST’s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
+      "originalText": "$400M budgeted for NIST\u2019s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
       "originalAmounts": [
         "$400M"
       ],
       "verdict": "removed",
-      "emittedText": "NIST’s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
+      "emittedText": "NIST\u2019s Cybersecurity Framework implementation support, including contracts for risk assessment tools and training services in FY2025",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1394,20 +1429,21 @@
         "$11B"
       ],
       "fiscalYearOrBasis": "Public Law 117-167 (CHIPS and Science Act of 2022)",
-      "sourceName": "NIST — CHIPS for America",
+      "sourceName": "NIST \u2014 CHIPS for America",
       "sourceUrl": "https://www.nist.gov/chips",
       "notes": "Replaced unverified $3B figure with statutory $39B manufacturing incentives and $11B R&D authorizations under PL 117-167.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "department-of-commerce",
       "field": "priorities",
-      "originalText": "$250M for NOAA’s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026",
+      "originalText": "$250M for NOAA\u2019s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026",
       "originalAmounts": [
         "$250M"
       ],
       "verdict": "removed",
-      "emittedText": "NOAA’s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026",
+      "emittedText": "NOAA\u2019s Geostationary Operational Environmental Satellite (GOES-R) program sustainment, with upcoming recompetes for satellite ground systems support in FY2026",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1424,10 +1460,11 @@
         "$50B+"
       ],
       "fiscalYearOrBasis": "Public Law 117-58 (Bipartisan Infrastructure Law)",
-      "sourceName": "EPA — Investing in America Infrastructure",
+      "sourceName": "EPA \u2014 Investing in America Infrastructure",
       "sourceUrl": "https://www.epa.gov/infrastructure",
       "notes": "Verified EPA BIL >$50B water infrastructure investment (incl. >$15B lead service line replacement).",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "statutory_funding"
     },
     {
       "slug": "environmental-protection-agency",
@@ -1517,13 +1554,13 @@
     {
       "slug": "national-science-foundation",
       "field": "priorities",
-      "originalText": "$500M committed to the NSF Regional Innovation Engines program, with awards up to $160M per engine over 10 years for tech hubs—proposals open to contractors supporting innovation ecosystems through FY2026.",
+      "originalText": "$500M committed to the NSF Regional Innovation Engines program, with awards up to $160M per engine over 10 years for tech hubs\u2014proposals open to contractors supporting innovation ecosystems through FY2026.",
       "originalAmounts": [
         "$500M",
         "$160M"
       ],
       "verdict": "removed",
-      "emittedText": "The NSF Regional Innovation Engines program, supporting multi-year regional for tech hubs—proposals open to contractors supporting innovation ecosystems through FY2026.",
+      "emittedText": "The NSF Regional Innovation Engines program, supporting multi-year regional for tech hubs\u2014proposals open to contractors supporting innovation ecosystems through FY2026.",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1698,12 +1735,12 @@
     {
       "slug": "nuclear-regulatory-commission",
       "field": "priorities",
-      "originalText": "$15M budgeted for cybersecurity enhancements at nuclear facilities under the NRC’s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
+      "originalText": "$15M budgeted for cybersecurity enhancements at nuclear facilities under the NRC\u2019s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
       "originalAmounts": [
         "$15M"
       ],
       "verdict": "removed",
-      "emittedText": "Cybersecurity enhancements at nuclear facilities under the NRC’s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
+      "emittedText": "Cybersecurity enhancements at nuclear facilities under the NRC\u2019s Cyber Security Roadmap, with contracts for vulnerability assessments and incident response tools expected in FY2025.",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -1830,12 +1867,12 @@
     {
       "slug": "government-accountability-office",
       "field": "painPoints",
-      "originalText": "GAO’s climate change risk exposure findings note that federal infrastructure lacks resilience planning, with $100B in annual disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
+      "originalText": "GAO\u2019s climate change risk exposure findings note that federal infrastructure lacks resilience planning, with $100B in annual disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
       "originalAmounts": [
         "$100B"
       ],
       "verdict": "removed",
-      "emittedText": "GAO’s climate change risk exposure findings note that federal infrastructure lacks resilience planning, including disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
+      "emittedText": "GAO\u2019s climate change risk exposure findings note that federal infrastructure lacks resilience planning, including disaster costs, necessitating contractor support for climate adaptation assessments and mitigation strategies.",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -2008,10 +2045,11 @@
         "$4.73B"
       ],
       "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
-      "sourceName": "SBA — FY2022 SBIR/STTR Annual Report",
+      "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
       "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
       "notes": "Replaced undated $4B+ estimate with exact $4.73B FY2022 SBIR/STTR award total reported by SBA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "awards"
     },
     {
       "slug": "small-business-administration",
@@ -2050,10 +2088,11 @@
         "$4.73B"
       ],
       "fiscalYearOrBasis": "FY2022 SBA SBIR/STTR Annual Report",
-      "sourceName": "SBA — FY2022 SBIR/STTR Annual Report",
+      "sourceName": "SBA \u2014 FY2022 SBIR/STTR Annual Report",
       "sourceUrl": "https://www.sbir.gov/sites/default/files/SBA_FY22_SBIR_STTR_Annual_Report.pdf",
       "notes": "Replaced undated $4B+ estimate with exact $4.73B FY2022 SBIR/STTR award total reported by SBA.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "awards"
     },
     {
       "slug": "small-business-administration",
@@ -2296,10 +2335,11 @@
         "$8B+"
       ],
       "fiscalYearOrBasis": "FCC Universal Service Fund annual disbursement scale",
-      "sourceName": "FCC — Universal Service Fund",
+      "sourceName": "FCC \u2014 Universal Service Fund",
       "sourceUrl": "https://www.fcc.gov/general/universal-service-fund",
       "notes": "Verified FCC USF ~$8B/yr scale across its four statutory programs.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2026-12-06",
+      "fundingBasis": "payments"
     },
     {
       "slug": "federal-communications-commission",
@@ -2424,7 +2464,7 @@
     {
       "slug": "national-archives-and-records-administration",
       "field": "painPoints",
-      "originalText": "FY2026 budget cut to $414.7M — nearly $60M less than FY2025 projected spending and $93M less than FY2024, with 136 FTE positions eliminated",
+      "originalText": "FY2026 budget cut to $414.7M \u2014 nearly $60M less than FY2025 projected spending and $93M less than FY2024, with 136 FTE positions eliminated",
       "originalAmounts": [
         "$414.7M",
         "$60M",
@@ -2642,12 +2682,12 @@
     {
       "slug": "millennium-challenge-corporation",
       "field": "painPoints",
-      "originalText": "Improper payments in MCC’s grant programs contribute to the government-wide $175B+ issue flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
+      "originalText": "Improper payments in MCC\u2019s grant programs contribute to the government-wide $175B+ issue flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
       "originalAmounts": [
         "$175B+"
       ],
       "verdict": "removed",
-      "emittedText": "Improper payments in MCC’s grant programs contribute to government-wide improper payment risks flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
+      "emittedText": "Improper payments in MCC\u2019s grant programs contribute to government-wide improper payment risks flagged by GAO, creating an opportunity for contractors to develop fraud detection tools and payment verification processes.",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
@@ -2690,19 +2730,19 @@
     {
       "slug": "millennium-challenge-corporation",
       "field": "priorities",
-      "originalText": "MCC committed $500M to the Côte d’Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025.",
+      "originalText": "MCC committed $500M to the C\u00f4te d\u2019Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025.",
       "originalAmounts": [
         "$500M"
       ],
       "verdict": "removed",
-      "emittedText": "MCC is prioritizing the Côte d’Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025.",
+      "emittedText": "MCC is prioritizing the C\u00f4te d\u2019Ivoire compact for transportation and education infrastructure, with RFPs for road construction and vocational training facilities expected in FY2025.",
       "reason": "Unverified generated dollar figure not substantiated as a line-item federal spending or appropriation amount; removed dollar claim while preserving agency focus area.",
       "verifiedAt": "2026-12-06"
     },
     {
       "slug": "millennium-challenge-corporation",
       "field": "priorities",
-      "originalText": "MCC’s $480M compact with Burkina Faso targets power sector reforms, offering opportunities for energy contractors to bid on grid modernization projects through FY2027.",
+      "originalText": "MCC\u2019s $480M compact with Burkina Faso targets power sector reforms, offering opportunities for energy contractors to bid on grid modernization projects through FY2027.",
       "originalAmounts": [
         "$480M"
       ],
