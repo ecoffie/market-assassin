@@ -29,8 +29,17 @@
 
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { kv } from '@vercel/kv';
-import { insertExchangeMessages } from '@/lib/chat/insert-exchange-messages';
-import { hasPrivateDocsMarker, privateDocsKvKey } from '@/lib/chat/private-docs-marker';
+import {
+  persistChatExchange,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+  type InsertExchangeResult,
+} from '@/lib/chat/insert-exchange-messages';
+import {
+  awaitPrivateDocsMarkerBeforeDone,
+  hasPrivateDocsMarker,
+  privateDocsKvKey,
+} from '@/lib/chat/private-docs-marker';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -55,6 +64,7 @@ import { loadConnectedFilesContext } from '@/lib/connected-apps/read-file-tool';
 import { makeEmailDraftTool, EMAIL_DRAFT_TOOL_DEF, CREATE_EMAIL_DRAFT, type VerifiedSource } from '@/lib/connected-apps/email-draft';
 import { makeSearchWebTool, SEARCH_WEB_TOOL_DEF, SEARCH_WEB, callerKeyFor } from '@/lib/chat/search-web-tool';
 import { makeLabDirectoryTool, LAB_SUPPLIER_INFO_TOOL_DEF, LAB_SUPPLIER_INFO } from '@/lib/chat/lab-directory-tool';
+import { makeRulesLookupTool, LOOKUP_RULES_TOOL_DEF, LOOKUP_RULES } from '@/lib/chat/rules-lookup-tool';
 import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, SEARCH_DIBBS } from '@/lib/chat/dibbs-tool';
 import { makeReadWebPageTool, READ_WEB_PAGE_TOOL_DEF, READ_WEB_PAGE, urlsInText } from '@/lib/chat/read-web-page';
 import { makeGenerateDocumentTool, CREATE_DOCUMENT_TOOL_DEF, CREATE_DOCUMENT, isDocumentCreationRequest, parseCreateDocumentDeliverables, type CreateDocumentDeliverable } from '@/lib/chat/generate-document-tool';
@@ -382,7 +392,7 @@ Tool-use rules:
 - Buying-office lists show 10 offices at a time. When the user asks for more (for example "show offices 11 to 20" or "the next 10"), call get_buying_offices again with exactly the same filters plus display_offset = the first requested office number minus 1.
 - Only pass search filters the user stated or clearly implied. A city, metro or installation the user named implies its state ("Memphis" means TN): pass that state. Never add a state, agency, NAICS or date range they did not name or imply; the server removes a state the conversation does not imply.
 - Is a contract still active / who replaced it: call search_past_contracts ONCE with include_status=true plus a keyword from the description in formal wording ("identification card", not "ID card"), the agency and the state implied by the place (or piid_prefix / the number the user gave). Report each status_checks entry: status, the end date and the successor result: name each candidate with its evidence, or say "checked, none found" and what was checked. Do not ask the user for a contract number first.
-- If a result has _meta.lag_note, say in words, without a date, that recent awards may not be published yet (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). Never say no award was made.
+- If a result has _meta.lag with applies true or 'unknown' and the recent months look thin or empty (a _meta.lag_note alone, such as a warehouse freshness note, is not the Defense delay), say in words, without a date, that recent awards may not be published yet, using _meta.lag.text (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). applies true means this window is inside the delay; 'unknown' means the rule still holds if the latest months look thin. When applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay: report what the data shows. Never say no award was made.
 - Incumbents: name one only when _meta.incumbent_finding is "identified". Otherwise follow _meta.absence_note: say you could not identify (or confirm) an incumbent and what was searched. Never say "there is no incumbent", "no one holds it", "it appears there is no incumbent" or "this is a new requirement" unless a record says so; not finding a prior award is not proof that none exists.
 - Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
 - Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
@@ -443,41 +453,13 @@ async function persistExchange(params: {
   latencyMs: number;
   /** Per-turn trace: models, tool execution ids/statuses, notices. No arguments or bodies. */
   trace?: Record<string, unknown>;
-}) {
+}): Promise<InsertExchangeResult> {
   const supabase = getSupabase();
-
-  // Upsert session (create if missing, bump updated_at + message_count if present)
-  const { data: existing, error: existingErr } = await supabase
-    .from('mindy_chat_sessions')
-    .select('id, message_count')
-    .eq('id', params.sessionId)
-    .maybeSingle();
-  if (existingErr) console.error('[chat] session query error:', existingErr.message);
-
   // Titled from the customer's typed words, never the Map view preamble stored with the message.
   const sessionTitle = sessionTitleFrom(params.userMessage) || null;
   const nowIso = new Date().toISOString();
 
-  if (existing) {
-    await supabase
-      .from('mindy_chat_sessions')
-      .update({
-        message_count: (existing.message_count || 0) + 2,
-        updated_at: nowIso,
-      })
-      .eq('id', params.sessionId);
-  } else {
-    await supabase.from('mindy_chat_sessions').insert({
-      id: params.sessionId,
-      user_email: params.email,
-      title: sessionTitle,
-      message_count: 2,
-      created_at: nowIso,
-      updated_at: nowIso,
-    });
-  }
-
-  // Insert both messages (retry + private-docs fail-closed rules live in insertExchangeMessages).
+  // Insert both messages (retry, private-docs fail-closed, and post-insert message_count rules live in persistChatExchange).
   const userRow = {
     session_id: params.sessionId,
     role: 'user',
@@ -492,8 +474,48 @@ async function persistExchange(params: {
     tokens_used: params.tokensUsed,
     latency_ms: params.latencyMs,
   };
-  await insertExchangeMessages(supabase.from('mindy_chat_messages'), userRow, assistantRow, params.trace,
-    () => kv.set(privateDocsKvKey(params.sessionId), '1'));
+  return persistChatExchange(
+    {
+      findSession: async (sid) => {
+        const { data, error } = await supabase
+          .from('mindy_chat_sessions')
+          .select('id, message_count')
+          .eq('id', sid)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data;
+      },
+      createSession: async (row) => {
+        const { error } = await supabase.from('mindy_chat_sessions').insert(row);
+        return { error };
+      },
+      countSessionMessages: async (sid) => {
+        const { count, error } = await supabase
+          .from('mindy_chat_messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('session_id', sid);
+        if (error) throw new Error(error.message);
+        return typeof count === 'number' ? count : null;
+      },
+      updateSessionCount: async (sid, messageCount, updatedAt) => {
+        await supabase
+          .from('mindy_chat_sessions')
+          .update({ message_count: messageCount, updated_at: updatedAt })
+          .eq('id', sid);
+      },
+      messagesTable: supabase.from('mindy_chat_messages'),
+      onPrivateDocsMarkerLost: () => kv.set(privateDocsKvKey(params.sessionId), '1'),
+    },
+    {
+      email: params.email,
+      sessionId: params.sessionId,
+      title: sessionTitle,
+      nowIso,
+      userRow,
+      assistantRow,
+      trace: params.trace,
+    },
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -720,8 +742,11 @@ export async function POST(request: NextRequest) {
       // A client that disconnected makes enqueue/close throw. That must never be mistaken for a
       // tool failure (it would inject a "tools unavailable" note after a completed write), and it
       // must never skip cost recording or persistence: both are wrapped and never throw.
-      const send = (obj: unknown) => {
-        if (clientGone || ended) return;
+      // Once the watchdog claims the timeout (turnTimedOut), only the watchdog may emit events or
+      // close the stream so an early-error branch can never send `done` before the private-docs
+      // marker write settles (#3111).
+      const send = (obj: unknown, fromWatchdog = false) => {
+        if (clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
         try { controller.enqueue(encoder.encode(sseEvent(obj))); } catch { clientGone = true; }
       };
       const closeStream = () => {
@@ -729,22 +754,52 @@ export async function POST(request: NextRequest) {
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
       };
+      // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
+      const privateDocsReadFlag = { read: false };
+      // True ONLY when THIS turn loaded private pursuit documents (so a durable marker must be written before `done`).
+      let privateDocsReadThisTurn = false;
+      let pendingPrivateDocsPersist: Promise<InsertExchangeResult> | null = null;
+      let privateDocsNoticeSent = false;
+      const notifyPrivateDocsMarkerLost = (fromWatchdog = false) => {
+        if (privateDocsNoticeSent || clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
+        privateDocsNoticeSent = true;
+        send({
+          type: 'notice',
+          code: PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+          message: PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+        }, fromWatchdog);
+      };
       // A7 turn watchdog: whatever is still waiting (a provider, a tool, a database read), the customer gets
       // an error and the stream ends before the platform limit. A card turn is released (free, re-askable)
       // instead of staying locked in progress for its lease.
+      // #3111: if this turn read private documents, wait (bounded) for the durable marker before sending `done`.
       const watchdog = setTimeout(() => {
-        if (ended) return;
+        if (ended || turnTimedOut) return;
         turnTimedOut = true;
         console.error('[chat] turn deadline reached after', deadlines.turnMs, 'ms');
         try { answerAbort?.abort(new ChatTimeoutError('turn', deadlines.turnMs)); } catch { /* already done */ }
         void answerReader?.cancel().catch(() => {});
-        send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') });
-        send({ type: 'done' });
-        closeStream();
         if (claimToken && turnId && !turnSettled) {
           turnSettled = true;
           void failCardTurn({ turnId, claimToken, reason: 'turn_timeout' })
             .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+        }
+        const finalizeTimeout = () => {
+          send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') }, true);
+          send({ type: 'done' }, true);
+          closeStream();
+        };
+        if (privateDocsReadThisTurn) {
+          void awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          }).then(({ durable }) => {
+            if (!durable) notifyPrivateDocsMarkerLost(true);
+            finalizeTimeout();
+          });
+        } else {
+          finalizeTimeout();
         }
       }, researchTurn ? RESEARCH_TURN_MS : deadlines.turnMs);
 
@@ -1188,8 +1243,6 @@ export async function POST(request: NextRequest) {
         let toolUsageForCost: TokenUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
-        // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
-        const privateDocsReadFlag = { read: false };
         const turnTrace: {
           planner: { provider: string; model: string } | null;
           planner_attempts: Array<{ provider: string; model: string; ok: boolean; status: number | null }>;
@@ -1300,6 +1353,7 @@ export async function POST(request: NextRequest) {
               const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
               for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
               if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
+              if ((kept ?? []).length > 0) privateDocsReadThisTurn = true;
               return { data: kept, error, truncated };
             },
           };
@@ -1380,8 +1434,8 @@ export async function POST(request: NextRequest) {
             ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, actingScope: actingScope.kind, emit: (evt) => send(evt) })
             : null;
           const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
-          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
-          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
+          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, LOOKUP_RULES_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
+          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, LOOKUP_RULES, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
           const executor = createChatToolExecutor({
             userEmail: auth.email!,
             ...(actingScope.kind === 'client' ? { vaultEmail: actingScope.vaultEmail } : {}),
@@ -1404,6 +1458,7 @@ export async function POST(request: NextRequest) {
                   });
                 }
                 if (n === LAB_SUPPLIER_INFO) return makeLabDirectoryTool().execute(a);
+                if (n === LOOKUP_RULES) return makeRulesLookupTool().execute(a);
                 if (n === SEARCH_DIBBS) return makeDibbsTool().execute(a);
                 if (readPage && n === READ_WEB_PAGE) return readPage.execute(a);
                 if (emailDraft && n === CREATE_EMAIL_DRAFT) return emailDraft.execute(a);
@@ -1462,12 +1517,22 @@ export async function POST(request: NextRequest) {
               const rmCited = citationsFromSources(sources);
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
-              const persistRm = () => persistExchange({
-                email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
-                latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
-              }).catch((err) => console.error('[chat] persist failed:', err));
+              const persistRm = async (): Promise<InsertExchangeResult> => {
+                const p = persistExchange({
+                  email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
+                  latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
+                }).catch((err): InsertExchangeResult => {
+                  console.error('[chat] persist failed:', err);
+                  return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+                });
+                if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+                const res = await p;
+                if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable) notifyPrivateDocsMarkerLost();
+                return res;
+              };
               // Same ordering rule: a turn that read private documents is stored before the stream closes.
               if (privateDocsReadFlag.read) await persistRm();
+              if (turnTimedOut) return;
               send({ type: 'done' });
               closeStream();
               if (!privateDocsReadFlag.read) await persistRm();
@@ -2930,6 +2995,7 @@ export async function POST(request: NextRequest) {
           void recordProviderEvent({ kind: 'answer_failure', provider: 'none', model: 'none', detail: 'no answer model configured (missing provider key)', userEmail: auth.email! });
         }
         if (!groqRes || !groqRes.body) {
+          if (turnTimedOut) return;
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
           if (traceTurn) {
@@ -2943,6 +3009,15 @@ export async function POST(request: NextRequest) {
               notices: turnTrace.notices,
             });
           }
+          if (privateDocsReadThisTurn) {
+            const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+              privateDocsRead: true,
+              pendingPersist: pendingPrivateDocsPersist,
+              writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+            });
+            if (!durable) notifyPrivateDocsMarkerLost();
+          }
+          if (turnTimedOut) return;
           send({ type: 'error', code: kind, message: customerErrorMessage(kind) });
           send({ type: 'done' });
           closeStream();
@@ -3051,9 +3126,19 @@ export async function POST(request: NextRequest) {
         }
 
         if (answerStalled) {
+          if (turnTimedOut) { recordAnswerUsage(); return; }
           turnTrace.notices.push('answer_stalled');
           if (!assistantContent.trim()) {
             // Nothing was shown: an error, not a blank bubble. The prompt was still sent, so its usage counts.
+            if (privateDocsReadThisTurn) {
+              const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+                privateDocsRead: true,
+                pendingPersist: pendingPrivateDocsPersist,
+                writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+              });
+              if (!durable) notifyPrivateDocsMarkerLost();
+            }
+            if (turnTimedOut) { recordAnswerUsage(); return; }
             send({ type: 'error', code: 'answer_unavailable', message: customerErrorMessage('answer_unavailable') });
             send({ type: 'done' });
             closeStream();
@@ -3285,20 +3370,30 @@ export async function POST(request: NextRequest) {
         }
         turnTrace.notices.push(...(creditsCharged ? [`credits_charged:${creditsCharged}`] : []));
         const latencyMs = Date.now() - startedAt;
-        const persistTurn = () => persistExchange({
-          email: auth.email!,
-          sessionId,
-          userMessage: message,
-          assistantMessage: assistantContent,
-          citedSources,
-          tokensUsed,
-          latencyMs,
-          // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
-          trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
-        }).catch(err => console.error('[chat] persist failed:', err));
+        const persistTurn = async (): Promise<InsertExchangeResult> => {
+          const p = persistExchange({
+            email: auth.email!,
+            sessionId,
+            userMessage: message,
+            assistantMessage: assistantContent,
+            citedSources,
+            tokensUsed,
+            latencyMs,
+            // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
+            trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
+          }).catch((err): InsertExchangeResult => {
+            console.error('[chat] persist failed:', err);
+            return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+          });
+          if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+          const res = await p;
+          if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable) notifyPrivateDocsMarkerLost();
+          return res;
+        };
         // A turn that read private documents is persisted BEFORE the stream closes, so the private_docs_read flag is
         // stored before the client can send a follow-up (which must not search the web). Other turns stay fire-and-forget.
         if (privateDocsReadFlag.read) await persistTurn();
+        if (turnTimedOut) return;
         send({ type: 'done' });
         closeStream();
 
@@ -3309,7 +3404,17 @@ export async function POST(request: NextRequest) {
         if (!privateDocsReadFlag.read) void persistTurn(); // fire-and-forget (no await — don't block response close)
       } catch (err) {
         console.error('[chat] stream error:', err);
+        if (turnTimedOut || ended) return;
         // B2: never forward the exception text (it can carry provider bodies) to the customer.
+        if (privateDocsReadThisTurn) {
+          const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          });
+          if (!durable) notifyPrivateDocsMarkerLost();
+        }
+        if (turnTimedOut) return;
         send({ type: 'error', code: 'stream_failed', message: customerErrorMessage('stream_failed') });
         send({ type: 'done' });
         closeStream();
