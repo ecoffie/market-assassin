@@ -62,6 +62,8 @@ export interface TrainDeps {
   servingSha(): Promise<string | null>;
   /** Merge with the pinned head SHA. Resolves the merge commit, or a refusal reason. */
   merge(pr: number, sha: string): Promise<{ ok: true; mergeSha: string } | { ok: false; reason: string; unknown?: true }>;
+  /** Parent SHAs of a commit, in order (a direct merge commit's parents are [main tip at merge time, merged head]). */
+  commitParents(sha: string): Promise<string[]>;
   /** Retarget a stacked PR to main once its base PR has merged. */
   retargetToMain(pr: number): Promise<void>;
   /** One HTTP request, redirects NOT followed. Must report x-vercel-mitigated as `mitigated`. */
@@ -320,6 +322,7 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     // Async merge: a PR whose base is another PR's branch would ALSO merge every open downstack PR, none of which
     // passed this train's gates. Only a PR based on main merges here (the train retargets stacked children first).
     if (fresh.baseRef !== 'main') { report.skipped.push({ pr: p.pr, reason: `base is ${fresh.baseRef}, not main: an async merge would also merge its downstack PRs` }); continue; }
+    const mainBefore = await deps.mainTip();
     const r = await deps.merge(p.pr, fresh.headSha);
     if (!r.ok && r.unknown) {
       // GitHub accepted the merge but its outcome is unknown: it may still land. STOP, exactly like a read-back miss.
@@ -334,8 +337,13 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     const mainNow = await deps.mainTip();
     // The merged HEAD must be the pinned SHA too: a "200 already merged" after someone else pushed and merged a newer
     // head must never be credited to this train.
-    if (!back.merged || back.baseRef !== 'main' || !back.headSha.startsWith(p.sha.toLowerCase()) || (back.mergeCommitSha ?? '') !== r.mergeSha || !(await deps.isAncestor(r.mergeSha, mainNow))) {
-      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown)` });
+    // Exact parents: [main tip read just before the merge, the full pinned head]. Anything else means extra merges
+    // landed with ours (downstack PRs after a retarget race) or concurrently: STOP, never credit.
+    let parents: string[] = [];
+    try { parents = await deps.commitParents(r.mergeSha); } catch { parents = []; }
+    const parentsOk = parents.length === 2 && parents[0] === mainBefore && parents[1] === fresh.headSha;
+    if (!back.merged || back.baseRef !== 'main' || back.headSha !== fresh.headSha || !parentsOk || (back.mergeCommitSha ?? '') !== r.mergeSha || !(await deps.isAncestor(r.mergeSha, mainNow))) {
+      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, head=${back.headSha.slice(0, 9)} vs ${fresh.headSha.slice(0, 9)}, parents=${parentsOk ? 'ok' : 'unexpected'}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown)` });
       report.skipped.push({ pr: p.pr, reason: 'merge not confirmed on read-back; it may be on main; STOPPED' });
       break;
     }

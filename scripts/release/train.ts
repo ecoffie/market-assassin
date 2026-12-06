@@ -217,9 +217,11 @@ async function main(): Promise<number> {
           now: () => Date.now(),
         });
       } catch (e) {
-        return { ok: false, reason: (e as Error).message };
+        // the write may already have been accepted: unknown, so the train STOPS rather than starting another merge
+        return { ok: false, unknown: true, reason: `merge adapter threw: ${(e as Error).message}` };
       }
     },
+    commitParents: async (sha) => (await gh<{ parents: Array<{ sha: string }> }>(`repos/${REPO}/commits/${sha}`)).parents.map((p) => p.sha),
     retargetToMain: async (n) => { ghWrite([`repos/${REPO}/pulls/${n}`, '-X', 'PATCH', '-f', 'base=main']); },
     now: () => Date.now(),
     log: (l) => console.log(`  ${l}`),

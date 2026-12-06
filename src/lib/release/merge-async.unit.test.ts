@@ -138,18 +138,43 @@ describe('trunkDriftFiles (git, canonical repo, renames split)', () => {
       calls.push(a);
       if (a[0] === 'cat-file') throw new Error('missing');
       if (a[0] === 'merge-base') return 'c'.repeat(40) + '\n';
-      if (a[0] === 'diff') return 'src/old.ts\nsrc/new.ts\n';
+      if (a.includes('diff')) return 'src/old.ts\0src/new.ts\0src/café.ts\0';
       return '';
     };
-    expect(trunkDriftFiles(run, 'ecoffie/market-assassin', SHA)).toEqual(['src/old.ts', 'src/new.ts']);
+    expect(trunkDriftFiles(run, 'ecoffie/market-assassin', SHA)).toEqual(['src/old.ts', 'src/new.ts', 'src/café.ts']);
     expect(calls[0]).toEqual(['fetch', '-q', '--no-tags', 'https://github.com/ecoffie/market-assassin.git', '+refs/heads/main:refs/release-train/upstream-main']);
     expect(calls.some((a) => a[0] === 'fetch' && a.includes(SHA) && a.includes('https://github.com/ecoffie/market-assassin.git'))).toBe(true);
-    expect(calls.find((a) => a[0] === 'diff')).toEqual(['diff', '--name-only', '--no-renames', 'c'.repeat(40), 'refs/release-train/upstream-main']);
+    // literal (unquoted, NUL-separated) paths so a non-ASCII name matches GitHub's filename
+    expect(calls.find((a) => a.includes('diff'))).toEqual(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', 'c'.repeat(40), 'refs/release-train/upstream-main']);
     expect(calls.flat()).not.toContain('origin/main');
   });
   it('no merge-base -> throws (drift unknown), never an empty "no drift" list', () => {
     const run = (a: string[]) => (a[0] === 'merge-base' ? '' : '');
     expect(() => trunkDriftFiles(run, 'o/r', SHA)).toThrow(/no merge-base/);
+  });
+});
+
+describe('once GitHub MAY have accepted the write, anything short of a confirmed merge is UNKNOWN', () => {
+  const unknownCases: Array<[string, Parameters<typeof deps>]> = [
+    ['200 already queued', [{ status: 200, body: { status: 'enqueued', details: { message: 'queued' } } }]],
+    ['202 without a uuid', [{ status: 202, body: { status: 'pending', details: {} } }]],
+    ['409 for a different head', [{ status: 409, body: { details: { uuid: 'u9', expected_head_sha: 'c'.repeat(40) } } }]],
+    ['409 same head, other options', [{ status: 409, body: { details: { uuid: 'u9', expected_head_sha: SHA, merge_method: 'squash', merge_action: 'direct_merge' } } }]],
+    ['5xx on the PUT', [{ status: 502, body: {} }]],
+    ['unparseable PUT (status 0)', [{ status: 0, body: {} }]],
+    ['merged but no merge commit', [{ status: 200, body: { status: 'merged', details: { message: 'x' } } }]],
+  ];
+  for (const [name, args] of unknownCases) {
+    it(name, async () => { expect(await mergeAsync(7, SHA, deps(...args).d)).toMatchObject({ ok: false, unknown: true }); });
+  }
+  it('a PUT that throws (timeout) is unknown; a poll that throws is unknown', async () => {
+    const t = deps({ status: 202, body: {} }); t.d.put = async () => { throw new Error('ETIMEDOUT'); };
+    expect(await mergeAsync(7, SHA, t.d)).toMatchObject({ ok: false, unknown: true });
+    const g = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }); g.d.get = async () => { throw new Error('socket hang up'); };
+    expect(await mergeAsync(7, SHA, g.d)).toMatchObject({ ok: false, unknown: true });
+  });
+  it('an explicit pre-acceptance refusal (400/403/404/422) stays a plain refusal', async () => {
+    for (const status of [400, 403, 404, 422]) expect(await mergeAsync(7, SHA, deps({ status, body: { message: 'x' } }).d)).toEqual({ ok: false, reason: `merge-async refused: HTTP ${status} x` });
   });
 });
 

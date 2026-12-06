@@ -38,6 +38,7 @@ function world(opts: {
   let t = 0;
   const ancestry = new Set<string>();
   const calls = { merge: [] as number[], prepareRevert: [] as number[], retarget: [] as number[] };
+  const parentsOf = new Map<string, string[]>();
   const selfMerge = opts.selfMerge === undefined ? ON : opts.selfMerge;
   const switchReads: string[] = [];
   const ok = (url: string, status = 200, extra: Partial<ObservedResponse> = {}): ObservedResponse => ({ url, status, location: null, body: '<html>ok</html>', mitigated: null, ...extra });
@@ -65,12 +66,13 @@ function world(opts: {
       calls.merge.push(n);
       if (opts.refuse?.includes(n)) return { ok: false, reason: 'Merge conflict' };
       const m = `m${n}`.padEnd(40, 'f');
+      parentsOf.set(m, [merges[merges.length - 1] ?? MAIN0, sha]);
       merges.push(m);
       for (const prev of merges) ancestry.add(`${prev}>${m}`);
       if (!opts.readBackFails?.includes(n)) { prs.get(n)!.merged = true; prs.get(n)!.mergeCommitSha = m; }
-      void sha;
       return { ok: true, mergeSha: m };
     },
+    commitParents: async (sha) => parentsOf.get(sha) ?? [],
     retargetToMain: async (n) => { calls.retarget.push(n); prs.get(n)!.baseRef = 'main'; },
     http: async (method, url) => (opts.http ?? defaultHttp)(method, url),
     prepareRevert: async (n) => { calls.prepareRevert.push(n); return 9000 + n; },
@@ -398,6 +400,15 @@ describe('trunk drift and merge read-back', () => {
     expect(r.merged).toEqual([]);
     expect(r.merged_unconfirmed).toHaveLength(1);
     expect(r.skipped[0]!.reason).toMatch(/not confirmed on read-back.*STOPPED/);
+  });
+
+  it('the merge commit must have EXACT parents [main before, pinned head]: extra or concurrent merges STOP the train', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    w.deps.commitParents = async () => ['x'.repeat(40), SHA(1)]; // first parent is not the main tip read before the merge
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged).toEqual([]);
+    expect(r.merged_unconfirmed[0]!.reason).toMatch(/parents=unexpected/);
+    expect(r.skipped[0]!.reason).toMatch(/STOPPED/);
   });
 
   it('a merge that does not read back as merged into main STOPS the train', async () => {

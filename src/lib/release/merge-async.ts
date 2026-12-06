@@ -52,13 +52,14 @@ async function mergedSha(pr: number, b: AsyncBody, deps: MergeAsyncDeps): Promis
   if (fromBody) return { ok: true, mergeSha: fromBody };
   const back = await deps.readMerge(pr);
   if (back.merged && back.mergeCommitSha) return { ok: true, mergeSha: back.mergeCommitSha };
-  return { ok: false, reason: 'merge-async reported merged but no merge commit could be read back (unknown)' };
+  return { ok: false, unknown: true, reason: 'merge-async reported merged but no merge commit could be read back (unknown)' };
 }
 
 async function poll(pr: number, uuid: string, deps: MergeAsyncDeps): Promise<MergeAsyncResult> {
   const deadline = deps.now() + POLL_TIMEOUT_MS;
   for (;;) {
-    const r = await deps.get(pr, uuid);
+    let r: AsyncMergeHttpResult;
+    try { r = await deps.get(pr, uuid); } catch (e) { return { ok: false, unknown: true, reason: `merge-async status read threw: ${(e as Error).message}; the merge may still land` }; }
     const b = asBody(r.body);
     if (r.status === 404) return { ok: false, unknown: true, reason: `merge-async request ${uuid} not found (expired or unknown); the merge may still land` };
     if (r.status >= 400 || r.status === 0) return { ok: false, unknown: true, reason: `merge-async status read failed: HTTP ${r.status} ${msgOf(b)}; the merge may still land` };
@@ -72,37 +73,47 @@ async function poll(pr: number, uuid: string, deps: MergeAsyncDeps): Promise<Mer
   }
 }
 
+/**
+ * Rule: once GitHub MAY have accepted the write, anything short of a confirmed merge is UNKNOWN (the caller stops).
+ * Only an explicit pre-acceptance refusal (400/403/404/422) is a plain "not merged".
+ */
 export async function mergeAsync(pr: number, sha: string, deps: MergeAsyncDeps): Promise<MergeAsyncResult> {
-  const r = await deps.put(pr, { sha, merge_method: 'merge', merge_action: 'direct_merge' });
+  let r: AsyncMergeHttpResult;
+  try { r = await deps.put(pr, { sha, merge_method: 'merge', merge_action: 'direct_merge' }); }
+  catch (e) { return { ok: false, unknown: true, reason: `merge-async request did not return (${(e as Error).message}); it may have been accepted` }; }
   const b = asBody(r.body);
   const status = str(b.status);
   if (r.status === 200) {
     if (status === 'merged') return mergedSha(pr, b, deps);
-    return { ok: false, reason: `merge-async returned 200 with status ${String(b.status)} (not a direct merge)` };
+    // e.g. "already in a merge queue": it may still merge, outside this train's gates
+    return { ok: false, unknown: true, reason: `merge-async returned 200 with status ${String(b.status)} (not a direct merge; it may still merge)` };
   }
   if (r.status === 202) {
     const uuid = str(b.details?.uuid);
     if (status === 'merged') return mergedSha(pr, b, deps);
     if (status === 'failed') return { ok: false, reason: `merge failed: ${msgOf(b)}` };
-    if (!uuid) return { ok: false, reason: 'merge-async accepted (202) without a request uuid' };
+    if (!uuid) return { ok: false, unknown: true, reason: 'merge-async accepted (202) without a readable request uuid; it may still land' };
     return poll(pr, uuid, deps);
   }
   if (r.status === 409) {
     const uuid = str(b.details?.uuid);
     const expected = str(b.details?.expected_head_sha);
-    if (!uuid) return { ok: false, reason: `a merge request is already pending and its uuid was not returned: ${msgOf(b)}` };
+    // A pending request we do not adopt can still LAND while the train moves on: every non-adopted 409 is unknown.
+    if (!uuid) return { ok: false, unknown: true, reason: `a merge request is already pending and its uuid was not returned: ${msgOf(b)}` };
     if (!expected || expected.toLowerCase() !== sha.toLowerCase()) {
-      return { ok: false, reason: `a different merge request is already pending (head ${expected ?? 'unknown'}, not ${sha.slice(0, 9)})` };
+      return { ok: false, unknown: true, reason: `a different merge request is already pending (head ${expected ?? 'unknown'}, not ${sha.slice(0, 9)}); it may land` };
     }
     // Same head is not enough: adopt only a request with OUR options (a merge-method change or a rules bypass is a
     // different merge, not ours to credit).
     const d = b.details ?? {};
     if (d.merge_method !== 'merge' || d.merge_action !== 'direct_merge' || d.bypass_rules === true) {
-      return { ok: false, reason: `a pending merge request for this head has different options (method ${String(d.merge_method)}, action ${String(d.merge_action)}, bypass ${String(d.bypass_rules ?? false)})` };
+      return { ok: false, unknown: true, reason: `a pending merge request for this head has different options (method ${String(d.merge_method)}, action ${String(d.merge_action)}, bypass ${String(d.bypass_rules ?? false)}); it may land` };
     }
     return poll(pr, uuid, deps);
   }
-  return { ok: false, reason: `merge-async refused: HTTP ${r.status} ${msgOf(b)}` };
+  if ([400, 403, 404, 422].includes(r.status)) return { ok: false, reason: `merge-async refused: HTTP ${r.status} ${msgOf(b)}` };
+  // anything else (5xx, an unparseable response, status 0) does not prove the write was refused
+  return { ok: false, unknown: true, reason: `merge-async returned HTTP ${r.status} ${msgOf(b)}; it may have been accepted` };
 }
 
 /**
@@ -133,7 +144,9 @@ export function trunkDriftFiles(run: (args: string[]) => string, repo: string, h
   try { run(['cat-file', '-e', `${headSha}^{commit}`]); } catch { run(['fetch', '-q', '--no-tags', url, headSha]); }
   const base = run(['merge-base', headSha, ref]).trim();
   if (!/^[0-9a-f]{40}$/i.test(base)) throw new Error(`no merge-base for ${headSha.slice(0, 9)}`);
-  const out = run(['diff', '--name-only', '--no-renames', base, ref]).trim();
-  return out ? out.split('\n') : [];
+  // -z + core.quotePath=false: literal paths (Git otherwise C-quotes non-ASCII names, e.g. "src/caf\303\251.ts",
+  // which would never equal GitHub's filename and the overlap would escape the drift guard)
+  const out = run(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, ref]);
+  return out.split('\0').filter(Boolean);
 }
 
