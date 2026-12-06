@@ -141,12 +141,13 @@ export async function resolveStripeCustomerByEmail(
   return { customer: oldest, all, reason: 'oldest' };
 }
 
-export type CustomerSubscriptionRank = 'live' | 'manageable' | 'none';
+export type CustomerSubscriptionRank = 'active' | 'trialing' | 'manageable' | 'none';
 
 /**
  * Classify the highest-priority subscription a customer holds:
- *   - 'live': active or trialing (always preferred across linked emails)
- *   - 'manageable': past_due, unpaid, or paused (preferred over empty/canceled, never beats 'live')
+ *   - 'active': active paid subscription (always wins first across linked emails)
+ *   - 'trialing': free trial (beats paused/unpaid/past_due and empty, loses to active)
+ *   - 'manageable': past_due, unpaid, or paused (preferred over empty/canceled, loses to active/trialing)
  *   - 'none': no manageable subscription
  */
 export async function customerSubscriptionRank(
@@ -154,9 +155,10 @@ export async function customerSubscriptionRank(
   customerId: string,
 ): Promise<CustomerSubscriptionRank> {
   const subs = await listCustomerSubscriptions(stripe, customerId, {
-    stopWhen: (s) => LIVE_STATUSES.includes(s.status),
+    stopWhen: (s) => s.status === 'active',
   });
-  if (subs.some((s) => LIVE_STATUSES.includes(s.status))) return 'live';
+  if (subs.some((s) => s.status === 'active')) return 'active';
+  if (subs.some((s) => s.status === 'trialing')) return 'trialing';
   if (subs.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status))) return 'manageable';
   return 'none';
 }
@@ -177,17 +179,19 @@ export async function hasManageableSubscription(stripe: Stripe, customerId: stri
 
 /**
  * Pick the best Stripe customer across an ordered list of authorized candidate emails:
- *   1. First candidate whose customer has a LIVE (active/trialing) subscription
- *   2. First candidate whose customer has another MANAGEABLE (past_due/unpaid/paused) subscription
- *   3. First candidate with any Stripe customer record
+ *   1. First candidate whose customer has an ACTIVE subscription
+ *   2. First candidate whose customer has a TRIALING subscription
+ *   3. First candidate whose customer has another MANAGEABLE (past_due/unpaid/paused) subscription
+ *   4. First candidate with any Stripe customer record
  *
- * Ensures an earlier paused/unpaid/past_due account never beats a later active/trialing linked
- * account, while still surfacing manageable non-active plans when no live plan exists (#2228).
+ * Ensures an earlier trialing/paused/unpaid/past_due account never beats a later active linked
+ * account, while still surfacing trialing and manageable non-active plans when no active plan exists (#2228).
  */
 export async function resolvePreferredLinkedCustomer(
   stripe: Stripe,
   candidateEmails: readonly string[],
 ): Promise<{ customer: Stripe.Customer | null; resolvedVia: string | null }> {
+  let trialingMatch: { customer: Stripe.Customer; resolvedVia: string } | null = null;
   let manageableMatch: { customer: Stripe.Customer; resolvedVia: string } | null = null;
   let fallbackMatch: { customer: Stripe.Customer; resolvedVia: string } | null = null;
 
@@ -195,8 +199,11 @@ export async function resolvePreferredLinkedCustomer(
     const r = await resolveStripeCustomerByEmail(stripe, candidate);
     if (!r.customer) continue;
     const rank = await customerSubscriptionRank(stripe, r.customer.id);
-    if (rank === 'live') {
+    if (rank === 'active') {
       return { customer: r.customer, resolvedVia: candidate };
+    }
+    if (rank === 'trialing' && !trialingMatch) {
+      trialingMatch = { customer: r.customer, resolvedVia: candidate };
     }
     if (rank === 'manageable' && !manageableMatch) {
       manageableMatch = { customer: r.customer, resolvedVia: candidate };
@@ -206,7 +213,7 @@ export async function resolvePreferredLinkedCustomer(
     }
   }
 
-  return manageableMatch ?? fallbackMatch ?? { customer: null, resolvedVia: null };
+  return trialingMatch ?? manageableMatch ?? fallbackMatch ?? { customer: null, resolvedVia: null };
 }
 
 /**

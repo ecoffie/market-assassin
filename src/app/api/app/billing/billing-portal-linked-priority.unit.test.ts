@@ -254,6 +254,39 @@ describe('#2228 linked-email subscription ranking & foreign billedTo guard', () 
     expect(json.subscription?.status).toBe('trialing');
   });
 
+  it('both routes prefer an active linked subscription over a trialing primary subscription', async () => {
+    mockGetLinkedEmails.mockResolvedValue(['primary@example.com', 'linked@example.com']);
+    setupStripeFixture(
+      {
+        'primary@example.com': [{ id: 'cus_trialing', created: 100 }],
+        'linked@example.com': [{ id: 'cus_active', created: 200 }],
+      },
+      {
+        cus_trialing: [{ id: 'sub_trialing', status: 'trialing' }],
+        cus_active: [{ id: 'sub_active', status: 'active' }],
+      },
+    );
+
+    const portalReq = new NextRequest('https://getmindy.ai/api/app/billing/portal', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://getmindy.ai' },
+      body: JSON.stringify({ email: 'primary@example.com' }),
+    });
+    const portalRes = await portalPOST(portalReq);
+    expect(portalRes.status).toBe(200);
+    expect(mockPortalSessionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: 'cus_active' }),
+    );
+
+    const billingReq = new NextRequest('https://getmindy.ai/api/app/billing?email=primary@example.com');
+    const billingRes = await billingGET(billingReq);
+    const billingJson = await billingRes.json();
+    expect(billingRes.status).toBe(200);
+    expect(billingJson.customerId).toBe('cus_active');
+    expect(billingJson.resolvedVia).toBe('linked@example.com');
+    expect(billingJson.subscription?.status).toBe('active');
+  });
+
   it('GET /api/app/billing still surfaces a past_due linked subscription when primary has no subscription', async () => {
     mockGetLinkedEmails.mockResolvedValue(['primary@example.com', 'linked@example.com']);
     setupStripeFixture(

@@ -74,11 +74,13 @@ export async function GET(request: NextRequest) {
     // then fetch the product name separately below if needed.
     const subs = await listCustomerSubscriptions(stripe, customer.id, {
       expand: ['data.items.data.price'],
+      stopWhen: (s) => s.status === 'active',
     });
 
-    // Prefer active/trialing, then any other manageable status (past_due/unpaid/paused), else newest.
+    // Prefer active, then trialing, then any other manageable status (past_due/unpaid/paused), else newest.
     const live =
-      subs.find(s => ['active', 'trialing'].includes(s.status)) ||
+      subs.find(s => s.status === 'active') ||
+      subs.find(s => s.status === 'trialing') ||
       subs.find(s => MANAGEABLE_SUB_STATUSES.includes(s.status));
     const sub = live || subs[0] || null;
 
