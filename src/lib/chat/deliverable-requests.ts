@@ -23,7 +23,7 @@
  */
 const PRODUCE = /\b(give\s+me|make|create|build|write|rewrite|redo|revise|replace|draft|put\s+together|prepare|generate|produce|send\s+me|turn\s+(?:this|that|it)\s+into|i\s+(?:need|want|'d\s+like))\b/i;
 const STRONG_NOUN = /\b(plan|roadmap|road\s*map|report|checklist|one[\s-]?pager|memo|capability\s+statement|playbook)\b/i;
-const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline)\b/i;
+const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline|document)\b/i;
 // "in a PDF viewer" / "an Excel template link" name a tool or a thing, not the format to deliver in (Codex pre-check).
 const NOT_A_FORMAT_USE = '(?!\\s+(?:viewer|reader|editor|app|application|software|tool|program|link|form|attachment|template|plugin|extension)s?\\b)';
 const FORMAT_WORD = `(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadsheet|powerpoint|pptx|slide\\s*deck)${NOT_A_FORMAT_USE}`;
@@ -38,7 +38,8 @@ const CONCEPT_QUESTION = /^\s*(?:what|why|how)\s+(?:is|are|does|do|should)\s+(?:
 const OBJECT_GAP = "(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by)\\b)[\\w'’-]+){0,4}?\\s+";
 const PRODUCE_SRC = PRODUCE.source;
 const STRONG_SRC = '(?:plan|roadmap|road\\s*map|report|checklist|one[\\s-]?pager|memo|capability\\s+statement|playbook)';
-const WEAK_SRC = '(?:summary|schedule|strategy|brief|timeline)';
+// "document" is WEAK (needs a format or a duration): "send me the document for W912PL" asks for a SAM file.
+const WEAK_SRC = '(?:summary|schedule|strategy|brief|timeline|document)';
 const STRONG_OBJECT = new RegExp(`${PRODUCE_SRC}${OBJECT_GAP}${STRONG_SRC}\\b`, 'i');
 const WEAK_OBJECT = new RegExp(`${PRODUCE_SRC}${OBJECT_GAP}${WEAK_SRC}\\b`, 'i');
 const EXPORT_OBJECT = new RegExp(`\\bexport${OBJECT_GAP}(?:${STRONG_SRC}|${WEAK_SRC})\\b`, 'i');
@@ -55,10 +56,24 @@ export type DeliverableRequest = { wantsFile: boolean; format: string | null; da
 
 /** null when the message does not ask Mindy to PRODUCE a deliverable. */
 export function detectDeliverableRequest(text: string): DeliverableRequest | null {
-  const t = String(text || '');
-  // A question ABOUT a deliverable ("What is a 90-day plan?") is answered, not produced.
-  if (CONCEPT_QUESTION.test(t)) return null;
-  const dayMatch = t.match(REPLACE_WITH_DAY) ?? t.match(DAY_OBJECT);
+  let t = String(text || '');
+  // A question ABOUT a deliverable ("What is a 90-day plan?") is answered, not produced. Only that SENTENCE is
+  // dropped: "What is a capability statement? Draft one for me as a PDF" still asks for one, and "one"/"it" in
+  // the rest stands for the noun the question named (Codex pre-check on #2114).
+  const concept = t.match(CONCEPT_QUESTION);
+  if (concept) {
+    const end = t.slice(concept.index ?? 0).search(/[.?!]/);
+    const rest = end < 0 ? '' : t.slice((concept.index ?? 0) + end + 1).trim();
+    if (!rest) return null;
+    const noun = concept[0].match(/(\d{2,3}[\s-]?day\s+)?(plan|roadmap|report|checklist|capability\s+statement|strategy)\s*$/i)?.[0]?.trim();
+    t = noun ? rest.replace(/\b(one|it)\b/i, `a ${noun}`) : rest;
+  }
+  // Duration: the plan the request makes. When both a "replace X with a N-day plan" clause and a verb-object plan
+  // appear, the one that STARTS FIRST is the request ("Write a 30-day plan and tell me whether to replace the old
+  // plan with a 90-day plan" is 30); on a tie, "with" names the new plan ("Replace the 90-day plan with a 30-day").
+  const replaceM = t.match(REPLACE_WITH_DAY);
+  const objectM = t.match(DAY_OBJECT);
+  const dayMatch = replaceM && objectM ? ((replaceM.index ?? 0) <= (objectM.index ?? 0) ? replaceM : objectM) : (replaceM ?? objectM);
   const dayPlan = dayMatch ? Number(dayMatch[dayMatch.length - 1]) : null;
   const fmObj = t.match(FORMAT_OBJECT);
   const fmOut = t.match(FORMAT);

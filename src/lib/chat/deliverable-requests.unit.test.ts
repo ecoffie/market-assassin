@@ -45,6 +45,18 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   it('a duration on a plan that is NOT the object never makes a plan (Codex): the due date for the agency\'s 90-day plan', () => {
     expect(detectDeliverableRequest("Give me the due date for the agency's 90-day plan")).toBeNull();
   });
+  it('the plan that STARTS the request wins over a later "replace … with" clause (Codex P0)', () => {
+    expect(detectDeliverableRequest('Write a 30-day plan and tell me whether to replace the old plan with a 90-day plan')).toMatchObject({ dayPlan: 30 });
+    expect(detectDeliverableRequest('Replace the 90-day plan with a 30-day plan')).toMatchObject({ dayPlan: 30 });
+  });
+  it('a document asked for in a format is a deliverable; a SAM document is not (Codex)', () => {
+    expect(detectDeliverableRequest('Draft a document about our bidding process as a PDF')).toMatchObject({ wantsFile: true, format: 'PDF' });
+    expect(detectDeliverableRequest('Send me the document for W912PL26Q0042')).toBeNull();
+  });
+  it('a concept question followed by a request still delivers (Codex): "What is a capability statement? Draft one for me as a PDF"', () => {
+    expect(detectDeliverableRequest('What is a capability statement? Draft one for me as a PDF')).toMatchObject({ wantsFile: true, format: 'PDF' });
+    expect(detectDeliverableRequest('What is a 90-day plan?')).toBeNull();
+  });
   it('a format that is the SOURCE is not the output (Codex): "based on a PDF I uploaded"', () => {
     expect(detectDeliverableRequest('Write a checklist based on a PDF I uploaded')).toMatchObject({ wantsFile: false, format: null });
   });
