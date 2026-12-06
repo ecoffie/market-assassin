@@ -292,6 +292,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   // `matchCapped` = the server's scan hit its cap → render as "N+", never a hard count.
   const [matchTotal, setMatchTotal] = useState<number | null>(null);
   const [matchCapped, setMatchCapped] = useState(false);
+  // Parity with get_expiring_contracts (#2305 / #3045): default to contracts ending 3+ months out,
+  // with an honest near-term count and a visible "Show all" toggle (monthsMin=0).
+  const [includeNearTerm, setIncludeNearTerm] = useState(false);
+  const [nearTermExcluded, setNearTermExcluded] = useState<number | null | undefined>(undefined);
+  const [nearTermMonths, setNearTermMonths] = useState(3);
+  const [activeAsk, setActiveAsk] = useState<{ state: string; eligibleFor: string[] } | undefined>(undefined);
   const [summary, setSummary] = useState<ContractSummary | null>(null);
   const [profileDefaults, setProfileDefaults] = useState<SavedProfileDefaults | null>(null);
   const [usingProfileDefaults, setUsingProfileDefaults] = useState(false);
@@ -458,6 +464,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     // Ask Mindy only (OFF unless NEXT_PUBLIC_TAB_ASK=on): the route's existing `state` param and the
     // asked set-aside lanes. Absent on every other call, so those requests are unchanged.
     ask?: { state: string; eligibleFor: string[] },
+    includeNearTermOverride?: boolean,
   ): Promise<TabAskCount> => {
     setSearching(true);
     setError(null);
@@ -469,6 +476,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const codes = uniqueStrings(naics.split(/[, ]+/)).map(extractNaicsCode).filter(Boolean);
       if (codes.length > 0) params.set('naics', codes.join(','));
       params.set('months', months === 'all' ? '60' : months);
+      if (includeNearTermOverride ?? includeNearTerm) params.set('monthsMin', '0');
       if (ask?.state) params.set('state', ask.state);
       // Opt-in eligibility narrowing. Sends the user's OWN lanes; the API also
       // keeps every unknown-set-aside contract, so this never hides work whose
@@ -500,6 +508,13 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setMatchTotal(total);
       setMatchCapped(capped);
 
+      if (data.near_term && typeof data.near_term === 'object') {
+        setNearTermExcluded(typeof data.near_term.excluded_count === 'number' ? data.near_term.excluded_count : null);
+        setNearTermMonths(typeof data.near_term.months === 'number' ? data.near_term.months : 3);
+      } else {
+        setNearTermExcluded(undefined);
+      }
+
       // Prefer the VEHICLE-grouped view (1 card per IDIQ, awardees listed) over
       // raw awardee rows, so a 196-winner vehicle isn't 196 duplicate cards
       // (Eric, Jun 25). Falls back to contracts if vehicles isn't present.
@@ -514,12 +529,13 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setContracts([]);
       setMatchTotal(null);
       setMatchCapped(false);
+      setNearTermExcluded(undefined);
     } finally {
       setSearching(false);
       setLoading(false);
     }
     return null;
-  }, [applyFilters, email, eligibleOnly, profileDefaults]);
+  }, [applyFilters, email, eligibleOnly, includeNearTerm, profileDefaults]);
 
   // Fetch task orders (subcontracting targets) on demand. limit=100 + the API
   // reports the TRUE total (Eric: "50 looks like a sample not the whole").
@@ -646,6 +662,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   const handleSearch = () => {
     if (awardType === 'task') { fetchIdv(naicsFilter); return; }
     setUsingProfileDefaults(false);
+    setActiveAsk(undefined);
     searchContracts(naicsFilter, monthsFilter, competitionFilter, null);
   };
 
@@ -653,6 +670,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     const profileNaics = profileDefaults?.naicsCodes.join(', ') || '';
     setNaicsFilter(profileNaics);
     setUsingProfileDefaults(true);
+    setActiveAsk(undefined);
     searchContracts(profileNaics, monthsFilter, competitionFilter, profileDefaults);
   };
 
@@ -661,7 +679,21 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setMonthsFilter('all');
     setCompetitionFilter('');
     setUsingProfileDefaults(false);
+    setActiveAsk(undefined);
     searchContracts('', 'all', '', null);
+  };
+
+  const toggleNearTerm = () => {
+    const next = !includeNearTerm;
+    setIncludeNearTerm(next);
+    searchContracts(
+      naicsFilter,
+      monthsFilter,
+      competitionFilter,
+      usingProfileDefaults ? profileDefaults : null,
+      activeAsk,
+      next,
+    );
   };
 
   // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
@@ -672,6 +704,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     naics: string; usingProfile: boolean; myStatesOnly: boolean; eligibleOnly: boolean;
     awardType: 'definitive' | 'task'; contracts: ExpiringContract[]; summary: ContractSummary | null;
     matchTotal: number | null; matchCapped: boolean; degraded: { servedAt: string | null } | null; error: string | null;
+    includeNearTerm: boolean; nearTermExcluded: number | null | undefined; nearTermMonths: number;
   }>(null);
 
   const handleTabAsk = async (p: RecompetesAskParams): Promise<TabAskCount> => {
@@ -679,16 +712,19 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setAskSnapshot({
         naics: naicsFilter, usingProfile: usingProfileDefaults, myStatesOnly, eligibleOnly, awardType,
         contracts, summary, matchTotal, matchCapped, degraded, error,
+        includeNearTerm, nearTermExcluded, nearTermMonths,
       });
     }
     // The answer is an expiring-contracts list, shown unnarrowed by the profile-only toggles (the
     // asked set-aside travels in the request itself).
+    const ask = { state: p.state, eligibleFor: p.eligibleFor };
     setAwardType('definitive');
     setMyStatesOnly(false);
     setEligibleOnly(false);
     setUsingProfileDefaults(false);
     setNaicsFilter(p.naics);
-    return searchContracts(p.naics, monthsFilter, competitionFilter, null, { state: p.state, eligibleFor: p.eligibleFor });
+    setActiveAsk(ask);
+    return searchContracts(p.naics, monthsFilter, competitionFilter, null, ask);
   };
 
   const clearTabAsk = () => {
@@ -704,6 +740,10 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setMatchCapped(askSnapshot.matchCapped);
     setDegraded(askSnapshot.degraded);
     setError(askSnapshot.error);
+    setIncludeNearTerm(askSnapshot.includeNearTerm);
+    setNearTermExcluded(askSnapshot.nearTermExcluded);
+    setNearTermMonths(askSnapshot.nearTermMonths);
+    setActiveAsk(undefined);
     setAskSnapshot(null);
   };
 
@@ -825,9 +865,19 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
             <div className="text-[11px] text-slate-600 mt-1">Per expiring award</div>
           </div>
           <div className="bg-ground border border-surface rounded-xl p-4">
-            <div className="text-2xl font-bold text-red-400">{visibleSummary.urgentContracts}</div>
+            <div className="text-2xl font-bold text-red-400" data-testid="ending-soon-count">
+              {!includeNearTerm && nearTermExcluded !== undefined
+                ? (nearTermExcluded === null ? '—' : nearTermExcluded.toLocaleString())
+                : visibleSummary.urgentContracts}
+            </div>
             <div className="text-xs text-faint">Ending Soon</div>
-            <div className="text-[11px] text-slate-600 mt-1">Within 90 days</div>
+            <div className="text-[11px] text-faint mt-1">
+              {!includeNearTerm && nearTermExcluded !== undefined
+                ? (nearTermExcluded === null
+                  ? `Within ${nearTermMonths} months (count unavailable)`
+                  : `Within ${nearTermMonths} months (hidden by default)`)
+                : 'Within 90 days'}
+            </div>
           </div>
         </div>
       )}
@@ -1147,6 +1197,50 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
               <div className="px-5 py-6 text-center text-sm text-faint">No task orders for this NAICS. Try a NAICS in the search above.</div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Near-term default banner (#2305 / #3045): matches get_expiring_contracts and alerts */}
+      {awardType === 'definitive' && !includeNearTerm && nearTermExcluded !== undefined && (nearTermExcluded === null || nearTermExcluded > 0) && (
+        <div
+          data-testid="near-term-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-ground px-4 py-3 text-sm text-muted"
+        >
+          <span>
+            {nearTermExcluded === null
+              ? `Ending within ${nearTermMonths} months: count unavailable`
+              : `${nearTermExcluded.toLocaleString()} ending within ${nearTermMonths} months${myStatesOnly ? ' (all states)' : ''}`}
+            {' · '}
+            <button
+              type="button"
+              data-testid="near-term-toggle"
+              onClick={toggleNearTerm}
+              disabled={searching}
+              className="font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              Show all
+            </button>
+          </span>
+        </div>
+      )}
+      {awardType === 'definitive' && includeNearTerm && (
+        <div
+          data-testid="near-term-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-ground px-4 py-3 text-sm text-muted"
+        >
+          <span>
+            Showing all dates (including within {nearTermMonths} months)
+            {' · '}
+            <button
+              type="button"
+              data-testid="near-term-toggle"
+              onClick={toggleNearTerm}
+              disabled={searching}
+              className="font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              Hide &lt;{nearTermMonths} months
+            </button>
+          </span>
         </div>
       )}
 
