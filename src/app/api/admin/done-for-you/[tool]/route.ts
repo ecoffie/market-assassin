@@ -12,6 +12,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminAuth } from '@/lib/admin-identity';
+import { checkAdminRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
 import { renderDocument } from '@/lib/documents';
 import { renderHtml } from '@/lib/documents/render-html';
 import type { DocModel } from '@/lib/documents/model';
@@ -30,7 +31,7 @@ const field = (b: Record<string, unknown>, k: string, max = 300): string => (typ
 
 /** The production capability-statement rebuild with a NO-OP save and a SAM-cache-only entity read. */
 async function rebuildNoSave(callerEmail: string) {
-  const [{ getWriteClient }, { productionRebuildDeps }, { rebuildCapabilityStatement }, { lookupSamEntity }] = await Promise.all([
+  const [{ getReadClient }, { productionRebuildDeps }, { rebuildCapabilityStatement }, { lookupSamEntity }] = await Promise.all([
     import('@/lib/supabase/server-clients'),
     import('@/lib/capstat-rebuild/deps'),
     import('@/lib/capstat-rebuild/run'),
@@ -38,7 +39,7 @@ async function rebuildNoSave(callerEmail: string) {
   ]);
   return (uei: string, targetAgency: string | null) => {
     const deps = productionRebuildDeps({
-      db: getWriteClient(), vaultOwner: 'done-for-you-no-upload@invalid', callerEmail,
+      db: getReadClient(), vaultOwner: 'done-for-you-no-upload@invalid', callerEmail,
       save: async () => ({ ok: true, files: [] }), // never written
     });
     deps.sam = async (u) => {
@@ -52,6 +53,9 @@ async function rebuildNoSave(callerEmail: string) {
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ tool: string }> }) {
+  const rl = await checkAdminRateLimit(getClientIP(request));
+  if (!rl.allowed) return rateLimitResponse(rl);
+
   if (new URL(request.url).searchParams.has('password')) {
     return NextResponse.json({ error: 'Send the admin password in the x-admin-password header, not the URL.' }, { status: 400 });
   }

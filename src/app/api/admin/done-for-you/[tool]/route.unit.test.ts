@@ -6,14 +6,26 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toolCalls: string[] = [];
+const rateLimitMock = vi.fn(async () => ({ allowed: true, remaining: 29, limit: 30, resetAt: 0 }));
 vi.mock('@/lib/done-for-you/call', () => ({
   makeToolCaller: (email: string) => async (name: string) => { toolCalls.push(`${email}:${name}`); return { ok: false, error: 'mocked' }; },
 }));
 vi.mock('@/lib/api-auth', () => ({ verifyUserSession: async () => ({ authenticated: false }), getStaffRole: () => null }));
+vi.mock('@/lib/rate-limit', async (orig) => {
+  const actual = await orig<typeof import('@/lib/rate-limit')>();
+  return {
+    ...actual,
+    checkAdminRateLimit: (...args: unknown[]) => rateLimitMock(...(args as [])),
+  };
+});
 
 const PW = 'test-admin-password-value';
 const real = process.env.ADMIN_PASSWORD;
-beforeEach(() => { process.env.ADMIN_PASSWORD = PW; toolCalls.length = 0; });
+beforeEach(() => {
+  process.env.ADMIN_PASSWORD = PW;
+  toolCalls.length = 0;
+  rateLimitMock.mockResolvedValue({ allowed: true, remaining: 29, limit: 30, resetAt: 0 });
+});
 afterEach(() => { if (real === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = real; });
 
 const post = async (url: string, headers: Record<string, string> = {}, body: unknown = { sells: 'janitorial' }, tool = 'bid-list') => {
@@ -40,6 +52,12 @@ describe('done-for-you admin auth', () => {
     expect(toolCalls).toEqual(['admin:find_opportunities']);
     expect(d.html).toContain('<html');
     expect(d.text).toMatch(/Not available/);
+  });
+  it('429 when admin rate limit is exceeded, before running auth or tools', async () => {
+    rateLimitMock.mockResolvedValueOnce({ allowed: false, remaining: 0, limit: 30, resetAt: 0 });
+    const r = await post(URL_BASE, { 'x-admin-password': PW });
+    expect(r.status).toBe(429);
+    expect(toolCalls).toEqual([]);
   });
   it('unknown tool is 404; the page sends the header and is noindex', async () => {
     expect((await post(URL_BASE, { 'x-admin-password': PW }, {}, 'nope')).status).toBe(404);

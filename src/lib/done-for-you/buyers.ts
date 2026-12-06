@@ -15,6 +15,17 @@ const pct = (v: unknown): string => (num(v) !== null ? `${num(v)}%` : NOT_AVAILA
 
 const normBuyer = (s: string) => s.toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\b(DEPT|DEPARTMENT|OF|THE)\b/g, ' ').replace(/\s+/g, ' ').trim();
 
+const HORIZON_META = [
+  { key: 'open_now', col: 'open', label: 'open notices' },
+  { key: 'coming_back', col: 'back', label: 'contracts ending soon' },
+  { key: 'coming_soon', col: 'soon', label: 'forecasts' },
+] as const;
+
+function isHorizonMeasured(horizon: Record<string, unknown>): boolean {
+  const status = str(horizon.status);
+  return status === 'grounded' || status === 'empty';
+}
+
 /** Rank buyers by how many returned rows name them (open + coming back + coming soon). */
 export function tallyBuyers(horizons: Record<string, unknown>): BuyerTally[] {
   const byKey = new Map<string, BuyerTally>();
@@ -31,9 +42,9 @@ export function tallyBuyers(horizons: Record<string, unknown>): BuyerTally[] {
     }
     byKey.set(k, t);
   };
-  arr(obj(horizons.open_now).items).forEach((it) => add('open', it));
-  arr(obj(horizons.coming_back).items).forEach((it) => add('back', it));
-  arr(obj(horizons.coming_soon).items).forEach((it) => add('soon', it));
+  if (isHorizonMeasured(obj(horizons.open_now))) arr(obj(horizons.open_now).items).forEach((it) => add('open', it));
+  if (isHorizonMeasured(obj(horizons.coming_back))) arr(obj(horizons.coming_back).items).forEach((it) => add('back', it));
+  if (isHorizonMeasured(obj(horizons.coming_soon))) arr(obj(horizons.coming_soon).items).forEach((it) => add('soon', it));
   return [...byKey.values()].sort((a, b) => (b.open + b.back + b.soon) - (a.open + a.back + a.soon) || b.backValue - a.backValue);
 }
 
@@ -50,22 +61,49 @@ export async function assembleBuyerList(input: BuyersInput, call: ToolCaller): P
     return { model, warnings };
   }
   const horizons = obj(find.result.horizons);
+  const horizonStates = HORIZON_META.map((m) => {
+    const h = obj(horizons[m.key]);
+    const measured = isHorizonMeasured(h);
+    return { ...m, measured, count: measured ? arr(h.items).length : null, status: str(h.status) ?? 'unknown' };
+  });
+  const unmeasured = horizonStates.filter((h) => !h.measured);
+  for (const h of unmeasured) {
+    warnings.push(`Horizon ${h.key} was ${h.status} and excluded from buyer ranking.`);
+  }
+
   const tally = tallyBuyers(horizons);
   if (!tally.length) {
+    if (unmeasured.length) {
+      const names = unmeasured.map((h) => h.label).join(', ');
+      model.sections.push({ id: 'none', heading: 'Buyers', blocks: [{ type: 'callout', id: 'none-c', tone: 'warning', claim: 'fact', cites: ['find'], text: `${NOT_AVAILABLE}: ${names} could not be measured, and no buyers were returned in the remaining horizons. This does not mean no agency buys this.` }] });
+      return { model, warnings };
+    }
     warnings.push('find_opportunities returned no rows with a buyer.');
     model.sections.push({ id: 'none', heading: 'Buyers', blocks: [{ type: 'callout', id: 'none-c', tone: 'note', claim: 'fact', cites: ['find'], text: 'Mindy found no open notices, expiring contracts or forecasts for these words, so it could not rank buyers. Try other words for what you sell.' }] });
     return { model, warnings };
   }
 
   const shown = tally.slice(0, 8);
-  const rowCounts = ['open_now', 'coming_back', 'coming_soon'].map((k) => arr(obj(horizons[k]).items).length);
+  const parts = horizonStates.map((h) => (h.measured ? `${h.count} ${h.label}` : `${h.label}: not measured`));
+  const excludedNote = unmeasured.length
+    ? ` The ranking excludes ${unmeasured.map((h) => h.label).join(' and ')} because ${unmeasured.length === 1 ? 'that horizon was' : 'those horizons were'} not measured.`
+    : '';
+  const openMeasured = horizonStates[0].measured;
+  const backMeasured = horizonStates[1].measured;
+  const soonMeasured = horizonStates[2].measured;
   model.sections.push({
     id: 'rank', heading: 'Who buys this', blocks: [
-      { type: 'paragraph', id: 'rank-p', claim: 'fact', cites: ['find'], text: `Ranked by how often each buyer appears in what Mindy returned for “${plain(sells)}”: ${rowCounts[0]} open notices, ${rowCounts[1]} contracts ending soon and ${rowCounts[2]} forecasts. These are the rows Mindy returned, not every purchase in the market.` },
+      { type: 'paragraph', id: 'rank-p', claim: 'fact', cites: ['find'], text: `Ranked by how often each buyer appears in what Mindy returned for “${plain(sells)}”: ${parts[0]}, ${parts[1]} and ${parts[2]}.${excludedNote} These are the rows Mindy returned, not every purchase in the market.` },
       {
         type: 'table', id: 'rank-t', claim: 'fact', cites: ['find'],
         columns: [{ key: 'buyer', label: 'Buyer' }, { key: 'open', label: 'Open notices', align: 'right', format: 'int' }, { key: 'back', label: 'Ending contracts', align: 'right', format: 'int' }, { key: 'soon', label: 'Forecasts', align: 'right', format: 'int' }, { key: 'value', label: 'Obligated on ending contracts', align: 'right' }],
-        rows: shown.map((t) => ({ buyer: plain(t.name), open: t.open, back: t.back, soon: t.soon, value: t.backValued ? fmtUsd(t.backValue) : null })),
+        rows: shown.map((t) => ({
+          buyer: plain(t.name),
+          open: openMeasured ? t.open : null,
+          back: backMeasured ? t.back : null,
+          soon: soonMeasured ? t.soon : null,
+          value: backMeasured && t.backValued ? fmtUsd(t.backValue) : null,
+        })),
       },
     ],
   });

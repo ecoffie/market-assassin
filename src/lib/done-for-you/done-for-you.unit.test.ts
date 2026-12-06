@@ -37,7 +37,7 @@ function expectNoFabricatedZero(model: DocModel) {
 
 const openItem = (i: number, extra: Record<string, unknown> = {}) => ({
   title: `Janitorial services ${i}`, buyer: 'VETERANS AFFAIRS, DEPARTMENT OF', sub_agency: 'VETERANS AFFAIRS, DEPARTMENT OF',
-  response_deadline: '2026-12-15T17:00:00Z', set_aside: 'Total Small Business Set-Aside', notice_id: `n${i}`,
+  response_deadline: '2029-06-15T17:00:00Z', set_aside: 'Total Small Business Set-Aside', notice_id: `n${i}`,
   solicitation_number: `36C2482${i}`, sam_url: `https://sam.gov/opp/n${i}/view`, why_this_matched: 'Matched “janitorial” in the title',
   evidence_class: i === 3 ? 'DIRECT_MATCH' : 'RELATED_MARKET_CANDIDATE', ...extra,
 });
@@ -51,7 +51,7 @@ const findResult = (open: Record<string, unknown>[], back: Record<string, unknow
 
 describe('weekly bid list', () => {
   it('builds the top 5 with SAM links, direct matches first, and a coming-back table', async () => {
-    const back = [{ title: 'Custodial', buyer: 'VHA', incumbent_name: 'Acme Clean LLC', current_end: '2027-03-31', value_label: '$1.2M', piid: 'P1', source_url: 'https://www.usaspending.gov/award/X' }];
+    const back = [{ title: 'Custodial', buyer: 'VHA', incumbent_name: 'Acme Clean LLC', current_end: '2029-09-30', value_label: '$1.2M', piid: 'P1', source_url: 'https://www.usaspending.gov/award/X' }];
     const { fn, calls } = caller({ find_opportunities: findResult([1, 2, 3, 4, 5, 6, 7].map((i) => openItem(i)), back) });
     const { model } = await assembleBidList({ sells: 'janitorial', state: 'FL', setAside: 'SDVOSB' }, fn);
     expectValid(model);
@@ -64,7 +64,7 @@ describe('weekly bid list', () => {
     expect(model.sources.filter((s) => s.kind === 'sam_notice')).toHaveLength(5);
   });
   it('why-this-fits uses only returned fields', () => {
-    expect(whyThisFits(openItem(1))).toBe('Matched “janitorial” in the title. Responses are due Dec 15, 2026, and the notice lists the set-aside as Total Small Business Set-Aside.');
+    expect(whyThisFits(openItem(1))).toBe('Matched “janitorial” in the title. Responses are due Jun 15, 2029, and the notice lists the set-aside as Total Small Business Set-Aside.');
   });
   it('a failed search reads Not available, never an empty market', async () => {
     const { fn } = caller({});
@@ -84,7 +84,7 @@ describe('weekly bid list', () => {
 });
 
 describe('bid / no-bid package', () => {
-  const lookup = ok({ items: [{ kind: 'RESOLVED_SOLICITATION', notice_id: 'abc123', title: 'HVAC maintenance', identifiers: ['W912-26-R-0001'], buyer: 'Army', response_deadline: '2027-01-10', status: 'OPEN', naics: '238220' }] });
+  const lookup = ok({ items: [{ kind: 'RESOLVED_SOLICITATION', notice_id: 'abc123', title: 'HVAC maintenance', identifiers: ['W912-26-R-0001'], buyer: 'Army', response_deadline: '2029-07-10', status: 'OPEN', naics: '238220' }] });
   const framework = ok({ framework: { gates: [{ id: 'g1', question: 'Can you meet the set-aside?', help: 'Check SAM.' }], factors: [{ id: 'f1', label: 'Price', positive: 'Know the price', neutral: 'Some idea', negative: 'Guessing' }], thresholds: { pursue: 'score ≥ 70', watch: 'score 40–69', skip: 'score < 40', no_bid: 'any gate failed' } }, decision: null });
   it('chains lookup → incumbent + matrix + framework and never scores', async () => {
     const { fn, calls } = caller({
@@ -125,7 +125,7 @@ describe('bid / no-bid package', () => {
 });
 
 describe('capability statement', () => {
-  const rebuilt = { schema: 'mindy.doc/1', kind: 'capability_statement', title: 'Acme Capability Statement', date: '2026-12-01', sources: [], sections: [] } as unknown as DocModel;
+  const rebuilt = { schema: 'mindy.doc/1', kind: 'capability_statement', title: 'Acme Capability Statement', date: '2029-06-01', sources: [], sections: [] } as unknown as DocModel;
   it('resolves a name through the SAM cache and passes the UEI and agency to the rebuild', async () => {
     const { fn, calls } = caller({ lookup_sam_entity: ok({ entity: null, matches: [{ ueiSAM: 'ABCDEFGHJK12', legalBusinessName: 'Acme' }] }) });
     const seen: unknown[] = [];
@@ -182,5 +182,24 @@ describe('buyer target list', () => {
     const { model } = await assembleBuyerList({ sells: 'x' }, fn);
     expectValid(model);
     expect(docToText(model)).toMatch(/Not available/);
+  });
+  it('an unavailable or partial horizon reads "not measured" and is excluded from ranking, never "0 forecasts"', async () => {
+    const partialFind = ok({
+      horizons: {
+        open_now: { status: 'grounded', matched_count: 2, items: [openItem(1), openItem(2)] },
+        coming_back: { status: 'empty', matched_count: 0, items: [] },
+        coming_soon: { status: 'unavailable', items: [] },
+      },
+    });
+    const { fn } = caller({ find_opportunities: partialFind });
+    const { model, warnings } = await assembleBuyerList({ sells: 'janitorial' }, fn);
+    expectValid(model);
+    const text = docToText(model);
+    expect(text).not.toMatch(/\b0 forecasts\b/i);
+    expect(text).toContain('forecasts: not measured');
+    expect(text).toContain('ranking excludes forecasts');
+    expect(warnings.join(' ')).toMatch(/coming_soon/);
+    const rankTable = model.sections[0].blocks.find((b) => b.type === 'table');
+    expect(rankTable && rankTable.type === 'table' ? rankTable.rows[0].soon : undefined).toBeNull();
   });
 });
