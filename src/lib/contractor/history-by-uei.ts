@@ -225,7 +225,13 @@ export async function getContractorHistoryByUei(
         if (live?.contractor) {
           return foundFromBq(uei, live, 'cold_bq');
         }
-        // Live BQ answered with no profile — fall through to registry
+        if (bqUnavailable(profileCacheKey(uei), 0)) {
+          return {
+            ...base, resolution: 'unavailable', degraded: true,
+            detail: 'BigQuery did not return a measured history result',
+          };
+        }
+        // A measured warehouse miss can fall through to the registry.
       } catch (err) {
         console.error('[history-by-uei] cold BQ failed:', err);
         return {
