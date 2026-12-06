@@ -34,7 +34,7 @@ describe('eval run history (Q14): one row per run, public data only', () => {
     expect(row.axes).toEqual({ grounding: { passed: 1, total: 2 }, trajectory: { passed: 1, total: 1 } });
     // R2's cost is unknown for all 3 runs: counted as unmeasured runs, never $0.
     expect(row.cost).toEqual({ total_usd: 0.01, unmeasured_runs: 3, run_spend_usd: null });
-    expect(row.ttft_ms).toEqual({ p50: 900, p95: 1500 });
+    expect(row.ttft_ms).toEqual({ case_mean_p50: 900, case_mean_p95: 1500 });
   });
 
   it('PUBLIC ONLY: no answer text, failures, errors, prompt text or host ever reaches the row', () => {
@@ -155,8 +155,11 @@ describe('pre-check @ 3e6cecc2: one unmeasured rule; config and profile text nev
   });
 
   it('a free-form --config (e.g. a pasted token) is published as "[set]"; a config id is kept', () => {
-    expect(historyRow({ ...run, config: 'luna-low', fingerprint: null }).config).toBe('luna-low');
-    expect(historyRow({ ...run, config: 'Xa9fKq2LmZ7tR4vB', fingerprint: null }).config).toBe('[set]');
+    const known = buildRunFingerprint({ git: { sha: null, dirty: null }, suite: 's', config: 'luna-low', staging: { name: 'luna-low', value: {} }, models: null, prompts: {}, tools: null, cases: [] });
+    expect(historyRow({ ...run, config: 'luna-low', fingerprint: known }).config).toBe('luna-low');
+    // A lowercase token-looking value is NOT a known config: never published.
+    expect(historyRow({ ...run, config: 'abc123def456ghi789', fingerprint: null }).config).toBe('[set]');
+    expect(historyRow({ ...run, config: 'luna-low', fingerprint: null }).config).toBe('[set]');
   });
 
   it('ask-mindy: --profile-trade reaches the fingerprint as a hash only, never the words', async () => {
@@ -166,5 +169,15 @@ describe('pre-check @ 3e6cecc2: one unmeasured rule; config and profile text nev
     const fp2 = suiteRunFingerprint(askMindySuite() as unknown as import('./types').Suite<import('./types').EvalCase>, ctx, { git: { sha: 'a'.repeat(40), dirty: false } });
     expect(JSON.stringify(fp2)).not.toContain('Acme Holdings');
     expect(fp2.settings?.profile_trade_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('pre-check @ 3b42cb81: summary total counts every run', () => {
+  it('summarize().cost.total_usd sums every measured RUN (3 × $0.01 = $0.03); per_case stays the mean', async () => {
+    const { aggregate, summarize } = await import('./harness');
+    const c = aggregate({ id: 'a' }, [1, 2, 3].map(() => ({ id: 'a', pass: true, failures: [], cost_usd: 0.01 })), 3);
+    const s = summarize({ suite: 's', kind: 'model', config: null, sha: null, at: '2030-01-01T00:00:00Z', runs_per_case: 3, results: [c], stopped: null, fingerprint: null });
+    expect(s.cost.total_usd).toBeCloseTo(0.03, 6);
+    expect(s.cost.per_case_usd).toBeCloseTo(0.01, 6);
   });
 });

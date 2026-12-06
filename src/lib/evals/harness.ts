@@ -135,7 +135,10 @@ export interface RunSummary {
 export function summarize(run: SuiteRun): RunSummary {
   const r = run.results;
   const costs = r.map((x) => x.cost_usd).filter((v): v is number => typeof v === 'number');
-  const total = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
+  // Total = every measured RUN (cost_total_usd), not the sum of per-case means; per_case stays the mean of means.
+  const runTotals = r.map((x) => (x.cost_total_usd !== undefined ? x.cost_total_usd : x.cost_usd)).filter((v): v is number => typeof v === 'number');
+  const total = runTotals.length ? runTotals.reduce((a, b) => a + b, 0) : null;
+  const meanTotal = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
   const axes: RunSummary['axes'] = {};
   for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v) axes[k].passed++; }
   const passed = r.filter((x) => x.pass === true).length;
@@ -145,7 +148,7 @@ export function summarize(run: SuiteRun): RunSummary {
     pass_rate: r.length ? Number(((100 * passed) / r.length).toFixed(1)) : null,
     held_out: { cases: r.filter((x) => x.held_out).length, passed: r.filter((x) => x.held_out && x.pass === true).length },
     blockers: { cases: r.filter((x) => x.blocker).length, passed: r.filter((x) => x.blocker && x.pass === true).length },
-    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: total === null || !costs.length ? null : Number((total / costs.length).toFixed(5)), unmeasured: r.length - costs.length },
+    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)), unmeasured: r.length - costs.length },
     ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
     axes,
   };

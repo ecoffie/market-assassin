@@ -25,9 +25,13 @@ export function isUnmeasuredUsage(u: { missing: boolean; prompt_tokens: number; 
   return u.missing || u.prompt_tokens + u.completion_tokens === 0 || !(u.cost_usd > 0);
 }
 
-/** A config NAME as it may be published (a staging config id); anything else — e.g. a pasted token — is "[set]". */
-export function publicConfigName(c: string | null): string | null {
-  return c === null ? null : /^[a-z0-9][a-z0-9-]{0,40}$/.test(c) ? c : '[set]';
+/**
+ * A config NAME is published only when it is PROVEN to be a known config: it equals the staging config the run
+ * resolved (fingerprint.staging_config.name). Anything else, e.g. a pasted token, is "[set]". No pattern can
+ * tell a lowercase token from a config id; a known-config match can.
+ */
+export function publicConfigName(c: string | null, resolvedStaging: string | null | undefined): string | null {
+  return c === null ? null : resolvedStaging && c === resolvedStaging ? c : '[set]';
 }
 
 export interface HistoryCase {
@@ -55,7 +59,8 @@ export interface HistoryRow {
    * (a competition follow-up's parent turn); null = not supplied.
    */
   cost: { total_usd: number | null; unmeasured_runs: number; run_spend_usd: number | null };
-  ttft_ms: { p50: number | null; p95: number | null };
+  /** Percentiles over each case's MEAN time to first token (a case's runs are averaged first), not over attempts. */
+  ttft_ms: { case_mean_p50: number | null; case_mean_p95: number | null };
   cases: HistoryCase[];
 }
 
@@ -79,7 +84,7 @@ function publicFingerprint(fp: RunFingerprint | null): HistoryRow['fingerprint']
     ? Object.fromEntries(Object.entries(fp.settings).map(([k, v]) => [k, PUBLIC_SETTINGS.has(k) && (typeof v === 'number' || typeof v === 'boolean' || v === null || (typeof v === 'string' && (k.endsWith('_sha256') ? /^[0-9a-f]{64}$/.test(v) : MODEL_ID.test(v) && !v.includes('//')))) ? v : (v === null || v === undefined ? null : '[set]')]))
     : null;
   return {
-    id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: publicConfigName(fp.config), models: fp.models,
+    id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: publicConfigName(fp.config, fp.staging_config.name), models: fp.models,
     prompts: { ...fp.prompts }, tools: fp.tools, staging_config: { ...fp.staging_config }, cases: fp.cases, settings,
   };
 }
@@ -99,7 +104,7 @@ export function historyRow(run: SuiteRun, opts: { runSpendUsd?: number | null } 
     at: run.at,
     suite: run.suite,
     kind: run.kind,
-    config: publicConfigName(run.config),
+    config: publicConfigName(run.config, run.fingerprint?.staging_config.name),
     runs_per_case: run.runs_per_case,
     stopped: !!run.stopped,
     fingerprint: publicFingerprint(run.fingerprint ?? null),
@@ -110,7 +115,7 @@ export function historyRow(run: SuiteRun, opts: { runSpendUsd?: number | null } 
       unmeasured_runs: unmeasuredRuns,
       run_spend_usd: typeof opts.runSpendUsd === 'number' && Number.isFinite(opts.runSpendUsd) ? Number(opts.runSpendUsd.toFixed(6)) : null,
     },
-    ttft_ms: { p50: quantile(ttfts, 0.5), p95: quantile(ttfts, 0.95) },
+    ttft_ms: { case_mean_p50: quantile(ttfts, 0.5), case_mean_p95: quantile(ttfts, 0.95) },
     cases: r.map((x) => ({ id: x.id, pass: x.pass, ...(x.axes ? { axes: { ...x.axes } } : {}), blocker: !!x.blocker })),
   };
 }
