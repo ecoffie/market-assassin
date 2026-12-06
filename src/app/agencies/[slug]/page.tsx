@@ -45,7 +45,7 @@ import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoneyCompact } from '@/lib/format-money';
 import { getForecastLinksForAgencySlug, type RelatedForecast } from '@/lib/seo/forecast-pages';
 import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
-import { groupPortals, MINDY_INGESTED_FEEDS } from '@/lib/seo/agency-portals';
+import { classifyPortal, groupPortals, mindyFeedsFor } from '@/lib/seo/agency-portals';
 
 // Pre-compute the set of NAICS codes we have landing pages for so we
 // can conditionally link rather than 404-ing users.
@@ -829,9 +829,11 @@ function SubAgencies({ agency, subAgencies }: { agency: AgencySeo; subAgencies: 
 }
 
 function HowMindyTracks({ agency }: { agency: AgencySeo }) {
-  // Only feeds Mindy actually ingests. Directory portals are "where to look" (listed above), never counted as feeds.
-  const unique = [...MINDY_INGESTED_FEEDS];
-  const portalCount = agency.procurement.secondarySources.length;
+  // Only what Mindy actually ingests for THIS agency (forecasts only where a forecast publisher exists). Directory
+  // portals are "where to look" (listed above), never counted as feeds.
+  const unique = mindyFeedsFor(agency);
+  // Only portals that actually post opportunities are called "where to look" for opportunities.
+  const portalCount = agency.procurement.secondarySources.filter((s) => classifyPortal(s) === 'posts').length;
 
   return (
     <div className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-6">
@@ -855,8 +857,8 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
           </p>
           {portalCount > 0 && (
             <p className="text-(--mp-muted) text-sm mb-2" data-testid="portals-not-monitored">
-              The {portalCount} agency portal{portalCount === 1 ? '' : 's'} listed above {portalCount === 1 ? 'is' : 'are'} where
-              to look; Mindy does not monitor {portalCount === 1 ? 'it' : 'them'}.
+              The {portalCount} agency portal{portalCount === 1 ? '' : 's'} above that post{portalCount === 1 ? 's' : ''} opportunities
+              {portalCount === 1 ? ' is' : ' are'} where to look; Mindy does not monitor {portalCount === 1 ? 'it' : 'them'}.
             </p>
           )}
           <p className="text-(--mp-muted) text-sm">

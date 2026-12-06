@@ -183,8 +183,12 @@ for name, info in toptier.items():
             'notes': s.get('notes', ''),
         }
         # What the entry records about itself drives how the page presents it (src/lib/seo/agency-portals.ts).
-        if 'listsOpps' in s:
-            entry['listsOpps'] = bool(s['listsOpps'])
+        # listsOpps: true/false recorded; missing or null = not recorded (shown as unverified). Anything else is a data
+        # error and fails the build, never a claim.
+        if s.get('listsOpps') is not None:
+            if not isinstance(s['listsOpps'], bool):
+                sys.exit(f"build-agencies-seo: {s.get('name')!r} has a non-boolean listsOpps ({s['listsOpps']!r})")
+            entry['listsOpps'] = s['listsOpps']
         if s.get('access'):
             entry['access'] = s['access']
         cleaned_sec.append(entry)

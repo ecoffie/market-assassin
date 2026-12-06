@@ -40,5 +40,21 @@ export function groupPortals<T extends PortalEntry>(list: T[]): Array<{ kind: Po
     .filter((g) => g.items.length > 0);
 }
 
-/** The feeds Mindy actually ingests for every agency page (never a directory entry). */
-export const MINDY_INGESTED_FEEDS = ['SAM.gov', 'agency forecasts', 'recompete signals from expiring contracts'] as const;
+import { resolveForecastAgencyIdentity } from '@/lib/forecasts/agency-identity';
+
+/** Feeds Mindy ingests for EVERY agency (never a directory entry). */
+export const MINDY_ALWAYS_INGESTED = ['SAM.gov', 'recompete signals from expiring contracts'] as const;
+
+/**
+ * What Mindy actually ingests for THIS agency: SAM.gov and recompete signals always; agency forecasts only when the
+ * agency resolves to a forecast publisher we hold (src/lib/forecasts/agency-identity.ts), labelled when partial.
+ */
+export function mindyFeedsFor(agency: { name: string; abbreviation?: string }): string[] {
+  const id = resolveForecastAgencyIdentity(agency.name) ?? (agency.abbreviation ? resolveForecastAgencyIdentity(agency.abbreviation) : null);
+  const feeds: string[] = [MINDY_ALWAYS_INGESTED[0]];
+  if (id && id.codes.length > 0 && id.coverage !== 'none') {
+    feeds.push(id.coverage === 'partial' ? 'agency forecasts (some components)' : 'agency forecasts');
+  }
+  feeds.push(MINDY_ALWAYS_INGESTED[1]);
+  return feeds;
+}

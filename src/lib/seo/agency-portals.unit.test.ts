@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { AGENCIES_SEO } from '@/data/agencies-seo';
-import { classifyPortal, groupPortals, MINDY_INGESTED_FEEDS } from './agency-portals';
+import { classifyPortal, groupPortals, mindyFeedsFor } from './agency-portals';
 
 const all = AGENCIES_SEO.flatMap((a) => a.procurement.secondarySources);
 const byName = (needle: string) => all.find((s) => s.name.includes(needle));
@@ -34,15 +34,33 @@ describe('classifyPortal on the generated agency data', () => {
 
 describe('agency page claims', () => {
   const page = readFileSync(`${process.cwd()}/src/app/agencies/[slug]/page.tsx`, 'utf8');
-  it('"How Mindy tracks" counts only ingested feeds, never directory portals', () => {
+  it('"How Mindy tracks" names only what Mindy ingests for THAT agency, and counts only posting portals', () => {
     const fn = page.slice(page.indexOf('function HowMindyTracks'), page.indexOf('function InlineCta'));
-    expect(fn).toContain('const unique = [...MINDY_INGESTED_FEEDS];');
+    expect(fn).toContain('const unique = mindyFeedsFor(agency);');
     expect(fn).not.toMatch(/secondarySources\.map/);
+    expect(fn).toMatch(/secondarySources\.filter\(\(s\) => classifyPortal\(s\) === 'posts'\)\.length/);
     expect(fn).toContain('Mindy does not monitor');
-    expect(MINDY_INGESTED_FEEDS).toHaveLength(3);
   });
   it('the portal list renders by group, not under one "they post opportunities" heading', () => {
     expect(page).toContain('groupPortals(secondarySources).map(');
     expect(page).not.toContain("These channels post opportunities you won&apos;t find on SAM.gov");
   });
 });
+
+describe('mindyFeedsFor (per-agency ingested feeds)', () => {
+  it('CPSC has no forecast publisher: no "agency forecasts" claim', () => {
+    expect(mindyFeedsFor({ name: 'Consumer Product Safety Commission', abbreviation: 'CPSC' })).toEqual(['SAM.gov', 'recompete signals from expiring contracts']);
+  });
+  it('an agency we hold forecasts for (DOE) lists them; a partial one (DoD) says so', () => {
+    expect(mindyFeedsFor({ name: 'Department of Energy', abbreviation: 'DOE' })).toContain('agency forecasts');
+    expect(mindyFeedsFor({ name: 'Department of Defense', abbreviation: 'DOD' })).toContain('agency forecasts (some components)');
+  });
+});
+
+describe('generator: listsOpps is a boolean or not recorded', () => {
+  it('a non-boolean listsOpps fails the build; missing/null stays unverified', () => {
+    const gen = readFileSync(`${process.cwd()}/scripts/build-agencies-seo.py`, 'utf8');
+    expect(gen).toMatch(/if s\.get\('listsOpps'\) is not None:\s*\n\s*if not isinstance\(s\['listsOpps'\], bool\):\s*\n\s*sys\.exit\(/);
+  });
+});
+

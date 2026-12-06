@@ -565,7 +565,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
         "directAwards": 15
       },
       "topVehicles": [],
-      "tips": "GOCO/FFRDC labs post SUBCONTRACTS on their own portals (not SAM.gov) \u2014 13 of 17 have a public bid board. Argonne/Fermilab/INL/NETL route to SAM.gov. Identifiable platforms to normalize: SAP Ariba (LANL, ORNL), Oracle iSupplier (Sandia), Oracle Fusion (SRNL), PeopleSoft (SLAC, LBNL); PNNL runs its own Acquisition Supplier Portal."
+      "tips": "GOCO/FFRDC labs post SUBCONTRACTS on their own portals (not SAM.gov) \u2014 13 of the 16 contractor-operated labs listed have a public bid board (NETL is government-operated and posts on SAM.gov). Argonne/Fermilab/INL/NETL route to SAM.gov. Identifiable platforms to normalize: SAP Ariba (LANL, ORNL), Oracle iSupplier (Sandia), Oracle Fusion (SRNL), PeopleSoft (SLAC, LBNL); PNNL runs its own Acquisition Supplier Portal."
     }
   },
   {
