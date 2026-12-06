@@ -15,6 +15,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import { createHash, randomUUID } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
@@ -38,7 +39,8 @@ function getSupabase() {
 }
 
 function hashToken(token: string) {
-  const secret = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD || 'mindy-change-email';
+  const secret = twoFactorSecret();
+  if (!secret) throw new Error('TWO_FACTOR_SECRET missing');
   return createHash('sha256').update(`${token}:${secret}`).digest('hex');
 }
 
@@ -52,6 +54,10 @@ async function emailHasAccount(sb: ReturnType<typeof getSupabase>, email: string
 }
 
 export async function POST(request: NextRequest) {
+  // Fail closed before any work when the signing secret is missing (no code/token issued or accepted).
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   let body: { email?: string; newEmail?: string };
   try {
     body = await request.json();

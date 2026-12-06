@@ -5,7 +5,7 @@
  * "[object Object]" as naics_code. JOB 28 (2026-11-29) counted 778 such rows.
  *
  * The repair copies the code from the row's PARENT: the expired contract it replaced, found by
- * predecessor_piid = parent.piid. It resolves a row ONLY when the parent's valid codes are exactly
+ * predecessor_piid = parent.piid AT THE SAME AWARDING AGENCY (PIIDs repeat across agencies; see PLAN_SQL). It resolves a row ONLY when the parent's valid codes are exactly
  * one value. Rows with no parent, or with parents carrying several different codes, are reported and
  * LEFT AS THEY ARE: guessing a NAICS would be worse than the known-bad value, which the sync now
  * skips without calling USASpending.
@@ -19,27 +19,43 @@ import { dirname, join } from 'node:path';
 
 export const VALID_NAICS = '^[0-9]{2,6}$';
 
+/**
+ * A parent counts ONLY at the child's own awarding agency. predecessor_piid is a bare PIID string, and PIIDs are
+ * not unique across agencies: JOB 41 (2026-11-30) showed Commerce / USDA children "inheriting" NAICS from DHS and
+ * Interior contracts that merely share the string (e.g. a parking-lot code on a Commerce contract). A child whose
+ * only matches are at OTHER agencies is `parent_cross_agency`: reported, never resolved. (awarding_agency is
+ * NOT NULL in the table DDL; the IS NOT NULL guard on parents is defensive.)
+ */
 export const PLAN_SQL = `
   WITH bad AS (
-    SELECT contract_id, naics_code, predecessor_piid, data_source
+    SELECT contract_id, naics_code, predecessor_piid, data_source, awarding_agency
     FROM recompete_opportunities
     WHERE naics_code IS NOT NULL AND naics_code !~ '${VALID_NAICS}'
   ),
-  parents AS (
-    SELECT piid, array_agg(DISTINCT naics_code ORDER BY naics_code) AS codes
+  parents_same_agency AS (
+    SELECT piid, awarding_agency, array_agg(DISTINCT naics_code ORDER BY naics_code) AS codes
+    FROM recompete_opportunities
+    WHERE piid IS NOT NULL AND awarding_agency IS NOT NULL AND naics_code ~ '${VALID_NAICS}'
+    GROUP BY piid, awarding_agency
+  ),
+  parents_any AS (
+    SELECT DISTINCT piid
     FROM recompete_opportunities
     WHERE piid IS NOT NULL AND naics_code ~ '${VALID_NAICS}'
-    GROUP BY piid
   )
-  SELECT b.contract_id, b.naics_code AS bad_value, b.predecessor_piid, b.data_source,
-         CASE WHEN cardinality(p.codes) = 1 THEN p.codes[1] END AS new_naics,
+  SELECT b.contract_id, b.naics_code AS bad_value, b.predecessor_piid, b.data_source, b.awarding_agency,
+         ps.awarding_agency AS parent_awarding_agency,
+         CASE WHEN cardinality(ps.codes) = 1 THEN ps.codes[1] END AS new_naics,
          CASE
            WHEN b.predecessor_piid IS NULL THEN 'no_predecessor'
-           WHEN p.codes IS NULL THEN 'parent_not_found'
-           WHEN cardinality(p.codes) > 1 THEN 'parent_ambiguous'
-           ELSE 'resolvable'
+           WHEN ps.codes IS NOT NULL AND cardinality(ps.codes) = 1 THEN 'resolvable'
+           WHEN ps.codes IS NOT NULL THEN 'parent_ambiguous'
+           WHEN pa.piid IS NOT NULL THEN 'parent_cross_agency'
+           ELSE 'parent_not_found'
          END AS status
-  FROM bad b LEFT JOIN parents p ON p.piid = b.predecessor_piid
+  FROM bad b
+  LEFT JOIN parents_same_agency ps ON ps.piid = b.predecessor_piid AND ps.awarding_agency = b.awarding_agency
+  LEFT JOIN parents_any pa ON pa.piid = b.predecessor_piid
   ORDER BY b.contract_id`;
 
 /** Stable hash of exactly what would be written, so --go applies the plan Eric approved and nothing else. */
@@ -72,7 +88,9 @@ export function provenanceRecord(plan, dateIso) {
     by_status: plan.byStatus,
     rows: plan.resolvable.map((r) => ({
       contract_id: r.contract_id,
+      child_awarding_agency: r.awarding_agency,
       parent_piid: r.predecessor_piid,
+      parent_awarding_agency: r.parent_awarding_agency,
       prior_naics: r.bad_value,
       new_naics: r.new_naics,
     })),

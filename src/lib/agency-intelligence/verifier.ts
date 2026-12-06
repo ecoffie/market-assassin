@@ -3,6 +3,7 @@
 // Uses Perplexity AI to cross-reference facts with current sources
 
 import { AgencyIntelligence, PerplexityVerification } from './types';
+import { recordLlmUsage, perplexityUsageFields } from '@/lib/llm/usage-cost';
 
 const PERPLEXITY_API_KEY = process.env.PERPLEXITY_API_KEY || '';
 const PERPLEXITY_API_URL = 'https://api.perplexity.ai/chat/completions';
@@ -65,6 +66,8 @@ Respond in JSON format: {"verified": boolean, "confidence": 0-100, "sources": ["
     }
 
     const data = await response.json();
+    // Cost attribution (#2970): Perplexity calls logged nothing.
+    void recordLlmUsage({ tool: 'agency_intel_verify', provider: 'perplexity', model: 'llama-3.1-sonar-small-128k-online', ...perplexityUsageFields(data?.usage) });
     const content = data.choices?.[0]?.message?.content || '';
 
     // Parse JSON response

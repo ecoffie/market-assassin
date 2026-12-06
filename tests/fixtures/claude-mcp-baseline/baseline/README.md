@@ -1,6 +1,6 @@
 # Baseline transcripts (operator-run, not yet recorded)
 
-Per `tasks/claude-mcp-baseline-benchmark-design.md` §2 and Decision 1: Claude Local runs each B-prompt in Claude with
+Per `tasks/claude-mcp-baseline-benchmark-design.md` (planned) §2 and Decision 1: Claude Local runs each B-prompt in Claude with
 the Mindy MCP connector on a TEST account, with the same synthetic files, and saves `<id>.json`:
 
 ```json

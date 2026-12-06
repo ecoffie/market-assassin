@@ -9,6 +9,7 @@
  */
 
 import { createHash, randomInt } from 'crypto';
+import { twoFactorSecret } from '@/lib/auth/two-factor-secret';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { renderMindyEmailLogo } from '@/lib/mindy/email-branding';
@@ -29,9 +30,10 @@ function normalizeEmail(email: string) {
   return email.toLowerCase().trim();
 }
 
-// MUST match api/auth/two-factor/verify's hashCode exactly (same secret order).
+// MUST match api/auth/two-factor/verify's hashCode exactly (same secret: TWO_FACTOR_SECRET only).
 function hashCode(email: string, code: string) {
-  const secret = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD || process.env.SUPABASE_SERVICE_ROLE_KEY || 'mindy-2fa';
+  const secret = twoFactorSecret();
+  if (!secret) throw new Error('TWO_FACTOR_SECRET missing');
   return createHash('sha256').update(`${normalizeEmail(email)}:${code}:${secret}`).digest('hex');
 }
 

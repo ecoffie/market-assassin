@@ -76,7 +76,49 @@ export interface ProcurementHistory {
   totalValue: number | null;
   /** Set-aside coverage — how many matched rows carry a set-aside at all. */
   setAsideCoverage: { withSetAside: number; total: number };
+  /**
+   * What distinctIncumbents / totalValue / setAsideCoverage were computed over (gov-buyer audit 2026-11-30 #6): the
+   * rows READ (soonest period-of-performance end first, at most HISTORY_AGGREGATE_ROWS), not totalMatching. complete =
+   * every matching row was read, so they describe the whole scope.
+   */
+  aggregateBasis: { rowsRead: number; complete: boolean };
   note: string | null;
+}
+
+/** Rows read for the history aggregates. Above this, aggregates describe the rows read, never the whole scope. */
+export const HISTORY_AGGREGATE_ROWS = 200;
+
+/**
+ * Agency acronyms a buyer may type, mapped to the words the award record spells out. Matching an acronym as a raw
+ * substring is wrong both ways: "VA" matched "NAVAL" and never matched "Department of Veterans Affairs".
+ */
+const AGENCY_ACRONYM_NAMES: Record<string, string> = {
+  VA: 'Veterans Affairs', DVA: 'Veterans Affairs', DOD: 'Department of Defense', DHS: 'Homeland Security',
+  HHS: 'Health and Human Services', DOE: 'Department of Energy', DOJ: 'Department of Justice',
+  DOT: 'Department of Transportation', DOI: 'Department of the Interior', DOL: 'Department of Labor',
+  USDA: 'Department of Agriculture', GSA: 'General Services Administration',
+  NASA: 'National Aeronautics and Space Administration', EPA: 'Environmental Protection Agency',
+  SSA: 'Social Security Administration', DHA: 'Defense Health Agency', DLA: 'Defense Logistics Agency',
+  DISA: 'Defense Information Systems Agency', USACE: 'Corps of Engineers', USMC: 'Marine Corps', USAF: 'Air Force',
+};
+
+/** PostgREST `.or()` value, double-quoted so commas / parentheses in agency names cannot break the filter. */
+function quoted(v: string): string {
+  return `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * Pure. The ilike patterns for an agency, matched against awarding / sub / funding agency (gov-buyer audit #6):
+ * a known acronym → its spelled-out name; another short token (≤ 4 letters) → whole-word patterns only; anything
+ * longer → substring (a full name is distinctive enough).
+ */
+export function agencyIlikePatterns(agency: string): string[] {
+  const a = agency.replace(/[%_]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!a) return [];
+  const named = AGENCY_ACRONYM_NAMES[a.toUpperCase().replace(/[^A-Z]/g, '')];
+  if (named) return [`%${named}%`];
+  if (/^[A-Za-z]{1,4}$/.test(a)) return [a, `${a} %`, `% ${a}`, `% ${a} %`, `% ${a},%`, `%(${a})%`];
+  return [`%${a}%`];
 }
 
 export interface MarketSignals {
@@ -107,12 +149,12 @@ export interface AcquisitionContext {
 /** Agency match for the award record. Navy/Marine Corps roll up under DoD in
  *  `awarding_agency`, so match the sub-agency too rather than miss the row. */
 function applyAgencyFilter<T>(q: T, agency: string): T {
-  const a = agency.trim();
-  // PostgREST `.or()` — awarding_agency OR awarding_sub_agency OR funding_agency.
+  const patterns = agencyIlikePatterns(agency);
+  if (!patterns.length) return q;
+  // PostgREST `.or()` — awarding_agency OR awarding_sub_agency OR funding_agency, for each pattern.
+  const terms = patterns.flatMap((p) => ['awarding_agency', 'awarding_sub_agency', 'funding_agency'].map((c) => `${c}.ilike.${quoted(p)}`));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (q as any).or(
-    `awarding_agency.ilike.%${a}%,awarding_sub_agency.ilike.%${a}%,funding_agency.ilike.%${a}%`,
-  );
+  return (q as any).or(terms.join(','));
 }
 
 /**
@@ -130,7 +172,7 @@ export async function getProcurementHistory(
   const empty = (note: string): ProcurementHistory => ({
     measured: false, contracts: [], totalMatching: 0, distinctIncumbents: 0,
     excludedImplausible: 0, totalValue: null,
-    setAsideCoverage: { withSetAside: 0, total: 0 }, note,
+    setAsideCoverage: { withSetAside: 0, total: 0 }, aggregateBasis: { rowsRead: 0, complete: false }, note,
   });
 
   try {
@@ -143,7 +185,9 @@ export async function getProcurementHistory(
         'set_aside_type,contract_type',
         { count: 'exact' },
       )
-      .eq('naics_code', params.naics.trim());
+      .eq('naics_code', params.naics.trim())
+      // Served recompete rows only (quality_flag IS NULL): flagged rows are known-bad records (audit #6).
+      .is('quality_flag', null);
 
     if (params.agency) q = applyAgencyFilter(q, params.agency);
     if (params.state) q = q.eq('place_of_performance_state', params.state.trim().toUpperCase());
@@ -160,13 +204,15 @@ export async function getProcurementHistory(
     // Pull a wider slice than we display so the guard + aggregates are honest.
     const { data, error, count } = await q
       .order('period_of_performance_current_end', { ascending: true })
-      .limit(200);
+      .limit(HISTORY_AGGREGATE_ROWS);
 
     // ALWAYS check {error} — a PostgREST failure returns data:null with a
     // populated error, and treating that as "no results" is the silent-empty
     // bug class this codebase has been bitten by before.
     if (error) return empty(`Procurement history query failed: ${error.message}`);
     if (!data) return empty('Procurement history query returned no payload.');
+    // The matching total is the headline: without it the sample size would be printed as the total (rule 5).
+    if (typeof count !== 'number') return empty('Procurement history count was unavailable.');
 
     // Double assertion: the `.or()` chain widens PostgREST's inferred row type
     // to GenericStringError[], which does not overlap the real row shape.
@@ -216,11 +262,12 @@ export async function getProcurementHistory(
     return {
       measured: true,
       contracts,
-      totalMatching: count ?? plausible.length,
+      totalMatching: count,
       distinctIncumbents,
       excludedImplausible,
       totalValue,
       setAsideCoverage: { withSetAside, total: plausible.length },
+      aggregateBasis: { rowsRead: rows.length, complete: rows.length >= count },
       note: [
         excludedImplausible > 0
           ? `${excludedImplausible} row(s) excluded: ceiling value above $50B, which indicates an aggregate-ceiling or parse artifact rather than a single contract.`

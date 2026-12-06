@@ -188,7 +188,7 @@ return (
 **Name:** Market Assassin (GovCon Tools Platform)
 **Framework:** Next.js 16.1.1 with Turbopack, React 19, TypeScript, Tailwind CSS
 **Database:** Supabase (PostgreSQL) | **Payments:** Stripe | **Email:** SMTP | **PDF:** jsPDF
-**Session History:** See [`MEMORY.md`](./MEMORY.md)
+**Session History:** See [`MEMORY.md`](../../MEMORY.md)
 
 ---
 
@@ -303,6 +303,7 @@ return (
 | `/api/admin/test-market-intel-pipeline` | **Full Market Intel pipeline testing** |
 | `/api/admin/sync-alert-to-notification` | Sync users between alert/notif tables |
 | `/api/admin/send-naics-reminder` | Send NAICS setup reminder emails |
+| `/api/admin/support-reply` | **Customer-fix fast lane reply** (`docs/agents/customer-fix-fast-lane.md` §5) — POST `{ to, kind: fixed\|update, requestId, subject?, body, prUrl?, dryRun? }`. `dryRun` defaults to TRUE (preview only); refunds/credits/billing amounts/non-getmindy.ai links → 422; idempotent per (requestId, kind) in KV, fail closed when KV is down; copy to #mindy-support. Logic: `src/lib/support/support-reply.ts`. |
 | `/api/cron/health-check` | Automated API health tests |
 | `/api/admin/tool-health` | **AI Tool Health Dashboard** — unified monitoring |
 | `/api/admin/apply-tool-errors-migration` | Apply tool_errors database migration |

@@ -29,6 +29,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyMIAccess } from '@/lib/api-auth';
+import { eventRowSource } from '@/lib/events/event-source';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import eventsStaticData from '@/data/federal-events-sources.json';
@@ -59,7 +60,7 @@ interface TargetRow {
 }
 
 interface EventCard {
-  source: 'sam' | 'ai' | 'static_series' | 'static_conference';
+  source: 'sam' | 'sba' | 'ai' | 'static_series' | 'static_conference';
   title: string;
   event_type: string;
   event_date: string | null;   // YYYY-MM-DD when known
@@ -288,9 +289,10 @@ export async function GET(request: NextRequest) {
         // AI-discovered rows (Slice 5) carry source='ai_web_search' +
         // confidence — surface them as 'ai' so the UI badges them
         // "Mindy found this — verify date". SAM.gov rows stay 'sam'.
-        const isAi = row.source === 'ai_web_search';
+        const label = eventRowSource(row);
+        const isAi = label === 'ai';
         events.push({
-          source: isAi ? 'ai' : 'sam',
+          source: label,
           title: row.title,
           event_type: row.event_type || 'event',
           event_date: row.event_date,

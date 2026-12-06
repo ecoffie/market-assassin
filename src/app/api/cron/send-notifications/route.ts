@@ -192,7 +192,7 @@ async function fetchDataForUser(
   // EMPTY PROFILE = GENERIC ALERTS, AND THAT MUST NOT BE SILENT.
   // A user with no NAICS and no keywords gets FALLBACK_NAICS (IT / consulting /
   // engineering / admin). If that is not their business, every alert they
-  // receive is someone else's. pa.joof@pjaygroup.com took 99 of them over four
+  // receive is someone else's. <customer email> took 99 of them over four
   // months before anyone noticed, and nothing in the system said a word.
   //
   // Deliberately NOT changed to "send nothing": 280 active users currently have
