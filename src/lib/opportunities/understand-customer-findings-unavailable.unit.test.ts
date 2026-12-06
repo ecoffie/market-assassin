@@ -24,6 +24,14 @@ describe('cited-findings read failure is unavailable, not none', () => {
     expect(r._meta?.degraded ?? (r as { degraded?: boolean }).degraded).toBe(true);
   });
 
+  it('the research call throwing → withheld count is UNKNOWN (null), never 0', async () => {
+    const { getUnifiedAgencyIntelligence } = await import('@/lib/agency-intelligence');
+    vi.mocked(getUnifiedAgencyIntelligence).mockRejectedValueOnce(new Error('down'));
+    const r = await understandCustomer({ agency: 'Coast Guard' });
+    expect(r.broader_agency_research_shows.status).toBe('unavailable');
+    expect(r.broader_agency_research_shows.withheld_unsourced).toBeNull();
+  });
+
   it('a successful read with no cited finding is still "empty" (a real none), not unavailable', async () => {
     intel.value = { agencyName: 'United States Coast Guard', painPoints: [], priorities: [], gaoReports: [], spendingPatterns: [], sources: [], painPointCitations: [] };
     const r = await understandCustomer({ agency: 'Coast Guard' });

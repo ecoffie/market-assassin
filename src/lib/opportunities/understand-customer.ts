@@ -124,8 +124,11 @@ export interface UnderstandCustomerResult {
     pain_points: string[];
     /** The same findings, structured: report number, date and link for each. */
     cited_findings: CitedFinding[];
-    /** Claims NOT returned because they carry no GAO / IG citation (legacy file, uncited interpretations, legacy GovInfo titles). */
-    withheld_unsourced: number;
+    /**
+     * Claims NOT returned because they carry no GAO / IG citation (legacy file, uncited interpretations, legacy GovInfo
+     * titles). null = UNKNOWN: the agency research call failed, so nothing could be checked (never reported as 0).
+     */
+    withheld_unsourced: number | null;
     priorities: string[];
     gao_reports: string[];
     spending_patterns: string[];
@@ -459,7 +462,8 @@ export async function understandCustomer(
         agency_name: agencyName,
         pain_points: [],
         cited_findings: [],
-        withheld_unsourced: 0,
+        // Nothing could be checked: the withheld count is UNKNOWN, never 0.
+        withheld_unsourced: null,
         priorities: [],
         gao_reports: [],
         spending_patterns: [],

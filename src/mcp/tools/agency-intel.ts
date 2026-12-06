@@ -197,7 +197,9 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       let bundle = bundles.find(hasCited)
         ?? bundles.find((b) => b.painPoints.length || b.priorities.length)
         ?? await getAgencySourcedIntelligence(resolved.name);
-      if (bundles.some((b) => b.meta.sourcedReadFailed) && !hasCited(bundle)) findingsUnavailable = true;
+      if (bundles.some((b) => b.meta.sourcedReadFailed) && !hasCited(bundle)) { findingsUnavailable = true; degraded = true; }
+      // Live priorities may sit in a different name's bundle than the cited findings: never drop them by picking one.
+      const priorityBundle = bundles.find((b) => b.meta.priorityBasis === 'live_table' && b.priorities.length) ?? bundle;
       // Only cited findings are returned: the shared rule (src/lib/agency-intelligence/cited-findings.ts), the same
       // one understand_customer uses.
       const cited = bundle.painPoints.filter((p) => isCitedFinding({ provenance: p.provenance, source_url: p.source_url, text: p.pain_point }));
@@ -211,15 +213,15 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       hasSourced = citedRows.length > 0;
       if (bundle.meta.sourcedReadFailed) { degraded = true; findingsUnavailable = true; }
       painPointCitations = citedRows.map((r) => r.citation);
-      priorityCitations = bundle.priorities.map(toCitation).filter((c) => c.claim.length > 0);
+      priorityCitations = priorityBundle.priorities.map(toCitation).filter((c) => c.claim.length > 0);
       painPoints = citedRows.map((r) => r.display);
-      priorities = (bundle.meta.priorityBasis === 'live_table'
-        ? bundle.priorities.map(formatPainPointForDisplay)
+      priorities = (priorityBundle.meta.priorityBasis === 'live_table'
+        ? priorityBundle.priorities.map(formatPainPointForDisplay)
         : resolved.priorities?.length
           ? resolved.priorities
-          : bundle.priorities.map(formatPainPointForDisplay)
+          : priorityBundle.priorities.map(formatPainPointForDisplay)
       ).filter((s) => s.trim().length > 0);
-      priorityBasis = bundle.meta.priorityBasis;
+      priorityBasis = priorityBundle.meta.priorityBasis;
       const priorityLabel = priorityBasis ? ` Priorities shown: ${priorityBasis}.` : '';
       const withheldLabel = withheldUnsourced ? ` ${withheldUnsourced} unsourced claim(s) withheld (no GAO or Inspector General citation).` : '';
       provenanceNote = findingsUnavailable
@@ -230,6 +232,8 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
     } catch (err) {
       degraded = true;
       findingsUnavailable = true;
+      // The resolved agency's legacy strings are KNOWN and suppressed (never served): count them as withheld.
+      withheldUnsourced = (resolved.painPoints ?? []).filter((s) => s.trim().length > 0).length;
       console.error('[mcp:get_agency_intel] sourced intel failed:', err);
       painPoints = [];
       painPointCitations = [];

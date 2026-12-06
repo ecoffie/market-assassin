@@ -122,6 +122,16 @@ describe('a failed reader is unavailable, never legacy text', () => {
     expect(r._meta.degraded).toBe(true);
     expect(r.agency!.painPoints).toEqual([]);
     expect(r._meta.sourced_pain_points).toBeNull();
+    // The resolved legacy strings are known and suppressed: counted as withheld, never 0.
+    expect(r._meta.withheld_unsourced_pain_points).toBe(1);
+  });
+
+  it('one name fails while the other returns only legacy claims → unavailable AND degraded', async () => {
+    const { getAgencySourcedIntelligence } = await import('@/lib/strategic-intel/sourced-pain-points');
+    vi.mocked(getAgencySourcedIntelligence).mockImplementation(async (name: string) => (name === 'USCG' ? bundleOf([legacy]) : bundleOf([], true)) as never);
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r._meta.degraded).toBe(true);
+    expect(r._meta.sourced_pain_points).toBeNull();
   });
 
   it('a bundle with CITED findings wins over one with only legacy claims, whatever the lookup-name order', async () => {
