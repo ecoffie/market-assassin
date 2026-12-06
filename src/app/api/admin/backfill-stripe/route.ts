@@ -532,6 +532,7 @@ async function computeAllClassifications(supabase: any, stats: any, errors: stri
       const allCharges: any[] = [];
       const allSubscriptions: any[] = [];
       let primaryCustomerId = customerIds[0];
+      let primaryHasLiveSub = false;
       let readFailed = false;
 
       for (const customerId of customerIds) {
@@ -568,7 +569,16 @@ async function computeAllClassifications(supabase: any, stats: any, errors: stri
           break;
         }
 
-        if ((charges.length > 0 || subscriptions.length > 0) && allCharges.length === 0 && allSubscriptions.length === 0) {
+        const hasLiveSub = subscriptions.some((s: any) => s.status === 'active' || s.status === 'trialing');
+        if (hasLiveSub && !primaryHasLiveSub) {
+          primaryCustomerId = customerId;
+          primaryHasLiveSub = true;
+        } else if (
+          !primaryHasLiveSub &&
+          (charges.length > 0 || subscriptions.length > 0) &&
+          allCharges.length === 0 &&
+          allSubscriptions.length === 0
+        ) {
           primaryCustomerId = customerId;
         }
         allCharges.push(...charges);
@@ -700,37 +710,37 @@ function classifyCustomer(charges: any[], subscriptions: any[]) {
     return result;
   }
 
-  // Check for Pro Member subscription ($52/month)
-  const proMemberSub = subscriptions.find(s =>
-    s.plan_amount >= 5100 && s.plan_amount <= 5300 &&
-    s.plan_interval === 'month'
-  );
+  const isLiveSub = (s: any) => s.status === 'active' || s.status === 'trialing';
+  const isProMemberSub = (s: any) =>
+    s.plan_amount >= 5100 && s.plan_amount <= 5300 && s.plan_interval === 'month';
+  const isMiSub = (s: any) =>
+    s.plan_amount >= 4800 && s.plan_amount <= 5000 && s.plan_interval === 'month';
 
-  if (proMemberSub) {
-    if (proMemberSub.status === 'active' || proMemberSub.status === 'trialing') {
-      result.type = 'pro_member_active';
-      result.briefingsAccess = 'subscription';
-      result.subscriptionType = 'pro_member';
-    } else {
-      result.type = 'pro_member_churned';
-      result.briefingsAccess = 'none';
-      result.subscriptionType = 'pro_member';
-    }
+  // Prefer live (active/trialing) subscriptions before churned matches so a canceled subscription
+  // on an earlier duplicate Stripe customer ID never overrides an active subscription on a later ID.
+  if (subscriptions.some((s) => isLiveSub(s) && isProMemberSub(s))) {
+    result.type = 'pro_member_active';
+    result.briefingsAccess = 'subscription';
+    result.subscriptionType = 'pro_member';
     return result;
   }
 
-  // Check for MI subscription ($49/month)
-  const miSub = subscriptions.find(s =>
-    s.plan_amount >= 4800 && s.plan_amount <= 5000 &&
-    s.plan_interval === 'month'
-  );
+  if (subscriptions.some((s) => isLiveSub(s) && isMiSub(s))) {
+    result.type = 'mi_subscription';
+    result.briefingsAccess = 'subscription';
+    result.subscriptionType = 'mi';
+    return result;
+  }
 
-  if (miSub) {
-    if (miSub.status === 'active' || miSub.status === 'trialing') {
-      result.type = 'mi_subscription';
-      result.briefingsAccess = 'subscription';
-      result.subscriptionType = 'mi';
-    }
+  // No live Pro Member or MI subscription — fall back to churned matches
+  if (subscriptions.some(isProMemberSub)) {
+    result.type = 'pro_member_churned';
+    result.briefingsAccess = 'none';
+    result.subscriptionType = 'pro_member';
+    return result;
+  }
+
+  if (subscriptions.some(isMiSub)) {
     return result;
   }
 

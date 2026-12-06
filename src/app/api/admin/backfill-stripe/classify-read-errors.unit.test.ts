@@ -236,4 +236,68 @@ describe('computeAllClassifications read-error safety (unknown is never zero)', 
     expect(json2.stats.classifications.errors).toBeGreaterThanOrEqual(1);
     expect(state.upsertedRows).toHaveLength(0);
   });
+
+  it('prefers an active Pro Member ($52) sub on a later duplicate customer ID over a canceled one on an earlier ID', async () => {
+    state.customers = [
+      { id: 'cus_a_earlier', email: 'pro-dup@example.com' },
+      { id: 'cus_b_later', email: 'PRO-DUP@example.com' },
+    ];
+    state.chargesByCustomer.clear();
+    state.subsByCustomer = new Map([
+      ['cus_a_earlier', { data: [{ status: 'canceled', plan_amount: 5200, plan_interval: 'month' }], error: null }],
+      ['cus_b_later', { data: [{ status: 'active', plan_amount: 5200, plan_interval: 'month' }], error: null }],
+    ]);
+
+    const res = await GET(classifyReq());
+    const json = await res.json();
+
+    expect(json.success).toBe(true);
+    expect(state.upsertedRows).toHaveLength(1);
+    expect(state.upsertedRows[0]).toMatchObject({
+      email: 'pro-dup@example.com',
+      customer_id: 'cus_b_later',
+      classification: 'pro_member_active',
+      briefings_access: 'subscription',
+      subscription_type: 'pro_member',
+      has_active_subscription: true,
+    });
+  });
+
+  it('prefers an active MI ($49) sub on a later duplicate customer ID over a canceled MI or canceled Pro Member sub on an earlier ID', async () => {
+    state.customers = [
+      { id: 'cus_a_mi_old', email: 'mi-dup@example.com' },
+      { id: 'cus_b_mi_live', email: 'mi-dup@example.com' },
+      { id: 'cus_c_pro_old', email: 'cross-dup@example.com' },
+      { id: 'cus_d_mi_live', email: 'cross-dup@example.com' },
+    ];
+    state.chargesByCustomer.clear();
+    state.subsByCustomer = new Map([
+      ['cus_a_mi_old', { data: [{ status: 'canceled', plan_amount: 4900, plan_interval: 'month' }], error: null }],
+      ['cus_b_mi_live', { data: [{ status: 'trialing', plan_amount: 4900, plan_interval: 'month' }], error: null }],
+      ['cus_c_pro_old', { data: [{ status: 'canceled', plan_amount: 5200, plan_interval: 'month' }], error: null }],
+      ['cus_d_mi_live', { data: [{ status: 'active', plan_amount: 4900, plan_interval: 'month' }], error: null }],
+    ]);
+
+    const res = await GET(classifyReq());
+    const json = await res.json();
+
+    expect(json.success).toBe(true);
+    expect(state.upsertedRows).toHaveLength(2);
+    const miRow = state.upsertedRows.find((r) => r.email === 'mi-dup@example.com');
+    const crossRow = state.upsertedRows.find((r) => r.email === 'cross-dup@example.com');
+    expect(miRow).toMatchObject({
+      customer_id: 'cus_b_mi_live',
+      classification: 'mi_subscription',
+      briefings_access: 'subscription',
+      subscription_type: 'mi',
+      has_active_subscription: true,
+    });
+    expect(crossRow).toMatchObject({
+      customer_id: 'cus_d_mi_live',
+      classification: 'mi_subscription',
+      briefings_access: 'subscription',
+      subscription_type: 'mi',
+      has_active_subscription: true,
+    });
+  });
 });
