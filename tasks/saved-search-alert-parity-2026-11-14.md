@@ -1,5 +1,7 @@
 # Saved-search alert parity — one intent, one meaning (Agent 3, 2026-11-14)
 
+> Public summary: method and aggregates only. Per-search figures, criteria and owner detail live in private ops notes (`govcon-proposals/ops-notes/saved-search-alert-2043/`), moved 2026-12-05 at Reviewer B's request on #2043. ⚠️ Figures from `audit-saved-search-parity.ts` / `eval-saved-search-relevance.ts` are provisional until #3029 items 5–6 are fixed; never quote them to a customer.
+
 **Status:** built on `fix/agent3-alert-search-parity`, flag OFF, migration authored + dry-run only.
 Nothing deployed, no production data written, no alert sent. Awaiting approval.
 Does not touch PR #2040's files (`saved-searches/{service,types,validate-filters,alert-activation,watch-scope-client}.ts`,
@@ -49,7 +51,7 @@ daily/weekly cadence, Forecast watermark engine — all untouched. Recompete is 
 
 ## 3. Before / after (live DB, the cron's own 30-day window, read-only)
 
-Agent 2's figures reproduce exactly: HVAC maintenance 1,389 → 133 · medical staffing 612 → 75 · janitorial 36 → 144 (the janitorial increase is mostly the related-family over-retrieval described in §4, not recovered recall).
+The earlier measurement reproduces exactly on three representative trade searches: two shrink about 9–10× (legacy substring overmatch) and one grows about 4× (mostly the related-family over-retrieval described in §4, not recovered recall). Per-search figures are in the private notes.
 
 186 alerting searches, 82 owners (`audit-saved-search-parity.ts`, on the shipped code path):
 
