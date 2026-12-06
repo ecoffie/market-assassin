@@ -17,7 +17,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { parseRulesKb, RULES_KB_DOC, RULES_KB_CHECKED_ON } from '../../src/lib/knowledge/rules-kb';
+import { parseRulesKb, RULES_KB_DOC, RULES_KB_CHECKED_ON, stripControlChars } from '../../src/lib/knowledge/rules-kb';
 
 const OUT = 'docs/knowledge/how-government-buys-now-2026-11-27.sources.json';
 const UA = 'Mozilla/5.0 (compatible; MindyRulesKB/1.0; read-only research)';
@@ -193,7 +193,7 @@ async function main() {
         ? Object.fromEntries(rule.absent.map((ph) => [ph, d.text!.toLowerCase().split(ph.toLowerCase()).length - 1]))
         : undefined;
       passages[e.claim_id][s.url] = cut.length
-        ? { fetch_status: 'ok', passage: cut.join('\n…\n'), fetch_error: null, ...(absent ? { absent_phrases: absent } : {}) }
+        ? { fetch_status: 'ok', passage: stripControlChars(cut.join('\n…\n')), fetch_error: null, ...(absent ? { absent_phrases: absent } : {}) }
         : { fetch_status: 'fetch_failed', passage: null, fetch_error: rule ? 'fetched, but the entry\'s anchor text was not found in the document' : 'no anchor defined for this source' };
     }
   }

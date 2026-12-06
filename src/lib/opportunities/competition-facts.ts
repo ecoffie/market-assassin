@@ -409,6 +409,61 @@ export async function competitionFactsFor(
   return out;
 }
 
+/**
+ * Pure. An order's facts after reading its parent vehicle (IDV) record, or null when the parent adds nothing.
+ *   - own class unknown + parent established -> competition from the vehicle (source usaspending_parent_idv), with
+ *     the vehicle's offers / set-aside labelled as the vehicle's; place, period and order-level fair opportunity
+ *     stay the ORDER's own;
+ *   - own class established but no offer count + parent has one -> the vehicle's count (labelled), and the vehicle's
+ *     set-aside too when the order reports none (Q27).
+ */
+export function mergeParentVehicleFacts(own: CompetitionFacts, parent: CompetitionFacts | undefined): CompetitionFacts | null {
+  if (!parent || parent.source === 'none') return null;
+  if (own.class === 'unknown' && parent.class !== 'unknown') {
+    return {
+      ...parent,
+      source: 'usaspending_parent_idv',
+      offers_source: parent.offers_received != null ? 'usaspending_parent_idv' : null,
+      set_aside_source: parent.set_aside_reported ? 'usaspending_parent_idv' : null,
+      award_record: own.award_record ?? null,
+      order_fair_opportunity: own.order_fair_opportunity ?? null,
+      order_competed_among_holders: own.order_competed_among_holders ?? null,
+      detail: `${parent.detail} (read from the parent vehicle's record; the order's own record did not state it).`,
+    };
+  }
+  if (own.offers_received == null && parent.offers_received != null) {
+    const borrowSetAside = !own.set_aside_reported && !!parent.set_aside_reported;
+    return {
+      ...own,
+      offers_received: parent.offers_received,
+      offers_source: 'usaspending_parent_idv',
+      ...(borrowSetAside ? { set_aside_reported: parent.set_aside_reported, set_aside: parent.set_aside, set_aside_source: 'usaspending_parent_idv' as const } : {}),
+    };
+  }
+  return null;
+}
+
+/**
+ * Orders whose own record leaves competition OR the offer count unestablished read their parent vehicle's record,
+ * within the remaining budget (skipped under 500 ms). Mutates `facts` in place. Shared by get_expiring_contracts,
+ * the Map recompete card and the chat paths so every surface applies the same rule.
+ * @param orderParent order contract_id -> parent vehicle id (CONT_IDV_…)
+ */
+export async function applyParentVehicleFallback(
+  facts: Map<string, CompetitionFacts>,
+  orderParent: Map<string, string>,
+  lookup: CompetitionLookup = usaspendingCompetitionLookup,
+  remainingMs: number = 5000,
+): Promise<void> {
+  const needParent = [...facts].filter(([id, f]) => (f.class === 'unknown' || f.offers_received == null) && orderParent.has(id)).map(([id]) => id);
+  if (!needParent.length || remainingMs <= 500) return;
+  const parents = await competitionFactsFor([...new Set(needParent.map((id) => orderParent.get(id)!))], lookup, { budgetMs: remainingMs });
+  for (const id of needParent) {
+    const merged = mergeParentVehicleFacts(facts.get(id)!, parents.get(orderParent.get(id)!));
+    if (merged) facts.set(id, merged);
+  }
+}
+
 /** Counts for the horizon summary. */
 export function competitionCounts(facts: Iterable<CompetitionFacts>): Record<CompetitionClass, number> {
   const c: Record<CompetitionClass, number> = { competed: 0, not_competed: 0, unknown: 0 };

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { Contact, CreateContactInput } from '@/lib/unified-platform/types';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface ContactsPanelProps {
   email: string;
@@ -104,7 +105,7 @@ export default function ContactsPanel({ email }: ContactsPanelProps) {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this contact?')) return;
+    if (!(await confirmDialog({ title: 'Delete this contact?', confirmLabel: 'Delete', cancelLabel: 'Keep it', danger: true }))) return;
 
     try {
       const response = await fetch(`/api/contacts?id=${id}&email=${encodeURIComponent(email)}`, {
