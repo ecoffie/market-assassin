@@ -11,8 +11,11 @@
  * Token: base64url(JSON payload) + "." + base64url(HMAC-SHA256(secret, PURPOSE + "." + payloadB64)).
  * PURPOSE ('target-snapshot:v2'; v2 = the row key is a JSON tuple, not a "|"-joined string) is mixed into the MAC input, so a snapshot can never verify as an MI
  * session token (two-factor-session.ts signs the bare payload) or vice versa.
- * Secret: the same env as the MI session token (TWO_FACTOR_SECRET, else ADMIN_PASSWORD); verification
- * accepts either so pinning TWO_FACTOR_SECRET does not invalidate live snapshots. TTL: 24h.
+ * Secret: TWO_FACTOR_SECRET ONLY (high-entropy; set in Production + Preview). There is deliberately NO
+ * ADMIN_PASSWORD fallback for signing or verifying: users receive these tokens, so a password-grade key would
+ * hand them offline-guessable MAC material (Reviewers A + B on #3021; Eric chose "drop the fallback",
+ * 2026-12-05). If TWO_FACTOR_SECRET is missing, no snapshot / undo receipt is issued (callers catch) and
+ * saves store NULL — tracking still works. TTL: 24h.
  */
 import { createHmac, timingSafeEqual } from 'crypto';
 import {
@@ -69,12 +72,12 @@ export function rowKeyForTmrRow(r: { contractingOffice?: string; name?: string; 
 }
 
 function signingSecret(): string {
-  const s = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD;
-  if (!s) throw new Error('No target snapshot signing secret (TWO_FACTOR_SECRET / ADMIN_PASSWORD)');
+  const s = process.env.TWO_FACTOR_SECRET;
+  if (!s) throw new Error('No target snapshot signing secret (TWO_FACTOR_SECRET)');
   return s;
 }
 function verifySecrets(): string[] {
-  return [process.env.TWO_FACTOR_SECRET, process.env.ADMIN_PASSWORD].filter((s): s is string => !!s);
+  return [process.env.TWO_FACTOR_SECRET].filter((s): s is string => !!s);
 }
 /** Undo receipts: same signing, different purpose (never interchangeable with a snapshot), 10-min TTL. */
 export const TARGET_UNDO_PURPOSE = 'target-undo:v1';
