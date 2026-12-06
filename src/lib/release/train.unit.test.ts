@@ -411,6 +411,26 @@ describe('trunk drift and merge read-back', () => {
     expect(r.skipped[0]!.reason).toMatch(/STOPPED/);
   });
 
+  it('main moving between the checks and the merge skips the PR (drift and the switch were checked on an older tip)', async () => {
+    const w = world({ prs: [pr(1)] });
+    // main advances after the checks capture its tip (the drift read runs only in the merge loop, after that read)
+    let moved = false;
+    const realTip = w.deps.mainTip; const realDrift = w.deps.mainFilesSince;
+    w.deps.mainFilesSince = async (h) => { moved = true; return realDrift(h); };
+    w.deps.mainTip = async () => (moved ? 'e'.repeat(40) : realTip());
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([]);
+    expect(r.skipped[0]!.reason).toMatch(/main moved during this PR's checks/);
+  });
+
+  it('a read-back that THROWS after a merge is recorded unconfirmed and stops (the report is kept)', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    w.deps.isAncestor = async () => { throw new Error('gh down'); };
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged_unconfirmed).toHaveLength(1);
+    expect(w.calls.merge).toEqual([1]);
+  });
+
   it('a merge that does not read back as merged into main STOPS the train', async () => {
     const w = world({ prs: [pr(1), pr(2)], readBackFails: [1] });
     const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });

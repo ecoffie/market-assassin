@@ -66,7 +66,8 @@ async function poll(pr: number, uuid: string, deps: MergeAsyncDeps): Promise<Mer
     const s = str(b.status);
     if (s === 'merged') return mergedSha(pr, b, deps);
     if (s === 'failed') return { ok: false, reason: `merge failed: ${msgOf(b)}` };
-    if (s === 'enqueued') return { ok: false, reason: 'enqueued in a merge queue, not merged (direct_merge was requested)' };
+    // queued, not merged: it can still land later, outside this train's read-back -> unknown (stop), never "refused"
+    if (s === 'enqueued') return { ok: false, unknown: true, reason: 'enqueued in a merge queue, not merged (direct_merge was requested); it may still land' };
     if (s !== 'pending') return { ok: false, unknown: true, reason: `unexpected merge-async status: ${String(b.status)}` };
     if (deps.now() >= deadline) return { ok: false, unknown: true, reason: `merge-async still pending after ${POLL_TIMEOUT_MS / 60_000} min (unknown; check the PR by hand)` };
     await deps.sleep(POLL_INTERVAL_MS);

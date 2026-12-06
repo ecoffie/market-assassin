@@ -290,6 +290,8 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     if (fresh.mergeable !== true) { report.skipped.push({ pr: p.pr, reason: fresh.mergeable === false ? 'conflict after earlier merges' : 'GitHub never reported it mergeable' }); continue; }
     // trunk drift: if main changed a file this PR changes since the head's merge-base, the merge result was never
     // tested. Skip it: merge main into the branch, re-run verify, and re-check the verdict (patch-id).
+    // main's tip as the checks below see it; the merge must land on THIS tip (see mainBefore), or the checks are stale
+    const tipAtChecks = await deps.mainTip();
     const prFiles = new Set((await deps.changedFiles(p.pr)).map((f) => (typeof f === 'string' ? f : f.filename)));
     // A drift read that fails is UNKNOWN: skip this PR (never treat it as "no drift"), and keep the train's report.
     let mainChanged: string[];
@@ -323,6 +325,7 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     // passed this train's gates. Only a PR based on main merges here (the train retargets stacked children first).
     if (fresh.baseRef !== 'main') { report.skipped.push({ pr: p.pr, reason: `base is ${fresh.baseRef}, not main: an async merge would also merge its downstack PRs` }); continue; }
     const mainBefore = await deps.mainTip();
+    if (mainBefore !== tipAtChecks) { report.skipped.push({ pr: p.pr, reason: `main moved during this PR's checks (${tipAtChecks.slice(0, 9)} -> ${mainBefore.slice(0, 9)}); re-run to re-check drift and the switch on the new tip` }); continue; }
     const r = await deps.merge(p.pr, fresh.headSha);
     if (!r.ok && r.unknown) {
       // GitHub accepted the merge but its outcome is unknown: it may still land. STOP, exactly like a read-back miss.
@@ -333,8 +336,13 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     if (!r.ok) { report.skipped.push({ pr: p.pr, reason: `merge refused: ${r.reason}` }); continue; }
     // read-back: a merge call can report success while only queueing. Trust only a PR that reads merged into main
     // with the same merge commit, and a main that contains it, before the next merge.
-    const back = await deps.getPr(p.pr);
-    const mainNow = await deps.mainTip();
+    let back: PrInfo; let mainNow: string;
+    try { back = await deps.getPr(p.pr); mainNow = await deps.mainTip(); }
+    catch (e) {
+      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back failed: ${(e as Error).message}` });
+      report.skipped.push({ pr: p.pr, reason: 'merge not confirmed on read-back; it may be on main; STOPPED' });
+      break;
+    }
     // The merged HEAD must be the pinned SHA too: a "200 already merged" after someone else pushed and merged a newer
     // head must never be credited to this train.
     // Exact parents: [main tip read just before the merge, the full pinned head]. Anything else means extra merges
@@ -342,7 +350,9 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     let parents: string[] = [];
     try { parents = await deps.commitParents(r.mergeSha); } catch { parents = []; }
     const parentsOk = parents.length === 2 && parents[0] === mainBefore && parents[1] === fresh.headSha;
-    if (!back.merged || back.baseRef !== 'main' || back.headSha !== fresh.headSha || !parentsOk || (back.mergeCommitSha ?? '') !== r.mergeSha || !(await deps.isAncestor(r.mergeSha, mainNow))) {
+    let contained = false;
+    try { contained = await deps.isAncestor(r.mergeSha, mainNow); } catch { contained = false; } // a throw is "unknown", recorded below
+    if (!back.merged || back.baseRef !== 'main' || back.headSha !== fresh.headSha || !parentsOk || (back.mergeCommitSha ?? '') !== r.mergeSha || !contained) {
       report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, head=${back.headSha.slice(0, 9)} vs ${fresh.headSha.slice(0, 9)}, parents=${parentsOk ? 'ok' : 'unexpected'}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown)` });
       report.skipped.push({ pr: p.pr, reason: 'merge not confirmed on read-back; it may be on main; STOPPED' });
       break;

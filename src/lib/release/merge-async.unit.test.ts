@@ -49,10 +49,10 @@ describe('mergeAsync (GitHub async merge API, pinned to a head SHA)', () => {
     expect(await mergeAsync(7, SHA, d)).toEqual({ ok: false, reason: 'merge failed: Required status check "verify" is expected.' });
   });
 
-  it('enqueued is NOT a merge (it is final for queue requests) → refused', async () => {
+  it('enqueued is NOT a merge (final for queue requests; it may still land) → unknown, never success', async () => {
     const { d } = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'enqueued', details: { message: 'queued' } } }]);
     const r = await mergeAsync(7, SHA, d);
-    expect(r).toMatchObject({ ok: false });
+    expect(r).toMatchObject({ ok: false, unknown: true });
     expect((r as { reason: string }).reason).toMatch(/enqueued.*not merged/);
   });
 
