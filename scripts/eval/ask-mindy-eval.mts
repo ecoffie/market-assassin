@@ -25,7 +25,7 @@ import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
 import { execSync } from 'node:child_process';
 import { buildRunFingerprint, canonicalJson, safeHost } from '../../src/lib/evals/fingerprint';
-import { historyRow, appendHistory, historyPath, isUnmeasuredUsage, publicModelId } from '../../src/lib/evals/history';
+import { historyRow, appendHistory, historyPath, isUnmeasuredUsage } from '../../src/lib/evals/history';
 import { requestedModels } from '../../src/lib/evals/suites/ask-mindy';
 import { RESEARCH_SYSTEM_STATIC } from '../../src/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '../../src/lib/chat/tier0-tools';
@@ -91,10 +91,12 @@ const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerpri
     ...(suites.includes('competition') ? compChosen.map((x) => `comp:${x.id}`) : []),
     ...(suites.includes('benchmark') ? bench.map((x) => `bench:${x.id}`) : []),
   ],
-  settings: { host: safeHost(origin.origin), judge: judge ? publicModelId(judgeModel) : null, profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
+  // The judge as a hash only (a credential can look like a model id); different judges still differ.
+  settings: { host: safeHost(origin.origin), judge_sha256: judge ? createHash('sha256').update(judgeModel).digest('hex') : null, profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
 })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
-  at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null, fingerprints,
+  // judge on/off only: the model value can be a mis-set credential (its hash is in the fingerprint).
+  at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge, fingerprints,
   items: { r10: suites.includes('r10') ? r10.map((s) => s.id) : [], competition: suites.includes('competition') ? compChosen.map((p) => p.id) : [], benchmark: suites.includes('benchmark') ? bench.map((p) => p.id) : [] },
 }, null, 2));
 
@@ -123,7 +125,12 @@ const base = (id: string, suite: SuiteName, t: ChatTurn): Omit<EvalItem, 'score'
 
 async function runConfig(config: string): Promise<EvalItem[]> {
   const items: EvalItem[] = [];
-  const over = () => { if (spent >= budget) { stopped = `budget $${budget} reached ($${spent.toFixed(4)} estimated) before ${config}`; return true; } return false; };
+  // An unmeasured turn makes the budget unenforceable: stop before the next paid call (like the shared spendTracker).
+  const over = () => {
+    if (unmeasuredTurns > 0) { stopped = `cost unmeasured on ${unmeasuredTurns} turn(s): budget cannot be enforced (before ${config})`; return true; }
+    if (spent >= budget) { stopped = `budget $${budget} reached ($${spent.toFixed(4)} estimated) before ${config}`; return true; }
+    return false;
+  };
   if (suites.includes('r10')) for (const s of r10) {
     if (over()) return items;
     const t = await ask(config, s.prompt, randomUUID());
@@ -206,7 +213,7 @@ const [baselineName] = configs;
 const baseline = results.get(baselineName) ?? [];
 const summaries = [...results.entries()].map(([c, items]) => summarize(c, items));
 const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(([c, items]) => applyPassRule(baseline, items, c));
-const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? judgeModel : 'off'} · estimated spend $${spent.toFixed(4)}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
+const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? 'on' : 'off'} · estimated spend ${unmeasuredTurns ? `unknown ($${spent.toFixed(4)} measured, ${unmeasuredTurns} turn(s) unmeasured)` : `$${spent.toFixed(4)}`}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
 // spent_usd is the run's spend only when every turn was measured; otherwise null (unknown), never a partial or $0.
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns || judge ? null : spent, judge_calls_excluded: judge, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints }, null, 2));

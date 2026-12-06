@@ -144,9 +144,10 @@ describe('settings that can change a verdict are in the fingerprint (Codex pre-c
     const a = suiteRunFingerprint(suite, ctx({ host: 'https://a.vercel.app' }, 'current'), { git });
     const b = suiteRunFingerprint(suite, ctx({ host: 'https://b.vercel.app' }, 'current'), { git });
     const judged = suiteRunFingerprint(suite, ctx({ host: 'https://a.vercel.app', judge: 'true' }, 'current'), { git });
-    expect(a.settings).toMatchObject({ host: 'https://a.vercel.app', judge: null });
+    expect(a.settings).toMatchObject({ host: 'https://a.vercel.app', judge_sha256: null });
     expect(a.id).not.toBe(b.id);
-    expect(judged.settings?.judge).toEqual(expect.any(String));
+    expect(judged.settings?.judge_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(judged.settings).not.toHaveProperty('judge'); // never the raw value (it can be a mis-set credential)
     expect(judged.id).not.toBe(a.id);
   });
 
@@ -180,8 +181,25 @@ describe('pre-check @ 33672dda: no secret in a fingerprint; judge/budget parity;
     const { suiteRunFingerprint } = await import('./harness');
     const { askMindySuite } = await import('./suites/ask-mindy');
     const s = askMindySuite() as unknown as Suite<EvalCase>;
-    expect(suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app', judge: 'false' }), { git }).settings?.judge).toEqual(expect.any(String));
-    expect(suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app' }), { git }).settings?.judge).toBeNull();
+    expect(suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app', judge: 'false' }), { git }).settings?.judge_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app' }), { git }).settings?.judge_sha256).toBeNull();
+  });
+
+  it('P0/P1 @ 64efd485: two different judge models get different hashes, and neither raw value is recorded', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const { askMindySuite } = await import('./suites/ask-mindy');
+    const s = askMindySuite() as unknown as Suite<EvalCase>;
+    const prev = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL;
+    try {
+      process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = 'openaiXa9fKq2LmZ7tR4vB9xY';
+      const one = suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app', judge: 'true' }), { git });
+      process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = 'openaiQq1wErTyUiOp3asDfG';
+      const two = suiteRunFingerprint(s, ctx({ host: 'https://x.vercel.app', judge: 'true' }), { git });
+      expect(one.settings?.judge_sha256).not.toBe(two.settings?.judge_sha256);
+      expect(JSON.stringify([one, two])).not.toMatch(/openaiXa9f|openaiQq1w/);
+    } finally {
+      if (prev === undefined) delete process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL; else process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = prev;
+    }
   });
 
   it('P1: a model run budget is in the fingerprint; deterministic suites carry none', async () => {

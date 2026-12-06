@@ -36,7 +36,7 @@ import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
 import { listMcpTools } from '@/lib/mcp/tool-registry';
 import { safeHost } from '../fingerprint';
-import { isUnmeasuredUsage, publicModelId } from '../history';
+import { isUnmeasuredUsage } from '../history';
 import { createHash } from 'node:crypto';
 
 /**
@@ -137,8 +137,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         settings: {
           host: safeHost(ctx.args.host),
           // Same condition runCase uses to judge (any --judge value), so the record matches what ran.
-          // A judge value is recorded only when it looks like a model id (a credential in the env var never is).
-          judge: ctx.args.judge ? publicModelId(process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
+          // The judge as a HASH only: no pattern can tell a model id from a credential with a provider-like prefix,
+          // and two different judges still get different fingerprints.
+          judge_sha256: ctx.args.judge ? createHash('sha256').update(process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT).digest('hex') : null,
           // Free text that can describe a customer: its hash only, never the words.
           profile_trade_sha256: ctx.args['profile-trade'] ? createHash('sha256').update(ctx.args['profile-trade']).digest('hex') : null,
         },
@@ -168,6 +169,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const axes: Record<string, boolean> = { deterministic: detPass };
         // Deterministic first: the judge only sees answers the deterministic gates did not already fail.
         if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : Object.entries(row.grade?.hard ?? {}).filter(([, d]) => d.verdict === 'worse').map(([k]) => `${k}: worse than the baseline answer`) };
+        // An unmeasured chat turn makes the budget unenforceable: never start a paid judge call after it. A judged case
+        // whose judge could not run is UNGRADED, never a pass on the deterministic gates alone.
+        if (ctx.args.judge && ctx.overBudget()) return { ...m, pass: null, axes, failures: [], error: `judge not run: ${ctx.budgetStopReason?.() ?? 'budget cannot be enforced'}` };
         if (ctx.args.judge) {
           const judgeModel = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
           const clash = judgeFamilyConflict(judgeModel, [u.answer_model]);
