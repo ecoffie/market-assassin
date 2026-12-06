@@ -140,7 +140,9 @@ const NOT_CIVIL_WORKS_WORDS = /\b(?:software|systems?|data|analytics|application
 // "IT" as the ACRONYM: uppercase anywhere, or lowercase "it" directly beside an IT work noun ("it maintenance",
 // "highway it maintenance", "it help desk"). The plain pronoun ("we do road repair, can you find it") must not veto.
 const IT_WORK_NOUN = '(?:maintenance|modernization|infrastructure|operations|help\\s*desk|helpdesk|systems?|support|services|contracts?|staffing|consulting|security|equipment|department|projects?|solutions)';
-const IT_ACRONYM = new RegExp(`\\bIT\\b|\\bit\\s+${IT_WORK_NOUN}\\b`);
+// Lowercase or sentence-initial capitalised "It" counts as the acronym only beside an IT work noun ("It maintenance for
+// the highway department"); a pronoun is followed by a verb ("It needs road repair"), which never matches the noun list.
+const IT_ACRONYM = new RegExp(`\\bIT\\b|\\b[Ii]t\\s+${IT_WORK_NOUN}\\b`);
 // "network" only in its IT sense: a ROAD network ("road network maintenance") is civil work and keeps the pin.
 const IT_NETWORK = /(?<!\b(?:road|roadway|highway|street|bridge|transportation)\s)\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*|ethernet|LAN|local\s+area)\s+networks?\b/i;
 const NOT_CIVIL_WORKS = { test: (s: string) => NOT_CIVIL_WORKS_WORDS.test(s) || IT_ACRONYM.test(s) || IT_NETWORK.test(s) };
