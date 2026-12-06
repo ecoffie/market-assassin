@@ -254,3 +254,34 @@ describe('untraceable figures per review round', () => {
     expect(r.untraceableFigures).toEqual([['$4.2M'], []]);
   });
 });
+
+// Reviewer B on #2437: the selected card in the gate.
+describe('selected card (knownOpenItems): latest version, scope, never a search match', () => {
+  const evalPass = async () => ({ pass: true, results: [] as never, fix: [], usage: { input: 0, output: 0 }, model: 'e' });
+  const card = (o: Record<string, unknown> = {}) => ({ notice_id: 'card-orig', solicitation_number: 'S9', title: 'Cleaning S9', sub_agency: 'Navy', location_label: 'Miami, FL', pop_state: 'FL', response_deadline: '2015-12-01', ...o });
+  const runWith = async (openItems: Array<Record<string, unknown>>, known: Array<Record<string, unknown>>, states: string[] = ['FL']) => {
+    const a = vi.fn(async () => ({ decision, dropped: [], usage: { input: 1, output: 1 }, model: 'm' }));
+    const findOpen = async () => ({ horizons: { open_now: { status: 'grounded', matched_count: openItems.length, items: openItems } } }) as never;
+    await runIntelligenceGate({ ...base, states, knownOpenItems: known, deps: { findOpen, findTargeted: async () => null, findNationalForecasts: async () => null, gather: async () => evidence(), publish: async (x: any) => x, analyst: a, evaluate: evalPass } });
+    const input = (a.mock.calls[0] as any)[0];
+    return { records: input.records as Array<{ kind: string; contract_id: string; response_deadline: string | null }>, line: input.market.openNowLine as string };
+  };
+  it('(1) a searched AMENDMENT beats the selected ORIGINAL of the same solicitation (latest deadline kept)', async () => {
+    const amendment = { notice_id: 'amend-1', solicitation_number: 'S9', title: 'Cleaning S9 (Amendment 1)', sub_agency: 'Navy', location_label: 'FL', response_deadline: '2015-12-15' };
+    const { records } = await runWith([amendment], [card()]);
+    const open = records.filter((r) => r.kind === 'open');
+    expect(open).toHaveLength(1);
+    expect(open[0].contract_id).toBe('notice:amend-1');
+    expect(open[0].response_deadline).toBe('2015-12-15');
+  });
+  it('(2) a card outside the search scope never joins the candidates; inside it, it is checked but never counted as a match', async () => {
+    const out = await runWith([], [card({ pop_state: 'CA', location_label: 'San Diego, CA' })]);
+    expect(out.records.filter((r) => r.kind === 'open')).toHaveLength(0);
+    const inScope = await runWith([], [card()]);
+    expect(inScope.records.filter((r) => r.kind === 'open').map((r) => r.contract_id)).toEqual(['notice:card-orig']);
+    expect(inScope.line).toMatch(/^0 open SAM\.gov notice\(s\) matched the search/);
+    expect(inScope.line).not.toMatch(/added 1 more/);
+    expect(inScope.line).toMatch(/the notice the customer has open was checked too \(it is not a match of this search/);
+  });
+});
+
