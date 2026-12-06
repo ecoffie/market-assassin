@@ -11,11 +11,13 @@ const start = SRC.indexOf('var counts={};', SRC.indexOf("var pBadge=fetch('/api/
 const end = SRC.indexOf('box.innerHTML=h;', start);
 const BLOCK = SRC.slice(start, end).replace(/^\s*if\(!list\.length\)[^\n]*\n/m, '');
 
-function render(perSearch: Array<{ id: string; count: number | null }>) {
-  const list = perSearch.map((p) => ({ id: p.id, name: `S-${p.id}` }));
+const esc = (x: string) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
+function render(perSearch: Array<{ id: string; count: number | null }>, opts: { ids?: string[]; badge?: unknown } = {}) {
+  const list = (opts.ids ?? perSearch.map((p) => p.id)).map((id) => ({ id, name: `S-${id}` }));
   // eslint-disable-next-line no-new-func
   const fn = new Function('bd', 'list', 'ICON', 'esc', `${BLOCK}; return h;`);
-  return fn({ success: true, perSearch }, list, { star: '' }, (x: string) => x) as string;
+  const bd = 'badge' in opts ? opts.badge : { success: true, perSearch };
+  return fn(bd, list, { star: '' }, esc) as string;
 }
 
 describe('Map watchlist rows: unknown is never "nothing new"', () => {
@@ -26,5 +28,17 @@ describe('Map watchlist rows: unknown is never "nothing new"', () => {
     expect(rows[0]).toMatch(/Couldn&#39;t check this search/);
     expect(rows[1]).toMatch(/class="badge"[^>]*>3<\/b>/);
     expect(rows[2]).not.toMatch(/badge/);
+  });
+
+  it('a search MISSING from the badge response, or a failed badge call, is unknown too, never "nothing new"', () => {
+    const missing = render([{ id: 'k', count: 2 }], { ids: ['k', 'gone'] }).split('<button').slice(1);
+    expect(missing[1]).toMatch(/class="badge unk"/);
+    const failed = render([], { ids: ['a', 'b'], badge: null }).split('<button').slice(1);
+    expect(failed.every((r) => /class="badge unk"/.test(r))).toBe(true);
+  });
+
+  it('saved-search names are still escaped', () => {
+    const h = render([], { ids: ['<img src=x>'], badge: { success: true, perSearch: [{ id: '<img src=x>', count: 1 }] } });
+    expect(h).not.toContain('<img src=x>');
   });
 });
