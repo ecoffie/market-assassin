@@ -217,6 +217,8 @@ describe('Codex pre-check on the #2377 refresh: road pin needs a NEARBY work wor
   it('"highway traffic management software maintenance" keeps its own market (no road-construction pin)', async () => {
     const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
     expect(namesRoadBridgeWork('highway traffic management software maintenance')).toBe(false);
+    expect(namesRoadBridgeWork('highway software maintenance')).toBe(false);
+    expect(namesRoadBridgeWork('bridge monitoring system repair')).toBe(false);
     for (const p of ['bridge and highway heavy civil construction', 'repair of the bridge', 'highway repair', 'road and bridge construction', 'paving'])
       expect(namesRoadBridgeWork(p)).toBe(true);
   });

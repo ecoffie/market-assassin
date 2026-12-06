@@ -134,8 +134,12 @@ const ROAD_AGENCY_NAME = /\bfederal\s+highway\s+administration\b|\bfhwa\b/gi;
 // software maintenance" to road construction (Codex pre-check on the #2377 refresh).
 const ROAD_SRC = ROAD_WORK_WORD.source, CIVIL_SRC = CIVIL_WORKS_WORD.source;
 const ROAD_NEAR_CIVIL = new RegExp(`${ROAD_SRC}(?:\\W+\\w+){0,2}?\\W+${CIVIL_SRC}|${CIVIL_SRC}(?:\\W+\\w+){0,2}?\\W+${ROAD_SRC}`, 'i');
+// Words that make "maintenance"/"repair" describe a SYSTEM, not pavement: "highway software maintenance",
+// "bridge monitoring system repair". These keep their own market (IT / equipment), never the road pin.
+const NOT_CIVIL_WORKS = /\b(?:software|systems?|data|analytics|applications?|apps?|IT|cyber\w*|network|sensors?|radios?|it\s+support)\b/i;
 export function namesRoadBridgeWork(phrase: string): boolean {
   const s = phrase.replace(ROAD_AGENCY_NAME, ' ');
+  if (NOT_CIVIL_WORKS.test(s)) return false;
   // 'paving' is both a road word and a work word on its own (unchanged behaviour).
   return ROAD_WORK_WORD.test(s) && CIVIL_WORKS_WORD.test(s) && (ROAD_NEAR_CIVIL.test(s) || /\bpaving\b/i.test(s));
 }
