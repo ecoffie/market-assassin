@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   rows: [] as Row[],
   ilikeCalled: false,
   countNull: false,
+  claimedError: null as string | null,
+  injectForeignRowOnSelect: null as Row | null,
 }));
 
 function likeMatches(value: string, pattern: string): boolean {
@@ -56,7 +58,10 @@ vi.mock('@supabase/supabase-js', () => ({
         if (headCount) {
           return { count: state.countNull ? null : matched.length, error: null };
         }
-        return { data: matched, error: null };
+        const data = state.injectForeignRowOnSelect
+          ? [...matched, state.injectForeignRowOnSelect]
+          : matched;
+        return { data, error: null };
       };
       const q = {
         select: (_cols: string, opts?: { count?: string; head?: boolean }) => {
@@ -84,6 +89,9 @@ vi.mock('@supabase/supabase-js', () => ({
           return q;
         },
         maybeSingle: async () => {
+          if (state.claimedError) {
+            return { data: null, error: { message: state.claimedError } };
+          }
           const res = exec();
           const list = (res.data as Row[] | null) ?? [];
           return { data: list[0] ?? null, error: res.error };
@@ -108,6 +116,8 @@ beforeEach(() => {
   ];
   state.ilikeCalled = false;
   state.countNull = false;
+  state.claimedError = null;
+  state.injectForeignRowOnSelect = null;
 });
 
 describe('linked-emails exact owner matching (no SQL wildcard leakage)', () => {
@@ -140,9 +150,23 @@ describe('linked-emails exact owner matching (no SQL wildcard leakage)', () => {
     expect(state.ilikeCalled).toBe(false);
   });
 
-  it('getLinkedEmails ignores rows missing owner_email (defense in depth)', async () => {
-    state.rows.push({ owner_email: '', linked_email: 'stranger@example.com', verified_at: '2025-01-15T00:00:00Z' });
+  it('requestEmailLink fails closed with generic error when claimed check fails', async () => {
+    const { sendEmail } = await import('@/lib/send-email');
+    vi.mocked(sendEmail).mockClear();
+    state.claimedError = 'postgres connection reset by peer';
+    const res = await requestEmailLink('sam_lee@example.com', 'new-target@example.com');
+    expect(res).toEqual({ ok: false, reason: 'error', error: 'Unable to verify email link availability' });
+    expect(vi.mocked(sendEmail)).not.toHaveBeenCalled();
+  });
+
+  it('getLinkedEmails defense-in-depth rejects foreign or blank-owner rows even if query returns them', async () => {
+    state.injectForeignRowOnSelect = {
+      owner_email: 'other-owner@example.com',
+      linked_email: 'stranger@example.com',
+      verified_at: '2025-01-15T00:00:00Z',
+    };
     const emails = await getLinkedEmails('sam_lee@example.com');
+    expect(emails).toEqual(['sam_lee@example.com', 'own-billing@example.com']);
     expect(emails).not.toContain('stranger@example.com');
   });
 });
