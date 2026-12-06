@@ -18,12 +18,12 @@ describe('placeholder recipients are never a submission destination', () => {
     expect(isPlaceholderRecipient('Email: someone@agency.example')).toBe(true);
     expect(isPlaceholderRecipient('send to x@sub.agency.example by noon')).toBe(true);
     expect(isPlaceholderRecipient('contracting.officer@us.af.mil')).toBe(false); // a real domain: a real mailbox (Reviewer A on #3070)
-    expect(isPlaceholderRecipient('Email: kris.lee@us.af.mil & SAM.gov')).toBe(false);
+    expect(isPlaceholderRecipient('Email: jane.doe@agency.gov & SAM.gov')).toBe(false);
     expect(isPlaceholderRecipient('Submit via PIEE')).toBe(false);
   });
   it('dropPlaceholderRecipients removes only the offending fields (they read as not stated)', () => {
-    const out = dropPlaceholderRecipients({ submissionMethod: "Email: contracting.officer@agency.example & contract.specialist@agency.example", contactEmail: 'kris.lee@us.af.mil', projectTitle: 'Roof repair' });
-    expect(out).toEqual({ contactEmail: 'kris.lee@us.af.mil', projectTitle: 'Roof repair' });
+    const out = dropPlaceholderRecipients({ submissionMethod: "Email: contracting.officer@agency.example & contract.specialist@agency.example", contactEmail: 'jane.doe@agency.gov', projectTitle: 'Roof repair' });
+    expect(out).toEqual({ contactEmail: 'jane.doe@agency.gov', projectTitle: 'Roof repair' });
   });
   it('both the extract route and the export route apply the guard', () => {
     for (const rel of ['src/app/api/app/proposal/extract-loi-fields/route.ts', 'src/app/api/app/proposal/export/route.ts']) {
@@ -40,8 +40,8 @@ describe('placeholder recipients are never a submission destination', () => {
   it('a field mixing an echoed placeholder with a real portal keeps the portal (strip only the placeholder)', () => {
     const out = dropPlaceholderRecipients({ submissionMethod: 'Email: contracting.officer@agency.example & PIEE Solicitation Module' });
     expect(out.submissionMethod).toBe('PIEE Solicitation Module');
-    const mixed = dropPlaceholderRecipients({ submissionMethod: 'Email: kris.lee@us.af.mil, contract.specialist@agency.example' });
-    expect(mixed.submissionMethod).toBe('Email: kris.lee@us.af.mil');
+    const mixed = dropPlaceholderRecipients({ submissionMethod: 'Email: jane.doe@agency.gov, contract.specialist@agency.example' });
+    expect(mixed.submissionMethod).toBe('Email: jane.doe@agency.gov');
   });
   it('placeholders in nested address fields and arrays are guarded too', () => {
     const out = dropPlaceholderRecipients({
@@ -72,6 +72,12 @@ describe('placeholder recipients are never a submission destination', () => {
   });
   it('a placeholder-looking mailbox on a REAL domain survives', () => {
     expect(dropPlaceholderRecipients({ submissionMethod: 'Email: contracting.officer@navy.mil' })).toEqual({ submissionMethod: 'Email: contracting.officer@navy.mil' });
+  });
+
+  it('text inside a URL is never touched, even an address in its query string', () => {
+    const v = 'https://portal.gov/?contact=x@example.com&mode=submit';
+    expect(stripPlaceholderRecipients(v)).toBe(v);
+    expect(stripPlaceholderRecipients(`Email: bids@example.com or ${v}`)).toBe(v);
   });
 });
 

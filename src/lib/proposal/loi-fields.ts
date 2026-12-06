@@ -112,13 +112,24 @@ const CONNECTOR = String.raw`\s*(?:&|,|;|\band\b|\bor\b)\s*`;
  * "Email: contracting.officer@agency.example & https://piee.eb.mil/" → "https://piee.eb.mil/" (Codex on #3070).
  * Returns null when nothing meaningful is left (a bare "mailto:" or "Email:" is blanked, never printed as the method).
  */
+// A URL span: text inside it is never touched, even an address in its query string (Codex on #3070).
+const URL_SPAN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"']+/gi;
+function urlSpans(s: string): Array<[number, number]> {
+  return [...s.matchAll(URL_SPAN)].map((m) => [m.index!, m.index! + m[0].length]);
+}
+
 export function stripPlaceholderRecipients(value: string): string | null {
   if (!isPlaceholderRecipient(value)) return value;
   let out = value;
   for (;;) {
     const re = new RegExp(`${LABEL}(${ADDRESS_SRC})`, 'gi');
+    const spans = urlSpans(out);
     let m: RegExpExecArray | null; let hit: RegExpExecArray | null = null;
-    while ((m = re.exec(out))) { if (isPlaceholderAddress(m[1]!)) { hit = m; break; } }
+    while ((m = re.exec(out))) {
+      const at = m.index + m[0].length - m[1]!.length;
+      if (spans.some(([a, b]) => at >= a && at < b)) continue; // inside a URL: leave it
+      if (isPlaceholderAddress(m[1]!)) { hit = m; break; }
+    }
     if (!hit) break;
     let start = hit.index; let end = hit.index + hit[0].length;
     const after = new RegExp(`^${CONNECTOR}`, 'i').exec(out.slice(end));
