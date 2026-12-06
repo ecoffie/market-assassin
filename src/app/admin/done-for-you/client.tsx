@@ -76,6 +76,7 @@ export default function DoneForYouClient() {
 
   const run = useCallback(async (e: FormEvent) => {
     e.preventDefault(); setError(''); setRunning(true);
+    setResults((prev) => ({ ...prev, [tool.id]: undefined }));
     const body: Record<string, string> = {};
     for (const f of tool.fields) body[f.key] = inputs[`${tool.id}.${f.key}`] ?? '';
     try {

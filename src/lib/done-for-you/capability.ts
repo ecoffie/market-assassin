@@ -33,15 +33,22 @@ export async function assembleCapabilityStatement(input: CapabilityInput, call: 
     }
     const entity = obj(look.result.entity);
     const matches = arr(look.result.matches);
+    if (!str(entity.ueiSAM) && matches.length > 1) {
+      const options = matches.slice(0, 5).map((m) => `${str(m.legalBusinessName) ?? '?'} (${str(m.ueiSAM) ?? '?'})`).join('; ');
+      warnings.push(`Ambiguous company name matched ${matches.length} registrations: ${options}`);
+      return failure(
+        `Capability statement: ${raw}`,
+        `that name matched ${matches.length} SAM registrations (${options}). Enter the exact 12-character UEI so Mindy builds the right company's statement.`,
+        { tool: 'lookup_sam_entity', label: `name “${raw}”` },
+        warnings,
+      );
+    }
     const pick = str(entity.ueiSAM) ? entity : matches[0];
     if (!pick || !str(pick.ueiSAM)) {
       warnings.push('No SAM registration matched that name in the cache.');
       return failure(`Capability statement: ${raw}`, 'Mindy found no SAM registration with that name in its SAM copy. Enter the 12-character UEI instead.', { tool: 'lookup_sam_entity', label: `name “${raw}”` }, warnings);
     }
     uei = str(pick.ueiSAM)!.toUpperCase();
-    if (matches.length > 1) {
-      warnings.push(`The name matched ${matches.length} registrations; used ${str(pick.legalBusinessName) ?? uei} (${uei}). Others: ${matches.slice(1, 5).map((m) => `${str(m.legalBusinessName) ?? '?'} (${str(m.ueiSAM) ?? '?'})`).join('; ')}`);
-    }
   }
 
   let r: RebuildResult;

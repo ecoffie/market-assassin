@@ -147,6 +147,23 @@ describe('capability statement', () => {
     expectValid(model);
     expect(docToText(model)).toMatch(/Not available: the company lookup did not finish/);
   });
+  it('an ambiguous name match refuses to guess and asks for the exact UEI', async () => {
+    const { fn } = caller({
+      lookup_sam_entity: ok({
+        entity: null,
+        matches: [
+          { ueiSAM: 'AAAABBBB1111', legalBusinessName: 'Acme One LLC' },
+          { ueiSAM: 'CCCCDDDD2222', legalBusinessName: 'Acme Two Inc' },
+        ],
+      }),
+    });
+    const { model } = await assembleCapabilityStatement({ company: 'Acme' }, fn, async () => { throw new Error('must not rebuild ambiguous entity'); });
+    expectValid(model);
+    const text = docToText(model);
+    expect(text).toMatch(/Not available: that name matched 2 SAM registrations/);
+    expect(text).toContain('AAAABBBB1111');
+    expect(text).toContain('CCCCDDDD2222');
+  });
 });
 
 describe('buyer target list', () => {
@@ -201,5 +218,31 @@ describe('buyer target list', () => {
     expect(warnings.join(' ')).toMatch(/coming_soon/);
     const rankTable = model.sections[0].blocks.find((b) => b.type === 'table');
     expect(rankTable && rankTable.type === 'table' ? rankTable.rows[0].soon : undefined).toBeNull();
+  });
+  it('labels parent-service spending scope explicitly and marks degraded contacts as Not available', async () => {
+    const findNavsea = findResult(
+      [openItem(1, { buyer: 'NAVSEA' })],
+      [{ buyer: 'NAVSEA', total_obligation: 1_000_000 }, { buyer: 'NAVSEA', total_obligation: null }],
+    );
+    const { fn } = caller({
+      find_opportunities: findNavsea,
+      get_agency_spending_detail: ok({
+        fiscal_year: 2025,
+        total_obligated: null,
+        spending: { total: 80_000_000_000, scope: 'PARENT_SERVICE', agency: 'Department of the Navy' },
+        set_aside_share: null,
+        recipient_small_business_share: null,
+        sub_agencies: [],
+      }),
+      search_federal_contacts: ok({ contacts: [], _meta: { degraded: true } }),
+    });
+    const { model } = await assembleBuyerList({ sells: 'ship repair' }, fn);
+    expectValid(model);
+    const text = docToText(model);
+    expect(text).toContain('Parent-level contract spending (Department of the Navy');
+    expect(text).toContain('command-specific total not available');
+    expect(text).toContain('Contacts: Not available (the contact roster lookup was degraded)');
+    expect(text).not.toContain('Mindy has no contacts on record');
+    expect(text).toContain('$1.0M (1 of 2 reported)');
   });
 });

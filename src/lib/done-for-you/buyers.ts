@@ -102,7 +102,9 @@ export async function assembleBuyerList(input: BuyersInput, call: ToolCaller): P
           open: openMeasured ? t.open : null,
           back: backMeasured ? t.back : null,
           soon: soonMeasured ? t.soon : null,
-          value: backMeasured && t.backValued ? fmtUsd(t.backValue) : null,
+          value: backMeasured && t.backValued
+            ? (t.backValued < t.back ? `${fmtUsd(t.backValue)} (${t.backValued} of ${t.back} reported)` : fmtUsd(t.backValue))
+            : null,
         })),
       },
     ],
@@ -126,9 +128,18 @@ export async function assembleBuyerList(input: BuyersInput, call: ToolCaller): P
       const r = spend.result;
       const fy = num(r.fiscal_year);
       const subs = arr(r.sub_agencies).slice(0, 3);
+      const spendingObj = obj(r.spending);
+      const scope = str(spendingObj.scope);
+      const directTotal = fmtUsd(r.total_obligated);
+      const fallbackTotal = fmtUsd(spendingObj.total);
+      const isParentScope = !directTotal && !!fallbackTotal && !!scope && scope !== 'DIRECT' && scope !== 'EXACT';
+      const parentName = str(spendingObj.agency) ?? str(spendingObj.parent_agency) ?? str(r.parent_agency);
+      const spendLabel = isParentScope
+        ? `Parent-level contract spending (${parentName ? `${plain(parentName)} — ` : ''}${plain(scope.toLowerCase().replace(/_/g, ' '))}; command-specific total not available)${fy ? ` in fiscal year ${fy}` : ''}: ${fallbackTotal}`
+        : `Total contract spending${fy ? ` in fiscal year ${fy}` : ''} (all work, not only yours): ${directTotal ?? fallbackTotal ?? NOT_AVAILABLE}`;
       sec.blocks.push({
         type: 'bullets', id: `top${i}-sp`, items: [
-          { claim: 'fact', cites: [sp], text: `Total contract spending${fy ? ` in fiscal year ${fy}` : ''} (all work, not only yours): ${fmtUsd(r.total_obligated ?? obj(r.spending).total) ?? NOT_AVAILABLE}` },
+          { claim: 'fact', cites: [sp], text: spendLabel },
           { claim: 'fact', cites: [sp], text: `Dollars set aside for small businesses: ${pct(r.set_aside_share)}` },
           { claim: 'fact', cites: [sp], text: `Dollars won by small businesses: ${pct(r.recipient_small_business_share)}` },
           { claim: 'fact', cites: [sp], text: `Largest buying units: ${subs.length ? subs.map((s) => `${plain(str(s.name) ?? '?')} (${fmtUsd(s.amount) ?? NOT_AVAILABLE})`).join('; ') : NOT_AVAILABLE}` },
@@ -138,6 +149,7 @@ export async function assembleBuyerList(input: BuyersInput, call: ToolCaller): P
       warnings.push(`Spending for ${t.name} failed: ${spend.error}`);
       sec.blocks.push({ type: 'paragraph', id: `top${i}-sp`, claim: 'fact', cites: [sp], text: `Spending: ${NOT_AVAILABLE} (the spending lookup did not finish).` });
     }
+    const contactsDegraded = contacts.ok && obj(contacts.result._meta).degraded === true;
     const people = contacts.ok ? arr(contacts.result.contacts) : [];
     if (people.length) {
       sec.blocks.push({
@@ -147,7 +159,13 @@ export async function assembleBuyerList(input: BuyersInput, call: ToolCaller): P
       });
     } else {
       if (!contacts.ok) warnings.push(`Contacts for ${t.name} failed: ${contacts.error}`);
-      sec.blocks.push({ type: 'paragraph', id: `top${i}-ct`, claim: 'fact', cites: [ct], text: contacts.ok ? 'Contacts: Mindy has no contacts on record for this buyer.' : `Contacts: ${NOT_AVAILABLE} (the contact lookup did not finish).` });
+      else if (contactsDegraded) warnings.push(`Contacts for ${t.name} degraded; roster unavailable.`);
+      const contactMsg = !contacts.ok
+        ? `Contacts: ${NOT_AVAILABLE} (the contact lookup did not finish).`
+        : contactsDegraded
+          ? `Contacts: ${NOT_AVAILABLE} (the contact roster lookup was degraded).`
+          : 'Contacts: Mindy has no contacts on record for this buyer.';
+      sec.blocks.push({ type: 'paragraph', id: `top${i}-ct`, claim: 'fact', cites: [ct], text: contactMsg });
     }
     model.sections.push(sec);
   });
