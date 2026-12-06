@@ -152,7 +152,7 @@ export const PROVIDERS: Record<string, Provider> = {
     envVar: 'ANTHROPIC_API_KEY',
     mode: 'checklist',
     checklist: [
-      'Create a new API key in the Anthropic Console (key creation by Admin API was not confirmed in the docs; see docs/ops/credentials-inventory.md).',
+      'Create a new API key in the Anthropic Console (key creation by Admin API was not confirmed in the docs; see the private credential inventory).',
       "Pipe it into flag-set --secret for ANTHROPIC_API_KEY (as for SAM). Production picks this up on the next release build; a manual deploy needs Eric's OK (release rule 15). Then run rotate-key.ts anthropic --verify.",
       'After the health check passes, archive the old key in the Console.',
     ],
