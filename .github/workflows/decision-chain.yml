@@ -24,6 +24,11 @@ on:
     branches: [main]
   deployment_status:
 
+# Keep non-PR events on the same ref from canceling each other's different jobs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     if: github.event_name == 'pull_request' || github.event_name == 'push'
