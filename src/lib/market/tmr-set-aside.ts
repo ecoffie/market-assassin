@@ -80,7 +80,9 @@ export function displayTotalSpending(row: {
       ? row.sampledTotalSpending
       : null;
   }
-  return row.totalSpending ?? 0;
+  return typeof row.totalSpending === 'number' && Number.isFinite(row.totalSpending)
+    ? row.totalSpending
+    : null;
 }
 
 /**
@@ -110,19 +112,34 @@ export function toNullableAmount(v: unknown): number | null {
  * whole population: fewer rows than the page limit AND the server did not say
  * there is another page.
  */
+export interface ParsedCategoryRow {
+  name: string;
+  amount: number;
+  code?: string | null;
+  agency_abbreviation?: string | null;
+  agency_name?: string | null;
+  agency_slug?: string | null;
+}
+
 export function parseCategoryPass(
   json: unknown,
   limit: number,
-): { results: Array<{ name: string; amount: number }>; complete: boolean } | null {
+): { results: ParsedCategoryRow[]; complete: boolean } | null {
   if (!json || typeof json !== 'object') return null;
   const body = json as { results?: unknown; page_metadata?: { hasNext?: unknown } };
   if (!Array.isArray(body.results)) return null;
-  const results: Array<{ name: string; amount: number }> = [];
+  const results: ParsedCategoryRow[] = [];
   for (const r of body.results) {
     if (!r || typeof r !== 'object') return null;
-    const { name, amount } = r as { name?: unknown; amount?: unknown };
+    const rec = r as Record<string, unknown>;
+    const { name, amount } = rec;
     if (typeof name !== 'string' || typeof amount !== 'number' || !Number.isFinite(amount)) return null;
-    results.push({ name, amount });
+    const row: ParsedCategoryRow = { name, amount };
+    if (typeof rec.code === 'string') row.code = rec.code;
+    if (typeof rec.agency_abbreviation === 'string') row.agency_abbreviation = rec.agency_abbreviation;
+    if (typeof rec.agency_name === 'string') row.agency_name = rec.agency_name;
+    if (typeof rec.agency_slug === 'string') row.agency_slug = rec.agency_slug;
+    results.push(row);
   }
   const hasNext = body.page_metadata?.hasNext === true;
   return { results, complete: results.length < limit && !hasNext };

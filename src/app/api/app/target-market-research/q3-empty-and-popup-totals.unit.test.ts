@@ -218,7 +218,7 @@ describe('Q3b: pop-up/drawer totals reconcile with their source and set-aside ca
       unrestricted: { success: true, agencies: [{ ...energySubRow, setAsideSpending: 1_500_000 }], upstream_failed: false, totalSpending: 1_500_000 },
       roster: [{ name: 'Energy', amount: 7_000_000, agency_name: 'Department of the Interior' }],
       department: [{ name: 'Department of Energy', amount: 50_000_000 }],
-      setAside: [{ name: 'Energy', amount: 5_000_000 }],
+      setAside: [{ name: 'Energy', amount: 5_000_000, agency_name: 'Department of Energy' }],
     });
     const json = await call();
     const row = json.agencies.find((a: { id: string }) => a.id === 'energy-sub');
@@ -229,6 +229,26 @@ describe('Q3b: pop-up/drawer totals reconcile with their source and set-aside ca
     expect(displayTotalSpending(row)).toBe(1_500_000);
     // And set-aside cannot exceed the displayed total ($1.5M).
     expect(row.setAsideSpending).toBeLessThanOrEqual(1_500_000);
+  });
+
+  it('a same-named buyer under a different department in the set-aside pass never establishes $0 or spend for this row', async () => {
+    stubUpstreams({
+      primary: { success: true, agencies: [energySubRow], upstream_failed: false, totalSpending: 1_000_000 },
+      unrestricted: { success: true, agencies: [{ ...energySubRow, setAsideSpending: 1_500_000 }], upstream_failed: false, totalSpending: 1_500_000 },
+      roster: [{ name: 'Energy', amount: 2_000_000, agency_name: 'Department of Energy' }],
+      department: [{ name: 'Department of Energy', amount: 50_000_000 }],
+      // Same name "Energy", DIFFERENT parent department, reported $0: must NOT become $0 for DOE Energy.
+      setAside: [{ name: 'Energy', amount: 0, agency_name: 'Department of the Interior' }],
+    });
+    const json = await call();
+    const row = json.agencies.find((a: { id: string }) => a.id === 'energy-sub');
+    expect(row).toBeTruthy();
+    expect(row.setAsideSpending).toBeNull();
+  });
+
+  it('displayTotalSpending preserves unknown (null) when totalSpending is missing on office/legacy rows', () => {
+    expect(displayTotalSpending({ totalSpending: undefined, savedTotalSpending: null })).toBeNull();
+    expect(displayTotalSpending({ totalSpending: null, savedTotalSpending: null, totalSpendingBasis: 'office_sampled' })).toBeNull();
   });
 
   it('ambiguous cat: rollup with no award sample displays null (unknown "—"), never the ambiguous category total', async () => {
@@ -254,7 +274,7 @@ describe('Q3b: pop-up/drawer totals reconcile with their source and set-aside ca
       unrestricted: { success: true, agencies: [{ ...energySubRow, setAsideSpending: 1_500_000 }], upstream_failed: false, totalSpending: 1_500_000 },
       roster: [{ name: 'Energy', amount: 2_000_000, agency_name: 'Department of Energy' }],
       department: [{ name: 'Department of Energy', amount: 50_000_000 }],
-      setAside: [{ name: 'Energy', amount: 5_000_000 }],
+      setAside: [{ name: 'Energy', amount: 5_000_000, agency_name: 'Department of Energy' }],
     });
     const json = await call();
     const row = json.agencies.find((a: { id: string }) => a.id === 'energy-sub');

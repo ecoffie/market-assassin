@@ -109,12 +109,15 @@ function categoryTotalForAgency(
 }
 
 /**
- * Look up a category value while preserving ABSENCE (`undefined`) vs a REPORTED
- * non-positive amount (`0` or negative deobligation). Used for set-aside so
- * `resolveTmrSetAside` can distinguish a reported $0 from an absent buyer.
+ * Look up a set-aside category value while preserving ABSENCE (`undefined`) vs a REPORTED
+ * non-positive amount (`0` or negative deobligation), AND verifying buyer identity/parent
+ * so a same-named sub-agency under a different department (or an ambiguous key collision)
+ * can never supply an established $0 or spend figure for this row.
  */
-function categoryValueForAgency(
-  categoryByKey: Record<string, number>,
+function verifiedSetAsideForAgency(
+  setAsideByKey: Record<string, number>,
+  entryByKey: Map<string, CategoryRowIdentity>,
+  ambiguousKeys: Set<string>,
   subAgency?: string,
   parentAgency?: string,
   name?: string,
@@ -126,10 +129,11 @@ function categoryValueForAgency(
   const keys = lookups.map((s) => normalizeAgencyKey(s || '')).filter(Boolean);
   let best: number | undefined;
   for (const k of keys) {
-    if (Object.prototype.hasOwnProperty.call(categoryByKey, k)) {
-      const v = categoryByKey[k];
-      best = best === undefined ? v : Math.max(best, v);
-    }
+    if (ambiguousKeys.has(k)) continue;
+    if (!Object.prototype.hasOwnProperty.call(setAsideByKey, k)) continue;
+    if (!tierEntryMatchesRow(entryByKey.get(k), parentAgency)) continue;
+    const v = setAsideByKey[k];
+    best = best === undefined ? v : Math.max(best, v);
   }
   return best;
 }
@@ -820,6 +824,11 @@ export async function POST(request: NextRequest) {
     // category-anchored rows (the buyers the award sample missed). Keyed by
     // normalizeAgencyKey(name).
     const setAsideCatByKey: Record<string, number> = {};
+    // Buyer identity/parent metadata for set-aside category rows (mirrors subagencyTierByKey)
+    // so a same-named sub-agency under another department or an ambiguous collision stays unknown.
+    const setAsideIdentityByKey = new Map<string, string>();
+    const setAsideEntryByKey = new Map<string, CategoryRowIdentity>();
+    const setAsideAmbiguousKeys = new Set<string>();
     const satCatByKey: Record<string, number> = {};
     // Whether the set-aside category pass actually ran + succeeded, and whether its
     // response was complete (fewer rows than the page limit). Without these, a
@@ -987,7 +996,22 @@ export async function POST(request: NextRequest) {
             const target = key === 'setAside' ? setAsideCatByKey : satCatByKey;
             for (const r of parsed.results) {
               const k = normalizeAgencyKey(r.name);
-              if (k) target[k] = Math.max(target[k] ?? r.amount, r.amount);
+              if (!k) continue;
+              if (key === 'setAside') {
+                const identity = JSON.stringify([
+                  r.name.trim(), (r.code || '').trim(),
+                  (r.agency_abbreviation || r.agency_slug || r.agency_name || '').trim(),
+                ]);
+                if (!setAsideIdentityByKey.has(k)) {
+                  setAsideIdentityByKey.set(k, identity);
+                  setAsideEntryByKey.set(k, r);
+                  setAsideCatByKey[k] = r.amount;
+                } else if (setAsideIdentityByKey.get(k) !== identity || setAsideCatByKey[k] !== r.amount) {
+                  setAsideAmbiguousKeys.add(k);
+                }
+              } else {
+                target[k] = Math.max(target[k] ?? r.amount, r.amount);
+              }
             }
             if (key === 'setAside') {
               setAsidePassEstablished = true;
@@ -1392,8 +1416,10 @@ export async function POST(request: NextRequest) {
       // logic as the total. This is the real set-aside number ($3M for NPS wood),
       // vs the find-agencies SAMPLED a.setAsideSpending which over-counted to equal
       // the total ($43M/$43M was the Jul 8 bug — total == setaside on rollup rows).
-      const accurateSetAside = categoryValueForAgency(
+      const accurateSetAside = verifiedSetAsideForAgency(
         setAsideCatByKey,
+        setAsideEntryByKey,
+        setAsideAmbiguousKeys,
         a.subAgency,
         a.parentAgency,
         a.name,
@@ -1607,11 +1633,11 @@ export async function POST(request: NextRequest) {
       // Authoritative dollar columns from the extra category passes (deterministic).
       const setAsideSpending = resolveTmrSetAside({
         isOfficeLevel: false,
-        totalSpending: amount,
-        categorySetAside: setAsideCatByKey[key],
+        totalSpending: subagencyTierByKey.get(key) ?? amount,
+        categorySetAside: setAsideAmbiguousKeys.has(key) ? undefined : setAsideCatByKey[key],
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
-        keyIsCategoryKey: true, // `key` IS an awarding_subagency key
+        keyIsCategoryKey: !setAsideAmbiguousKeys.has(key), // `key` IS an unambiguous awarding_subagency key
       });
       const satSpending = satCatByKey[key] || 0;
       // Dollar-based SAT ratio (sample-free): share of this buyer's spend that's
