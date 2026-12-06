@@ -253,6 +253,21 @@ sustained protests (Terra, Gemini: 8 of 11) pay for it in false sustains. GPT-4o
 tradeoff is the main issue in 3. No memory check yet: all decisions predate every model's cutoff. No interval yet
 (100 cases: a 4-point gap is within noise). Runs archived in `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/`.
 
+### T6 recompete timing, first cut: does the follow-on start at the end date? (2026-12-06)
+
+No model. Of the 109 T4 contracts, 82 have a hand-confirmed follow-on with a start date in the frozen candidate
+pool. Gap = follow-on start minus the parent's end date (the date Mindy's recompete map times on).
+
+| Date used | Median gap | Within 30 days | Within 90 days | Follow-on starts >90 days after | >90 days before |
+|---|---|---|---|---|---|
+| Recorded current end date | 0 days | 66% | 76% | 6% | 18% |
+| Potential end date (all options) | -10 days | 59% | 67% | 4% | 29% |
+
+Kept: median +1 day (60). Lost: median -30 days (22): a new winner often starts before the incumbent's end (phase-in,
+or a split of the work). Caveat: the recorded end date already includes every extension, so it is hindsight. The real
+test is the end date as it stood 6 to 12 months earlier (modification history; next step). Script:
+`scripts/incumbent-eval/timing.mts` (inputs: T4 `labels.json` + `out/*parents.json` + `out/candidates.json`).
+
 ## Log
 
 - 2026-12-06: T5 run on 7 more models (Opus 67%, Terra 63%, Sonnet/Luna 60%, Gemini/Haiku 58%); OpenRouter key limit raised to $165.

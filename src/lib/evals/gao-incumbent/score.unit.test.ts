@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baselineIssue, gradeIssue, gradeRow, parseAnswer, promptFor, summarize, type IncumbentLabel } from './score';
+import { baselineIssue, gradeIssue, gradeRow, memoryPromptFor, parseAnswer, promptFor, summarize, type IncumbentLabel } from './score';
 
 const label = (o: Partial<IncumbentLabel> = {}): IncumbentLabel => ({
   case_name: 'X', b_number: 'B-1', published_date: '2020-01-01', outcome: 'denied', incumbent: 'full',
@@ -37,5 +37,12 @@ describe('gao-incumbent scoring', () => {
     const { system, user } = promptFor({ id: 'i', case_name: 'Acme', published_date: '2020-01-01', facts: 'FACTS', facts_truncated: false });
     expect(user).toContain('FACTS');
     for (const k of ['OWN_PROPOSAL', 'PROCEDURAL', 'AWARDEE_ELIGIBILITY']) expect(system).toContain(k);
+  });
+
+  it('memory prompt carries only the case name, file number and date', () => {
+    const { user } = memoryPromptFor({ case_name: 'Acme Corp.', b_number: 'B-412345', published_date: '2020-01-01' });
+    expect(user).toContain('Acme Corp.');
+    expect(user).toContain('B-412345');
+    expect(user).toContain('facts are withheld');
   });
 });

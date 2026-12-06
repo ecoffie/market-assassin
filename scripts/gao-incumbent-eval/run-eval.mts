@@ -3,7 +3,8 @@
  *
  *   NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected npx tsx scripts/gao-incumbent-eval/run-eval.mts --only <model id> [--limit N]
  *
- * Options: --models (default ../extraction-eval/models-openrouter.json), --only <model id>, --limit N, --concurrency N (6).
+ * Options: --models (default ../extraction-eval/models-openrouter.json), --only <model id>, --limit N, --concurrency N (6),
+ *   --memory (memory check: case name, file number and date only; writes out/runs-memory/ and out/compare-memory.json).
  * Writes out/runs/<model>.json (every answer) and out/compare.json. Costs real money: one call per case per model.
  * Scoring: src/lib/evals/gao-incumbent/score.ts. The bar is baselineIssue (always naming the commonest issue).
  */
@@ -11,8 +12,10 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
-import { baselineIssue, gradeRow, parseAnswer, promptFor, summarize, PROMPT_VERSION, type IncumbentCase, type IncumbentLabel, type IncumbentRow, type IncumbentSummary } from '../../src/lib/evals/gao-incumbent/score';
+import { baselineIssue, gradeRow, memoryPromptFor, parseAnswer, promptFor, summarize, PROMPT_VERSION, type IncumbentCase, type IncumbentLabel, type IncumbentRow, type IncumbentSummary } from '../../src/lib/evals/gao-incumbent/score';
 import { arg, writeJson } from '../gao-protest-eval/common.mjs';
+
+const MEMORY = process.argv.includes('--memory');
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const OUT = join(ROOT, 'out');
@@ -42,7 +45,7 @@ for (const m of selected) {
     while (next < cases.length) {
       const i = next++;
       const c = cases[i];
-      const { system, user } = promptFor(c);
+      const { system, user } = MEMORY ? memoryPromptFor({ ...c, b_number: labels[c.id].b_number }) : promptFor(c);
       let caller = openAiCompatibleCaller(m);
       try {
         let r;
@@ -65,9 +68,10 @@ for (const m of selected) {
   }));
   const s = summarize(m.id, rows);
   summaries.push(s);
-  writeJson(join(OUT, 'runs', `${slug(m.id)}.json`), { model: m, prompt_version: PROMPT_VERSION, baseline: base, summary: s, rows, ran_at: new Date().toISOString() });
+  writeJson(join(OUT, MEMORY ? 'runs-memory' : 'runs', `${slug(m.id)}.json`), { model: m, prompt_version: PROMPT_VERSION, mode: MEMORY ? 'memory' : 'facts', baseline: base, summary: s, rows, ran_at: new Date().toISOString() });
   const pct = (v: number | null) => (v == null ? 'n/a' : `${(v * 100).toFixed(1)}%`);
   console.log(`\n  issue ${pct(s.issue_score)} (exact ${pct(s.issue_exact)})  outcome ${pct(s.outcome_accuracy)}  sustained found ${pct(s.sustained_found)}  answered ${s.answered}/${s.cases}  cost ${s.cost_usd_total == null ? 'unknown' : '$' + s.cost_usd_total.toFixed(3)}`);
 }
-const prev: IncumbentSummary[] = existsSync(join(OUT, 'compare.json')) ? JSON.parse(readFileSync(join(OUT, 'compare.json'), 'utf8')).runs : [];
-writeJson(join(OUT, 'compare.json'), { prompt_version: PROMPT_VERSION, baseline: base, runs: [...prev.filter((p) => !summaries.some((s) => s.model === p.model)), ...summaries], updated_at: new Date().toISOString() });
+const COMPARE = join(OUT, MEMORY ? 'compare-memory.json' : 'compare.json');
+const prev: IncumbentSummary[] = existsSync(COMPARE) ? JSON.parse(readFileSync(COMPARE, 'utf8')).runs : [];
+writeJson(COMPARE, { prompt_version: PROMPT_VERSION, mode: MEMORY ? 'memory' : 'facts', baseline: base, runs: [...prev.filter((p) => !summaries.some((s) => s.model === p.model)), ...summaries], updated_at: new Date().toISOString() });

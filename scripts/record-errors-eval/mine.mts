@@ -1,7 +1,10 @@
 /**
  * Record-error test, step 1: pull real contract records from the public USAspending API and flag candidates.
  *
- *   npx tsx scripts/record-errors-eval/mine.mts [--per-month 200] [--detail 1500] [--seed record-errors-v1]
+ *   npx tsx scripts/record-errors-eval/mine.mts [--per-month 200] [--detail 1500] [--seed record-errors-v1] [--fy 2024-2025] [--out records.json]
+ *
+ * Held-out sample (2026-12-06): --fy 2026 --seed record-errors-heldout-v1 --detail 150 --out heldout-records.json draws
+ * contracts signed in FY2026 (after the rules were written), chosen at random, not by the rules.
  *
  * Takes contracts (types A-D, $250K+) signed each month of FY2024-FY2025, a seeded sample of their detail records,
  * and runs rules.ts over each. Writes out/records.json (every record looked at, with its flags). Labels are NOT
@@ -16,6 +19,8 @@ const API = 'https://api.usaspending.gov/api/v2';
 const perMonth = Number(arg('per-month') ?? 200);
 const detailN = Number(arg('detail') ?? 1500);
 const seed = arg('seed') ?? 'record-errors-v1';
+const [fyFrom, fyTo] = (arg('fy') ?? '2024-2025').split('-').map(Number).concat([NaN]).map((v, i, a) => (Number.isNaN(v) ? a[0] : v)) as [number, number];
+const outFile = arg('out') ?? 'records.json';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function call(path: string, body?: unknown): Promise<any> {
@@ -29,8 +34,8 @@ async function call(path: string, body?: unknown): Promise<any> {
 }
 
 const ids = new Set<string>();
-for (let y = 2023; y <= 2025; y++) for (let m = 1; m <= 12; m++) {
-  if ((y === 2023 && m < 10) || (y === 2025 && m > 9)) continue;
+for (let y = fyFrom - 1; y <= fyTo; y++) for (let m = 1; m <= 12; m++) {
+  if ((y === fyFrom - 1 && m < 10) || (y === fyTo && m > 9)) continue;
   const s = `${y}-${String(m).padStart(2, '0')}-01`;
   const e = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   for (let page = 1; page <= Math.ceil(perMonth / 100); page++) {
@@ -84,5 +89,5 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 records.sort((a, b) => a.id.localeCompare(b.id));
 const byRule: Record<string, number> = {};
 for (const r of records) for (const f of r.flags) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
-writeJson(join(OUT_DIR, 'records.json'), { meta: { source: 'USAspending API v2', pulled_at: new Date().toISOString(), seed, ids: ids.size, sampled: records.length, by_rule: byRule }, records });
+writeJson(join(OUT_DIR, outFile), { meta: { source: 'USAspending API v2', pulled_at: new Date().toISOString(), seed, fy: `${fyFrom}-${fyTo}`, ids: ids.size, sampled: records.length, by_rule: byRule }, records });
 console.log(`\n${records.length} records, ${records.filter((r) => r.flags.length).length} flagged`, byRule);

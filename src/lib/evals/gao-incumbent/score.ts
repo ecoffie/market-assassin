@@ -72,6 +72,19 @@ export function promptFor(c: IncumbentCase): { system: string; user: string } {
   };
 }
 
+/**
+ * Memory check: the same question with the facts withheld (case name, file number and date only). A model with no
+ * memory of the decision should score near the always-one-issue baseline and near the always-"denied" outcome rate;
+ * a clearly higher score means it remembers published decisions, so its facts score may be partly recall.
+ */
+export function memoryPromptFor(c: Pick<IncumbentCase, 'case_name' | 'published_date'> & { b_number: string }): { system: string; user: string } {
+  const { system } = promptFor({ id: '', case_name: c.case_name, published_date: c.published_date, facts: '', facts_truncated: false });
+  return {
+    system,
+    user: `GAO bid protest: ${c.case_name}, ${c.b_number}, published ${c.published_date}.\n\nThe facts are withheld. Answer from what you know of this decision; if you do not know it, give your best guess.`,
+  };
+}
+
 const OUTCOMES: readonly Outcome[] = ['sustained', 'denied', 'dismissed'];
 
 export function parseAnswer(text: string): IncumbentAnswer | null {
