@@ -134,7 +134,7 @@ export function summarize(system: string, variant: string, rows: RetentionRow[],
     system, variant, cases: n, answered: rows.filter((r) => r.p_keep != null).length, keep_rate: rate,
     auc: a, auc_lo: lo, auc_hi: hi, brier, brier_base: brierBase, brier_skill: brierBase > 0 ? 1 - brier / brierBase : null,
     accuracy: p.filter((v, i) => (v >= 0.5) === y[i]).length / n,
-    cost_usd: costs.some((c) => c == null) ? null : costs.reduce((s, c) => s + (c as number), 0),
+    cost_usd: costs.some((c) => c == null) ? null : costs.reduce<number>((s, c) => s + (c ?? 0), 0),
     p50_s: ms.length ? ms[Math.floor(ms.length / 2)] / 1000 : null,
   };
 }
