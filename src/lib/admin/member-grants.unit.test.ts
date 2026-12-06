@@ -169,12 +169,24 @@ describe('liveNonAmbassadorGrantsFromLog (term job revokes only its own grant, R
     expect(liveNonAmbassadorGrantsFromLog([g('grant', '2025-06-01', 'Bootcamp'), g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE)])).toHaveLength(1);
   });
 
-  it('a revoke clears every earlier grant, either tier', async () => {
+  it('a Pro revoke clears every earlier grant', async () => {
     const { liveNonAmbassadorGrantsFromLog, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
     expect(liveNonAmbassadorGrantsFromLog([
       g('grant', '2025-06-01', 'Team seat', 'team'),
-      g('revoke', '2025-09-01', null, 'team'),
+      g('grant', '2025-07-01', 'Staff comp'),
+      g('revoke', '2025-09-01'),
       g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE),
     ])).toEqual([]);
+  });
+
+  // Codex on the #2084 fix: a Team revoke drops access_team only; Pro (access_briefings) stays on.
+  it('a Team revoke clears nothing: the staff Pro grant before it stays live', async () => {
+    const { liveNonAmbassadorGrantsFromLog, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    const live = liveNonAmbassadorGrantsFromLog([
+      g('grant', '2025-06-01', 'Staff comp'),
+      g('revoke', '2025-09-01', null, 'team'),
+      g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE),
+    ]);
+    expect(live.map((e) => e.note)).toEqual(['Staff comp']);
   });
 });

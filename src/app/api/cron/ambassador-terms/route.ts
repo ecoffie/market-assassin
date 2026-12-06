@@ -114,7 +114,15 @@ export async function GET(request: NextRequest) {
         const done = await endTermIfUnchanged(row.email, selectedDecidedAt, ACTOR, keepsPro ? `Twelve-month term ended; Pro kept (${keepReasons.join('; ')})` : 'Twelve-month term ended');
         if (!done) {
           superseded.push(row.email);
-          if (revoked) {
+          // Restore ONLY for a newer approval. A removal, or another run that already ended this term, also
+          // misses the CAS, and neither may get Pro back.
+          let now;
+          try { now = await getAmbassador(row.email); } catch (err) {
+            if (revoked) errors.push(`${row.email}: compare-and-set lost and the row is unreadable; Pro restore not attempted: ${(err as Error).message}`);
+            continue;
+          }
+          const reapproved = !!now && now.status === 'approved' && now.decided_at !== selectedDecidedAt;
+          if (revoked && reapproved) {
             // The re-approval granted Pro before our revoke removed it. Give the ambassador grant back.
             const restore = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
             if (!restore.success) errors.push(`${row.email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}`);

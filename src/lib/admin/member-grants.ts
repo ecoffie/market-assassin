@@ -306,7 +306,7 @@ async function recordGrant(entry: {
   const supabase = getSupabase();
   if (!supabase) return;
   try {
-    await supabase.from('mi_admin_grants').insert({
+    const { error } = await supabase.from('mi_admin_grants').insert({
       target_email: entry.targetEmail,
       actor_email: entry.actorEmail,
       action: entry.action,
@@ -315,6 +315,8 @@ async function recordGrant(entry: {
       grant_source: entry.grantSource ?? null,
       note: entry.note ?? null,
     });
+    // The ambassador term job reads this log to tell its own grant from others, so a lost row matters: say so loudly.
+    if (error) console.error('[member-grants] failed to record audit row:', error.message);
   } catch (err) {
     console.error('[member-grants] failed to record audit row:', err);
   }
@@ -525,14 +527,15 @@ type GrantLogRow = Pick<GrantLogEntry, 'action' | 'tier' | 'created_at' | 'note'
 
 /**
  * Walk an account's grant log oldest → newest and return the grants still live that are NOT the ambassador grant.
- * Pro and Team share one gate, so a revoke (of either tier) clears every grant before it.
- * Example: ambassador grant, then a staff grant, no revoke since → the staff grant is live and the term must not revoke.
+ * Only a PRO revoke clears the Pro gate (access_briefings + KV), so only it clears the grants before it. A Team
+ * revoke drops access_team alone and leaves Pro on (Team grants also set access_briefings), so it clears nothing.
+ * Example: ambassador grant, then a staff grant, no Pro revoke since → the staff grant is live; the term must not revoke.
  */
 export function liveNonAmbassadorGrantsFromLog(entries: GrantLogRow[]): GrantLogRow[] {
   let live: GrantLogRow[] = [];
   const ordered = [...entries].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
   for (const e of ordered) {
-    if (e.action === 'revoke') { live = []; continue; }
+    if (e.action === 'revoke') { if (e.tier === 'pro') live = []; continue; }
     if (e.action === 'grant' && e.note !== AMBASSADOR_GRANT_NOTE) live.push(e);
   }
   return live;

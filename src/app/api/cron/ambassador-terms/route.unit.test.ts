@@ -196,6 +196,9 @@ describe('ambassador-terms cron', () => {
   it('a re-approval that lands after the revoke fails the compare-and-set and the ambassador grant is restored', async () => {
     rows.push(row('a@x.com', 366));
     vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null);
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(rows[0] as never) // the re-read before revoking: unchanged
+      .mockResolvedValueOnce({ ...rows[0], decided_at: new Date().toISOString() } as never); // after the lost CAS: renewed
     const res = await call();
     expect(res.status).toBe(200);
     expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
@@ -208,9 +211,28 @@ describe('ambassador-terms cron', () => {
     expect(body.data.superseded).toEqual(['a@x.com']);
   });
 
+  // Codex on the #2084 fix: a removal, or another run that ended the term, also misses the CAS; neither gets Pro back.
+  it.each([
+    ['removed by an admin', { status: 'removed' }],
+    ['already ended by another run', { status: 'ended' }],
+  ])('a lost compare-and-set because the row was %s does not restore Pro', async (_label, change) => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null);
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(rows[0] as never)
+      .mockResolvedValueOnce({ ...rows[0], ...change, decided_at: new Date().toISOString() } as never);
+    const res = await call();
+    expect(res.status).toBe(200);
+    const calls = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0]);
+    expect(calls).toEqual([expect.objectContaining({ action: 'revoke' })]);
+  });
+
   it('a failed restore after a lost compare-and-set returns 500', async () => {
     rows.push(row('a@x.com', 366));
     vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null);
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(rows[0] as never)
+      .mockResolvedValueOnce({ ...rows[0], decided_at: new Date().toISOString() } as never);
     vi.mocked(grants.applyMemberGrant)
       .mockResolvedValueOnce({ success: true } as never)
       .mockResolvedValueOnce({ success: false, error: 'kv down' } as never);

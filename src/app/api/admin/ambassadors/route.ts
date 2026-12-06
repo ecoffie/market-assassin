@@ -16,6 +16,7 @@ import { verifyAdminPassword } from '@/lib/admin-auth';
 import { AMBASSADOR_MONTHLY_CREDIT_CAP, TERM_DAYS, termStatus, getAmbassador, listAmbassadors, setDecision, type AmbassadorRow, type AmbassadorStatus } from '@/lib/ambassadors/store';
 import { AMBASSADOR_GRANT_NOTE, applyMemberGrant } from '@/lib/admin/member-grants';
 import { sendApprovedEmail } from '@/lib/ambassadors/emails';
+import { hasLiveProGrant } from '@/lib/entitlements/paid-status';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -69,12 +70,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: `Pro grant failed, nothing changed: ${grant.error || grant.message}` }, { status: 502 });
     }
     const row = await setDecision(email, 'approved', actor, note);
+    // The term job may have revoked Pro between our grant and the save above (its compare-and-set still saw the
+    // old term). Read Pro back now that the new term is saved, and grant again if it is gone (Codex on #2084).
+    const warnings: string[] = grant.warning ? [grant.warning] : [];
+    let live: boolean | null;
+    try { live = await hasLiveProGrant(email); } catch { live = null; }
+    if (live === false) {
+      const again = await applyMemberGrant({ targetEmail: email, actorEmail: actor, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
+      if (!again.success) warnings.push(`Pro was removed during approval and the re-grant FAILED: ${again.error || again.message}`);
+    } else if (live === null) {
+      warnings.push('Pro could not be read back after approval; check the member page');
+    }
     const emailed = await sendApprovedEmail(email, app.name);
     return NextResponse.json({
       success: true,
       message: `Approved ${email}${emailed ? '' : ' (welcome email NOT sent — send it by hand)'}`,
       data: { ...row, welcomeEmailSent: emailed },
-      errors: grant.warning ? [grant.warning] : undefined,
+      errors: warnings.length ? warnings : undefined,
     });
   } catch (err) {
     return NextResponse.json({ success: false, message: (err as Error).message }, { status: 500 });
