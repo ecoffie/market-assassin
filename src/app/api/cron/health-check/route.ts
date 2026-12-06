@@ -738,6 +738,11 @@ const tests = [
 // MAIN HANDLER
 // ============================================================
 
+/** A check with too little data is UNKNOWN in every rendering (HTML, alert email/Slack), never a Pass. */
+export function statusLabel(r: { passed: boolean; unknown?: boolean }): string {
+  return r.unknown ? '? Unknown' : r.passed ? '✓ Pass' : '✗ Fail';
+}
+
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization');
   const urlPassword = request.nextUrl.searchParams.get('password');
@@ -793,7 +798,8 @@ export async function GET(request: NextRequest) {
       const emailHtml = `
         <h2>🚨 GovCon Giants Health Check Alert</h2>
         <p><strong>Time:</strong> ${report.timestamp}</p>
-        <p><strong>Pass Rate:</strong> ${report.passRate} (${passed}/${results.length})</p>
+        <p><strong>Pass Rate:</strong> ${report.passRate} (${passed}/${results.length - unknown} judged${unknown ? `, ${unknown} unknown` : ''})</p>
+        <p><strong>Not covered:</strong> ${report.coverageGaps.join(' · ')}</p>
         <p><strong>Critical Failures:</strong> ${criticalFailures.length}</p>
 
         <h3>Failed Tests:</h3>
@@ -813,10 +819,10 @@ export async function GET(request: NextRequest) {
           ${results
             .map(
               (r) => `
-            <tr style="background: ${r.passed ? '#e8f5e9' : '#ffebee'};">
+            <tr style="background: ${r.unknown ? '#fff8e1' : r.passed ? '#e8f5e9' : '#ffebee'};">
               <td>${r.name}</td>
               <td>${r.category}</td>
-              <td>${r.passed ? '✓ Pass' : '✗ Fail'}</td>
+              <td>${statusLabel(r)}</td>
               <td>${r.message}</td>
               <td>${r.responseTime}ms</td>
             </tr>
@@ -863,6 +869,7 @@ export async function GET(request: NextRequest) {
           th { background: #334155; }
           .pass { color: #10b981; }
           .fail { color: #ef4444; }
+          .unknown { color: #b45309; }
         </style>
       </head>
       <body>
@@ -886,10 +893,15 @@ export async function GET(request: NextRequest) {
             <div class="stat-label">Failed</div>
           </div>
           <div class="stat">
+            <div class="stat-value" style="color: ${unknown > 0 ? '#b45309' : '#10b981'};">${unknown}</div>
+            <div class="stat-label">Unknown</div>
+          </div>
+          <div class="stat">
             <div class="stat-value" style="color: ${criticalFailures.length > 0 ? '#ef4444' : '#10b981'};">${criticalFailures.length}</div>
             <div class="stat-label">Critical</div>
           </div>
         </div>
+        <p style="color:#6b7280;font-size:13px">Not covered by this check: ${report.coverageGaps.join(' · ')}</p>
 
         <table>
           <tr>
@@ -905,7 +917,7 @@ export async function GET(request: NextRequest) {
             <tr>
               <td>${r.name}</td>
               <td>${r.category}</td>
-              <td class="${r.passed ? 'pass' : 'fail'}">${r.passed ? '✓ Pass' : '✗ Fail'}</td>
+              <td class="${r.unknown ? 'unknown' : r.passed ? 'pass' : 'fail'}">${statusLabel(r)}</td>
               <td>${r.message}</td>
               <td>${r.responseTime}ms</td>
             </tr>
