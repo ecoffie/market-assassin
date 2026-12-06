@@ -6,18 +6,19 @@
  * password travels in the x-admin-password header, never the URL.
  */
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { DFY_SET_ASIDE_OPTIONS } from '@/lib/done-for-you/common';
 
 type ToolId = 'bid-list' | 'bid-package' | 'capability-statement' | 'buyers';
-interface FieldDef { key: string; label: string; placeholder: string; required?: boolean; options?: string[] }
+interface SelectOption { value: string; label: string }
+interface FieldDef { key: string; label: string; placeholder: string; required?: boolean; options?: ReadonlyArray<SelectOption> }
 interface ToolDef { id: ToolId; label: string; blurb: string; fields: FieldDef[] }
 interface RunResult { model: unknown; html: string; text: string; warnings: string[]; ms: number }
 
-const SET_ASIDES = ['', 'Small business', '8(a)', 'SDVOSB', 'WOSB', 'HUBZone'];
 const TOOLS: ToolDef[] = [
   { id: 'bid-list', label: 'Weekly bid list', blurb: 'The top 5 open opportunities to chase, plus contracts coming back.', fields: [
     { key: 'sells', label: 'What you sell', placeholder: 'e.g. janitorial services', required: true },
     { key: 'state', label: 'State (optional)', placeholder: 'e.g. FL' },
-    { key: 'setAside', label: 'Set-aside (optional)', placeholder: '', options: SET_ASIDES },
+    { key: 'setAside', label: 'Set-aside (optional)', placeholder: '', options: DFY_SET_ASIDE_OPTIONS },
   ] },
   { id: 'bid-package', label: 'Bid / no-bid package', blurb: 'Summary, incumbent, requirements checklist and the go/no-go questions for one solicitation.', fields: [
     { key: 'solicitation', label: 'Solicitation number or notice id', placeholder: 'e.g. 36C24826Q0123', required: true },
@@ -141,7 +142,7 @@ export default function DoneForYouClient() {
               <label key={k} htmlFor={k} className="block text-sm text-ink-soft">
                 <span className="mb-1 block">{f.label}</span>
                 {f.options
-                  ? <select {...common} onChange={(e) => setInputs((p) => ({ ...p, [k]: e.target.value }))}>{f.options.map((o) => <option key={o} value={o}>{o || 'Any'}</option>)}</select>
+                  ? <select {...common} onChange={(e) => setInputs((p) => ({ ...p, [k]: e.target.value }))}>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                   : <input {...common} required={f.required} placeholder={f.placeholder} onChange={(e) => setInputs((p) => ({ ...p, [k]: e.target.value }))} />}
               </label>
             );

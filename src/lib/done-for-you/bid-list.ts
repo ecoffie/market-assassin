@@ -3,6 +3,7 @@
  * "coming back" list of expiring contracts when the tool returns one. Every line comes from the returned fields.
  */
 import type { DocSection, DocSource } from '@/lib/documents/model';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
 import { arr, baseModel, fmtDate, fmtUsd, NOT_AVAILABLE, obj, plain, str, toolSource, type DfyResult, type ToolCaller } from './common';
 
 export interface BidListInput { sells: string; state?: string | null; setAside?: string | null }
@@ -94,27 +95,37 @@ export async function assembleBidList(input: BidListInput, call: ToolCaller): Pr
     if (openItems.length < 5) warnings.push(`Only ${openItems.length} open notice(s) returned.`);
   }
 
-  // Coming back: contracts ending soon that may be competed again. Shown only when the tool returned rows.
+  // Coming back: contracts whose current period ends soon and may be competed again. Shown only when the tool returned rows.
   const back = obj(horizons.coming_back);
   const backItems = arr(back.items).slice(0, 5);
   if (backItems.length) {
     const rows = backItems.map((it, i) => {
       const url = str(it.source_url);
       sources.push({ id: `c${i + 1}`, label: `USASpending award ${str(it.piid) ?? str(it.contract_id) ?? ''}`.trim(), kind: 'usaspending', ...(url && /^https?:\/\//.test(url) ? { url } : {}) });
+      const currentRaw = str(it.current_end);
+      const currentLabel = fmtDate(currentRaw);
+      const potentialRaw = str(obj(it.competition).potential_end) ?? str(it.potential_end) ?? str(it.period_of_performance_potential_end);
+      const potentialLabel = fmtDate(potentialRaw);
+      const currentMs = currentRaw ? Date.parse(currentRaw) : NaN;
+      const potentialMs = potentialRaw ? Date.parse(potentialRaw) : NaN;
+      const hasLaterOptions = Boolean(potentialLabel) && Number.isFinite(potentialMs) && (!Number.isFinite(currentMs) || potentialMs > currentMs);
+      const ends = currentLabel
+        ? (hasLaterOptions ? `${currentLabel} (options run to ${potentialLabel})` : currentLabel)
+        : (hasLaterOptions ? `options run to ${potentialLabel}` : null);
       return {
         work: plain(str(it.title) ?? NOT_AVAILABLE),
         buyer: str(it.buyer) ? plain(str(it.buyer)!) : null,
         holder: str(it.incumbent_name) ? plain(str(it.incumbent_name)!) : null,
-        ends: fmtDate(it.current_end),
+        ends,
         value: str(it.value_label) ?? fmtUsd(it.total_obligation),
       };
     });
     model.sections.push({
-      id: 'back', heading: 'Coming back: contracts ending soon', blocks: [
-        { type: 'paragraph', id: 'back-intro', claim: 'fact', cites: ['find'], text: 'These current contracts end soon and may be competed again. The current holder and end date come from the award record; a new solicitation is not guaranteed.' },
+      id: 'back', heading: 'Coming back: contracts with current period ending soon', blocks: [
+        { type: 'paragraph', id: 'back-intro', claim: 'fact', cites: ['find'], text: `These contracts have a current period ending soon and may be competed again. ${CURRENT_END_NOTE} The current holder and period dates come from the award record; a new solicitation is not guaranteed.` },
         {
           type: 'table', id: 'back-t', claim: 'fact', cites: ['find', ...rows.map((_, i) => `c${i + 1}`)],
-          columns: [{ key: 'work', label: 'Work' }, { key: 'buyer', label: 'Buyer' }, { key: 'holder', label: 'Current holder' }, { key: 'ends', label: 'Ends' }, { key: 'value', label: 'Value', align: 'right' }],
+          columns: [{ key: 'work', label: 'Work' }, { key: 'buyer', label: 'Buyer' }, { key: 'holder', label: 'Current holder' }, { key: 'ends', label: CURRENT_END_LABEL }, { key: 'value', label: 'Value', align: 'right' }],
           rows,
         },
       ],

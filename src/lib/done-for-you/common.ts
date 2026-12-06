@@ -13,6 +13,19 @@ export type ToolCaller = (name: string, args: Record<string, unknown>) => Promis
 
 export const NOT_AVAILABLE = 'Not available';
 
+/**
+ * Set-aside dropdown options for the done-for-you bid list. Values MUST be SET_GROUPS keys from
+ * src/lib/opportunities/map-data.ts so setAsideFilterCodes() resolves every choice to real SAM codes.
+ */
+export const DFY_SET_ASIDE_OPTIONS = [
+  { value: '', label: 'Any' },
+  { value: 'SB', label: 'Small business' },
+  { value: '8A', label: '8(a)' },
+  { value: 'SDVOSB', label: 'SDVOSB' },
+  { value: 'WOSB', label: 'WOSB' },
+  { value: 'HZ', label: 'HUBZone' },
+] as const;
+
 export interface DfyResult {
   model: DocModel;
   /** Plain-English notes for the operator (what was thin or unavailable). Never printed in the document. */

@@ -50,11 +50,29 @@ export async function assembleBidPackage(input: BidPackageInput, call: ToolCalle
   const sc = ['lookup', 'sam'];
   const title = plain(str(item.title) ?? str(notice.title) ?? NOT_AVAILABLE);
   model.title = `Bid / no-bid package: ${title}`.slice(0, 200);
+  const deadlineConflict = item.deadline_conflict === true;
+  const conflictReasons = (Array.isArray(item.deadline_conflict_reasons) ? item.deadline_conflict_reasons : [])
+    .filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+    .map((r) => plain(r.replace(/_/g, ' ')));
+  const rawLots = Array.isArray(item.lot_deadlines) ? item.lot_deadlines : [];
+  const lotLabels = rawLots
+    .map((entry) => {
+      if (typeof entry === 'string' && entry.trim()) return plain(entry);
+      const e = obj(entry);
+      const name = str(e.lot) ?? str(e.label) ?? str(e.title) ?? str(e.solicitation_number) ?? str(e.notice_id);
+      const d = fmtDate(e.date ?? e.deadline ?? e.response_deadline) ?? str(e.date ?? e.deadline ?? e.response_deadline);
+      if (name && d) return `${plain(name)}: ${plain(d)}`;
+      if (d) return plain(d);
+      return name ? plain(name) : null;
+    })
+    .filter((v): v is string => !!v);
+  const dueDateText = fmtDate(item.response_deadline) ?? fmtDate(notice.response_deadline) ?? NOT_AVAILABLE;
+
   const summaryItems = [
     { claim: 'fact' as const, cites: sc, text: `What: ${title}` },
     { claim: 'fact' as const, cites: sc, text: `Solicitation: ${ids.join(', ') || str(notice.solicitation_number) || NOT_AVAILABLE} (notice id ${noticeId})` },
     { claim: 'fact' as const, cites: sc, text: `Buyer: ${plain(str(item.buyer) ?? str(notice.agency) ?? NOT_AVAILABLE)}` },
-    { claim: 'fact' as const, cites: sc, text: `Responses due: ${fmtDate(item.response_deadline) ?? fmtDate(notice.response_deadline) ?? NOT_AVAILABLE}` },
+    { claim: 'fact' as const, cites: sc, text: `Responses due: ${dueDateText}${deadlineConflict ? ' (conflicting deadlines reported — verify every amendment/lot before bidding)' : ''}` },
     { claim: 'fact' as const, cites: inc.ok ? [...sc, 'inc'] : sc, text: `Set-aside: ${plain(str(notice.set_aside) ?? (inc.ok ? 'None listed on the notice' : NOT_AVAILABLE))}` },
     { claim: 'fact' as const, cites: sc, text: `Status: ${plain(str(item.status) ?? NOT_AVAILABLE)}${item.not_biddable === true ? ' (not open for bids)' : ''}${str(item.latest_amendment) ? `, latest amendment ${str(item.latest_amendment)}` : ''}` },
     { claim: 'fact' as const, cites: sc, text: `Industry code (NAICS): ${str(item.naics) ?? NOT_AVAILABLE}` },
@@ -64,6 +82,19 @@ export async function assembleBidPackage(input: BidPackageInput, call: ToolCalle
   const contact = obj(item.contact);
   if (str(contact.name) || str(contact.email)) summaryItems.push({ claim: 'fact', cites: sc, text: `Contracting contact: ${[str(contact.name), str(contact.email), str(contact.phone)].filter(Boolean).join(', ')}` });
   const summary: DocSection = { id: 'summary', heading: 'Summary', blocks: [{ type: 'bullets', id: 'summary-b', items: summaryItems }] };
+  if (deadlineConflict) {
+    const reasonText = conflictReasons.length ? ` Reasons: ${conflictReasons.join('; ')}.` : '';
+    const lotText = lotLabels.length ? ` Per-lot deadlines: ${lotLabels.join('; ')}.` : '';
+    warnings.push(`Deadline conflict flagged by lookup_solicitation${reasonText}${lotText}`);
+    summary.blocks.unshift({
+      type: 'callout',
+      id: 'summary-deadline-conflict',
+      tone: 'warning',
+      claim: 'fact',
+      cites: ['lookup'],
+      text: `Deadline conflict: SAM records report more than one response date for this solicitation.${reasonText}${lotText} Confirm the authoritative due date on SAM.gov and in the latest amendment before submitting.`,
+    });
+  }
   if (!confirmed) summary.blocks.unshift({ type: 'callout', id: 'summary-match', tone: 'warning', claim: 'fact', cites: ['lookup'], text: 'This is the closest match Mindy found, not an exact match on the number you entered. Confirm it is the right notice before you rely on it.' });
   model.sections.push(summary);
 

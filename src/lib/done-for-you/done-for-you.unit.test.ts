@@ -3,10 +3,13 @@
  * "Not available", never 0 or an empty list presented as fact.
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { validateDocModel } from '@/lib/documents/validate';
 import { renderDocument } from '@/lib/documents';
 import type { DocModel } from '@/lib/documents/model';
-import { docToText, type ToolCaller, type ToolOutcome } from './common';
+import { setAsideFilterCodes } from '@/lib/opportunities/map-data';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
+import { DFY_SET_ASIDE_OPTIONS, docToText, type ToolCaller, type ToolOutcome } from './common';
 import { assembleBidList, whyThisFits } from './bid-list';
 import { assembleBidPackage } from './bid-package';
 import { assembleCapabilityStatement } from './capability';
@@ -81,6 +84,50 @@ describe('weekly bid list', () => {
     expectNoFabricatedZero(model);
     expect(docToText(model)).toMatch(/not proof the market is empty/);
   });
+  it('every non-empty set-aside dropdown value resolves through setAsideFilterCodes', () => {
+    const nonEmpty = DFY_SET_ASIDE_OPTIONS.filter((o) => o.value !== '');
+    expect(nonEmpty.map((o) => o.value)).toEqual(['SB', '8A', 'SDVOSB', 'WOSB', 'HZ']);
+    for (const opt of nonEmpty) {
+      const codes = setAsideFilterCodes(opt.value);
+      expect(codes, `option ${opt.label} (${opt.value}) must resolve to SAM codes`).not.toBeNull();
+      expect(codes!.length).toBeGreaterThan(0);
+    }
+  });
+  it('labels coming-back dates with CURRENT_END_LABEL/CURRENT_END_NOTE and appends options run to when potential_end is later', async () => {
+    const back = [
+      {
+        title: 'Base Facilities Support',
+        buyer: 'VHA',
+        incumbent_name: 'Acme Clean LLC',
+        current_end: '2029-09-30',
+        competition: { potential_end: '2031-09-30' },
+        value_label: '$1.2M',
+        piid: 'P1',
+        source_url: 'https://www.usaspending.gov/award/X',
+      },
+      {
+        title: 'Grounds Maintenance',
+        buyer: 'USACE',
+        incumbent_name: 'Beta Yard Co',
+        current_end: '2029-10-15',
+        value_label: '$450K',
+        piid: 'P2',
+        source_url: 'https://www.usaspending.gov/award/Y',
+      },
+    ];
+    const { fn } = caller({ find_opportunities: findResult([openItem(1)], back) });
+    const { model } = await assembleBidList({ sells: 'facilities' }, fn);
+    expectValid(model);
+    const text = docToText(model);
+    expect(text).toContain(CURRENT_END_LABEL);
+    expect(text).toContain(CURRENT_END_NOTE);
+    expect(text).toContain('Sep 30, 2029 (options run to Sep 30, 2031)');
+    expect(text).toContain('Oct 15, 2029');
+    expect(text).not.toContain('Oct 15, 2029 (options run to');
+    const backSection = model.sections.find((s) => s.id === 'back');
+    const backTable = backSection?.blocks.find((b) => b.type === 'table');
+    expect(backTable && backTable.type === 'table' ? backTable.columns.find((c) => c.key === 'ends')?.label : undefined).toBe(CURRENT_END_LABEL);
+  });
 });
 
 describe('bid / no-bid package', () => {
@@ -121,6 +168,37 @@ describe('bid / no-bid package', () => {
     expectValid(model);
     expect(calls).toHaveLength(1);
     expect(docToText(model)).toMatch(/Not available/);
+  });
+  it('surfaces deadline_conflict, conflict reasons, and lot_deadlines as a warning callout and operator warning', async () => {
+    const fixture = JSON.parse(readFileSync('src/lib/mcp/__fixtures__/chatgpt-profile/lookup_solicitation.json', 'utf8')) as {
+      items: Array<Record<string, unknown>>;
+    };
+    const conflictItem = fixture.items.find((x) => x.deadline_conflict === true);
+    expect(conflictItem).toBeDefined();
+    const withLots = {
+      ...conflictItem,
+      response_deadline: '2029-08-27T19:00:00+00:00',
+      deadline_conflict_reasons: ['sibling_notices', 'lot_due_dates'],
+      lot_deadlines: [
+        { lot: 'Lot 1', date: '2029-08-13', excerpt: 'Lot 1 due 13 August 2029' },
+        { lot: 'Lot 2', date: '2029-08-27', excerpt: 'Lot 2 due 27 August 2029' },
+      ],
+    };
+    const { fn } = caller({ lookup_solicitation: ok({ items: [withLots] }) });
+    const { model, warnings } = await assembleBidPackage({ solicitation: String(conflictItem!.notice_id) }, fn);
+    expectValid(model);
+    const summarySection = model.sections.find((s) => s.id === 'summary');
+    const conflictCallout = summarySection?.blocks.find((b) => b.type === 'callout' && b.id === 'summary-deadline-conflict');
+    expect(conflictCallout).toBeDefined();
+    expect(conflictCallout && conflictCallout.type === 'callout' ? conflictCallout.tone : undefined).toBe('warning');
+    const text = docToText(model);
+    expect(text).toContain('Deadline conflict:');
+    expect(text).toContain('sibling notices');
+    expect(text).toContain('lot due dates');
+    expect(text).toContain('Lot 1: Aug 13, 2029');
+    expect(text).toContain('Lot 2: Aug 27, 2029');
+    expect(text).toContain('conflicting deadlines reported');
+    expect(warnings.some((w) => w.includes('Deadline conflict'))).toBe(true);
   });
 });
 
