@@ -19,12 +19,22 @@
    "answered": 107,
    "cases": 109,
    "cost_usd": null
+  },
+  {
+   "model": "Claude Opus 5.5 + web",
+   "keep_call": 0.7247706422018348,
+   "keep_call_lost": 0.8918918918918919,
+   "winner": 0.7247706422018348,
+   "piid": 0.5412844036697247,
+   "answered": 98,
+   "cases": 109,
+   "cost_usd": null
   }
  ],
  "meta": [
   {
    "label": "Status",
-   "value": "Partial: 2 of 5 web systems finished before the OpenRouter key ran low on credit. Opus, GPT-6.1 Terra and Gemini web runs are still to do."
+   "value": "3 of 5 web systems scored. Opus's last 11 calls failed when the OpenRouter key hit its limit and count as wrong. GPT-6.1 Terra and Gemini web runs wait on a key top-up."
   }
  ]
 }
