@@ -54,7 +54,8 @@ async function routedFetch(input: RequestInfo | URL): Promise<Response> {
   requests.push(`${url.pathname}${url.search}`);
   if (url.pathname === '/api/recompete') {
     const showAll = url.searchParams.get('monthsMin') === '0';
-    const rows = showAll ? [NEAR_ROW, ...mockLaterRows] : mockLaterRows;
+    const nearOnly = showAll && url.searchParams.get('months') === '3';
+    const rows = nearOnly ? [NEAR_ROW] : showAll ? [NEAR_ROW, ...mockLaterRows] : mockLaterRows;
     return Response.json({
       success: true,
       contracts: rows,
@@ -223,6 +224,26 @@ describe('RecompetesPanel — a snapshot count never carries into live results',
     const src = readFileSync(`${process.cwd()}/src/components/app/panels/RecompetesPanel.tsx`, 'utf8');
     expect(src).toMatch(/nearTermSig: nearTermSigRef\.current, lastSubmitted,/);
     expect(src).toMatch(/setNearTermExcluded\(askSnapshot\.nearTermExcluded\);\s*\n\s*nearTermSigRef\.current = askSnapshot\.nearTermSig;/);
+  });
+});
+
+describe('RecompetesPanel — #3095 follow-ups', () => {
+  it('"Show only these" lists exactly the near-term window (monthsMin=0 & months=3)', async () => {
+    await renderPanel();
+    requests.length = 0;
+    await act(async () => { ($('near-term-only') as HTMLButtonElement).click(); });
+    await flush();
+    const req = requests.find((r) => r.startsWith('/api/recompete')) ?? '';
+    expect(req).toContain('months=3');
+    expect(req).toContain('monthsMin=0');
+    expect(host.textContent).toContain('Immediate help desk renewal');
+    expect(host.textContent).not.toContain('Cyber operations modernization');
+  });
+  it('the carried-count signature includes the federal day (no count carried past midnight)', () => {
+    const src = readFileSync(`${process.cwd()}/src/components/app/panels/RecompetesPanel.tsx`, 'utf8');
+    const line = src.split('\n').find((l) => l.includes('const sourcedSig = ')) ?? '';
+    expect(line).toContain('${requestSig}|');
+    expect(line).toContain('|${federalToday(new Date())}`;');
   });
 });
 
