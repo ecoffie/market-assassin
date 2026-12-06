@@ -14,6 +14,39 @@ export interface ChatTurn {
   error: string | null;
   sessionId: string | null;
   usage: Array<Record<string, unknown>>;
+  /**
+   * Client-side timing (#2970), measured from just before the chat request: ms to the first answer `token` event
+   * (null = no token arrived) and to the end of the stream. Absent when the request did not complete.
+   */
+  timing?: { ttft_ms: number | null; total_ms: number };
+}
+
+/** Read an SSE body to the end, noting when the first `"type":"token"` frame arrives. Exported for tests. */
+export async function readStreamTimed(res: Response, startedAt: number, now: () => number = Date.now): Promise<{ raw: string; ttft_ms: number | null; total_ms: number }> {
+  if (!res.body) { const raw = await res.text(); return { raw, ttft_ms: /"type"\s*:\s*"token"/.test(raw) ? now() - startedAt : null, total_ms: now() - startedAt }; }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let raw = '';
+  let ttft: number | null = null;
+  let scanFrom = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    raw += dec.decode(value, { stream: true });
+    if (ttft === null) {
+      // Only complete lines: a frame split across chunks is checked once its newline arrives.
+      const end = raw.lastIndexOf('\n');
+      if (end >= scanFrom) {
+        for (const line of raw.slice(scanFrom, end).split('\n')) {
+          if (!line.startsWith('data:')) continue;
+          try { if (JSON.parse(line.slice(5).trim())?.type === 'token') { ttft = now() - startedAt; break; } } catch { /* partial / keep-alive */ }
+        }
+        scanFrom = end + 1;
+      }
+    }
+  }
+  raw += dec.decode();
+  return { raw, ttft_ms: ttft, total_ms: now() - startedAt };
 }
 
 export function evidenceFromTraces(traces: Array<{ tools?: Array<Record<string, unknown>> }>): ToolEvidence[] {
@@ -99,6 +132,7 @@ export async function askChat(opts: {
       const up = await f(`${origin}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${encodeURIComponent(opts.sessionId)}`, { method: 'POST', headers, body: form, redirect: 'manual', signal: AbortSignal.timeout(Math.min(opts.uploadTimeoutMs ?? 60_000, leftMs())) });
       if (!up.ok) return fail(`upload ${a.name}: HTTP ${up.status}${isRedirect(up) ? ' (redirect refused)' : ''}`);
     }
+    const startedAt = Date.now();
     const res = await f(`${origin}/api/app/chat`, {
       method: 'POST',
       // Never follow a redirect: fetch would resend the token, the bypass header and the body to the new origin.
@@ -108,8 +142,9 @@ export async function askChat(opts: {
       signal: AbortSignal.timeout(leftMs()),
     });
     if (!res.ok) return fail(`HTTP ${res.status}${isRedirect(res) ? ' (redirect refused)' : ''}`);
-    const t = parseChatStream(await res.text());
-    return { answer: t.answer, evidence: t.evidence, actions: t.actions, engine: t.engine, sessionId: t.sessionId ?? opts.sessionId, usage: t.usage, error: t.streamError };
+    const timed = await readStreamTimed(res, startedAt);
+    const t = parseChatStream(timed.raw);
+    return { answer: t.answer, evidence: t.evidence, actions: t.actions, engine: t.engine, sessionId: t.sessionId ?? opts.sessionId, usage: t.usage, error: t.streamError, timing: { ttft_ms: timed.ttft_ms, total_ms: timed.total_ms } };
   } catch (e) {
     return fail(`request: ${e instanceof Error ? e.message : String(e)}`);
   }

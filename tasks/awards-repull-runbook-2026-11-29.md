@@ -5,8 +5,8 @@
 Each step is: dry run → read the planned window and request → Eric's go → apply → read-only check.
 
 **Background:**
-- `tasks/awards-dod-publication-lag-2026-11-29.md`
-- `tasks/awards-solicitation-identifier-gap-2026-11-29.md`
+- `tasks/awards-dod-publication-lag-2026-11-29.md` (planned)
+- `tasks/awards-solicitation-identifier-gap-2026-11-29.md` (planned)
 
 Expected row counts are USAspending's own `spending_by_transaction_count` (contracts + IDVs, by action date), read 2026-11-29. A download should land within a few percent of them. It's larger only by corrections published since.
 

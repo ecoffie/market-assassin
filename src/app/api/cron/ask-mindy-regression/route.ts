@@ -10,6 +10,15 @@
  *   account, its token and the cron_jobs row.
  * - A run spans several fires (batch-resume): each fire works for ~10 minutes, then stops; the open run continues on the
  *   next fire. A run with no progress for 24 h is marked failed so it never blocks the next one.
+ * - Nightly cadence (2026-12-05): the cron window fires every 10 minutes from 02:00 to 04:59 UTC so a long run can
+ *   resume. A NEW run starts only if the latest run started 20 h ago or more; otherwise the fire does nothing. Before
+ *   this, ungraded turns finished fast, every fire completed a whole run and the next fire started another, with an
+ *   alert every 10 minutes.
+ * - Alerts: a regression, or a mostly-ungraded run that is new or changed. A run identical to the last one sends
+ *   nothing. A run whose turns arrive without tool evidence is abandoned after 3 turns and sends ONE "can't grade"
+ *   alert per UTC day instead of a 43-line report.
+ * - Long job: the dispatcher records `dispatched` with no HTTP status and stops listening, so every exit self-reports
+ *   through reportCronOutcome (job `ask-mindy-regression`).
  * - Evidence: the test account must be listed in ASK_MINDY_TRACE_ACCOUNTS, or every turn is graded without evidence
  *   (the report says how many turns arrived with none).
  * No passwords or codes: the token is a long-lived MI auth token minted by the provision script.
@@ -22,7 +31,8 @@ import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { shouldSendAlert, fingerprint } from '@/lib/ops-alert-dedup';
-import { runBatch, regressionPrompts, regressionReport, shouldAlert, type RegressionPrompt } from '@/lib/chat/eval/regression-run';
+import { runBatch, regressionPrompts, regressionReport, alertDecision, type RegressionPrompt } from '@/lib/chat/eval/regression-run';
+import { reportCronOutcome } from '@/lib/cron-self-report';
 import { supabaseRegressionStore, recordRunSummary } from '@/lib/chat/eval/regression-store';
 import { askChat, tokenExpiryWarning, normalizeRegressionToken } from '@/lib/chat/eval/chat-client';
 import { RESEARCH_DEADLINE_MS } from '@/lib/ask-mindy/research-mode';
@@ -36,6 +46,14 @@ export const maxDuration = 800;
 /** Work budget per fire: leaves headroom under maxDuration for the last turn, the diff and the email. */
 const BUDGET_MS = 600_000;
 const STALE_MS = 24 * 60 * 60 * 1000;
+export const CRON_JOB_NAME = 'ask-mindy-regression';
+/** A new run starts only when the latest one started at least this long ago (nightly, inside a 3-hour window). */
+export const MIN_RUN_INTERVAL_MS = 20 * 60 * 60 * 1000;
+/** Abandon a run whose first N turns all arrive without tool evidence. */
+export const NO_EVIDENCE_PROBE = 3;
+export const CANNOT_GRADE_ALERT_KEY = 'ask-mindy-regression-cannot-grade';
+const CANNOT_GRADE_SUBJECT = "Ask Mindy regression can't grade: test account not in ASK_MINDY_TRACE_ACCOUNTS";
+const CANNOT_GRADE_HTML = 'The scheduled Ask Mindy regression ran, but its turns arrived without tool evidence, so no answer could be graded. The test account (ASK_MINDY_REGRESSION_EMAIL) is not listed in ASK_MINDY_TRACE_ACCOUNTS on this deployment. Add it there; until then the run stops after 3 turns and this alert repeats once per UTC day.';
 /**
  * Hard limit for one fire: maxDuration minus headroom for the last save, the diff and the alert (2026-11-30). A research
  * turn can run 720 s (RESEARCH_DEADLINE_MS), longer than askChat's 240 s default, so the long baseline prompts timed out
@@ -83,7 +101,21 @@ async function skipFire(reason: 'not_configured' | 'token_malformed'): Promise<N
   } catch (e) {
     console.error('[ask-mindy-regression] skip alert failed:', e instanceof Error ? e.message : e);
   }
+  await reportCronOutcome(CRON_JOB_NAME, 'partial', `skipped: ${reason}`);
   return NextResponse.json({ ok: true, skipped: reason, alerted });
+}
+
+/** One "can't grade" alert per UTC day (the fingerprint carries the date; dedupe commits only after Slack accepts). */
+async function cannotGradeAlert(db: ReturnType<typeof getWriteClient>): Promise<boolean> {
+  try {
+    const fp = fingerprint(['cannot_grade', new Date().toISOString().slice(0, 10)]);
+    const gate = await shouldSendAlert(db, CANNOT_GRADE_ALERT_KEY, fp);
+    if (!gate.send) return false;
+    return (await sendOpsAlert({ subject: CANNOT_GRADE_SUBJECT, html: CANNOT_GRADE_HTML, dedupe: { key: CANNOT_GRADE_ALERT_KEY, fingerprint: fp } }).catch(() => ({ ok: false }))).ok;
+  } catch (e) {
+    console.error('[ask-mindy-regression] cannot-grade alert failed:', e instanceof Error ? e.message : e);
+    return false;
+  }
 }
 
 async function handle(request: NextRequest) {
@@ -103,7 +135,10 @@ async function handle(request: NextRequest) {
   // A run that stopped making progress is closed as failed, so it never blocks the next one.
   const staleBefore = new Date(Date.now() - STALE_MS).toISOString();
   const stale = await db.from('ask_mindy_regression_runs').update({ status: 'failed', finished_at: new Date().toISOString() }).eq('status', 'running').lt('last_progress_at', staleBefore);
-  if (stale.error) return NextResponse.json({ ok: false, error: `regression table: ${stale.error.message}` }, { status: 503 });
+  if (stale.error) {
+    await reportCronOutcome(CRON_JOB_NAME, 'error', `regression table: ${stale.error.message}`);
+    return NextResponse.json({ ok: false, error: `regression table: ${stale.error.message}` }, { status: 503 });
+  }
 
   const store = supabaseRegressionStore(db, { host, promptCount: prompts.length });
   let noEvidence = 0;
@@ -111,6 +146,7 @@ async function handle(request: NextRequest) {
     const out = await runBatch({
       store, prompts, now: () => Date.now(), newRunId: () => `amr-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`,
       budgetMs: BUDGET_MS, hardDeadlineMs: HARD_DEADLINE_MS, profileTrade: process.env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null, requireEvidence: true,
+      minRunIntervalMs: MIN_RUN_INTERVAL_MS, noEvidenceProbe: NO_EVIDENCE_PROBE,
       ask: async (p, history, sessionId, limits) => {
         const t0 = Date.now();
         const timeoutMs = turnTimeoutMs(limits?.timeLeftMs ?? HARD_DEADLINE_MS);
@@ -119,13 +155,25 @@ async function handle(request: NextRequest) {
         return { answer: turn.answer, evidence: turn.evidence, actions: turn.actions, engine: turn.engine, error: turn.error, ms: Date.now() - t0, sessionId: turn.sessionId };
       },
     });
+    if (out.skipped === 'recent_run') {
+      await reportCronOutcome(CRON_JOB_NAME, 'success', `skipped: last run ${out.run_id} started under 20 h ago`);
+      return NextResponse.json({ ok: true, skipped: 'recent_run', last_run_id: out.run_id });
+    }
+    if (out.cannot_grade) {
+      const alerted = await cannotGradeAlert(db);
+      await reportCronOutcome(CRON_JOB_NAME, 'partial', `run ${out.run_id} abandoned: turns arrive without tool evidence (test account not in ASK_MINDY_TRACE_ACCOUNTS)`);
+      return NextResponse.json({ ok: true, run_id: out.run_id, cannot_grade: true, ran: out.ran.length, alerted });
+    }
     if (!out.completed || !out.diff) {
+      await reportCronOutcome(CRON_JOB_NAME, 'continuing', `run ${out.run_id}: ${out.ran.length} ran, ${out.remaining} remaining`);
       return NextResponse.json({ ok: true, run_id: out.run_id, ran: out.ran.length, remaining: out.remaining, turns_without_evidence: noEvidence });
     }
     const report = regressionReport(out.diff, { run_id: out.run_id, host, completed_at: new Date().toISOString() });
-    const alert = shouldAlert(out.diff);
+    const decision = alertDecision(out.diff);
     let alerted = false;
-    if (alert) {
+    if (decision === 'cannot_grade') {
+      alerted = await cannotGradeAlert(db);
+    } else if (decision !== 'none') {
       // Internal ops alerts go to Slack (sendOpsAlert), not email (Eric, 2026-07-01).
       alerted = (await sendOpsAlert({
         subject: `Ask Mindy regression: ${out.diff.regressions.length} prompt(s) regressed (${out.run_id})`,
@@ -136,9 +184,11 @@ async function handle(request: NextRequest) {
     const tokenWarning = tokenExpiryWarning(token, new Date());
     if (tokenWarning) await sendOpsAlert({ subject: 'Ask Mindy regression: token needs re-minting', html: tokenWarning }).catch(() => undefined);
     await recordRunSummary(db, out.run_id, { pass: out.diff.counts.pass, fail: out.diff.counts.fail, ungraded: out.diff.counts.ungraded, regressions: out.diff.regressions.length, alerted, report });
-    return NextResponse.json({ ok: true, run_id: out.run_id, completed: true, regressions: out.diff.regressions.length, alerted, counts: out.diff.counts, ...(tokenWarning ? { token_warning: true } : {}) });
+    await reportCronOutcome(CRON_JOB_NAME, 'success');
+    return NextResponse.json({ ok: true, run_id: out.run_id, completed: true, regressions: out.diff.regressions.length, alert: decision, alerted, counts: out.diff.counts, ...(tokenWarning ? { token_warning: true } : {}) });
   } catch (e) {
     console.error('[ask-mindy-regression] run failed:', e instanceof Error ? e.message : e);
+    await reportCronOutcome(CRON_JOB_NAME, 'error', `regression run failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500));
     return NextResponse.json({ ok: false, error: 'regression run failed; see logs' }, { status: 500 });
   }
 }

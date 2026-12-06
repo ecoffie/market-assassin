@@ -1,0 +1,54 @@
+{
+  "suite": "live-surfaces",
+  "config": null,
+  "sha": "1978eba803608acb67107bd6e679684279f6dd03",
+  "recorded_at": "2026-12-05T13:22:02.027Z",
+  "runs_per_case": 1,
+  "cases": {
+    "health": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "oauth-authorization-server": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "oauth-protected-resource": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "mcp-auth-challenge": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "home": {
+      "pass": true,
+      "blocker": true,
+      "held_out": false
+    },
+    "pricing": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "mcp-page": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "robots": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "sitemap": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    }
+  }
+}

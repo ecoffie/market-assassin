@@ -26,7 +26,8 @@ export function isTodayHomeEnabled(value: string | undefined = process.env.NEXT_
   return value === 'on';
 }
 
-/** The panel a signed-in user lands on (and returns to on reload). */
+/** The panel a signed-in user would land on with the switch on. Not used by /app since 2026-12-03: /app lands on
+ *  Opportunities → SAM Dashboard (Eric: "not the Map / Today"); Today stays a sidebar row + ?panel=today. */
 export function homePanel<P extends string>(enabled: boolean, fallback: P): P | typeof TODAY_PANEL {
   return enabled ? TODAY_PANEL : fallback;
 }

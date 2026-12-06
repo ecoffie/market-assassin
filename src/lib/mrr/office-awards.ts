@@ -52,6 +52,12 @@ export interface OfficeAwardLookupResult {
   error?: string;
   asOf: string | null;
   rows: OfficeAwardRow[];
+  /**
+   * Awards matching the office/NAICS/PSC/state filters BEFORE the row limit (MRR-02), so a full page can say "of N
+   * matching". null when the query failed OR returned no rows: never 0 and never rows.length (unknown is never zero;
+   * an empty grounded result is reported by the caller's own measured-zero finding).
+   */
+  totalMatching?: number | null;
   query: Record<string, unknown>;
   retrievedAt: string;
 }
@@ -106,6 +112,7 @@ export async function queryAwardsByAwardingOffice(
       award_type: string | null;
       award_id: string | null;
       as_of: string | null;
+      total_matching?: number | string | null;
     }>({
       // One row per AWARD (award_id is unique; a PIID is not: older orders reuse short PIIDs under different
       // vehicles). Each transaction counted once (the warehouse holds at least one duplicated txn, 2026-11-28).
@@ -133,7 +140,9 @@ export async function queryAwardsByAwardingOffice(
           ANY_VALUE(pop_state) AS pop_state,
           ANY_VALUE(pop_city) AS pop_city,
           ANY_VALUE(contract_pricing_type) AS award_type,
-          CAST(MAX(action_date) AS STRING) AS as_of
+          CAST(MAX(action_date) AS STRING) AS as_of,
+          -- Matching awards before LIMIT (window over the grouped rows): "of N matching", never inferred from the page.
+          COUNT(*) OVER () AS total_matching
         FROM (
           SELECT * FROM ${BQ_TABLES.awards}
           WHERE awarding_office_code = @office
@@ -189,7 +198,8 @@ export async function queryAwardsByAwardingOffice(
       };
     });
 
-    return { ok: true, asOf, rows: mapped, query, retrievedAt };
+    const total = rows.length ? numOrNull(rows[0].total_matching ?? null) : null;
+    return { ok: true, asOf, rows: mapped, totalMatching: total, query, retrievedAt };
   } catch (err) {
     return {
       ok: false,

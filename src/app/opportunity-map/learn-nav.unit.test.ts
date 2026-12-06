@@ -47,7 +47,10 @@ describe('mobile', () => {
 });
 
 describe('account menu', () => {
-  it('"Your Action Plan" points at /learn', () => {
-    expect(ACCOUNT_MENU_HTML).toMatch(/<a href="\/learn" role="menuitem"><svg[^>]*>[\s\S]*?<\/svg>Your Action Plan<\/a>/);
+  // Owner, 2026-12-03: the account menu is exactly five items; "Your Action Plan" (/learn) left it.
+  // Learn stays reachable from the Map drawer and the site nav (pinned above).
+  it('no longer lists "Your Action Plan" (/learn)', () => {
+    expect(ACCOUNT_MENU_HTML).not.toContain('href="/learn"');
+    expect(ACCOUNT_MENU_HTML).not.toContain('Your Action Plan');
   });
 });

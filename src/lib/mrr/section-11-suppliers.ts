@@ -903,3 +903,34 @@ export async function buildSection11(
     ...supplierContractMeta(req, primaryNaics, args, depthCall, rawCount, true),
   };
 }
+
+/**
+ * MRR-07: the §11 header line on SAM size-data coverage for the NAICS and area, from the market-depth call's own
+ * size-status composition. It sits ABOVE the supplier table so a short or empty table reads as "SAM has little size data
+ * here", never "the market is empty". Unknown when the depth call failed or did not report the composition.
+ */
+export function sizeCoverageField(s11: Pick<Section11, 'calls'>, naicsIn?: string): GroundedField<string> {
+  const call = s11.calls.find((c) => c.tool === 'assess_market_depth');
+  const naics = naicsIn ?? (typeof call?.args?.naics === 'string' ? call.args.naics : undefined);
+  if (!call || !call.ok) {
+    return unknown('SAM size-data coverage was not reported: the market-depth check did not complete.', call ? [call.evidence] : undefined);
+  }
+  const r = (call.result ?? {}) as {
+    size_status_coverage?: number | null; small_status_y?: number; small_status_n?: number;
+    small_status_exception?: number; small_status_unknown?: number;
+  };
+  const cov = r.size_status_coverage;
+  const y = r.small_status_y, n = r.small_status_n, e = r.small_status_exception, u = r.small_status_unknown;
+  if (typeof cov !== 'number' || ![y, n, e, u].every((v) => typeof v === 'number')) {
+    return unknown('SAM size-data coverage was not reported by the market-depth check.', [call.evidence]);
+  }
+  const total = (y as number) + (n as number) + (e as number) + (u as number);
+  const pctText = `${(cov * 100).toFixed(cov > 0 && cov < 0.01 ? 1 : 0)}%`;
+  const parts = [
+    `SAM size data: a small-business size is stated for ${pctText} of the ${total.toLocaleString('en-US')} registered firm${total === 1 ? '' : 's'}${naics ? ` in NAICS ${naics}` : ''} in this area`,
+    `(small ${(y as number).toLocaleString('en-US')} · not small ${(n as number).toLocaleString('en-US')} · SBA size exception ${(e as number).toLocaleString('en-US')} · not stated ${(u as number).toLocaleString('en-US')}).`,
+  ];
+  if ((e as number) > 0) parts.push(`Firms under an SBA size exception are not evaluated against the exception standard here, so they are not counted as small.`);
+  if (cov < 0.5) parts.push('Most firms here have no usable size status in SAM, so a short or empty supplier table reflects missing size data, not an empty market.');
+  return value(parts.join(' '), call.evidence);
+}

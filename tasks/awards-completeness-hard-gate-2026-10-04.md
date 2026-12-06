@@ -1,7 +1,7 @@
 # Production awards completeness hard gate (2026-10-04)
 
 **Status: BUILT + TESTED + run read-only against production. Not merged.** Awaiting review.
-Incident: `tasks/bq-dod-awards-integrity-2026-10-04.md`. Sibling: `tasks/awards-merge-identity-2026-10-04.md` (#1831).
+Incident: `tasks/bq-dod-awards-integrity-2026-10-04.md`. Sibling: `tasks/awards-merge-identity-2026-10-04.md` (#1831). (planned)
 
 ## The blind spot
 

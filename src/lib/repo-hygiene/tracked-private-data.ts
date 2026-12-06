@@ -45,8 +45,6 @@ export const EMAIL_DENSITY_ALLOWLIST: Array<{ prefix: string; reason: string }> 
   { prefix: 'src/data/', reason: 'public contractor / government reference databases served by the app' },
   { prefix: 'data/imports/', reason: 'government point-of-contact imports from public sources' },
   { prefix: 'scripts/demo-rosters/', reason: 'labelled synthetic demo data' },
-  { prefix: 'projects/public-sector-targets/MASTER-REGISTRY.csv', reason: 'public organisational contacts from published sources' },
-  { prefix: 'projects/edc-mbda-partnerships/landscape-research-phase2.md', reason: 'public organisational contacts from published sources' },
   { prefix: 'src/lib/gov-contacts/sblo-refresh.unit.test.ts', reason: 'public small-business liaison contacts (published SBLO directory)' },
 ];
 
