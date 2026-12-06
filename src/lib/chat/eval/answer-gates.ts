@@ -31,7 +31,7 @@ const BARE_UPDATED = new RegExp(`\\b(?:updated|refreshed|synced|checked)(?: on)?
 const NOTICE_SUBJECT = /\b(?:the|this|that|its|their|each|an?)\s+(?:(?!data\b|records?\b|results?\b|figures?\b|sam\.gov\b|numbers?\b|indexed\b|cached\b|stored\b|tracked\b|mindy\b|our\b)[\w&-]+\s+){0,3}?(?:solicitations?|notices?|amendments?|rfps?|rfqs?|rfis?|sources sought|postings?|synopsis|presolicitations?)\s+(?:was|were|has been|have been|had been)\s+$/i;
 
 const FRESHNESS: ReadonlyArray<RegExp> = [
-  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ](?:${MON}|may\\b)|(?:this|last) (?:month|week|quarter)(?!['\u2019]s\\b)|${WHEN})`, 'gi'),
+  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ](?:${MON}|may\\b)|(?:this|last) (?:month|week|quarter)(?!['\u2019]s\\s+(?:amendments?|modifications?|revisions?|notices?|postings?|due dates?|deadlines?|extensions?|q&a|questions and answers|answers)\\b)|${WHEN})`, 'gi'),
   /\b(?:data|records?|information|results?|figures?) (?:is |are )?(?:current|updated|complete) (?:through|as of|to)\b/gi,
   /\b(?:is|are) current (?:through|as of)\b/gi,
   /\bdata through\b/gi,
@@ -165,14 +165,15 @@ function claimHorizon(claim: string, after = ''): Horizon {
   if (own !== 'any' || !after) return own;
   // The clause ends at punctuation or a coordinating "and"/"but": "No contracts are listed and forecasts show nothing"
   // is a horizon-less claim, never a Coming soon one (#3085).
-  return horizonOf(after.split(/[.;!?,\n]|\s(?:and|but)\s/i)[0].slice(0, 60).toLowerCase());
+  // An "and" followed by an auxiliary ("and are planned") shares the claim's subject and does not end the clause.
+  return horizonOf(after.split(/[.;!?,\n]|\s(?:and|but)\s(?!(?:are|is|was|were|have|has|had|will|would|can|could|may|might|remain|be|being|not)\b)/i)[0].slice(0, 60).toLowerCase());
 }
 
 function horizonOf(c: string): Horizon {
   if (/recompet|expir|coming back|come back|coming up for/.test(c)) return 'back';
   // "planned" counts only as a planned BUY ("planned procurements", "are planned"), never a generic "your planned
   // services", which let the soon horizon's zero excuse a claim about something else (#3085).
-  if (/forecast|upcoming|coming soon|planned (?:procure|acquisition|buy|purchase|award|solicitation|requirement|contract|opportunit)|\b(?:is|are|being) planned\b/.test(c)) return 'soon';
+  if (/forecast|upcoming|coming soon|planned (?:procure|acquisition|buy|purchase|award|solicitation|requirement|contract|opportunit)|\b(?:is|are|being|was|were)(?:\s+(?:not|yet|now|still|also|\w+ly))*\s+planned\b/.test(c)) return 'soon';
   if (/opportunit|notice|solicitation|\bopen\b|\bactive\b/.test(c)) return 'open';
   return 'any';
 }

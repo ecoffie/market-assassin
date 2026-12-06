@@ -461,6 +461,29 @@
         "unavailable_as_zero"
       ],
       "note": "#3085 P2: Z11 without the comma, so a combined claim-plus-clause read would wrongly pick Coming soon; discriminates the own-noun-first rule"
+    },
+    {
+      "id": "F26",
+      "answer": "As of this week’s sync, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 Codex P1: the possessive exception covers notice events only (amendment), never a data sync"
+    },
+    {
+      "id": "Z16",
+      "answer": "No contracts are budgeted and are planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex P1: an 'and' that shares the claim's subject ('and are planned') does not end the clause"
+    },
+    {
+      "id": "Z17",
+      "answer": "No contracts are currently planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex P1: an adverb between the auxiliary and 'planned' still reads as Coming soon"
     }
   ]
 }
