@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseMasCsv, rollUpMasContracts, elibraryDate, masContractKey, decodeElibraryCsv, addWriteCount } from './mas-parse';
+import { parseMasCsv, rollUpMasContracts, elibraryDate, masContractKey, decodeElibraryCsv, addWriteCount, masLoadRefusal } from './mas-parse';
 
 // SYNTHETIC fixture in eLibrary's exact header shape (embedded newline + doubled spaces, latin-1). No real vendor
 // contact data.
@@ -102,6 +102,42 @@ describe('migration shape', () => {
     }
     const down = readFileSync(join(process.cwd(), 'supabase', 'rollbacks', '20261129_gsa_mas_holders.down.sql'), 'utf8');
     expect(down).toMatch(/DROP TABLE IF EXISTS public\.gsa_mas_contracts;/);
+    // the runner's ledger row goes too, or it would still think the file is applied
+    expect(down).toContain("DELETE FROM public.schema_migrations WHERE version = '20261129_gsa_mas_holders.sql';");
+  });
+});
+
+describe('Codex + Reviewer B on e0cc0450', () => {
+  const text = decodeElibraryCsv(readFileSync(FIXTURE));
+  // The header record ends at the line break after the quoted, embedded-newline "SAM\nUEI" cell's row.
+  const headerOnly = () => parseMasCsv(text.slice(0, text.indexOf('\n', text.indexOf('UEI"')) + 1));
+  it('the real fixture is loadable', () => {
+    expect(masLoadRefusal(parseMasCsv(text))).toBeNull();
+  });
+  it('a header-only / zero-row download is refused (never "0 holders")', () => {
+    const r = headerOnly();
+    expect(r.header_missing).toEqual([]);
+    expect(r.rows).toEqual([]);
+    expect(masLoadRefusal(r)).toMatch(/no holder rows/);
+  });
+  it('a truncated row (fewer cells than the header) is never kept as "open, no flags" and makes the file unloadable', () => {
+    // The real file, then one holder row cut off after the contract number (no closed/flag cells).
+    const full = parseMasCsv(text);
+    const r = parseMasCsv(text + 'Facilities,Facilities Services,MAS,561210,CUT OFF LLC,GS-07F-9999Z\n');
+    expect(r.truncated_rows).toBe(1);
+    expect(r.rows.length).toBe(full.rows.length); // the cut row is not kept
+    expect(r.rows.some((x) => x.contract_key === 'GS07F9999Z')).toBe(false);
+    expect(masLoadRefusal(r)).toMatch(/cut off/);
+  });
+  it('the loader refuses before any write, and the migration revokes API-role privileges; rollback warns about history', () => {
+    const load = readFileSync(join(process.cwd(), 'scripts', 'gsa-mas-load.ts'), 'utf8');
+    expect(load.indexOf('masLoadRefusal(parsed)')).toBeGreaterThan(-1);
+    expect(load.indexOf('masLoadRefusal(parsed)')).toBeLessThan(load.indexOf('if (!GO)'));
+    const sql = readFileSync(join(process.cwd(), 'supabase', 'migrations', '20261129_gsa_mas_holders.sql'), 'utf8');
+    expect(sql).toContain('REVOKE ALL ON public.gsa_mas_contracts, public.gsa_mas_contract_sins FROM anon;');
+    expect(sql).toContain('REVOKE ALL ON public.gsa_mas_contracts, public.gsa_mas_contract_sins FROM authenticated;');
+    const down = readFileSync(join(process.cwd(), 'supabase', 'rollbacks', '20261129_gsa_mas_holders.down.sql'), 'utf8');
+    expect(down).toMatch(/PERMANENT LOSS after any refresh/);
   });
 });
 

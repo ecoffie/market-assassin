@@ -69,6 +69,9 @@ export interface MasParseResult {
   rows: MasSinRow[];
   dropped_rows: number;
   header_missing: string[];
+  /** Rows with a contract number but FEWER cells than the header (cut off): their missing flags/closed cells are
+   *  unknown, so they are never kept as "open, no flags". Any such row makes the file unloadable (masLoadRefusal). */
+  truncated_rows: number;
 }
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -104,7 +107,7 @@ export function decodeElibraryCsv(bytes: Uint8Array): string {
 
 export function parseMasCsv(text: string): MasParseResult {
   const records = parse(text, { relax_column_count: true, skip_empty_lines: false, bom: true }) as string[][];
-  if (!records.length) return { rows: [], dropped_rows: 0, header_missing: ['(empty file)'] };
+  if (!records.length) return { rows: [], dropped_rows: 0, header_missing: ['(empty file)'], truncated_rows: 0 };
   const header = records[0].map((h) => norm(String(h ?? '')));
   const col = (name: string) => header.indexOf(norm(name));
   // A missing flag or closed column would silently read as "not small business" / "open": unknown passed off as a
@@ -112,7 +115,7 @@ export function parseMasCsv(text: string): MasParseResult {
   const required = ['Category', 'Vendor', 'Contract #', 'SAM UEI', 'Current Option Period End Date', 'Ultimate Contract End Date',
     'Closed for New Award', ...FLAG_COLUMNS.map(([h]) => h)];
   const header_missing = required.filter((n) => col(n) < 0);
-  if (header_missing.length) return { rows: [], dropped_rows: records.length - 1, header_missing };
+  if (header_missing.length) return { rows: [], dropped_rows: records.length - 1, header_missing, truncated_rows: 0 };
 
   const at = (r: string[], name: string) => {
     const i = col(name);
@@ -120,10 +123,12 @@ export function parseMasCsv(text: string): MasParseResult {
   };
   const rows: MasSinRow[] = [];
   let dropped = 0;
+  let truncated = 0;
   for (const r of records.slice(1)) {
     const contract = clean(at(r, 'Contract #'));
     const sin = clean(at(r, 'Category'));
     if (!contract || !sin) { dropped += 1; continue; }
+    if (r.length < header.length) { truncated += 1; continue; } // cut-off row: unknown cells, never "open, no flags"
     const flags: string[] = [];
     for (const [h, code] of FLAG_COLUMNS) if (clean(at(r, h))) flags.push(code);
     rows.push({
@@ -146,7 +151,7 @@ export function parseMasCsv(text: string): MasParseResult {
       eight_a_sole_source_exit: elibraryDate(at(r, '8(a) Sole Souce exit date')),
     });
   }
-  return { rows, dropped_rows: dropped, header_missing: [] };
+  return { rows, dropped_rows: dropped, header_missing: [], truncated_rows: truncated };
 }
 
 export interface MasContract {
@@ -195,5 +200,16 @@ export function rollUpMasContracts(rows: MasSinRow[]): MasContract[] {
 export function addWriteCount(total: number | null, count: number | null | undefined): number | null {
   if (total === null || typeof count !== 'number') return null;
   return total + count;
+}
+
+/**
+ * Why a parsed file must NOT be written (null = loadable). A header-only / zero-row download is a failed download,
+ * never "0 holders"; a truncated row means part of the file is unknown; missing columns fail closed.
+ */
+export function masLoadRefusal(parsed: MasParseResult): string | null {
+  if (parsed.header_missing.length) return `the file is missing columns ${parsed.header_missing.join(', ')} (eLibrary format changed?)`;
+  if (parsed.truncated_rows > 0) return `${parsed.truncated_rows} row(s) are cut off (fewer cells than the header); the file is incomplete`;
+  if (parsed.rows.length === 0) return 'the file has no holder rows (header-only or empty download); refusing to load 0 holders';
+  return null;
 }
 

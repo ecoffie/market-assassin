@@ -12,7 +12,7 @@
  * ⛔ Do not run --go without Eric's explicit approval (CLAUDE.md rule 11: bulk write).
  */
 import { readFileSync } from 'node:fs';
-import { addWriteCount, decodeElibraryCsv, MAS_CSV_URL, parseMasCsv, rollUpMasContracts } from '../src/lib/gsa/mas-parse';
+import { addWriteCount, masLoadRefusal, decodeElibraryCsv, MAS_CSV_URL, parseMasCsv, rollUpMasContracts } from '../src/lib/gsa/mas-parse';
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -32,12 +32,14 @@ async function load(): Promise<{ text: string; lastModified: string | null; sour
 async function main() {
   const { text, lastModified, source } = await load();
   const parsed = parseMasCsv(text);
-  if (parsed.header_missing.length) throw new Error(`refusing: the file is missing columns ${parsed.header_missing.join(', ')} (eLibrary format changed?)`);
+  // Checked BEFORE any write: missing columns, truncated rows, or a zero-row file never load (or report) as data.
+  const refusal = masLoadRefusal(parsed);
+  if (refusal) throw new Error(`refusing: ${refusal}`);
   const contracts = rollUpMasContracts(parsed.rows);
   const sins = new Set(parsed.rows.map((r) => r.sin));
   console.log(`source          ${source}`);
   console.log(`last-modified   ${lastModified ?? '(local file)'}`);
-  console.log(`contract×SIN    ${parsed.rows.length} rows (${parsed.dropped_rows} footer/blank rows dropped)`);
+  console.log(`contract×SIN    ${parsed.rows.length} rows (${parsed.dropped_rows} footer/blank rows dropped, ${parsed.truncated_rows} truncated)`);
   console.log(`contracts       ${contracts.length}   SINs ${sins.size}   without UEI ${contracts.filter((c) => !c.uei).length}`);
   console.log(`closed (all SINs) ${contracts.filter((c) => c.closed_for_new_award).length}`);
   console.log('sample          ' + JSON.stringify(contracts[0]));

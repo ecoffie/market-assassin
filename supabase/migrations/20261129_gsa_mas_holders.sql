@@ -48,3 +48,15 @@ ALTER TABLE public.gsa_mas_contracts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gsa_mas_contracts FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.gsa_mas_contract_sins ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gsa_mas_contract_sins FORCE ROW LEVEL SECURITY;
+
+-- Defence in depth: the API roles get no table privileges at all (RLS already denies them). Guarded so the file
+-- also runs where those roles do not exist (local PGlite tests).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON public.gsa_mas_contracts, public.gsa_mas_contract_sins FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON public.gsa_mas_contracts, public.gsa_mas_contract_sins FROM authenticated;
+  END IF;
+END $$;
