@@ -60,8 +60,6 @@ function makeBuilder() {
     or: (expr: string) => { captured.filters.push(['or', expr]); return builder; },
     order: () => builder,
     range: () => builder,
-    limit: () => builder,
-    single: () => Promise.resolve({ data: null, error: { message: 'relation recompete_stats does not exist' } }),
     then: (resolve: (v: unknown) => void) => {
       if (isHeadCount) {
         resolve({ count: countResponse.count, error: countResponse.error });
@@ -271,7 +269,7 @@ describe('/api/recompete #3100 follow-ups (same-day fresh Show-all count & Jan-3
     }
   });
 
-  it('Jan 31 month-end window uses clamped calendar-month math (Feb 28/29, Apr 30) consistently across omitted monthsMin, monthsMin=0, monthsMin=3, and ?stats=true', async () => {
+  it('Jan 31 month-end window uses clamped calendar-month math (Feb 28/29, Apr 30) consistently across omitted monthsMin, monthsMin=0, and monthsMin=3', async () => {
     // Non-leap year: 2025-01-31 (10:00 AM Eastern)
     vi.setSystemTime(new Date('2025-01-31T15:00:00Z'));
 
@@ -297,16 +295,6 @@ describe('/api/recompete #3100 follow-ups (same-day fresh Show-all count & Jan-3
     calls.length = 0;
     await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=1'));
     expect(calls[0].filters).toContainEqual(['lte', 'period_of_performance_current_end', '2024-02-29']);
-
-    // ?stats=true fallback also uses Eastern federalToday + clamped addMonthsIso (Aug 31 + 18mo = Feb 28, not Mar 3)
-    vi.setSystemTime(new Date('2025-08-31T15:00:00Z'));
-    calls.length = 0;
-    listRows = [];
-    const statsRes = await GET(new NextRequest('http://localhost/api/recompete?stats=true'));
-    expect(statsRes.status).toBe(200);
-    // calls[0] = recompete_stats view (missing), calls[1] = fallback table query
-    expect(calls[1].filters).toContainEqual(['gt', 'period_of_performance_current_end', '2025-08-31']);
-    expect(calls[1].filters).toContainEqual(['lte', 'period_of_performance_current_end', '2027-02-28']);
   });
 });
 

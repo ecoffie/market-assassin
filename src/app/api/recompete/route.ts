@@ -131,10 +131,11 @@ async function computeRecompeteStatsFromTable(supabase: any) {
     agencies: 0, incumbents: 0, naics_codes: 0, last_sync: null as string | null,
   };
   try {
-    // Use the same Eastern federal day + clamped calendar-month math as the main list
-    // and MCP get_expiring_contracts (#3100): e.g. Aug 31 + 18mo → Feb 28 (never Mar 3).
-    const today = federalToday(new Date());
-    const end18 = addMonthsIso(today, 18);
+    const now = new Date();
+    const iso = (d: Date) => d.toISOString().split('T')[0];
+    const plusMonths = (n: number) => { const d = new Date(now); d.setMonth(d.getMonth() + n); return iso(d); };
+    const today = iso(now);
+    const end18 = plusMonths(18);
     const statsCols = 'potential_total_value, recompete_likelihood, awarding_agency, incumbent_name, naics_code, period_of_performance_current_end';
     const statsBase = () => supabase
       .from('recompete_opportunities')
@@ -149,8 +150,8 @@ async function computeRecompeteStatsFromTable(supabase: any) {
     // quality_flag column pre-migration) so stats don't silently return all-zeros.
     if (error) ({ data, error } = await statsBase());
     if (error || !data) return empty;
-    const end6 = addMonthsIso(today, 6);
-    const end12 = addMonthsIso(today, 12);
+    const end6 = plusMonths(6);
+    const end12 = plusMonths(12);
     const agencies = new Set<string>();
     const incumbents = new Set<string>();
     const naics = new Set<string>();
