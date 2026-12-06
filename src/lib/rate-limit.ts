@@ -114,32 +114,51 @@ const CONTENT_LIMIT = 10;
 const CONTENT_WINDOW_SECONDS = 86400;
 const contentKey = (email: string) => `content:${email.toLowerCase()}`;
 
-/**
- * Content quota, checked WITHOUT spending it (Codex on #3054): the counter moves only when a generation succeeds
- * (recordContentGeneration), so a failed, invalid or over-limit request never counts and the count never exceeds the
- * cap. On a KV failure it falls back to the same per-instance limiter checkRateLimit uses.
- */
-export async function peekContentQuota(email: string): Promise<RateLimitResult> {
-  const kvKey = `rl:${contentKey(email)}`;
-  try {
-    const count = (await kv.get<number>(kvKey)) ?? 0;
-    const ttl = await kv.ttl(kvKey);
-    const resetAt = Math.floor(Date.now() / 1000) + (ttl > 0 ? ttl : CONTENT_WINDOW_SECONDS);
-    return { allowed: count < CONTENT_LIMIT, remaining: Math.max(0, CONTENT_LIMIT - count), limit: CONTENT_LIMIT, resetAt };
-  } catch (error) {
-    console.warn(`[RateLimit] KV unavailable for ${kvKey}; using per-instance fallback limiter`, error);
-    return checkLocalRateLimit(kvKey, CONTENT_LIMIT, CONTENT_WINDOW_SECONDS);
-  }
+export interface ContentReservation extends RateLimitResult {
+  /** Where the slot was taken: the shared KV counter, or the per-instance fallback (KV failed). null = refused. */
+  via: 'kv' | 'local' | null;
 }
 
-/** Counts ONE successful content generation against the account's daily quota. Never throws. */
-export async function recordContentGeneration(email: string): Promise<void> {
+/**
+ * RESERVES one content generation BEFORE the model runs, atomically (Reviewer A on #3054): parallel requests from one
+ * account can never all pass, because each takes a slot with INCR and a request past the cap gives its slot back and is
+ * refused. A KV failure falls back to the per-instance limiter (as before). Refund the slot with
+ * refundContentGeneration when the generation fails or returns no posts, so only successful generations count and the
+ * counter never reads above the cap.
+ */
+export async function reserveContentGeneration(email: string): Promise<ContentReservation> {
   const kvKey = `rl:${contentKey(email)}`;
   try {
     const n = await kv.incr(kvKey);
     if (n === 1) await kv.expire(kvKey, CONTENT_WINDOW_SECONDS);
+    const ttl = await kv.ttl(kvKey).catch(() => -1);
+    const resetAt = Math.floor(Date.now() / 1000) + (ttl > 0 ? ttl : CONTENT_WINDOW_SECONDS);
+    if (n > CONTENT_LIMIT) {
+      await kv.decr(kvKey).catch(() => undefined);
+      return { allowed: false, remaining: 0, limit: CONTENT_LIMIT, resetAt, via: null };
+    }
+    return { allowed: true, remaining: Math.max(0, CONTENT_LIMIT - n), limit: CONTENT_LIMIT, resetAt, via: 'kv' };
   } catch (error) {
-    console.warn(`[RateLimit] Could not record content generation for ${kvKey}`, error);
+    console.warn(`[RateLimit] KV unavailable for ${kvKey}; using per-instance fallback limiter`, error);
+    const local = checkLocalRateLimit(kvKey, CONTENT_LIMIT, CONTENT_WINDOW_SECONDS);
+    return { ...local, via: local.allowed ? 'local' : null };
+  }
+}
+
+/** Gives back a reserved slot (failed or empty generation). Never throws; never takes the counter below 0. */
+export async function refundContentGeneration(email: string, reservation: Pick<ContentReservation, 'via'>): Promise<void> {
+  const kvKey = `rl:${contentKey(email)}`;
+  if (reservation.via === 'local') {
+    const entry = localWindows.get(kvKey);
+    if (entry && entry.count > 0) entry.count -= 1;
+    return;
+  }
+  if (reservation.via !== 'kv') return;
+  try {
+    const n = await kv.decr(kvKey);
+    if (n < 0) await kv.set(kvKey, 0, { keepTtl: true });
+  } catch (error) {
+    console.warn(`[RateLimit] Could not refund content generation for ${kvKey}`, error);
   }
 }
 

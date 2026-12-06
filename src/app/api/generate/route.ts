@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPainPointsForAgency, categorizePainPoints } from '@/lib/utils/pain-points';
-import { getContentUsage, peekContentQuota, rateLimitResponse, recordContentGeneration } from '@/lib/rate-limit';
+import { getContentUsage, rateLimitResponse, refundContentGeneration, reserveContentGeneration, type ContentReservation } from '@/lib/rate-limit';
 import { identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
 import { trackGeneration } from '@/lib/abuse-detection';
 import { hasContentGeneratorAccess } from '@/lib/access-codes';
@@ -190,6 +190,8 @@ export async function OPTIONS() {
 
 // Main POST handler
 export async function POST(request: NextRequest) {
+  // A content-quota slot reserved for this request and not yet settled (refunded on failure).
+  let reservation: { email: string; r: ContentReservation } | null = null;
   try {
     const body = await request.json();
     const {
@@ -256,11 +258,12 @@ export async function POST(request: NextRequest) {
       }, { status: 400, headers: corsHeaders });
     }
 
-    // The verified account's own content quota, checked AFTER validation and WITHOUT spending it: only a successful
-    // generation counts (recordContentGeneration below), so failed, invalid and over-limit attempts never do
-    // (Codex on #3054).
-    const rl = await peekContentQuota(userEmail);
+    // The verified account's own content quota, RESERVED atomically after validation and before the model runs
+    // (Reviewer A on #3054: a peek let parallel requests all pass). A failed or empty generation refunds the slot, so
+    // only successful generations count and invalid / over-limit attempts never do.
+    const rl = await reserveContentGeneration(userEmail);
     if (!rl.allowed) return rateLimitResponse(rl);
+    reservation = { email: userEmail, r: rl };
     trackGeneration(userEmail);
 
     // Build company profile data
@@ -520,9 +523,10 @@ Output ONLY the post text, followed by hashtags on separate lines.`;
       }
     }
 
-    // Count this successful generation (posts were produced), then return the account's usage so the page can show
-    // it (Codex on #3054). An empty batch is not a success and is not counted.
-    if (posts.length > 0) await recordContentGeneration(userEmail);
+    // The reserved slot stays spent only when posts were produced; an empty batch is not a success and is refunded.
+    // Then return the account's usage so the page can show it (Codex on #3054).
+    if (posts.length === 0) { await refundContentGeneration(userEmail, rl); }
+    reservation = null; // settled: the catch below must not refund it again
     const usage = await getContentUsage(userEmail);
     return NextResponse.json({
       success: true,
@@ -538,6 +542,8 @@ Output ONLY the post text, followed by hashtags on separate lines.`;
 
   } catch (error) {
     console.error('[Content Reaper] Error:', error);
+    // A generation that failed after reserving a slot gives it back: a failed attempt never counts.
+    if (reservation) await refundContentGeneration(reservation.email, reservation.r);
     return NextResponse.json({
       success: false,
       error: error instanceof Error ? error.message : 'Failed to generate content'
