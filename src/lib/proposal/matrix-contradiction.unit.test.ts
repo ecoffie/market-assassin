@@ -69,6 +69,10 @@ describe('contradictedTerms', () => {
       'Submit pricing in the technical volume.',
       'Offerors shall not submit pricing in the technical volume unless the Contracting Officer requests it.',
     ).length).toBeGreaterThan(0);
+    expect(contradictedTerms(
+      'The contractor may use subcontractors with written notice.',
+      'The contractor shall not use subcontractors without written approval.',
+    ).length).toBeGreaterThan(0);
     // Approval-based paraphrase stays faithful.
     expect(contradictedTerms(
       'Key personnel substitutions require Contracting Officer approval.',
@@ -111,8 +115,11 @@ describe('contradictedTerms', () => {
     expect(contradictedTerms('Submit proposals by 2:00 PM PT.', 'Offerors shall submit proposals by 2:00 PM ET.').length).toBeGreaterThan(0);
     // Paired time+zone: "10 AM ET (7 AM PT)" must NOT verify "10 AM PT".
     expect(contradictedTerms('Proposals are due at 10 AM PT.', 'Proposals are due at 10 AM ET (7 AM PT).').length).toBeGreaterThan(0);
-    // Acronym "CST reports" without clock-time context is NOT misread as Central Standard Time.
+    // Acronym "CST reports" and "20 CT scanners" without clock markers are NOT misread as time zones.
     expect(contradictedTerms('Submit CST reports by 2 PM.', 'Submit Contractor Safety Team reports by 2 PM Eastern Time.')).toEqual([]);
+    expect(contradictedTerms('Provide 20 CT scanners by 2:00 PM Eastern Time.', 'Provide 20 computed tomography scanners by 2:00 PM Eastern Time.')).toEqual([]);
+    // "not only ... but also" is not a prohibition.
+    expect(contradictedTerms('The contractor shall submit the signed safety plan.', 'The contractor shall not only submit the signed safety plan but also maintain a copy.')).toEqual([]);
     // 12h ↔ 24h equivalence ("10:00 AM" ≡ "10:00").
     expect(contradictedTerms('Questions are due at 10:00 AM.', 'Questions are due at 10:00; proposals are due at 2:00 PM.')).toEqual([]);
     // Faithful equivalences still pass.

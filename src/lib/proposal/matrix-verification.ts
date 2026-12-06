@@ -310,11 +310,11 @@ const TZ_ABBR_INFO: Record<string, { region: string; variant: 'std' | 'dst' | 'g
 };
 
 /**
- * Match zone abbreviations (both 2-letter ET/PT and 3-4 letter EST/EDT/CST/PST/UTC) ONLY in clock-time
- * or parenthetical time-zone context ("2:00 PM EST", "10:00EST", "2 p.m. ET", "Eastern Time (EST)")
- * so unrelated acronyms like "CST reports" are not misread as Central Standard Time.
+ * Match zone abbreviations (both 2-letter ET/PT and 3-4 letter EST/EDT/CST/PST/UTC) ONLY with a real
+ * clock marker (`HH:MM` or `AM`/`PM`) or parenthetical time-zone context ("2:00 PM EST", "10:00EST",
+ * "2 p.m. ET", "Eastern Time (EST)") so "20 CT scanners" or "CST reports" are not misread as time zones.
  */
-const TZ_ABBR_CONTEXT_RE = /(?:\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?\s*|time\s*\(\s*)(est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
+const TZ_ABBR_CONTEXT_RE = /(?:\b\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?\s*|\b\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)\s*|time\s*\(\s*)(est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
 
 function extractTimeZones(norm: string): TimeZoneMention[] {
   const out: TimeZoneMention[] = [];
@@ -473,49 +473,62 @@ function obligationStrength(text: string): {
   return { mandatoryByVerb, permissiveByVerb, mandatoryModals, permissiveModals };
 }
 
-const APPROVAL_OR_CONDITION_WORDS = new Set([
-  'without', 'unless', 'except', 'until', 'approval', 'approved', 'approve', 'consent',
-  'permission', 'authorized', 'authorization', 'require', 'requires', 'required', 'prior',
-  'written', 'only', 'provided', 'requested', 'requests', 'request',
-]);
+const CONDITION_GENERIC_MODIFIERS = new Set(['written', 'prior', 'advance', 'formal', 'express', 'explicit', 'contracting', 'officer']);
 
 /**
  * Word stems by polarity. Only an obligation's own negation counts: a modal + "not" ("shall not exceed", "do not
- * include"), "cannot", "never" or a contraction. The negated stem is the FIRST word after it (the verb, not its
- * object), so "submitted not later than" and "including but not limited to" are not reversals. A negation with a
- * condition ("shall not substitute key personnel without approval") is tracked separately in `condNeg` so a
- * faithful approval-based paraphrase passes while an unconditional permission ("may substitute key personnel")
- * is withheld.
+ * include"), "cannot", "never" or a contraction. Excludes "not only … but also". The negated stem is the FIRST
+ * word after it (the verb, not its object), so "submitted not later than" and "including but not limited to" are
+ * not reversals. A negation with a condition ("shall not substitute key personnel without approval") records the
+ * condition's substantive stems (e.g. "approv") so an approval-based paraphrase passes while unconditional
+ * permission ("may substitute") or a substituted condition ("written notice" vs "written approval") is withheld.
  */
-function polarity(text: string): { pos: Map<string, string>; neg: Map<string, string>; condNeg: Map<string, string>; hasConditionCue: boolean } {
+function polarity(text: string): {
+  pos: Map<string, string>;
+  neg: Map<string, string>;
+  condNeg: Map<string, { verb: string; conditionStems: string[] }>;
+  allStems: Set<string>;
+} {
   const toks = normalize(text).split(/[^a-z0-9']+/).filter(Boolean);
   const negAt = new Set<number>();
-  const conditional = new Set<number>();
+  const condMeta = new Map<number, string[]>();
   toks.forEach((t, i) => {
+    if (t === 'not' && toks[i + 1] === 'only') return;
     if (!((t === 'not' && MODALS.has(toks[i - 1] ?? '')) || CONTRACTED.has(t))) return;
     for (let j = i + 1; j < Math.min(toks.length, i + 4); j++) {
       if (!isContent(toks[j])) continue;
       // "shall not substitute … without approval" is a conditional prohibition.
-      const cond = toks.slice(j + 1, j + 10).some((x) => CONDITIONS.has(x));
-      (cond ? conditional : negAt).add(j);
+      const tail = toks.slice(j + 1, j + 12);
+      const condIdx = tail.findIndex((x) => CONDITIONS.has(x));
+      if (condIdx >= 0) {
+        const condWords = tail
+          .slice(condIdx + 1, condIdx + 7)
+          .filter((w) => isContent(w) && !CONDITION_GENERIC_MODIFIERS.has(w))
+          .map(stem);
+        condMeta.set(j, condWords);
+      } else {
+        negAt.add(j);
+      }
       break;
     }
   });
   // stem → the first surface word, so a reason names the word the reader sees.
   const pos = new Map<string, string>();
   const neg = new Map<string, string>();
-  const condNeg = new Map<string, string>();
+  const condNeg = new Map<string, { verb: string; conditionStems: string[] }>();
+  const allStems = new Set<string>();
   toks.forEach((t, i) => {
     if (!isContent(t)) return;
-    if (conditional.has(i)) {
-      if (!condNeg.has(stem(t))) condNeg.set(stem(t), t);
+    const k = stem(t);
+    allStems.add(k);
+    if (condMeta.has(i)) {
+      if (!condNeg.has(k)) condNeg.set(k, { verb: t, conditionStems: condMeta.get(i)! });
       return;
     }
     const m = negAt.has(i) ? neg : pos;
-    if (!m.has(stem(t))) m.set(stem(t), t);
+    if (!m.has(k)) m.set(k, t);
   });
-  const hasConditionCue = toks.some((t) => APPROVAL_OR_CONDITION_WORDS.has(t));
-  return { pos, neg, condNeg, hasConditionCue };
+  return { pos, neg, condNeg, allStems };
 }
 
 /** "2:00 PM" ≡ "2pm": a clock time with its meridiem. */
@@ -621,15 +634,17 @@ export function contradictedTerms(requirement: string, evidence: string): string
     }
   }
 
-  // Negation polarity flips (including dropping the approval/condition from a conditional prohibition).
+  // Negation polarity flips (including dropping or replacing the condition on a conditional prohibition).
   const r = polarity(requirement);
   const e = polarity(evidence);
   for (const [k, w] of r.pos) if (e.neg.has(k) && !e.pos.has(k)) out.push(`${w} (evidence: not ${e.neg.get(k)})`);
   for (const [k, w] of r.neg) if (e.pos.has(k) && !e.neg.has(k)) out.push(`not ${w} (evidence: ${e.pos.get(k)})`);
-  if (!r.hasConditionCue) {
-    for (const [k, w] of r.pos) {
-      if (e.condNeg.has(k) && !e.pos.has(k)) out.push(`${w} (evidence: conditional prohibition on ${e.condNeg.get(k)})`);
-    }
+  for (const [k, w] of r.pos) {
+    const cond = e.condNeg.get(k);
+    if (!cond || e.pos.has(k)) continue;
+    const preservesCondition = cond.conditionStems.length > 0
+      && cond.conditionStems.some((cs) => r.allStems.has(cs));
+    if (!preservesCondition) out.push(`${w} (evidence: conditional prohibition on ${cond.verb})`);
   }
 
   // Plain modality flips (mandatory shall/must/will/required vs permissive may/can/should/could/optional).
