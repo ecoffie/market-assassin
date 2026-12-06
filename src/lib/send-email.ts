@@ -1,11 +1,14 @@
 import { assertNoLegacyDestinations } from '@/lib/email/legacy-destination-guard';
+import { reservedDomainBlock } from '@/lib/email/reserved-domains';
 import { fillUnsubscribePlaceholder, fillUnsubscribePlaceholderText, listUnsubscribeHeaders, UNSUBSCRIBE_URL_PLACEHOLDER } from '@/lib/email/unsubscribe';
 
-const MINDY_UNSUB_FALLBACK = 'https://getmindy.ai/alerts/preferences';
+// No signing secret: the signed-in-safe preferences page (never the token-only /alerts/preferences).
+const MINDY_UNSUB_FALLBACK = MINDY_PREFERENCES_URL;
 import { Resend } from 'resend';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { createSecureAccessUrl } from '@/lib/access-links';
 import { appendEmailUtm } from '@/lib/engagement';
+import { MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
 
 // Where a PAYING customer lands from a purchase email: the product (the Map). Not
 // /market-intelligence — that is an upgrade page (plan cards + trial links) whose email box
@@ -174,7 +177,7 @@ const CAP_EXEMPT_TYPES = new Set([
   // to send earlier in the same 24h could push the daily alert over 3/day and get
   // it recorded as `send_guard_blocked` — the paid user silently loses the thing
   // they signed up for while still receiving the upsell.
-  // Real case (2026-07-31): marketresearch@xcelligen.com, a paying user with 12
+  // Real case (2026-07-31): <customer email>, a paying user with 12
   // NAICS and 40 keywords, was blocked out of his alert after an upgrade_drip_d1
   // and several 2FA codes filled his quota. He emailed support saying alerts had
   // stopped.
@@ -215,7 +218,7 @@ const PROMOTIONAL_TYPES = new Set([
 /**
  * Global send guard (#58) — checks BEFORE any provider call, across ALL ~15 email
  * streams. Returns a reason string to BLOCK, or null to allow. Transactional
- * emails always pass. Eric: krithi@datanetiix.com got 12 emails/day → churned;
+ * emails always pass. Eric: <customer email> got 12 emails/day → churned;
  * no single stream was at fault, there was just no global cap.
  */
 const DAILY_EMAIL_CAP = Number(process.env.EMAIL_DAILY_CAP || 3); // non-transactional / recipient / day
@@ -227,6 +230,10 @@ async function emailGuardBlock(to: string, emailType: string | undefined, transa
   // domain, damaging the sender reputation every real Mindy email depends on.
   // Unconditional: even "transactional" must not be delivered here.
   if (email.endsWith('@clients.getmindy.ai')) return 'synthetic_client_address';
+  // NEVER email a reserved test domain (example.com, .test, .invalid…) from a deployment: undeliverable by definition.
+  // Health checks use unique synthetic addresses there so they never send real mail.
+  const reserved = reservedDomainBlock(email);
+  if (reserved) return reserved;
   // email_suppressions is MAILBOX suppression (hard bounce, complaint, provider list,
   // repeated transient bounce — written by the Resend webhook, src/lib/email/suppression.ts).
   // It blocks every non-transactional stream below. User-initiated transactional mail

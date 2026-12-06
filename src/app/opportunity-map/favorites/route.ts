@@ -36,6 +36,7 @@ import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { WATCH_BADGE_LABEL_JS } from '@/lib/saved-searches/badge-label';
 
 export const dynamic = 'force-dynamic';
 
@@ -114,6 +115,10 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   .grp.soon .gdot{background:var(--warm)}
   .grp.watch .gdot{background:var(--blue)}
   .grp.closed .gdot{background:var(--faint)}
+  .grptoggle{background:none;border:0;padding:0;cursor:pointer;font:inherit;text-align:left}
+  .grptoggle:hover .gtitle{color:var(--sub)}
+  .gchev{width:14px;height:14px;flex:none;fill:none;stroke:var(--faint);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+  .gchev.open{transform:rotate(90deg)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
   /* ── The DECISION CARD (copied behavior from the map's cardHTML family) ── */
   .dcard{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;transition:box-shadow .16s,border-color .16s,transform .16s}
@@ -458,8 +463,11 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     attn:{cls:'attn',title:'Needs Attention'},
     soon:{cls:'soon',title:'Closing Soon'},
     watch:{cls:'watch',title:'Watching'},
-    closed:{cls:'closed',title:'Closed'}
+    closed:{cls:'closed',title:'Closed or past due'}
   };
+  // Closed / past-due saves sit in a COLLAPSED group (owner, 2026-12-03): one click opens it.
+  var CLOSED_OPEN=false;
+  window.toggleClosedGroup=function(){ CLOSED_OPEN=!CLOSED_OPEN; render(); };
   var GROUP_ORDER=['attn','soon','watch','closed'];
 
   // Raw saved rows + the current workflow filter drive the rendered inbox.
@@ -609,6 +617,13 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
       var b=buckets[k]; if(!b.length)return;
       b.sort(soonestFirst);
       var m=GROUP_META[k];
+      if(k==='closed'){
+        html+='<section class="grp closed" data-testid="closed-section"><button type="button" class="grphdr grptoggle" aria-expanded="'+(CLOSED_OPEN?'true':'false')+'" onclick="toggleClosedGroup()">'
+          + '<svg class="gchev'+(CLOSED_OPEN?' open':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span class="gdot"></span>'
+          + '<span class="gtitle">'+h(m.title)+'</span><span class="gcount">('+b.length+')</span></button>'
+          + (CLOSED_OPEN?'<div class="grid">'+b.map(cardHTML).join('')+'</div>':'')+'</section>';
+        return;
+      }
       html+='<section class="grp '+m.cls+'"><div class="grphdr"><span class="gdot"></span>'
         + '<span class="gtitle">'+h(m.title)+'</span><span class="gcount">'+b.length+'</span></div>'
         + '<div class="grid">'+b.map(cardHTML).join('')+'</div></section>';
@@ -688,8 +703,8 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   // Watchlist (Updates) badge on THIS page's rail.
   fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:hdrs()})
     .then(function(r){return r.json();}).then(function(d){
-      var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-      if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+      var lbl=(${WATCH_BADGE_LABEL_JS})(d); var b=document.getElementById('savedBadge');
+      if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
     }).catch(function(){});
 })();
 </script>

@@ -13,14 +13,15 @@
  *
  * The workspace_id is the OWNER's email when the owner is on a personal domain
  * (getWorkspaceId), so members on DIFFERENT domains (yahoo/aol/gmail) still join
- * the SAME workspace — they can't auto-group by domain.
+ * the SAME workspace — they can't auto-group by domain. Since 2026-12-06 a new team always gets a fresh team-<id>
+ * (never the email domain), and an existing team is reused only if the owner really owns it.
  *
  * GET  ?password=...&owner=...                         → preview the plan
  * POST ?password=...  body { owner, members: [...], invite?: true }
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getWorkspaceId } from '@/lib/app/workspace';
+import { freshTeamWorkspaceId, ownedTeamWorkspaceId } from '@/lib/app/workspace';
 import { sendSetupInvite } from '@/lib/mindy/account-setup';
 
 export const runtime = 'nodejs';
@@ -40,7 +41,8 @@ export async function GET(request: NextRequest) {
   }
   const owner = norm(request.nextUrl.searchParams.get('owner') || '');
   if (!owner) return NextResponse.json({ success: false, error: 'owner required' }, { status: 400 });
-  const workspaceId = getWorkspaceId(owner);
+  // The owner's REAL team workspace (never the email domain, which may hold other people's records).
+  const workspaceId = (await ownedTeamWorkspaceId(owner)) ?? owner;
   const supabase = sb();
   // AUDIT: show the actual provisioned state — every member in this workspace,
   // their role/status, their settings.workspace_id, and access_team. Proves they're
@@ -85,7 +87,10 @@ export async function POST(request: NextRequest) {
   if (!owner) return NextResponse.json({ success: false, error: 'owner required' }, { status: 400 });
 
   const supabase = sb();
-  const workspaceId = getWorkspaceId(owner);
+  // The same rule as Team purchase: reuse a team the owner really owns, else a FRESH team id. Never the owner's email
+  // domain: that workspace may already hold people the old email-domain auto-join put there, and provisioning must not
+  // make the owner or the new members part of it.
+  const workspaceId = (await ownedTeamWorkspaceId(owner)) ?? freshTeamWorkspaceId();
   const did: Record<string, string> = {};
 
   // Everyone in the workspace, with their role.

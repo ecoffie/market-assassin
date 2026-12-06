@@ -273,28 +273,92 @@ function addProductEntries() {
     // One step, no retention maze (Eric, 2026-11-27). /account/cancel opens Settings, Billing (signing in first if needed).
     answer: [
       `To cancel, open ${link('getmindy.ai/account/cancel', '/account/cancel')} and click **Manage / cancel**. That opens the secure billing portal, where you can cancel or change your plan.`,
-      'You can also get there from the account menu at the top right: **Manage or cancel subscription**.',
+      'You can also get there from the account menu at the top right: **Settings**, then **Billing & credits**.',
     ].join('\n\n'),
   });
 
-  // Unsubscribe means EMAIL, not the paid plan (Agent 4, 2026-11-27). Email preferences = /alerts/preferences
-  // ("Manage Daily Alerts"); every Mindy email also carries an Unsubscribe link at the bottom.
+  // Unsubscribe means EMAIL, not the paid plan (Agent 4, 2026-11-27). Email preferences = Settings → Alerts & matching
+  // (/alerts/preferences rejects a signed-in customer without a token); every Mindy email also carries an Unsubscribe link.
   add({
     id: 'stop_emails',
     kind: 'product',
     triggers: ['unsubscribe me from these emails', 'how do I stop the alerts', 'too many emails'],
-    routes: ['/alerts/preferences'],
-    answer: `To stop or change Mindy emails, open ${link('Email preferences', '/alerts/preferences')}, or click the **Unsubscribe** link at the bottom of any Mindy email. This does not change your paid plan.`,
+    routes: ['/app'],
+    answer: `To stop or change Mindy emails, open ${link('Email preferences', '/app?panel=settings&section=alerts')}, or click the **Unsubscribe** link at the bottom of any Mindy email. This does not change your paid plan.`,
   });
 
   add({
     id: 'unsubscribe_either',
     kind: 'product',
     triggers: ['unsubscribe', 'unsubscribe from Mindy'],
-    routes: ['/alerts/preferences', '/account/cancel'],
+    routes: ['/app', '/account/cancel'],
     answer: [
-      `To stop Mindy emails: open ${link('Email preferences', '/alerts/preferences')}, or click the **Unsubscribe** link at the bottom of any Mindy email.`,
+      `To stop Mindy emails: open ${link('Email preferences', '/app?panel=settings&section=alerts')}, or click the **Unsubscribe** link at the bottom of any Mindy email.`,
       `To cancel your paid plan: open ${link('getmindy.ai/account/cancel', '/account/cancel')} and click **Manage / cancel**.`,
+    ].join('\n\n'),
+  });
+
+  // Security and data handling (Eric, 2026-11-28). ONLY claims from the /trust page (src/lib/public-site/trust-content.ts) and
+  // docs/SECURITY-CUSTOMER-FACING.md; connected-file wording from ACCESS_DISCLOSURE (src/lib/connected-apps/config.ts).
+  // Eric: lead with what Mindy HAS. A limit is said only when the question asks about that thing, in one honest line
+  // (security_soc2 / security_gov_authorization / security_cui). Contact: the trust page's own address.
+  const SECURITY_CONTACT = 'Your security team can get our full security overview by emailing admin@getmindy.ai.';
+  const SECURITY_SUMMARY = 'Your vault is private and enforced by the database, your data never trains AI, everything is encrypted in transit and at rest, sign-in uses two-factor email codes, and you can export or delete your data yourself.';
+  add({
+    id: 'security',
+    kind: 'product',
+    triggers: [
+      'is my data safe', 'is my data secure', 'do you train AI on my data', 'who can see my files', 'I have a security questionnaire',
+      'can I delete my data', 'how secure is Mindy',
+    ],
+    routes: ['/trust', '/app'],
+    answer: [
+      'Here is how Mindy protects what you put in it:',
+      steps([
+        '**Only you can see your vault.** Your company profile, past performance and uploaded documents are tied to your account, and the database itself enforces that (row-level security). Uploads sit in private storage and download only through short-lived signed links.',
+        '**Your data never trains AI.** Requests that carry your vault data go only to business AI providers that contractually do not train on it, and the AI sees only your own records.',
+        '**Strong sign-in and monitoring.** Data is encrypted in transit and at rest. Sign-in uses two-factor email codes, suspicious login activity triggers a real-time alert, and sensitive admin actions are written to an audit log.',
+        '**SOC 2 certified infrastructure.** Mindy runs on Vercel and Supabase. Payments go through Stripe (PCI-DSS Level 1), and Mindy never stores your card details.',
+        `**Export or delete it yourself.** In ${link('My Vault', '/app?panel=vault')} you can export everything as one file, or delete your vault and every uploaded file permanently.`,
+      ]),
+      'Files from Google Drive or OneDrive: Mindy reads only the files you pick, when you ask a question about them.',
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
+    ].join('\n\n'),
+  });
+
+  add({
+    id: 'security_soc2',
+    kind: 'product',
+    triggers: ['are you SOC 2 certified', 'do you have a SOC 2 report', 'is Mindy SOC 2 compliant'],
+    routes: ['/trust'],
+    answer: [
+      'Mindy runs on SOC 2 certified infrastructure (Vercel and Supabase); Mindy itself does not hold its own SOC 2 report.',
+      SECURITY_SUMMARY,
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
+    ].join('\n\n'),
+  });
+
+  add({
+    id: 'security_gov_authorization',
+    kind: 'product',
+    triggers: ['are you FedRAMP authorized', 'is Mindy CMMC compliant', 'do you have FedRAMP'],
+    routes: ['/trust'],
+    answer: [
+      'Mindy is a commercial product built on SOC 2 certified infrastructure (Vercel and Supabase); it is not FedRAMP authorized and has not been assessed under CMMC. Deployment inside your own government-authorized cloud environment is on our roadmap for contracts that require it; ask us and we\'ll tell you exactly where it stands.',
+      SECURITY_SUMMARY,
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
+    ].join('\n\n'),
+  });
+
+  add({
+    id: 'security_cui',
+    kind: 'product',
+    triggers: ['can I upload CUI', 'is Mindy approved for classified information', 'can we store controlled unclassified information'],
+    routes: ['/trust'],
+    answer: [
+      'Keep classified information and Controlled Unclassified Information (CUI) out of Mindy; it is not authorized to process them. Everything else you upload stays in your private vault.',
+      SECURITY_SUMMARY,
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
     ].join('\n\n'),
   });
 }

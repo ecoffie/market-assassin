@@ -25,7 +25,7 @@ export const ADVOCATE_ACCOUNTS: ReadonlyArray<{ email: string; name?: string }> 
 /**
  * ⚠️ IDENTITY NOTE — register the account the person ACTUALLY WORKS FROM, which is not
  * always the address they signed up with. Tabitha Ruffin connects as
- * jaisonsolutions@gmail.com; her app signup tfeast15@gmail.com holds the auth account and
+ * <customer email>; her app signup <customer email> holds the auth account and
  * is NOT where she works. That split was found the hard way: her Pro credits sat unspent
  * on the signup address while the demo account ran dry.
  * This list gates comp access and campaign exclusion, and both only matter where the

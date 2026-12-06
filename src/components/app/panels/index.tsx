@@ -13,6 +13,8 @@ const MindyChatPanel = lazy(() => import('./MindyChatPanel'));
 const DashboardPanel = lazy(() => import('./DashboardPanel'));
 const MarketDossierPanel = lazy(() => import('./MarketDossierPanel'));
 const AlertsPanel = lazy(() => import('./AlertsPanel'));
+// SAM Dashboard — Opportunities' first tab and the signed-in landing. The same body as /app/market-intel.
+const MarketIntelPanel = lazy(() => import('./MarketIntelPanel'));
 const MarketResearchPanel = lazy(() => import('./MarketResearchPanel'));
 const ForecastsPanel = lazy(() => import('./ForecastsPanel'));
 const RecompetesPanel = lazy(() => import('./RecompetesPanel'));
@@ -101,6 +103,8 @@ export default function PanelContainer({ activePanel, email, tier, onPanelChange
         return <DashboardPanel email={email} tier={tier} onPanelChange={onPanelChange} />;
       case 'my-market':
         return <MarketDossierPanel email={email} onNavigate={onPanelChange} />;
+      case 'market-intel':
+        return <MarketIntelPanel email={email} onPanelChange={onPanelChange} />;
       case 'alerts':
         return <AlertsPanel email={email} tier={tier} onPanelChange={onPanelChange} />;
       case 'research':
@@ -135,6 +139,7 @@ export default function PanelContainer({ activePanel, email, tier, onPanelChange
             email={email}
             tier={tier}
             initialSection={parseSettingsSection(typeof panelContext?.section === 'string' ? panelContext.section : null)}
+            sectionRequest={panelContext}
           />
         );
       case 'proposals':

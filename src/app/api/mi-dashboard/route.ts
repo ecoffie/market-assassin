@@ -265,7 +265,7 @@ export async function GET(request: NextRequest) {
     // keywords. Reading only naics_codes made Today's Intel a strict subset of the
     // alert email: an opp the alert found via a PSC code or a keyword had no way to
     // appear here, so users clicked through from an alert and saw nothing.
-    // (marketresearch@xcelligen.com, 2026-08-04: 12 NAICS / 24 PSC / 40 keywords →
+    // (<customer email>, 2026-08-04: 12 NAICS / 24 PSC / 40 keywords →
     // 76 opps since Jul 28 matched PSC-but-not-NAICS, 53 still biddable, all invisible.)
     let userNaicsCodes: string[] = [];
     let userStates: string[] = [];

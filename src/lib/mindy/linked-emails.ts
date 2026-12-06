@@ -15,6 +15,7 @@
  * DB has no in-app DDL, CLAUDE.md #6).
  */
 import { createHash, randomInt } from 'crypto';
+import { twoFactorSecret } from '@/lib/auth/two-factor-secret';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { renderMindyEmailLogo } from '@/lib/mindy/email-branding';
@@ -40,7 +41,8 @@ export function normalizeEmail(email: string) {
  * for owner A be redeemed by owner B to steal the same link.
  */
 function hashLinkCode(owner: string, target: string, code: string) {
-  const secret = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD || process.env.SUPABASE_SERVICE_ROLE_KEY || 'mindy-2fa';
+  const secret = twoFactorSecret();
+  if (!secret) throw new Error('TWO_FACTOR_SECRET missing');
   return createHash('sha256')
     .update(`link:${normalizeEmail(owner)}:${normalizeEmail(target)}:${code}:${secret}`)
     .digest('hex');

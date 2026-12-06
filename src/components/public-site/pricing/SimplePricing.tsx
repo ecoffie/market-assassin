@@ -19,10 +19,6 @@ import LogoMarquee from '@/components/public-site/LogoMarquee';
 import NoRefundNote from '@/components/NoRefundNote';
 import { trackTrialClick } from '@/lib/ga4';
 import {
-  TRIAL_UPGRADE_ENDPOINT, TRIAL_UPGRADE_SUCCESS_TEXT, TRIAL_UPGRADE_TITLE,
-  trialUpgradeChargeNote, type TrialUpgradeOffer,
-} from '@/lib/billing/trial-upgrade-offer';
-import {
   PRO_ANNUAL_USD, PRO_MONTHLY_USD, PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, SALES_URL,
   TEAM_ANNUAL_PER_MONTH, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, pctOff,
 } from './app-plan-links';
@@ -71,60 +67,8 @@ export function applyCurrentPlan(plans: Plan[], me: MePlan | null): Plan[] {
   });
 }
 
-/**
- * The trial offer to show on the signed-in user's current-plan card: their Stripe trial for
- * that same plan, if the server returned one. Partner (no-card) trials have no Stripe
- * subscription, so the server returns no offer and nothing is shown.
- */
-export function trialOfferForCard(planName: string, me: MePlan | null, offers: TrialUpgradeOffer[] | null): TrialUpgradeOffer | null {
-  if (!me || !offers?.length) return null;
-  if (PLAN_NAME[me] !== planName) return null;
-  return offers.find((o) => o.tier === me) ?? null;
-}
-
-/** "Upgrade now, get +500 credits" on the current-plan card, with a confirm step. */
-function TrialUpgradeBox({ offer, email, token, onDone }: {
-  offer: TrialUpgradeOffer; email: string; token: string; onDone: () => void;
-}) {
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const go = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const r = await fetch(TRIAL_UPGRADE_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-mi-auth-token': token },
-        credentials: 'same-origin',
-        body: JSON.stringify({ email, subscriptionId: offer.subscriptionId }),
-      });
-      const j = await r.json().catch(() => null);
-      if (r.ok && j?.success) onDone();
-      else setErr(j?.error || 'Could not upgrade right now. Nothing was charged.');
-    } catch {
-      setErr('Could not upgrade right now. Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="tu" data-testid="pricing-trial-upgrade">
-      <p className="tu-h">{TRIAL_UPGRADE_TITLE}</p>
-      <p className="tu-n">{trialUpgradeChargeNote(offer.amount, offer.interval)}</p>
-      {confirm ? (
-        <div className="tu-row">
-          <button type="button" className="tu-go" onClick={go} disabled={busy}>{busy ? 'Upgrading…' : 'Confirm: charge my card now'}</button>
-          <button type="button" className="tu-no" onClick={() => setConfirm(false)} disabled={busy}>Keep my trial</button>
-        </div>
-      ) : (
-        <button type="button" className="tu-go" onClick={() => setConfirm(true)}>Upgrade now</button>
-      )}
-      <NoRefundNote style={{ margin: '8px 0 0' }} />
-      {err && <p className="tu-err" role="alert">{err}</p>}
-    </div>
-  );
-}
+// The early-upgrade bonus offer is IN-APP ONLY (owner 2026-11-18: "these are not public
+// incentives"). It lives on the billing card in Settings, never on this public page.
 
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -207,7 +151,9 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   /** Mindy Day annual promo line, decided SERVER-side (mindyDayPromoLine); null = window closed. */
   promoLine?: string | null;
 }) {
-  const [annual, setAnnual] = useState(false);
+  // Mindy Day (owner, 2026-11-28): while the deal window is open the page opens on Annual, so the
+  // doubled credits show without a click. Outside the window it opens on Monthly as before.
+  const [annual, setAnnual] = useState(!!promoLine);
   // Mindy Day deal: the server decides the window (promoLine non-null = open). Doubling shows on annual cards only.
   const promoAnnual = !!promoLine && annual;
   // Team seat card (held behind NEXT_PUBLIC_TEAM_SEAT_PRICING until Eric approves). Display only.
@@ -217,11 +163,6 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   // Same token every Mindy page sends; /api/app/me verifies it server-side. Any failure leaves the
   // public page as is (never guesses a plan).
   const [me, setMe] = useState<MePlan | null>(null);
-  // A signed-in Pro/Team user in a Stripe trial may upgrade now for bonus credits. Looked up
-  // only for those plans; any failure shows no offer (never a guessed one).
-  const [session, setSession] = useState<{ email: string; token: string } | null>(null);
-  const [offers, setOffers] = useState<TrialUpgradeOffer[] | null>(null);
-  const [upgraded, setUpgraded] = useState(false);
   useEffect(() => {
     let t: string | null = null;
     try { t = localStorage.getItem('mi_beta_auth_token'); } catch { /* private mode */ }
@@ -233,13 +174,6 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
       .then((d) => {
         if (!live || !d?.email || !d.plan || !(d.plan in PLAN_NAME)) return;
         setMe(d.plan as MePlan);
-        if (d.plan !== 'pro' && d.plan !== 'team') return;
-        setSession({ email: d.email, token });
-        return fetch(`${TRIAL_UPGRADE_ENDPOINT}?email=${encodeURIComponent(d.email)}`, {
-          headers: { 'x-mi-auth-token': token }, credentials: 'same-origin',
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((o) => { if (live && o?.success && Array.isArray(o.offers)) setOffers(o.offers as TrialUpgradeOffer[]); });
       })
       .catch(() => {});
     return () => { live = false; };
@@ -375,6 +309,25 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   return (
     <main className="sp">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      {/* Mindy Day special (owner, 2026-11-28): "the most obvious thing on the page". Server decides the
+          window (promoLine non-null = open); outside it nothing renders. Inline styles so the flag-off
+          markup stays byte-for-byte (SimplePricing.team-seat.unit.test.tsx). */}
+      {promoLine && (
+        <aside
+          className="promo" data-mindy-day-promo aria-label="Mindy Day special"
+          style={{ margin: '0 0 36px', padding: '32px 20px', textAlign: 'center', background: 'var(--mp-navy)', color: 'var(--mp-surface)', borderRadius: 16 }}
+        >
+          <p style={{ margin: '0 0 10px', font: '700 13px var(--mp-font-sans)', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mp-surface)' }}>Mindy Day special · ends Dec 5</p>
+          <p style={{ margin: '0 0 12px', font: '700 clamp(28px, 5vw, 44px)/1.15 var(--mp-font-serif)', color: 'var(--mp-surface)' }}>Double credits for a full year</p>
+          {/* Seat Team credits depend on the size (seats x 1,500), so the Team figure is a range. */}
+          <p style={{ maxWidth: 680, margin: '0 auto', font: '400 17px/1.5 var(--mp-font-sans)', color: 'var(--mp-surface)' }}>
+            {seatOn ? `Start an annual plan by Dec 5 and get double credits every month of your first paid year: ${fmt(proCredits * 2)} a month on Pro, and ${fmt(2 * TEAM_SEAT_CREDITS_PER_USER * 2)} to ${fmt(5 * TEAM_SEAT_CREDITS_PER_USER * 2)} on Team depending on team size.` : promoLine}
+          </p>
+          <a href="#plans" data-mindy-day-cta onClick={() => setAnnual(true)}
+            style={{ display: 'inline-block', marginTop: 18, borderRadius: 10, padding: '12px 22px', background: 'var(--mp-surface)', color: 'var(--mp-navy)', font: '700 15px var(--mp-font-sans)', textDecoration: 'none' }}
+          >See the annual plans</a>
+        </aside>
+      )}
       {seatOn ? (
         <>
           {/* Own style tag, so the live page's CSS (and its rendered output) is untouched when off. */}
@@ -408,26 +361,6 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         <button type="button" className={annual ? 'on' : ''} aria-pressed={annual} onClick={() => setAnnual(true)}>Annual (up to {maxPct}% off){promoLine ? ' · 2× credits' : ''}</button>
       </div>
       )}
-      {/* Inline style, not the page stylesheet: the flag-off page markup is pinned byte-for-byte
-          (SimplePricing.team-seat.unit.test.tsx), and outside the window this renders nothing. */}
-      {promoLine && (
-        <aside
-          className="promo" data-mindy-day-promo aria-label="Mindy Day deal"
-          style={{ maxWidth: 720, margin: '-12px auto 32px', padding: '18px 22px', textAlign: 'center', background: 'var(--mp-surface)', border: '2px solid var(--mp-navy)', borderRadius: 14, boxShadow: '0 6px 20px rgba(15,23,42,.08)' }}
-        >
-          <p style={{ margin: '0 0 6px', font: '600 12px var(--mp-font-sans)', letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--mp-navy)' }}>Mindy Day deal · ends Dec 5</p>
-          <p style={{ margin: '0 0 6px', font: '700 22px/1.25 var(--mp-font-serif)', color: 'var(--mp-ink)' }}>Double credits for a full year on annual plans</p>
-          {/* Seat Team credits depend on the size (seats x 1,500), so the Team figure is a range. */}
-          <p style={{ margin: 0, font: '400 15px/1.5 var(--mp-font-sans)', color: 'var(--mp-muted)' }}>
-            {seatOn ? `Start an annual plan by Dec 5 and get double credits every month of your first paid year: ${fmt(proCredits * 2)} a month on Pro, and ${fmt(2 * TEAM_SEAT_CREDITS_PER_USER * 2)} to ${fmt(5 * TEAM_SEAT_CREDITS_PER_USER * 2)} on Team depending on team size.` : promoLine}
-          </p>
-          {!annual && (
-            <button type="button" data-mindy-day-cta onClick={() => setAnnual(true)}
-              style={{ marginTop: 12, border: 0, borderRadius: 10, padding: '10px 18px', background: 'var(--mp-navy)', color: 'var(--mp-surface)', font: '600 14px var(--mp-font-sans)', cursor: 'pointer' }}
-            >See annual prices</button>
-          )}
-        </aside>
-      )}
 
       <section className="cards" id="plans">
         {plans.map((p) => (
@@ -437,19 +370,18 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
             {p.name === 'Team' && seatOpt && !p.current && <TeamSeatToggle value={seatOpt.id} onChange={setSeatId} />}
             {p.price ? (
               <div className="price"><span className="now">{p.price}</span>{p.was && <span className="was">{p.was}</span>}</div>
-            ) : (
-              <div className="price"><span className="now sales">Speak to sales</span></div>
+            ) : null}
+            {promoAnnual && p.price && p.name !== 'Enterprise' && (
+              <p data-mindy-day-card-tag style={{ margin: '6px 0 0', display: 'inline-block', alignSelf: 'flex-start', padding: '4px 10px', borderRadius: 999, background: 'var(--mp-navy)', color: 'var(--mp-surface)', font: '700 12px var(--mp-font-sans)' }}>Mindy Day special: 2× credits</p>
             )}
+            {!p.price ? (
+              <div className="price"><span className="now sales">Speak to sales</span></div>
+            ) : null}
             <p className="per">{p.per}</p>
             {p.trial && <p className="trial"><b>$0 today</b> · 14 days free</p>}
             {p.current
               ? <span className="cta is-current" aria-current="true">Current plan</span>
               : <a className={`cta ${p.outline ? 'outline' : ''}`} href={p.href} onClick={p.trial ? () => trackTrialClick(p.name === 'Team' ? 'team' : 'pro', annual ? 'annual' : 'monthly', 'card') : undefined}>{p.cta}</a>}
-            {p.current && upgraded && <p className="tu-ok" role="status">{TRIAL_UPGRADE_SUCCESS_TEXT}</p>}
-            {p.current && !upgraded && session && (() => {
-              const offer = trialOfferForCard(p.name, me, offers);
-              return offer ? <TrialUpgradeBox offer={offer} email={session.email} token={session.token} onDone={() => { setUpgraded(true); setOffers([]); }} /> : null;
-            })()}
             {/* Next to every button that takes money (Eric 2026-11-12: "add the no refunds line under each trial button"). */}
             {(p.trial || (p.takesPayment && !p.current)) && <NoRefundNote style={{ margin: '-14px 0 18px' }} />}
             <p className="lead">{p.lead}</p>
@@ -480,14 +412,15 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
 
       <section className="cmp" aria-labelledby="cmp-h">
         <h2 id="cmp-h">A plan to suit every need</h2>
-        <div className="cmp-scroll">
+        <p className="cmp-hint" id="cmp-hint">Swipe to compare Team and Enterprise <span aria-hidden="true">→</span></p>
+        <div className="cmp-scroll" role="region" aria-labelledby="cmp-h" aria-describedby="cmp-hint" tabIndex={0}>
           <table>
             <thead>
               <tr><th scope="col"><span className="sr">Feature</span></th><th scope="col">Pro</th><th scope="col" className="hl">Team</th><th scope="col">Enterprise</th></tr>
             </thead>
             {compare.map(([group, rows]) => (
               <tbody key={group}>
-                <tr className="grp"><th scope="rowgroup" colSpan={4}>{group}</th></tr>
+                <tr className="grp"><th scope="rowgroup" colSpan={4}><span className="gl">{group}</span></th></tr>
                 {rows.map(([label, a, b, c], i) => (
                   <tr key={i}><th scope="row">{label}</th><td>{cell(a)}</td><td className="hl">{cell(b)}</td><td>{cell(c)}</td></tr>
                 ))}
@@ -611,6 +544,15 @@ const CSS = `
 .sp .cmp .no{color:var(--mp-faint)}
 .sp .cmp tfoot td,.sp .cmp tfoot th{border-bottom:0;padding:20px 14px}
 .sp .cmp tfoot .cta{margin:0}
+.sp .cmp-hint{display:none;margin:-12px 0 12px;text-align:center;font-size:14px;font-weight:600;color:var(--mp-muted)}
+/* 680px: the table's min-width (640) + .sp side padding (2x16) + the scroll box border (2x1) = 674px; below that
+   the Team/Enterprise columns overflow, so the hint and sticky column must already be on. */
+@media (max-width:680px){
+.sp .cmp-hint{display:block}
+.sp .cmp th,.sp .cmp td{padding:14px 12px}
+.sp .cmp thead th:first-child,.sp .cmp th[scope=row]{position:sticky;left:0;z-index:1;background:var(--mp-surface);width:140px;min-width:140px;box-shadow:1px 0 0 var(--mp-hair)}
+.sp .cmp .grp .gl{position:sticky;left:12px}
+}
 .sp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .sp .faq{max-width:760px;margin:64px auto 0}
 .sp .faq h2{font-family:var(--mp-font-serif);font-size:32px;font-weight:700;text-align:center;margin:0 0 20px}

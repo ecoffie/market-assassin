@@ -63,6 +63,12 @@ export interface MarketDepthToolResult {
   small_status_n: number;
   small_status_exception: number;
   small_status_unknown: number;
+  /**
+   * Capable-tier firms NOT counted in capable_depth, by reason: not_small_for_naics (SAM says other-than-small for this
+   * NAICS), size_not_stated / size_exception (UNKNOWN — they also block "not_met"), certification_not_current (the
+   * set-aside's certification is expired). Each business carries countsTowardRuleOfTwo + ruleOfTwoExclusion.
+   */
+  rule_of_two_exclusions: Record<string, number> | null;
   /** DEPRECATED. null = could not assess (#1289). false is AMBIGUOUS (DEFECT-9A). */
   rule_of_two_met: boolean | null;
   counts: Record<string, number>;
@@ -148,6 +154,8 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
     small_status_n: res?.smallStatusN ?? 0,
     small_status_exception: res?.smallStatusException ?? 0,
     small_status_unknown: res?.smallStatusUnknown ?? 0,
+    // null when the engine did not run, never zeros (rule 5).
+    rule_of_two_exclusions: res?.ruleOfTwoExclusions ?? null,
     counts: res?.counts ?? {},
     registered_only_count: res?.registeredOnlyCount ?? 0,
     businesses,
@@ -180,7 +188,7 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
         : 'No grounded depth; report the Rule of Two as unmet rather than inventing vendors.',
       key_caveats: [
         'A determination is only as current as data_as_of (latest SAM entities sync); verify active registration before relying on it.',
-        'Set-aside eligibility uses SAM certifications: 8(a)/HUBZone are SBA-vetted; WOSB/SDVOSB/VOSB are self-certified — weight accordingly.',
+        'Set-aside eligibility uses SAM certifications. 8(a)/HUBZone can be confirmed from SBA\'s dated record; WOSB/EDWOSB/SDVOSB/VOSB are only listed in SAM here (SBA may certify them, but this data cannot confirm it). Each business carries certificationStatus (current / expired / unknown / not_confirmed) with a note: quote the note. An expired certification is in certificationsExpired, is NOT held, and is not in certifications[]. Never say "self-certified", and never "SBA-certified" without a current record.',
       ],
     };
   }
