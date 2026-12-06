@@ -1,11 +1,182 @@
 {
-  "note": "Systems for the recompete facts test. 'web' systems use OpenRouter's web plugin (5 results per call; the plugin fee is not in the token cost). The 'mindy' system is the same Haiku model given the Mindy MCP outputs for the contract (get_award_detail) and its market (search_past_contracts), with no web search, so the gap to 'haiku + web' is what Mindy's data adds. Prices are USD per 1M tokens from OpenRouter on 2026-12-06.",
-  "systems": [
-    { "id": "haiku-5.5 (no web)", "kind": "raw", "model": { "id": "haiku-5.5 (no web)", "base_url": "https://openrouter.ai/api/v1", "model": "anthropic/claude-haiku-5.5", "api_key_env": "OPENROUTER_API_KEY", "price_in_per_m": 0.1, "price_out_per_m": 0.5, "price_source": "OpenRouter, 2026-12-06", "extra_body": { "reasoning": { "effort": "medium" } } } },
-    { "id": "haiku-5.5 + web", "kind": "raw", "model": { "id": "haiku-5.5 + web", "base_url": "https://openrouter.ai/api/v1", "model": "anthropic/claude-haiku-5.5", "api_key_env": "OPENROUTER_API_KEY", "price_in_per_m": 0.1, "price_out_per_m": 0.5, "price_source": "OpenRouter, 2026-12-06", "extra_body": { "reasoning": { "effort": "medium" }, "plugins": [{ "id": "web", "max_results": 5 }] } } },
-    { "id": "sonnet-5.5 + web", "kind": "raw", "model": { "id": "sonnet-5.5 + web", "base_url": "https://openrouter.ai/api/v1", "model": "anthropic/claude-sonnet-5.5", "api_key_env": "OPENROUTER_API_KEY", "price_in_per_m": 2, "price_out_per_m": 10, "price_source": "OpenRouter, 2026-12-06", "extra_body": { "reasoning": { "effort": "medium" }, "plugins": [{ "id": "web", "max_results": 5 }] } } },
-    { "id": "gpt-6.1-terra + web", "kind": "raw", "model": { "id": "gpt-6.1-terra + web", "base_url": "https://openrouter.ai/api/v1", "model": "openai/gpt-6.1-terra", "api_key_env": "OPENROUTER_API_KEY", "price_in_per_m": 1, "price_out_per_m": 5, "price_source": "OpenRouter, 2026-12-06", "extra_body": { "reasoning": { "effort": "low" }, "plugins": [{ "id": "web", "max_results": 5 }] } } },
-    { "id": "gemini-4-neon + web", "kind": "raw", "model": { "id": "gemini-4-neon + web", "base_url": "https://openrouter.ai/api/v1", "model": "google/gemini-4-neon", "api_key_env": "OPENROUTER_API_KEY", "price_in_per_m": 3, "price_out_per_m": 15, "price_source": "OpenRouter, 2026-12-06", "extra_body": { "plugins": [{ "id": "web", "max_results": 5 }] } } },
-    { "id": "mindy (haiku-5.5 + Mindy data)", "kind": "mindy", "model": { "id": "mindy (haiku-5.5 + Mindy data)", "base_url": "https://openrouter.ai/api/v1", "model": "anthropic/claude-haiku-5.5", "api_key_env": "OPENROUTER_API_KEY", "price_in_per_m": 0.1, "price_out_per_m": 0.5, "price_source": "OpenRouter, 2026-12-06", "extra_body": { "reasoning": { "effort": "medium" } } } }
-  ]
+ "note": "Systems for the recompete facts test. 'web' systems use OpenRouter's web plugin (5 results per call; the plugin fee is not in the token cost). The 'mindy' system is the same Haiku model given the Mindy MCP outputs for the contract (get_award_detail) and its market (search_past_contracts), with no web search, so the gap to 'haiku + web' is what Mindy's data adds. Prices are USD per 1M tokens from OpenRouter on 2026-12-06.",
+ "systems": [
+  {
+   "id": "haiku-5.5 (no web)",
+   "kind": "raw",
+   "model": {
+    "id": "haiku-5.5 (no web)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "reasoning": {
+      "effort": "medium"
+     }
+    }
+   }
+  },
+  {
+   "id": "haiku-5.5 + web",
+   "kind": "raw",
+   "model": {
+    "id": "haiku-5.5 + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "reasoning": {
+      "effort": "medium"
+     },
+     "plugins": [
+      {
+       "id": "web",
+       "max_results": 5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "sonnet-5.5 + web",
+   "kind": "raw",
+   "model": {
+    "id": "sonnet-5.5 + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-sonnet-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 2,
+    "price_out_per_m": 10,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "reasoning": {
+      "effort": "medium"
+     },
+     "plugins": [
+      {
+       "id": "web",
+       "max_results": 5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "opus-5.5 + web",
+   "kind": "raw",
+   "model": {
+    "id": "opus-5.5 + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-opus-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 4,
+    "price_out_per_m": 20,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "reasoning": {
+      "effort": "medium"
+     },
+     "plugins": [
+      {
+       "id": "web",
+       "max_results": 5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "fable-5.2 + web",
+   "kind": "raw",
+   "model": {
+    "id": "fable-5.2 + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-fable-5.2",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 8,
+    "price_out_per_m": 40,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "reasoning": {
+      "effort": "medium"
+     },
+     "plugins": [
+      {
+       "id": "web",
+       "max_results": 5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "gpt-6.1-terra + web",
+   "kind": "raw",
+   "model": {
+    "id": "gpt-6.1-terra + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-6.1-terra",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 1,
+    "price_out_per_m": 5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "reasoning": {
+      "effort": "low"
+     },
+     "plugins": [
+      {
+       "id": "web",
+       "max_results": 5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "gemini-4-neon + web",
+   "kind": "raw",
+   "model": {
+    "id": "gemini-4-neon + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "google/gemini-4-neon",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 3,
+    "price_out_per_m": 15,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "plugins": [
+      {
+       "id": "web",
+       "max_results": 5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "mindy (haiku-5.5 + Mindy data)",
+   "kind": "mindy",
+   "model": {
+    "id": "mindy (haiku-5.5 + Mindy data)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+     "reasoning": {
+      "effort": "medium"
+     }
+    }
+   }
+  }
+ ]
 }
