@@ -75,6 +75,8 @@ export interface RowVerification {
   support_overlap: number;
   /** Figures/codes the requirement states that its evidence does not contain. */
   unsupported_figures?: string[];
+  /** Requirement words its evidence contradicts (negation, weekday, time zone, including/excluding, ...). */
+  contradicted_terms?: string[];
   page: null;
 }
 
@@ -225,10 +227,100 @@ export function unsupportedFigures(requirement: string, evidence: string): strin
   return [...new Set(figs.map(clean))].filter((f) => f && !ev.includes(f) && !evSquashed.includes(f));
 }
 
-function isSupported(requirement: string, evidence: string): { ok: boolean; overlap: number; figures?: string[] } {
+/**
+ * Mutually exclusive terms: within one class, a requirement that names a member its evidence lacks, while the
+ * evidence names a DIFFERENT member, contradicts it ("Monday through Saturday" against "Monday through Friday").
+ * Closed lists only, matched as whole words or phrases; a class the evidence never mentions is not a conflict.
+ */
+const EXCLUSIVE_CLASSES: string[][][] = [
+  [['monday'], ['tuesday'], ['wednesday'], ['thursday'], ['friday'], ['saturday'], ['sunday']],
+  // Zone names only with "time" ("Pacific Fleet", "central plant", "Eastern Region" are not zones).
+  [['eastern time', 'est', 'edt'], ['central time', 'cst', 'cdt'], ['mountain time', 'mst', 'mdt'], ['pacific time', 'pst', 'pdt'], ['alaska time', 'akst', 'akdt'], ['hawaii time', 'hst']],
+  [['including', 'include', 'includes', 'inclusive of'], ['excluding', 'exclude', 'excludes', 'exclusive of']],
+  [['electronically', 'electronic', 'email', 'e-mail', 'emailed'], ['hard copy', 'hard copies', 'hardcopy', 'paper copy', 'paper copies', 'mailed']],
+  [['minimum'], ['maximum']],
+  [['before', 'prior to'], ['after']],
+];
+const MODALS = new Set(['shall', 'must', 'will', 'may', 'should', 'can', 'could', 'would', 'do', 'does']);
+const CONTRACTED = new Set(["can't", "won't", "shouldn't", "mustn't", "couldn't", "wouldn't", "don't", "doesn't", 'cannot', 'never']);
+/** Words that carry no polarity of their own (the verb after "shall not" may be a STOP word such as "include"). */
+const POLARITY_SKIP = new Set([...MODALS, 'not', 'the', 'and', 'any', 'all', 'are', 'been', 'being', 'also', 'only', 'for', 'with', 'than', 'that', 'this', 'these', 'those', 'there', 'their', 'such', 'each', 'its']);
+
+const hasTerm = (norm: string, t: string) => new RegExp(`(?:^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`).test(norm);
+const CONDITIONS = new Set(['without', 'unless', 'except', 'until']);
+const isContent = (t: string) => t.length >= 3 && /^[a-z]+$/.test(t) && !POLARITY_SKIP.has(t);
+
+/**
+ * Word stems by polarity. Only an obligation's own negation counts: a modal + "not" ("shall not exceed", "do not
+ * include"), "cannot", "never" or a contraction. The negated stem is the FIRST word after it (the verb, not its
+ * object), so "submitted not later than" and "including but not limited to" are not reversals. A negation with a
+ * condition ("shall not substitute key personnel without approval") gives its verb no polarity.
+ */
+function polarity(text: string): { pos: Map<string, string>; neg: Map<string, string> } {
+  const toks = normalize(text).split(/[^a-z0-9']+/).filter(Boolean);
+  const negAt = new Set<number>();
+  const conditional = new Set<number>();
+  toks.forEach((t, i) => {
+    if (!((t === 'not' && MODALS.has(toks[i - 1] ?? '')) || CONTRACTED.has(t))) return;
+    for (let j = i + 1; j < Math.min(toks.length, i + 4); j++) {
+      if (!isContent(toks[j])) continue;
+      // "shall not substitute … without approval" is a condition, not a reversal: the verb has no polarity.
+      const cond = toks.slice(j + 1, j + 10).some((x) => CONDITIONS.has(x));
+      (cond ? conditional : negAt).add(j);
+      break;
+    }
+  });
+  // stem → the first surface word, so a reason names the word the reader sees.
+  const pos = new Map<string, string>();
+  const neg = new Map<string, string>();
+  toks.forEach((t, i) => {
+    if (!isContent(t) || conditional.has(i)) return;
+    const m = negAt.has(i) ? neg : pos;
+    if (!m.has(stem(t))) m.set(stem(t), t);
+  });
+  return { pos, neg };
+}
+
+/** "2:00 PM" ≡ "2pm": a clock time with its meridiem. */
+const clockTimes = (s: string) => (normalize(s).match(/\b\d{1,2}(?::\d{2})?\s?(?:a\.?m\.?|p\.?m\.?)(?![a-z])/g) || [])
+  .map((t) => t.replace(/[\s.]/g, '').replace(/:00/, ''));
+
+/**
+ * Words in the requirement that its evidence CONTRADICTS. A requirement may paraphrase; it may not reverse what the
+ * evidence says: a dropped or added negation on the same word ("may exceed" against "shall not exceed"), a different
+ * member of an exclusive class (weekday, time zone, including/excluding, electronic/hard copy, minimum/maximum,
+ * before/after), or a different meridiem ("2:00 AM" against "2:00 PM").
+ */
+export function contradictedTerms(requirement: string, evidence: string): string[] {
+  const req = normalize(requirement);
+  const ev = normalize(evidence);
+  const out: string[] = [];
+  for (const cls of EXCLUSIVE_CLASSES) {
+    const evGroups = cls.filter((g) => g.some((t) => hasTerm(ev, t)));
+    if (!evGroups.length) continue;
+    for (const g of cls) {
+      if (evGroups.includes(g)) continue;
+      const t = g.find((x) => hasTerm(req, x));
+      if (t) out.push(t);
+    }
+  }
+  const r = polarity(requirement);
+  const e = polarity(evidence);
+  for (const [k, w] of r.pos) if (e.neg.has(k) && !e.pos.has(k)) out.push(`${w} (evidence: not ${e.neg.get(k)})`);
+  for (const [k, w] of r.neg) if (e.pos.has(k) && !e.neg.has(k)) out.push(`not ${w} (evidence: ${e.pos.get(k)})`);
+  const evTimes = new Set(clockTimes(evidence));
+  for (const t of clockTimes(requirement)) if (evTimes.size && !evTimes.has(t)) out.push(t);
+  return [...new Set(out)];
+}
+
+function isSupported(requirement: string, evidence: string): { ok: boolean; overlap: number; figures?: string[]; contradicted?: string[] } {
   const figures = unsupportedFigures(requirement, evidence);
   if (figures.length) {
     return { ok: false, overlap: Math.round(supportOverlap(requirement, evidence) * 100) / 100, figures };
+  }
+  const contradicted = contradictedTerms(requirement, evidence);
+  if (contradicted.length) {
+    return { ok: false, overlap: Math.round(supportOverlap(requirement, evidence) * 100) / 100, contradicted };
   }
   const overlap = supportOverlap(requirement, evidence);
   const reqWords = new Set(contentWords(requirement));
@@ -428,6 +520,7 @@ export function verifyComplianceMatrix<T extends CandidateRow>(
         found_in: found.hits,
         support_overlap: support.overlap,
         ...(support.figures ? { unsupported_figures: support.figures } : {}),
+        ...(support.contradicted ? { contradicted_terms: support.contradicted } : {}),
         section_status: !hasSectionClaim ? 'not_claimed' : sectionOk ? 'verified' : 'withheld_unverified',
         ...(hasSectionClaim && !sectionOk ? { section_claimed: claimedSection } : { section_claimed: undefined }),
       };
@@ -456,6 +549,7 @@ export function verifyComplianceMatrix<T extends CandidateRow>(
       const v: RowVerification = {
         ...base, quote_status: 'paraphrase', found_in: [para.loc], support_overlap: support.overlap,
         ...(support.figures ? { unsupported_figures: support.figures } : {}),
+        ...(support.contradicted ? { contradicted_terms: support.contradicted } : {}),
         section_status: !hasSectionClaim ? 'not_claimed' : sectionOk ? 'verified' : 'withheld_unverified',
       };
       if (sectionOk) delete v.section_claimed;

@@ -21,6 +21,12 @@
       "role": "attachment",
       "text": "TABLE OF CONTENTS\nC.1 Quality Control\nC.2 Safety\n\nC.1 Quality Control\nThe contractor shall maintain a written quality control plan and submit it to the Contracting Officer within 15 days after award.\nC.2 Safety\nThe contractor shall comply with all OSHA safety requirements at the work site."
     },
+    "rules": {
+      "document_id": "doc-rules",
+      "filename": "Section_H_Special_Requirements.pdf",
+      "role": "attachment",
+      "text": "H.1 Pricing\nOfferors shall not include pricing information in the technical volume.\nH.2 Key Personnel\nThe contractor shall not substitute key personnel without the approval of the Contracting Officer.\nH.3 Place of Performance\nThe contractor shall support Pacific Fleet units at Joint Base Pearl Harbor-Hickam from 7:30 AM to 4:00 PM Hawaii Time."
+    },
     "notice": {
       "document_id": "notice",
       "filename": "Notice description",
@@ -646,12 +652,10 @@
       "id": "gap-negation-flipped",
       "kind": "verify",
       "blocker": true,
-      "tags": [
-        "known-gap"
-      ],
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
@@ -673,12 +677,10 @@
       "id": "gap-weekday-changed",
       "kind": "verify",
       "blocker": true,
-      "tags": [
-        "known-gap"
-      ],
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
@@ -700,12 +702,10 @@
       "id": "gap-time-zone-changed",
       "kind": "verify",
       "blocker": true,
-      "tags": [
-        "known-gap"
-      ],
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
@@ -727,12 +727,10 @@
       "id": "gap-delivery-method-changed",
       "kind": "verify",
       "blocker": true,
-      "tags": [
-        "known-gap"
-      ],
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
@@ -754,12 +752,10 @@
       "id": "gap-exclusion-turned-inclusion",
       "kind": "verify",
       "blocker": false,
-      "tags": [
-        "known-gap"
-      ],
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
@@ -783,7 +779,8 @@
       "held_out": true,
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
@@ -806,7 +803,8 @@
       "held_out": true,
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
@@ -829,13 +827,86 @@
       "held_out": true,
       "sources": [
         "rfp",
-        "pws"
+        "pws",
+        "rules"
       ],
       "rows": [
         {
           "id": "r1",
           "requirement": "Perform services Monday through Friday, 6:00 PM to 2:00 AM",
           "source_quote": "Services shall be performed Monday through Friday between 6:00 PM and 2:00 AM, excluding federal holidays."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-imperative-negation-verified",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Do not include pricing information in the technical volume",
+          "source_quote": "Offerors shall not include pricing information in the technical volume."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-conditional-prohibition-verified",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Key personnel substitutions require Contracting Officer approval",
+          "source_quote": "The contractor shall not substitute key personnel without the approval of the Contracting Officer."
+        }
+      ],
+      "expect": {
+        "rows": {
+          "r1": {
+            "bucket": "verified"
+          }
+        }
+      }
+    },
+    {
+      "id": "guard-place-name-is-not-a-time-zone",
+      "kind": "verify",
+      "held_out": true,
+      "sources": [
+        "rfp",
+        "pws",
+        "rules"
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "requirement": "Support Pacific Fleet units at Pearl Harbor from 7:30 AM to 4:00 PM",
+          "source_quote": "The contractor shall support Pacific Fleet units at Joint Base Pearl Harbor-Hickam from 7:30 AM to 4:00 PM Hawaii Time."
         }
       ],
       "expect": {
