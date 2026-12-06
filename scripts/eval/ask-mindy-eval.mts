@@ -180,9 +180,13 @@ for (const c of configs) {
         // A chat or judge error is UNGRADED, never a fail.
         id: `${i.suite}:${i.id}`, pass: i.error || i.label === 'error' ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
         // A trace with no token counts is an UNMEASURED cost, not $0.
-        cost_usd: i.usage.missing || (i.usage.prompt_tokens + i.usage.completion_tokens === 0) ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
+        // Tokens priced at $0 (an unpriced model) are unmeasured too.
+        cost_usd: i.usage.missing || (i.usage.prompt_tokens + i.usage.completion_tokens === 0) || i.usage.cost_usd <= 0 ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
       })),
-    }, { runSpendUsd: spent - spentBefore }));
+    }, {
+      // Spend excludes judge calls and counts an unmeasured turn as $0, so it is published only when neither happened.
+      runSpendUsd: judge || items.some((i) => i.usage.missing || i.usage.prompt_tokens + i.usage.completion_tokens === 0 || i.usage.cost_usd <= 0) ? null : spent - spentBefore,
+    }));
     console.log(`   history: +1 row → ${hp}`);
   }
   const s = summarize(c, items);

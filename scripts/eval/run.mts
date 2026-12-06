@@ -87,12 +87,13 @@ writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind:
 const results: SuiteRun[] = [];
 for (const config of configs.length ? configs : [null]) {
   const spentBefore = spend.spentUsd();
+  const unmeasuredBefore = spend.unmeasuredCalls();
   const run = await runSuite(suite, ctxFor(config), { runs, only, sha, fingerprint: fingerprints[config ?? 'default'] });
   results.push(run);
   writeFileSync(join(outDir, `run-${config ?? 'default'}.json`), JSON.stringify(run, null, 2));
   writeFileSync(join(outDir, `summary-${config ?? 'default'}.json`), JSON.stringify({ ...summarize(run), fingerprint: run.fingerprint }, null, 2));
   // Q14: every run appends one PUBLIC row to evals/history/<suite>.jsonl (opt out with --no-history).
-  if (!flag('no-history')) { const hp = historyPath(process.cwd(), name); appendHistory(hp, historyRow(run, { runSpendUsd: suite.kind === 'model' ? spend.spentUsd() - spentBefore : null })); console.log(`history: +1 row → ${hp}`); }
+  if (!flag('no-history')) { const hp = historyPath(process.cwd(), name); appendHistory(hp, historyRow(run, { runSpendUsd: suite.kind === 'model' && spend.unmeasuredCalls() === unmeasuredBefore ? spend.spentUsd() - spentBefore : null })); console.log(`history: +1 row → ${hp}`); }
   console.log(summaryMarkdown(summarize(run), run.fingerprint) + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }

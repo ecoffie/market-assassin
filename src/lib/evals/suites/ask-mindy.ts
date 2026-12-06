@@ -107,7 +107,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     return {
       id: c.id, error: t.error,
       // A turn without trace_usage, or with a trace but no token counts, has an unknown cost, never $0.
-      cost_usd: u.missing || u.prompt_tokens + u.completion_tokens === 0 ? null : u.cost_usd,
+      // …and tokens priced at $0 (a model missing from the price table) is unmeasured too.
+      cost_usd: u.missing || u.prompt_tokens + u.completion_tokens === 0 || u.cost_usd <= 0 ? null : u.cost_usd,
       ttft_ms: t.timing?.ttft_ms ?? null, latency_ms: t.timing?.total_ms ?? null,
     };
   };

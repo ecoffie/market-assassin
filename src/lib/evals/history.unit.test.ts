@@ -108,3 +108,38 @@ describe('pre-check @ d0dfe5dd: no free text in settings; cost per RUN; run spen
     expect(JSON.stringify(a)).not.toContain('SECRET');
   });
 });
+
+describe('pre-check @ 6024deaa: unpriced = unmeasured; spend only when fully measured; judge must be a model id; replay inputs hashed', () => {
+  it('P0: a judge value that is not a model id (e.g. a credential in the wrong env var) is never stored', () => {
+    const mk = (judge: string) => historyRow({ ...run, fingerprint: buildRunFingerprint({ git: { sha: null, dirty: null }, suite: 's', config: null, staging: null, models: null, prompts: {}, tools: null, cases: [], settings: { judge } }) }).fingerprint!.settings!.judge;
+    expect(mk('claude-opus-5-5')).toBe('claude-opus-5-5');
+    expect(mk('xyzABC123longopaquevalue')).toBe('[set]');
+    expect(mk('sk-ant-api03-SECRET')).toBe('[set]');
+  });
+
+  it('P0: the spend tracker reports unmeasured calls, so a run with one is never published as a measured spend', async () => {
+    const { spendTracker } = await import('./harness');
+    const t = spendTracker('model', 10);
+    t.addSpend(0.02);
+    expect(t.unmeasuredCalls()).toBe(0);
+    t.addSpend(null);
+    expect(t.unmeasuredCalls()).toBe(1);
+  });
+
+  it('P1: mcp-find-replay hashes the snapshot and classification CONTENTS into the fingerprint', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'replay-fp-'));
+    const a = join(dir, 'a.json'); const b = join(dir, 'b.json');
+    writeFileSync(a, '{"x":1}'); writeFileSync(b, '{"x":2}');
+    const { suiteRunFingerprint } = await import('./harness');
+    const { findReplaySuite } = await import('./suites/find-replay');
+    const suite = findReplaySuite() as unknown as import('./types').Suite<import('./types').EvalCase>;
+    const ctx = (args: Record<string, string>) => ({ config: null, outDir: dir, args, spentUsd: () => 0, addSpend: () => {}, overBudget: () => false });
+    const git = { sha: 'a'.repeat(40), dirty: false };
+    const fa = suiteRunFingerprint(suite, ctx({ snapshot: a }), { git });
+    const fb = suiteRunFingerprint(suite, ctx({ snapshot: b }), { git });
+    expect(fa.settings?.snapshot_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(fa.id).not.toBe(fb.id);
+    expect(historyRow({ ...run, fingerprint: fa }).fingerprint!.settings!.snapshot_sha256).toBe(fa.settings?.snapshot_sha256);
+  });
+});

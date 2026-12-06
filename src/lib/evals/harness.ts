@@ -70,11 +70,12 @@ export async function runSuite<C extends EvalCase>(
  * (`addSpend(null)`, e.g. a preview with trace usage off) makes the budget unenforceable, so it stops the run before
  * the next paid call instead of counting as $0.
  */
-export function spendTracker(kind: Suite['kind'], budgetUsd: number): Pick<SuiteContext, 'spentUsd' | 'addSpend' | 'overBudget' | 'budgetStopReason'> {
+export function spendTracker(kind: Suite['kind'], budgetUsd: number): Pick<SuiteContext, 'spentUsd' | 'addSpend' | 'overBudget' | 'budgetStopReason'> & { unmeasuredCalls(): number } {
   let spent = 0;
   let unmeasured = 0;
   return {
     spentUsd: () => spent,
+    unmeasuredCalls: () => unmeasured,
     addSpend: (u) => { if (u === null || !Number.isFinite(u)) unmeasured++; else spent += u; },
     overBudget: () => kind === 'model' && (unmeasured > 0 || spent >= budgetUsd),
     budgetStopReason: () => (kind !== 'model' ? null
