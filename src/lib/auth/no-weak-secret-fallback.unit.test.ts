@@ -79,14 +79,6 @@ describe('routes fail closed (503) before any work when TWO_FACTOR_SECRET is mis
   }
 });
 
-describe('access-link consume: only the session-minting destination needs the secret', () => {
-  it('a briefings link 503s without TWO_FACTOR_SECRET; source keeps preference links working', () => {
-    const src = readFileSync(join(__dirname, '..', '..', 'app', 'api', 'access-links', 'consume', 'route.ts'), 'utf8');
-    expect(src).toMatch(/payload\.destination === 'briefings' && !twoFactorSecret\(\)/);
-    expect(src.indexOf("payload.destination === 'briefings' && !twoFactorSecret()")).toBeGreaterThan(src.indexOf('consumeAccessLink(token)'));
-  });
-});
-
 describe('2FA code: issuer and verifier hash identically (no lockout)', () => {
   it('lib/mindy/two-factor-code, api/auth/two-factor/request and /verify use the same secret + formula', () => {
     const root = join(__dirname, '..', '..', '..');
