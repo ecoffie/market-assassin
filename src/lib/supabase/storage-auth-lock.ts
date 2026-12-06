@@ -47,16 +47,31 @@ function parseLockRecord(raw: string | null): LockRecord | null {
 function hasOtherLiveContender(store: LockStore, bPrefix: string, selfBKey: string, now: number): boolean {
   const expiredKeys: string[] = [];
   let found = false;
-  for (let i = 0; i < store.length; i++) {
-    const k = store.key(i);
-    if (!k || !k.startsWith(bPrefix) || k === selfBKey) continue;
-    const rec = parseLockRecord(store.getItem(k));
-    if (rec && rec.expiresAt > now) {
-      found = true;
-    } else {
-      expiredKeys.push(k);
+
+  // Snapshot keys safely: scan both forward and reverse and re-scan if store.length changed mid-pass
+  // (protects against a concurrent tab deleting an earlier key and shifting indices downward).
+  for (let pass = 0; pass < 3; pass++) {
+    const lenBefore = store.length;
+    const seen = new Set<string>();
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (k && k.startsWith(bPrefix) && k !== selfBKey) seen.add(k);
     }
+    for (let i = store.length - 1; i >= 0; i--) {
+      const k = store.key(i);
+      if (k && k.startsWith(bPrefix) && k !== selfBKey) seen.add(k);
+    }
+    for (const k of seen) {
+      const rec = parseLockRecord(store.getItem(k));
+      if (rec && rec.expiresAt > now) {
+        found = true;
+      } else {
+        expiredKeys.push(k);
+      }
+    }
+    if (found || store.length === lenBefore) break;
   }
+
   for (const k of expiredKeys) {
     try {
       store.removeItem(k);
@@ -65,6 +80,12 @@ function hasOtherLiveContender(store: LockStore, bPrefix: string, selfBKey: stri
     }
   }
   return found;
+}
+
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: number };
+  return e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014;
 }
 
 function isContenderAlive(store: LockStore, bPrefix: string, owner: string, now: number): boolean {
@@ -209,8 +230,14 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
         }
       };
 
+      let firstAttempt = true;
       while (true) {
         const now = Date.now();
+        if (!firstAttempt && now > deadline) {
+          clearB();
+          throw makeAcquireTimeoutError(name);
+        }
+        firstAttempt = false;
         try {
           // Lamport's fast mutual exclusion algorithm (1987) over Storage read/write registers:
           //   1. b[i] := true
@@ -252,6 +279,15 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
             clearB();
             while (hasOtherLiveContender(store, bPrefix, bKey, Date.now())) {
               if (Date.now() >= deadline) {
+                // If no other contender remains at exit, avoid leaving an abandoned y=token behind.
+                if (!hasOtherLiveContender(store, bPrefix, bKey, Date.now())) {
+                  try {
+                    const curY = parseLockRecord(store.getItem(yKey));
+                    if (curY?.owner === token) store.removeItem(yKey);
+                  } catch {
+                    /* ignore */
+                  }
+                }
                 throw makeAcquireTimeoutError(name);
               }
               const jitter = Math.floor(Math.random() * Math.max(1, Math.floor(pollMs / 2)));
@@ -273,7 +309,22 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
           if (err instanceof Error && (err as { isAcquireTimeout?: boolean }).isAcquireTimeout) {
             throw err;
           }
-          // Storage blocked (e.g. private browsing quota/security error): run under in-process lock.
+          // Quota error: fail closed (never admit a contender alongside a potentially live holder in another tab).
+          if (isQuotaError(err)) {
+            throw makeAcquireTimeoutError(name);
+          }
+          // If storage is still readable and shows another live holder, fail closed rather than racing.
+          try {
+            const curY = parseLockRecord(store.getItem(yKey));
+            if (curY && curY.expiresAt > Date.now() && curY.owner !== token) {
+              throw makeAcquireTimeoutError(name);
+            }
+          } catch (readErr) {
+            if (readErr instanceof Error && (readErr as { isAcquireTimeout?: boolean }).isAcquireTimeout) {
+              throw readErr;
+            }
+          }
+          // Storage completely unavailable (e.g. private browsing SecurityError): fall back to in-process lock.
           return await fn();
         }
         if (Date.now() >= deadline) {
@@ -288,12 +339,26 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
       const renewTimer = setInterval(() => {
         try {
           const tickNow = Date.now();
+          // Never republish a lease after it has already expired (e.g. tab resumed from suspension).
+          if (tickNow >= leaseExpiresAt) {
+            clearInterval(renewTimer);
+            return;
+          }
           if (holdsB) {
             writeLease(bKey, tickNow);
-          }
-          const curY = parseLockRecord(store.getItem(yKey));
-          if (curY?.owner === token) {
-            writeLease(yKey, tickNow);
+            const curY = parseLockRecord(store.getItem(yKey));
+            if (!curY || curY.expiresAt <= tickNow || curY.owner === token || !isContenderAlive(store, bPrefix, curY.owner, tickNow)) {
+              // Keep Y alive while this fast-path holder is healthy, even if a timed-out contender overwrote Y.
+              writeLease(yKey, tickNow);
+            } else {
+              // Contender still holds b[other]; extend Y's TTL under its owner so Y cannot expire while we hold fn().
+              store.setItem(yKey, JSON.stringify({ owner: curY.owner, expiresAt: tickNow + leaseMs }));
+            }
+          } else {
+            const curY = parseLockRecord(store.getItem(yKey));
+            if (curY?.owner === token) {
+              writeLease(yKey, tickNow);
+            }
           }
           leaseExpiresAt = tickNow + leaseMs;
         } catch {

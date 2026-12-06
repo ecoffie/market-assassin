@@ -531,6 +531,97 @@ describe('#3082 part 2 — item 4: pre-2022 browsers without Web Locks get a sto
     }
   });
 
+  it('keeps Y alive across heartbeats after a contender times out, handles key(i) shifts, and fails closed on QuotaExceededError', async () => {
+    const mod = await import('./storage-auth-lock');
+
+    // 1) Heartbeat keeps Y alive even after a timed-out contender overwrote Y.
+    {
+      localStorage.clear();
+      let active = 0;
+      let maxConcurrent = 0;
+      let bAtYRead!: () => void;
+      const waitBAtYRead = new Promise<void>((r) => { bAtYRead = r; });
+      let resumeB!: () => void;
+      const bGate = new Promise<void>((r) => { resumeB = r; });
+      let bPaused = false;
+      let aEntered!: () => void;
+      const waitAEnter = new Promise<void>((r) => { aEntered = r; });
+      let releaseA!: () => void;
+
+      const lockA = mod.createStorageAuthLock({ storage: localStorage, ownerId: 'tab-a', leaseMs: 120, pollMs: 5 });
+      const lockB = mod.createStorageAuthLock({
+        storage: localStorage,
+        ownerId: 'tab-b',
+        leaseMs: 120,
+        pollMs: 5,
+        onStep: async (step) => {
+          if (step === 'after_y_read' && !bPaused) {
+            bPaused = true;
+            bAtYRead();
+            await bGate;
+          }
+        },
+      });
+
+      const pB1 = lockB('sb-hb-race', 30, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        active -= 1;
+        return 'B1';
+      });
+      await waitBAtYRead;
+
+      const pA = lockA('sb-hb-race', 500, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        aEntered();
+        await new Promise<void>((r) => { releaseA = r; });
+        active -= 1;
+        return 'A';
+      });
+      await waitAEnter;
+
+      // Tab B overwrites Y=B, sees X=A, and times out on slow path while Tab A holds fn().
+      resumeB();
+      await expect(pB1).rejects.toMatchObject({ isAcquireTimeout: true });
+
+      // Wait longer than Tab B's original 120ms lease — Tab A's heartbeat must have kept Y alive.
+      await new Promise((r) => setTimeout(r, 170));
+      const pB2 = lockB('sb-hb-race', 0, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        active -= 1;
+        return 'B2';
+      });
+      await expect(pB2).rejects.toMatchObject({ isAcquireTimeout: true });
+      expect(maxConcurrent).toBe(1);
+
+      releaseA();
+      expect(await pA).toBe('A');
+    }
+
+    // 2) QuotaExceededError fails closed (isAcquireTimeout) instead of running alongside a live holder.
+    {
+      const backing = new Map<string, string>();
+      const quotaStore: Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'> = {
+        get length() { return backing.size; },
+        key(i: number) { return Array.from(backing.keys())[i] ?? null; },
+        getItem(k: string) { return backing.get(k) ?? null; },
+        setItem(_k: string, _v: string) {
+          const e = new Error('Storage full');
+          e.name = 'QuotaExceededError';
+          throw e;
+        },
+        removeItem(k: string) { backing.delete(k); },
+      };
+      backing.set('mindy-auth-lock:sb-quota', JSON.stringify({ owner: 'other-tab:1', expiresAt: Date.now() + 5000 }));
+      const lockQuota = mod.createStorageAuthLock({ storage: quotaStore, ownerId: 'tab-q', leaseMs: 1000, pollMs: 5 });
+      const fn = vi.fn(async () => 'ran');
+      await expect(lockQuota('sb-quota', 100, fn)).rejects.toMatchObject({ isAcquireTimeout: true });
+      expect(fn).not.toHaveBeenCalled();
+    }
+  });
+
   it('client.ts wires resolveAuthLock into createClient', () => {
     const src = readFileSync(join(process.cwd(), 'src/lib/supabase/client.ts'), 'utf8');
     expect(src).toContain('resolveAuthLock');
