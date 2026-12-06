@@ -30,16 +30,21 @@ function db() {
         };
         return q;
       },
-      update: (patch: { email: string; metadata: Record<string, unknown> }) => {
+      update: (patch: { email?: string; metadata: Record<string, unknown> }) => {
         const f: Record<string, unknown> = {};
         const q = {
           eq: (c: string, v: unknown) => { f[c] = v; return q; },
+          is: (c: string, v: unknown) => { f[c] = v; return q; },
           then: (res: (v: unknown) => void) => {
             const r = h.rows.get(String(f.id));
             if (r && r.email === f.email) {
-              r.email = patch.email;
+              if (patch.email !== undefined) r.email = patch.email;
               r.metadata = patch.metadata;
-              h.updates.push({ id: String(f.id), email: patch.email, source: patch.metadata.email_source });
+              h.updates.push({
+                id: String(f.id),
+                email: String(patch.metadata.recovered_contact_email ?? ''),
+                source: patch.metadata.recovered_contact_source,
+              });
               return res({ count: 1, error: null });
             }
             return res({ count: 0, error: null });
@@ -62,25 +67,47 @@ const sub = (customer: unknown, latest_invoice: unknown = null) => ({
 
 beforeEach(() => { h.rows.clear(); h.updates.length = 0; h.retrieve.mockReset(); });
 
-describe('deleted customer → email recovered from the latest invoice', () => {
-  it('a new deleted customer row gets the invoice email (source recorded)', async () => {
+describe('deleted customer → invoice email recorded in reporting metadata only (canonical email stays blank)', () => {
+  it('a new deleted customer row records the invoice email in reporting metadata only (canonical email stays blank)', async () => {
     h.retrieve.mockResolvedValue(sub({ id: 'cus_del', deleted: true }, { customer_email: 'Owner@Corp.com' }));
     const r = await mirrorSubscription('sub_1');
     expect(r.ok).toBe(true);
     expect(h.retrieve).toHaveBeenCalledWith('sub_1', { expand: ['customer', 'latest_invoice'] });
-    expect(h.rows.get('cus_del')!.email).toBe('owner@corp.com');
+    expect(h.rows.get('cus_del')!.email).toBe('');
+    expect(h.rows.get('cus_del')!.metadata).toMatchObject({
+      recovered_contact_email: 'owner@corp.com',
+      recovered_contact_source: 'latest_invoice',
+    });
     expect(h.updates).toEqual([{ id: 'cus_del', email: 'owner@corp.com', source: 'latest_invoice' }]);
   });
-  it('an existing blank row is filled; an existing REAL email is never overwritten', async () => {
+  it('an existing blank row records reporting metadata only; an existing REAL email is never overwritten', async () => {
     h.rows.set('cus_del', { email: '' });
     h.retrieve.mockResolvedValue(sub({ id: 'cus_del', deleted: true }, { customer_email: 'a@b.co' }));
     await mirrorSubscription('sub_1');
-    expect(h.rows.get('cus_del')!.email).toBe('a@b.co');
+    expect(h.rows.get('cus_del')!.email).toBe('');
+    expect(h.rows.get('cus_del')!.metadata).toMatchObject({
+      recovered_contact_email: 'a@b.co',
+      recovered_contact_source: 'latest_invoice',
+    });
 
-    h.rows.set('cus_keep', { email: 'real@corp.com' });
+    h.rows.set('cus_keep', { email: 'real@corp.com', metadata: { existing: true } });
     h.retrieve.mockResolvedValue(sub({ id: 'cus_keep', deleted: true }, { customer_email: 'other@x.com' }));
     await mirrorSubscription('sub_1');
     expect(h.rows.get('cus_keep')!.email).toBe('real@corp.com');
+    expect(h.rows.get('cus_keep')!.metadata).toEqual({ existing: true });
+  });
+  it('an archived invoice email belonging to another Mindy account never populates canonical email (entitlement-safe)', async () => {
+    h.retrieve.mockResolvedValue(sub({ id: 'cus_del_old', deleted: true }, { customer_email: 'different-account@corp.com' }));
+    await mirrorSubscription('sub_1');
+    const row = h.rows.get('cus_del_old')!;
+    expect(row.email).toBe('');
+    expect(row.metadata).toMatchObject({
+      recovered_contact_email: 'different-account@corp.com',
+      recovered_contact_source: 'latest_invoice',
+    });
+    // Canonical lookup (as in paid-status.ts:396) finds zero rows for different-account@corp.com
+    const canonicalMatches = [...h.rows.values()].filter((r) => r.email.toLowerCase() === 'different-account@corp.com');
+    expect(canonicalMatches).toEqual([]);
   });
   it('no invoice email → stays blank (unknown), never guessed', async () => {
     h.retrieve.mockResolvedValue(sub({ id: 'cus_del', deleted: true }, { customer_email: null }));
@@ -106,13 +133,18 @@ describe('fillBlankCustomerEmail & customerMirrorRow', () => {
     expect(h.rows.get('c')!.email).toBe('');
   });
 
-  it('preserves existing metadata keys when adding email_source', async () => {
+  it('preserves existing metadata keys when adding recovered_contact_email / recovered_contact_source (canonical email stays blank)', async () => {
     h.rows.set('c_meta', { email: '', metadata: { source: 'mcp_autorecharge', org_id: 'org_1' } });
     const res = await fillBlankCustomerEmail(db(), 'c_meta', 'Owner@Corp.com', 'latest_invoice');
     expect(res).toEqual({ filled: true });
     expect(h.rows.get('c_meta')).toEqual({
-      email: 'owner@corp.com',
-      metadata: { source: 'mcp_autorecharge', org_id: 'org_1', email_source: 'latest_invoice' },
+      email: '',
+      metadata: {
+        source: 'mcp_autorecharge',
+        org_id: 'org_1',
+        recovered_contact_email: 'owner@corp.com',
+        recovered_contact_source: 'latest_invoice',
+      },
     });
   });
 

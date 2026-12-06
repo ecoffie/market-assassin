@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { getStripe } from '@/lib/stripe';
 import { chargeMirrorRow, enrichChargeMetadata } from '@/lib/stripe/charge-sync';
-import { customerMirrorRow, fillBlankCustomerEmail, normalizeRecoverableEmail } from '@/lib/stripe/subscription-mirror';
+import { customerMirrorRow, recordRecoveredContactEmail, normalizeRecoverableEmail } from '@/lib/stripe/subscription-mirror';
 import { isInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -503,11 +503,12 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
       stats.subscriptions.inserted += batch.length;
     }
   }
-  // Recover deleted-customer invoice emails AFTER subscription rows have landed so recovery
-  // round-trips can never starve the subscription refresh under a tight time budget (#2526).
+  // Record deleted-customer invoice emails in reporting-only metadata AFTER subscription rows have
+  // landed so recovery round-trips can never starve the subscription refresh under a tight budget
+  // and canonical stripe_customers.email stays blank for entitlement safety (#2526).
   for (const [custId, recovered] of invoiceEmailsForBare) {
-    const filled = await fillBlankCustomerEmail(supabase, custId, recovered.email, 'latest_invoice');
-    if (filled.error) errors.push(`Customer email recovery (${custId}): ${filled.error}`);
+    const recorded = await recordRecoveredContactEmail(supabase, custId, recovered.email, 'latest_invoice');
+    if (recorded.error) errors.push(`Customer contact email recovery (${custId}): ${recorded.error}`);
   }
 }
 

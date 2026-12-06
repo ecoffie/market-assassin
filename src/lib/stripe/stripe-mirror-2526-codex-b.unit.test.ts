@@ -125,7 +125,7 @@ vi.mock('@/lib/supabase/server-clients', () => ({
 }));
 
 import { syncChargesIncremental } from './charge-sync';
-import { fillBlankCustomerEmail } from './subscription-mirror';
+import { fillBlankCustomerEmail, recordRecoveredContactEmail } from './subscription-mirror';
 
 const T0 = Date.parse('2026-06-11T00:00:00Z') / 1000;
 
@@ -205,7 +205,32 @@ describe('#2526 Codex B regressions: unverified receipt isolation & CAS metadata
     expect(matchingForAp).toEqual([]);
   });
 
-  it('fillBlankCustomerEmail uses CAS on metadata snapshot and retries without clobbering concurrent metadata updates', async () => {
+  it('archived latest_invoice email differing from verified account owner never populates canonical stripe_customers.email', async () => {
+    dbState.customers.set('cus_del_archived', {
+      id: 'cus_del_archived',
+      email: '',
+      metadata: {},
+    });
+
+    const res = await recordRecoveredContactEmail(makeDb(), 'cus_del_archived', 'ReassignedOwner@Corp.com', 'latest_invoice');
+    expect(res).toEqual({ recorded: true });
+    expect(dbState.customers.get('cus_del_archived')).toEqual({
+      id: 'cus_del_archived',
+      email: '',
+      metadata: {
+        recovered_contact_email: 'reassignedowner@corp.com',
+        recovered_contact_source: 'latest_invoice',
+      },
+    });
+
+    // Simulate paid-status.ts:396 canonical email lookup — never attributes cus_del_archived to reassignedowner@corp.com
+    const matching = [...dbState.customers.values()].filter(
+      (c) => c.email.toLowerCase() === 'reassignedowner@corp.com',
+    );
+    expect(matching).toEqual([]);
+  });
+
+  it('fillBlankCustomerEmail uses CAS on metadata snapshot and retries without clobbering concurrent metadata updates (leaving canonical email blank)', async () => {
     dbState.customers.set('cus_race', {
       id: 'cus_race',
       email: '',
@@ -223,11 +248,12 @@ describe('#2526 Codex B regressions: unverified receipt isolation & CAS metadata
     expect(dbState.updateCalls).toBe(2); // Attempt 1 failed CAS (count 0), Attempt 2 merged fresh metadata and succeeded
     expect(dbState.customers.get('cus_race')).toEqual({
       id: 'cus_race',
-      email: 'owner@corp.com',
+      email: '',
       metadata: {
         source: 'mcp_autorecharge',
         team_id: 'team_concurrent_99',
-        email_source: 'latest_invoice',
+        recovered_contact_email: 'owner@corp.com',
+        recovered_contact_source: 'latest_invoice',
       },
     });
   });

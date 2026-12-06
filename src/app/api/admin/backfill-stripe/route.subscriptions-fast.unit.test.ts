@@ -185,11 +185,14 @@ describe('GET /api/admin/backfill-stripe subscriptions-fast (#2526 + #3124)', ()
     expect(state.opLog).not.toContain('recover:cus_mixed');
     expect(state.customers.get('cus_mixed')!.email).toBe('full@corp.com');
 
-    // Newest invoice email won for cus_del_multi
+    // Newest invoice email won for cus_del_multi in reporting-only metadata; canonical email stays blank
     expect(state.customers.get('cus_del_multi')).toEqual({
       id: 'cus_del_multi',
-      email: 'newest@corp.com',
-      metadata: { email_source: 'latest_invoice' },
+      email: '',
+      metadata: {
+        recovered_contact_email: 'newest@corp.com',
+        recovered_contact_source: 'latest_invoice',
+      },
     });
 
     // Previously recovered customer email survived bare upsert untouched
