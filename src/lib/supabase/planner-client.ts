@@ -1,5 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { clearStoredSupabaseSession, plannerSupabaseStorageKey } from './stored-session';
+import { withRefreshOutageGuard } from './refresh-outage-fetch';
+import { resolveAuthLock } from './storage-auth-lock';
 
 // Separate Supabase client for the Action Planner
 // Uses its own Supabase project to keep planner data isolated
@@ -21,7 +23,11 @@ export function getPlannerSupabase(): SupabaseClient | null {
   }
 
   if (!plannerInstance) {
-    plannerInstance = createClient(url, key);
+    const lock = resolveAuthLock();
+    plannerInstance = createClient(url, key, {
+      ...(lock ? { auth: { lock } } : {}),
+      global: { fetch: withRefreshOutageGuard() },
+    });
   }
 
   return plannerInstance;

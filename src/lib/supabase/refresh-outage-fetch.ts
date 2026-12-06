@@ -102,22 +102,23 @@ export function withRefreshOutageGuard(
 ): typeof fetch {
   const maxWaitMs = opts?.maxWaitMs ?? MAX_REFRESH_RETRY_AFTER_WAIT_MS;
   let retryAfterUntil = 0;
-  let retryAfterSetAt = 0;
+  let retryAfterSeq = 0;
+  let seq = 0;
 
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const isRefresh = isRefreshTokenRequest(urlOf(input));
     const signal = init?.signal ?? (typeof input === 'object' && input !== null && 'signal' in input ? (input as Request).signal : undefined);
-    if (isRefresh && retryAfterUntil > 0) {
+    // Re-check in a loop so a Retry-After extended while sleeping is still honoured (#3082).
+    while (isRefresh && retryAfterUntil > 0) {
       const remaining = retryAfterUntil - Date.now();
+      if (remaining <= 0) break;
       if (remaining > maxWaitMs) {
         throw new SupabaseRefreshUnavailableError(429, remaining);
       }
-      if (remaining > 0) {
-        await sleepAbortable(remaining, signal);
-      }
+      await sleepAbortable(remaining, signal);
     }
 
-    const startedAt = Date.now();
+    const reqId = ++seq;
     const res = await (base ?? fetch)(input, init);
     if (isRefresh && isRefreshOutageStatus(res.status)) {
       let retryAfterMs: number | undefined;
@@ -125,19 +126,18 @@ export function withRefreshOutageGuard(
         const parsed = parseRetryAfterMs(res.headers.get('retry-after'));
         if (parsed !== null && parsed > 0) {
           retryAfterMs = parsed;
-          const now = Date.now();
-          const until = now + parsed;
+          const until = Date.now() + parsed;
           if (until > retryAfterUntil) {
             retryAfterUntil = until;
-            retryAfterSetAt = now;
+            retryAfterSeq = Math.max(retryAfterSeq, reqId);
           }
         }
       }
       throw new SupabaseRefreshUnavailableError(res.status, retryAfterMs);
     }
-    // Only clear a Retry-After deadline if this request started at or after the 429 that set it,
-    // so an older in-flight refresh completing with 200 cannot erase a newer cooldown (#3082).
-    if (isRefresh && startedAt >= retryAfterSetAt) {
+    // Only clear a Retry-After deadline if this request was issued AFTER the 429 that set it,
+    // using a monotonic sequence number so same-millisecond requests cannot erase a newer cooldown (#3082).
+    if (isRefresh && reqId > retryAfterSeq) {
       retryAfterUntil = 0;
     }
     return res;
