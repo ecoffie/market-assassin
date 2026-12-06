@@ -183,3 +183,14 @@ export function mainTipVia(run: (args: string[]) => string, repo: string): strin
   return out;
 }
 
+/**
+ * main's tip SHA and committer date only (`--jq` projection), same shape as the commit object's fields prod-check reads,
+ * so a large merge at main's tip cannot overflow the buffer (Codex on #3075, prod-check.ts).
+ */
+export function mainTipWithDateVia(run: (args: string[]) => string, repo: string): { sha: string; commit: { committer: { date: string } | null } } {
+  const out = run(['api', `repos/${repo}/commits/main`, '--jq', '{sha: .sha, date: .commit.committer.date}']).trim();
+  const p = JSON.parse(out || 'null') as { sha?: unknown; date?: unknown } | null;
+  if (!p || typeof p.sha !== 'string' || !/^[0-9a-f]{40}$/.test(p.sha)) throw new Error(`unexpected main tip: ${out.slice(0, 120)}`);
+  return { sha: p.sha, commit: { committer: typeof p.date === 'string' && p.date ? { date: p.date } : null } };
+}
+
