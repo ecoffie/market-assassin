@@ -31,7 +31,7 @@ const BARE_UPDATED = new RegExp(`\\b(?:updated|refreshed|synced|checked)(?: on)?
 const NOTICE_SUBJECT = /\b(?:the|this|that|its|their|each|an?)\s+(?:(?!data\b|records?\b|results?\b|figures?\b|sam\.gov\b|numbers?\b|indexed\b|cached\b|stored\b|tracked\b|mindy\b|our\b)[\w&-]+\s+){0,3}?(?:solicitations?|notices?|amendments?|rfps?|rfqs?|rfis?|sources sought|postings?|synopsis|presolicitations?)\s+(?:was|were|has been|have been|had been)\s+$/i;
 
 const FRESHNESS: ReadonlyArray<RegExp> = [
-  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ](?:${MON}|may\\b)|(?:this|last) (?:month|week|quarter)(?!['\u2019]s\\s+(?:amendments?|modifications?|revisions?|notices?|postings?|due dates?|deadlines?|extensions?|q&a|questions and answers|answers)\\b)|${WHEN})`, 'gi'),
+  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ](?:${MON}|may\\b)|(?:this|last) (?:month|week|quarter)(?!['\u2019]s\\s+(?:amendment|modification|revision|due date|deadline|extension|q&a|questions and answers)\\b)|${WHEN})`, 'gi'),
   /\b(?:data|records?|information|results?|figures?) (?:is |are )?(?:current|updated|complete) (?:through|as of|to)\b/gi,
   /\b(?:is|are) current (?:through|as of)\b/gi,
   /\bdata through\b/gi,
@@ -171,9 +171,10 @@ function claimHorizon(claim: string, after = ''): Horizon {
 
 function horizonOf(c: string): Horizon {
   if (/recompet|expir|coming back|come back|coming up for/.test(c)) return 'back';
-  // "planned" counts only as a planned BUY ("planned procurements", "are planned"), never a generic "your planned
-  // services", which let the soon horizon's zero excuse a claim about something else (#3085).
-  if (/forecast|upcoming|coming soon|planned (?:procure|acquisition|buy|purchase|award|solicitation|requirement|contract|opportunit)|\b(?:is|are|being|was|were)(?:\s+(?:not|yet|now|still|also|\w+ly))*\s+planned\b/.test(c)) return 'soon';
+  // "planned" counts only as a predicate ("are planned", "have been planned", "are currently planned"). An attributive
+  // "your planned (contract) services" describes the customer and let the soon horizon's zero excuse an unrelated
+  // claim (#3085).
+  if (/forecast|upcoming|coming soon|\b(?:is|are|being|was|were|(?:have|has|had) been)(?:\s+(?:not|yet|now|still|also|\w+ly))*\s+planned\b/.test(c)) return 'soon';
   if (/opportunit|notice|solicitation|\bopen\b|\bactive\b/.test(c)) return 'open';
   return 'any';
 }

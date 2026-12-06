@@ -484,6 +484,31 @@
       "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
       "expect": [],
       "note": "#3085 Codex P1: an adverb between the auxiliary and 'planned' still reads as Coming soon"
+    },
+    {
+      "id": "F27",
+      "answer": "As of this week’s postings, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 Codex round 2: 'this week's postings' dates an aggregate of the data; only a single notice event (amendment, deadline) is exempt"
+    },
+    {
+      "id": "Z18",
+      "answer": "No contracts have been planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex round 2: 'have been planned' reads as Coming soon"
+    },
+    {
+      "id": "Z19",
+      "answer": "No contracts match your planned contract compliance services.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 Codex round 2: an attributive 'planned <noun>' describes the customer, never Coming soon evidence"
     }
   ]
 }
