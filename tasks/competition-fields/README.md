@@ -18,6 +18,8 @@ Names and meanings were checked against the USAspending data dictionary on 2026-
 
 ## Order of operations (each step needs Eric's approval; Agent 4 reviews)
 
+The BigQuery infrastructure freeze permits code review and merge with nothing executed. It blocks execution of the DDL and backfill, which Eric alone can authorize after the freeze.
+
 1. **DDL:** `01-ddl-add-columns.sql`. Metadata-only ALTER (no rows rewritten, no bytes billed). Verify with the query in its header (expect 9 rows, `number_of_offers_received` = INT64).
    - From the next weekly ingest on, `resolveCompetitionColumnsMode` sees all 9 columns and the MERGE writes them for its window.
    - A **partial** DDL makes the ingest **refuse** to run.
