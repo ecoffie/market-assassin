@@ -64,3 +64,6 @@ ALTER TABLE public.gao_protest_decisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gao_protest_decisions FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.gao_protest_decisions FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.gao_protest_decisions TO service_role;
+
+-- PostgREST caches the schema: reload it so the new table is visible to the API (the loader pre-flight reads it).
+NOTIFY pgrst, 'reload schema';

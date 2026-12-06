@@ -1,12 +1,12 @@
 /**
  * One command to put a demo account back to a clean first-run state.
  *
- *   npm run demo:reset -- coffiemiami@gmail.com          # dry-run (default-safe)
- *   npm run demo:reset -- coffiemiami@gmail.com --go     # actually do it
+ *   npm run demo:reset -- demo-account@example.com       # dry-run (default-safe)
+ *   npm run demo:reset -- demo-account@example.com --go  # actually do it
  *
  * Why this exists: rehearsing the demo DESTROYS the state under test — every
  * successful practice run needs another reset ("i just did a practice run of
- * coffiemiami@gmail.com and it worked great but now I need you to reset it
+ * <the demo account> and it worked great but now I need you to reset it
  * again"). That loop ran 7 times in 25 days, each one a multi-prompt round trip.
  *
  * Nothing here is new. reset-mindy-user-activity.ts and grant-mindy-pro-once.ts

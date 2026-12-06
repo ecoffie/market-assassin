@@ -511,7 +511,7 @@ server.registerTool(
       keyword: z.string().optional().describe('Search term, e.g. "broadband".'),
       agency: z.string().optional().describe('Top-level agency code, e.g. "DOD"/"HHS" (client-side prefix filter).'),
       category: z.string().optional().describe('Grants.gov funding category code, e.g. "HL"/"ST".'),
-      status: z.enum(['posted', 'forecasted', 'closed', 'archived']).optional().describe('Status (default posted).'),
+      status: z.enum(['posted', 'forecasted', 'closed', 'archived']).optional().describe('Status. Omit to search posted AND forecasted.'),
       limit: z.number().int().min(1).max(100).optional().describe('Max results (default 25).'),
     },
   },
@@ -598,6 +598,7 @@ server.registerTool(
         })
         .optional(),
       limit_per_horizon: z.number().int().min(1).max(25).optional(),
+      offset_per_horizon: z.number().int().min(0).optional(),
       advanced: z
         .object({
           naics: z.string().optional(),
@@ -736,7 +737,7 @@ server.registerTool(
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
       'Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract"). Filter by ' +
-      'NAICS / agency / state / expiration window (months) / value / recompete-likelihood; soonest-expiring first. ' +
+      'NAICS / agency / state / expiration window (months) / value / recompete-likelihood; soonest-expiring first, starting 3 months out unless months_min is given or months_window is 3 or less (months_min=0 includes contracts ending sooner; their count is in _meta.near_term). ' +
       'Task/delivery orders are rolled up into vehicles[] under their parent IDV with its ordering end (null = unknown), ' +
       'not listed as recompetes; parentless orders are listed individually (unresolved_orders). capture_start_date is a ' +
       'suggested capture start (PoP end − 12 months), not a recompete date; estimated_recompete_date is null. grounded=false — widen months_window. ' +
@@ -746,7 +747,7 @@ server.registerTool(
       agency: z.string().optional().describe('Agency name, case-insensitive partial.'),
       state: z.string().optional().describe('Place-of-performance state: 2-letter code or name; several comma-separated (OR).'),
       months_window: z.number().int().min(1).max(60).optional().describe('Expiration window in months (default 18).'),
-      months_min: z.number().int().min(0).max(60).optional().describe('Skip contracts ending sooner than this many months. Capture window: months_min=6, months_window=18.'),
+      months_min: z.number().int().min(0).max(60).optional().describe('Skip contracts ending sooner than this many months. Capture window: months_min=6, months_window=18. Omit to start 3 months out (unless months_window is 3 or less); months_min=0 includes the soonest.'),
       min_value: z.number().optional().describe('Minimum obligated dollars.'),
       max_value: z.number().optional().describe('Maximum obligated dollars.'),
       likelihood: z.enum(['high', 'medium', 'low']).optional().describe('Recompete-likelihood filter.'),

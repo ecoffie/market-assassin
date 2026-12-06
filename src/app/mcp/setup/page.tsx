@@ -18,6 +18,7 @@ import FirstQuestions from './FirstQuestions';
 import CopyAddressButton from './CopyAddressButton';
 import {
   ANY_ASSISTANT_LINE,
+  BEFORE_YOU_START,
   OTHER_ASSISTANTS,
   CLAUDE_COMPUTER_NOTE,
   CLAUDE_FIRST_ASK,
@@ -28,17 +29,30 @@ import {
 } from './setup-copy';
 import Image from 'next/image';
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
+
+const SETUP_SHARE_TITLE = 'Add Mindy to Claude or ChatGPT';
+const SETUP_SHARE_DESCRIPTION = 'One-time setup, no coding. Real federal contracting data inside the AI you already use.';
 
 export const metadata: Metadata = {
   title: 'Add Mindy to Claude or ChatGPT — setup guide | Mindy MCP',
   description:
     'Every click, with screenshots: connect Mindy to Claude or ChatGPT and pull real federal contracting data into your chat. One-time setup, no coding, 14-day free trial.',
   alternates: { canonical: 'https://getmindy.ai/mcp/setup' },
+  // Own og:image (a page-level openGraph replaces the root one, dropping its image) and own X card
+  // (else the root layout's "Meet Mindy." title shows).
   openGraph: {
-    title: 'Add Mindy to Claude or ChatGPT',
-    description: 'One-time setup, no coding. Real federal contracting data inside the AI you already use.',
+    title: SETUP_SHARE_TITLE,
+    description: SETUP_SHARE_DESCRIPTION,
     url: 'https://getmindy.ai/mcp/setup',
     type: 'article',
+    images: siteShareImages(),
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SETUP_SHARE_TITLE,
+    description: SETUP_SHARE_DESCRIPTION,
+    images: siteShareImages(),
   },
 };
 
@@ -133,6 +147,12 @@ export default function McpSetupPage() {
           </p>
           <p className="mt-2 text-[14px] leading-relaxed text-(--mp-muted)">
             {ANY_ASSISTANT_LINE} <a href="#other" className="text-(--mp-navy) underline underline-offset-2">Other assistants</a>
+          </p>
+        </div>
+
+        <div data-testid="setup-before-you-start" className="mt-6 rounded-none border border-(--mp-line) bg-(--mp-surface) px-4 py-3">
+          <p className="text-[14px] leading-relaxed text-(--mp-body)">
+            <span className="font-semibold text-(--mp-ink)">{BEFORE_YOU_START.heading}:</span> {emphasize(BEFORE_YOU_START.body)}
           </p>
         </div>
 

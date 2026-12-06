@@ -16,7 +16,7 @@
  *      as if holding SDVOSB status stopped you bidding a Total Small Business
  *      set-aside. Every one of these firms is a small business FIRST.
  *
- * Measured on info@lcmanagementsolutions.com (skipped daily 07-12 → 07-17 with
+ * Measured on <customer email> (skipped daily 07-12 → 07-17 with
  * "no_new_or_active_opportunities"): her profile matches 145 live opportunities;
  * the old filter returned 0. Fixed: 146 = 115 unrestricted + 22 SBA + 9 NONE.
  * The 22 were work RESERVED FOR HER that she could not see.
@@ -56,10 +56,15 @@ export function normalizeBusinessType(t: string): string {
 
 /** Canonical spellings → the certification's OWN reserved pool (added to the base). */
 const CERTIFICATION_SET_ASIDES: Record<string, string[]> = {
-  sdvosb: ['SDVOSBC'],
-  servicedisabledveteranowned: ['SDVOSBC'],
-  vosb: ['VSB'],
-  veteranowned: ['VSB'],
+  // An SDVOSB is also a veteran-owned small business, so it qualifies for the VA's VOSB set-asides too
+  // (Veterans First, 38 U.S.C. 8127). VSA/VSS appear only on Department of Veterans Affairs notices.
+  sdvosb: ['SDVOSBC', 'VSA', 'VSS'],
+  servicedisabledveteranowned: ['SDVOSBC', 'VSA', 'VSS'],
+  // VOSB = VA-only Veteran-Owned set-aside / sole source (SAM.gov: "specific to Department of Veterans
+  // Affairs"). It was ['VSB'] — VSB is "VERY SMALL BUSINESS", not veteran-owned (USASpending), so
+  // VOSB-certified firms were matched to the wrong pool and missed VA's VSA/VSS work.
+  vosb: ['VSA', 'VSS'],
+  veteranowned: ['VSA', 'VSS'],
   '8a': ['8A'],
   smalldisadvantagedbusiness: ['8A'],
   wosb: ['WOSB'],
@@ -113,7 +118,7 @@ export function setAsideOrFilter(codes: string[]): string | null {
  * user actually maintains — so it is routinely richer:
  *
  *   legacyprosolutions1@   business_type "Small Business"  vault [WOSB, EDWOSB, MBE, WBE]
- *   keidra@eganrose.com    business_type "Small Business"  vault [EDWOSB, WOSB]
+ *   <customer email>    business_type "Small Business"  vault [EDWOSB, WOSB]
  *   management@sandd...    business_type "Small Business"  vault [Small Business, VOSB]
  *
  * Alerts read business_type only, so those firms are filtered to plain
@@ -135,8 +140,8 @@ export function setAsideOrFilter(codes: string[]): string | null {
 const VAULT_CODE_TO_SAM: Record<string, string[]> = {
   'SB-Total': [],            // base pool already in SMALL_BUSINESS_SET_ASIDES
   '8(a)': ['8A'],
-  'SDVOSB': ['SDVOSBC'],
-  'VOSB': ['VSB'],
+  'SDVOSB': ['SDVOSBC', 'VSA', 'VSS'], // an SDVOSB is also a VOSB (VA Veterans First)
+  'VOSB': ['VSA', 'VSS'],              // was ['VSB'] = Very Small Business (wrong)
   'WOSB': ['WOSB'],
   'EDWOSB': ['EDWOSB'],
   'HUBZone': ['HZC'],

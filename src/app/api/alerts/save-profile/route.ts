@@ -56,8 +56,13 @@ interface AlertProfileRequest {
  * Save or update a daily alert profile.
  */
 export async function POST(request: NextRequest) {
+  // The request's email, kept for the catch-all failure log: an email-less failure event survives the health
+  // check's per-email cleanup AND signup-health's reserved-domain filter, so a synthetic probe's crash would
+  // count as a real customer failure. (It is the address being signed up, not an identity claim.)
+  let requestEmail: string | undefined;
   try {
     const body: AlertProfileRequest = await request.json();
+    requestEmail = typeof body?.email === 'string' ? body.email.trim().toLowerCase() || undefined : undefined;
     const {
       email,
       naicsCodes,
@@ -445,7 +450,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('[Alerts] Error:', error);
     // Log catch-all error
-    logSignupFailed('unknown', error, undefined).catch(() => {});
+    logSignupFailed('unknown', error, requestEmail).catch(() => {});
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }

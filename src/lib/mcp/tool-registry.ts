@@ -250,7 +250,9 @@ const GET_BALANCE_TOOL_DEF = {
   type: 'function' as const,
   function: {
     name: 'get_balance',
-    description: 'Return the caller\'s current Mindy MCP credit balance. Free (0 credits).',
+    description:
+      'Return the caller\'s current Mindy MCP credit balance and the signed-in Mindy account (email) ' +
+      'the connector is using. Free (0 credits).',
     parameters: { type: 'object', properties: {} },
   },
 };
@@ -519,7 +521,7 @@ const AGENCY_INTEL_TOOL_DEF = {
       'live federal-account obligations for that word are growing or surging; an empty budget_programs table is ' +
       'unavailable, not zero. Also (when available) live USASpending ' +
       'obligations for the fiscal year with top NAICS. The "size up a buyer before I pursue them" lookup. Pain ' +
-      'points are curated intel, not an official statement. Also returns `legislation`: the NDAA record Mindy ' +
+      'points are only cited GAO / Inspector General findings (report number, date, link); unsourced claims are withheld and counted. Also returns `legislation`: the NDAA record Mindy ' +
       'holds for the department — each bill and version with its stage and law status (enacted law vs House/' +
       'Senate activity vs committee report) and a congress.gov link. Bill text is not held, so it cannot say ' +
       'what a version requires. Returns grounded=false when no agency matches — try the full name or a CGAC ' +
@@ -552,7 +554,7 @@ const GRANTS_TOOL_DEF = {
         keyword: { type: 'string', description: 'Search term, e.g. "broadband" or "veteran health".' },
         agency: { type: 'string', description: 'Top-level agency code, e.g. "DOD" / "HHS" (client-side prefix filter).' },
         category: { type: 'string', description: 'Grants.gov funding category code, e.g. "HL" (health), "ST" (science).' },
-        status: { type: 'string', enum: ['posted', 'forecasted', 'closed', 'archived'], description: 'Opportunity status (default posted).' },
+        status: { type: 'string', enum: ['posted', 'forecasted', 'closed', 'archived'], description: 'Opportunity status. Omit to search posted AND forecasted (forecasted = a planned program, not yet open).' },
         limit: { type: 'number', description: 'Max results (default 25, max 100).' },
       },
     },
@@ -692,7 +694,11 @@ const FIND_OPPORTUNITIES_TOOL_DEF = {
         },
         limit_per_horizon: {
           type: 'number',
-          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge.',
+          description: 'Max items returned per horizon (default 5, max 25). Not a cross-horizon merge. Keep it small and page with offset_per_horizon.',
+        },
+        offset_per_horizon: {
+          type: 'number',
+          description: 'Paging: first item to return in each horizon (0-based). Pass horizons.<h>.page.next_offset from the previous call with the same query.',
         },
         advanced: {
           type: 'object',
@@ -859,7 +865,7 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
       'Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract so I can ' +
       'pursue it"). Filter by NAICS / agency / state / expiration window (months) / value / recompete-likelihood. ' +
       'Returns incumbent, agency, NAICS, obligated + ceiling value, period-of-performance end, suggested capture start, ' +
-      'likelihood — soonest-expiring first. Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
+      'likelihood — soonest-expiring first, starting 3 months out by default (contracts ending sooner are too late to pursue; they are counted in _meta.near_term, and months_min=0 includes them). Task/delivery orders are NOT listed as recompetes: they are rolled up ' +
       'into vehicles[] under their parent IDV with its ordering end (null = unknown); sibling holder IDVs of one ' +
       'multiple-award vehicle are NOT merged; orders whose parent is not recorded are listed individually in ' +
       'unresolved_orders[] (parent_vehicle=UNKNOWN). capture_start_date is a SUGGESTED capture start (PoP end − 12 ' +
@@ -877,7 +883,7 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
         agency: { type: 'string', description: 'Agency name, case-insensitive partial.' },
         state: { type: 'string', description: 'Place-of-performance state: 2-letter code or name; several comma-separated (OR). Example: "TN,MS,AR".' },
         months_window: { type: 'number', description: 'Expiration window in months (default 18, max 60).' },
-        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to include the soonest expirations.' },
+        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to start 3 months out (nearer ones are counted, not listed) unless months_window is 3 or less; months_min=0 includes the soonest expirations.' },
         min_value: { type: 'number', description: 'Minimum obligated dollars.' },
         max_value: { type: 'number', description: 'Maximum obligated dollars.' },
         likelihood: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Recompete-likelihood filter.' },
@@ -2578,6 +2584,7 @@ async function dispatchMcpTool(
           }
         : undefined,
       limit_per_horizon: typeof args.limit_per_horizon === 'number' ? args.limit_per_horizon : undefined,
+      offset_per_horizon: typeof args.offset_per_horizon === 'number' ? args.offset_per_horizon : undefined,
       advanced: advanced
         ? {
             naics: typeof advanced.naics === 'string' ? advanced.naics : undefined,
@@ -3135,26 +3142,59 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_balance') {
+    // Which account is this connector signed into? Only the VERIFIED caller (ctx.userEmail) —
+    // never an arg — so a user can tell a low balance from a wrong-account connection.
+    const signedIn = {
+      account: ctx.userEmail,
+      account_hint:
+        'If this is not the Mindy account you expected: in an AI app, disconnect and reconnect Mindy in its ' +
+        'connector settings while signed into the right Mindy account; with an API key, use a key issued to that account.',
+    };
     // The balance the next call actually spends (credit-account.ts): a pooled Team member's
     // calls bill the TEAM pool and never their personal balance, so reporting the personal
     // balance alone told a funded team "0 credits". Same source as the app's Credits console.
     const account = await creditAccountFor(ctx.userEmail);
     if (!account.pool) {
-      // Unchanged shape for everyone not on a Team pool.
-      return { result: { balance: account.personalBalance }, credits };
+      // Unknown is never 0 (#1975): a failed balance read reports "unknown", never "0 credits". It still names the
+      // verified account, so a wrong-account connection can be spotted even while the balance read is down.
+      // Keyed on SPENDABLE, not the personal read: when the payer lookup fails (a Team member's pool cannot be
+      // resolved) the personal balance is readable but is NOT what the next call spends, so it must not be shown
+      // as `balance` (Codex round 3 on #2998).
+      if (account.spendable === null || account.personalBalance === null) {
+        // Marked DEGRADED per the registry's result contract (grounded:false + degraded:true → result_state
+        // 'unavailable'), so metering logs a system failure, never a success (Codex on #2998).
+        return {
+          result: {
+            balance: 'unknown',
+            ...signedIn,
+            note: 'Your credit balance is temporarily unavailable. Please try again in a moment.',
+            _meta: { grounded: false, degraded: true, degraded_reason: account.personalBalance === null ? 'balance_read_failed' : 'payer_unresolved', result_state: 'unavailable' },
+          },
+          credits,
+        };
+      }
+      // Same balance shape for everyone not on a Team pool, plus the signed-in account.
+      return { result: { balance: account.personalBalance, ...signedIn }, credits };
     }
+    // A failed pool read is "unknown" (number | "unknown"), never null a client could coerce to 0, and the result is
+    // marked degraded like the personal case (Codex on #2998).
+    const poolUnknown = account.spendable === null;
     return {
       result: {
-        balance: account.spendable,
+        balance: account.spendable ?? 'unknown',
+        ...signedIn,
         billed_to: 'team_pool',
         team: {
           name: account.pool.orgName,
-          balance: account.pool.balance,
+          balance: account.pool.balance ?? 'unknown',
           monthly_credits: account.pool.monthlyCredits,
           seats: account.pool.seatLimit,
         },
-        personal_balance: account.personalBalance,
-        note: 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+        personal_balance: account.personalBalance ?? 'unknown',
+        note: poolUnknown
+          ? 'Your tool calls are billed to your team\'s shared credit pool, whose balance is temporarily unavailable. Please try again in a moment.'
+          : 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+        ...(poolUnknown ? { _meta: { grounded: false, degraded: true, degraded_reason: 'pool_balance_read_failed', result_state: 'unavailable' } } : {}),
       },
       credits,
     };

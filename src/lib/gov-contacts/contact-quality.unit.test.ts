@@ -107,7 +107,7 @@ describe('display cleaning — the Alicia Wargo class (12.8% of rows)', () => {
   it.each([
     // the local part IS the surname — the domain goes, the name stays
     ['Tamara Feist-Hatfield@va.gov', 'Tamara Feist-Hatfield'],
-    ['Anna Bournakis@us.af.mil', 'Anna Bournakis'],
+    ['Jane Doe@us.af.mil', 'Jane Doe'],
     ['Brian Whalen-Crichton@va.gov', 'Brian Whalen-Crichton'],
     // a DOTTED local part is a machine address, not a surname — the whole token goes
     ['Megan Emery\r\nmegan.p.emery.civ@us.navy.mil', 'Megan Emery'],

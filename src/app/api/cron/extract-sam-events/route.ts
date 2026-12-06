@@ -22,6 +22,7 @@ import { readNoticeEvent } from '@/lib/events/event-currency';
 import { loadActiveCandidates, loadFamilyPool, loadListedRows, loadNoticesById, type ListedEventRow } from '@/lib/events/event-currency-live';
 import { buildCandidateSet, familiesToLoad, planEvents, planRetirements, pruneMode } from '@/lib/events/extract-run';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { EXPIRE_PER_RUN } from '@/lib/events/capture-plan';
 import { extractCapturedLinks, linkColumns, samNoticeSourceUrl } from '@/lib/events/event-links';
 import { collectSbaEvents } from '@/lib/events/sba-calendar';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
@@ -331,6 +332,45 @@ export async function GET(request: NextRequest) {
   }
   if (Date.now() > deadline) truncated = true;
 
+  // Past events stay in the table. This writes expired_at only. SAM_EVENTS_PRUNE is not involved.
+  // The column is added by 20261118_sam_events_expired_at.sql, which is not applied until Eric approves it.
+  // If the column is missing, record the error and continue. Do not fail the SAM extract.
+  // "Today" is the UTC date. Between 00:00 and ~05:00 UTC a US-time event dated the previous day reads as past a few
+  // hours early. Accepted for now: expired_at only marks (nothing is deleted) and no reader uses the column yet.
+  const todayStr = today.toISOString().slice(0, 10);
+  // null = unknown (the candidate read failed or has not run), never 0.
+  let expireWouldMark: number | null = null;
+  let expireMarked: number | null = dryRun ? null : 0;
+  let expireError: string | null = null;
+  try {
+    const { data: past, error: pastErr } = await getSupabase()
+      .from('sam_events')
+      .select('id, event_date')
+      .lt('event_date', todayStr)
+      .is('expired_at', null)
+      .order('event_date', { ascending: true })
+      .limit(EXPIRE_PER_RUN);
+    if (pastErr) throw new Error(pastErr.message);
+    const ids = (past || []).map((r: { id?: string }) => r.id).filter((id: string | undefined): id is string => Boolean(id));
+    expireWouldMark = ids.length;
+    if (!dryRun && ids.length) {
+      // The SAME predicates as the read, inside the UPDATE: an event rescheduled into the future, or already expired by
+      // a concurrent run, between the read and this write is not (re)marked. `marked` is the database's own exact count of
+      // rows this UPDATE changed (not a RETURNING payload, which PostgREST caps); unknown when no count comes back.
+      const { count: markedCount, error: markErr } = await getSupabase().from('sam_events')
+        .update({ expired_at: runAt }, { count: 'exact' })
+        .in('id', ids)
+        .lt('event_date', todayStr)
+        .is('expired_at', null);
+      if (markErr) throw new Error(markErr.message);
+      expireMarked = typeof markedCount === 'number' ? markedCount : null;
+    }
+  } catch (e) {
+    // A failed read leaves wouldMark null (unknown); a failed write keeps the known candidate count.
+    expireError = e instanceof Error ? e.message : String(e);
+    expireMarked = null;
+  }
+
   // Destination watermark AFTER the run.
   const { data: afterRow } = await getSupabase()
     .from('sam_events')
@@ -423,6 +463,7 @@ export async function GET(request: NextRequest) {
         error: calendar.error,
         knownIdsError,
       },
+      expire: { wouldMark: expireWouldMark, marked: expireMarked, error: expireError, cap: EXPIRE_PER_RUN },
     },
     eventsByType,
     sampleEvents: events.slice(0, 5).map((e) => ({

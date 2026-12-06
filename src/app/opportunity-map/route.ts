@@ -9,7 +9,7 @@ import { SAFE_MARKDOWN_SCRIPT } from '@/lib/chat/safe-markdown';
 import { NextRequest, NextResponse } from 'next/server';
 import { LEAFLET_JS_TAG } from './leaflet-assets';
 import { PLAYERS_HEADER_TEXT_JS, PROVEN_PLAYERS_LABEL, PROVEN_PLAYERS_DESCRIPTION } from '@/lib/players/copy';
-import { getMapOpportunities, SET_GROUPS } from '@/lib/opportunities/map-data';
+import { getMapOpportunities, SET_GROUPS, LEGACY_SET_ALIASES } from '@/lib/opportunities/map-data';
 import { STATE_CENTROIDS } from '@/lib/geo/state-centroids';
 import { US_STATE_NAMES } from '@/lib/utils/us-states';
 import { INDUSTRY_PRESETS } from '@/lib/industry-presets';
@@ -63,7 +63,7 @@ const EMBED_CTA_JS = "<script>if(!window.openOppDrawer){window.openOppDrawer=fun
 
 // Our set-aside group key → the token the prototype's setKey()/cardHTML expect.
 const SET_TO_EVC: Record<string, string> = {
-  SDVOSB: 'SDVOSB', SB: 'SB', '8A': '8(a)', WOSB: 'WOSB', HZ: 'HUBZone', OTHER: 'Other', NONE: 'None',
+  SDVOSB: 'SDVOSB', VOSB: 'VOSB', VSB: 'VSB', SB: 'SB', '8A': '8(a)', WOSB: 'WOSB', HZ: 'HUBZone', OTHER: 'Other', NONE: 'None',
 };
 
 // Clean the raw department into a short, readable agency label for the card.
@@ -550,6 +550,8 @@ const PAGE_CSS = '<style>'
   + '.savesearch{font-family:Inter,system-ui,sans-serif;font-size:14.5px;font-weight:700;color:#fff;background:#006aff;'
   + 'border:0;border-radius:8px;height:40px;padding:0 18px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:filter .15s}'
   + '.savesearch:hover{filter:brightness(.94)}.savesearch svg{width:15px;height:15px;stroke:#fff;fill:none;stroke-width:2}'
+  // Save search watches a MARKET; Companies/Buyers (body.is-network, set by setMapMode) have none to email.
+  + 'body.is-network #saveSearchBtn{display:none!important}'
   // Set-aside multi-select dropdown (Zillow "Property type"): position:FIXED so it ESCAPES the
   // .fscroll overflow-x:auto clip (an absolute panel inside it blanked the bar). Big blue checks.
   + '.saselwrap{position:relative;flex:none}'
@@ -1213,6 +1215,7 @@ const ZLAYOUT_CSS = '<style>'
   + '.zsp-row .code{font:600 12px "IBM Plex Mono",monospace;color:#4f46e5;background:#eef2ff;padding:2px 7px;border-radius:5px;flex:none}'
   // Saved-search "N new" match badge (Zillow "Updates N") on a dropdown row.
   + '.zsp-row .badge{margin-left:auto;flex:none;min-width:18px;height:18px;padding:0 6px;border-radius:9px;background:#d92d20;color:#fff;font:700 11px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;line-height:1}'
+  + '.zsp-row .badge.unk{background:#e5e7eb;color:#4b5563}'
   // Saved-search rows are buttons that APPLY in place — keep the text from being squeezed by the badge.
   + '.zsp-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
   + '.zsp-h{padding:12px 16px 5px;font:700 11px Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}'
@@ -1689,9 +1692,12 @@ const DIBBS_FLAG_JS = '<script>window.__DIBBS_MAP_ENABLED=' + String(DIBBS_MAP_E
 const CARD_CHAT_FLAG_JS = '<script>window.__CARD_CHAT_ENABLED=' + String(isCardChatEnabled()) + ';</script>';
 // What a signed-in Save search can watch (F1). Defined before VIEWPORT_JS, whose handler calls it.
 const WATCH_SCOPE_SCRIPT = '<script>' + WATCH_SCOPE_JS + '</script>';
+// Legacy set-aside filter keys → the checkboxes a restore ticks (map-data LEGACY_SET_ALIASES). Before
+// VIEWPORT_JS, whose __applySavedSearch reads it.
+const SET_ALIASES_SCRIPT = '<script>window.__SET_ALIASES=' + JSON.stringify(LEGACY_SET_ALIASES) + ';</script>';
 const VIEWPORT_JS = `<script>
 (function(){
-  var SETMAP={SDVOSB:'SDVOSB',SB:'SB','8A':'8(a)',WOSB:'WOSB',HZ:'HUBZone',OTHER:'Other',NONE:'None'};
+  var SETMAP={SDVOSB:'SDVOSB',VOSB:'VOSB',VSB:'VSB',SB:'SB','8A':'8(a)',WOSB:'WOSB',HZ:'HUBZone',OTHER:'Other',NONE:'None'};
   // Company set-aside chip colors — reuses the map's existing legend palette exactly (see
   // LEGEND_HTML): SDVOSB green, Small Biz blue, 8(a) purple, WOSB red, HUBZone amber.
   var SET_CHIP_COLOR={SDVOSB:'#22a06b',SB:'#3b82f6','8A':'#8b5cf6',WOSB:'#ef4444',HZ:'#f59e0b'};
@@ -1787,6 +1793,16 @@ const VIEWPORT_JS = `<script>
     for(var k in m) if(Object.prototype.hasOwnProperty.call(m,k)) out.push({state:k,pins:m[k]});
     out.sort(function(a,b){ return b.pins-a.pins || (a.state<b.state?-1:1); });
     return out.slice(0,6);
+  };
+  // Today's Lens pill (strategy handler, another block) reads the LIVE filters through this getter, so
+  // its "N now" is only shown while the map still shows the lens the link opened. NAICS is a SORTED SET
+  // (an Industry/chip sync that re-orders codes is the same population). horizons = the set the painted
+  // round loaded (window.__roundEnabled, written in _paintRoundNow beside __mapMatchTotals), so a total
+  // that adds Recompete/Forecast is never shown against the lens's Open-only count.
+  window.__lensFilters=function(){
+    var nx=String(FILT.naics||'').split(',').map(function(c){ return c.trim(); }).filter(Boolean).sort().join(',');
+    var hz=(window.__roundEnabled||[]).slice().sort().join(',');
+    return { strategy:(FILT.strategy||[]).slice().sort().join(','), naics:nx, horizons:hz };
   };
   window.__mindyViewCtx = function(){
     function pick(){ for(var i=0;i<arguments.length;i++){ var v=arguments[i]; if(v!=null&&v!=='') return v; } return ''; }
@@ -1979,7 +1995,11 @@ const VIEWPORT_JS = `<script>
       var lbl=document.getElementById('agencyLabel'); if(lbl)lbl.textContent=intent.agency;
       var ab=document.getElementById('agencyBtn'); if(ab)ab.classList.add('on'); applied=true; }
     if(intent.state){ FILT.state=intent.state; var mfS=document.getElementById('mfState'); if(mfS)mfS.value=intent.state; applied=true; }
-    if(intent.setAside){ FILT.setAsideMulti=(FILT.setAsideMulti?FILT.setAsideMulti+',':'')+intent.setAside; applied=true; }
+    // The parser's lowercase vals never matched a (case-sensitive) SET_GROUPS key → map the veteran
+    // ones to the canonical filter keys HERE (never make the lookup case-insensitive: that would
+    // change what an already-saved lowercase search returns).
+    if(intent.setAside){ var _saCanon={sdvosb:'SDVOSB_ONLY',vosb:'VOSB'}; var _saKeys=String(intent.setAside).split(',').map(function(v){ return _saCanon[v]||v; }).join(',');
+      FILT.setAsideMulti=(FILT.setAsideMulti?FILT.setAsideMulti+',':'')+_saKeys; applied=true; }
     if(intent.horizon && !_players){ if(window.__horizons){ window.__horizons[intent.horizon]=true; } if(window.__syncHorizonCounts)window.__syncHorizonCounts(); applied=true; }
     // "biggest/top" → sort by $ won. Players only (companies sort is server-side, value=high→low). Set
     // the companies sort + reflect the sort-menu label/select so it reads "Contract $ won (high to low)".
@@ -4815,6 +4835,13 @@ const VIEWPORT_JS = `<script>
     var _saOpen=false; try{ _saOpen=!!document.querySelector('.sa-set[value="OPEN"]:checked'); }catch(e){}
     FILT.fullOpen=(_mfSet.indexOf('OPEN')>=0)||_saOpen;
     FILT.setAsideMulti=_mfSet.filter(function(v){return v!=='OPEN';}).join(',');
+    // A restored LEGACY set-aside key (e.g. 'SDVOSB' → both SDVOSB + VOSB boxes ticked) keeps sending
+    // its ORIGINAL token — the server's frozen code list — until the user changes a set-aside box.
+    var _lg=window.__saLegacy;
+    if(_lg){
+      if(FILT.setAside===_lg.setAside && _mfSet.filter(function(v){return v!=='OPEN';}).sort().join(',')===_lg.boxes){ FILT.setAsideMulti=_lg.setAsideMulti; }
+      else { FILT.setAside=''; window.__saLegacy=null; }
+    }
     FILT.noticeMulti=_checked('.mf-notice');
     // Value = a min–max PAIR now (Zillow). Compose the "min-max" string fetchView already expects.
     // Either bound alone is valid ("1000000-" = $1M+, "-5000000" = under $5M). Empty both → no filter.
@@ -5397,6 +5424,9 @@ const VIEWPORT_JS = `<script>
   window.__ssMsg=_ssMsg; window.__ssReset=_ssReset;
   if(_ss)_ss.onclick=function(){
     var t=null; try{ t=localStorage.getItem('mi_beta_auth_token'); }catch(e){}
+    // Companies / Buyers are people, not a market a watch can email. The button is hidden there
+    // (body.is-network CSS); this guard covers any path that still reaches the click.
+    if(MODE==='companies'||MODE==='buyers'){ _ssMsg('Save works on Opportunities'); return; }
     // What this search WATCHES, for the default name — "Open", "Forecasts", or
     // "Open + Forecasts". The old label hard-coded Open/Recompetes and so lied about a
     // forecast search the moment horizons existed.
@@ -5411,6 +5441,27 @@ const VIEWPORT_JS = `<script>
       }catch(e){ return 'Open Now'; }
     }
     var em=_uemail();
+    // EXPIRED SIGN-IN (P0 release fix): the stored token still decodes to a real email, so this used
+    // to take the signed-in path and fail with a 401. The tracker already checks expiry; Save now does
+    // too, and never quietly switches the person to an anonymous save (see _ssExpired below).
+    var _expired=!!(t&&em&&typeof window.__tokenExpired==='function'&&window.__tokenExpired(t));
+    // A failed save says what to do (window.__saveSearchError) — the button carries the short form, an
+    // in-page dialog the full one. status 0 = no response; a non-JSON body still gets an actionable message.
+    // The event records status, code, reason and refused key NAMES only (__saveSearchFailEvent).
+    var _ssFail=function(status,d){
+      var m=window.__saveSearchError?window.__saveSearchError(status,d):{short:'Couldn\\'t save',detail:''};
+      try{ if(window.__track) window.__track('tool_use','watch_save_failed',window.__saveSearchFailEvent?window.__saveSearchFailEvent(status,d):{status:status,code:(d&&d.code)||''}); }catch(e){}
+      _ss.textContent=m.short; _ss.title=m.detail||''; setTimeout(_ssReset,4200);
+      if(m.detail){ window.__mdDialog({title:'Couldn\\'t save this search',message:m.detail,okLabel:'OK',hideCancel:true},function(){}); }
+    };
+    // ── P0b: SAVE ONLY WHAT ALERTS CAN APPLY, AND ASK BEFORE LEAVING ANYTHING OUT ─────
+    // ONE plan for every path (anonymous, signed-in, resumed after sign-in): __watchFilterPlan translates
+    // the two multi-selects to the keys the alert engine reads (same meaning: the map's own data request
+    // merges them the same way) and returns the map-only filters separately. Those are never dropped
+    // silently: the customer confirms first (in-page dialog, at the end of this handler). A confirm given
+    // on this page is remembered for the same mode + set of filters, so a resume after sign-in does not
+    // ask twice.
+    var _wp=window.__watchFilterPlan?window.__watchFilterPlan(FILT,Q):{filters:(function(){ var f={}; for(var k in FILT){ if(FILT[k]&&FILT[k]!=='all')f[k]=FILT[k]; } if(Q)f.q=Q; return f; })(),excluded:[]};
     // ── ANONYMOUS VISITORS KEEP THE MARKET, NO ACCOUNT REQUIRED ──────────────
     // Measured over 30 days: 8,583 people used this map and only 329 were signed
     // in — 8,254 (96%) anonymous. Sending them to a sign-in modal at the exact
@@ -5421,19 +5472,21 @@ const VIEWPORT_JS = `<script>
     // anon id, with a name derived from what they are already looking at (no
     // prompt — naming a thing you have not seen yet is work, and it came BEFORE
     // any value). Alerts stay OFF until they choose to add an email, which is
-    // the honest upgrade moment rather than a toll gate.
-    if(!t||!em){
+    // the honest upgrade moment rather than a toll gate. The saved filters are the
+    // same planned set the signed-in path uses, so a claimed watch can be honored.
+    var _anonSave=function(){
       var _aid=_anonId();
       if(!_aid){ if(window.openSignInModal){window.openSignInModal('save this search and get alerts',function(){location.reload();});}else{location.href='/app?next=%2Fopportunity-map';} return; }
-      var _af={}; for(var _k in FILT){ if(FILT[_k]&&FILT[_k]!=='all')_af[_k]=FILT[_k]; }
-      if(Q)_af.q=Q;
+      var _af={}; for(var _k in _wp.filters)_af[_k]=_wp.filters[_k];
       try{ var _h2=window.__horizons||{}; _af.horizons={open:_h2.open!==false,recompete:!!_h2.recompete,forecast:!!_h2.forecast}; }catch(e){}
       var _ab=null; try{ var _mb=map.getBounds(); _ab={w:_mb.getWest(),s:_mb.getSouth(),e:_mb.getEast(),n:_mb.getNorth()}; }catch(e){}
       _ss.textContent='Saving…';
       fetch('/api/app/map-watch',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({anonId:_aid,mode:MODE,filters:_af,bbox:_ab})})
-        .then(function(r){return r.json();}).then(function(d){
+        .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
+        .then(function(res){ var d=res.d;
           if(d&&d.success){
+            window.__ssExcludedOk=null;
             try{ _track('tool_use','watch_created',{anonymous:true,mode:MODE,named:d.name}); }catch(e){}
             _ss.textContent='\u2713 Watching';
             // ── ALERTS REQUIRE A VERIFIED ACCOUNT ────────────────────────────
@@ -5460,15 +5513,38 @@ const VIEWPORT_JS = `<script>
                 : 'Watching this market. Get alerted when new opportunities match? (sign-in required so we email the right person)';
               window.__mdDialog({title:'Get email alerts?',message:_askAlerts,okLabel:'Get alerts',cancelLabel:'Not now'},function(_ok){
                 if(!_ok){ _ssReset(); return; }
-                var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(); });
+                var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(d.id); });
                 if(!_a){ _ssReset(); return; }
-                window.__claimAnonWatches&&window.__claimAnonWatches();
+                window.__claimAnonWatches&&window.__claimAnonWatches(d.id);
               });
             },500);
-          } else _ssMsg('Couldn\\'t save');
-        }).catch(function(){ _ssMsg('Couldn\\'t save'); });
-      return;
-    }
+          } else _ssFail(res.s,d);
+        }).catch(function(){ _ssFail(0,null); });
+    };
+    // ── EXPIRED SIGN-IN: ASK, KEEP THE FILTERS, NEVER SWITCH IDENTITY SILENTLY ──
+    // First offer: sign in again and resume this exact save (the map state and the confirmed plan are
+    // still on this page). Only if that is declined: an explicitly chosen device-only save without
+    // alerts. Declining both saves nothing. source = 'local' (token expiry seen before sending) or
+    // 'server' (the server answered 401). Two in-page dialogs, the second only after the first is declined.
+    var _ssExpired=function(source){
+      var _resume=function(){ try{ _ss.onclick(); }catch(e){} };
+      _ssReset();
+      window.__mdDialog({title:'Your sign-in has expired',message:'Your sign-in has expired, so this search isn\\u2019t saved yet. Sign in again to save it with these filters?',okLabel:'Sign in',cancelLabel:'Not now'},function(_signIn){
+        try{ if(window.__track) window.__track('tool_use','watch_session_expired',{source:source,choice:_signIn?'sign_in':'declined'}); }catch(e){}
+        if(_signIn){
+          if(typeof window.openSignInModal==='function'){ window.openSignInModal('save this search', _resume); }
+          else location.href='/app?next='+encodeURIComponent(location.pathname+location.search);
+          return;
+        }
+        window.__mdDialog({title:'Save on this device only?',message:'Save it on this device only, without email alerts? Signing in later turns alerts on.',okLabel:'Save on this device',cancelLabel:'Don\\u2019t save'},function(_dev){
+          if(!_dev){ _ssReset(); return; }
+          try{ if(window.__track) window.__track('tool_use','watch_session_expired',{source:source,choice:'device_only'}); }catch(e){}
+          _anonSave();
+        });
+      });
+    };
+    // ── SIGNED IN, LIVE TOKEN ────────────────────────────────────────────────
+    var _ssSignedIn=function(){
     // ── F1: WATCH ONLY WHAT CAN BE EMAILED, AND SAY SO ───────────────────────
     // The map boots with Recompetes on, and saved-search alerts cannot email
     // recompetes (the service answers unsupported_alert_scope). Every signed-in
@@ -5487,6 +5563,7 @@ const VIEWPORT_JS = `<script>
     // Name + alert frequency in ONE in-page dialog (no browser pop-ups: they blocked the alerts acceptance run).
     // The frequency preselects the server default (DEFAULT_ALERT_FREQUENCY) and is written through the same
     // saved-search POST that stores alerts_enabled / alert_frequency (the path map.update_alert changes later).
+    // Off is NOT a validation bypass: createSavedSearch runs the same filter validator whatever alerts_enabled says.
     var _ssAfterScope=function(){
       window.__mdDialog({title:'Save this search',message:'Mindy watches this market for you and emails you when new opportunities match.',
         input:{label:'Name',value:(FILT.setAside||FILT.naics||Q||'My opportunities')+' \u2014 '+_watchLabel,maxLength:80},
@@ -5494,9 +5571,8 @@ const VIEWPORT_JS = `<script>
         okLabel:'Save',cancelLabel:'Cancel'},function(_res){
       if(!_res||!_res.value)return;
       var name=_res.value; var _freq=_res.choice||'${DEFAULT_ALERT_FREQUENCY}';
-    // Snapshot the active filters (skip empties + scope=all) + the current viewport.
-    var filters={}; for(var k in FILT){ if(FILT[k]&&FILT[k]!=='all')filters[k]=FILT[k]; }
-    if(Q)filters.q=Q;
+    // The PLANNED filters (multi-selects translated; map-only keys left out only with consent).
+    var filters={}; for(var k in _wp.filters)filters[k]=_wp.filters[k];
     // Capture the HORIZON chips too. Without this a user looking at forecasts saved a
     // search that recorded only "open", so the alert cron could never know to diff
     // agency_forecasts — and forecasts are the one corpus with no other push channel
@@ -5506,34 +5582,49 @@ const VIEWPORT_JS = `<script>
     if(_plan&&_plan.horizons)filters.horizons=_plan.horizons;
     var b=null; try{ var mb2=map.getBounds(); b={w:mb2.getWest(),s:mb2.getSouth(),e:mb2.getEast(),n:mb2.getNorth()}; }catch(e){}
     _ss.textContent='Saving…';
-    // A failed save says what to do (window.__saveSearchError) — the button carries the short form, a
-    // dialog the full one. status 0 = no response; a non-JSON body still gets an actionable message.
-    var _ssFail=function(status,d){
-      var m=window.__saveSearchError?window.__saveSearchError(status,d):{short:'Couldn\\'t save',detail:''};
-      try{ if(window.__track) window.__track('tool_use','watch_save_failed',{status:status,code:(d&&d.code)||''}); }catch(e){}
-      _ss.textContent=m.short; _ss.title=m.detail||''; setTimeout(_ssReset,4200);
-      if(m.detail){ window.__mdDialog({title:'Couldn\\'t save this search',message:m.detail,okLabel:'OK',hideCancel:true},function(){}); }
+    var _ssPost=function(payload,retried){
+      fetch('/api/app/saved-searches',{method:'POST',
+        headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
+        body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:payload,bbox:b,alerts_enabled:_freq!=='off',alert_frequency:_freq==='off'?undefined:_freq})})
+        .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
+        .then(function(res){ var d=res.d;
+          if(d&&d.success){
+            // WATCHING is a first-class state and this is the path MOST people use:
+            // measured on prod 2026-09-21, 62 of 62 saved_searches created in 30 days
+            // (34 distinct users) came through HERE, and not one was instrumented. The
+            // anonymous branch above emitted watch_created while this one emitted
+            // nothing, so the only "keep" number the funnel could show was the PURSUIT
+            // count. A watch is not a pursuit, and an uninstrumented watch reads as zero
+            // watches — worse than unknown. anonymous:false keeps the two paths
+            // distinguishable without needing two tokens.
+            // (No backticks in here: this block lives inside a TS template literal.)
+            window.__ssExcludedOk=null;
+            try{ if(window.__track) window.__track('tool_use','watch_created',{anonymous:false,mode:MODE,profile_scope:payload.scope==='profile'}); }catch(e){}
+            _ss.textContent=_freq==='off'?'✓ Saved — alerts off':'✓ Saved — alerts on'; setTimeout(function(){ window.__mdDialog({title:'Search saved',message:_freq==='off'?'Email alerts are off for this search. You can turn them on from Saved searches.':'We\\'ll email you '+(_freq==='weekly'?'weekly':'daily')+' when new opportunities match.',okLabel:'View saved searches',cancelLabel:'Stay on the map'},function(_go){ if(_go)location.href='/opportunity-map/saved'; else _ssReset(); }); },400);
+            return;
+          }
+          // DEFAULT MAP (P0b): nothing narrows it, so the server refuses a whole-market watch. Offer the
+          // customer's own market (their profile industries) instead of a dead end. Asked, never assumed;
+          // tried once. If the profile has no industries, the server says so and that message is shown.
+          // Declining shows the plain no_narrowing guidance (same as any other refusal).
+          if(!retried&&d&&d.code==='invalid_filters'&&d.reason==='no_narrowing'){
+            window.__mdDialog({title:'Watch your market instead?',message:'These filters cover the whole federal market, which is too broad to watch.\\n\\nWatch your market instead? Mindy will use the industries on your profile, which you can change in Settings.',okLabel:'Watch my market',cancelLabel:'Not now'},function(_okP){
+              try{ if(window.__track) window.__track('tool_use','watch_profile_scope_offered',{accepted:!!_okP}); }catch(e){}
+              if(_okP){ var _pp={}; for(var _pk in payload)_pp[_pk]=payload[_pk]; _pp.scope='profile'; _ss.textContent='Saving…'; _ssPost(_pp,true); return; }
+              _ssFail(res.s,d);
+            });
+            return;
+          }
+          // The server says the session is no longer valid: same choice as a locally expired token.
+          if(res.s===401){
+            try{ if(window.__track) window.__track('tool_use','watch_save_failed',window.__saveSearchFailEvent?window.__saveSearchFailEvent(401,d):{status:401}); }catch(e){}
+            _ssExpired('server'); return;
+          }
+          // Never a bare "Couldn't save": every known refusal says what to do next.
+          _ssFail(res.s,d);
+        }).catch(function(){ _ssFail(0,null); });
     };
-    fetch('/api/app/saved-searches',{method:'POST',
-      headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:filters,bbox:b,alerts_enabled:_freq!=='off',alert_frequency:_freq==='off'?undefined:_freq})})
-      .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
-      .then(function(res){ var d=res.d;
-        if(d&&d.success){
-          // WATCHING is a first-class state and this is the path MOST people use:
-          // measured on prod 2026-09-21, 62 of 62 saved_searches created in 30 days
-          // (34 distinct users) came through HERE, and not one was instrumented. The
-          // anonymous branch above emitted watch_created while this one emitted
-          // nothing, so the only "keep" number the funnel could show was the PURSUIT
-          // count. A watch is not a pursuit, and an uninstrumented watch reads as zero
-          // watches — worse than unknown. anonymous:false keeps the two paths
-          // distinguishable without needing two tokens.
-          // (No backticks in here: this block lives inside a TS template literal.)
-          try{ if(window.__track) window.__track('tool_use','watch_created',{anonymous:false,mode:MODE}); }catch(e){}
-          _ss.textContent=_freq==='off'?'✓ Saved — alerts off':'✓ Saved — alerts on'; setTimeout(function(){ window.__mdDialog({title:'Search saved',message:_freq==='off'?'Email alerts are off for this search. You can turn them on from Saved searches.':'We\\'ll email you '+(_freq==='weekly'?'weekly':'daily')+' when new opportunities match.',okLabel:'View saved searches',cancelLabel:'Stay on the map'},function(_go){ if(_go)location.href='/opportunity-map/saved'; else _ssReset(); }); },400); }
-        // Never a bare "Couldn't save": every known refusal says what to do next.
-        else _ssFail(res.s,d);
-      }).catch(function(){ _ssFail(0,null); });
+    _ssPost(filters,false);
       });
     };
     if(_plan&&_plan.kind==='partial'){
@@ -5544,6 +5635,26 @@ const VIEWPORT_JS = `<script>
         _ssAfterScope();
       });
     } else _ssAfterScope();
+    };
+    // ORDER: settle the filter plan first (one question, remembered per mode + key set), then identity
+    // picks the path — anonymous, expired sign-in, or signed in.
+    var _ssAfterPlan=function(){
+      if(!t||!em){ _anonSave(); return; }
+      if(_expired){ _ssExpired('local'); return; }
+      _ssSignedIn();
+    };
+    if(_wp.excluded.length){
+      var _exKey=MODE+'|'+_wp.excluded.join(',');
+      if(window.__ssExcludedOk===_exKey){ _ssAfterPlan(); return; }
+      window.__mdDialog({title:'Some filters can\\u2019t be used in alerts',message:window.__watchExcludedPrompt?window.__watchExcludedPrompt(_wp.excluded):'Some map filters can\\u2019t be used in alerts. Save the watch without them?',okLabel:'Save without them',cancelLabel:'Cancel'},function(_okEx){
+        try{ if(window.__track) window.__track('tool_use','watch_filters_excluded',{keys:_wp.excluded.join(','),confirmed:!!_okEx}); }catch(e){}
+        if(!_okEx){ _ssReset(); return; }
+        window.__ssExcludedOk=_exKey;
+        _ssAfterPlan();
+      });
+      return;
+    }
+    _ssAfterPlan();
   };
 
   // Apply a SAVED SEARCH to the map in-place (the reverse of Save search): take its stored
@@ -5565,6 +5676,11 @@ const VIEWPORT_JS = `<script>
   window.__applySavedSearch=function(ss,opts){
     if(!ss||typeof ss!=='object')return;
     var _asSaved=!!(opts&&opts.savedSearch);
+    // opts.strategy — a SCOPE LINK that also carries ?strategy= (the Today's Lens link: strands +
+    // the exact NAICS its count used). The strands are applied HERE, in the same pass as naics, so
+    // ONE writer sets FILT. The standalone ?strategy= handler stands down for such links; before,
+    // two handlers raced and this restorer's FILT reset dropped the strands (2026-10-25).
+    var _withStrategy=_asSaved||!!(opts&&opts.strategy);
     var f=(ss.filters&&typeof ss.filters==='object')?ss.filters:{};
     // Switch dataset first (open|recompete|companies|buyers). setMapMode resets Q + FILT-driving controls.
     var wantMode=(ss.mode==='recompete')?'recompete':((ss.mode==='companies'||ss.mode==='buyers')?ss.mode:'open');
@@ -5593,14 +5709,14 @@ const VIEWPORT_JS = `<script>
     var _unsupported=[];
     for(var uk in f){
       if(uk in FILT||uk==='q'||uk==='horizons'||uk==='fsc')continue;
-      if(uk==='strategy'&&_asSaved)continue;
+      if(uk==='strategy'&&_withStrategy)continue;
       if(uk==='status'&&String(f[uk]).toLowerCase()==='active')continue;
       if(f[uk]==null||f[uk]===''||f[uk]===false)continue;
       _unsupported.push(uk);
     }
     // Opportunity DNA strands (saved as an array or a comma list). FILT.strategy is an ARRAY —
     // the URL builder joins it — and the boxes are the control readDeep reads back on Apply.
-    if(_asSaved){
+    if(_withStrategy){
       var _strat=Array.isArray(f.strategy)?f.strategy:String(f.strategy||'').split(',');
       _strat=_strat.map(function(x){return String(x).trim();}).filter(Boolean);
       var _known={}; document.querySelectorAll('.mf-strategy').forEach(function(c){ _known[c.value]=1; c.checked=_strat.indexOf(c.value)>=0; });
@@ -5609,9 +5725,15 @@ const VIEWPORT_JS = `<script>
     // Reflect the restored filters onto the visible controls so the bar isn't lying.
     if(window.__valReflect)window.__valReflect(FILT.valueRange||'');
     // Set-aside is Filters-panel only now → restore the .mf-set checkboxes (the top-bar pill is gone).
-    if(FILT.setAside||FILT.fullOpen){
-      var picks=String(FILT.setAside||'').split(',').filter(Boolean);
+    window.__saLegacy=null;
+    if(FILT.setAside||FILT.setAsideMulti||FILT.fullOpen){
+      var picks=(String(FILT.setAside||'')+','+String(FILT.setAsideMulti||'')).split(',').filter(Boolean);
+      // Legacy keys (LEGACY_SET_ALIASES — 'SDVOSB' is no longer a checkbox) tick their replacement boxes.
+      var _alias=window.__SET_ALIASES||{}, _hasLegacy=false;
+      picks.slice().forEach(function(k){ if(_alias[k]){ _hasLegacy=true; picks=picks.concat(_alias[k]); } });
       document.querySelectorAll('.mf-set').forEach(function(c){ c.checked=(c.value==='OPEN')?!!FILT.fullOpen:(picks.indexOf(c.value)>=0); });
+      if(_hasLegacy){ var _bx=[]; document.querySelectorAll('.mf-set:checked').forEach(function(c){ if(c.value!=='OPEN')_bx.push(c.value); });
+        window.__saLegacy={ setAside:FILT.setAside, setAsideMulti:FILT.setAsideMulti, boxes:_bx.sort().join(',') }; }
     }
     // Restore the Agency pill from a saved search's FILT.agency: reverse-map the match substring to a
     // preset NAME if one matches; else show the raw value (a saved free-text agency is still honest).
@@ -5842,22 +5964,40 @@ const SAVE_JS = `<script>
   // IIFE — so it threw a ReferenceError on its first statement and no anonymous
   // watch was ever claimed (prod: 37 unclaimed, 0 watch_claimed events). Every
   // identifier below is either this block's own or read off window.
-  window.__claimAnonWatches=function(){
+  // optInWatchId = the ONE watch the visitor just said yes to alerts for ("Get alerts"). Without it a
+  // claim moves this browser's watches onto the account with alerts OFF (option A, 2026-10-10):
+  // signing in, claiming or retrying never subscribes anyone. The server also claims on every verified sign-in.
+  // onOk (optional) runs only after a SUCCESSFUL claim, so a transient failure is retried on the next load.
+  window.__claimAnonWatches=function(optInWatchId,onOk){
     var t=tok(); var em=t?email(t):''; if(!t||!em)return;
     var aid=_anonKey(); if(!aid)return;
     var ui=function(name,arg){ try{ if(typeof window[name]==='function')window[name](arg); }catch(e){} };
+    var body={action:'claim',anonId:aid};
+    if(optInWatchId){ body.enableAlerts=true; body.watchId=String(optInWatchId); }
     fetch('/api/app/map-watch',{method:'POST',
       headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({action:'claim',anonId:aid})})
+      body:JSON.stringify(body)})
       .then(function(r){return r.json();}).then(function(c){
-        // Only a VERIFIED claim counts.
-        if(c&&c.success&&c.claimed>0){ try{ if(window.__track)window.__track('tool_use','watch_claimed',{watches:c.claimed,alerts_on:c.alertsOn,not_emailable:c.notEmailable,coming_back_excluded:c.comingBackExcluded}); }catch(e){}
-          // F3: say what actually turned on. "Alerts on" only when a claimed watch really alerts.
-          ui('__ssMsg', c.alertsEnabled===false ? '\u2713 Saved \u2014 Coming Back isn\u2019t emailed'
-            : (c.comingBackExcluded>0||c.notEmailable>0) ? '\u2713 Alerts on (not Coming Back)' : '\u2713 Alerts on'); }
-        else ui('__ssReset');
-      }).catch(function(){ ui('__ssReset'); });
+        if(c&&c.success&&typeof onOk==='function'){ try{ onOk(); }catch(e){} }
+        // Only a VERIFIED claim counts. A sign-in may already have moved the watch, so an opt-in can
+        // turn alerts on with claimed=0: judge by what actually happened.
+        var acted=c&&c.success&&(c.claimed>0||c.alertsOn>0||c.notEmailable>0||c.filtersNotHonored>0);
+        if(acted){ try{ if(window.__track)window.__track('tool_use','watch_claimed',{watches:c.claimed,alerts_on:c.alertsOn,not_emailable:c.notEmailable,coming_back_excluded:c.comingBackExcluded,filters_not_honored:c.filtersNotHonored||0,opt_in:!!optInWatchId}); }catch(e){} }
+        if(!optInWatchId) return;
+        if(!acted){ ui('__ssReset'); return; }
+        // F3: "Alerts on" only when the opted-in watch really alerts; otherwise say why not.
+        ui('__ssMsg', c.alertsOn>0 ? (c.comingBackExcluded>0 ? '\u2713 Alerts on (not Coming Back)' : '\u2713 Alerts on')
+          : c.filtersNotHonored>0 ? '\u2713 Saved \u2014 change a filter to turn on alerts'
+          : '\u2713 Saved \u2014 Coming Back isn\u2019t emailed');
+      }).catch(function(){ if(optInWatchId) ui('__ssReset'); });
   };
+  // Safety net for sessions that did not pass through a sign-in route this visit: once per browser
+  // session, a signed-in visitor's anonymous watches move to the account — alerts OFF.
+  // Reads the STORED id only — never mints one: a visitor who never saved anything has nothing to claim.
+  try{ (function(){ var t=tok(); var em=t?email(t):''; var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
+    if(!t||!em||!aid) return; if(typeof window.__tokenExpired==='function'&&window.__tokenExpired(t)) return;
+    var k='mindy_anon_claimed:'+em; if(sessionStorage.getItem(k)) return;
+    window.__claimAnonWatches(null,function(){ try{ sessionStorage.setItem(k,'1'); }catch(e){} }); })(); }catch(e){}
 
   // ── RESTORE ──────────────────────────────────────────────────────────────
   // Show what this visitor already kept, rather than making them click Save
@@ -9864,8 +10004,12 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     // Saved-search "Updates N" badge — unseen new matches across the user's saved searches.
     fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:H})
       .then(function(r){return r.json();}).then(function(d){
-        var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-        if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+        // Same rule as watchBadgeLabel (#3038): a total when every search is known, "N+" (a labelled floor) when some
+        // are unknown, nothing otherwise. An unknown count is never shown as 0 or as a confident total.
+        // VERBATIM copy of WATCH_BADGE_LABEL_JS (this template is checked without template interpolation; drift-tested)
+        var lbl=(function(d){if(!d||!d.success)return null;if(typeof d.count==='number')return d.count>0?(d.count>99?'99+':String(d.count)):null;var k=typeof d.knownCount==='number'?d.knownCount:0;return k>0?(k>99?'99':String(k))+'+':null;})(d);
+        var b=document.getElementById('savedBadge');
+        if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
       }).catch(function(){});
   };
   window.__mapBootView();
@@ -10075,7 +10219,35 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
           return failError('not_ready');
         }
         var sess=window.__mapSession();
-        if(!sess){ waitForAuth(); return failSignin(); }
+        // SIGNED OUT: a watch this BROWSER saved opens without signing in (option A). Ownership is the
+        // browser's stored anon id — the watch id in the URL alone can never open someone else's.
+        if(!sess){
+          var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
+          if(!/^anon:[0-9a-f-]{36}$/i.test(aid)){ waitForAuth(); return failSignin(); }
+          var adone=false; var asig0=intentSig();
+          fetch('/api/app/map-watch?id='+encodeURIComponent(wantId),{headers:{'x-mindy-anon-id':aid}})
+            .then(function(r){ return r.json().catch(function(){ return null; }); })
+            .then(function(d){
+              if(adone||my!==seq)return; adone=true;
+              // A failed lookup is an ERROR (retryable), not "you don't own this" — only a clean empty answer means sign in.
+              if(!d||!d.success) return failError('anon_lookup');
+              var w=d.watches&&d.watches[0];
+              if(!w||String(w.id)!==wantId){ waitForAuth(); return failSignin(); }
+              clearTimeout(ceiling);   // loaded: the 8s "still restoring" notice must not replace what follows
+              // Same rule as the signed-in path: if the reader changed the map while we waited, ask first.
+              var asigNow=intentSig();
+              if(asig0!=null&&asigNow!=null&&asigNow!==asig0){
+                release();
+                notice({kind:'superseded',icon:'info',title:'Your saved search loaded after you changed the map',
+                  sub:[{t:'\\u201c'+String(w.name||'Untitled').slice(0,80)+'\\u201d is ready. Your current filters haven\\u2019t changed.'}],
+                  actions:[{id:'apply',label:'Apply it',primary:true,fn:function(){ applyNow(w); }},{id:'keep',label:'Keep my changes',fn:keepMine}]});
+                track('superseded'); return;
+              }
+              applyNow(w);
+            })
+            .catch(function(){ if(adone||my!==seq)return; adone=true; failError('network'); });
+          return;
+        }
         if(sess.expired){ waitForAuth(); return failExpired(); }
         var done=false;
         // The market as it stands when we ask. If it differs when the answer lands, the reader has
@@ -10185,6 +10357,13 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
   // same q. Eric (2026-09-23): "Any explicit discovery intent in the URL suppresses conflicting/
   // restored discovery memory. Equality of one field does not authorize restoring the rest of the
   // remembered market." So a reload after typing restores the query only — by design.
+  // The scope-link trigger, published so the ?strategy= handler uses the SAME test (one list, no drift):
+  // true when this URL carries any key the scope handler below applies.
+  window.__scopeLinkPresent=function(){
+    var qs=location.search||'';
+    return ['agency','naics','state','setAside','psc','q','posted','mode','horizon','office','subAgency','subagency','vehicle','parent','work']
+      .some(function(k){ var m=qs.match(new RegExp('[?&]'+k+'=([^&]+)')); return !!(m&&decodeURIComponent(m[1].split('+').join(' ')).trim()); });
+  };
   (function(){ try{
     function P(k){ var m=(location.search||'').match(new RegExp('[?&]'+k+'=([^&]+)')); return m?decodeURIComponent(m[1].split('+').join(' ')).trim():''; }
     var agency=P('agency'), naics=P('naics'), state=P('state'), setAside=P('setAside'), psc=P('psc'), q=P('q');
@@ -10202,6 +10381,11 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     // verified vehicle registry; an unknown/ambiguous name comes back as a refinement, never all orders.
     var vehicle=P('vehicle'), parent=P('parent'), work=P('work'), leadMax=P('leadMax'), minValue=P('minValue');
     if(!agency&&!naics&&!state&&!setAside&&!psc&&!q&&!posted&&!mode&&!horizon&&!office&&!subAgency&&!vehicle&&!parent&&!work)return;   // nothing asked for -> leave the map alone
+    // TODAY'S LENS with a scope (?strategy=…&naics=…, todays-lens-link.ts). The strands ride THIS
+    // restore (opts.strategy) so naics + strategy land in ONE __applySavedSearch pass. The standalone
+    // ?strategy= handler below checks window.__scopeLinkPresent() and stands down for such links —
+    // exactly one handler initializes the filters. A strategy-only link (older emails) is unchanged.
+    var strategy=P('strategy');
     var tries=0; (function go(){
       if(typeof window.__applySavedSearch!=='function'){
         if(++tries<40)return setTimeout(go,150); return;
@@ -10301,7 +10485,8 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
         // Horizon toggles during this restore must not rewrite the link being restored.
         window.__urlRestoring=true;
         try{
-          window.__applySavedSearch({ mode:_mode, filters:f });
+          if(strategy){ f.strategy=strategy; window.__applySavedSearch({ mode:_mode, filters:f },{ strategy:true }); }
+          else window.__applySavedSearch({ mode:_mode, filters:f });
           // Legacy isolation (unchanged for agency/naics/… links without q or horizon): an explicit
           // ?mode= isolates that horizon; otherwise the pre-existing _mode fallback applies. Skipped
           // whenever the link states its horizons (f.horizons) — the URL is exact, not a fallback.
@@ -10488,8 +10673,93 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     var m=(location.search||'').match(/[?&]strategy=([^&]+)/); if(!m)return;
     var want=decodeURIComponent(m[1]).split(',').map(function(s){return s.trim();}).filter(Boolean);
     if(!want.length)return;
+    function qp(k){ var x=(location.search||'').match(new RegExp('[?&]'+k+'=([^&]+)')); return x?decodeURIComponent(x[1]).trim():''; }
+    // ONE WRITER. A lens link that also carries a scope (?naics= …) is applied by the scope-link
+    // handler in the same __applySavedSearch pass (opts.strategy). This handler then only draws the
+    // pill once those boxes are checked — it must NOT write FILT a second time (that race let the
+    // scope restore's FILT reset drop the strands). A strategy-only link (older emails) still applies
+    // here, exactly as before.
+    var scoped=(typeof window.__scopeLinkPresent==='function')&&window.__scopeLinkPresent();
+    // What the lens counted and WHEN (todays-lens-link.ts). Labels only — the exact historical set
+    // was never stored, so the pill never claims to show "the alert's N".
+    var lensN=qp('lens_n'), lensOn=qp('lens_on'), src=qp('src');
+    var nThen=/^[0-9]{1,7}$/.test(lensN)?parseInt(lensN,10):null;
+    var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var onLabel=''; var dm=lensOn.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/); if(dm&&+dm[2]>=1&&+dm[2]<=12)onLabel=MON[+dm[2]-1]+' '+(+dm[3]);
+    // The link's NAICS as a SORTED SET, compared with __lensFilters().naics (also a sorted set).
+    var linkNaics=qp('naics').split(',').map(function(c){ return c.trim(); }).filter(Boolean).sort().join(',');
+    function drawPill(applied){
+      try{
+        // ANCHOR: .mapwrap (position:relative, the map's own box). The original selector
+        // '.map-controls' does NOT EXIST anywhere in this codebase, so querySelector returned
+        // null and the pill fell through to document.body — absolutely positioned against the
+        // PAGE, which is how it landed on top of the "Pursuits" nav item (Eric, 2026-08-17).
+        // template.html:903 already appends overlays to .mapwrap; same pattern.
+        if(document.getElementById('todaysLensPill'))return;
+        var host=document.querySelector('.mapwrap')||document.body;
+        var pill=document.createElement('div'); pill.id='todaysLensPill';
+        pill.style.cssText='position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:600;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#1e3a8a,#7c3aed);color:#fff;font:600 13px Inter,system-ui,sans-serif;padding:7px 12px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25)';
+        // Name each strand with its OWN checkbox label ("SB-Friendly", "Set-Aside"), not a
+        // title-cased key — that rendered "Sb Friendly" / "Set Aside" in the pill.
+        var human=applied.map(function(k){
+          var box=document.querySelector('.mf-strategy[value="'+k+'"]');
+          var lbl=box&&box.parentNode?String(box.parentNode.textContent||'').trim():'';
+          return lbl||k.split('_').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' ');
+        }).join(' · ');
+        var col=document.createElement('div'); col.style.cssText='display:flex;flex-direction:column;align-items:center;line-height:1.25';
+        var ttl=document.createElement('span'); ttl.textContent='\\uD83D\\uDD2D Today\\u2019s Lens: '+human; col.appendChild(ttl);
+        // THEN vs NOW — the count the alert/hero showed is labelled with WHEN it was counted, and the
+        // map's own live total is labelled "now". Two numbers, two times, never presented as one.
+        var sub=null;
+        if(nThen!==null){
+          sub=document.createElement('span'); sub.id='todaysLensCounts'; sub.style.cssText='font:500 11.5px Inter,system-ui,sans-serif;opacity:.92';
+          col.appendChild(sub); pill.style.borderRadius='14px';
+        }
+        pill.appendChild(col);
+        var x=document.createElement('button'); x.textContent='\\u2715'; x.setAttribute('aria-label','Clear Today\\u2019s Lens');
+        x.style.cssText='all:unset;cursor:pointer;font-weight:700;opacity:.85;padding:0 2px';
+        // Clear through the BRIDGE, exactly like the apply path below. readDeep/fetchView
+        // are VIEWPORT_JS locals invisible from this block — calling them bare threw a
+        // ReferenceError that the catch swallowed, so the ✕ unchecked the boxes and then silently
+        // left the map filtered (measured on prod 2026-08-17).
+        x.onclick=function(){ try{ document.querySelectorAll('.mf-strategy:checked').forEach(function(b){b.checked=false;}); if(typeof window.__applyStrategyBoxes==='function')window.__applyStrategyBoxes(); pill.remove(); }catch(e){} };
+        pill.appendChild(x); host.appendChild(pill);
+        if(!sub)return;
+        var thenTxt=(src==='alert')
+          ? nThen.toLocaleString('en-US')+' recommended when your alert was sent'+(onLabel?' ('+onLabel+')':'')
+          : nThen.toLocaleString('en-US')+' recommended in Today\\u2019s Intel';
+        var wantStrat=applied.slice().sort().join(',');
+        var tick=function(){
+          if(!document.getElementById('todaysLensPill'))return;
+          var nowTxt='';
+          var lf=(typeof window.__lensFilters==='function')?window.__lensFilters():null;
+          // Same lens = same strands, same NAICS set, and the painted round loaded ONLY Open (the lens
+          // counts Open listings; a total that adds Recompete/Forecast describes a different population).
+          var same=!!lf&&lf.strategy===wantStrat&&(!linkNaics||lf.naics===linkNaics)&&lf.horizons==='open';
+          var t=window.__mapMatchTotals;
+          if(!same) nowTxt='';                                   // filters changed — the "now" number would describe a different set
+          else if(!t||!t.settled) nowTxt=' \\u00b7 counting now\\u2026';
+          else if(t.totalKnown===false||t.anyFailed) nowTxt=' \\u00b7 current count unavailable';
+          // MARKET truth, not the mappable count: the lens counted every matching notice, mapped
+          // or not, so "now" adds the matches with no map location (map-truth contract). Unknown
+          // unmapped → "at least", never a number that silently leaves them out.
+          else if(typeof t.unmapped==='number') nowTxt=' \\u00b7 '+(Number(t.total||0)+t.unmapped).toLocaleString('en-US')+' match now';
+          else nowTxt=' \\u00b7 at least '+Number(t.total||0).toLocaleString('en-US')+' match now';
+          sub.textContent=thenTxt+nowTxt;
+          setTimeout(tick,1000);
+        };
+        tick();
+      }catch(e){}
+    }
     var tries=0; (function go(){
       var boxes=document.querySelectorAll('.mf-strategy');
+      if(scoped){
+        // The scope handler owns the filters; wait for ITS checked boxes, then name them. Never write.
+        var on=[]; boxes.forEach(function(b){ if(b.checked&&want.indexOf(b.value)>=0)on.push(b.value); });
+        if(on.length){ drawPill(on); return; }
+        if(tries++<40)setTimeout(go,150);
+        return;
+      }
       // Guard on the BRIDGE (a real global), not on readDeep/fetchView — those are VIEWPORT_JS
       // locals this block cannot see, so guarding on them never passed and the lens silently
       // never applied. See window.__applyStrategyBoxes for the measured failure.
@@ -10498,33 +10768,7 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
         boxes.forEach(function(b){ if(want.indexOf(b.value)>=0){ b.checked=true; applied.push(b.value); } });
         if(!applied.length)return;           // junk param → nothing to apply (no fabricated lens)
         applied=window.__applyStrategyBoxes()||applied;
-        // The "Today's Lens" pill — names the lens the briefing configured; click ✕ to clear it.
-        try{
-          // ANCHOR: .mapwrap (position:relative, the map's own box). The original selector
-          // '.map-controls' does NOT EXIST anywhere in this codebase, so querySelector returned
-          // null and the pill fell through to document.body — absolutely positioned against the
-          // PAGE, which is how it landed on top of the "Pursuits" nav item (Eric, 2026-08-17).
-          // template.html:903 already appends overlays to .mapwrap; same pattern.
-          var host=document.querySelector('.mapwrap')||document.body;
-          var pill=document.createElement('div'); pill.id='todaysLensPill';
-          pill.style.cssText='position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:600;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#1e3a8a,#7c3aed);color:#fff;font:600 13px Inter,system-ui,sans-serif;padding:7px 12px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25)';
-          // Name each strand with its OWN checkbox label ("SB-Friendly", "Set-Aside"), not a
-          // title-cased key — that rendered "Sb Friendly" / "Set Aside" in the pill.
-          var human=applied.map(function(k){
-            var box=document.querySelector('.mf-strategy[value="'+k+'"]');
-            var lbl=box&&box.parentNode?String(box.parentNode.textContent||'').trim():'';
-            return lbl||k.split('_').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' ');
-          }).join(' · ');
-          pill.innerHTML='<span>\\uD83D\\uDD2D Today\\u2019s Lens: '+human+'</span>';
-          var x=document.createElement('button'); x.textContent='\\u2715'; x.setAttribute('aria-label','Clear Today\\u2019s Lens');
-          x.style.cssText='all:unset;cursor:pointer;font-weight:700;opacity:.85;padding:0 2px';
-          // Clear through the BRIDGE, exactly like the apply path 20 lines above. readDeep/fetchView
-          // are VIEWPORT_JS locals invisible from this block — calling them bare threw a
-          // ReferenceError that the catch swallowed, so the ✕ unchecked the boxes and then silently
-          // left the map filtered (measured on prod 2026-08-17).
-          x.onclick=function(){ try{ document.querySelectorAll('.mf-strategy:checked').forEach(function(b){b.checked=false;}); if(typeof window.__applyStrategyBoxes==='function')window.__applyStrategyBoxes(); pill.remove(); }catch(e){} };
-          pill.appendChild(x); host.appendChild(pill);
-        }catch(e){}
+        drawPill(applied);
         return;
       }
       if(tries++<40)setTimeout(go,150);
@@ -10770,11 +11014,19 @@ const SEARCH_PANEL_JS = `<script>(function(){
     Promise.all([pList,pBadge]).then(function(a){
       var d=a[0]||{}, bd=a[1]||{};
       var list=(d&&d.success&&d.searches)?d.searches:[];
-      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=p.count||0; });
+      // Per-search new-match counts. An UNKNOWN count (null: the search's query failed or its filters are unreadable)
+      // is kept as null and drawn as a muted "?", never coerced to 0, which would read as "nothing new" (#3038 follow-up).
+      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=(typeof p.count==='number')?p.count:null; });
       if(!list.length){ box.innerHTML=''; maybeHint(); return; }
       var h='<div class="zsp-sep"></div><div class="zsp-h">Saved searches</div>';
-      list.slice(0,6).forEach(function(s,i){ var n=counts[s.id]||0;
-        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'')+'</button>'; });
+      // A search with no confirmed count (badge call failed, or the search is missing from it) is UNKNOWN too, never 0.
+      // The badge route evaluates OPEN-mode searches only, so a recompete/forecast-mode search is never counted:
+      // it draws nothing (a "?" there would be permanent and false).
+      list.slice(0,6).forEach(function(s,i){ var isOpen=!s.mode||s.mode==='open';
+        var n=!isOpen?0:(Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:null);
+        var bdg=n===null?'<b class="badge unk" title="Couldn&#39;t check this search for new matches">?</b>'
+          :(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'');
+        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+bdg+'</button>'; });
       box.innerHTML=h; window.__zspSaved=list; maybeHint();
     }).catch(function(){ box.innerHTML=''; maybeHint(); });
   }
@@ -12875,7 +13127,7 @@ export async function GET(request: NextRequest) {
     // MARKET_FEEDBACK_JS precedes VIEWPORT_JS so window.__mf exists before the first fetch round reports to it.
     // ?tour=1 (from /live-demo): the presentation-only guided tour. Never on ?embed=.
     const tourJs = mapTourRequested(reqUrl.searchParams) ? MAP_TOUR_JS : '';
-    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
+    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + SET_ALIASES_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
     html = html.replace('</body>', () => bodyInject);
     html = html.replace('__STATE_CENTROIDS__', () => JSON.stringify(STATE_CENTROIDS));
     // Code→name for the State picker (50 states + DC). Already a shared constant — the Filters
