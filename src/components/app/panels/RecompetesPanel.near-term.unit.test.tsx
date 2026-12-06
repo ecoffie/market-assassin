@@ -271,6 +271,14 @@ describe('RecompetesPanel — #3095 follow-ups', () => {
     expect(src).not.toMatch(/30\.44/);
     expect(src).toMatch(/if \(end <= todayIso \|\| end > addMonthsIso\(todayIso, monthsNumber\)\) return false;/);
   });
+  it('days-until counts from the Eastern federal day, not the browser\'s local date', async () => {
+    const { getDaysUntil } = await import('./RecompetesPanel');
+    // 23:30 Eastern on 2015-01-14 is already 2015-01-15 in UTC: an award ending 2015-01-15 is 1 day away (Eastern).
+    const lateEvening = new Date('2015-01-15T04:30:00Z');
+    expect(getDaysUntil('2015-01-15', lateEvening)).toBe(1);
+    expect(getDaysUntil('2015-01-14', lateEvening)).toBe(0);
+    expect(getDaysUntil('not-a-date', lateEvening)).toBe(0);
+  });
   it('the carried-count signature includes the federal day (no count carried past midnight)', () => {
     const src = readFileSync(`${process.cwd()}/src/components/app/panels/RecompetesPanel.tsx`, 'utf8');
     const line = src.split('\n').find((l) => l.includes('const sourcedSig = ')) ?? '';

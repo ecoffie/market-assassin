@@ -196,13 +196,15 @@ function contractEndDay(dateStr?: string | null): string | undefined {
   return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v;
 }
 
-function getDaysUntil(dateStr?: string | null): number {
-  if (!dateStr) return 0;
-  const target = new Date(`${dateStr}T00:00:00`);
-  if (Number.isNaN(target.getTime())) return 0;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+/**
+ * Days from TODAY (the Eastern federal day, as the API counts) to an ISO end date. The browser's local date would
+ * disagree around midnight (a browser past midnight showed 0 for an award ending tomorrow Eastern).
+ */
+export function getDaysUntil(dateStr?: string | null, now: Date = new Date()): number {
+  const end = String(dateStr || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return 0;
+  const toUtc = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+  return Math.round((toUtc(end) - toUtc(federalToday(now))) / 86_400_000);
 }
 
 function extractNaicsCode(value?: string | null): string {
