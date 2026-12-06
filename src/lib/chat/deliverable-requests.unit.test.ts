@@ -99,8 +99,30 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   });
   it('final pre-check P1s: dated line only for a produced plan; negation stops at "but"; last output format wins', () => {
     expect(deliverableNote('Draft a checklist for reviewing our 90-day plan', '2030-11-17') ?? '').not.toContain('It is a dated plan');
-    expect(detectDeliverableRequest("Don't write a report, but make me a checklist")).toMatchObject({ wantsFile: false });
+    expect(detectDeliverableRequest("Don't write a memo, but make me a checklist")).toMatchObject({ wantsFile: false });
     expect(detectDeliverableRequest('Write a checklist based on instructions in a PDF from SAM and save it as Word')).toMatchObject({ wantsFile: true, format: 'WORD' });
+  });
+  it('market research / market reports and retrieved reports are owned elsewhere: no note (Reviewer B, required)', () => {
+    for (const t of [
+      'Give me a market research report on drones for the Army',
+      'Write a comprehensive market research report for janitorial in Florida',
+      'Can you give me the report for W912PL?',
+    ]) {
+      expect(detectDeliverableRequest(t), t).toBeNull();
+      expect(deliverableNote(t, '2030-11-17'), t).toBeNull();
+    }
+    // Main's isMarketResearchRequest routes ANY "write/make … a report" to the packaged report, so the note defers to it.
+    expect(detectDeliverableRequest('Write me a report on our pipeline as a PDF')).toBeNull();
+    // A non-report deliverable still fires.
+    expect(detectDeliverableRequest('Write me a checklist for our pipeline as a PDF')).toMatchObject({ wantsFile: true });
+  });
+  it('negation ends at a colon too (Reviewer B fold-in): "Don\'t just outline it: write a 90-day plan"', () => {
+    expect(detectDeliverableRequest("Don't just outline it: write a 90-day plan")).toMatchObject({ dayPlan: 90 });
+  });
+  it('one numeric duration and no stated start: a single end-date anchor (Reviewer B, optional)', () => {
+    expect(deliverableNote('Write me a 90-day plan', '2030-11-17')).toContain('a 90-day plan ends 2031-02-14 (day 1 is today)');
+    expect(deliverableNote('Write a 90-day plan starting January 1, 2031', '2030-11-17')).not.toContain(' ends ');
+    expect(deliverableNote('Replace the 90-day plan with a 30-day plan', '2030-11-17') ?? '').not.toContain(' ends ');
   });
   it('a negated request produces nothing (Codex): "Do not write a 90-day plan. Just explain what it is."', () => {
     expect(detectDeliverableRequest('Do not write a 90-day plan. Just explain what it is.')).toBeNull();

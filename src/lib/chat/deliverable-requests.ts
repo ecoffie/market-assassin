@@ -21,6 +21,8 @@
  *   file        = deliverable AND an explicit format ("as/in/to/into a PDF|Word|DOCX|Excel|…", or "a PDF").
  * "attach(ment)", bare "export" and bare "download" are never triggers.
  */
+import { isMarketResearchRequest } from './tool-selection';
+
 const PRODUCE = /\b(give\s+me|make|create|build|write|rewrite|redo|revise|replace|draft|put\s+together|prepare|generate|produce|send\s+me|turn\s+(?:this|that|it)\s+into|i\s+(?:need|want|'d\s+like))\b/i;
 const STRONG_NOUN = /\b(plan|roadmap|road\s*map|report|checklist|one[\s-]?pager|memo|capability\s+statement|playbook)\b/i;
 const WEAK_NOUN = /\b(summary|schedule|strategy|brief|timeline|document)\b/i;
@@ -56,13 +58,29 @@ const DATED_PLAN_SRC = '(?:\\d{1,3}|[a-z]+(?:-[a-z]+)?)[\\s-]?(?:day|week|month)
 // …and only when that dated plan is what the verb PRODUCES ("a checklist for reviewing our 90-day plan" is not).
 const DATED_OBJECT = new RegExp(`${PRODUCE_SRC}(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by|and)\\b)[\\w'’-]+){0,3}?\\s+${DATED_PLAN_SRC}`, 'i');
 // A negated request ("Do not write a 90-day plan. Just explain what it is.") produces nothing: drop the clause.
-// The negation ends at a comma, semicolon or "but": "Don't write a report, but make me a checklist" keeps the checklist.
-const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b(?:(?!\bbut\b)[^.?!,;])*/gi;
+// The negation ends at a comma, semicolon, colon or "but": "Don't write a report, but make me a checklist" keeps the checklist.
+const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b(?:(?!\bbut\b)[^.?!,;:])*/gi;
+
+// Owned elsewhere, so never a deliverable here (Reviewer B on #2114): a market research / market report request is the
+// packaged generate_market_report flow (call it ONCE, summarize, link the hosted report; never hand-assembled), and
+// "the report for W912PL" asks Mindy to RETRIEVE an existing record, not to write one.
+const MARKET_REPORT_ANY = /\bmarket\s+(?:research\s+)?(?:report|analysis|study)\b|\bmarket\s+research\b/i;
+const RETRIEVED_REPORT = /\bthe\s+(?:\w+\s+)?report\s+(?:for|on|from|of)\s+(?:solicitation\s+|notice\s+|contract\s+)?[A-Z0-9][A-Z0-9-]*\d[A-Z0-9-]*\b/i;
+
+// The customer named their own start ("starting January 1", "beginning next month", "from March 3"): no anchor.
+const STATED_START = /\b(?:start(?:s|ing)?|begin(?:s|ning)?|kick(?:s|ing)?\s+off|from)\s+(?:on\s+|in\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|next|this|\d)/i;
+
+function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
 /** null when the message does not ask Mindy to PRODUCE a deliverable. */
 export function detectDeliverableRequest(text: string): DeliverableRequest | null {
+  if (isMarketResearchRequest(String(text || '')) || MARKET_REPORT_ANY.test(String(text || '')) || RETRIEVED_REPORT.test(String(text || ''))) return null;
   let t = String(text || '').replace(NEGATED_CLAUSE, ' ');
   // A question ABOUT a deliverable ("What is a 90-day plan?") is answered, not produced. Only that SENTENCE is
   // dropped: "What is a capability statement? Draft one for me as a PDF" still asks for one, and "one"/"it" in
@@ -117,6 +135,8 @@ export function deliverableNote(text: string, todayIso: string): string | null {
     // review round (spelled-out numbers, "starting January 1", a second duration). The model gets today's date and
     // the customer's own words, and puts every phase on real calendar dates (Codex pre-checks on #2114).
     lines.push(`- It is a dated plan. Start on the start date the customer gave; if they gave none, start today (${todayIso}). Use the duration they asked for. Put every phase and action on real calendar dates, and put any response deadline from this conversation's results on its real date.`);
+    // One deterministic anchor (Reviewer B): exactly one numeric duration and no stated start → the plan's last day.
+    if (req.dayPlan && !STATED_START.test(text)) lines.push(`- Starting today, a ${req.dayPlan}-day plan ends ${addDays(todayIso, req.dayPlan - 1)} (day 1 is today).`);
   }
   return lines.join('\n');
 }
