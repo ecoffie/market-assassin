@@ -1361,6 +1361,11 @@ export async function POST(request: NextRequest) {
           const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
           const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, LOOKUP_RULES_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
           const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, LOOKUP_RULES, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
+          const blockedToolNames = cardCtx
+            ? actionOwnedWriteToolsFor('map')
+            : actions
+              ? actionOwnedWriteToolsFor(actions.surface)
+              : null;
           const executor = createChatToolExecutor({
             userEmail: auth.email!,
             ...(actingScope.kind === 'client' ? { vaultEmail: actingScope.vaultEmail } : {}),
@@ -1409,9 +1414,10 @@ export async function POST(request: NextRequest) {
             // A billed card turn offers only the card's opportunity tools (narrowing; the policy still applies). Every
             // other turn, including a non-billed card turn, gets the full private tool set.
             ...(reducedCardTurn ? { allowedToolNames: CARD_CHAT_TOOLS } : {}),
-            // App actions own saved-search writes on this turn: the direct (unconfirmed) schedule tools are not offered.
-            // Only where the confirmed save/update actions exist (the Map); /app keeps the direct alert tools.
-            ...(actions && actionOwnedWriteToolsFor(actions.surface) ? { blockedToolNames: actionOwnedWriteToolsFor(actions.surface)! } : {}),
+            // App actions own saved-search writes on the Map: the direct (unconfirmed) schedule tools are not offered.
+            // Card turns live on the Map and never build an AppActionProposer, so block the Map's action-owned write
+            // tools on every card turn too — a Pro card turn must not bypass confirmation on alert writes.
+            ...(blockedToolNames ? { blockedToolNames } : {}),
             toolTimeoutMs: (n) => toolTimeoutMs(n, deadlines),
             // Research mode: SAM-backed tools read Mindy's caches only (zero live SAM calls).
             ...(researchTurn ? { samCacheOnly: true } : {}),

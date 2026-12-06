@@ -239,12 +239,16 @@ describe('cardOpenItemForGate (Reviewer B on #2437): open only if ACTIVE and the
     const { cardOpenItemForGate } = await import('./selected-notice');
     expect(cardOpenItemForGate(rec(), NOW)).toMatchObject({ notice_id: 'n1', pop_state: 'CA' });
   });
-  it('inactive, archived, or past its deadline is NOT open (context only)', async () => {
+  it('inactive, archived, past its deadline, or missing/unparseable deadline is NOT open (context only)', async () => {
     const { cardOpenItemForGate } = await import('./selected-notice');
     expect(cardOpenItemForGate(rec({ active: false }), NOW)).toBeNull();
     expect(cardOpenItemForGate(rec({ active: null }), NOW)).toBeNull();
     expect(cardOpenItemForGate(rec({ archive_date: '2015-11-10' }), NOW)).toBeNull();
     expect(cardOpenItemForGate(rec({ response_deadline: '2015-11-19' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: NOW.toISOString() }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: null }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: '' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: 'not-a-date' }), NOW)).toBeNull();
   });
 });
 

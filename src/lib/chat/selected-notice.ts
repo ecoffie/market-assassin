@@ -257,13 +257,17 @@ export async function loadSolicitationFactsBlock(
  */
 /**
  * The selected card as an OPEN candidate for the intelligence gate, or null when it is not open now: only an ACTIVE
- * notice whose response deadline (and archive date) has not passed (Reviewer B on #2437). An archived or inactive card
- * stays context only.
+ * notice whose response deadline parses to a future time (and whose archive date, if set, has not passed). Missing or
+ * unparseable deadlines stay context only — an active flag alone does not establish an open response window.
  */
 export function cardOpenItemForGate(rec: OpportunityRecord, now: Date = new Date()): Record<string, unknown> | null {
   if (rec.active !== true) return null;
-  const passed = (d: string | null | undefined) => !!d && Number.isFinite(Date.parse(d)) && Date.parse(d) < now.getTime();
-  if (passed(rec.response_deadline) || passed((rec as { archive_date?: string | null }).archive_date)) return null;
+  const nowMs = now.getTime();
+  const deadlineMs = rec.response_deadline ? Date.parse(rec.response_deadline) : NaN;
+  if (!Number.isFinite(deadlineMs) || deadlineMs <= nowMs) return null;
+  const archiveDate = (rec as { archive_date?: string | null }).archive_date;
+  const archiveMs = archiveDate ? Date.parse(archiveDate) : NaN;
+  if (Number.isFinite(archiveMs) && archiveMs <= nowMs) return null;
   return cardRecordAsFindItem(rec);
 }
 

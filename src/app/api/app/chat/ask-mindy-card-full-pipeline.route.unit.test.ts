@@ -19,6 +19,8 @@ const state: {
   answerMessages: Array<Array<{ role: string; content: string }>>;
   inserts: Array<{ table: string; row: Record<string, unknown> }>;
   allowedToolNames: unknown;
+  blockedToolNames: ReadonlySet<string> | null;
+  offeredToolNames: string[];
 } = {} as never;
 
 // In-memory turn store with the SQL functions' semantics (claim / complete = save + debit once / fail).
@@ -68,12 +70,20 @@ vi.mock('@/lib/chat/card-chat-turns', async (orig) => ({
   ...(await orig<object>()),
   claimCardTurn: (p: never) => claimCardTurn(p), completeCardTurn: (p: never) => completeCardTurn(p), failCardTurn: (p: never) => failCardTurn(p),
 }));
-vi.mock('@/lib/chat/chat-tool-executor', () => ({
-  createChatToolExecutor: (opts: { allowedToolNames?: unknown }) => {
-    state.allowedToolNames = opts.allowedToolNames ?? null;
-    return { offeredToolDefs: () => [], executeRound: async () => [], policyFor: () => ({ decision: 'allowed_read' }) };
-  },
-}));
+vi.mock('@/lib/chat/chat-tool-executor', async (orig) => {
+  const real = await orig<typeof import('@/lib/chat/chat-tool-executor')>();
+  return {
+    ...real,
+    createChatToolExecutor: (opts: Parameters<typeof real.createChatToolExecutor>[0]) => {
+      state.allowedToolNames = opts.allowedToolNames ?? null;
+      state.blockedToolNames = opts.blockedToolNames ?? null;
+      const exec = real.createChatToolExecutor(opts);
+      const offered = exec.offeredToolDefs();
+      state.offeredToolNames = offered.map((d) => String(d.function?.name ?? ''));
+      return { offeredToolDefs: () => offered, executeRound: async () => [], policyFor: exec.policyFor };
+    },
+  };
+});
 vi.mock('@/lib/chat/tier0-tools', () => ({ makeTier0Tools: () => ({ execute: async () => ({}) }), TIER0_TOOL_DEFS: [], TIER0_TOOL_NAMES: new Set() }));
 
 function builder(table: string) {
@@ -113,7 +123,7 @@ beforeEach(() => {
       description: 'Provide janitorial services.', sow_text: null, ui_link: 'https://sam.gov/opp/x/view', active: true,
     },
     recordError: false, sessions: {}, answer: 'The response deadline is 2026-12-04 (SAM.gov notice W912PL26Q0042).', answerFails: false, finishReason: 'stop',
-    plannerMessages: [], answerMessages: [], inserts: [], allowedToolNames: null,
+    plannerMessages: [], answerMessages: [], inserts: [], allowedToolNames: null, blockedToolNames: null, offeredToolNames: [],
   });
   turns.clear(); tokenSeq = 0;
   claimCardTurn.mockClear(); completeCardTurn.mockClear(); failCardTurn.mockClear();
@@ -228,13 +238,30 @@ describe('card chat: intelligence gate', () => {
 });
 
 describe('card chat: answer contracts and tools', () => {
-  it('Pro card turn: a Federal Market Profile ask gets the FMP contract, every tool, and the selected notice', async () => {
+  it('Pro card turn: a Federal Market Profile ask gets the FMP contract, every read tool, and the selected notice — excluding unconfirmed alert writes', async () => {
     state.pro = true;
-    await post({ ...card, message: FMP_Q });
+    vi.stubEnv('ASK_MINDY_APP_ACTIONS', 'true');
+    vi.stubEnv('ASK_MINDY_APP_ACTIONS_ALLOWLIST', ME);
+    await post({ ...card, surface: 'map', message: FMP_Q });
     const sys = sysOf(state.answerMessages[0]);
     expect(sys).toContain('FEDERAL MARKET PROFILE (company-first pathway report — not a keyword market-size report):');
     expect(sys).toContain('W912PL26Q0042');
     expect(state.allowedToolNames).toBeNull();
+    expect(state.blockedToolNames?.has('schedule_market_search')).toBe(true);
+    expect(state.blockedToolNames?.has('update_market_schedule')).toBe(true);
+    expect(state.offeredToolNames).toContain('find_opportunities');
+    expect(state.offeredToolNames).not.toContain('schedule_market_search');
+    expect(state.offeredToolNames).not.toContain('update_market_schedule');
+  });
+
+  it('Pro card turn without explicit surface or app-actions flag: still blocks direct unconfirmed schedule tools', async () => {
+    state.pro = true;
+    await post({ ...card, message: FMP_Q });
+    expect(state.allowedToolNames).toBeNull();
+    expect(state.blockedToolNames?.has('schedule_market_search')).toBe(true);
+    expect(state.blockedToolNames?.has('update_market_schedule')).toBe(true);
+    expect(state.offeredToolNames).not.toContain('schedule_market_search');
+    expect(state.offeredToolNames).not.toContain('update_market_schedule');
   });
 
   it('billed card turn: the same ask keeps the reduced card contract (no FMP host contract, card tools only)', async () => {
