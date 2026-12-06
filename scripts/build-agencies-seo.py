@@ -15,12 +15,13 @@ import sys
 # --check: build the output in memory and exit 1 if the committed src/data/agencies-seo.ts differs (no write).
 CHECK_ONLY = '--check' in sys.argv[1:]
 
-# Agencies present in the inputs but deliberately NOT published as SEO pages. Each needs a reviewed decision before it
-# is removed from this list (a generated page is public). Reason is recorded per slug.
+# Agencies present in the inputs but deliberately NOT emitted into the generated snapshot. They are already served by
+# the public overlay (src/lib/seo/public-agency-pages.ts, AGENCY_PAGE_ADDITIONS) with reviewed directory data only, so
+# emitting them here would duplicate their pages and publish generated text that has not been reviewed.
 SEO_EXCLUDED = {
-    'consumer-product-safety-commission': 'added to agency-toptier-codes.json 2026-11-18; its pain-point/priority text carries unverified dollar figures (fact-check rule)',
-    'appalachian-regional-commission': 'added to agency-toptier-codes.json 2026-11-18; no budget, pain points or procurement data (thin page)',
-    'election-assistance-commission': 'added to agency-toptier-codes.json 2026-11-18; no budget, pain points or procurement data (thin page)',
+    'consumer-product-safety-commission': 'served by the public overlay; its generated pain-point/priority text carries unverified dollar figures (fact-check rule)',
+    'appalachian-regional-commission': 'served by the public overlay; no budget, pain points or procurement data to generate',
+    'election-assistance-commission': 'served by the public overlay; no budget, pain points or procurement data to generate',
 }
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
