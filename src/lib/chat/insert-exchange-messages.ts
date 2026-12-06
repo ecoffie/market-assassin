@@ -12,7 +12,7 @@
  * marker (KV) that the lookup also reads (private-docs-marker.ts). If all three writes fail (triple failure),
  * privateDocsMarkerDurable is false so the route warns the user and clears client history (#3111).
  */
-type InsertResult = { error: { message: string } | null };
+type InsertResult = { error: { code?: string; message: string } | null };
 export interface MessagesTable {
   insert(rows: Record<string, unknown>[]): PromiseLike<InsertResult>;
 }
@@ -31,6 +31,11 @@ export interface InsertExchangeResult {
 export const PRIVATE_DOCS_MARKER_UNPERSISTED_CODE = 'private_docs_marker_unpersisted';
 export const PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE =
   'This conversation read your private pursuit documents, and we could not save the conversation lock. Start a new chat before asking questions that search the web.';
+
+function isDuplicateKeyError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === '23505' || /duplicate key/i.test(String(err.message ?? ''));
+}
 
 async function writeFallbackMarker(onPrivateDocsMarkerLost?: () => Promise<unknown>): Promise<boolean> {
   if (!onPrivateDocsMarkerLost) return false;
@@ -78,8 +83,9 @@ export interface PersistChatExchangeDeps {
     created_at: string;
     updated_at: string;
   }) => Promise<InsertResult>;
+  /** Exact count of persisted rows in mindy_chat_messages for this session (avoids concurrent undercount). */
+  countSessionMessages?: (sessionId: string) => Promise<number | null>;
   updateSessionCount: (sessionId: string, messageCount: number, updatedAt: string) => Promise<unknown>;
-  deleteEmptySession: (sessionId: string) => Promise<unknown>;
   messagesTable: MessagesTable;
   onPrivateDocsMarkerLost?: () => Promise<unknown>;
 }
@@ -97,9 +103,12 @@ export interface PersistChatExchangeParams {
 /**
  * Persists a chat exchange without drifting mindy_chat_sessions.message_count (#3111):
  * - A new session is created with message_count: 0 (required by the FK on mindy_chat_messages.session_id).
- * - message_count is incremented by 2 ONLY after the message insert succeeds.
- * - If a brand-new session's first message insert fails, the empty 0-message session is cleaned up.
- * - If session lookup/creation fails on a private-docs turn, the KV fallback marker is still written.
+ *   A duplicate-key conflict on create means a concurrent first turn created it; we continue to insert messages.
+ * - message_count is updated ONLY after the message insert succeeds, using the exact message count when available
+ *   so concurrent turns never undercount.
+ * - On a failed insert, we never DELETE from mindy_chat_sessions (ON DELETE CASCADE could wipe a concurrent turn's
+ *   messages); message_count stays 0 and History hides 0-message sessions.
+ * - If session creation fails for a non-duplicate reason on a private-docs turn, the KV fallback marker is still written.
  */
 export async function persistChatExchange(
   deps: PersistChatExchangeDeps,
@@ -115,7 +124,7 @@ export async function persistChatExchange(
     console.error('[chat] session query error:', err instanceof Error ? err.message : String(err));
   }
 
-  let createdNewSession = false;
+  let duplicateCreate = false;
   if (!existing && !sessionLookupFailed) {
     try {
       const { error: createErr } = await deps.createSession({
@@ -127,11 +136,14 @@ export async function persistChatExchange(
         updated_at: params.nowIso,
       });
       if (createErr) {
-        console.error('[chat] session insert rejected:', createErr.message);
-        const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
-        return { messagesPersisted: false, privateDocsMarkerDurable: fallbackOk };
+        if (isDuplicateKeyError(createErr)) {
+          duplicateCreate = true;
+        } else {
+          console.error('[chat] session insert rejected:', createErr.message);
+          const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
+          return { messagesPersisted: false, privateDocsMarkerDurable: fallbackOk };
+        }
       }
-      createdNewSession = true;
     } catch (err) {
       console.error('[chat] session insert threw:', err instanceof Error ? err.message : String(err));
       const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
@@ -155,18 +167,23 @@ export async function persistChatExchange(
   }
 
   if (result.messagesPersisted) {
-    if (!sessionLookupFailed) {
+    let nextCount: number | null = null;
+    if (deps.countSessionMessages) {
       try {
-        await deps.updateSessionCount(params.sessionId, (existing?.message_count || 0) + 2, params.nowIso);
+        nextCount = await deps.countSessionMessages(params.sessionId);
+      } catch (err) {
+        console.error('[chat] session message count query failed:', err instanceof Error ? err.message : String(err));
+      }
+    }
+    if (nextCount == null && !sessionLookupFailed && !duplicateCreate) {
+      nextCount = (existing?.message_count || 0) + 2;
+    }
+    if (nextCount != null) {
+      try {
+        await deps.updateSessionCount(params.sessionId, nextCount, params.nowIso);
       } catch (err) {
         console.error('[chat] session count update failed:', err instanceof Error ? err.message : String(err));
       }
-    }
-  } else if (createdNewSession) {
-    try {
-      await deps.deleteEmptySession(params.sessionId);
-    } catch (err) {
-      console.error('[chat] empty session cleanup failed:', err instanceof Error ? err.message : String(err));
     }
   }
 

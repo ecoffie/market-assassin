@@ -488,18 +488,19 @@ async function persistExchange(params: {
         const { error } = await supabase.from('mindy_chat_sessions').insert(row);
         return { error };
       },
+      countSessionMessages: async (sid) => {
+        const { count, error } = await supabase
+          .from('mindy_chat_messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('session_id', sid);
+        if (error) throw new Error(error.message);
+        return typeof count === 'number' ? count : null;
+      },
       updateSessionCount: async (sid, messageCount, updatedAt) => {
         await supabase
           .from('mindy_chat_sessions')
           .update({ message_count: messageCount, updated_at: updatedAt })
           .eq('id', sid);
-      },
-      deleteEmptySession: async (sid) => {
-        await supabase
-          .from('mindy_chat_sessions')
-          .delete()
-          .eq('id', sid)
-          .eq('message_count', 0);
       },
       messagesTable: supabase.from('mindy_chat_messages'),
       onPrivateDocsMarkerLost: () => kv.set(privateDocsKvKey(params.sessionId), '1'),
@@ -740,12 +741,15 @@ export async function POST(request: NextRequest) {
       // A client that disconnected makes enqueue/close throw. That must never be mistaken for a
       // tool failure (it would inject a "tools unavailable" note after a completed write), and it
       // must never skip cost recording or persistence: both are wrapped and never throw.
-      const send = (obj: unknown) => {
-        if (clientGone || ended) return;
+      // Once the watchdog claims the timeout (turnTimedOut), only the watchdog may emit events or
+      // close the stream so an early-error branch can never send `done` before the private-docs
+      // marker write settles (#3111).
+      const send = (obj: unknown, fromWatchdog = false) => {
+        if (clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
         try { controller.enqueue(encoder.encode(sseEvent(obj))); } catch { clientGone = true; }
       };
-      const closeStream = () => {
-        if (ended) return;
+      const closeStream = (fromWatchdog = false) => {
+        if (ended || (turnTimedOut && !fromWatchdog)) return;
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
       };
@@ -755,14 +759,14 @@ export async function POST(request: NextRequest) {
       let privateDocsReadThisTurn = false;
       let pendingPrivateDocsPersist: Promise<InsertExchangeResult> | null = null;
       let privateDocsNoticeSent = false;
-      const notifyPrivateDocsMarkerLost = () => {
+      const notifyPrivateDocsMarkerLost = (fromWatchdog = false) => {
         if (privateDocsNoticeSent) return;
         privateDocsNoticeSent = true;
         send({
           type: 'notice',
           code: PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
           message: PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
-        });
+        }, fromWatchdog);
       };
       // A7 turn watchdog: whatever is still waiting (a provider, a tool, a database read), the customer gets
       // an error and the stream ends before the platform limit. A card turn is released (free, re-askable)
@@ -780,9 +784,9 @@ export async function POST(request: NextRequest) {
             .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
         }
         const finalizeTimeout = () => {
-          send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') });
-          send({ type: 'done' });
-          closeStream();
+          send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') }, true);
+          send({ type: 'done' }, true);
+          closeStream(true);
         };
         if (privateDocsReadThisTurn) {
           void awaitPrivateDocsMarkerBeforeDone({
@@ -790,7 +794,7 @@ export async function POST(request: NextRequest) {
             pendingPersist: pendingPrivateDocsPersist,
             writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
           }).then(({ durable }) => {
-            if (!durable) notifyPrivateDocsMarkerLost();
+            if (!durable) notifyPrivateDocsMarkerLost(true);
             finalizeTimeout();
           });
         } else {
@@ -2989,6 +2993,7 @@ export async function POST(request: NextRequest) {
           void recordProviderEvent({ kind: 'answer_failure', provider: 'none', model: 'none', detail: 'no answer model configured (missing provider key)', userEmail: auth.email! });
         }
         if (!groqRes || !groqRes.body) {
+          if (turnTimedOut) return;
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
           if (traceTurn) {
@@ -3001,6 +3006,14 @@ export async function POST(request: NextRequest) {
               answer_attempts: turnTrace.answer_attempts,
               notices: turnTrace.notices,
             });
+          }
+          if (privateDocsReadThisTurn) {
+            const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+              privateDocsRead: true,
+              pendingPersist: pendingPrivateDocsPersist,
+              writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+            });
+            if (!durable) notifyPrivateDocsMarkerLost();
           }
           send({ type: 'error', code: kind, message: customerErrorMessage(kind) });
           send({ type: 'done' });
@@ -3110,9 +3123,18 @@ export async function POST(request: NextRequest) {
         }
 
         if (answerStalled) {
+          if (turnTimedOut) { recordAnswerUsage(); return; }
           turnTrace.notices.push('answer_stalled');
           if (!assistantContent.trim()) {
             // Nothing was shown: an error, not a blank bubble. The prompt was still sent, so its usage counts.
+            if (privateDocsReadThisTurn) {
+              const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+                privateDocsRead: true,
+                pendingPersist: pendingPrivateDocsPersist,
+                writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+              });
+              if (!durable) notifyPrivateDocsMarkerLost();
+            }
             send({ type: 'error', code: 'answer_unavailable', message: customerErrorMessage('answer_unavailable') });
             send({ type: 'done' });
             closeStream();

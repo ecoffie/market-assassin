@@ -184,9 +184,10 @@ async function listSessions(
       .order('updated_at', { ascending: false })
       .limit(LIST_LIMIT);
     if (legacyErr) return { error: legacyErr.message };
-    return { sessions: ((legacy || []) as SessionRow[]).map((s) => ({ ...s, pinned_at: null })) };
+    // #3111: hide 0-message stub sessions (e.g. a failed first insert or pre-send attachment stub).
+    return { sessions: ((legacy || []) as SessionRow[]).filter((s) => (s.message_count ?? 0) > 0).map((s) => ({ ...s, pinned_at: null })) };
   }
-  const rows = ((data || []) as SessionRow[]).map((s) => ({ ...s, pinned_at: s.pinned_at ?? null }));
+  const rows = ((data || []) as SessionRow[]).filter((s) => (s.message_count ?? 0) > 0).map((s) => ({ ...s, pinned_at: s.pinned_at ?? null }));
   rows.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   return { sessions: rows };
 }
