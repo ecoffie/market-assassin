@@ -784,7 +784,14 @@ export function generateAlternativeSearchOptions(inputs: {
   goodsOrServices?: string;
 }): AlternativeSearchOption[] {
   const alternatives: AlternativeSearchOption[] = [];
-  
+  // A business-type filter exists only when a value maps to real set-aside codes. The form
+  // default veteranStatus "Not Applicable" is a truthy string, not a filter (same class as
+  // src/lib/market/tmr-set-aside.ts), so it must not trigger "remove business type" options.
+  const hasSetAside = Boolean(
+    (inputs.businessType && setAsideMap[inputs.businessType]) ||
+    (inputs.veteranStatus && veteranMap[inputs.veteranStatus]),
+  );
+
   // Alternative 1: Remove location filter (keep NAICS and set-aside)
   if (inputs.zipCode) {
     alternatives.push({
@@ -818,7 +825,7 @@ export function generateAlternativeSearchOptions(inputs: {
   }
 
   // Alternative 3: Remove set-aside restrictions (keep NAICS and location)
-  if (inputs.businessType || inputs.veteranStatus) {
+  if (hasSetAside) {
     alternatives.push({
       label: 'Remove Business Type Filter',
       description: 'Search all business types but keep your NAICS code and location filters',
@@ -832,7 +839,7 @@ export function generateAlternativeSearchOptions(inputs: {
   }
 
   // Alternative 4: Remove both location and set-aside (keep NAICS only)
-  if (inputs.zipCode && (inputs.businessType || inputs.veteranStatus)) {
+  if (inputs.zipCode && hasSetAside) {
     alternatives.push({
       label: 'Keep NAICS Only',
       description: `Remove location and business type filters, search only by NAICS code ${inputs.naicsCode}`,
@@ -864,7 +871,7 @@ export function generateAlternativeSearchOptions(inputs: {
   }
 
   // Alternative 6: Remove all filters except set-aside
-  if (inputs.naicsCode && inputs.zipCode && (inputs.businessType || inputs.veteranStatus)) {
+  if (inputs.naicsCode && inputs.zipCode && hasSetAside) {
     alternatives.push({
       label: 'Keep Business Type Only',
       description: 'Remove NAICS and location filters, search only by your business type',
@@ -878,7 +885,7 @@ export function generateAlternativeSearchOptions(inputs: {
   }
 
   // Alternative 7: Remove all filters (broadest search)
-  if (inputs.naicsCode || inputs.zipCode || inputs.businessType || inputs.veteranStatus) {
+  if (inputs.naicsCode || inputs.zipCode || hasSetAside) {
     alternatives.push({
       label: 'Remove All Filters',
       description: 'Perform the broadest search with no filters applied',
