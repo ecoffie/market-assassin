@@ -630,9 +630,12 @@ function buildSavedResearchProfile(data: WorkspaceData | null): SavedResearchPro
   };
 }
 
-function rollupChartBuyers(rows: AgencyTableRow[]): BuyerLike[] {
+export function rollupChartBuyers(rows: AgencyTableRow[]): BuyerLike[] {
   const byAgency = new Map<string, BuyerLike>();
   for (const row of rows) {
+    // Skip set-aside-only rows whose all-contracts total was NOT measured (totalSpending === null):
+    // never plot set-aside dollars as total spend in Spending by Agency or Relevant spending fallback.
+    if (row.totalSpending === null) continue;
     const spend = row.metric_top_total || row.totalSpending || row.setAsideSpending || 0;
     if (spend <= 0) continue;
     const label = row.subAgency || row.parentAgency || row.name;

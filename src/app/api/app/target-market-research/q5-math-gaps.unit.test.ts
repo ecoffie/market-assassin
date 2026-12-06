@@ -35,6 +35,7 @@ vi.mock('@/lib/api-auth', () => ({
 
 import { POST } from './route';
 import { pickTopSpending, smallBusinessMix } from '@/components/app/panels/market-research-top-spending';
+import { rollupChartBuyers } from '@/components/app/panels/MarketResearchPanel';
 
 const EMPTY_OK = { success: true, agencies: [], upstream_failed: false, totalSpending: 0 };
 
@@ -118,6 +119,7 @@ describe('Q5 Gap 1: set-aside buyers outside the top-100-by-total get a rollup r
     const ihs = json.agencies.find((a: { name: string }) => a.name === 'Indian Health Service');
     expect(ihs).toBeTruthy();
     expect(ihs.id).toBe('cat:INDIAN HEALTH SERVICE');
+    expect(ihs.parentAgency).toBe('Department of Health and Human Services');
     expect(ihs.setAsideSpending).toBe(4_200_000);
     expect(ihs.metric_top_spending).toBe(4_200_000);
     // All-contracts total was NOT in the top-100 total pass: unknown (null), never fabricated $0.
@@ -125,9 +127,21 @@ describe('Q5 Gap 1: set-aside buyers outside the top-100-by-total get a rollup r
     expect(ihs.savedTotalSpending).toBeNull();
     // Set-Aside lens crowns IHS ($4.2M), not VHA ($500K).
     expect(pickTopSpending(json.agencies)?.name).toBe('Indian Health Service');
-    // Small Business Mix base includes IHS's measured $4.2M alongside VHA's $500K.
-    const mix = smallBusinessMix(json.agencies, () => 0.3, { fullCoverage: json.set_aside_complete === true });
+    // Total-spending chart excludes set-aside-only rows (never plots set-aside $ as all-contracts total).
+    expect(rollupChartBuyers(json.agencies).map((b) => b.subAgency)).not.toContain('Indian Health Service');
+    // Small Business Mix looks up SBA Goaling shares by parent department first — IHS matches HHS.
+    const parentShares: Record<string, number> = {
+      'Department of Health and Human Services': 0.25,
+      'Department of Veterans Affairs': 0.35,
+    };
+    const mix = smallBusinessMix(
+      json.agencies,
+      (row: { parentAgency: string; subAgency: string; name: string }) =>
+        parentShares[row.parentAgency] ?? parentShares[row.subAgency] ?? parentShares[row.name] ?? null,
+      { fullCoverage: json.set_aside_complete === true },
+    );
     expect(mix.base).toBe(4_700_000);
+    expect(mix.weighted).toBeCloseTo(4_200_000 * 0.25 + 500_000 * 0.35, 2);
   });
 
   it('respects Exclude DoD when appending set-aside-only sub-agencies', async () => {

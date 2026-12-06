@@ -785,14 +785,14 @@ export async function POST(request: NextRequest) {
     // to anchor the agency rows so the chart/table can't be missing a real buyer just
     // because it didn't land in the sampled-award set (Eric: "it should not change
     // that drastically"). The sampled awards only ENRICH (offices, vendors, SAT).
-    const subagencyCategoryTotals: Array<{ name: string; amount: number }> = [];
+    const subagencyCategoryTotals: Array<{ name: string; amount: number; parentAgency: string }> = [];
     // Authoritative per-sub-agency SET-ASIDE $ and SAT-eligible $ (≤ SAT threshold),
     // both from spending_by_category with the matching filter — deterministic, like
     // the total. Used to fill the Set-Aside $ and Easy-Entry/SAT columns on the
     // category-anchored rows (the buyers the award sample missed). Keyed by
     // normalizeAgencyKey(name).
     const setAsideCatByKey: Record<string, number> = {};
-    const setAsideCategoryEntries: Array<{ name: string; amount: number }> = [];
+    const setAsideCategoryEntries: Array<{ name: string; amount: number; parentAgency: string }> = [];
     const satCatByKey: Record<string, number> = {};
     // Whether the set-aside category pass actually ran + succeeded, and whether its
     // response was complete (fewer rows than the page limit). Without these, a
@@ -907,7 +907,9 @@ export async function POST(request: NextRequest) {
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
             for (const r of catResults) {
-              if (r.name && (r.amount || 0) > 0) subagencyCategoryTotals.push({ name: r.name, amount: r.amount });
+              if (r.name && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
+                subagencyCategoryTotals.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
+              }
             }
             rosterOutcome = { count: subagencyCategoryTotals.length };
           }
@@ -959,7 +961,7 @@ export async function POST(request: NextRequest) {
               const k = normalizeAgencyKey(r.name);
               if (k) target[k] = Math.max(target[k] ?? r.amount, r.amount);
               if (key === 'setAside' && r.name && r.amount > 0) {
-                setAsideCategoryEntries.push({ name: r.name, amount: r.amount });
+                setAsideCategoryEntries.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
               }
             }
             if (key === 'setAside') {
@@ -1542,11 +1544,11 @@ export async function POST(request: NextRequest) {
     // fell outside the top-100-by-total yet appeared in the set-aside category pass
     // (Q5 Gap 1: otherwise the Set-Aside lens can crown the wrong buyer and the SB mix
     // can claim full coverage while omitting measured set-aside spend).
-    const catRowSources: Array<{ name: string; amount: number | null }> = [
-      ...subagencyCategoryTotals.map(({ name, amount }) => ({ name, amount })),
-      ...setAsideCategoryEntries.map(({ name }) => ({ name, amount: null })),
+    const catRowSources: Array<{ name: string; amount: number | null; parentAgency: string }> = [
+      ...subagencyCategoryTotals.map(({ name, amount, parentAgency }) => ({ name, amount, parentAgency })),
+      ...setAsideCategoryEntries.map(({ name, parentAgency }) => ({ name, amount: null, parentAgency })),
     ];
-    for (const { name, amount } of catRowSources) {
+    for (const { name, amount, parentAgency } of catRowSources) {
       const key = normalizeAgencyKey(name);
       if (!key || representedKeys.has(key)) continue;
       representedKeys.add(key); // guard against category-response dupes
@@ -1573,8 +1575,8 @@ export async function POST(request: NextRequest) {
         }
       }
       const naicsAligned = naicsAlignedPainAgencies.has(name.toLowerCase());
-      const topPrimes = primesForRow({ subAgency: name, parentAgency: '', name });
-      const sb = resolveOsbp('', name, '');
+      const topPrimes = primesForRow({ subAgency: name, parentAgency, name });
+      const sb = resolveOsbp('', name, parentAgency);
       const osbp = sb?.director && !/ OSBP Director$/.test(sb.director)
         ? { name: sb.name, director: sb.director, email: sb.email, phone: sb.phone, address: sb.address }
         : (sb ? { name: sb.name, email: sb.email, phone: sb.phone, address: sb.address } : null);
@@ -1603,7 +1605,7 @@ export async function POST(request: NextRequest) {
         name,
         contractingOffice: name,
         subAgency: name,
-        parentAgency: '',
+        parentAgency,
         officeId: '',
         location: '',
         setAsideSpending,
@@ -1617,9 +1619,10 @@ export async function POST(request: NextRequest) {
         contractCount: 0,
         satSpending,
         satContractCount: 0,
-        // Set-Aside lens sort: real set-aside $ for NAICS searches now that we have
-        // it; keyword searches rank on keyword-grounded total when available, else set-aside.
-        metric_top_spending: keywordGrounded ? (amount !== null ? amount : setAsideSpending) : setAsideSpending,
+        // Set-Aside lens sort: real set-aside $ for NAICS searches; keyword searches rank
+        // consistently on keyword-grounded total (null/unknown when total was not measured —
+        // never mix set-aside dollars into an all-contracts keyword ranking).
+        metric_top_spending: keywordGrounded ? amount : setAsideSpending,
         metric_top_total: amount !== null ? amount : 0,
         metric_contracts: 0,
         // Easy-Entry magnitude: SAT $ scaled by the SAT ratio (replaces the
@@ -1632,7 +1635,7 @@ export async function POST(request: NextRequest) {
         upcomingEventCount,
         avgBidders: null,
         uniqueVendorCount: 0,
-        smallBizPercent: lookupSmallBiz(name),
+        smallBizPercent: lookupSmallBiz(parentAgency || name),
         topPrimes,
         osbp,
         hasOSBP: !!osbp,
