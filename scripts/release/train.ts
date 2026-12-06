@@ -29,7 +29,7 @@ import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, 
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
-import { mergeAsync, parseGhInclude, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
+import { mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
 
 const UA = 'mindy-release-train/1';
 
@@ -48,7 +48,7 @@ function ghWrite(args: string[]): string {
 function ghStatus(args: string[]): AsyncMergeHttpResult {
   let out = '';
   try {
-    out = execFileSync('gh', ['api', '-i', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 });
+    out = execFileSync('gh', ['api', '-i', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024, timeout: 60_000 });
   } catch (e) {
     out = String((e as { stdout?: string }).stdout || '');
     if (!out) throw new Error(String((e as { stderr?: string }).stderr || (e as Error).message).split('\n')[0]);
@@ -98,12 +98,7 @@ async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
  * throws; the train treats a throw as "drift unknown" and skips the PR, never as "no drift".
  */
 async function mainFilesSince(headSha: string): Promise<string[]> {
-  const git = (...a: string[]) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
-  git('fetch', '-q', 'origin', 'main');
-  try { git('cat-file', '-e', `${headSha}^{commit}`); } catch { git('fetch', '-q', 'origin', headSha); }
-  const base = git('merge-base', headSha, 'origin/main');
-  const out = git('diff', '--name-only', base, 'origin/main');
-  return out ? out.split('\n') : [];
+  return trunkDriftFiles((a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 120_000 }), REPO, headSha);
 }
 
 /** approvals/<pr>.json on the release-approvals branch (written only by the release controller), or null. */

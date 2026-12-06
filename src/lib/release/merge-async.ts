@@ -32,12 +32,16 @@ export interface MergeAsyncDeps {
   now(): number;
 }
 
-export type MergeAsyncResult = { ok: true; mergeSha: string } | { ok: false; reason: string };
+/**
+ * unknown: GitHub ACCEPTED the write (202/409) but the outcome could not be established (poll failed or timed out).
+ * The PR may still land, so the caller must STOP and treat it like an unconfirmed merge — never as "refused, next".
+ */
+export type MergeAsyncResult = { ok: true; mergeSha: string } | { ok: false; reason: string; unknown?: true };
 
 export const POLL_INTERVAL_MS = 3_000;
 export const POLL_TIMEOUT_MS = 10 * 60_000;
 
-interface AsyncBody { status?: unknown; details?: { uuid?: unknown; sha?: unknown; message?: unknown; expected_head_sha?: unknown }; message?: unknown }
+interface AsyncBody { status?: unknown; details?: { uuid?: unknown; sha?: unknown; message?: unknown; expected_head_sha?: unknown; merge_method?: unknown; merge_action?: unknown; bypass_rules?: unknown }; message?: unknown }
 
 const asBody = (b: unknown): AsyncBody => (b && typeof b === 'object' ? (b as AsyncBody) : {});
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -56,14 +60,14 @@ async function poll(pr: number, uuid: string, deps: MergeAsyncDeps): Promise<Mer
   for (;;) {
     const r = await deps.get(pr, uuid);
     const b = asBody(r.body);
-    if (r.status === 404) return { ok: false, reason: `merge-async request ${uuid} not found (expired or unknown)` };
-    if (r.status >= 400) return { ok: false, reason: `merge-async status read failed: HTTP ${r.status} ${msgOf(b)}` };
+    if (r.status === 404) return { ok: false, unknown: true, reason: `merge-async request ${uuid} not found (expired or unknown); the merge may still land` };
+    if (r.status >= 400 || r.status === 0) return { ok: false, unknown: true, reason: `merge-async status read failed: HTTP ${r.status} ${msgOf(b)}; the merge may still land` };
     const s = str(b.status);
     if (s === 'merged') return mergedSha(pr, b, deps);
     if (s === 'failed') return { ok: false, reason: `merge failed: ${msgOf(b)}` };
     if (s === 'enqueued') return { ok: false, reason: 'enqueued in a merge queue, not merged (direct_merge was requested)' };
-    if (s !== 'pending') return { ok: false, reason: `unexpected merge-async status: ${String(b.status)}` };
-    if (deps.now() >= deadline) return { ok: false, reason: `merge-async still pending after ${POLL_TIMEOUT_MS / 60_000} min (unknown; check the PR by hand)` };
+    if (s !== 'pending') return { ok: false, unknown: true, reason: `unexpected merge-async status: ${String(b.status)}` };
+    if (deps.now() >= deadline) return { ok: false, unknown: true, reason: `merge-async still pending after ${POLL_TIMEOUT_MS / 60_000} min (unknown; check the PR by hand)` };
     await deps.sleep(POLL_INTERVAL_MS);
   }
 }
@@ -90,6 +94,12 @@ export async function mergeAsync(pr: number, sha: string, deps: MergeAsyncDeps):
     if (!expected || expected.toLowerCase() !== sha.toLowerCase()) {
       return { ok: false, reason: `a different merge request is already pending (head ${expected ?? 'unknown'}, not ${sha.slice(0, 9)})` };
     }
+    // Same head is not enough: adopt only a request with OUR options (a merge-method change or a rules bypass is a
+    // different merge, not ours to credit).
+    const d = b.details ?? {};
+    if (d.merge_method !== 'merge' || d.merge_action !== 'direct_merge' || d.bypass_rules === true) {
+      return { ok: false, reason: `a pending merge request for this head has different options (method ${String(d.merge_method)}, action ${String(d.merge_action)}, bypass ${String(d.bypass_rules ?? false)})` };
+    }
     return poll(pr, uuid, deps);
   }
   return { ok: false, reason: `merge-async refused: HTTP ${r.status} ${msgOf(b)}` };
@@ -109,3 +119,21 @@ export function parseGhInclude(out: string): AsyncMergeHttpResult {
   try { body = raw ? JSON.parse(raw) : {}; } catch { body = { message: raw.slice(0, 200) }; }
   return { status, body };
 }
+
+/**
+ * Files upstream main changed since its merge-base with `headSha` (trunk drift), via git, from the CANONICAL repo
+ * (never `origin`, which may be a fork with a stale main). --no-renames so a rename on main reports BOTH the old and
+ * the new path (a PR editing the old path must still collide). Throws on any failure: the caller treats that as
+ * "drift unknown", never "no drift".
+ */
+export function trunkDriftFiles(run: (args: string[]) => string, repo: string, headSha: string): string[] {
+  const url = `https://github.com/${repo}.git`;
+  const ref = 'refs/release-train/upstream-main';
+  run(['fetch', '-q', '--no-tags', url, `+refs/heads/main:${ref}`]);
+  try { run(['cat-file', '-e', `${headSha}^{commit}`]); } catch { run(['fetch', '-q', '--no-tags', url, headSha]); }
+  const base = run(['merge-base', headSha, ref]).trim();
+  if (!/^[0-9a-f]{40}$/i.test(base)) throw new Error(`no merge-base for ${headSha.slice(0, 9)}`);
+  const out = run(['diff', '--name-only', '--no-renames', base, ref]).trim();
+  return out ? out.split('\n') : [];
+}
+

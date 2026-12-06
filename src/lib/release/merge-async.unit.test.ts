@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mergeAsync, parseGhInclude, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
+import { mergeAsync, parseGhInclude, trunkDriftFiles, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
 
 const SHA = 'a'.repeat(40);
 const MERGE = 'b'.repeat(40);
@@ -62,7 +62,7 @@ describe('mergeAsync (GitHub async merge API, pinned to a head SHA)', () => {
   });
 
   it('409 reuses the pending request ONLY when it targets the same head SHA', async () => {
-    const same = deps({ status: 409, body: { details: { uuid: 'u9', expected_head_sha: SHA } } }, [{ status: 200, body: { status: 'merged', details: { message: 'ok', sha: MERGE } } }]);
+    const same = deps({ status: 409, body: { details: { uuid: 'u9', expected_head_sha: SHA, merge_method: 'merge', merge_action: 'direct_merge', bypass_rules: false } } }, [{ status: 200, body: { status: 'merged', details: { message: 'ok', sha: MERGE } } }]);
     expect(await mergeAsync(7, SHA, same.d)).toEqual({ ok: true, mergeSha: MERGE });
     const other = deps({ status: 409, body: { details: { uuid: 'u9', expected_head_sha: 'c'.repeat(40) } } });
     const r = await mergeAsync(7, SHA, other.d);
@@ -102,6 +102,54 @@ describe('parseGhInclude (gh api -i output, including 4xx that gh exits non-zero
   it('a non-JSON body is kept as a message; a missing status line is 0 (never a guessed 2xx)', () => {
     expect(parseGhInclude('HTTP/1.1 502 Bad Gateway\n\n<html>oops</html>')).toEqual({ status: 502, body: { message: '<html>oops</html>' } });
     expect(parseGhInclude('garbage').status).toBe(0);
+  });
+});
+
+describe('Codex on the HIGH release-tooling change', () => {
+  it('a 409 for the same head but different options (method / bypass_rules) is NOT adopted', async () => {
+    for (const details of [
+      { uuid: 'u9', expected_head_sha: SHA, merge_method: 'squash', merge_action: 'direct_merge' },
+      { uuid: 'u9', expected_head_sha: SHA, merge_method: 'merge', merge_action: 'direct_merge', bypass_rules: true },
+      { uuid: 'u9', expected_head_sha: SHA, merge_method: 'merge', merge_action: 'merge_queue' },
+    ]) {
+      const { d, calls } = deps({ status: 409, body: { details } });
+      expect((await mergeAsync(7, SHA, d)).ok).toBe(false);
+      expect(calls.get).toEqual([]);
+    }
+  });
+
+  it('after GitHub ACCEPTED the write, a failed poll / timeout / 404 is UNKNOWN (the merge may still land)', async () => {
+    const t = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 200, body: { status: 'pending' } }]);
+    expect(await mergeAsync(7, SHA, t.d)).toMatchObject({ ok: false, unknown: true });
+    const g = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 404, body: {} }]);
+    expect(await mergeAsync(7, SHA, g.d)).toMatchObject({ ok: false, unknown: true });
+    const e = deps({ status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }, [{ status: 502, body: {} }]);
+    expect(await mergeAsync(7, SHA, e.d)).toMatchObject({ ok: false, unknown: true });
+    // a refusal BEFORE acceptance is not unknown
+    const r = await mergeAsync(7, SHA, deps({ status: 422, body: { message: 'no' } }).d);
+    expect(r).toEqual({ ok: false, reason: 'merge-async refused: HTTP 422 no' });
+  });
+});
+
+describe('trunkDriftFiles (git, canonical repo, renames split)', () => {
+  it('fetches main from the CANONICAL repo URL (never origin) and diffs with --no-renames', () => {
+    const calls: string[][] = [];
+    const run = (a: string[]) => {
+      calls.push(a);
+      if (a[0] === 'cat-file') throw new Error('missing');
+      if (a[0] === 'merge-base') return 'c'.repeat(40) + '\n';
+      if (a[0] === 'diff') return 'src/old.ts\nsrc/new.ts\n';
+      return '';
+    };
+    expect(trunkDriftFiles(run, 'ecoffie/market-assassin', SHA)).toEqual(['src/old.ts', 'src/new.ts']);
+    expect(calls[0]).toEqual(['fetch', '-q', '--no-tags', 'https://github.com/ecoffie/market-assassin.git', '+refs/heads/main:refs/release-train/upstream-main']);
+    expect(calls.some((a) => a[0] === 'fetch' && a.includes(SHA) && a.includes('https://github.com/ecoffie/market-assassin.git'))).toBe(true);
+    expect(calls.find((a) => a[0] === 'diff')).toEqual(['diff', '--name-only', '--no-renames', 'c'.repeat(40), 'refs/release-train/upstream-main']);
+    expect(calls.flat()).not.toContain('origin/main');
+  });
+  it('no merge-base -> throws (drift unknown), never an empty "no drift" list', () => {
+    const run = (a: string[]) => (a[0] === 'merge-base' ? '' : '');
+    expect(() => trunkDriftFiles(run, 'o/r', SHA)).toThrow(/no merge-base/);
   });
 });
 

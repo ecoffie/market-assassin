@@ -371,6 +371,35 @@ describe('trunk drift and merge read-back', () => {
     expect(r.skipped).toEqual([{ pr: 1, reason: 'trunk drift could not be read (unknown): spawnSync gh ENOBUFS' }]);
   });
 
+  it('a PR not based on main is never merged (an async merge would also merge its downstack PRs)', async () => {
+    const w = world({ prs: [{ ...pr(1), baseRef: 'feature/parent' }, pr(2)] });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).not.toContain(1);
+    expect(r.skipped.find((s) => s.pr === 1)?.reason).toMatch(/not main/); // preflight refuses first; the merge-time guard is the backstop
+  });
+
+  it('a merge whose outcome is UNKNOWN (accepted, poll failed) STOPS the train and is recorded unconfirmed', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    w.deps.merge = async () => ({ ok: false, reason: 'still pending (unknown)', unknown: true });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged_unconfirmed).toHaveLength(1);
+    expect(r.skipped.map((s) => s.reason)).toContain('merge outcome unknown; it may still land; STOPPED');
+    expect(r.skipped.some((s) => s.pr === 2)).toBe(false);
+  });
+
+  it('read-back must show the PINNED head: a "merged" PR whose head moved (someone else merged newer work) STOPS', async () => {
+    const w = world({ prs: [pr(1), pr(2)] });
+    const realGet = w.deps.getPr;
+    let merged = false;
+    const realMerge = w.deps.merge;
+    w.deps.merge = async (n, sha) => { const r = await realMerge(n, sha); merged = true; return r; };
+    w.deps.getPr = async (n) => { const p = await realGet(n); return merged && n === 1 ? { ...p, headSha: 'f'.repeat(40) } : p; };
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(r.merged).toEqual([]);
+    expect(r.merged_unconfirmed).toHaveLength(1);
+    expect(r.skipped[0]!.reason).toMatch(/not confirmed on read-back.*STOPPED/);
+  });
+
   it('a merge that does not read back as merged into main STOPS the train', async () => {
     const w = world({ prs: [pr(1), pr(2)], readBackFails: [1] });
     const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
