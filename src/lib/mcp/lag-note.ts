@@ -87,8 +87,8 @@ const COMPLETE_SHARE = 0.995;
  * Do the rows in this result show only PART of the scope (#3081)? Then civilian rows are not proof the scope is
  * civilian: Defense dollars may sit in what was not shown. Signals: the tool marks the result partial or truncated; a
  * top-N list whose shares do not cover the whole; a per-year agency breakdown that sums to less than the year's total;
- * a recent-awards list clipped below the award count. A share-bearing top list that covers the whole proves its
- * object complete, whatever else in that object was clipped.
+ * a recent-awards list clipped below the award count; an explicit `*_capped` flag. A share-bearing top list that covers
+ * the whole (and is not flagged capped) proves its object complete, whatever else in that object was clipped.
  */
 export function scopeMayBeTruncated(result: unknown): boolean {
   const meta = (result && typeof result === 'object' ? (result as { _meta?: Record<string, unknown> })._meta : undefined) ?? {};
@@ -97,6 +97,9 @@ export function scopeMayBeTruncated(result: unknown): boolean {
     if (Array.isArray(v)) return v.some(walk);
     if (!v || typeof v !== 'object') return false;
     const o = v as Record<string, unknown>;
+    // An explicit cap flag (top_agencies_capped) means rows were left out. Shares are net obligations, so a capped list
+    // can still sum to 100% while an omitted agency nets to $0: the flag wins over the shares (Codex pre-check, #3081).
+    if (Object.entries(o).some(([k, x]) => /capped$/i.test(k) && x === true)) return true;
     let coveredByShares = false;
     for (const [k, x] of Object.entries(o)) {
       if (!/^top/i.test(k) || !Array.isArray(x)) continue;

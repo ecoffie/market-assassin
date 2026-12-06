@@ -182,6 +182,9 @@ describe('#3081 lag-note edge refinements', () => {
     expect(defenseScope({}, clipped)).toBe('unknown');
     const breakdown = { history: { series: [{ fiscalYear: 2026, totalObligations: 100, agencyBreakdown: [{ agency: 'Department of Veterans Affairs', amount: 70, count: 1 }] }] }, _meta: { grounded: true } };
     expect(defenseScope({}, breakdown)).toBe('unknown');
+    // an explicitly capped list is never complete, even when its (net) shares sum to 1 (Codex pre-check on #3081)
+    const capped = { history: { top_agencies_capped: true, topAgencies: [{ agency: 'Department of Veterans Affairs', amount: 100, count: null, share: 1 }] }, _meta: { grounded: true } };
+    expect(defenseScope({}, capped)).toBe('unknown');
     const complete = { history: { topAgencies: [{ agency: 'Department of Veterans Affairs', amount: 100, count: null, share: 1 }] }, _meta: { grounded: true } };
     expect(defenseScope({}, complete)).toBe(false);
     // a resolved toptier code proves the scope even on a partial page (the agency itself is the scope)
