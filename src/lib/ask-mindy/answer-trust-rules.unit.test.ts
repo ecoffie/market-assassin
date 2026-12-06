@@ -29,8 +29,9 @@ describe('a2. the period-of-performance end uses the tools\' label, not "contrac
 
 describe('b. thin results inside the reporting lag', () => {
   it('"not yet published", never "no award was made"; reuse lag_note; the Defense line carries its source', () => {
-    expect(LAG_WINDOW_RULES).toMatch(/say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity"/);
-    expect(LAG_WINDOW_RULES).toMatch(/Reuse the tool's lag_note in plain words/);
+    // a window inside the delay is not proof an award exists: always hedge, never assert (Codex on #2648)
+    expect(LAG_WINDOW_RULES).toMatch(/say recent awards "may not be published yet", never "no award was made", "they stopped buying" or "no activity"\. A window inside the delay is not proof an award exists: never assert awards "are not yet published"\./);
+    expect(LAG_WINDOW_RULES).toMatch(/Use _meta.lag.text \(source and rule, no date\) in plain words/);
     // One wording, one source: the shared DEFENSE_LAG_LINE (#2582), never a second constant.
     expect(LAG_WINDOW_RULES).toContain(`use exactly: "${DEFENSE_LAG_LINE}"`);
     expect(NO_DATA_DATES.replace(/'\s*\+\s*'/g, '')).toContain(DEFENSE_LAG_LINE);
