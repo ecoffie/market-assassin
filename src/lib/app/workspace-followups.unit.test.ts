@@ -51,7 +51,7 @@ import { loadOwnedPursuit } from '@/lib/outcomes/store';
 const member = (workspace_id: string, user_email: string, o: Row = {}) => ({ id: `${workspace_id}:${user_email}`, workspace_id, user_email, role: 'member', status: 'active', invited_by: null, created_at: '2015-01-01T00:00:00Z', ...o });
 const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
 
-beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; db.failUpdate = false; });
+beforeEach(() => { db.tables = { mi_beta_team_members: [], user_profiles: [], org_clients: [], org_members: [], user_pipeline: [], user_teaming_partners: [], user_target_list: [], mi_beta_contacts: [], mi_beta_contact_opportunity_links: [] }; db.writes = []; db.failNeq = false; db.failMemberLookup = false; db.failUpdate = false; });
 
 const pursuitDb = (row: Row) => ({ from: () => { const b: Record<string, unknown> = { select: () => b, eq: () => b, or: () => b, maybeSingle: async () => ({ data: row, error: null }) }; return b; } }) as never;
 
@@ -182,6 +182,38 @@ describe('convergence touches only fresh duplicates (Codex on 4646d9c9)', () => 
   it('the outcome route resolves the workspace inside its try (unknown -> 503, not a framework 500)', () => {
     const src = read('src/app/api/app/pursuit-outcome/route.ts');
     expect(src).toMatch(/try \{\n\s+\/\/ Workspace resolution inside the try[^\n]*\n\s+const \{ workspaceId, asClient \} = await resolveActiveWorkspace/);
+  });
+});
+
+describe('last pre-open round (Codex round 3 on 4aaa9cb9)', () => {
+  const dupes = () => db.tables.mi_beta_team_members.push(
+    member('team-aaa111', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-01T00:00:00Z' }),
+    member('team-bbb222', 'buyer@corp.example', { role: 'owner', created_at: '2015-01-02T00:00:00Z' }),
+  );
+  it('convergence moves contact LINKS (and contacts) with the pursuits, so nothing vanishes from the winning team', async () => {
+    dupes();
+    db.tables.mi_beta_contacts.push({ id: 'c1', user_email: 'buyer@corp.example', workspace_id: 'team-bbb222' });
+    db.tables.mi_beta_contact_opportunity_links.push({ id: 'l1', created_by: 'buyer@corp.example', workspace_id: 'team-bbb222' });
+    await convergeBuyerTeams('buyer@corp.example', getAppSupabase());
+    expect(db.tables.mi_beta_contacts[0].workspace_id).toBe('team-aaa111');
+    expect(db.tables.mi_beta_contact_opportunity_links[0].workspace_id).toBe('team-aaa111');
+  });
+  it('a convergence that failed earlier is retried by the next provisioning call (existing-team path)', async () => {
+    dupes();
+    const r = await provisionTeamWorkspace('buyer@corp.example');
+    expect(r).toEqual({ workspaceId: 'team-aaa111', created: false });
+    expect(db.tables.mi_beta_team_members.some((m) => m.workspace_id === 'team-bbb222')).toBe(false);
+  });
+  it('an unknown result while looking for an existing team raises (never a fresh, split team)', async () => {
+    db.tables.mi_beta_team_members.push(member('corp.example', 'buyer@corp.example', { role: 'owner' }), member('corp.example', 'auto@corp.example'));
+    db.failNeq = true; // peer lookups fail -> the domain membership's status is unknown
+    await expect(provisionTeamWorkspace('buyer@corp.example')).rejects.toBeInstanceOf(WorkspaceAccessUnknownError);
+    expect(db.tables.mi_beta_team_members.some((m) => String(m.workspace_id).startsWith('team-'))).toBe(false);
+  });
+  it('market focuses say "partial" when the bounded scan stops early (never silent)', () => {
+    const mf = read('src/app/api/app/market-focus/route.ts');
+    expect(mf).toMatch(/if \(page === 9 && ownRows\.length < 25\) partial = true;/);
+    expect(mf).toMatch(/\.\.\.\(partial \? \{ partial: true, partial_reason:/);
   });
 });
 

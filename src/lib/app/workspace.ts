@@ -425,6 +425,9 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
   const normalized = normalizeEmail(email);
   await ensureAppWorkspaceSchema();
   const supabase = getAppSupabase();
+  // Repair first (idempotent): a convergence an earlier call could not finish is retried here, before an existing
+  // team is reused.
+  await convergeBuyerTeams(normalized, supabase);
 
   // Already an owner/admin of a non-personal (team) workspace? Reuse it.
   const { data: memberships } = await supabase
@@ -448,7 +451,9 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
       if (Array.isArray(invited) && invited.length) { existingTeam = m; break; }
       continue;
     }
-    if (await membershipIsUsable(m, normalized, supabase)) { existingTeam = m; break; }
+    const v = await membershipUsability(m, normalized, supabase);
+    if (v === 'unknown') throw new WorkspaceAccessUnknownError(); // never "no team" on an unknown (that would split)
+    if (v === 'usable') { existingTeam = m; break; }
   }
   if (existingTeam) {
     // Make sure their personal data is migrated (self-heal), then return.
@@ -510,9 +515,11 @@ export async function convergeBuyerTeams(normalized: string, supabase: any): Pro
   for (const loser of solo.slice(1)) {
     // Move the buyer's own records out of the duplicate (idempotent). Any failed update aborts BEFORE the duplicate's
     // membership is removed, so no record is ever stranded (unknown -> 503 upstream).
-    for (const table of ['user_pipeline', 'user_teaming_partners', 'user_target_list']) {
+    // Records keyed by their author column: pursuits, partners, targets and contacts by user_email; contact links by
+    // created_by (links move with their pursuits, or they would vanish from the winning team).
+    for (const [table, authorCol] of [['user_pipeline', 'user_email'], ['user_teaming_partners', 'user_email'], ['user_target_list', 'user_email'], ['mi_beta_contacts', 'user_email'], ['mi_beta_contact_opportunity_links', 'created_by']] as const) {
       // truncation-ok: the update's returned payload is never read or counted; only its error is checked.
-      const { error: moveErr } = await supabase.from(table).update({ workspace_id: winner }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id);
+      const { error: moveErr } = await supabase.from(table).update({ workspace_id: winner }).eq(authorCol, normalized).eq('workspace_id', loser.workspace_id);
       if (moveErr && moveErr.code !== '42P01' && moveErr.code !== '42703') throw new WorkspaceAccessUnknownError(); // a missing table/column is not a failure
     }
     const { error: delErr } = await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized);

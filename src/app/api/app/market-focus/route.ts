@@ -69,6 +69,7 @@ async function getHandler(request: NextRequest) {
   // The caller's own focuses, minus those saved inside ANOTHER client's workspace (a coach's), filtered BEFORE the
   // limit (paged), so excluded rows never crowd out the caller's own.
   const ownRows: Array<Record<string, unknown>> = [];
+  let partial = false; // the bounded scan stopped before the end: say so, never silently
   if (!context.asClient) {
     for (let page = 0; page < 10 && ownRows.length < 25; page++) {
       const ownRes: { data: Array<Record<string, unknown>> | null; error: { message: string } | null } = await supa.from('mi_beta_market_focuses').select('*').eq('user_email', context.email)
@@ -84,6 +85,7 @@ async function getHandler(request: NextRequest) {
         if (!clientCache.get(ws)) ownRows.push(r);
       }
       if (!ownPage || ownPage.length < 100) break;
+      if (page === 9 && ownRows.length < 25) partial = true;
     }
   }
   // The workspace's shared focuses, filtered BEFORE the limit: page through until 25 visible rows (or the end), so rows
@@ -95,11 +97,12 @@ async function getHandler(request: NextRequest) {
     if (wsErr) return NextResponse.json({ success: false, error: wsErr.message }, { status: 500 });
     sharedVisible.push(...(await rowsVisibleToCaller((wsRows || []) as Array<Record<string, unknown> & { user_email?: string | null }>, context.email, context.workspaceId, { asClient: context.asClient })));
     if (!wsRows || wsRows.length < 100) break;
+    if (page === 9 && sharedVisible.length < 25) partial = true;
   }
   const byId = new Map<unknown, Record<string, unknown>>();
   for (const r of [...ownRows, ...(sharedVisible as Array<Record<string, unknown>>)]) byId.set(r.id, r);
   const focuses = [...byId.values()].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? ''))).slice(0, 25);
-  return NextResponse.json({ success: true, focuses });
+  return NextResponse.json({ success: true, focuses, ...(partial ? { partial: true, partial_reason: 'More saved focuses exist than were scanned; some older ones may not be listed.' } : {}) });
 }
 
 async function postHandler(request: NextRequest) {
