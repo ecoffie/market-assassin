@@ -31,3 +31,28 @@ describe('header trial button lands on the /pricing plan cards', () => {
     expect(plans!.querySelectorAll('article.card').length).toBeGreaterThan(0);
   });
 });
+
+describe('phone menu closes when a menu link is tapped (same-page /pricing#plans)', () => {
+  it('tapping the trial button in the open menu removes mp-menu-open and resets the burger', () => {
+    const dom = new JSDOM(`<!doctype html><body>${siteTopHtml()}</body>`, { runScripts: 'dangerously' });
+    const d = dom.window.document;
+    const burger = d.querySelector<HTMLButtonElement>('.mp-burger')!;
+    burger.click();
+    expect(d.documentElement.classList.contains('mp-menu-open')).toBe(true);
+    expect(burger.getAttribute('aria-expanded')).toBe('true');
+    const trial = d.querySelector<HTMLAnchorElement>('#mp-menu a.mp-menu-su')!;
+    expect(trial.getAttribute('href')).toBe('/pricing#plans');
+    trial.addEventListener('click', (e) => e.preventDefault()); // jsdom: don't navigate
+    trial.click();
+    expect(d.documentElement.classList.contains('mp-menu-open')).toBe(false);
+    expect(burger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('a click on the menu panel itself (not a link) leaves the menu open', () => {
+    const dom = new JSDOM(`<!doctype html><body>${siteTopHtml()}</body>`, { runScripts: 'dangerously' });
+    const d = dom.window.document;
+    d.querySelector<HTMLButtonElement>('.mp-burger')!.click();
+    d.querySelector<HTMLElement>('#mp-menu .mp-menu-h')!.click();
+    expect(d.documentElement.classList.contains('mp-menu-open')).toBe(true);
+  });
+});
