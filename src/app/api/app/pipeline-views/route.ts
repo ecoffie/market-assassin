@@ -16,7 +16,7 @@ import {
   ensureAppWorkspaceSchema,
   getAppSupabase,
   normalizeEmail,
-  resolveActiveWorkspace,
+  resolveActiveWorkspace, rowsVisibleToCaller, canCallerTouchRow,
 } from '@/lib/app/workspace';
 
 export const runtime = 'nodejs';
@@ -38,12 +38,13 @@ export async function GET(request: NextRequest) {
   const schema = await ensureAppWorkspaceSchema();
   if (!schema.ready) return NextResponse.json({ success: false, error: schema.error }, { status: 500 });
 
-  const { workspaceId } = await resolveActiveWorkspace(email, request);
+  const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
   const supabase = getAppSupabase();
 
   // Shared views for this workspace OR the caller's own (private) views.
   const { data, error } = await supabase
     .from('pipeline_saved_views')
+    // truncation-ok: one workspace's saved views plus the caller's own (unchanged query; the author filter runs after).
     .select('*')
     .or(`and(workspace_id.eq.${workspaceId},is_shared.eq.true),created_by.eq.${normalizeEmail(email)}`)
     .order('created_at', { ascending: false });
@@ -53,7 +54,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, views: data || [] });
+  // Shared views only from members who may share this workspace (the creator is the author), plus the caller's own.
+  const tagged = ((data || []) as Array<Record<string, unknown>>).map((v) => ({ ...v, user_email: (v.created_by as string | null) ?? null }));
+  const views = (await rowsVisibleToCaller(tagged, normalizeEmail(email), workspaceId, { asClient }))
+    .map(({ user_email: _a, ...v }) => { void _a; return v; });
+  return NextResponse.json({ success: true, views });
 }
 
 export async function POST(request: NextRequest) {
@@ -101,11 +106,14 @@ export async function DELETE(request: NextRequest) {
   const authSession = requireMIAuthSession(request, email);
   if (!authSession.ok) return authSession.response;
 
-  const { workspaceId } = await resolveActiveWorkspace(email, request);
+  const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
   const supabase = getAppSupabase();
 
   // Delete only if the caller created it, or it belongs to their workspace (admins
   // can prune shared views). Scoped so you can't delete another workspace's view.
+  if (!(await canCallerTouchRow('pipeline_saved_views', id, email, workspaceId, { asClient, authorColumn: 'created_by' }))) {
+    return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+  }
   const { error } = await supabase
     .from('pipeline_saved_views')
     .delete()
