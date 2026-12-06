@@ -12,7 +12,7 @@
  * ⛔ Do not run --go without Eric's explicit approval (CLAUDE.md rule 11: bulk write).
  */
 import { readFileSync } from 'node:fs';
-import { decodeElibraryCsv, MAS_CSV_URL, parseMasCsv, rollUpMasContracts } from '../src/lib/gsa/mas-parse';
+import { addWriteCount, decodeElibraryCsv, MAS_CSV_URL, parseMasCsv, rollUpMasContracts } from '../src/lib/gsa/mas-parse';
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -53,13 +53,13 @@ async function main() {
   if (!url || !key) throw new Error('Supabase env not set');
   const sb = createClient(url, key);
   const now = new Date().toISOString();
-  let upsertedContracts = 0;
-  let upsertedSins = 0;
+  let upsertedContracts: number | null = 0; // null = unknown (a receipt came back without a count)
+  let upsertedSins: number | null = 0;
   for (let i = 0; i < contracts.length; i += BATCH) {
     const chunk = contracts.slice(i, i + BATCH).map((c) => ({ ...c, last_seen_at: now, source_last_modified: lastModified ? new Date(lastModified).toISOString() : null }));
     const { error, count } = await sb.from('gsa_mas_contracts').upsert(chunk, { onConflict: 'contract_key', count: 'exact' });
     if (error) throw new Error(`gsa_mas_contracts upsert failed at ${i}: ${error.message}`);
-    upsertedContracts += count ?? 0;
+    upsertedContracts = addWriteCount(upsertedContracts, count);
   }
   for (let i = 0; i < parsed.rows.length; i += BATCH) {
     const chunk = parsed.rows.slice(i, i + BATCH).map((r) => ({
@@ -69,9 +69,9 @@ async function main() {
     }));
     const { error, count } = await sb.from('gsa_mas_contract_sins').upsert(chunk, { onConflict: 'contract_key,sin', count: 'exact' });
     if (error) throw new Error(`gsa_mas_contract_sins upsert failed at ${i}: ${error.message}`);
-    upsertedSins += count ?? 0;
+    upsertedSins = addWriteCount(upsertedSins, count);
   }
-  console.log(`\nWROTE contracts ${upsertedContracts}, contract×SIN ${upsertedSins}`);
+  console.log(`\nWROTE contracts ${upsertedContracts ?? 'unknown'}, contract×SIN ${upsertedSins ?? 'unknown'}`);
 }
 
 main().catch((e) => { console.error('LOAD FAILED:', e instanceof Error ? e.message : e); process.exit(1); });

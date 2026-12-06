@@ -42,3 +42,9 @@ CREATE INDEX IF NOT EXISTS idx_gsa_mas_contract_sins_sin ON gsa_mas_contract_sin
 
 COMMENT ON TABLE gsa_mas_contracts IS
   'GSA MAS contract holders from GSA eLibrary schedule_MAS.csv (public bulk file). One row per contract. last_seen_at < the latest load = no longer in the file (expired/cancelled), never deleted silently.';
+
+-- Service-role only, like every other new table: without RLS PostgREST would serve these to the anon key.
+ALTER TABLE public.gsa_mas_contracts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gsa_mas_contracts FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.gsa_mas_contract_sins ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gsa_mas_contract_sins FORCE ROW LEVEL SECURITY;

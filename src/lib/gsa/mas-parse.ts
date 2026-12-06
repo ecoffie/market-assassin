@@ -107,7 +107,10 @@ export function parseMasCsv(text: string): MasParseResult {
   if (!records.length) return { rows: [], dropped_rows: 0, header_missing: ['(empty file)'] };
   const header = records[0].map((h) => norm(String(h ?? '')));
   const col = (name: string) => header.indexOf(norm(name));
-  const required = ['Category', 'Vendor', 'Contract #', 'SAM UEI', 'Current Option Period End Date', 'Ultimate Contract End Date'];
+  // A missing flag or closed column would silently read as "not small business" / "open": unknown passed off as a
+  // fact. Every column whose ABSENCE would be read as a value is required; the file fails closed instead.
+  const required = ['Category', 'Vendor', 'Contract #', 'SAM UEI', 'Current Option Period End Date', 'Ultimate Contract End Date',
+    'Closed for New Award', ...FLAG_COLUMNS.map(([h]) => h)];
   const header_missing = required.filter((n) => col(n) < 0);
   if (header_missing.length) return { rows: [], dropped_rows: records.length - 1, header_missing };
 
@@ -184,3 +187,13 @@ export function rollUpMasContracts(rows: MasSinRow[]): MasContract[] {
   }
   return [...by.values()];
 }
+
+/**
+ * Running total of write receipts. A receipt without a count makes the total UNKNOWN (null) from then on: never
+ * summed as 0, which would under-report the work done.
+ */
+export function addWriteCount(total: number | null, count: number | null | undefined): number | null {
+  if (total === null || typeof count !== 'number') return null;
+  return total + count;
+}
+
