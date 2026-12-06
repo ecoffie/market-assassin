@@ -11,6 +11,7 @@
 import { RecompeteContract } from '../pipelines/fpds-recompete';
 import { ContractAward } from '../pipelines/contract-awards';
 import { searchRelatedOpportunities, type RelatedOpportunityResult } from '../pipelines/sam-gov';
+import { recordLlmUsage, perplexityUsageFields } from '@/lib/llm/usage-cost';
 
 const PERPLEXITY_API_KEY = process.env.PERPLEXITY_API_KEY;
 const PERPLEXITY_API_URL = 'https://api.perplexity.ai/chat/completions';
@@ -224,6 +225,8 @@ export async function enrichContractWithIntel(
     }
 
     const data = await response.json();
+    // Cost attribution (#2970): Perplexity calls logged nothing.
+    void recordLlmUsage({ tool: 'briefing_enrichment', job: 'contract_intel', provider: 'perplexity', model: 'sonar', ...perplexityUsageFields(data?.usage) });
     const content = data.choices?.[0]?.message?.content;
 
     if (!content) {
@@ -498,6 +501,7 @@ Provide specific dates and dollar amounts where available.`;
     if (!response.ok) return null;
 
     const data = await response.json();
+    void recordLlmUsage({ tool: 'briefing_enrichment', job: 'web_intel', provider: 'perplexity', model: 'sonar', ...perplexityUsageFields(data?.usage) });
     return data.choices?.[0]?.message?.content || null;
   } catch {
     return null;

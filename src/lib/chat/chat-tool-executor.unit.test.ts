@@ -40,10 +40,10 @@ beforeEach(() => {
 describe('offered tool definitions', () => {
   it('never offers blocked tools, and does offer ordinary reads and allowed writes', () => {
     const names = make().offeredToolDefs().map((d) => String(d.function.name));
-    for (const blocked of ['add_contacts_to_crm', 'one_click_proposal', 'get_proposal_job', 'search_sbir', 'get_agency_budget_trends', 'delete_market_schedule', 'generate_market_report', 'export_proposal', 'verify_m_scale', 'get_balance']) {
+    for (const blocked of ['add_contacts_to_crm', 'one_click_proposal', 'get_proposal_job', 'search_sbir', 'get_agency_budget_trends', 'delete_market_schedule', 'export_proposal', 'verify_m_scale', 'get_balance']) {
       expect(names, blocked).not.toContain(blocked);
     }
-    for (const ok of ['get_expiring_contracts', 'search_past_contracts', 'schedule_market_search', 'update_market_schedule', 'get_my_pipeline', 'search_my_vault']) {
+    for (const ok of ['get_expiring_contracts', 'search_past_contracts', 'schedule_market_search', 'update_market_schedule', 'generate_market_report', 'get_my_pipeline', 'search_my_vault']) {
       expect(names, ok).toContain(ok);
     }
     expect(new Set(names).size).toBe(names.length); // no duplicates / shadowing
@@ -51,7 +51,7 @@ describe('offered tool definitions', () => {
 });
 
 describe('execution is re-checked even for tools never offered', () => {
-  it.each(['add_contacts_to_crm', 'one_click_proposal', 'search_sbir', 'get_agency_budget_trends', 'generate_market_report', 'export_proposal'])(
+  it.each(['add_contacts_to_crm', 'one_click_proposal', 'search_sbir', 'get_agency_budget_trends', 'export_proposal'])(
     '%s is refused and tool code never runs',
     async (name) => {
       const [r] = await make().executeRound([call(name, { emails: ['a@b.com'] })], planner);
@@ -224,3 +224,136 @@ describe('LOW hardening (independent review 2026-11-14)', () => {
   });
 });
 
+
+describe('narrowing allow-list (Opportunity Map card chat)', () => {
+  const makeNarrow = () => createChatToolExecutor({
+    userEmail: 'u@example.com',
+    chatSessionId: '11111111-2222-3333-4444-555555555555',
+    tier0,
+    deps: { runMcpTool, logCall },
+    allowedToolNames: new Set(['lookup_solicitation', 'search_my_vault', 'add_contacts_to_crm']),
+  });
+  it('offers only allowed names that the policy also allows (never widens past the policy)', () => {
+    const names = makeNarrow().offeredToolDefs().map((d) => String(d.function.name)).sort();
+    expect(names).toEqual(['lookup_solicitation', 'search_my_vault']);
+  });
+  it('refuses at execution a tool outside the list, even if the model names it', async () => {
+    const res = await makeNarrow().executeRound([call('search_contractors', { q: 'x' })], planner);
+    expect(runMcpTool).not.toHaveBeenCalled();
+    expect(JSON.parse(res[0].content)).toMatchObject({ ok: false, error_category: 'not_offered_here' });
+  });
+  it('without a list, the offered set is unchanged', () => {
+    expect(make().offeredToolDefs().length).toBeGreaterThan(makeNarrow().offeredToolDefs().length);
+  });
+});
+
+describe('A7: timeouts and the round deadline', () => {
+  function timed(ms: number) {
+    return createChatToolExecutor({
+      userEmail: 'u@example.com', chatSessionId: null, tier0, deps: { runMcpTool, logCall }, toolTimeoutMs: () => ms,
+    });
+  }
+  it('a tool that never resolves is reported failed with tool_timeout, never as an empty result', async () => {
+    runMcpTool.mockImplementation(() => new Promise(() => {}));
+    const [r] = await timed(20).executeRound([call('get_expiring_contracts', { naics: '541512' })], planner);
+    expect(r.record).toMatchObject({ status: 'failed', error_category: 'tool_timeout' });
+    expect(JSON.parse(r.content)).toMatchObject({ ok: false, state: 'unavailable', error_category: 'tool_timeout' });
+  });
+  it('a timed-out WRITE is reported as unknown, not as done or not done', async () => {
+    runMcpTool.mockImplementation(() => new Promise(() => {}));
+    const [r] = await timed(20).executeRound([call('schedule_market_search', { naics: '541512', cadence: 'weekly', name: 'x' })], planner);
+    expect(r.record).toMatchObject({ status: 'failed', error_category: 'tool_timeout' });
+    expect(JSON.parse(r.content).message).toMatch(/may still complete/);
+  });
+  it('a cancelled turn refuses every remaining call before it starts', async () => {
+    runMcpTool.mockClear();
+    let cancelled = false;
+    runMcpTool.mockImplementation(async () => { cancelled = true; return { result: { ok: true }, credits: 0 }; });
+    const out = await make().executeRound([call('get_expiring_contracts', { naics: '541512' }, 'a'), call('schedule_market_search', { naics: '541512', cadence: 'weekly', name: 'x' }, 'b')], planner, { isCancelled: () => cancelled });
+    expect(runMcpTool).toHaveBeenCalledTimes(1);
+    expect(out[1].record).toMatchObject({ status: 'blocked_policy', error_category: 'turn_cancelled' });
+  });
+  it('calls after the round deadline are refused and never started', async () => {
+    runMcpTool.mockClear();
+    const out = await make().executeRound([call('get_expiring_contracts', { naics: '541512' })], planner, { deadlineAt: Date.now() - 1 });
+    expect(runMcpTool).not.toHaveBeenCalled();
+    expect(out[0].record).toMatchObject({ status: 'blocked_policy', error_category: 'round_deadline_exceeded' });
+  });
+  it('without a timeout option, behavior is unchanged (a slow tool still completes)', async () => {
+    runMcpTool.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 30)); return { result: { ok: true }, credits: 0 }; });
+    const [r] = await make().executeRound([call('get_expiring_contracts', { naics: '541512' })], planner);
+    expect(r.record.status).toBe('success');
+  });
+});
+
+describe('free-by-design chat tools are logged NON-billable (so they stay free if per-answer billing is enabled)', () => {
+  const docTier0: Tier0Like = {
+    defs: [
+      { type: 'function', function: { name: 'create_document', description: 'x', parameters: { type: 'object' } } },
+      { type: 'function', function: { name: 'find_my_documents', description: 'x', parameters: { type: 'object' } } },
+      { type: 'function', function: { name: 'get_my_pipeline', description: 'x', parameters: { type: 'object' } } },
+    ],
+    names: new Set(['create_document', 'find_my_documents', 'get_my_pipeline']),
+    execute: vi.fn(async () => ({ ok: true, saved_to: 'vault', files: [] })),
+  };
+  const ex = () => createChatToolExecutor({ userEmail: 'u@example.com', chatSessionId: null, tier0: docTier0, deps: { runMcpTool, logCall } });
+  const loggedBilling = () => (logCall.mock.calls.at(-1) as unknown as [{ outcome?: { billingOutcome?: string } }])[0].outcome?.billingOutcome;
+  it.each(['create_document', 'find_my_documents'])('%s → nonbillable_free_tool', async (name) => {
+    logCall.mockClear();
+    await ex().executeRound([call(name, { doc_model: { title: 't' } })], planner);
+    expect(loggedBilling()).toBe('nonbillable_free_tool');
+  });
+  it('an ordinary private read keeps its normal classification', async () => {
+    logCall.mockClear();
+    await ex().executeRound([call('get_my_pipeline', {})], planner);
+    expect(loggedBilling()).toBe('billable_success');
+  });
+});
+
+describe('samCacheOnly (Ask Mindy research mode)', () => {
+  it('is passed to every registry tool only when the executor is built with it', async () => {
+    const runMcpTool = vi.fn(async () => ({ result: { ok: true }, credits: 0 }));
+    const mk = (samCacheOnly?: boolean) => createChatToolExecutor({ userEmail: 'a@b.com', chatSessionId: null, tier0: { defs: [], names: new Set(), execute: async () => ({}) }, deps: { runMcpTool: runMcpTool as never, logCall: (async () => {}) as never }, ...(samCacheOnly ? { samCacheOnly } : {}) });
+    const c = { id: 'x', function: { name: 'lookup_sam_entity', arguments: '{"name":"Acme"}' } };
+    await mk(true).executeRound([c], { model: 'm', provider: 'p' });
+    expect((runMcpTool.mock.calls[0] as unknown[])[2]).toMatchObject({ samCacheOnly: true });
+    await mk().executeRound([c], { model: 'm', provider: 'p' });
+    expect(((runMcpTool.mock.calls[1] as unknown[])[2] as Record<string, unknown>).samCacheOnly).toBeUndefined();
+  });
+});
+
+describe('onResult (Ask Mindy app actions evidence)', () => {
+  it('sees every successful result exactly as the model does, never a failed one, and a throwing hook changes nothing', async () => {
+    const runMcpTool = vi.fn(async (name: string) => { if (name === 'search_contractors') throw new Error('down'); return { result: { notice_id: 'abc123def' }, credits: 0 }; });
+    const seen: Array<[string, string]> = [];
+    const mk = (onResult: (n: string, c: string) => void) => createChatToolExecutor({ userEmail: 'a@b.com', chatSessionId: null, tier0: { defs: [], names: new Set(), execute: async () => ({}) }, deps: { runMcpTool: runMcpTool as never, logCall: (async () => {}) as never }, onResult });
+    const ok = { id: 'a', function: { name: 'find_opportunities', arguments: '{"query":"janitorial"}' } };
+    const bad = { id: 'b', function: { name: 'search_contractors', arguments: '{"query":"x"}' } };
+    const [r1, r2] = await mk((n, c) => seen.push([n, c])).executeRound([ok, bad], { model: 'm', provider: 'p' });
+    expect(seen).toEqual([['find_opportunities', r1.content]]);
+    expect(r2.record.status).toBe('failed');
+    const [r3] = await mk(() => { throw new Error('hook broke'); }).executeRound([ok], { model: 'm', provider: 'p' });
+    expect(r3.record.status).toBe('success');
+    expect(r3.content).toContain('abc123def');
+  });
+});
+
+describe('blockedToolNames: a narrowing deny-list (app actions own saved-search writes, 2026-11-28)', () => {
+  const blockedExec = () => createChatToolExecutor({
+    userEmail: 'u@example.com', chatSessionId: '11111111-2222-3333-4444-555555555555', tier0,
+    deps: { runMcpTool, logCall }, blockedToolNames: new Set(['schedule_market_search', 'update_market_schedule']),
+  });
+  it('deny-listed tools are not offered; everything else is unchanged', () => {
+    const names = blockedExec().offeredToolDefs().map((d) => String(d.function.name));
+    expect(names).not.toContain('schedule_market_search');
+    expect(names).not.toContain('update_market_schedule');
+    expect(names).toContain('get_expiring_contracts');
+    expect(names).toContain('get_my_pipeline');
+  });
+  it('a model that calls one anyway is refused before dispatch, and nothing is written', async () => {
+    const [r] = await blockedExec().executeRound([call('update_market_schedule', { schedule_id: 'ss_1', cadence: 'daily' })], planner);
+    expect(runMcpTool).not.toHaveBeenCalled();
+    expect(r.record.status).toBe('blocked_policy');
+    expect(r.record.error_category).toBe('not_offered_here');
+  });
+});

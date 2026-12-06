@@ -184,14 +184,22 @@ export async function readServedPageState(
     return { status: 'error', reason: `postgrest: ${error.message}` };
   }
   if (!data) return { status: 'absent' };
+  // The columns are NOT NULL, so a missing count means the read shape is wrong: fail the read, never publish 0
+  // (CLAUDE.md rule 5; audit 2026-11-29).
+  const countsPresent = [data.contract_count, data.displayed_action_count, data.total_action_count, data.displayed_obligated]
+    .every((v) => v !== null && v !== undefined && Number.isFinite(Number(v)));
+  if (!countsPresent) {
+    console.error(`[awards-serving] counts missing for ${recipientUei} p${pageNumber}`);
+    return { status: 'error', reason: 'counts missing from awards_serving_pages row' };
+  }
 
   return { status: 'hit', page: {
     rows: (data.payload ?? []) as ServedAwardRow[],
     counts: {
-      contracts: data.contract_count ?? 0,
-      displayedActions: data.displayed_action_count ?? 0,
-      totalActions: data.total_action_count ?? 0,
-      displayedObligated: Number(data.displayed_obligated ?? 0),
+      contracts: Number(data.contract_count),
+      displayedActions: Number(data.displayed_action_count),
+      totalActions: Number(data.total_action_count),
+      displayedObligated: Number(data.displayed_obligated),
     },
     sourceAsOf: data.source_as_of ?? null,
     generatedAt: data.generated_at,

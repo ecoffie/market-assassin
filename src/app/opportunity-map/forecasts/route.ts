@@ -13,7 +13,9 @@
  * location filter, so the ~43% un-mappable ones are included and honestly flagged). Location-less
  * rows show "○ no location" rather than a fake place — never a guessed pin.
  */
-import { NextResponse } from 'next/server';
+import { forecastsLabel } from '@/lib/marketing-stats';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
@@ -125,7 +127,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <div class="wrap">
   <div class="kick">Coming Soon · forecasts</div>
   <h1>Upcoming federal forecasts</h1>
-  <div class="sub"><b>33,000+</b> planned procurements 6–18 months out — including the ones with no map location. Filter by your NAICS, agency, state or fiscal year to see what's coming before it hits SAM.</div>
+  <div class="sub"><b>${forecastsLabel}</b> planned procurements 6–18 months out — including the ones with no map location. Filter by your NAICS, agency, state or fiscal year to see what's coming before it hits SAM.</div>
   <div class="fbar">
     <input class="q" id="fq" placeholder="Search title or keyword…" autocomplete="off">
     <input class="sm" id="fnaics" placeholder="NAICS (e.g. 541512)" autocomplete="off">
@@ -227,6 +229,8 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 ${ACCOUNT_MENU_JS}
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'browse forecasts';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/forecasts');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

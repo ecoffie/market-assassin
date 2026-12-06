@@ -79,3 +79,19 @@ describe('findFollowOnAward — UEI-anchored, no-guess', () => {
     expect(r!.map_loc_source).toBeNull();
   });
 });
+
+describe('findFollowOnAward — NAICS field shape (USASpending returns an object)', () => {
+  it('stores the NAICS CODE from an object field, never "[object Object]"', async () => {
+    const row = { ...followOnRow, NAICS: { code: '541611', description: 'Administrative Management Consulting' } };
+    const r = await findFollowOnAward(parent, { fetchImpl: mockFetch([row]) as typeof fetch, nowIso: NOW });
+    expect(r!.naics_code).toBe('541611');
+    expect(r!.naics_description).toBe('Administrative Management Consulting');
+  });
+  it('falls back to the parent NAICS when the field is unusable', async () => {
+    const row = { ...followOnRow, NAICS: { foo: 'bar' } };
+    const r = await findFollowOnAward(parent, { fetchImpl: mockFetch([row]) as typeof fetch, nowIso: NOW });
+    expect(r!.naics_code).toBe('541611');
+    expect(r!.naics_code).not.toContain('object');
+  });
+});
+

@@ -26,13 +26,16 @@
  *      instead of the cap-as-a-hard-total lie (the documented "9,450 total in database" bug).
  *  10. FORECAST MATCH — an Upcoming-Buys NAICS filter returns forecasts that ALL carry that exact
  *      code (no sibling-code leak), and a bogus NAICS returns 0 (honest miss, never fabricated).
+ *  14. EVENTS CURRENCY — every listed attendable event equals what the extractor reads on the current
+ *      version of its notice's solicitation family (frozen rows / amendment drift, audit 2026-11-09).
  *  11. AWARDS SCHEMA — live `usaspending.awards` columns/types match awards-schema.ts (the list the
  *      MERGE, the IDV DDL and the destructive full rebuild all derive from).
  *
  * Run:  npm run verify:oracles          (needs .env.local — vercel env pull)
  *       npm run verify:oracles -- --json
  *       npm run verify:oracles -- --only contacts   (run one check while iterating)
- *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match|awards-schema|players>
+ *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match|awards-schema|players|events|lens-link>
+ *       --lens-map-host <origin>  (with --only lens-link) also compare against that deployed Map API
  *       --players-preview  (with --only players) build Players in an ephemeral BQ session — code proof, not acceptance
  */
 
@@ -602,6 +605,93 @@ if (want('players')) {
       (failed.length ? ` e.g. ${failed.filter((f) => !PLAYERS_REGRESSION_FIXTURES.some((x) => x.naics === f.naics && x.state === f.state)).slice(0, 4).map((f) => `${f.naics}/${f.state} ${f.players ?? '?'}/${f.truth}`).join(', ')}` : '') + datasetNote);
   } catch (e) {
     record('players: reconciliation unmeasured', false, 'could not observe Players or truth: ' + String(e?.message || e).slice(0, 200), 'unmeasured');
+  }
+}
+
+// ── 14. EVENTS CURRENCY — listed events equal extractor(current version of their notice family) ──
+// Oracle: re-run the production classifier over the CURRENT text of each listed attendable event's
+// notice, reconciled against its solicitation family's newest version (selectCanonicalVersion).
+// A stored row that disagrees is drift. Excluded and reported, never hidden: the documented
+// blank-solicitation bound (no linkable identity — title merges are forbidden) and rows whose
+// notice or family member arrived after the last extractor run (the next run's job).
+// Measured 2026-11-17 before the fix: 64 countable drift rows, 144 of 158 upcoming rows frozen.
+if (want('events')) {
+  try {
+    const { measureEventDrift } = await import('@/lib/events/event-currency-live');
+    const d = await measureEventDrift(sb);
+    const counted = d.drift.filter((f) => !f.blankSolBound && !f.pendingNextRun);
+    // no_event rows stay listed until pruning is approved (SAM_EVENTS_PRUNE=apply) — still drift.
+    const byReason = Object.entries(counted.reduce((a, f) => ((a[f.reason] = (a[f.reason] || 0) + 1), a), {})).map(([k, v]) => `${k}=${v}`).join(' ');
+    const sample = counted.slice(0, 3)
+      .map((f) => `${f.notice_id.slice(0, 8)} ${f.reason} ${f.stored.type}/${f.stored.date}→${f.expected.type}/${f.expected.date}`).join('; ');
+    record(
+      'events: listed attendable rows == extractor(current family version)',
+      d.countable === 0,
+      `drift=${d.countable}${byReason ? ` (${byReason}${counted.some((f) => f.reason === 'no_event') ? '; no_event awaits prune approval' : ''})` : ''} of ${d.examined} examined (listed ${d.listed}); excluded: blank-sol=${d.blankSolBound}, pending-next-run=${d.pendingNextRun}; retired-source hidden=${d.retiredSourceHidden}; last run ${d.lastRunAt ?? 'never'}${sample ? ` — e.g. ${sample}` : ''}`,
+    );
+  } catch (e) {
+    record('events: listed attendable rows == extractor(current family version)', false, `probe errored: ${e?.message ?? e}`, 'unmeasured');
+  }
+}
+
+// ── LENS LINK — the Today's Lens CTA count equals the Map's market total for its link ─────────
+// A customer report, 2026-10-25: "Explore 13 recommended" opened 95 / 137 (the link dropped the NAICS), then
+// "24" opened a Map saying 20 (the lens counted rows, the Map counts listings). Oracle, for real
+// profiles plus one with no NAICS (fallback codes): compute the lens, build the REAL link, and require
+// lensCount to EQUAL the Map's market total (mapped + locationless LISTINGS) for that link —
+//   (a) in-process through the shared counter (countOpenMarketForMapParams), and
+//   (b) with --lens-map-host <origin>, from the DEPLOYED Map API (`marketTotalForFilters`), fetched
+//       right after the lens on the same data. A mismatch is re-measured once (a sync may have
+//       landed between the two reads); it fails only if it persists. Prints counts only.
+if (want('lens-link')) {
+  try {
+    const { computeTodaysLens } = await import('@/lib/dashboard/todays-lens');
+    const { todaysLensMapPath } = await import('@/lib/dashboard/todays-lens-link');
+    const { countOpenMarketForMapParams } = await import('@/lib/opportunities/open-market-count');
+    const hostArg = process.argv.indexOf('--lens-map-host');
+    const mapHost = hostArg > 0 ? process.argv[hostArg + 1] : null;
+    const { data: profs, error: pErr } = await sb.from('user_notification_settings')
+      .select('user_email,naics_codes').eq('alerts_enabled', true).not('naics_codes', 'is', null).limit(400);
+    if (pErr) throw new Error(`profile sample failed: ${pErr.message}`);
+    const withCodes = (profs || []).filter((r) => Array.isArray(r.naics_codes) && r.naics_codes.length > 0);
+    const step = Math.max(1, Math.floor(withCodes.length / 8));
+    const sample = withCodes.filter((_, i) => i % step === 0).slice(0, 8).map((r) => r.user_email);
+    sample.push('lens-oracle-no-profile@invalid.example');
+    const measure = async (email) => {
+      const lens = await computeTodaysLens(email);
+      if (!lens.lensStrategy || typeof lens.lensCount !== 'number') return null;
+      const path = todaysLensMapPath(lens, { src: 'alert', sentOn: new Date().toISOString().slice(0, 10) });
+      const qp = new URL(path, 'https://getmindy.ai').searchParams;
+      const local = (await countOpenMarketForMapParams(sb, qp)).market;
+      let api = null;
+      if (mapHost) {
+        const u = new URL('/api/app/opportunity-map', mapHost);
+        for (const [k, v] of qp) u.searchParams.set(k, v);
+        u.searchParams.set('bbox', '-180,-90,180,90');
+        const res = await fetch(u, { headers: { accept: 'application/json' } });
+        const j = await res.json().catch(() => null);
+        if (!res.ok || !j?.success) throw new Error(`map API ${res.status}`);
+        api = j.marketTotalForFilters;
+      }
+      return { fallback: lens.usingFallback, lensCount: lens.lensCount, local, api, ok: local === lens.lensCount && (!mapHost || api === lens.lensCount) };
+    };
+    const rows = [];
+    for (const [i, email] of sample.entries()) {
+      let m = await measure(email);
+      if (!m) { rows.push({ i, skipped: true }); continue; }
+      if (!m.ok) m = { ...(await measure(email)), remeasured: true };
+      rows.push({ i, ...m });
+    }
+    const measured = rows.filter((r) => !r.skipped);
+    const bad = measured.filter((r) => !r.ok);
+    const fallbackSeen = measured.some((r) => r.fallback);
+    const pass = measured.length >= 3 && bad.length === 0 && fallbackSeen;
+    record(`lens-link: email CTA count == Map market total (${measured.length} profiles${fallbackSeen ? ', incl. fallback codes' : ''}${mapHost ? ', + deployed Map API' : ', in-process only'})`, pass,
+      measured.map((r) => `#${r.i}${r.fallback ? '(fallback)' : ''} ${r.lensCount}=${r.local}${mapHost ? `=${r.api}` : ''}${r.ok ? '' : ' ✗'}${r.remeasured ? ' (re-measured)' : ''}`).join(' · ')
+      + (rows.length - measured.length ? `; ${rows.length - measured.length} skipped (no lens today)` : '')
+      + (fallbackSeen ? '' : '; fallback profile NOT measured'));
+  } catch (e) {
+    record('lens-link: count vs map', false, 'threw: ' + (e?.message || e), 'unmeasured');
   }
 }
 

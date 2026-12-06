@@ -10,6 +10,7 @@
 import type { OutcomeTelemetry } from '@/lib/mcp/call-outcome';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { sendCreditWelcomeEmail } from './credit-emails';
+import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 /**
  * Free credits granted ONE-TIME on a user's FIRST connection (first key or first
@@ -21,13 +22,21 @@ import { sendCreditWelcomeEmail } from './credit-emails';
  */
 export const SIGNUP_CREDITS = Math.max(0, Number(process.env.MCP_SIGNUP_CREDITS ?? '100') || 0);
 
-/** Live balance for a user (0 if they have no balance row yet). */
+/**
+ * Live balance for a user. 0 when they have no balance row yet (a real, known state).
+ *
+ * THROWS on a read error. It used to ignore `error` and return 0, so a database
+ * blip showed a paying customer the "buy credits" paywall and logged a
+ * rejected_no_credits attempt built from an outage (Bug Prevention Rule #11:
+ * unknown is never zero). Mirrors getPoolBalance (payer.ts).
+ */
 export async function getBalance(userEmail: string): Promise<number> {
-  const { data } = await getWriteClient()
+  const { data, error } = await getWriteClient()
     .from('mcp_credit_balance')
     .select('balance')
     .eq('user_email', userEmail.toLowerCase())
     .maybeSingle();
+  if (error) throw new Error(`getBalance failed: ${error.message}`);
   return data?.balance ?? 0;
 }
 
@@ -234,7 +243,10 @@ export async function logCall(entry: {
  *
  * Returns the granted amount (0 when already granted, or when SIGNUP_CREDITS=0).
  */
-export async function grantSignupCreditsIfFirst(userEmail: string): Promise<number> {
+export async function grantSignupCreditsIfFirst(
+  userEmail: string,
+  opts: { sendWelcome?: boolean } = {},
+): Promise<number> {
   if (SIGNUP_CREDITS <= 0) return 0;
   const email = userEmail.toLowerCase().trim();
   if (!email) return 0;
@@ -267,7 +279,10 @@ export async function grantSignupCreditsIfFirst(userEmail: string): Promise<numb
 
   // Welcome email ONLY on a real first grant — the idempotent no-op path must not
   // re-send it every time the user reconnects. Never blocks the grant.
-  if (granted > 0) {
+  // The registration path (registration-grant.ts) passes sendWelcome:false: the current welcome copy is
+  // written for MCP ("free MCP credits") and a Maps/App registrant would get a misleading email.
+  // Internal test accounts get the credits but never the customer welcome email.
+  if (granted > 0 && opts.sendWelcome !== false && !isInternalTestAccount(email)) {
     await sendCreditWelcomeEmail({ email, credits: granted }).catch(() => {});
   }
   return granted;

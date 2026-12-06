@@ -18,15 +18,22 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { classifyLookupFreshness, parseLookupStatus } from '@/lib/awards-ingest/lookup-freshness';
+import { classifyAdvancement, decodeAdvancement } from '@/lib/awards-ingest/advancement';
 import {
   classifyFreshness,
+  decodeAwardsIngestClocks,
   resolveAwardsIngestClocks,
   shouldFailWhenEmailFails,
   type AwardsFreshness,
 } from '@/lib/awards-ingest';
 import { staleDaysForCadence } from '@/lib/data-sources/freshness';
+import { TABLE_MEASURED_SOURCES, classifyTableFreshness, isTableMeasured } from '@/lib/data-sources/table-measured';
+import { decideStamp } from '@/lib/data-sources/stamp-guard';
+import { LIVE_SYNC_CHECKS, classifyCoverage, classifyLiveSync } from '@/lib/data-sources/live-sync-checks';
 import eventsCatalog from '@/data/federal-events-sources.json';
 import { CATALOG_KEY, catalogDateFindings, catalogLinkFindings, type EventCatalog } from '@/lib/events/catalog-freshness';
+import { measureEventDrift } from '@/lib/events/event-currency-live';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,21 +42,37 @@ export const maxDuration = 60; // the weekly catalog link check adds up to ~45s 
 export async function GET(request: NextRequest) {
   const auth = request.headers.get('authorization') || '';
   const pw = request.nextUrl.searchParams.get('password');
-  const ok = (process.env.CRON_SECRET && auth === `Bearer ${process.env.CRON_SECRET}`)
+  const ok = (process.env.CRON_SECRET && hasValidCronSecret(request))
     || pw === (process.env.ADMIN_PASSWORD);
   if (!ok) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
-  // STAMP action: ?stamp=<source key> marks a source refreshed AFTER you actually
-  // ran its rebuild script. We never auto-stamp (that would fake freshness — the
-  // refreshes are human-run scrapers). This is the honest "I did the refresh" call.
+  // STAMP action: ?stamp=<key>&records=<n>&evidence=<what was refreshed, where to check it>
+  // marks a curated source refreshed AFTER you actually ran its refresh. We never
+  // auto-stamp, and a stamp is never a way to clear an alert: decideStamp refuses keys
+  // whose freshness is measured elsewhere (table-measured, the events catalog,
+  // producer-stamped, live APIs) and refuses any stamp without a record count and
+  // cited evidence. The evidence is appended to the row's notes for audit.
   const stampKey = request.nextUrl.searchParams.get('stamp');
   if (stampKey) {
     const today = new Date().toISOString().slice(0, 10);
-    const { error: upErr } = await sb.from('data_sources').update({ last_built: today }).eq('key', stampKey);
+    const { data: row, error: rowErr } = await sb
+      .from('data_sources').select('key,is_active,category,notes').eq('key', stampKey).maybeSingle();
+    if (rowErr) return NextResponse.json({ success: false, error: rowErr.message }, { status: 500 });
+    const decision = decideStamp({
+      key: stampKey,
+      row,
+      evidence: request.nextUrl.searchParams.get('evidence'),
+      records: request.nextUrl.searchParams.get('records'),
+      today,
+    });
+    if (!decision.ok) {
+      return NextResponse.json({ success: false, stamped: null, refused: stampKey, error: decision.reason }, { status: decision.status });
+    }
+    const { error: upErr } = await sb.from('data_sources').update(decision.update).eq('key', stampKey);
     if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 });
-    return NextResponse.json({ success: true, stamped: stampKey, last_built: today });
+    return NextResponse.json({ success: true, stamped: stampKey, last_built: decision.update.last_built, record_count: decision.update.record_count });
   }
 
   const { data, error } = await sb.from('data_sources').select('*').eq('is_active', true);
@@ -69,6 +92,8 @@ export async function GET(request: NextRequest) {
   for (const s of data || []) {
     // Checked below from the catalog file itself, never from a stamped last_built.
     if (s.key === CATALOG_KEY) continue;
+    // Measured from the table's own rows below — a stamp never decides these.
+    if (isTableMeasured(s.key)) continue;
     if (s.key === 'bq_awards') {
       const freshness = classifyFreshness({
         clocks: resolveAwardsIngestClocks({ notes: s.notes, lastBuilt: s.last_built }),
@@ -81,6 +106,15 @@ export async function GET(request: NextRequest) {
           ageDays: freshness.runAgeDays ?? freshness.sourceAgeDays ?? -1,
           refreshWith: REFRESH_SCRIPTS[s.key],
           classification: freshness.status,
+        });
+      }
+      // The ingest's own ADVANCEMENT record (src/lib/awards-ingest/advancement.ts): a green run that moved nothing,
+      // or a DoD frontier past the cap, is a finding even when the clocks look fresh. A stamped run with no record of
+      // its own is a finding too (missing_record), so a failed write is never silent.
+      for (const f of classifyAdvancement(decodeAdvancement(s.notes), new Date(now), decodeAwardsIngestClocks(s.notes))) {
+        stale.push({
+          key: s.key, name: `${s.name} — ${f.code}`, cadence: s.refresh_cadence, ageDays: -1,
+          refreshWith: f.detail,
         });
       }
       continue;
@@ -140,25 +174,93 @@ export async function GET(request: NextRequest) {
   // row: if the pipeline has gone quiet past its window the cron is likely down,
   // so we flag it like a stale source and the same alert fires. Closes the gap
   // where a silently-broken daily federal_contacts sync raised no alarm.
+  const parked: Array<{ key: string; name: string; since: string; reason: string; status: string; ageDays: number | null }> = [];
+  const coverage: Record<string, { label: 'coverage'; status: string; fraction: number | null; detail: string }> = {};
   for (const lc of LIVE_SYNC_CHECKS) {
     try {
-      const { data: latest } = await sb
-        .from(lc.table)
-        .select(lc.column)
-        .order(lc.column, { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const ts = (latest as Record<string, string> | null)?.[lc.column];
-      if (!ts) {
-        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (table empty / no timestamp)` });
+      if (lc.coverage) {
+        // Coverage is not a freshness clock. The share of ALL rows inside the window is the verdict.
+        const since = new Date(now - lc.staleDays * 86_400_000).toISOString();
+        const [all, recent] = await Promise.all([
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }),
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }).gte(lc.column, since),
+        ]);
+        const c = classifyCoverage(lc, { total: all.count ?? null, recent: recent.count ?? null, error: all.error?.message ?? recent.error?.message ?? null });
+        coverage[lc.key] = { label: 'coverage', status: c.status, fraction: c.fraction, detail: c.detail };
+        if (c.status !== 'fresh') {
+          stale.push({ key: lc.key, name: lc.name, cadence: 'coverage', ageDays: -1, refreshWith: `${lc.refreshWith} (${c.status === 'unreadable' ? 'UNREADABLE — not fresh: ' : ''}${c.detail})` });
+        }
         continue;
       }
-      const ageDays = Math.round((now - new Date(ts).getTime()) / 86400_000);
-      if (ageDays > lc.staleDays) {
-        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays, refreshWith: lc.refreshWith });
+      let q = sb.from(lc.table).select(lc.column);
+      if (lc.where) q = q.eq(lc.where.column, lc.where.equals);
+      if (lc.notBeforeDays != null) q = q.gte(lc.column, new Date(now - lc.notBeforeDays * 86_400_000).toISOString());
+      const { data: latest, error: readErr } = await q
+        .order(lc.column, { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle();
+      const v = classifyLiveSync(lc, { error: readErr, timestamp: (latest as Record<string, string> | null)?.[lc.column] ?? null }, now);
+      if (lc.parked) {
+        // Deliberately switched off: measured and reported, never alerted (its staleness is expected).
+        parked.push({ key: lc.key, name: lc.name, since: lc.parked.since, reason: lc.parked.reason, status: v.status, ageDays: v.status === 'stale' || v.status === 'fresh' ? v.ageDays : null });
+      } else if (v.status === 'unreadable') {
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (UNREADABLE — clock could not be read: ${v.error}; not fresh)` });
+      } else if (v.status === 'no_timestamp') {
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (${lc.notBeforeDays != null ? `no row in the last ${lc.notBeforeDays}d` : 'table empty / no timestamp'})` });
+      } else if (v.status === 'stale') {
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: v.ageDays, refreshWith: `${lc.refreshWith} (threshold ${lc.staleHours != null ? `${lc.staleHours}h, age ${v.ageHours}h` : `${lc.staleDays}d`})` });
       }
     } catch (e) {
       stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (check failed: ${e instanceof Error ? e.message : 'unknown'})` });
+    }
+  }
+
+  // Event currency (R6): a listed attendable event whose stored type/date differs from what the
+  // extractor reads on the CURRENT version of its notice's solicitation family. Counts and job runs
+  // could never see this — rows froze after ~5 days while every run reported success (audit
+  // 2026-11-09). Rows whose notice arrived after the last extractor run are the next run's job, and
+  // blank-solicitation rows are the documented bound; both are reported, neither is counted.
+  let eventCurrency: Record<string, unknown> = { status: 'unmeasured' };
+  try {
+    const d = await measureEventDrift(sb);
+    eventCurrency = {
+      status: d.countable === 0 ? 'current' : 'drift',
+      listed: d.listed, examined: d.examined, drift: d.countable,
+      blankSolBound: d.blankSolBound, pendingNextRun: d.pendingNextRun, retiredSourceHidden: d.retiredSourceHidden,
+      lastRunAt: d.lastRunAt,
+      sample: d.drift.filter((f) => !f.blankSolBound && !f.pendingNextRun).slice(0, 5),
+    };
+    if (d.countable > 0) {
+      stale.push({ key: EVENT_CURRENCY_KEY, name: `Federal events — ${d.countable} listed event(s) disagree with the current version of their notice`, cadence: 'live-sync', ageDays: d.lastRunAt ? Math.round((now - Date.parse(d.lastRunAt)) / 86400_000) : -1, refreshWith: 'check /api/cron/extract-sam-events (re-reads every listed notice daily); npm run verify:oracles -- --only events' });
+    }
+  } catch (e) {
+    // Unmeasured is never "current".
+    eventCurrency = { status: 'unmeasured', error: e instanceof Error ? e.message : String(e) };
+    stale.push({ key: EVENT_CURRENCY_KEY, name: 'Federal events currency', cadence: 'live-sync', ageDays: -1, refreshWith: `check failed: ${eventCurrency.error}` });
+  }
+
+  // Table-measured sources: freshness = what the scheduled producer actually wrote
+  // (age of the newest row AND the share of rows refreshed in its window). Replaces the
+  // stamp for sources whose producer never writes last_built (dodaac_directory: a false
+  // 169-day alert while the job refreshed 4,901/4,902 rows on 2026-11-06).
+  const tableMeasured: Record<string, ReturnType<typeof classifyTableFreshness>> = {};
+  for (const spec of Object.values(TABLE_MEASURED_SOURCES)) {
+    const windowStart = new Date(now - spec.windowDays * 86400_000).toISOString();
+    const [newestRes, totalRes, windowRes] = await Promise.all([
+      sb.from(spec.table).select(spec.column).order(spec.column, { ascending: false }).limit(1).maybeSingle(),
+      sb.from(spec.table).select('*', { count: 'exact', head: true }),
+      sb.from(spec.table).select('*', { count: 'exact', head: true }).gte(spec.column, windowStart),
+    ]);
+    // An errored read is unknown, never a count of zero.
+    const f = classifyTableFreshness({
+      spec,
+      newest: newestRes.error ? null : (newestRes.data as Record<string, string> | null)?.[spec.column],
+      total: totalRes.error ? null : totalRes.count,
+      refreshedInWindow: windowRes.error ? null : windowRes.count,
+    });
+    tableMeasured[spec.key] = f;
+    if (f.status !== 'healthy') {
+      stale.push({ key: spec.key, name: spec.name, cadence: `table-measured (${spec.windowDays}d)`, ageDays: f.ageDays ?? -1, refreshWith: `${f.status}: ${f.detail}` });
     }
   }
 
@@ -185,7 +287,7 @@ export async function GET(request: NextRequest) {
         subject: `${stale.length} Mindy data source(s) need attention`,
         html: `<p>${stale.length} source(s) need attention — curated sources past their refresh cadence, and/or a live sync that has gone quiet.</p>`
           + `<ul>${rows}</ul>`
-          + `<p>After running a script, mark it done: <code>curl "https://getmindy.ai/api/cron/check-data-freshness?password=...&amp;stamp=&lt;key&gt;"</code><br>`
+          + `<p>After running a refresh, mark it done WITH evidence: <code>curl "https://getmindy.ai/api/cron/check-data-freshness?password=...&amp;stamp=&lt;key&gt;&amp;records=&lt;n&gt;&amp;evidence=&lt;what+changed+and+where+to+check&gt;"</code> (refused without evidence; table-measured sources cannot be stamped).<br>`
           + `Keys: ${stale.map(s => s.key).join(', ')}</p>`,
         emailType: 'admin_alert',
       });
@@ -203,6 +305,10 @@ export async function GET(request: NextRequest) {
     totalSources: (data || []).length,
     staleCount: stale.length,
     stale,
+    tableMeasured,
+    parked,
+    coverage,
+    eventCurrency,
     eventsCatalog: { lastFullReview: (eventsCatalog as EventCatalog).lastFullReview ?? null, findings: catalogFindings, links: catalogLinks },
     notified,
     message: notifyFailed
@@ -216,16 +322,9 @@ export async function GET(request: NextRequest) {
 // Live syncs we monitor by table recency (max updated_at), NOT by a stamped
 // last_built. If the newest row is older than staleDays, the cron is probably
 // down. Add a row here to bring another live pipeline under the watchdog.
-const LIVE_SYNC_CHECKS: Array<{ key: string; name: string; table: string; column: string; staleDays: number; refreshWith: string }> = [
-  {
-    key: 'federal_contacts_sync',
-    name: 'Government contacts (SAM POC daily sync)',
-    table: 'federal_contacts',
-    column: 'updated_at',
-    staleDays: 3, // daily sync; 3d of silence = pipeline likely broken
-    refreshWith: 'live sync — verify /api/cron/sync-gov-buyer-data is running',
-  },
-];
+const EVENT_CURRENCY_KEY = 'sam_events_currency';
+
+// LIVE_SYNC_CHECKS moved to src/lib/data-sources/live-sync-checks.ts (data-age alarm, 2026-11-25) so thresholds are unit-tested.
 
 // How to refresh each curated source (the runnable path — keep in sync with the
 // registry doc's "Refresh ownership" section).
@@ -242,9 +341,10 @@ const REFRESH_SCRIPTS: Record<string, string> = {
     'MANUAL curated refresh — no automated producer. See docs/DATA-SOURCES-REGISTRY.md §SBLO lineage. '
     + 'Jun-2026 method: SBA Prime Directory roster → clean to official legal names → re-research each '
     + 'contact against live sources → data/imports/sblo-refresh-<YYYY-MM>.csv → canonical SBLO roster '
-    + '(src/data/sblo-roster-2026-06.json). NOTE: scripts/import-sblo-refresh.js is DOWNSTREAM only '
-    + '(merges the CSV into prime-contractors-database.json) and currently HARDCODES the Jun-2026 CSV '
-    + 'path — it must be parameterized or deliberately updated before any future refresh. '
+    + '(src/data/sblo-roster-2026-06.json). Apply the researched CSV with '
+    + '`npx tsx scripts/import-sblo-refresh.ts --csv <path>` (diff only, writes nothing), then '
+    + '`--write --out src/data/sblo-roster-<YYYY-MM>.json` (new file; every field needs status/verifiedAt/sourceUrl). '
+    + 'The importer researches nothing — it is not the producer. '
     + 'Do NOT run ~/Bootcamp/compile-sblo-list.py — superseded regex scraper; its output was replaced for quality.',
   dod_command_osbp: 'refresh director names vs agency OSBP pages (structure is stable)',
   agency_pain_points: 'scripts/merge-agency-intelligence.js + ~/Bootcamp/scan-ndaa-sections.py (new GAO/NDAA)',

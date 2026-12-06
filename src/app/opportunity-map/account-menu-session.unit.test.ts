@@ -1,7 +1,7 @@
 /**
  * The shared account chip must not claim "signed in" for a session every destination rejects.
  *
- * Joseph Boyd (2026-10-25): "the sign-in links don't work even when I'm signed in". The chip painted
+ * A customer report (2026-10-25): "the sign-in links don't work even when I'm signed in". The chip painted
  * initials whenever `mi_beta_auth_token` merely EXISTED — no exp check, /api/app/me errors swallowed —
  * while the destinations (Map __tokenExpired, /welcome/company 401) correctly refused the dead token.
  *
@@ -27,7 +27,7 @@ async function mount(opts: { token?: string | null; meStatus?: number; path?: st
   const fetchMock = vi.fn((url: string) => {
     if (String(url).startsWith('/api/app/me')) {
       const status = opts.meStatus ?? 200;
-      return Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve({ email: 'jb@example.com', name: 'Joe Boyd', picture: null }) });
+      return Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve({ email: 'tc@example.com', name: 'Test Customer', picture: null }) });
     }
     return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({}) });
   });
@@ -44,48 +44,48 @@ const DAY = 24 * 60 * 60 * 1000;
 describe('account chip reflects a LIVE session, not a present token', () => {
   it('no token → Start for free, no /me call', async () => {
     const { btn, fetchMock } = await mount({ token: null });
-    expect(btn.textContent).toBe('Start for free');
+    expect(btn.textContent).toBe('Start 14-day free trial');
     expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/app/me'))).toBe(false);
   });
 
   it('valid token → initials, then the /me identity', async () => {
-    const { btn } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }) });
-    expect(btn.textContent).toBe('JB');
+    const { btn } = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }) });
+    expect(btn.textContent).toBe('TC');
     expect(btn.classList.contains('mindy-acct-signin')).toBe(false);
   });
 
   it('expired token → Start for free (was: initials), and it never asks /me', async () => {
-    const { btn, fetchMock } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() - 1000 }) });
-    expect(btn.textContent).toBe('Start for free');
+    const { btn, fetchMock } = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() - 1000 }) });
+    expect(btn.textContent).toBe('Start 14-day free trial');
     expect(btn.classList.contains('mindy-acct-signin')).toBe(true);
     expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/app/me'))).toBe(false);
   });
 
   it('unexpired token the server rejects (/me 401) → Start for free', async () => {
-    const { btn, w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }), meStatus: 401 });
-    expect(btn.textContent).toBe('Start for free');
+    const { btn, w } = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }), meStatus: 401 });
+    expect(btn.textContent).toBe('Start 14-day free trial');
     expect(w.document.getElementById('mindyAcctHd')!.style.display).toBe('none');
   });
 
   it('publishes the server verdict for page scripts: valid only after /me accepts, signed-out on 401/expired', async () => {
-    const ok = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }) });
+    const ok = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }) });
     expect((ok.w as unknown as { __mindySession?: string }).__mindySession).toBe('valid');
-    const rej = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }), meStatus: 401 });
+    const rej = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }), meStatus: 401 });
     expect((rej.w as unknown as { __mindySession?: string }).__mindySession).toBe('signed-out');
-    const exp = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() - 1000 }) });
+    const exp = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() - 1000 }) });
     expect((exp.w as unknown as { __mindySession?: string }).__mindySession).toBe('signed-out');
-    const err = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }), meStatus: 500 });
+    const err = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }), meStatus: 500 });
     expect((err.w as unknown as { __mindySession?: string }).__mindySession).toBeUndefined();
   });
 
   it('a transient /me failure (500) does NOT sign the user out', async () => {
-    const { btn } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }), meStatus: 500 });
-    expect(btn.textContent).toBe('J'); // initials from the token email; /me never answered
+    const { btn } = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }), meStatus: 500 });
+    expect(btn.textContent).toBe('T'); // initials from the token email; /me never answered
     expect(btn.classList.contains('mindy-acct-signin')).toBe(false);
   });
 
   it('Start for free from an expired session goes to /pricing, not the sign-in pop-up (menu stays closed)', async () => {
-    const { btn, w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() - 1000 }), path: '/learn/find-your-buyers' });
+    const { btn, w } = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() - 1000 }), path: '/learn/find-your-buyers' });
     let opened = '';
     (w as unknown as { openSignInModal: (t: string) => void }).openSignInModal = (t) => { opened = t; };
     btn.click();
@@ -109,7 +109,7 @@ describe('logged-out top bar (Zoom-style)', () => {
   });
 
   it('a valid session never gets the anon chrome', async () => {
-    const { w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }) });
+    const { w } = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }) });
     expect(w.document.documentElement.classList.contains('mindy-anon')).toBe(false);
     expect(w.document.getElementById('mindyAnonSignIn')).toBeNull();
   });
@@ -133,7 +133,7 @@ describe('logged-out top bar (Zoom-style)', () => {
   });
 
   it('a 401 after paint adds the links only once', async () => {
-    const { w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }), meStatus: 401 });
+    const { w } = await mount({ token: token({ email: 'tc@example.com', exp: Date.now() + DAY }), meStatus: 401 });
     expect(w.document.querySelectorAll('#mindyAnonSignIn').length).toBe(1);
   });
 });

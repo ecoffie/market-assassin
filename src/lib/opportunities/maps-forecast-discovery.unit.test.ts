@@ -86,3 +86,19 @@ describe('discovery metadata', () => {
     expect(m).toMatchObject({ status: 'ok', include_past_fiscal_years: false, coverage: 'ok' });
   });
 });
+
+describe('the Maps set-aside checkbox filters Coming soon (#2345 follow-up)', () => {
+  const saOr = (ors: string[]) => ors.filter((e) => e.includes('set_aside_type.ilike'));
+  it('?setAside=SDVOSB_ONLY applies one set_aside_type filter; without it, none (unchanged)', () => {
+    expect(saOr(run({ setAside: 'SDVOSB_ONLY' }).ors)).toHaveLength(1);
+    expect(saOr(run({}).ors)).toHaveLength(0);
+  });
+  it('the canonical plan is untouched (still MCP-equal): the filter is applied after it', () => {
+    const withSa = req({ q: 'janitorial', setAside: 'VOSB' }).plan.horizons.forecast;
+    const without = req({ q: 'janitorial' }).plan.horizons.forecast;
+    expect(withSa.ops).toEqual(without.ops);
+  });
+  it('a key Coming soon cannot express (NONE) applies no filter', () => {
+    expect(saOr(run({ setAside: 'NONE' }).ors)).toHaveLength(0);
+  });
+});

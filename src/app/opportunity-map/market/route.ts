@@ -19,7 +19,8 @@
  * Chrome MIRRORS opportunity-map/saved/route.ts (which mirrors favorites, which mirrors the map
  * ZHEAD/ZRAIL). Keep them in sync. The account avatar is shared verbatim via ./account-menu.
  */
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
@@ -165,8 +166,11 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   .hubhd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
   .hubhd h2{font:800 18px Inter,sans-serif;letter-spacing:-.01em}
   .hubhd a{font:700 13px Inter,sans-serif;color:var(--jan);text-decoration:none}.hubhd a:hover{text-decoration:underline}
-  .hubgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-  @media(max-width:640px){.hubgrid{grid-template-columns:1fr}}
+  /* minmax(0,1fr), not 1fr: a plain 1fr track can't shrink below its min-content, and each row's
+     title is nowrap, so the longest agency / industry name set the column width and pushed the page
+     to 1046px on a 390px phone (amounts off-screen). With 0 as the floor the existing ellipsis works. */
+  .hubgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  @media(max-width:640px){.hubgrid{grid-template-columns:minmax(0,1fr)}}
   .hubrow{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:11px;background:#fff;padding:13px 15px;text-decoration:none;transition:border-color .14s,box-shadow .14s}
   .hubrow:hover{border-color:#c4cfda;box-shadow:0 3px 12px -5px rgba(16,24,40,.16)}
   .hubrow .l{min-width:0}
@@ -373,6 +377,8 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 ${ACCOUNT_MENU_JS}
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'run the market report for this search';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/market');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
