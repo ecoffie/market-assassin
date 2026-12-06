@@ -45,6 +45,7 @@ import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoneyCompact } from '@/lib/format-money';
 import { getForecastLinksForAgencySlug, type RelatedForecast } from '@/lib/seo/forecast-pages';
 import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
+import { groupPortals, MINDY_INGESTED_FEEDS } from '@/lib/seo/agency-portals';
 
 // Pre-compute the set of NAICS codes we have landing pages for so we
 // can conditionally link rather than 404-ing users.
@@ -438,17 +439,16 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
         </p>
       )}
 
-      {secondarySources.length > 0 && (
-        <div className="mb-4">
+      {/* Grouped by what each entry records (posts / registration / SAM-routed / information): never claim a portal
+          posts opportunities when its entry says it does not. */}
+      {groupPortals(secondarySources).map((g) => (
+        <div key={g.kind} className="mb-4" data-portal-group={g.kind}>
           <h3 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-3">
-            Agency-Specific Portals
+            {g.heading}
           </h3>
-          <p className="text-sm text-(--mp-muted) mb-3">
-            These channels post opportunities you won&apos;t find on SAM.gov —
-            most contractors miss them.
-          </p>
+          <p className="text-sm text-(--mp-muted) mb-3">{g.blurb}</p>
           <ul className="space-y-2">
-            {secondarySources.map((s) => (
+            {g.items.map((s) => (
               <li
                 key={s.name + s.url}
                 className="bg-white border border-(--mp-hair) rounded-lg p-4"
@@ -475,7 +475,7 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
             ))}
           </ul>
         </div>
-      )}
+      ))}
 
       {tips && (
         <aside className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-4 text-sm text-(--mp-body) leading-relaxed">
@@ -829,14 +829,9 @@ function SubAgencies({ agency, subAgencies }: { agency: AgencySeo; subAgencies: 
 }
 
 function HowMindyTracks({ agency }: { agency: AgencySeo }) {
-  const sources = [
-    'SAM.gov',
-    ...agency.procurement.secondarySources.map((s) => s.name),
-    'agency forecast portals',
-    'recompete signals from expiring contracts',
-  ];
-  // De-dupe + cap at 5 for readability
-  const unique = Array.from(new Set(sources)).slice(0, 5);
+  // Only feeds Mindy actually ingests. Directory portals are "where to look" (listed above), never counted as feeds.
+  const unique = [...MINDY_INGESTED_FEEDS];
+  const portalCount = agency.procurement.secondarySources.length;
 
   return (
     <div className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-6">
@@ -858,9 +853,15 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
             set-aside eligibility, and location. New opportunities and
             recompete signals land in a single morning email.
           </p>
+          {portalCount > 0 && (
+            <p className="text-(--mp-muted) text-sm mb-2" data-testid="portals-not-monitored">
+              The {portalCount} agency portal{portalCount === 1 ? '' : 's'} listed above {portalCount === 1 ? 'is' : 'are'} where
+              to look; Mindy does not monitor {portalCount === 1 ? 'it' : 'them'}.
+            </p>
+          )}
           <p className="text-(--mp-muted) text-sm">
-            No more checking portal after portal. No more reading long
-            solicitations to figure out if you&apos;re even eligible.
+            No more reading long solicitations to figure out if you&apos;re
+            even eligible.
           </p>
         </div>
       </div>

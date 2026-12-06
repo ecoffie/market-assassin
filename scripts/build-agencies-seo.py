@@ -176,12 +176,18 @@ for name, info in toptier.items():
     for s in sec_sources:
         if not isinstance(s, dict):
             continue
-        cleaned_sec.append({
+        entry = {
             'name': s.get('name', ''),
             'url': s.get('url', ''),
             'type': s.get('type', ''),
             'notes': s.get('notes', ''),
-        })
+        }
+        # What the entry records about itself drives how the page presents it (src/lib/seo/agency-portals.ts).
+        if 'listsOpps' in s:
+            entry['listsOpps'] = bool(s['listsOpps'])
+        if s.get('access'):
+            entry['access'] = s['access']
+        cleaned_sec.append(entry)
 
     rec = {
         'slug': slugify(name),
@@ -233,6 +239,10 @@ export interface AgencyProcurement {
     url: string;
     type: string;
     notes: string;
+    /** Whether the portal lists opportunities itself (absent = not recorded). */
+    listsOpps?: boolean;
+    /** How it is reached: public / view-register-to-bid / registration / sam-routed (absent = not recorded). */
+    access?: string;
   }>;
   spendingPatterns: Record<string, number>;
   topVehicles: Array<{

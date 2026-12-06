@@ -20,6 +20,10 @@ export interface AgencyProcurement {
     url: string;
     type: string;
     notes: string;
+    /** Whether the portal lists opportunities itself (absent = not recorded). */
+    listsOpps?: boolean;
+    /** How it is reached: public / view-register-to-bid / registration / sam-routed (absent = not recorded). */
+    access?: string;
   }>;
   spendingPatterns: Record<string, number>;
   topVehicles: Array<{
@@ -226,7 +230,9 @@ export const AGENCIES_SEO: AgencySeo[] = [
           "name": "CBP Business Connection",
           "url": "https://cbpbusinessconnection.cbp.dhs.gov/vmp?id=vmpindex",
           "type": "vendor_portal",
-          "notes": "CBP vendor management portal \u2014 registration/market-research surface"
+          "notes": "CBP vendor management portal \u2014 registration/market-research surface",
+          "listsOpps": false,
+          "access": "registration"
         }
       ],
       "spendingPatterns": {
@@ -362,7 +368,9 @@ export const AGENCIES_SEO: AgencySeo[] = [
           "name": "Dept. of Education \u2014 MySBCX",
           "url": "https://mysbcx.ed.gov/#home",
           "type": "vendor_portal",
-          "notes": "Small business contact/market-research portal"
+          "notes": "Small business contact/market-research portal",
+          "listsOpps": false,
+          "access": "registration"
         }
       ],
       "spendingPatterns": {
@@ -417,103 +425,137 @@ export const AGENCIES_SEO: AgencySeo[] = [
           "name": "Sandia (SNL) \u2014 Business Opportunities Website",
           "url": "https://www.sandia.gov/working-with-sandia/prospective-suppliers/business-opportunities/",
           "type": "lab_subcontracts",
-          "notes": "BOW public to view; iSupplier registration to respond"
+          "notes": "BOW public to view; iSupplier registration to respond",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "Los Alamos (LANL) \u2014 Procurement Opportunities",
           "url": "https://www.lanl.gov/engage/business/procurement-opportunities",
           "type": "lab_subcontracts",
-          "notes": "Competitive opps >$250K on public Ariba Discovery profile"
+          "notes": "Competitive opps >$250K on public Ariba Discovery profile",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "Lawrence Livermore (LLNL) \u2014 Opportunities",
           "url": "https://procurement.llnl.gov/opportunities",
           "type": "lab_subcontracts",
-          "notes": "Construction opps table public; larger buys on SAM.gov"
+          "notes": "Construction opps table public; larger buys on SAM.gov",
+          "listsOpps": true,
+          "access": "public"
         },
         {
           "name": "Oak Ridge (ORNL) \u2014 Business Opportunities",
           "url": "https://smallbusiness.ornl.gov/business-opportunities",
           "type": "lab_subcontracts",
-          "notes": "Public to view + subscribe; Ariba/SAM registration to bid"
+          "notes": "Public to view + subscribe; Ariba/SAM registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "Pacific Northwest (PNNL) \u2014 Solicitations",
           "url": "https://www.pnnl.gov/procurement",
           "type": "lab_subcontracts",
-          "notes": "Solicitations >$250K posted externally; ASP registration to bid"
+          "notes": "Solicitations >$250K posted externally; ASP registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "Lawrence Berkeley (LBNL) \u2014 Project Opportunities",
           "url": "https://procurement.lbl.gov/welcome-to-procurement-property/become-a-supplier/project-opportunities/",
           "type": "lab_subcontracts",
-          "notes": "Public project-opportunity listing"
+          "notes": "Public project-opportunity listing",
+          "listsOpps": true,
+          "access": "public"
         },
         {
           "name": "Brookhaven (BNL) \u2014 Bid Specs",
           "url": "https://www.bnl.gov/ppm/",
           "type": "lab_subcontracts",
-          "notes": "Bid Specs page public; major buys on SAM.gov; vendor registry to bid"
+          "notes": "Bid Specs page public; major buys on SAM.gov; vendor registry to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "NREL \u2014 Purchasing & Subcontracting Opportunities",
           "url": "https://www.nrel.gov/workingwithus/procurement-opps",
           "type": "lab_subcontracts",
-          "notes": "Public RFP/RFQ/SSN/RFI/NOI table"
+          "notes": "Public RFP/RFQ/SSN/RFI/NOI table",
+          "listsOpps": true,
+          "access": "public"
         },
         {
           "name": "Ames Laboratory \u2014 Procurement",
           "url": "https://www.ameslab.gov/about-ames-laboratory/procurement",
           "type": "lab_subcontracts",
-          "notes": "Public current-solicitation list"
+          "notes": "Public current-solicitation list",
+          "listsOpps": true,
+          "access": "public"
         },
         {
           "name": "Princeton Plasma (PPPL) \u2014 Opportunities",
           "url": "https://sites.google.com/pppl.gov/procurement/opportunities",
           "type": "lab_subcontracts",
-          "notes": "RFPs listed publicly; Princeton supplier portal registration to bid"
+          "notes": "RFPs listed publicly; Princeton supplier portal registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "SLAC \u2014 Upcoming Contract Opportunities",
           "url": "https://suppliers.slac.stanford.edu/",
           "type": "lab_subcontracts",
-          "notes": "Upcoming opps public; SAM + PeopleSoft registration to bid"
+          "notes": "Upcoming opps public; SAM + PeopleSoft registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "Jefferson Lab (JLab) \u2014 Solicitation Bulletin Board",
           "url": "https://www.jlab.org/finance/procurement",
           "type": "lab_subcontracts",
-          "notes": "Solicitation Bulletin Board public; bidder portal registration to bid"
+          "notes": "Solicitation Bulletin Board public; bidder portal registration to bid",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "Savannah River Nat'l Lab (SRNL) \u2014 Active Procurement Opportunities",
           "url": "https://www.srnl.gov/procurement/",
           "type": "lab_subcontracts",
-          "notes": "Active opps public; Oracle Fusion account to transact"
+          "notes": "Active opps public; Oracle Fusion account to transact",
+          "listsOpps": true,
+          "access": "view-register-to-bid"
         },
         {
           "name": "Argonne (ANL) \u2014 Procurement & Contracts",
           "url": "https://www.anl.gov/procurement-and-contracts-services",
           "type": "lab_subcontracts",
-          "notes": "Own site routes suppliers to SAM.gov for opps"
+          "notes": "Own site routes suppliers to SAM.gov for opps",
+          "listsOpps": false,
+          "access": "sam-routed"
         },
         {
           "name": "Fermilab (FNAL) \u2014 Supplier Portal",
           "url": "https://procurement.fnal.gov/supplier-portal/",
           "type": "lab_subcontracts",
-          "notes": "Opportunities via SAM.gov; portal opps invite-only"
+          "notes": "Opportunities via SAM.gov; portal opps invite-only",
+          "listsOpps": false,
+          "access": "registration"
         },
         {
           "name": "Idaho (INL) \u2014 Vendor Portal",
           "url": "https://inl.gov/procurement/",
           "type": "lab_subcontracts",
-          "notes": "Login-gated; opps via SAM.gov; SAM registration prerequisite"
+          "notes": "Login-gated; opps via SAM.gov; SAM registration prerequisite",
+          "listsOpps": false,
+          "access": "registration"
         },
         {
           "name": "NETL \u2014 Solicitations",
           "url": "https://www.netl.doe.gov/business/solicitations",
           "type": "lab_subcontracts",
-          "notes": "GOGO lab \u2014 no private portal; routes to SAM.gov/FedConnect/eBuy/SEWP"
+          "notes": "GOGO lab \u2014 no private portal; routes to SAM.gov/FedConnect/eBuy/SEWP",
+          "listsOpps": false,
+          "access": "sam-routed"
         }
       ],
       "spendingPatterns": {
@@ -806,13 +848,17 @@ export const AGENCIES_SEO: AgencySeo[] = [
           "name": "NASA JPL \u2014 Acquisition Opportunities",
           "url": "https://acquisition.jpl.nasa.gov/opportunities/",
           "type": "lab_subcontracts",
-          "notes": "Caltech-operated FFRDC \u2014 subcontracts NOT on SAM.gov by default. Current RFI/RFP table + acquisition forecast"
+          "notes": "Caltech-operated FFRDC \u2014 subcontracts NOT on SAM.gov by default. Current RFI/RFP table + acquisition forecast",
+          "listsOpps": true,
+          "access": "public"
         },
         {
           "name": "NASA JPL \u2014 Small Business Opportunities",
           "url": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
           "type": "lab_subcontracts",
-          "notes": "RFI/RFP list + forecast for small business"
+          "notes": "RFI/RFP list + forecast for small business",
+          "listsOpps": true,
+          "access": "public"
         }
       ],
       "spendingPatterns": {
@@ -975,7 +1021,9 @@ export const AGENCIES_SEO: AgencySeo[] = [
           "name": "Treasury OSDBU (small business office)",
           "url": "https://home.treasury.gov/policy-issues/small-business-programs/small-and-disadvantaged-business-utilization",
           "type": "information",
-          "notes": "Treasury's Office of Small and Disadvantaged Business Utilization. The former SBECS vendor registry (sbecs.treas.gov) now redirects here (checked 2026-12-06), so it is not listed as a registry."
+          "notes": "Treasury's Office of Small and Disadvantaged Business Utilization. The former SBECS vendor registry (sbecs.treas.gov) now redirects here (checked 2026-12-06), so it is not listed as a registry.",
+          "listsOpps": false,
+          "access": "public"
         }
       ],
       "spendingPatterns": {
