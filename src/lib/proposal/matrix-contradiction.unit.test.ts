@@ -73,6 +73,10 @@ describe('contradictedTerms', () => {
       'The contractor may use subcontractors with written notice.',
       'The contractor shall not use subcontractors without written approval.',
     ).length).toBeGreaterThan(0);
+    expect(contradictedTerms(
+      'The contractor may use subcontractors without written approval.',
+      'The contractor shall not use subcontractors without written approval.',
+    ).length).toBeGreaterThan(0);
     // Approval-based paraphrase stays faithful.
     expect(contradictedTerms(
       'Key personnel substitutions require Contracting Officer approval.',
@@ -113,8 +117,11 @@ describe('contradictedTerms', () => {
     expect(contradictedTerms('Submit proposals by 2:00 PM EDT.', 'Offerors shall submit proposals by 2:00 PM EST.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Submit proposals by 2:00 PM CST.', 'Offerors shall submit proposals by 2:00 PM CDT.').length).toBeGreaterThan(0);
     expect(contradictedTerms('Submit proposals by 2:00 PM PT.', 'Offerors shall submit proposals by 2:00 PM ET.').length).toBeGreaterThan(0);
-    // Paired time+zone: "10 AM ET (7 AM PT)" must NOT verify "10 AM PT".
+    // Paired time+zone: "10 AM ET (7 AM PT)" must NOT verify "10 AM PT"; parenthesized "(ET)" is recognized.
     expect(contradictedTerms('Proposals are due at 10 AM PT.', 'Proposals are due at 10 AM ET (7 AM PT).').length).toBeGreaterThan(0);
+    expect(contradictedTerms('Proposals are due by 3 PM PT.', 'Proposals are due by 3 PM (ET).').length).toBeGreaterThan(0);
+    // Trailing zone on a time range applies to both endpoints.
+    expect(contradictedTerms('Submit reports from 2:00 PM Eastern Time to 6:00 PM Eastern Time.', 'Submit reports from 2:00 PM to 6:00 PM Eastern Time.')).toEqual([]);
     // Acronym "CST reports" and "20 CT scanners" without clock markers are NOT misread as time zones.
     expect(contradictedTerms('Submit CST reports by 2 PM.', 'Submit Contractor Safety Team reports by 2 PM Eastern Time.')).toEqual([]);
     expect(contradictedTerms('Provide 20 CT scanners by 2:00 PM Eastern Time.', 'Provide 20 computed tomography scanners by 2:00 PM Eastern Time.')).toEqual([]);

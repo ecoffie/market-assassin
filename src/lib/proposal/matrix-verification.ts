@@ -314,7 +314,7 @@ const TZ_ABBR_INFO: Record<string, { region: string; variant: 'std' | 'dst' | 'g
  * clock marker (`HH:MM` or `AM`/`PM`) or parenthetical time-zone context ("2:00 PM EST", "10:00EST",
  * "2 p.m. ET", "Eastern Time (EST)") so "20 CT scanners" or "CST reports" are not misread as time zones.
  */
-const TZ_ABBR_CONTEXT_RE = /(?:\b\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?\s*|\b\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)\s*|time\s*\(\s*)(est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
+const TZ_ABBR_CONTEXT_RE = /(?:\b\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?\s*(?:\(\s*)?|\b\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)\s*(?:\(\s*)?|time\s*\(\s*)(est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
 
 function extractTimeZones(norm: string): TimeZoneMention[] {
   const out: TimeZoneMention[] = [];
@@ -343,7 +343,8 @@ interface TimeZonePair {
   rawLabel: string;
 }
 
-const TIME_WITH_ZONE_RE = /\b(\d{1,2}(?::\d{2})?)\s*(a\.?m\.?|p\.?m\.?)?\s*(eastern\s+standard\s+time|eastern\s+daylight\s+time|eastern\s+time|central\s+standard\s+time|central\s+daylight\s+time|central\s+time|mountain\s+standard\s+time|mountain\s+daylight\s+time|mountain\s+time|pacific\s+standard\s+time|pacific\s+daylight\s+time|pacific\s+time|alaska\s+standard\s+time|alaska\s+daylight\s+time|alaska\s+time|hawaii\s+standard\s+time|hawaii\s+time|est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
+const TIME_WITH_ZONE_RE = /\b(\d{1,2}(?::\d{2})?)\s*(a\.?m\.?|p\.?m\.?)?\s*(?:\(\s*)?(eastern\s+standard\s+time|eastern\s+daylight\s+time|eastern\s+time|central\s+standard\s+time|central\s+daylight\s+time|central\s+time|mountain\s+standard\s+time|mountain\s+daylight\s+time|mountain\s+time|pacific\s+standard\s+time|pacific\s+daylight\s+time|pacific\s+time|alaska\s+standard\s+time|alaska\s+daylight\s+time|alaska\s+time|hawaii\s+standard\s+time|hawaii\s+time|est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
+const RANGE_TRAILING_ZONE_RE = /\b(?:from|between)\s+(\d{1,2}(?::\d{2})?)\s*(a\.?m\.?|p\.?m\.?)?\s*(?:to|and|-)\s*(\d{1,2}(?::\d{2})?)\s*(a\.?m\.?|p\.?m\.?)?\s*(?:\(\s*)?(eastern\s+standard\s+time|eastern\s+daylight\s+time|eastern\s+time|central\s+standard\s+time|central\s+daylight\s+time|central\s+time|mountain\s+standard\s+time|mountain\s+daylight\s+time|mountain\s+time|pacific\s+standard\s+time|pacific\s+daylight\s+time|pacific\s+time|alaska\s+standard\s+time|alaska\s+daylight\s+time|alaska\s+time|hawaii\s+standard\s+time|hawaii\s+time|est|edt|cst|cdt|mst|mdt|pst|pdt|akst|akdt|hst|utc|gmt|et|ct|mt|pt)(?![a-z])/g;
 
 function normalizeTimeToken(num: string, meridiem?: string): string {
   const cleanNum = num.replace(/^0(?=\d:)/, '');
@@ -394,6 +395,16 @@ function extractTimeZonePairs(norm: string): TimeZonePair[] {
     const zone = parseZoneString(zoneStr);
     if (!zone) continue;
     const time = normalizeTimeToken(num, meridiem);
+    pairs.push({ time, zone, rawLabel: `${time} ${zone.label}` });
+  }
+  // Carry a range's trailing zone ("from 2:00 PM to 6:00 PM Eastern Time") to its first endpoint too.
+  RANGE_TRAILING_ZONE_RE.lastIndex = 0;
+  while ((m = RANGE_TRAILING_ZONE_RE.exec(safe))) {
+    const [, num1, mer1, , , zoneStr] = m;
+    if (!mer1 && !num1.includes(':')) continue;
+    const zone = parseZoneString(zoneStr);
+    if (!zone) continue;
+    const time = normalizeTimeToken(num1, mer1);
     pairs.push({ time, zone, rawLabel: `${time} ${zone.label}` });
   }
   return pairs;
@@ -488,11 +499,19 @@ function polarity(text: string): {
   neg: Map<string, string>;
   condNeg: Map<string, { verb: string; conditionStems: string[] }>;
   allStems: Set<string>;
+  negatedConditionStems: Set<string>;
 } {
   const toks = normalize(text).split(/[^a-z0-9']+/).filter(Boolean);
   const negAt = new Set<number>();
   const condMeta = new Map<number, string[]>();
+  const negatedConditionStems = new Set<string>();
   toks.forEach((t, i) => {
+    // Track conditions explicitly REMOVED by "without <condition>" ("may use subcontractors without approval").
+    if (t === 'without') {
+      for (let k = i + 1; k < Math.min(toks.length, i + 6); k++) {
+        if (isContent(toks[k])) negatedConditionStems.add(stem(toks[k]));
+      }
+    }
     if (t === 'not' && toks[i + 1] === 'only') return;
     if (!((t === 'not' && MODALS.has(toks[i - 1] ?? '')) || CONTRACTED.has(t))) return;
     for (let j = i + 1; j < Math.min(toks.length, i + 4); j++) {
@@ -528,7 +547,7 @@ function polarity(text: string): {
     const m = negAt.has(i) ? neg : pos;
     if (!m.has(k)) m.set(k, t);
   });
-  return { pos, neg, condNeg, allStems };
+  return { pos, neg, condNeg, allStems, negatedConditionStems };
 }
 
 /** "2:00 PM" ≡ "2pm": a clock time with its meridiem. */
@@ -643,7 +662,7 @@ export function contradictedTerms(requirement: string, evidence: string): string
     const cond = e.condNeg.get(k);
     if (!cond || e.pos.has(k)) continue;
     const preservesCondition = cond.conditionStems.length > 0
-      && cond.conditionStems.some((cs) => r.allStems.has(cs));
+      && cond.conditionStems.some((cs) => r.allStems.has(cs) && !r.negatedConditionStems.has(cs));
     if (!preservesCondition) out.push(`${w} (evidence: conditional prohibition on ${cond.verb})`);
   }
 
