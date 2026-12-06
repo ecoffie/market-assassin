@@ -234,11 +234,15 @@ describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Rev
     const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
     expect(namesRoadBridgeWork('we do road repair, can you find it')).toBe(true);
     expect(namesRoadBridgeWork('road network maintenance')).toBe(true);
+    expect(namesRoadBridgeWork('road network infrastructure repair')).toBe(true);
   });
   it('IT and IT networks still veto', async () => {
     const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
-    expect(namesRoadBridgeWork('IT support for highway maintenance offices')).toBe(false);
-    expect(namesRoadBridgeWork('highway network security maintenance')).toBe(false);
+    // only the uppercase acronym can veto this one (no "it support"/"it services" phrase)
+    expect(namesRoadBridgeWork('IT for highway maintenance offices')).toBe(false);
+    expect(namesRoadBridgeWork('it services for highway maintenance')).toBe(false);
+    expect(namesRoadBridgeWork('bridge ethernet network repair')).toBe(false);
+    expect(namesRoadBridgeWork('network security maintenance for highway offices')).toBe(false);
     expect(namesRoadBridgeWork('fiber network repair along the highway')).toBe(false);
   });
 });
