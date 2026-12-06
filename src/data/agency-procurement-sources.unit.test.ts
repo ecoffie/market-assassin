@@ -74,3 +74,12 @@ describe('DOE lab entries (every one, not a sample)', () => {
   });
 });
 
+describe('retired portals are not listed as live registries', () => {
+  it('Treasury SBECS (now a redirect to the OSDBU page) is not presented as a vendor registry', () => {
+    const all = Object.values(data.agencies).flatMap((a) => a.secondarySources ?? []);
+    expect(all.some((s) => (s.url ?? '').includes('sbecs.treas.gov'))).toBe(false);
+    const osdbu = all.find((s) => (s.url ?? '').includes('home.treasury.gov') && /OSDBU/.test(s.name ?? ''));
+    expect(osdbu).toMatchObject({ listsOpps: false, access: 'public' });
+  });
+});
+

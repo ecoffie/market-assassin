@@ -236,13 +236,13 @@
       "primarySources": ["sam.gov", "gsa_schedule"],
       "secondarySources": [
         {
-          "name": "Treasury SBECS",
-          "url": "https://sbecs.treas.gov/",
-          "type": "vendor_portal",
-          "platform": "custom",
+          "name": "Treasury OSDBU (small business office)",
+          "url": "https://home.treasury.gov/policy-issues/small-business-programs/small-and-disadvantaged-business-utilization",
+          "type": "information",
+          "platform": "none",
           "listsOpps": false,
-          "access": "registration",
-          "notes": "Small Business Enterprise Contacts System — vendor registry"
+          "access": "public",
+          "notes": "Treasury's Office of Small and Disadvantaged Business Utilization. The former SBECS vendor registry (sbecs.treas.gov) now redirects here (checked 2026-12-06), so it is not listed as a registry."
         }
       ],
       "spendingPatterns": {
