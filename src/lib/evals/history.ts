@@ -21,8 +21,9 @@ export const HISTORY_VERSION = 1;
  * THE rule for an unmeasured model call (one rule for the spend tracker, per-case cost and history): no trace usage,
  * a trace with no token counts, or tokens priced at $0 (a model missing from the price table). Never counted as $0.
  */
-export function isUnmeasuredUsage(u: { missing: boolean; prompt_tokens: number; completion_tokens: number; cost_usd: number }): boolean {
-  return u.missing || u.prompt_tokens + u.completion_tokens === 0 || !(u.cost_usd > 0);
+export function isUnmeasuredUsage(u: { missing: boolean; prompt_tokens: number; completion_tokens: number; cost_usd: number; unpriced_steps?: number }): boolean {
+  // …or ANY step was unpriced (a priced planner + an unpriced answer is a partial cost, not a measured one).
+  return u.missing || u.prompt_tokens + u.completion_tokens === 0 || !(u.cost_usd > 0) || (u.unpriced_steps ?? 0) > 0;
 }
 
 /**
@@ -71,6 +72,10 @@ export interface HistoryRow {
 const PUBLIC_SETTINGS = new Set(['runs_per_case', 'budget_usd', 'judge', 'post_deploy', 'snapshot_sha256', 'classification_sha256', 'profile_trade_sha256']);
 /** A string setting keeps its value only when it is a recognizable model id (a credential in the wrong env var never). */
 const MODEL_ID = /^(?:claude|gpt|o\d|gemini|llama|mistral|grok|deepseek|qwen|openai|anthropic|groq)[\w.:\/-]{0,78}$/i;
+/** A model id as it may be recorded anywhere (manifest, summary, history); anything else is "[set]". */
+export function publicModelId(v: string): string {
+  return MODEL_ID.test(v) && !v.includes('//') ? v : '[set]';
+}
 
 const quantile = (xs: number[], q: number): number | null => {
   if (!xs.length) return null;

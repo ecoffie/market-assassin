@@ -181,3 +181,27 @@ describe('pre-check @ 3b42cb81: summary total counts every run', () => {
     expect(s.cost.per_case_usd).toBeCloseTo(0.01, 6);
   });
 });
+
+describe('pre-check @ 846cc97f: partial pricing is unmeasured; judge only as a model id; summary counts unmeasured RUNS', () => {
+  it('a turn with a priced planner and an unpriced answer is unmeasured (partial cost)', async () => {
+    const { isUnmeasuredUsage } = await import('./history');
+    expect(isUnmeasuredUsage({ missing: false, prompt_tokens: 500, completion_tokens: 50, cost_usd: 0.002, unpriced_steps: 1 })).toBe(true);
+    const { turnUsage } = await import('../chat/eval/eval-run');
+    const u = turnUsage([{ planner: { model: 'gpt-4o', usage: { prompt_tokens: 100, completion_tokens: 10 } }, answer: { model: 'no-such-model-xyz', usage: { prompt_tokens: 100, completion_tokens: 10 } } }]);
+    expect(u.unpriced_steps).toBe(1);
+    expect(isUnmeasuredUsage(u)).toBe(true);
+  });
+
+  it('publicModelId keeps a model id and hides anything else', async () => {
+    const { publicModelId } = await import('./history');
+    expect(publicModelId('claude-opus-5-5')).toBe('claude-opus-5-5');
+    expect(publicModelId('abcdef0123456789secret')).toBe('[set]');
+  });
+
+  it('summary.cost.unmeasured counts unmeasured RUNS (one priced + one unpriced attempt → 1)', async () => {
+    const { aggregate, summarize } = await import('./harness');
+    const c = aggregate({ id: 'a' }, [{ id: 'a', pass: true, failures: [], cost_usd: 0.01 }, { id: 'a', pass: true, failures: [], cost_usd: null }], 2);
+    const s = summarize({ suite: 's', kind: 'model', config: null, sha: null, at: '2030-01-01T00:00:00Z', runs_per_case: 2, results: [c], stopped: null, fingerprint: null });
+    expect(s.cost.unmeasured).toBe(1);
+  });
+});

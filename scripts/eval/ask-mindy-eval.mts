@@ -25,7 +25,7 @@ import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
 import { execSync } from 'node:child_process';
 import { buildRunFingerprint, canonicalJson, safeHost } from '../../src/lib/evals/fingerprint';
-import { historyRow, appendHistory, historyPath, isUnmeasuredUsage } from '../../src/lib/evals/history';
+import { historyRow, appendHistory, historyPath, isUnmeasuredUsage, publicModelId } from '../../src/lib/evals/history';
 import { requestedModels } from '../../src/lib/evals/suites/ask-mindy';
 import { RESEARCH_SYSTEM_STATIC } from '../../src/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '../../src/lib/chat/tier0-tools';
@@ -88,7 +88,7 @@ const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerpri
     ...(suites.includes('competition') ? compChosen.map((x) => `comp:${x.id}`) : []),
     ...(suites.includes('benchmark') ? bench.map((x) => `bench:${x.id}`) : []),
   ],
-  settings: { host: safeHost(origin.origin), judge: judge ? judgeModel : null, profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
+  settings: { host: safeHost(origin.origin), judge: judge ? publicModelId(judgeModel) : null, profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
 })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
   at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null, fingerprints,

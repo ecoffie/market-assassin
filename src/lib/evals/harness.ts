@@ -148,7 +148,7 @@ export function summarize(run: SuiteRun): RunSummary {
     pass_rate: r.length ? Number(((100 * passed) / r.length).toFixed(1)) : null,
     held_out: { cases: r.filter((x) => x.held_out).length, passed: r.filter((x) => x.held_out && x.pass === true).length },
     blockers: { cases: r.filter((x) => x.blocker).length, passed: r.filter((x) => x.blocker && x.pass === true).length },
-    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)), unmeasured: r.length - costs.length },
+    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)), unmeasured: r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : typeof x.cost_usd === 'number' ? 0 : 1), 0) },
     ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
     axes,
   };

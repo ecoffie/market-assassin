@@ -36,7 +36,7 @@ import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
 import { listMcpTools } from '@/lib/mcp/tool-registry';
 import { safeHost } from '../fingerprint';
-import { isUnmeasuredUsage } from '../history';
+import { isUnmeasuredUsage, publicModelId } from '../history';
 import { createHash } from 'node:crypto';
 
 /**
@@ -137,7 +137,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         settings: {
           host: safeHost(ctx.args.host),
           // Same condition runCase uses to judge (any --judge value), so the record matches what ran.
-          judge: ctx.args.judge ? (process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
+          // A judge value is recorded only when it looks like a model id (a credential in the env var never is).
+          judge: ctx.args.judge ? publicModelId(process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
           // Free text that can describe a customer: its hash only, never the words.
           profile_trade_sha256: ctx.args['profile-trade'] ? createHash('sha256').update(ctx.args['profile-trade']).digest('hex') : null,
         },
@@ -173,7 +174,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           if (clash) return { ...m, pass: null, axes, failures: [], error: clash };
           row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, {
             model: judgeModel, answeringModel: u.answer_model,
-            onUsage: (model, usage) => { const n = normalizeUsage(usage); ctx.addSpend(n ? costOf(model, n) : null); },
+            // An unpriced judge call (tokens but $0) is unmeasured, never $0.
+            onUsage: (model, usage) => { const n = normalizeUsage(usage); const c = n ? costOf(model, n) : null; ctx.addSpend(n && c !== null && (c > 0 || (n.prompt_tokens || 0) + (n.completion_tokens || 0) === 0) ? c : null); },
           }, root);
           if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
           axes.judge = !row.grade?.blocks_release;
