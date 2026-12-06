@@ -5,11 +5,9 @@ import Link from 'next/link';
 
 export default function RecompeteLockedPage() {
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [hasAccess, setHasAccess] = useState(false);
-  const [accessMethod, setAccessMethod] = useState<'email' | 'password'>('email');
   const [accessEmail, setAccessEmail] = useState('');
 
   // Check for cached access on mount
@@ -18,9 +16,13 @@ export default function RecompeteLockedPage() {
     if (cached) {
       try {
         const data = JSON.parse(cached);
-        if (data.hasAccess && data.expiresAt > Date.now()) {
+        // Only an email-verified entry counts. The retired shared-password unlock cached
+        // { hasAccess, expiresAt } with no email; those entries no longer open the tool.
+        if (data.hasAccess && data.expiresAt > Date.now() && typeof data.email === 'string' && data.email.includes('@')) {
           setHasAccess(true);
-          if (data.email) setAccessEmail(data.email);
+          setAccessEmail(data.email);
+        } else {
+          localStorage.removeItem('recompeteAccess');
         }
       } catch {
         // Invalid cache, ignore
@@ -77,37 +79,6 @@ export default function RecompeteLockedPage() {
     }
   };
 
-  const handlePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-
-    try {
-      const response = await fetch('/api/verify-recompete-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        // Cache access for 30 days
-        localStorage.setItem('recompeteAccess', JSON.stringify({
-          hasAccess: true,
-          expiresAt: Date.now() + (30 * 24 * 60 * 60 * 1000),
-        }));
-        setHasAccess(true);
-      } else {
-        setError(data.error || 'Invalid password');
-      }
-    } catch {
-      setError('Failed to verify password');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // If has access, show the tool
   if (hasAccess) {
     const iframeSrc = accessEmail
@@ -139,31 +110,6 @@ export default function RecompeteLockedPage() {
         <div className="mb-8 pb-6 border-b border-(--mp-hair)">
           <p className="text-(--mp-muted) text-sm mb-4 font-medium">Already have access?</p>
 
-          {/* Toggle between email and password */}
-          <div className="flex justify-center gap-2 mb-4">
-            <button
-              onClick={() => setAccessMethod('email')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                accessMethod === 'email'
-                  ? 'bg-(--mp-navy) text-white'
-                  : 'bg-(--mp-wash) text-(--mp-muted) hover:bg-(--mp-wash)'
-              }`}
-            >
-              Email
-            </button>
-            <button
-              onClick={() => setAccessMethod('password')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                accessMethod === 'password'
-                  ? 'bg-(--mp-navy) text-white'
-                  : 'bg-(--mp-wash) text-(--mp-muted) hover:bg-(--mp-wash)'
-              }`}
-            >
-              Password
-            </button>
-          </div>
-
-          {accessMethod === 'email' ? (
             <form onSubmit={handleEmailSubmit} className="flex gap-2">
               <input
                 type="email"
@@ -181,25 +127,6 @@ export default function RecompeteLockedPage() {
                 {loading ? '...' : 'Verify'}
               </button>
             </form>
-          ) : (
-            <form onSubmit={handlePasswordSubmit} className="flex gap-2">
-              <input
-                type="text"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-                style={{ color: 'var(--mp-ink)', backgroundColor: 'var(--mp-surface)' }}
-                className="flex-1 px-4 py-3 border border-(--mp-line) rounded-lg text-center"
-              />
-              <button
-                type="submit"
-                disabled={loading || !password}
-                className="px-6 py-3 bg-(--mp-wash) hover:bg-(--mp-wash) text-(--mp-ink) rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {loading ? '...' : 'Unlock'}
-              </button>
-            </form>
-          )}
 
           {error && (
             <p className="text-(--mp-crit) text-sm mt-3">{error}</p>

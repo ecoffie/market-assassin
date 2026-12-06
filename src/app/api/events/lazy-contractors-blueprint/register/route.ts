@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, lazyBlueprintZoomEvent } from '@/lib/events/lazy-contractors-blueprint';
+import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, lazyBlueprintIsOver, lazyBlueprintZoomEvent } from '@/lib/events/lazy-contractors-blueprint';
 import { addZoomRegistrant, zoomConfigured } from '@/lib/zoom/client';
 import { changeContactTags, registerContactForEvent } from '@/lib/ghl/event-registration';
 import { normalizePhoneNumber, sendSmsToContact } from '@/lib/ghl/sms';
@@ -17,6 +17,10 @@ const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0
  * "MD Lazy Contractors Blueprint" (+ "sms-opt-in" when they consent to texts).
  */
 export async function POST(req: NextRequest) {
+  // Registration is closed after the live event: no new GHL contacts, Zoom seats, emails or texts.
+  if (lazyBlueprintIsOver()) {
+    return NextResponse.json({ success: false, error: 'Registration for this event is closed.' }, { status: 410 });
+  }
   let body: Record<string, unknown>;
   try {
     body = await req.json();

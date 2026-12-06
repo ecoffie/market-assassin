@@ -18,6 +18,8 @@ Every number below was checked against the live DB on 2026-07-16, not inferred.
 
 Instrumentation gap closed anyway so the *next* transient is diagnosable: the catch in `sync-recompete-contracts/route.ts` now unwraps `error.cause` (code/errno) and any HTTP status into the recorded message, instead of logging the bare useless `fetch failed`. Purely additive; can only prove out on a future failure.
 
+**Re-verified and closed 2026-12-06 (Q8, Release Bay ruling).** `main` now has all three safeguards: the catch records `error.cause` (#380), transient USASpending page requests are retried, and a failed shard returns HTTP 500 instead of a silent partial. A read-only check of `recompete_naics_sync` found 478 NAICS states: `ok` 456, `empty` 21, `error` 0 (no fetch failures). One row carries a legacy invalid NAICS value; that is data hygiene, not this bug. Nothing further to do here.
+
 <details><summary>Original 2026-07-16 finding (kept for context)</summary>
 
 `recompete_naics_sync`, live:

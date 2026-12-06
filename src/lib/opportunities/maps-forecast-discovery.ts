@@ -21,6 +21,7 @@
  */
 import { buildDiscoveryPlan, applyForecastPlan, MAPS_POLICY, contextFor, type DiscoveryInput, type DiscoveryPlan, type PlanContext, type SurfacePolicy } from '@/lib/discovery';
 import { multiAgency } from './agency-match';
+import { forecastSetAsideOrExpr } from './forecast-set-aside-filter';
 
 type Get = (k: string) => string | null | undefined;
 
@@ -47,6 +48,10 @@ export function forecastDiscoveryRequest(
 ): MapsForecastRequest {
   const t = (k: string) => String(get(k) ?? '').trim();
   const agencies = opts?.dropAgency ? [] : multiAgency(get('agency') ?? '');
+  // The Maps set-aside checkbox (`setAside`, one key or a comma list) is a SURFACE filter, like Recompete's: it is
+  // applied after the canonical plan (so the plan stays MCP-equal) and selects the rows the pins label with the
+  // ticked group (forecast-set-aside-filter.ts). It used to be dropped here, so Coming soon ignored it.
+  const setAsideExpr = forecastSetAsideOrExpr(t('setAside'));
   const input: DiscoveryInput = {
     query: t('q') || t('search'),
     // One buyer stays a string (identical to MCP); a multi-select is a list of distinct buyers, ORed.
@@ -56,10 +61,16 @@ export function forecastDiscoveryRequest(
     psc: t('psc') || null,
     // The Forecast surface has no Maps-only positive scope (it reads q / naics / agency / state only),
     // so an exclusion-only query is valid here only with a canonical scope (NAICS, agency, state …).
-    ...(opts?.hasSurfaceScope ? { hasSurfaceScope: true } : {}),
+    ...(opts?.hasSurfaceScope || setAsideExpr ? { hasSurfaceScope: true } : {}),
   };
   const plan = buildDiscoveryPlan(input, policy, opts?.ctx ?? contextFor());
-  return { input, plan, apply: (query) => applyForecastPlan(query, plan) };
+  return {
+    input, plan,
+    apply: (query) => {
+      const q = applyForecastPlan(query, plan);
+      return setAsideExpr ? q.or(setAsideExpr) : q;
+    },
+  };
 }
 
 /** Request params → one canonical Forecast plan under MAPS_POLICY (forecast: current + future FY). */

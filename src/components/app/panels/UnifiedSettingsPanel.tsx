@@ -3,6 +3,7 @@
 import NoRefundNote from '@/components/NoRefundNote';
 import SubscriptionsCard from '@/components/billing/SubscriptionsCard';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWindowEvent } from '../useWindowEvent';
 import { MessageSquare, Check, Plus, Compass } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
@@ -687,6 +688,16 @@ export default function UnifiedSettingsPanel({ email, tier, initialSection, sect
     form as unknown as Record<string, unknown>,
     savedForm as unknown as Record<string, unknown> | null,
   );
+
+  // Email settings changed from an Ask Mindy card while Settings is open: re-read so the page shows the truth. Only for
+  // that source (this page's own saves already updated the form), and never over the customer's unsaved edits.
+  const hasUnsavedRef = useRef(false);
+  hasUnsavedRef.current = unsaved.size > 0;
+  useWindowEvent('mindy:settings-saved', (e) => {
+    if ((e.detail as { source?: string } | null)?.source !== 'ask-mindy') return;
+    if (hasUnsavedRef.current) return;
+    void loadSettings();
+  });
 
   if (loading) {
     return <MindyLoader title="Loading your settings" steps={["Your profile", "Codes and keywords", "Alert settings"]} />;

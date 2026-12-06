@@ -537,26 +537,40 @@ export interface PackageExtraction {
   elapsed_ms: number;
 }
 
+/**
+ * One extraction call, as the package path makes it. The default is callLLM's
+ * extraction chain; the offline extraction eval (scripts/extraction-eval) injects
+ * another model here so it measures that model on the exact prompts, windows,
+ * gate and merge customers get. Production callers never pass one.
+ */
+export type ExtractionModelCall = (req: {
+  system: string;
+  user: string;
+  maxTokens: number;
+  temperature: number;
+}) => Promise<{ text: string; model?: string }>;
+
 /** extractChunk with the answering model surfaced (provenance for _meta.model). */
 async function extractWindow(
   fileName: string,
   chunk: string,
   isChange: boolean,
   userEmail: string | null,
+  callModel?: ExtractionModelCall,
 ): Promise<{ rows: ComplianceRequirement[]; model?: string } | null> {
   try {
-    const { text: raw, model, provider } = await callLLM({
+    const req = {
       system: isChange ? AMENDMENT_PROMPT : SYSTEM_PROMPT,
       user: `${isChange ? 'Amendment/Q&A' : 'Solicitation'}: ${fileName || 'untitled'}\n\n--- SOURCE TEXT ---\n${chunk}`,
-      json: true,
       maxTokens: 4000,
       temperature: 0.2,
-      job: 'extraction',
-      tool: 'proposal_compliance',
-      userEmail,
-    });
+    };
+    const { text: raw, model } = callModel
+      ? await callModel(req)
+      : await callLLM({ ...req, json: true, job: 'extraction', tool: 'proposal_compliance', userEmail })
+          .then((r) => ({ text: r.text, model: r.model || r.provider }));
     const parsed = JSON.parse(raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim());
-    return { rows: Array.isArray(parsed.requirements) ? parsed.requirements : [], model: model || provider };
+    return { rows: Array.isArray(parsed.requirements) ? parsed.requirements : [], model };
   } catch (err) {
     console.warn('[compliance] window failed (all providers):', err instanceof Error ? err.message : err);
     return null;
@@ -578,6 +592,8 @@ export async function extractComplianceMatrixFromPackage(
     deadlineMs?: number;
     concurrency?: number;
     maxWindows?: number;
+    /** Offline eval only: the model to measure. Omitted = the production chain. */
+    callModel?: ExtractionModelCall;
   } = {},
 ): Promise<PackageExtraction> {
   const t0 = Date.now();
@@ -596,7 +612,7 @@ export async function extractComplianceMatrixFromPackage(
     const text = w.segments ? w.segments.map(([a, b]) => src.slice(a, b)).join('\n') : src.slice(w.char_start, w.char_end);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<'deadline'>((res) => { timer = setTimeout(() => res('deadline'), remaining); });
-    const r = await Promise.race([extractWindow(w.filename, text, w.is_change, opts.userEmail ?? null), late]);
+    const r = await Promise.race([extractWindow(w.filename, text, w.is_change, opts.userEmail ?? null, opts.callModel), late]);
     clearTimeout(timer);
     if (r === 'deadline') return null;
     if (r === null) { outcomes[i].status = 'failed'; return null; }

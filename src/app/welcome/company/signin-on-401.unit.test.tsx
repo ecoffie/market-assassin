@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * "Sign in to save your selections — nothing was saved." had nothing to click (Joseph Boyd,
+ * "Sign in to save your selections — nothing was saved." had nothing to click (a customer report,
  * 2026-10-25). It now carries a Sign in link that returns to THIS page, with its own ?next=.
  */
 import React, { act } from 'react';

@@ -56,7 +56,8 @@ interface MemberRow {
   created_at: string | null;
   accessSource: string | null;
 }
-interface TierCounts { all: number; pro: number; team: number; free: number }
+// null = unknown (the count failed), shown as a dash, never 0.
+interface TierCounts { all: number | null; pro: number | null; team: number | null; free: number | null }
 interface LogEntry {
   target_email: string;
   actor_email: string;
@@ -108,6 +109,9 @@ function downloadCsv(filename: string, csv: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** A tier count of null is UNKNOWN (the count failed) and reads as a dash, never 0. */
+const fmtCount = (n: number | null) => (n == null ? '—' : n.toLocaleString());
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -354,7 +358,7 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
                 }`}
               >
                 {t === 'all' ? 'All' : t === 'pro' ? 'Pro' : t === 'team' ? 'Team' : 'Free'}
-                {counts && <span className="ml-1.5 text-xs opacity-70">{counts[t].toLocaleString()}</span>}
+                {counts && <span className="ml-1.5 text-xs opacity-70">{fmtCount(counts[t])}</span>}
               </button>
             ))}
             <button
@@ -362,7 +366,7 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
               className="ml-auto rounded-lg border border-hairline px-3 py-1.5 text-xs text-ink-soft hover:bg-surface"
               aria-expanded={listOpen}
             >
-              {listOpen ? 'Hide' : 'Show'}{counts ? ` ${counts[tab].toLocaleString()}` : ''} members {listOpen ? '▲' : '▼'}
+              {listOpen ? 'Hide' : 'Show'}{counts ? ` ${fmtCount(counts[tab])}` : ''} members {listOpen ? '▲' : '▼'}
             </button>
             <button onClick={() => loadList(tab)} className="rounded-lg border border-hairline px-3 py-1.5 text-xs text-muted hover:bg-surface">
               Refresh
@@ -372,7 +376,7 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
               disabled={!!exporting}
               className="rounded-lg border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-surface disabled:opacity-50"
             >
-              {exporting && exporting.startsWith('Exporting…') ? exporting : `Download CSV${counts ? ` (${counts[tab].toLocaleString()})` : ''}`}
+              {exporting && exporting.startsWith('Exporting…') ? exporting : `Download CSV${counts ? ` (${fmtCount(counts[tab])})` : ''}`}
             </button>
           </div>
 
@@ -418,7 +422,7 @@ export default function MemberAccessSection({ adminPassword, callerEmail, fullMo
           {listOpen && (
             <div className="mt-2 flex items-center justify-between gap-3">
               <p className="text-[11px] text-faint">
-                Showing {members.length.toLocaleString()}{counts ? ` of ${counts[tab].toLocaleString()}` : ''}. {hasMore ? 'Load more, or use the look-up below for a specific email.' : 'All loaded.'}
+                Showing {members.length.toLocaleString()}{counts && counts[tab] != null ? ` of ${fmtCount(counts[tab])}` : ''}. {hasMore ? 'Load more, or use the look-up below for a specific email.' : 'All loaded.'}
               </p>
               {hasMore && (
                 <button

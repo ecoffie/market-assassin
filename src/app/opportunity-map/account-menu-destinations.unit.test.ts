@@ -1,5 +1,7 @@
 /**
- * CUTOVER GUARD — Bucket A item 6. The account menu must not send users into the legacy /app.
+ * CUTOVER GUARD — Bucket A item 6. The account menu must not send users into the legacy /app panels.
+ * (Owner, 2026-12-03: the menu is now five fixed items, including App → /app itself; Pipeline and
+ * Proposals are no longer in it. The note below is kept for any future Proposals entry.)
  *
  * ⚠️ "Proposals" DELIBERATELY POINTS AT PURSUITS, NOT AT THE PROPOSAL WORKSPACE.
  *
@@ -27,35 +29,26 @@ const menu = () => {
 };
 
 describe('account menu destinations', () => {
-  it('My Pursuits goes to the Maps-native pursuits page', () => {
+  // Owner, 2026-12-03: Pipeline (My Pursuits) and Proposals left the account menu (five items only).
+  // The guard against a pursuit-less proposal workspace still holds for anything this file links to.
+  it('never links a pursuit-less proposal workspace', () => {
     const c = menu();
-    expect(c).toContain('<a href="/opportunity-map/pursuits" role="menuitem">');
-    expect(c).not.toContain('/app?panel=pipeline');
-  });
-
-  it('Proposals goes to Pursuits — never a pursuit-less proposal workspace', () => {
-    const c = menu();
-    expect(c).toContain('<a href="/opportunity-map/pursuits" role="menuitem" id="mindyAcctProp"');
     expect(c).not.toContain('/app?panel=proposals');
-    // The dead end this test exists to prevent: a bare workspace with no pursuit context.
-    expect(c).not.toMatch(/id="mindyAcctProp"[^>]*href="\/opportunity-map\/proposal"/);
     expect(c).not.toContain('href="/opportunity-map/proposal"');
   });
 
-  it('no MENU DESTINATION points into /app (item 6 scope)', () => {
-    // Scoped to menu items. Two other /app references legitimately remain in this file and
-    // are NOT item 6's work:
-    //   • /app?panel=settings — the deliberate Bucket B `_blank` bridge (billing/security/
-    //     team live only in /app today; a tab is tolerable until those are rebuilt).
-    //     Credits & Usage is part of that same Settings page (Eric, 2026-11-10), so its link
-    //     /app?panel=settings&section=credits is the same bridge (the header credits chip adds &tab=billing).
+  it('every /app destination in the menu is one of the known bridges', () => {
+    // Unique /app references in this file:
+    //   • /app — the "App" item (owner, 2026-12-03).
+    //   • /app?panel=settings — the ONE Settings (switches in place inside /app).
+    //   • /app?panel=settings&section=credits&tab=billing — the header Pro badge / "Add credits" chip
+    //     (outside the dropdown, painted by paintPlan).
     //   • /app?next= — the sign-in button's FALLBACK, used only if openSignInModal is absent.
-    //     The modal is the primary path; this is the defensive branch, not a destination.
-    // Unique destinations: the header Pro badge (2026-11-15) reuses the credits chip's billing bridge.
-    //   • /app?panel=settings&section=billing — "Manage or cancel subscription" (Eric, 2026-11-27): the same
-    //     Settings bridge, opened at the Billing card, so cancelling is one click from every page.
     const appLinks = Array.from(new Set(menu().match(/href="\/app[^"]*"/g) || [])).sort();
-    expect(appLinks).toEqual(['href="/app?next="', 'href="/app?panel=settings"', 'href="/app?panel=settings&section=billing"', 'href="/app?panel=settings&section=credits"', 'href="/app?panel=settings&section=credits&tab=billing"']);
+    expect(appLinks).toEqual(['href="/app?next="', 'href="/app?panel=settings&section=credits&tab=billing"']);
+    // The dropdown items themselves come from ACCOUNT_MENU_ITEMS (pinned in account-menu-items.unit.test.ts).
+    expect(menu()).toContain("href: '/app'");
+    expect(menu()).toContain("href: '/app?panel=settings'");
   });
 
   it('no menu item points at the legacy pipeline or proposals panels', () => {

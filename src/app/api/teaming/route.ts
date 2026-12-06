@@ -12,8 +12,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
-import { resolveActiveWorkspace, recordAppActivity, clientNotificationEmail } from '@/lib/app/workspace';
+import { resolveActiveWorkspace, recordAppActivity, clientNotificationEmail, rowsVisibleToCaller, canCallerTouchRow } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -52,7 +54,7 @@ export interface TeamingPartner {
 }
 
 // GET - List saved partners
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
   const status = request.nextUrl.searchParams.get('status');
   const type = request.nextUrl.searchParams.get('type');
@@ -88,7 +90,9 @@ export async function GET(request: NextRequest) {
       query = query.eq('partner_type', type);
     }
 
-    const { data: partners, error } = await query;
+    const { data: rawPartners, error } = await query;
+    // Inside a shared workspace only the caller's own partners and those of members who may share it.
+    const partners = rawPartners ? await rowsVisibleToCaller(rawPartners as Array<{ user_email?: string | null }>, email, workspaceId, { asClient }) : rawPartners;
 
     if (error) {
       if (error.code === '42P01') {
@@ -132,6 +136,7 @@ export async function GET(request: NextRequest) {
       stats
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('Teaming GET error:', error);
     return NextResponse.json(
       { error: 'Failed to fetch partners' },
@@ -141,7 +146,7 @@ export async function GET(request: NextRequest) {
 }
 
 // POST - Save a teaming partner
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   try {
     const body: TeamingPartner = await request.json();
 
@@ -203,6 +208,7 @@ export async function POST(request: NextRequest) {
       message: 'Partner saved'
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('Teaming POST error:', error);
     return NextResponse.json(
       { error: 'Failed to save partner' },
@@ -212,7 +218,7 @@ export async function POST(request: NextRequest) {
 }
 
 // PATCH - Update partner
-export async function PATCH(request: NextRequest) {
+async function patchHandler(request: NextRequest) {
   try {
     const body = await request.json();
     const { id, user_email, ...updates } = body;
@@ -237,6 +243,9 @@ export async function PATCH(request: NextRequest) {
       updates.last_contact = new Date().toISOString().split('T')[0];
     }
 
+    if (!(await canCallerTouchRow('user_teaming_partners', id, scopedEmail, workspaceId, { asClient }))) {
+      return NextResponse.json({ error: 'Teaming partner not found or access denied' }, { status: 404 });
+    }
     const { data, error } = await getSupabase()
       .from('user_teaming_partners')
       .update(updates)
@@ -263,6 +272,7 @@ export async function PATCH(request: NextRequest) {
       partner: data
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('Teaming PATCH error:', error);
     return NextResponse.json(
       { error: 'Failed to update partner' },
@@ -272,7 +282,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 // DELETE - Remove partner
-export async function DELETE(request: NextRequest) {
+async function deleteHandler(request: NextRequest) {
   try {
     const body = await request.json();
     const { id, user_email } = body;
@@ -290,6 +300,9 @@ export async function DELETE(request: NextRequest) {
     const { workspaceId, asClient } = await resolveActiveWorkspace(user_email, request);
     const scopedEmail = asClient ? clientNotificationEmail(workspaceId) : user_email.toLowerCase();
 
+    if (!(await canCallerTouchRow('user_teaming_partners', id, scopedEmail, workspaceId, { asClient }))) {
+      return NextResponse.json({ error: 'Teaming partner not found or access denied' }, { status: 404 });
+    }
     const { error } = await getSupabase()
       .from('user_teaming_partners')
       .delete()
@@ -303,10 +316,28 @@ export async function DELETE(request: NextRequest) {
       message: 'Partner removed'
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessUnknownError) throw error;
     console.error('Teaming DELETE error:', error);
     return NextResponse.json(
       { error: 'Failed to remove partner' },
       { status: 500 }
     );
   }
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const patchChecked = withAccessCheck(patchHandler);
+export async function PATCH(request: NextRequest) {
+  return patchChecked(request);
+}
+const deleteChecked = withAccessCheck(deleteHandler);
+export async function DELETE(request: NextRequest) {
+  return deleteChecked(request);
 }

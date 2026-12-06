@@ -119,7 +119,7 @@ one-story-per-card. So contacts CAN get the DNA treatment and live on ONE map wi
   magic — but needs that shape/color discipline to stay legible.
 - **DECISION (Eric 2026-08-03): keep the CURRENT epic to the 3 opportunity lifecycles.** Companies-DNA
   = its own later epic ("DNA is the universal identity layer across every entity on the map"). Records
-  the insight without widening work in flight. When picked up: write `tasks/EPIC-companies-dna.md`.
+  the insight without widening work in flight. When picked up: write `tasks/EPIC-companies-dna.md`. (planned)
 
 ## The thesis (Eric, 2026-08-03)
 

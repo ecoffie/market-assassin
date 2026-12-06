@@ -124,6 +124,12 @@ export interface RollupProfile {
   last_action_date: string;
   distinct_agency_count: number;
   distinct_naics_count: number;
+  /**
+   * Present ONLY on a profile synthesized from ONE recipient row (getRollupOrSingleBySlug's
+   * fallback): that registration's own SAM parent. The page resolver uses it to tell a confirmed
+   * alias (the parent family containing this exact UEI) from a same-name, different entity.
+   */
+  single?: { parent_uei: string | null };
 }
 
 // Shared SQL fragment: the computed-slug expression mirrors recipientSlug()
@@ -305,6 +311,7 @@ export async function getRollupOrSingleBySlug(
     last_action_date: recipient.last_action_date,
     distinct_agency_count: Number(recipient.distinct_agency_count || 0),
     distinct_naics_count: Number(recipient.distinct_naics_count || 0),
+    single: { parent_uei: recipient.parent_uei ?? null },
   };
 }
 
@@ -1457,6 +1464,39 @@ export async function getTopRecipientsForSitemap(
     // simply omits contractors — fail closed. An omitted URL returns on the next
     // warm; a drained quota is a day-long product outage.
     cacheOnly: true,
+  });
+}
+
+/**
+ * Re-materialize the sitemap's recipient list in KV (the same key and SQL as
+ * getTopRecipientsForSitemap). CRON-ONLY: called by /api/cron/warm-contractor-pages
+ * when that list is cold, never from a crawler-reachable route.
+ *
+ * Why it exists (2026-11-30): the key has a 90-day TTL and nothing scheduled rebuilt it.
+ * It expired ~90 days after the v4 DATA_VERSION bump, the contractor, contracts and
+ * contractor-tab sitemaps went 503, and the hourly warmer (which reads the same list)
+ * silently warmed nothing. One small scan (~0.016 GB), at most once per expiry.
+ */
+export async function warmTopRecipientsForSitemap(
+  limit = 12000,
+): Promise<SitemapRecipientRow[]> {
+  return queryCached<SitemapRecipientRow>({
+    cacheKey: `sitemap:top-recipients:${limit}:v6`,
+    query: `
+      SELECT
+        rollup_uei,
+        rollup_name AS recipient_name,
+        total_obligated,
+        award_count,
+        distinct_agency_count,
+        distinct_naics_count
+      FROM ${BQ_TABLES.recipientsRollup}
+      WHERE rollup_name IS NOT NULL AND rollup_name != ''
+      ORDER BY total_obligated DESC
+      LIMIT @limit
+    `,
+    params: { limit },
+    cacheOnly: false,
   });
 }
 

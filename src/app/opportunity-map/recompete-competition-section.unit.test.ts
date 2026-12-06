@@ -39,7 +39,9 @@ describe('recompete drawer: how the current award was competed', () => {
     expect(h).toContain('How the current award was competed');
     expect(h).toContain('Offers received</div><div class="bf-v">4</div>');
     expect(h).toContain('Set-aside on the award</div><div class="bf-v">SDVOSB</div>');
-    expect(h).toContain('Options to</div><div class="bf-v">D(2029-09-30) (current period ends D(2026-09-30))');
+    expect(h).toContain('Current period ends</div><div class="bf-v">D(2026-09-30)</div>');
+    expect(h).toContain('Options to</div><div class="bf-v">D(2029-09-30)</div>');
+    expect(h.indexOf('Current period ends')).toBeLessThan(h.indexOf('Options to'));
     expect(h).toContain('From the USASpending award record.');
   });
 
@@ -59,7 +61,8 @@ describe('recompete drawer: how the current award was competed', () => {
   it('no options remaining: shows the potential end without claiming options', () => {
     const h = render({ ...base, potential_end: '2026-09-30' });
     expect(h).not.toContain('Options to');
-    expect(h).toContain('Potential end</div><div class="bf-v">D(2026-09-30) (no options remaining on the record)');
+    expect(h).toContain('Potential end</div><div class="bf-v">D(2026-09-30) (no options left)');
+    expect(h).not.toContain('Current period ends');
   });
 
   it('nothing on the record: one honest line, no table', () => {

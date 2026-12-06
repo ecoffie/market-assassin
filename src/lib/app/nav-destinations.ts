@@ -20,7 +20,7 @@ export interface NavDestination {
 
 export const NAV_DESTINATIONS = {
   my_documents: { panel: 'vault', context: { section: 'documents' }, label: 'My Documents' },
-  my_pursuits: { panel: 'pipeline', label: 'My Pursuits' },
+  my_pursuits: { panel: 'pipeline', label: 'Pipeline' },
   alert_settings: { panel: 'settings', context: { section: 'alerts' }, label: 'Settings → Alerts & matching' },
   billing: { panel: 'settings', context: { section: 'billing' }, label: 'Settings → Billing & credits' },
 } as const satisfies Record<string, NavDestination>;
