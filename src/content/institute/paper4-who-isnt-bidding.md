@@ -2,7 +2,7 @@
 
 ### The number one reason firms don't bid is that they never heard about it — and it costs you on every award
 
-**A GovCon Giants / Mindy white paper for mayors, councils and city administrators**
+**A Mindy white paper, published by GovCon Giants AI, for mayors, councils and city administrators**
 Draft — August 2026
 
 ---
@@ -125,9 +125,9 @@ In rough order of cost:
 
 ## Where we fit
 
-**Mindy publishes municipal, county and district solicitations on a free public map.** Cities post at no cost. Businesses search at no cost. There is no subscription between a public notice and the public that paid for it.
+**Our plan is a free public map of municipal, county and district solicitations.** It is not live yet: today Mindy covers federal opportunities. The aim is that cities post at no cost and businesses search at no cost, with no subscription between a public notice and the public that paid for it.
 
-We are onboarding cities one at a time and publishing what we learn — including bid counts and local award share, which currently exist nowhere as public statistics.
+We intend to bring cities on one at a time and publish what we learn, including bid counts and local award share, which currently exist nowhere as public statistics.
 
 ---
 
@@ -151,4 +151,4 @@ DemandStar / Euna OpenBids published supplier pricing and terms of use (2026). *
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*

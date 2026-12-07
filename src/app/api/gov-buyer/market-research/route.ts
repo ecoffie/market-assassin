@@ -18,6 +18,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireGovBuyer } from '@/lib/gov-buyer/auth';
+import { measuredCapableDepth } from '@/lib/gov-buyer/capable-depth';
 import { runMarketResearch } from '@/lib/gov-buyer/market-research';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const result = await runMarketResearch({ naics, state, setAside, includeEmerging, limit });
-    return NextResponse.json({ success: true, ...result });
+    return NextResponse.json({ success: true, ...result, capableDepth: measuredCapableDepth(result) });
   } catch (err) {
     console.error('[gov-buyer/market-research]', err);
     return NextResponse.json(
