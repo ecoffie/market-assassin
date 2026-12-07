@@ -15,6 +15,8 @@ predicts the follow-on start. 43 of the 82 test contracts were scored from publi
 `award_id` is USAspending's `contract_award_unique_key` (= `awards.award_id`), e.g.
 `CONT_AWD_HHSF223201710133C_7524_-NONE-_-NONE-`.
 
+**Update 2026-12-07 (issue #3143):** Eric authorized the public branch; Q1+Q2 are replaced by one query (Q3, below the cap). See the issue comment.
+
 ## Query (parameterized; pass the 82 values as ARRAY<STRING> parameters)
 
 ```sql
