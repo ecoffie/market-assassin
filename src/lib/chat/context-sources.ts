@@ -106,7 +106,7 @@ export const LEDGER_MAX_ITEMS = 50;
 const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:\-/]{2,63}$/;
 
 /** Tools whose results are the caller's own (or an authorized client's) account data. */
-export const PRIVATE_SOURCE_TOOLS: ReadonlySet<string> = new Set(['get_my_pipeline', 'search_my_vault', 'draft_proposal', 'draft_proposal_section', 'find_my_documents', 'create_document', 'create_email_draft']);
+export const PRIVATE_SOURCE_TOOLS: ReadonlySet<string> = new Set(['get_my_pipeline', 'search_my_vault', 'draft_proposal', 'draft_proposal_section', 'find_my_documents', 'search_my_pursuit_documents', 'create_document', 'create_email_draft']);
 
 const TOOL_LABELS: Record<string, string> = {
   get_expiring_contracts: 'Expiring contracts (USASpending via Mindy recompete data)',
@@ -130,6 +130,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_my_pipeline: 'Your pursuits',
   search_my_vault: 'Your Vault records',
   find_my_documents: 'Your saved documents (Vault)',
+  search_my_pursuit_documents: 'Your pursuit documents',
   create_document: 'Document Mindy saved to your Vault',
   search_web: 'Open web (Serper)',
   read_web_page: 'Open web page',
@@ -355,6 +356,15 @@ export function renderedStub(s: ContextSource): string {
     note: 'These records are shown to the user in the VERIFIED RECORD LIST; read them there.',
     ...(Object.keys(meta).length ? { _meta: meta } : {}),
   });
+}
+
+/** Published, non-private sources from a turn that may verify an email-draft recipient (`owner === null` only). */
+export function verifiedSourcesForEmailDraft(
+  sources: readonly ContextSource[],
+): Array<{ text: string; officialOnly: boolean }> {
+  return sources
+    .filter((x) => x.owner === null && (x.status === 'ok' || x.status === 'truncated'))
+    .map((x) => ({ text: x.content, officialOnly: x.tool === 'search_web' || x.tool === 'read_web_page' }));
 }
 
 /** This turn's sources that actually returned data, as chat citations (the existing CitedSource shape). */
