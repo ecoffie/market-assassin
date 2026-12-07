@@ -18,7 +18,12 @@ const regState = vi.hoisted(() => ({
   result: { _meta: { grounded: true, degraded: false } } as Record<string, unknown>,
 }));
 
-vi.mock('@/lib/ambassadors/store', () => ({ isApprovedAmbassador: vi.fn(async () => regState.ambassador) }));
+const ambRefunds: Array<{ email: string; month: string; credits: number }> = [];
+vi.mock('@/lib/ambassadors/store', () => ({
+  reserveAmbassadorCall: vi.fn(async (email: string, credits: number) =>
+    regState.ambassador && credits > 0 ? { email, month: '2026-12', credits } : null),
+  refundAmbassadorCall: vi.fn(async (r: { email: string; month: string; credits: number }) => { ambRefunds.push(r); }),
+}));
 vi.mock('@/lib/mcp/tool-registry', () => ({
   isMcpTool: vi.fn(() => true),
   creditsFor: vi.fn(() => regState.price),
@@ -45,6 +50,7 @@ const logCalls = () => (credits.logCall as any).mock.calls.map((c: unknown[]) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ambRefunds.length = 0;
   regState.ambassador = false;
   regState.price = 50;
   regState.result = { _meta: { grounded: true, degraded: false } };
@@ -59,6 +65,7 @@ describe('#3074 — #2998 Ambassador telemetry is never skewed to failed', () =>
     expect(out.ok).toBe(true);
     expect(out.creditsCharged).toBe(0);
     expect(logCalls().at(-1)).toMatchObject({ status: 'success', creditsCharged: 0 });
+    expect(ambRefunds).toEqual([]);
   });
 
   it('approved Ambassador calling a priced tool with degraded+ungrounded logs status: uncharged (same as paid callers), not failed', async () => {
@@ -69,6 +76,7 @@ describe('#3074 — #2998 Ambassador telemetry is never skewed to failed', () =>
     expect(out.ok).toBe(true);
     expect(out.creditsCharged).toBe(0);
     expect(logCalls().at(-1)).toMatchObject({ status: 'uncharged', creditsCharged: 0 });
+    expect(ambRefunds).toEqual([{ email: 'amb@example.com', month: '2026-12', credits: 10 }]);
   });
 
   it('genuinely free tool (get_balance, price 0) with degraded result still logs status: failed', async () => {

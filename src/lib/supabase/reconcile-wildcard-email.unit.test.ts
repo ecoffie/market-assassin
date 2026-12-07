@@ -1,6 +1,6 @@
 /**
  * reconcileEntitlementsFromPurchases GRANTS flags on every new profile (getOrCreateProfile). A profile email made of
- * LIKE wildcards (`*@gmail.com`) must never inherit another buyer's purchases.
+ * LIKE wildcards (`*@example.com`) must never inherit another buyer's purchases.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { purchasesQuery } from '@/lib/billing/__test-helpers__/postgrest-purchases-mock';
@@ -24,12 +24,12 @@ vi.mock('@/lib/briefings/access', () => ({ grantBriefingsAccess: vi.fn() }));
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://sb.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
-  h.rows = [{ user_email: 'victim@gmail.com', tier: null, bundle: 'ultimate-govcon-bundle', status: 'completed', superseded_by: null }];
+  h.rows = [{ user_email: 'victim@example.com', tier: null, bundle: 'ultimate-govcon-bundle', status: 'completed', superseded_by: null }];
   h.profileWrites = 0;
 });
 
 describe('reconcileEntitlementsFromPurchases never matches by pattern', () => {
-  it.each(['*@gmail.com', '%@gmail.com', '_ictim@gmail.com'])('%s inherits nothing', async (email) => {
+  it.each(['*@example.com', '%@example.com', '_ictim@example.com'])('%s inherits nothing', async (email) => {
     const { reconcileEntitlementsFromPurchases } = await import('./user-profiles');
     const r = await reconcileEntitlementsFromPurchases(email);
     expect(r.tiers).toEqual([]);
@@ -39,7 +39,7 @@ describe('reconcileEntitlementsFromPurchases never matches by pattern', () => {
 
   it('the real owner still gets their purchase replayed', async () => {
     const { reconcileEntitlementsFromPurchases } = await import('./user-profiles');
-    const r = await reconcileEntitlementsFromPurchases('Victim@Gmail.com');
+    const r = await reconcileEntitlementsFromPurchases('Victim@Example.com');
     expect(r.tiers).toEqual(['ultimate-govcon-bundle']);
   });
 });

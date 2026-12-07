@@ -154,3 +154,10 @@ describe('export order (Codex review on #2859)', () => {
     expect(out).toEqual(['b', 'c', 'a']);
   });
 });
+
+it('renders an unmeasured capable count separately from a measured zero in the memo', async () => {
+  const { ruleOfTwoCountLine } = await import('./memo-model');
+  const research = { capableDepth: 0, query: { naics: '561720' }, ruleOfTwoExclusions: null as never };
+  expect(ruleOfTwoCountLine({ ...research, dataDegraded: true })).toContain('not measured');
+  expect(ruleOfTwoCountLine({ ...research, dataDegraded: false })).toContain('Rule of Two: 0');
+});

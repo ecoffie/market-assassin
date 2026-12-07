@@ -136,6 +136,9 @@ async function searchAwardNames(query: string): Promise<{ rows: AwardNameCandida
     sortBy: 'total_obligated',
     liveBq: true,
   });
+  if (res.status === 'unavailable' || res.status === 'coverage_incomplete') {
+    throw new Error('Award-warehouse name search did not return a complete result');
+  }
   const rows = (res.rows || []).map(toCandidate);
   const total = res.total > 0 ? res.total : rows.length;
   return { rows, total };
@@ -148,8 +151,8 @@ async function uniqueBySlug(name: string): Promise<AwardNameResolution | null> {
     base, `${base}-inc`, `${base}-llc`, `${base}-corporation`, `${base}-corp`, `${base}-company`,
   ]));
   for (const slug of variants) {
-    const canonical = await resolveCanonicalSlug(slug).catch(() => null);
-    const profile = await getRollupOrSingleBySlug(canonical || slug, true).catch(() => null);
+    const canonical = await resolveCanonicalSlug(slug);
+    const profile = await getRollupOrSingleBySlug(canonical || slug, true);
     if (!profile?.rollup_uei) continue;
     return {
       status: 'unique',
