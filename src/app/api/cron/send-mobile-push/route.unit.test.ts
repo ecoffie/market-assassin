@@ -12,6 +12,7 @@ const state = {
   tokens: [] as Array<{ id: number; user_email: string; token: string; platform: 'ios' | 'android'; disabled_at: string | null }>,
   alerts: [] as Array<{ user_email: string; alert_date: string; alert_type: string; delivery_status: string; opportunities_count: number }>,
   logs: [] as Array<{ user_email: string; push_date: string; push_type: string; status: string; sent_count: number; error: string | null; created_at: string }>,
+  failLogUpdateStatuses: new Set<string>(),
 };
 
 const sendPushToDevices = vi.fn();
@@ -74,6 +75,9 @@ function makeDb() {
         }
         const matched = list.filter((r) => filters.every((f) => f(r)));
         if (mode === 'update' && payload) {
+          if (table === 'mobile_push_log' && typeof payload.status === 'string' && state.failLogUpdateStatuses.has(payload.status)) {
+            return resolve({ data: null, error: { message: `simulated ${payload.status} write failure` } });
+          }
           matched.forEach((r) => Object.assign(r, payload));
           return resolve({ data: matched.map((r) => ({ ...r })), error: null });
         }
@@ -103,6 +107,7 @@ beforeEach(() => {
     { user_email: 'alice@example.com', alert_date: DATE, alert_type: 'daily', delivery_status: 'sent', opportunities_count: 3 },
   ];
   state.logs = [];
+  state.failLogUpdateStatuses = new Set();
   vi.clearAllMocks();
   vi.stubEnv('MOBILE_PUSH_ENABLED', 'true');
   vi.useFakeTimers({ now: new Date('2029-06-15T14:00:00.000Z') });
@@ -178,6 +183,60 @@ describe('/api/cron/send-mobile-push claim, retry, and deduplication', () => {
     vi.advanceTimersByTime(PUSH_CLAIM_LEASE_MS + 60_000);
     const run2 = await call();
     expect(await run2.json()).toMatchObject({ pending: 0, pushedUsers: 0 });
+    expect(sendPushToDevices).toHaveBeenCalledTimes(1);
+  });
+
+  // Reviewer B on #1916 (@0441616f) item 2: provider success followed by failed status write leaves
+  // status='dispatching' (persisted BEFORE the provider call); a later retry past lease MUST NOT resend.
+  it('persists dispatching before provider call so a failed final status write never duplicates on retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Verify row is already 'dispatching' in DB BEFORE sendPushToDevices executes.
+    let statusAtDispatchTime: string | null = null;
+    sendPushToDevices.mockImplementationOnce(async () => {
+      statusAtDispatchTime = state.logs[0]?.status ?? null;
+      return { devices: 1, sent: 1, failed: 0, disabled: 0, errors: [] };
+    });
+    // Simulate DB failure when writing the final status='sent' after provider already accepted the push.
+    state.failLogUpdateStatuses.add('sent');
+
+    const run1 = await call();
+    expect(run1.status).toBe(200);
+    expect(statusAtDispatchTime).toBe('dispatching');
+    expect(await run1.json()).toMatchObject({ pushedUsers: 1, statusWriteFailures: 1 });
+    expect(state.logs[0]).toMatchObject({ status: 'dispatching' });
+    expect(reportCronOutcome).toHaveBeenCalledWith('send-mobile-push', 'partial', expect.stringMatching(/status write failure/));
+
+    // Later retry WELL PAST PUSH_CLAIM_LEASE_MS MUST NOT reclaim 'dispatching' or resend the push.
+    state.failLogUpdateStatuses.clear();
+    vi.advanceTimersByTime(PUSH_CLAIM_LEASE_MS * 3);
+    const run2 = await call();
+    expect(run2.status).toBe(200);
+    expect(await run2.json()).toMatchObject({ pending: 0, pushedUsers: 0 });
+    expect(sendPushToDevices).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps pre-dispatch barrier failure reclaimable (never called provider) and treats provider timeouts as ambiguous', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Fail transitioning claimed -> dispatching: provider MUST NOT be called, and row stays claimed.
+    state.failLogUpdateStatuses.add('dispatching');
+    const run1 = await call();
+    expect(await run1.json()).toMatchObject({ pending: 1, pushedUsers: 0, failedUsers: 1 });
+    expect(sendPushToDevices).not.toHaveBeenCalled();
+    expect(state.logs[0]).toMatchObject({ status: 'claimed' });
+
+    // After lease expires and DB recovers, the un-dispatched claim is reclaimed cleanly.
+    state.failLogUpdateStatuses.clear();
+    vi.advanceTimersByTime(PUSH_CLAIM_LEASE_MS + 1000);
+    // Provider returns a timeout (uncertain delivery): must record 'ambiguous' and NOT resend on retry.
+    sendPushToDevices.mockResolvedValueOnce({ devices: 1, sent: 0, failed: 1, disabled: 0, errors: ['timeout'] });
+    const run2 = await call();
+    expect(await run2.json()).toMatchObject({ pending: 1, pushedUsers: 0, failedUsers: 1 });
+    expect(sendPushToDevices).toHaveBeenCalledTimes(1);
+    expect(state.logs[0]).toMatchObject({ status: 'ambiguous' });
+
+    vi.advanceTimersByTime(PUSH_CLAIM_LEASE_MS * 2);
+    const run3 = await call();
+    expect(await run3.json()).toMatchObject({ pending: 0, pushedUsers: 0 });
     expect(sendPushToDevices).toHaveBeenCalledTimes(1);
   });
 });

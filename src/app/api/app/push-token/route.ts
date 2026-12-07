@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { getWriteClient } from '@/lib/supabase/server-clients';
+import { signPushRevokeToken, verifyPushRevokeToken } from '@/lib/push/revoke-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,8 @@ function parse(body: Record<string, unknown>) {
   const email = typeof body.email === 'string' ? body.email.toLowerCase().trim() : '';
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   const platform = body.platform === 'ios' || body.platform === 'android' ? body.platform : null;
-  return { email, token, platform };
+  const revokeToken = typeof body.revokeToken === 'string' ? body.revokeToken.trim() : '';
+  return { email, token, platform, revokeToken };
 }
 
 export async function POST(request: NextRequest) {
@@ -40,17 +42,23 @@ export async function POST(request: NextRequest) {
     console.error('[push-token] upsert failed', error.message);
     return NextResponse.json({ success: false, error: 'Could not register device' }, { status: 500 });
   }
-  return NextResponse.json({ success: true });
+  const revokeToken = signPushRevokeToken(email, token);
+  return NextResponse.json({ success: true, ...(revokeToken ? { revokeToken } : {}) });
 }
 
 export async function DELETE(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  const { email, token } = parse(body);
+  const { email, token, revokeToken } = parse(body);
   if (!email || !TOKEN_RE.test(token)) {
     return NextResponse.json({ success: false, error: 'email and token are required' }, { status: 400 });
   }
-  const auth = requireMIAuthSession(request, email);
-  if (!auth.ok) return auth.response;
+  // Authorize via EITHER a live verified MI session OR the device-scoped HMAC revocation token
+  // minted on POST (which can only disable this exact email+token after local sign-out/restart).
+  const hasRevokeProof = verifyPushRevokeToken(revokeToken, email, token);
+  if (!hasRevokeProof) {
+    const auth = requireMIAuthSession(request, email);
+    if (!auth.ok) return auth.response;
+  }
 
   const { error } = await getWriteClient()
     .from('mobile_push_tokens')

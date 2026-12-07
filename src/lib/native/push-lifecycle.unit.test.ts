@@ -10,7 +10,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   NativePushLifecycle,
+  PUSH_PENDING_REVOCATIONS_KEY,
   PUSH_REGISTERED_KEY,
+  readPendingPushRevocations,
   readStoredPushBinding,
   unregisterStoredNativePush,
   type PushStorageLike,
@@ -172,8 +174,13 @@ describe('NativePushLifecycle (sign-in, sign-out, opt-out, account switch)', () 
     const storage = makeStorage();
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 })) as unknown as typeof fetch;
     let resolvePerm!: (v: { receive: string }) => void;
+    let markPermEntered!: () => void;
+    const permEntered = new Promise<void>((r) => { markPermEntered = r; });
     const plugin = {
-      checkPermissions: vi.fn(() => new Promise<{ receive: string }>((r) => { resolvePerm = r; })),
+      checkPermissions: vi.fn(() => {
+        markPermEntered();
+        return new Promise<{ receive: string }>((r) => { resolvePerm = r; });
+      }),
       requestPermissions: vi.fn(async () => ({ receive: 'granted' })),
       register: vi.fn(async () => {}),
     };
@@ -186,6 +193,7 @@ describe('NativePushLifecycle (sign-in, sign-out, opt-out, account switch)', () 
     });
 
     const signInPromise = lc.syncAccount('alice@example.com');
+    await permEntered;
     await lc.syncAccount(null);
     resolvePerm({ receive: 'granted' });
     await signInPromise;
@@ -238,5 +246,81 @@ describe('NativePushLifecycle (sign-in, sign-out, opt-out, account switch)', () 
 
     expect(order).toEqual(['POST:start', 'POST:end', 'DELETE:start', 'DELETE:end']);
     expect(readStoredPushBinding(storage)).toBeNull();
+  });
+
+  // Reviewer B on #1916 (@0441616f) item 1: failed DELETE on sign-out must retain a retryable
+  // revocation that survives local credential clearing and full app restart.
+  it('retains a retryable revocation with revokeToken across failed DELETE, credential wipe, and full app restart', async () => {
+    const storage = makeStorage();
+    let activeMiToken: string | null = 'mi-token-alice';
+    let serverOffline = false;
+    const deletes: Array<{ body: Record<string, unknown>; authHeader: string | null }> = [];
+
+    const fetchFn = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const method = String(init?.method || 'GET');
+      const headers = new Headers(init?.headers);
+      const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      if (method === 'POST') {
+        return new Response(JSON.stringify({ success: true, revokeToken: 'hmac-revoke-proof-alice' }), { status: 200 });
+      }
+      deletes.push({ body, authHeader: headers.get('x-mi-auth-token') });
+      if (serverOffline) {
+        return new Response(JSON.stringify({ success: false, error: 'offline' }), { status: 503 });
+      }
+      // After restart, local MI session credentials are gone: DELETE must succeed via revokeToken alone.
+      const ok = body.revokeToken === 'hmac-revoke-proof-alice' && body.email === 'alice@example.com' && body.token === TOKEN;
+      return new Response(JSON.stringify({ success: ok }), { status: ok ? 200 : 401 });
+    }) as unknown as typeof fetch;
+
+    const makePlugin = () => ({
+      checkPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      requestPermissions: vi.fn(async () => ({ receive: 'granted' })),
+      register: vi.fn(async () => {}),
+    });
+
+    const getHeaders = (email: string) => ({
+      'Content-Type': 'application/json',
+      'x-user-email': email,
+      ...(activeMiToken ? { 'x-mi-auth-token': activeMiToken } : {}),
+    });
+
+    // Session 1: Alice signs in and registers device; server mints revokeToken.
+    const lc1 = new NativePushLifecycle({ platform: 'ios', storage, fetchFn, getHeaders, plugin: makePlugin() });
+    await lc1.syncAccount('alice@example.com');
+    await lc1.onDeviceToken(TOKEN);
+    expect(readStoredPushBinding(storage)).toEqual({
+      email: 'alice@example.com',
+      token: TOKEN,
+      revokeToken: 'hmac-revoke-proof-alice',
+    });
+
+    // Device goes offline; Alice signs out and all local MI session credentials are wiped.
+    serverOffline = true;
+    const signedOutOk = await unregisterStoredNativePush({ storage, fetchFn, getHeaders });
+    activeMiToken = null;
+    await lc1.syncAccount(null);
+
+    expect(signedOutOk).toBe(false);
+    // Active registration marker is cleared (never suppresses future sign-in),
+    // while durable pending revocation (with revokeToken) survives credential clearing!
+    expect(readStoredPushBinding(storage)).toBeNull();
+    expect(storage.getItem(PUSH_PENDING_REVOCATIONS_KEY)).not.toBeNull();
+    expect(readPendingPushRevocations(storage)).toEqual([
+      { email: 'alice@example.com', token: TOKEN, revokeToken: 'hmac-revoke-proof-alice' },
+    ]);
+
+    // Full app restart while still signed out (brand-new NativePushLifecycle, zero MI credentials).
+    serverOffline = false;
+    deletes.length = 0;
+    const lc2 = new NativePushLifecycle({ platform: 'ios', storage, fetchFn, getHeaders, plugin: makePlugin() });
+    await lc2.syncAccount(null);
+
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]).toEqual({
+      body: { email: 'alice@example.com', token: TOKEN, revokeToken: 'hmac-revoke-proof-alice' },
+      authHeader: null,
+    });
+    expect(readPendingPushRevocations(storage)).toEqual([]);
+    expect(storage.getItem(PUSH_PENDING_REVOCATIONS_KEY)).toBeNull();
   });
 });

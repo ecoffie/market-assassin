@@ -37,6 +37,16 @@ type AlertRow = { user_email: string; opportunities_count: number | null };
 type PushLogRow = { user_email: string; status: string; sent_count: number | null; created_at: string };
 type RetryableClaim = { priorStatus: 'claimed' | 'failed'; createdAt: string };
 
+/**
+ * Distinguish uncertain transport failures (provider may have accepted the push before the
+ * response was lost) from definitive provider rejections (4xx/5xx/config).
+ */
+const AMBIGUOUS_PROVIDER_ERROR_RE = /timeout|timed out|abort|reset|socket|network|fetch failed|epipe|goaway/i;
+function hasUncertainProviderError(errors: string[]): boolean {
+  if (errors.length === 0) return true;
+  return errors.some((e) => !e || AMBIGUOUS_PROVIDER_ERROR_RE.test(e));
+}
+
 export async function GET(request: NextRequest) {
   // A real run needs the dispatcher's CRON_SECRET bearer; ?preview=1 (read-only) also accepts admin auth.
   const preview = request.nextUrl.searchParams.get('preview') === '1';
@@ -98,7 +108,18 @@ export async function GET(request: NextRequest) {
       if (logErr) throw new Error(`mobile_push_log read failed: ${logErr.message}`);
       for (const l of (logs || []) as PushLogRow[]) {
         const sentCount = typeof l.sent_count === 'number' ? l.sent_count : 0;
-        if (sentCount > 0 || l.status === 'sent' || l.status === 'no_device' || l.status === 'ambiguous') {
+        // Completed (`sent`, `no_device`), already-dispatched (`dispatching` — provider may have
+        // accepted the push before a crash or failed status write), ambiguous/partial sends, and
+        // live `claimed` rows (< PUSH_CLAIM_LEASE_MS) stay deduplicated. Only stale `claimed` rows
+        // (proven never to have reached the `dispatching` barrier) and definitive `failed` rows
+        // (`sent_count === 0`) are retryable.
+        if (
+          sentCount > 0 ||
+          l.status === 'sent' ||
+          l.status === 'no_device' ||
+          l.status === 'ambiguous' ||
+          l.status === 'dispatching'
+        ) {
           done.add(l.user_email);
           continue;
         }
@@ -130,7 +151,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    let pushed = 0, failedUsers = 0, sentDevices = 0, disabled = 0, outOfBudget = 0;
+    let pushed = 0, failedUsers = 0, statusWriteFailures = 0, sentDevices = 0, disabled = 0, outOfBudget = 0;
     const sampleErrors: string[] = [];
     for (const [email, count] of pending) {
       if (Date.now() - started > BUDGET_MS) { outOfBudget = pending.length - pushed - failedUsers; break; }
@@ -138,7 +159,7 @@ export async function GET(request: NextRequest) {
       const prior = retryable.get(email);
       const claimIso = new Date().toISOString();
       if (prior) {
-        // Atomically reclaim stale `claimed` or definitively `failed` row via CAS on (status, sent_count=0, created_at).
+        // Atomically reclaim stale `claimed` (never dispatched) or definitively `failed` row via CAS.
         const { data: reclaimed, error: reclaimErr } = await db.from('mobile_push_log')
           .update({ status: 'claimed', error: null, created_at: claimIso }) // truncation-ok: single-row CAS update keyed by unique (user_email, push_date, push_type)
           .eq('user_email', email)
@@ -160,6 +181,28 @@ export async function GET(request: NextRequest) {
         }
       }
 
+      // Durable dispatch barrier (Reviewer B on #1916): persist `status='dispatching'` BEFORE calling
+      // APNs/FCM. If the worker crashes or the final status write fails after provider acceptance,
+      // the row remains `dispatching` and is NEVER reclaimed/re-sent on later runs. Conversely, if
+      // this transition fails, we never call the provider so the `claimed` row stays safely reclaimable.
+      const { data: dispatchEntered, error: dispatchErr } = await db.from('mobile_push_log')
+        .update({ status: 'dispatching' }) // truncation-ok: single-row CAS update keyed by unique (user_email, push_date, push_type)
+        .eq('user_email', email)
+        .eq('push_date', date)
+        .eq('push_type', PUSH_TYPE)
+        .eq('status', 'claimed')
+        .eq('created_at', claimIso)
+        .select('user_email'); // truncation-ok: single-row CAS update keyed by unique (user_email, push_date, push_type)
+      if (dispatchErr || !Array.isArray(dispatchEntered) || dispatchEntered.length === 0) {
+        failedUsers++;
+        if (dispatchErr) {
+          const msg = `dispatch barrier failed: ${dispatchErr.message}`;
+          console.error('[send-mobile-push]', msg);
+          if (sampleErrors.length < 5) sampleErrors.push(msg);
+        }
+        continue;
+      }
+
       let status: 'sent' | 'failed' | 'no_device' | 'ambiguous';
       let sentForUser = 0;
       let errText: string | null = null;
@@ -168,7 +211,13 @@ export async function GET(request: NextRequest) {
         sentDevices += outcome.sent;
         disabled += outcome.disabled;
         sentForUser = outcome.sent;
-        status = outcome.devices === 0 ? 'no_device' : outcome.sent > 0 ? 'sent' : 'failed';
+        status = outcome.devices === 0
+          ? 'no_device'
+          : outcome.sent > 0
+            ? 'sent'
+            : hasUncertainProviderError(outcome.errors)
+              ? 'ambiguous'
+              : 'failed';
         if (status === 'sent') pushed++; else failedUsers++;
         if (outcome.errors.length) {
           errText = outcome.errors[0];
@@ -183,21 +232,29 @@ export async function GET(request: NextRequest) {
       }
 
       const updateFields: Record<string, unknown> = { status, error: errText };
-      // Unknown is never zero: on an ambiguous throw we do not know how many devices received the push.
+      // Unknown is never zero: on an ambiguous outcome we do not know how many devices received the push.
       if (status !== 'ambiguous') updateFields.sent_count = sentForUser;
       const { error: updErr } = await db.from('mobile_push_log')
         .update(updateFields)
         .eq('user_email', email).eq('push_date', date).eq('push_type', PUSH_TYPE);
-      if (updErr) console.error('[send-mobile-push] status update failed', updErr.message);
+      if (updErr) {
+        statusWriteFailures++;
+        const msg = `status update failed: ${updErr.message}`;
+        console.error('[send-mobile-push]', msg);
+        if (sampleErrors.length < 5) sampleErrors.push(msg);
+      }
     }
 
     const summary = {
       success: true, date, providers, pending: pending.length,
-      pushedUsers: pushed, failedUsers, sentDevices, disabledTokens: disabled,
+      pushedUsers: pushed, failedUsers, statusWriteFailures, sentDevices, disabledTokens: disabled,
       remaining: outOfBudget, sampleErrors, ms: Date.now() - started,
     };
-    await reportCronOutcome(JOB, failedUsers > 0 || outOfBudget > 0 ? 'partial' : 'success',
-      failedUsers > 0 ? `${failedUsers} users failed: ${sampleErrors[0] || ''}` : undefined);
+    const degraded = failedUsers > 0 || statusWriteFailures > 0 || outOfBudget > 0;
+    await reportCronOutcome(JOB, degraded ? 'partial' : 'success',
+      failedUsers > 0 || statusWriteFailures > 0
+        ? `${failedUsers} users failed, ${statusWriteFailures} status write failures: ${sampleErrors[0] || ''}`
+        : undefined);
     return NextResponse.json(summary);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

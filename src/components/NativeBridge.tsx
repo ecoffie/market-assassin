@@ -127,12 +127,19 @@ export default function NativeBridge() {
         const onVisible = () => {
           if (document.visibilityState === 'visible') sync();
         };
+        const onOnline = () => {
+          void lifecycle.flushPendingRevocations().catch((err) => {
+            console.error('[NativeBridge] pending push revocation flush failed', err);
+          });
+        };
         window.addEventListener(MINDY_AUTH_CHANGED_EVENT, onAuthChanged);
         window.addEventListener('storage', onStorage);
+        window.addEventListener('online', onOnline);
         document.addEventListener('visibilitychange', onVisible);
         cleanups.push(() => {
           window.removeEventListener(MINDY_AUTH_CHANGED_EVENT, onAuthChanged);
           window.removeEventListener('storage', onStorage);
+          window.removeEventListener('online', onOnline);
           document.removeEventListener('visibilitychange', onVisible);
         });
 
