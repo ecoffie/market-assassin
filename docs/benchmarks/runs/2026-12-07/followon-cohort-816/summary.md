@@ -1,6 +1,6 @@
 # Follow-on matcher replay over the stored cohort (read-only)
 
-New matcher = `followon-match.ts` at `6f6a3df95b3a4725a6af062449dec03bcb006fd8` (PR #3152, Reviewer A passed). Old = main `08a20d7beae80fcc6843f84a1a40c23d62943b9e`. Both ran through the same `findFollowOnAnyWinner` on the same live USAspending responses (same three-page guard). Run 2026-12-07T21:45:55.554Z to 2026-12-07T21:59:11.144Z. Nothing was written to any database; the only inputs are the 827 contract-ID pairs and the public USAspending API.
+New matcher = `followon-match.ts` at `7249894009c4246839fe64f3ef75e66c6eccd34c` (PR #3152). Old = main `08a20d7beae80fcc6843f84a1a40c23d62943b9e`. Both ran through the same `findFollowOnAnyWinner` on the same live USAspending responses (same three-page guard). Run 2026-12-07T22:21:58.144Z to 2026-12-07T23:00:54.817Z. Nothing was written to any database; the only inputs are the 827 contract-ID pairs and the public USAspending API.
 
 ## Cohort: first 816 links (captured through 2026-12-07T04:28Z)
 
@@ -8,26 +8,26 @@ Class definitions: **KEEPS** = names the stored follow-on PIID; **CHANGES** = na
 
 | Matcher | KEEPS | CHANGES | DROPS | INCOMPLETE | Links |
 |---|---:|---:|---:|---:|---:|
-| New (`6f6a3df9`) | 27 | 117 | 116 | 556 | 816 |
+| New (`72498940`) | 23 | 112 | 125 | 556 | 816 |
 | Old (main `08a20d7b`) | 18 | 104 | 138 | 556 | 816 |
 
 | Matcher | kept | lost | unknown | incomplete search | failed lookup | Links |
 |---|---:|---:|---:|---:|---:|---:|
-| New | 117 | 27 | 116 | 554 | 2 | 816 |
-| Old | 94 | 28 | 138 | 554 | 2 | 816 |
+| New | 108 | 27 | 125 | 555 | 1 | 816 |
+| Old | 94 | 28 | 138 | 555 | 1 | 816 |
 
 | Class (matcher) | named a kept call | named a lost call |
 |---|---:|---:|
-| new KEEPS | 26 | 1 |
-| new CHANGES | 91 | 26 |
+| new KEEPS | 22 | 1 |
+| new CHANGES | 86 | 26 |
 | old KEEPS | 17 | 1 |
 | old CHANGES | 77 | 27 |
 
 "Named a lost call" under KEEPS or CHANGES means the matcher found that award but ruled it went to another company. If a lost call is counted as a drop, add the lost columns to DROPS.
 
-- On searches that completed (new matcher, 260 of 816), old and new agree on the same call and award for 232 of 260 links complete under both.
+- On searches that completed (new matcher, 260 of 816), old and new agree on the same call and award for 241 of 260 links complete under both.
 - Parents not found in USAspending by PIID (counted as INCOMPLETE): 1. PIIDs that matched more than one award, where the first was used: 8.
-- `keeps.csv` lists the 27 first-816 links the new matcher reproduces exactly (`predecessor_piid,followon_piid`).
+- `keeps.csv` lists the 23 first-816 links the new matcher reproduces exactly (`predecessor_piid,followon_piid`).
 
 ## The 11 links captured later today by the old finder (reported separately)
 
@@ -47,7 +47,7 @@ Class definitions: **KEEPS** = names the stored follow-on PIID; **CHANGES** = na
 
 | Matcher | KEEPS | CHANGES | DROPS | INCOMPLETE | Links |
 |---|---:|---:|---:|---:|---:|
-| New (`6f6a3df9`) | 10 | 0 | 1 | 0 | 11 |
+| New (`72498940`) | 10 | 0 | 1 | 0 | 11 |
 | Old (main `08a20d7b`) | 11 | 0 | 0 | 0 | 11 |
 
 | Matcher | kept | lost | unknown | incomplete search | failed lookup | Links |

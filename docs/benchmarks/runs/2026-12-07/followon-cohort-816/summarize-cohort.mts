@@ -37,7 +37,7 @@ function table(set: any[]) {
   const oline = (label: string, key: 'new' | 'old') => `| ${label} | ${outcomes.map((o) => count(set, key, (r) => r[key].outcome === o)).join(' | ')} | ${set.length} |`;
   const cross = (key: 'new' | 'old') => ['KEEPS', 'CHANGES'].map((c) => `| ${key} ${c} | ${['kept', 'lost'].map((o) => count(set, key, (r) => r[`${key}_class`] === c && r[key].outcome === o)).join(' | ')} |`).join('\n');
   return [
-    '| Matcher | KEEPS | CHANGES | DROPS | INCOMPLETE | Links |', '|---|---:|---:|---:|---:|---:|', line('New (`6f6a3df9`)', 'new'), line('Old (main `08a20d7b`)', 'old'), '',
+    '| Matcher | KEEPS | CHANGES | DROPS | INCOMPLETE | Links |', '|---|---:|---:|---:|---:|---:|', line(`New (\`${argOf('new-ref')?.slice(0, 8)}\`)`, 'new'), line('Old (main `08a20d7b`)', 'old'), '',
     '| Matcher | kept | lost | unknown | incomplete search | failed lookup | Links |', '|---|---:|---:|---:|---:|---:|---:|', oline('New', 'new'), oline('Old', 'old'), '',
     '| Class (matcher) | named a kept call | named a lost call |', '|---|---:|---:|', cross('new'), cross('old'),
   ].join('\n');
@@ -62,7 +62,7 @@ writeFileSync(resolve(out, 'run.json'), JSON.stringify({
 
 writeFileSync(resolve(out, 'summary.md'), `# Follow-on matcher replay over the stored cohort (read-only)
 
-New matcher = \`followon-match.ts\` at \`${argOf('new-ref')}\` (PR #3152, Reviewer A passed). Old = main \`${argOf('base-ref')}\`. Both ran through the same \`findFollowOnAnyWinner\` on the same live USAspending responses (same three-page guard). Run ${raw.started_at} to ${raw.finished_at}. Nothing was written to any database; the only inputs are the 827 contract-ID pairs and the public USAspending API.
+New matcher = \`followon-match.ts\` at \`${argOf('new-ref')}\` (PR #3152). Old = main \`${argOf('base-ref')}\`. Both ran through the same \`findFollowOnAnyWinner\` on the same live USAspending responses (same three-page guard). Run ${raw.started_at} to ${raw.finished_at}. Nothing was written to any database; the only inputs are the 827 contract-ID pairs and the public USAspending API.
 
 ## Cohort: first 816 links (captured through ${first.at(-1)?.captured_at_utc}Z)
 

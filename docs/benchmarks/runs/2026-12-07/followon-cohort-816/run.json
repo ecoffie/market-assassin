@@ -1,9 +1,9 @@
 {
  "purpose": "read-only replay of the follow-on matcher over the stored follow-on cohort (contract IDs only)",
- "new_matcher_ref": "6f6a3df95b3a4725a6af062449dec03bcb006fd8",
+ "new_matcher_ref": "7249894009c4246839fe64f3ef75e66c6eccd34c",
  "old_matcher_ref": "08a20d7beae80fcc6843f84a1a40c23d62943b9e",
- "started_at_utc": "2026-12-07T21:45:55.554Z",
- "finished_at_utc": "2026-12-07T21:59:11.144Z",
+ "started_at_utc": "2026-12-07T22:21:58.144Z",
+ "finished_at_utc": "2026-12-07T23:00:54.817Z",
  "input": "followon-cohort-827.csv (export of recompete_opportunities where data_source = usaspending_followon, contract ids only, ordered by capture time); first 816 rows = cohort, last 11 = captured later on 2026-12-07 by the old finder",
  "cohort_boundary": {
   "first816_last_captured_at_utc": "2026-12-07T04:28",
@@ -14,9 +14,9 @@
  "parents_with_more_than_one_matching_award": 8,
  "counts": {
   "new": {
-   "KEEPS": 27,
-   "CHANGES": 117,
-   "DROPS": 116,
+   "KEEPS": 23,
+   "CHANGES": 112,
+   "DROPS": 125,
    "INCOMPLETE": 556
   },
   "old": {
