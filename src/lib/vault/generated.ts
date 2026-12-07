@@ -143,7 +143,43 @@ export async function saveGeneratedDocument(
   if (insErr || !data) {
     const { error: rmErr } = await deps.storage.from(VAULT_BUCKET).remove([storagePath]);
     if (rmErr) console.error('[vault/generated] orphan blob left after insert failure:', storagePath, rmErr.message);
+    if (parentId && String((insErr as { code?: string } | null)?.code) === '23503') {
+      return { ok: false, status: 404, code: 'parent_not_found', message: 'The document to revise was not found.' };
+    }
     return { ok: false, status: 500, code: 'insert_failed', message: 'The file could not be saved. Try again.' };
+  }
+
+  // Coordinate with concurrent hardDeleteVaultDocument (#2260):
+  // hardDeleteVaultDocument fences every target row with archived_at BEFORE its final quiescent
+  // child scan and DB delete. Re-checking the parent AFTER our row commits closes the TOCTOU
+  // window between the initial parent check and insert: if the parent was fenced (archived_at != null)
+  // or deleted in the meantime, roll back this revision row and blob so no orphaned child survives.
+  if (parentId) {
+    const { data: liveParent, error: recheckErr } = await deps.db.from('user_boilerplate_docs')
+      .select('id, archived_at, doc_class')
+      .eq('id', parentId).eq('user_email', owner.ownerEmail).maybeSingle();
+    if (recheckErr || !liveParent || liveParent.archived_at != null || liveParent.doc_class !== 'generated') {
+      const insertedId = (data as { id?: string }).id;
+      if (insertedId) {
+        const { error: rbRowErr } = await deps.db.from('user_boilerplate_docs')
+          .delete().eq('id', insertedId).eq('user_email', owner.ownerEmail);
+        if (rbRowErr) {
+          console.error('[vault/generated] rollback row delete failed after concurrent parent archive/delete:', insertedId, rbRowErr.message);
+        }
+      }
+      const { error: rmErr } = await deps.storage.from(VAULT_BUCKET).remove([storagePath]);
+      if (rmErr) {
+        console.error('[vault/generated] rollback blob remove failed after concurrent parent archive/delete:', storagePath, rmErr.message);
+      }
+      return {
+        ok: false,
+        status: recheckErr ? 500 : 404,
+        code: recheckErr ? 'insert_failed' : 'parent_not_found',
+        message: recheckErr
+          ? 'Could not verify the document to revise. Nothing was saved.'
+          : 'The document to revise was not found.',
+      };
+    }
   }
   return { ok: true, document: data, version, ownerEmail: owner.ownerEmail };
 }

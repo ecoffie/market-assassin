@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { deleteAllVaultData, listVaultStorageFiles, VAULT_STORAGE_BUCKET } from './vault-data';
 import { listAllOwnedFiles, removeOwnedFiles, isOwnedPath } from './vault-delete';
 import { hardDeleteVaultDocument } from './document-delete';
+import { saveGeneratedDocument } from './generated';
 import { markBackupCopiesForPurge, purgeDueBackupCopies, PURGE_PREFIX, BACKUP_RECOVERY_DAYS } from './vault-backup-purge';
 import { BACKUP_BUCKET } from './vault-file-backup';
 
@@ -267,24 +268,37 @@ describe('path guards', () => {
 
 // ── single-document Delete ────────────────────────────────────────────────────────────────────
 
-type DocRow = { id: string; user_email: string; storage_path: string | null; parent_id: string | null };
+type DocRow = {
+  id: string;
+  user_email: string;
+  storage_path: string | null;
+  parent_id: string | null;
+  archived_at?: string | null;
+  doc_class?: string | null;
+  version?: number | null;
+};
 
 function fakeDb(
   rows: DocRow[],
   opts: {
     failDelete?: boolean;
+    failFence?: boolean;
     nullCount?: boolean;
     maxRowsCap?: number;
     nullKids?: boolean;
     onParentPageRead?: (pageNum: number, rows: DocRow[]) => void;
+    onBeforeDelete?: (idsToDelete: string[], rows: DocRow[]) => void | Promise<void>;
+    onAfterFence?: (fencedIds: string[], rows: DocRow[]) => void | Promise<void>;
   } = {},
 ) {
   const deletes: string[][] = [];
   let parentPagesRead = 0;
+  let nextInsertId = 1;
   const db = {
     from: () => {
       const filters: Array<(r: DocRow) => boolean> = [];
-      let mode: 'select' | 'delete' = 'select';
+      let mode: 'select' | 'delete' | 'update' = 'select';
+      let updatePatch: Partial<DocRow> | null = null;
       let orderCol: keyof DocRow | null = null;
       let orderAsc = true;
       let rangeBounds: [number, number] | null = null;
@@ -292,7 +306,12 @@ function fakeDb(
       const q = {
         select: () => q,
         delete: () => { mode = 'delete'; return q; },
+        update: (patch: Partial<DocRow>) => { mode = 'update'; updatePatch = patch; return q; },
         eq: (col: keyof DocRow, val: unknown) => { filters.push((r) => r[col] === val); return q; },
+        is: (col: keyof DocRow, val: unknown) => {
+          filters.push((r) => (val === null ? r[col] == null : r[col] === val));
+          return q;
+        },
         gt: (col: keyof DocRow, val: unknown) => { filters.push((r) => String(r[col] ?? '') > String(val)); return q; },
         in: (col: keyof DocRow, vals: unknown[]) => {
           if (col === 'parent_id') isParentQuery = true;
@@ -301,38 +320,85 @@ function fakeDb(
         },
         order: (col: keyof DocRow, o?: { ascending?: boolean }) => { orderCol = col; orderAsc = o?.ascending !== false; return q; },
         range: (from: number, to: number) => { rangeBounds = [from, to]; return q; },
+        limit: (n: number) => { rangeBounds = [0, n - 1]; return q; },
+        insert: (row: Record<string, unknown>) => ({
+          select: () => ({
+            maybeSingle: async () => {
+              const parentId = (row.parent_id as string | null) ?? null;
+              // Simulate PostgreSQL FK user_boilerplate_docs_parent_fk
+              if (parentId && !rows.some((r) => r.id === parentId)) {
+                return { data: null, error: { code: '23503', message: 'violates foreign key constraint "user_boilerplate_docs_parent_fk"' } };
+              }
+              const created: DocRow = {
+                id: String(row.id ?? `99999999-9999-4999-8999-${String(nextInsertId++).padStart(12, '0')}`),
+                user_email: String(row.user_email),
+                storage_path: (row.storage_path as string | null) ?? null,
+                parent_id: parentId,
+                archived_at: (row.archived_at as string | null) ?? null,
+                doc_class: (row.doc_class as string | null) ?? null,
+                version: typeof row.version === 'number' ? row.version : null,
+              };
+              rows.push(created);
+              return { data: created, error: null };
+            },
+          }),
+        }),
         maybeSingle: async () => ({ data: rows.find((r) => filters.every((f) => f(r))) ?? null, error: null }),
         then: (resolve: (v: unknown) => void) => {
-          let hit = rows.filter((r) => filters.every((f) => f(r)));
-          if (mode === 'delete') {
-            if (opts.failDelete) return resolve({ count: null, error: { message: 'db boom' } });
-            deletes.push(hit.map((r) => r.id));
-            for (const h of hit) rows.splice(rows.indexOf(h), 1);
-            return resolve({ count: opts.nullCount ? null : hit.length, error: null });
-          }
-          if (isParentQuery && opts.nullKids) {
-            return resolve({ data: null, error: null });
-          }
-          if (orderCol) {
-            hit = [...hit].sort((a, b) => {
-              const av = String(a[orderCol!] ?? '');
-              const bv = String(b[orderCol!] ?? '');
-              return orderAsc ? av.localeCompare(bv) : bv.localeCompare(av);
-            });
-          }
-          if (rangeBounds) {
-            const [from, to] = rangeBounds;
-            const requested = to - from + 1;
-            const capped = opts.maxRowsCap ? Math.min(requested, opts.maxRowsCap) : requested;
-            hit = hit.slice(from, from + capped);
-          } else if (opts.maxRowsCap) {
-            hit = hit.slice(0, opts.maxRowsCap);
-          }
-          if (isParentQuery && opts.onParentPageRead) {
-            parentPagesRead++;
-            opts.onParentPageRead(parentPagesRead, rows);
-          }
-          return resolve({ data: hit, error: null });
+          const run = async () => {
+            if (mode === 'update') {
+              if (opts.failFence) return { error: { message: 'fence boom' } };
+              const hit = rows.filter((r) => filters.every((f) => f(r)));
+              for (const h of hit) Object.assign(h, updatePatch);
+              if (opts.onAfterFence && hit.length > 0) {
+                await opts.onAfterFence(hit.map((h) => h.id), rows);
+              }
+              return { error: null };
+            }
+            if (mode === 'delete') {
+              if (opts.failDelete) return { count: null, error: { message: 'db boom' } };
+              const preHit = rows.filter((r) => filters.every((f) => f(r)));
+              if (opts.onBeforeDelete) {
+                await opts.onBeforeDelete(preHit.map((r) => r.id), rows);
+              }
+              const hit = rows.filter((r) => filters.every((f) => f(r)));
+              const deletedIds = new Set(hit.map((r) => r.id));
+              deletes.push([...deletedIds]);
+              for (const h of hit) rows.splice(rows.indexOf(h), 1);
+              // Simulate PostgreSQL FK ON DELETE SET NULL on surviving children:
+              for (const surviving of rows) {
+                if (surviving.parent_id && deletedIds.has(surviving.parent_id)) {
+                  surviving.parent_id = null;
+                }
+              }
+              return { count: opts.nullCount ? null : hit.length, error: null };
+            }
+            let hit = rows.filter((r) => filters.every((f) => f(r)));
+            if (isParentQuery && opts.nullKids) {
+              return { data: null, error: null };
+            }
+            if (orderCol) {
+              hit = [...hit].sort((a, b) => {
+                const av = String(a[orderCol!] ?? '');
+                const bv = String(b[orderCol!] ?? '');
+                return orderAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+              });
+            }
+            if (rangeBounds) {
+              const [from, to] = rangeBounds;
+              const requested = to - from + 1;
+              const capped = opts.maxRowsCap ? Math.min(requested, opts.maxRowsCap) : requested;
+              hit = hit.slice(from, from + capped);
+            } else if (opts.maxRowsCap) {
+              hit = hit.slice(0, opts.maxRowsCap);
+            }
+            if (isParentQuery && opts.onParentPageRead) {
+              parentPagesRead++;
+              opts.onParentPageRead(parentPagesRead, rows);
+            }
+            return { data: hit, error: null };
+          };
+          void run().then(resolve);
         },
       };
       return q;
@@ -571,6 +637,138 @@ describe('single-document Delete (distinct from Archive)', () => {
     expect(r).toMatchObject({ ok: true, receipt: { documents: 5, files: 6 } });
     expect(siblings.map((x) => x.id)).toEqual([FOREIGN]);
     expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+  });
+
+  // Reviewer B on #2260 (@0df5f50a): revision created after traversal but before hard delete must
+  // NEVER survive orphaned with parent_id=null while the route reports complete deletion.
+  it('catches and deletes a revision (and its file + backup) inserted between traversal and deletion', async () => {
+    const V3 = '44444444-4444-4444-8444-444444444444';
+    const V4 = '55555555-5555-4555-8555-555555555555';
+    const v3Path = `${OWNER}/generated/3-v3-late.docx`;
+    const v4Path = `${OWNER}/generated/4-v4-grandchild.docx`;
+    const { rows, f } = docFixture();
+    let injectedV3 = false;
+    let injectedV4 = false;
+    const { db } = fakeDb(rows, {
+      onParentPageRead: (pageNum, liveRows) => {
+        // After the last child page of initial traversal completes (before Storage remove / DB delete),
+        // insert a new revision V3 (parent_id = DOC) + upload its file to Storage.
+        if (pageNum === 2 && !injectedV3) {
+          injectedV3 = true;
+          liveRows.push({ id: V3, user_email: OWNER, storage_path: v3Path, parent_id: DOC, doc_class: 'generated', version: 3, archived_at: null });
+          f.buckets.get(VAULT_STORAGE_BUCKET)!.set(v3Path, 'late-v3-bytes');
+        }
+      },
+      onAfterFence: (fencedIds, liveRows) => {
+        // While V3 is being fenced on pass 2, simulate a grandchild V4 arriving on V3 before V3's fence scan.
+        if (fencedIds.includes(V3) && !injectedV4) {
+          injectedV4 = true;
+          liveRows.push({ id: V4, user_email: OWNER, storage_path: v4Path, parent_id: V3, doc_class: 'generated', version: 4, archived_at: null });
+          f.buckets.get(VAULT_STORAGE_BUCKET)!.set(v4Path, 'late-v4-bytes');
+        }
+      },
+    });
+
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toEqual({
+      ok: true,
+      receipt: { documents: 4, files: 4, filesAlreadyAbsent: 0, backupPurge: { markedFiles: 4 } },
+    });
+    // ZERO surviving owner rows (no orphaned V3/V4 with parent_id = null) and ZERO surviving owner files.
+    expect(rows.map((x) => x.id)).toEqual([FOREIGN]);
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+    const markedPaths = f.keys(BACKUP_BUCKET)
+      .filter((k) => k.startsWith(`${PURGE_PREFIX}/`))
+      .flatMap((m) => (JSON.parse(f.buckets.get(BACKUP_BUCKET)!.get(m)!) as { paths: string[] }).paths)
+      .sort();
+    expect(markedPaths).toEqual([
+      `${OWNER}/generated/1-v1-r.docx`,
+      `${OWNER}/generated/2-v2-r.docx`,
+      v3Path,
+      v4Path,
+    ].sort());
+  });
+
+  it('coordinates saveGeneratedDocument with hardDeleteVaultDocument: rejects/rolls back a revision that races the post-fence delete window', async () => {
+    const rows: DocRow[] = [
+      { id: DOC, user_email: OWNER, storage_path: `${OWNER}/generated/1-v1-r.docx`, parent_id: null, doc_class: 'generated', version: 1, archived_at: null },
+      { id: FOREIGN, user_email: 'other@x.com', storage_path: 'other@x.com/9-secret.pdf', parent_id: null, doc_class: 'generated', version: 1, archived_at: null },
+    ];
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: [rows[0].storage_path!, rows[1].storage_path!] });
+
+    // Gate saveGeneratedDocument's blob upload so it passes the initial parent read (archived_at IS NULL),
+    // pauses while hardDeleteVaultDocument fences DOC and completes its quiescent scan, and then inserts
+    // its revision row RIGHT BEFORE hardDeleteVaultDocument executes the DB DELETE!
+    let releaseUpload!: () => void;
+    let uploadStarted!: () => void;
+    const uploadStartedPromise = new Promise<void>((res) => { uploadStarted = res; });
+    const uploadGatePromise = new Promise<void>((res) => { releaseUpload = res; });
+
+    const genStorage = {
+      listBuckets: async () => ({ data: [{ name: VAULT_STORAGE_BUCKET }] }),
+      createBucket: async () => ({ error: null }),
+      from: (b: string) => ({
+        upload: async (path: string, body: Buffer) => {
+          uploadStarted();
+          await uploadGatePromise;
+          f.buckets.get(b)!.set(path, body.toString());
+          return { error: null };
+        },
+        remove: async (paths: string[]) => {
+          for (const p of paths) f.buckets.get(b)!.delete(p);
+          return { error: null };
+        },
+      }),
+    };
+
+    let revisionPromise!: Promise<Awaited<ReturnType<typeof saveGeneratedDocument>>>;
+    let triggeredRace = false;
+    const { db } = fakeDb(rows, {
+      onBeforeDelete: async (idsToDelete) => {
+        if (triggeredRace || !idsToDelete.includes(DOC)) return;
+        triggeredRace = true;
+        // Right before hardDeleteVaultDocument deletes DOC (after DOC is fenced and quiescent scan returned 0),
+        // release the paused saveGeneratedDocument so it uploads & inserts its revision row NOW.
+        releaseUpload();
+        const revResult = await revisionPromise;
+        // Post-insert parent re-check sees DOC.archived_at != null and MUST roll back row + blob!
+        expect(revResult).toMatchObject({ ok: false, status: 404, code: 'parent_not_found' });
+      },
+    });
+
+    // Start concurrent revision BEFORE hardDeleteVaultDocument begins so it passes R1 (archived_at IS NULL).
+    revisionPromise = saveGeneratedDocument(
+      {
+        callerEmail: OWNER,
+        request: { headers: { get: () => null } },
+        format: 'docx',
+        filename: 'Late Revision',
+        bytes: Buffer.from('PK-late'),
+        docModel: { schema: 'mindy.doc/1', title: 'Late Revision' },
+        text: 'Revised text',
+        parentId: DOC,
+      },
+      { db, storage: genStorage, resolveScope: async (email) => ({ kind: 'own', email }), now: () => 42 },
+    );
+    await uploadStartedPromise;
+
+    const delResult = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(delResult).toEqual({
+      ok: true,
+      receipt: { documents: 1, files: 1, filesAlreadyAbsent: 0, backupPurge: { markedFiles: 1 } },
+    });
+    // Neither DOC nor the racing revision row or its uploaded file may survive!
+    expect(rows.map((x) => x.id)).toEqual([FOREIGN]);
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+  });
+
+  it('fails closed before deleting DB rows if fencing target rows fails', async () => {
+    const { rows, f } = docFixture();
+    const { db, deletes } = fakeDb(rows, { failFence: true });
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toMatchObject({ ok: false, status: 500, code: 'delete_failed' });
+    expect(deletes).toHaveLength(0);
+    expect(rows).toHaveLength(3);
   });
 });
 

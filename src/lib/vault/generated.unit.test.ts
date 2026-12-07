@@ -13,15 +13,26 @@ const SRC_OTHER = '33333333-3333-4333-8333-333333333333';
 const SID = '0b0b0b0b-1111-4222-8333-444444444444';
 
 type Row = Record<string, unknown>;
-function world(rows: Row[], opts: { insertError?: boolean; sessions?: Record<string, string>; conflicts?: number } = {}) {
+function world(
+  rows: Row[],
+  opts: {
+    insertError?: boolean;
+    insertFkError?: boolean;
+    archiveParentOnInsert?: boolean;
+    sessions?: Record<string, string>;
+    conflicts?: number;
+  } = {},
+) {
   let conflicts = opts.conflicts ?? 0;
   const inserts: Row[] = [];
   const updates: Row[] = [];
+  const deletes: Array<{ id?: unknown; user_email?: unknown }> = [];
   const blobs: string[] = [];
   const removed: string[][] = [];
   const db = {
     from(table: string) {
       const filters: Array<[string, string, unknown]> = [];
+      let isDelete = false;
       const pick = () => {
         if (table === 'mindy_chat_sessions') {
           const id = filters.find(([, k]) => k === 'id')?.[2] as string;
@@ -31,6 +42,7 @@ function world(rows: Row[], opts: { insertError?: boolean; sessions?: Record<str
       };
       const q: Record<string, unknown> = {
         select: () => q,
+        delete: () => { isDelete = true; return q; },
         eq: (k: string, v: unknown) => { filters.push(['eq', k, v]); return q; },
         is: (k: string, v: unknown) => { filters.push(['is', k, v]); return q; },
         in: (k: string, v: unknown) => { filters.push(['in', k, v]); return q; },
@@ -38,16 +50,43 @@ function world(rows: Row[], opts: { insertError?: boolean; sessions?: Record<str
         order: () => q,
         limit: () => q,
         maybeSingle: async () => ({ data: pick()[0] ?? null, error: null }),
-        then: (resolve: (v: unknown) => void) => resolve({ data: pick().sort((a, b) => Number(b.version ?? 0) - Number(a.version ?? 0)), error: null }),
+        then: (resolve: (v: unknown) => void) => {
+          if (isDelete) {
+            const hit = pick();
+            for (const h of hit) rows.splice(rows.indexOf(h), 1);
+            deletes.push({
+              id: filters.find(([, k]) => k === 'id')?.[2],
+              user_email: filters.find(([, k]) => k === 'user_email')?.[2],
+            });
+            return resolve({ error: null });
+          }
+          return resolve({ data: pick().sort((a, b) => Number(b.version ?? 0) - Number(a.version ?? 0)), error: null });
+        },
         insert: (r: Row) => {
           inserts.push({ ...r });
+          if (opts.insertFkError) {
+            return { select: () => ({ maybeSingle: async () => ({ data: null, error: { code: '23503', message: 'violates foreign key constraint' } }) }) };
+          }
           if (conflicts > 0) {
             conflicts--;
             // Simulate a concurrent sibling that took this version.
             rows.push({ id: `sib-${conflicts}`, user_email: r.user_email, doc_class: 'generated', parent_id: r.parent_id, version: r.version, archived_at: null });
             return { select: () => ({ maybeSingle: async () => ({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "uq_boilerplate_parent_version"' } }) }) };
           }
-          return { select: () => ({ maybeSingle: async () => (opts.insertError ? { data: null, error: { message: 'x' } } : { data: { id: 'new', ...r }, error: null }) }) };
+          return {
+            select: () => ({
+              maybeSingle: async () => {
+                if (opts.insertError) return { data: null, error: { message: 'x' } };
+                const created = { id: 'new', ...r };
+                rows.push(created);
+                if (opts.archiveParentOnInsert && r.parent_id) {
+                  const p = rows.find((x) => x.id === r.parent_id);
+                  if (p) p.archived_at = '2026-01-01T00:00:00.000Z';
+                }
+                return { data: created, error: null };
+              },
+            }),
+          };
         },
       };
       return q;
@@ -61,7 +100,7 @@ function world(rows: Row[], opts: { insertError?: boolean; sessions?: Record<str
       remove: async (p: string[]) => { removed.push(p); return { error: null }; },
     }),
   };
-  return { db, storage, inserts, updates, blobs, removed };
+  return { db, storage, inserts, updates, deletes, blobs, removed, rows };
 }
 const own = async (email: string): Promise<ChatActingScope> => ({ kind: 'own', email });
 const headers = (h: Record<string, string> = {}) => ({ headers: { get: (n: string) => h[n] ?? null } });
@@ -182,5 +221,27 @@ describe('saveGeneratedDocument', () => {
     const r = await saveGeneratedDocument(input({ parentId: P1 }), { db: w.db, storage: w.storage, resolveScope: own });
     expect(r).toMatchObject({ ok: false, code: 'insert_failed' });
     expect(w.inserts).toHaveLength(1);
+  });
+
+  it('concurrent parent archive/hard-delete fence between initial check and insert rolls back row + blob and returns 404', async () => {
+    const w = world(
+      [{ id: P1, user_email: 'o@x.com', doc_class: 'generated', version: 1, archived_at: null }],
+      { archiveParentOnInsert: true },
+    );
+    const r = await saveGeneratedDocument(input({ parentId: P1 }), { db: w.db, storage: w.storage, resolveScope: own, now: () => 11 });
+    expect(r).toMatchObject({ ok: false, status: 404, code: 'parent_not_found' });
+    expect(w.deletes).toEqual([{ id: 'new', user_email: 'o@x.com' }]);
+    expect(w.removed).toEqual([['o@x.com/generated/11-v2-VetCert Action Plan.docx']]);
+    expect(w.rows.some((row) => row.id === 'new')).toBe(false);
+  });
+
+  it('FK violation (23503) when parent was hard-deleted before insert cleans up blob and returns 404 parent_not_found', async () => {
+    const w = world(
+      [{ id: P1, user_email: 'o@x.com', doc_class: 'generated', version: 1, archived_at: null }],
+      { insertFkError: true },
+    );
+    const r = await saveGeneratedDocument(input({ parentId: P1 }), { db: w.db, storage: w.storage, resolveScope: own, now: () => 12 });
+    expect(r).toMatchObject({ ok: false, status: 404, code: 'parent_not_found' });
+    expect(w.removed).toEqual([['o@x.com/generated/12-v2-VetCert Action Plan.docx']]);
   });
 });
