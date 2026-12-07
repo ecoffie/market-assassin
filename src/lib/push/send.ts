@@ -12,7 +12,21 @@ import type { PushMessage } from './types';
 
 export interface DeviceRow { token: string; platform: 'ios' | 'android' }
 
-export interface UserPushOutcome { devices: number; sent: number; failed: number; disabled: number; errors: string[] }
+export interface UserPushOutcome {
+  devices: number;
+  sent: number;
+  failed: number;
+  disabled: number;
+  errors: string[];
+  /** True when at least one failed device had an uncertain transport/timeout error (provider may have accepted). */
+  uncertain?: boolean;
+}
+
+const UNCERTAIN_PUSH_ERROR_RE = /timeout|timed out|abort|reset|socket|network|fetch failed|epipe|goaway/i;
+export function isUncertainPushError(error: string | null | undefined): boolean {
+  if (!error) return true;
+  return UNCERTAIN_PUSH_ERROR_RE.test(error);
+}
 
 export function pushProvidersConfigured() {
   return { ios: apnsConfigured(), android: fcmConfigured() };
@@ -39,11 +53,13 @@ export async function sendPushToDevices(
     else disabled = dead.length;
   }
 
+  const failedResults = results.filter((r) => !r.ok);
   return {
     devices: ios.length + android.length,
     sent: results.filter((r) => r.ok).length,
-    failed: results.filter((r) => !r.ok).length,
+    failed: failedResults.length,
     disabled,
-    errors: results.filter((r) => !r.ok && r.error).map((r) => r.error as string).slice(0, 5),
+    errors: failedResults.filter((r) => r.error).map((r) => r.error as string).slice(0, 5),
+    uncertain: failedResults.some((r) => isUncertainPushError(r.error)),
   };
 }

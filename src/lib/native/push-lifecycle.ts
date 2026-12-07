@@ -273,6 +273,7 @@ export class NativePushLifecycle {
   private registered: StoredPushBinding | null = null;
   private syncSeq = 0;
   private inFlightRegisters = new Set<Promise<void>>();
+  private inFlightFlushes = new Set<Promise<unknown>>();
   private serverRevokeTokens = new Map<string, string>();
 
   constructor(private readonly deps: NativePushLifecycleDeps) {
@@ -292,13 +293,19 @@ export class NativePushLifecycle {
     if (this.activeEmail && this.activeHeaders) {
       captured.set(this.activeEmail, this.activeHeaders);
     }
-    return flushPendingNativePushRevocations({
+    const run = flushPendingNativePushRevocations({
       storage: this.deps.storage,
       fetchFn: this.deps.fetchFn,
       getHeaders: this.deps.getHeaders,
       capturedHeadersByEmail: captured,
       activeEmail: this.activeEmail,
     });
+    this.inFlightFlushes.add(run);
+    try {
+      return await run;
+    } finally {
+      this.inFlightFlushes.delete(run);
+    }
   }
 
   /** Called when Capacitor's `registration` listener delivers the OS device token. */
@@ -405,10 +412,24 @@ export class NativePushLifecycle {
   }
 
   private async registerForActive(email: string, token: string, expectedSeq?: number): Promise<void> {
+    // Wait for any in-flight DELETE flush (e.g. triggered by an `online` event) so a delayed
+    // DELETE cannot disable a freshly created registration for the same account+token.
+    while (this.inFlightFlushes.size > 0) {
+      await Promise.allSettled([...this.inFlightFlushes]);
+    }
     if (expectedSeq !== undefined && expectedSeq !== this.syncSeq) return;
     if (this.activeEmail !== email) return;
     const stored = readStoredPushBinding(this.deps.storage);
-    if (stored && stored.email === email && stored.token === token && this.registered?.email === email && this.registered?.token === token) {
+    // Refresh proofless legacy bindings while the session is active so offline sign-out always has a revokeToken.
+    if (
+      stored &&
+      stored.email === email &&
+      stored.token === token &&
+      stored.revokeToken &&
+      this.registered?.email === email &&
+      this.registered?.token === token &&
+      this.registered?.revokeToken
+    ) {
       return;
     }
     const headers = this.deps.getHeaders(email);

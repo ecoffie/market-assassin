@@ -211,11 +211,14 @@ export async function GET(request: NextRequest) {
         sentDevices += outcome.sent;
         disabled += outcome.disabled;
         sentForUser = outcome.sent;
+        const isUncertain = outcome.uncertain !== undefined
+          ? outcome.uncertain
+          : hasUncertainProviderError(outcome.errors);
         status = outcome.devices === 0
           ? 'no_device'
           : outcome.sent > 0
             ? 'sent'
-            : hasUncertainProviderError(outcome.errors)
+            : isUncertain
               ? 'ambiguous'
               : 'failed';
         if (status === 'sent') pushed++; else failedUsers++;
