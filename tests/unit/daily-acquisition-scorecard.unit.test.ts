@@ -686,6 +686,14 @@ describe('the script and the workflow stay read-only', () => {
     expect(privileges).toContain('SELECT route FROM public.cron_jobs');
     expect(privileges).toContain('SELECT error FROM public.cron_job_runs');
     expect(privileges).toContain('scorecard_institute_resolution');
+    expect(privileges).toContain('NOSUPERUSER');
+    expect(privileges).toContain('supabaseMigrationRole(admin)');
+    const migration = readFileSync(join(process.cwd(), 'supabase/migrations/20261119_scorecard_reader.sql'), 'utf8');
+    const alterRoleStatements = migration.match(/^ALTER ROLE\b[^;]*;/gm) ?? [];
+    expect(alterRoleStatements.length).toBeGreaterThan(0);
+    for (const statement of alterRoleStatements) {
+      expect(statement).not.toMatch(/\b(NO)?(SUPERUSER|REPLICATION|BYPASSRLS|CREATEDB|CREATEROLE)\b/);
+    }
     expect(workflow).not.toContain('SCORECARD_JWT_SECRET');
     expect(workflow).not.toContain('SCORECARD_READONLY_JWT');
     expect(workflow).not.toContain('SCORECARD_DATABASE_URL:');
