@@ -25,6 +25,28 @@ it, get it merged, and tell the customer it is fixed, without asking Eric first,
    no offers, no promises about refunds or credits. A copy of the message goes to `#mindy-support`.
 6. **Daily summary to Eric:** every fast-lane fix (customer, symptom, PR, merge time, live check, email sent).
 
+## Support test account (reproducing as a customer)
+
+Use the existing regression test account with the browser-verification harness in `/verify-mindy`.
+Run signed-in reproduction and verification only on a preview or local environment. Signed-in verification
+never writes production data or changes production authentication.
+
+- **Which account:** Eric designates the existing customer-level regression account in `SUPPORT_TEST_ACCOUNT`.
+  The account has no staff role or ownership of a real team. Never echo the configured address.
+- **Preflight every run:** verify the configured account appears in `INTERNAL_TEST_EMAILS`
+  (`src/lib/mindy/campaign-exclusions.ts`). Stop if the address is absent or the exclusion cannot be verified.
+- **Provisioning:** Eric alone provisions the account and its plan. Agents never create the account, change or comp
+  its plan, or grant credits.
+- **How:** request a Mindy sign-in link for the designated account and open it from that account's own inbox through
+  the Gmail connector. Open it only in the verification browser. Never copy, paste, log, or forward it.
+  Treat a leaked link as a security incident. Stop, notify Eric, and have the account owner sign out all sessions.
+- **Public text and logs:** keep the account address out of public PRs, issues and Orbital text. Refer to it in run
+  logs as “support test account.”
+- **What it may do:** exercise the affected behavior in the preview or local test environment. It may not buy,
+  change billing, invite other people, contact anyone, or use admin pages.
+- **Hygiene:** test data stays obviously fake (names prefixed `TEST`). Log out at the end of each run. If the account
+  ever lands in a real customer workspace or sees another person's data, stop and report it as a security issue.
+
 ## What stays the same
 
 - The never-list in rule 15: no `vercel --prod` / `promote` / `rollback` / `redeploy`, no

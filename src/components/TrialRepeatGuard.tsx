@@ -7,7 +7,10 @@
  */
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { isPostCheckoutPage, isTrialCheckoutHref, markTrialStarted, TRIAL_AGAIN_URL, trialNav, trialStartedRecently } from '@/lib/billing/trial-repeat-guard';
+import {
+  confirmSessionPlan, decideRepeatTrialClick, isPostCheckoutPage, isTrialCheckoutHref, markTrialStarted, readSessionToken,
+  TRIAL_AGAIN_URL, TRIAL_BILLING_URL, trialNav, trialStartedRecently,
+} from '@/lib/billing/trial-repeat-guard';
 
 export default function TrialRepeatGuard() {
   const pathname = usePathname();
@@ -23,20 +26,47 @@ export default function TrialRepeatGuard() {
   }, [pathname]);
 
   useEffect(() => {
+    let alive = true;
+    let seq = 0;
+    let pending: AbortController | null = null;
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0) return;
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || !isTrialCheckoutHref(a.href)) return;
       let started = false;
-      try { started = trialStartedRecently(window.localStorage); } catch { started = false; }
+      let token: string | null = null;
+      try {
+        started = trialStartedRecently(window.localStorage);
+        token = readSessionToken(window.localStorage);
+      } catch { started = false; }
       if (!started) return;
+      // Hold the click until we know who this is. A token alone is not proof of the Free plan: only a
+      // server-confirmed Free plan reaches checkout; a confirmed paid/trial plan goes to Billing; unknown
+      // keeps the original guard ("finish creating your account").
       e.preventDefault();
       e.stopPropagation();
-      trialNav.go(TRIAL_AGAIN_URL);
+      const href = a.href;
+      pending?.abort();
+      pending = null;
+      if (!token) { trialNav.go(TRIAL_AGAIN_URL); return; }
+      const reqSeq = ++seq;
+      const controller = new AbortController();
+      pending = controller;
+      void confirmSessionPlan(token, fetch, controller.signal).then((plan) => {
+        if (!alive || reqSeq !== seq || controller.signal.aborted) return;
+        const action = decideRepeatTrialClick(plan);
+        trialNav.go(action === 'checkout' ? href : action === 'billing' ? TRIAL_BILLING_URL : TRIAL_AGAIN_URL);
+      });
     };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
-  }, []);
+    return () => {
+      alive = false;
+      seq += 1;
+      pending?.abort();
+      pending = null;
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [pathname]);
 
   return null;
 }

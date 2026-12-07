@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { CandidateEvidence, UeiResolution } from './uei-name-resolve';
 import { computeSuggestion, readOwnerIdentity, recordAnswer, type OwnerIdentity } from './uei-confirm-store';
 
+const PERSONAL_MAIL_FIXTURE = 'uei-fixture-do-not-contact@gmail.com'; // secret-scan: allow — synthetic provider fixture.
+
 const cand = (uei: string): CandidateEvidence => ({
   uei, legal_name: `Co ${uei}`, dba_name: null, city: 'Tampa', state: 'FL', exact_name: null, found_by: ['name'],
   corroboration: ['state'], registration_active: true, registration_status: 'Active', mirror_as_of: null,
@@ -64,7 +66,7 @@ describe('computeSuggestion', () => {
   it('an owner who already has a UEI is never prompted; no signals → no_signals', async () => {
     const resolve = async () => resolution('EXACT', 'AAAAAAAAAAA1', [cand('AAAAAAAAAAA1')]);
     expect((await computeSuggestion(identity({ uei: 'ZZZZZZZZZZZ9' }), 'jo@acme.com', resolve)).kind).toBe('has_uei');
-    expect((await computeSuggestion(identity({ signals: { legal_name: null, dba: null, website: null, hq_state: null } }), 'jo@gmail.com', resolve)).kind).toBe('no_signals');
+    expect((await computeSuggestion(identity({ signals: { legal_name: null, dba: null, website: null, hq_state: null } }), PERSONAL_MAIL_FIXTURE, resolve)).kind).toBe('no_signals');
   });
 });
 
@@ -80,10 +82,10 @@ describe('typed name flows through computeSuggestion to the resolver', () => {
     let seen: unknown = null;
     const resolve = async (input: unknown) => { seen = input; return resolution('EXACT', 'AAAAAAAAAAA1', [cand('AAAAAAAAAAA1')]); };
     const id = identity({ signals: { legal_name: null, dba: null, website: null, hq_state: null } });
-    const s = await computeSuggestion(id, 'jo@gmail.com', resolve, 'Acme Federal');
+    const s = await computeSuggestion(id, PERSONAL_MAIL_FIXTURE, resolve, 'Acme Federal');
     expect((seen as { names: Array<{ source: string }> }).names[0].source).toBe('user_typed');
     expect(s.kind).toBe('suggest');
-    expect((await computeSuggestion(id, 'jo@gmail.com', resolve)).kind).toBe('no_signals');
+    expect((await computeSuggestion(id, PERSONAL_MAIL_FIXTURE, resolve)).kind).toBe('no_signals');
   });
 });
 
