@@ -49,7 +49,7 @@ describe('insertExchangeMessages', () => {
 
   it('a failing fallback write is logged, never thrown into the chat turn', async () => {
     const lost = vi.fn(async () => { throw new Error('kv down'); });
-    await expect(insertExchangeMessages(table([{ message: 'a' }, { message: 'b' }]).t, user, assistant, { private_docs_read: true }, lost)).resolves.toBeUndefined();
+    await expect(insertExchangeMessages(table([{ message: 'a' }, { message: 'b' }]).t, user, assistant, { private_docs_read: true }, lost)).resolves.toEqual({ messagesPersisted: false, privateDocsMarkerDurable: false });
   });
 
   it('an ordinary turn still falls back to a trace-less insert so the conversation is kept', async () => {

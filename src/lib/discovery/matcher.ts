@@ -56,6 +56,11 @@ export interface Concept {
    * plain-word meaning, kept so recognizing a concept only ever ADDS forms (never narrows).
    */
   cooccur?: Concept[];
+  /**
+   * Forms that establish this concept only when NONE of `veto` appears anywhere in the record (#3039). For words that
+   * are this concept's work in one setting and another market's in a second ("pavement repair" on a road vs a runway).
+   */
+  guarded?: { forms: string[]; veto: string[] };
 }
 
 export interface Alternative {
@@ -151,7 +156,7 @@ export const FUNCTION_WORDS: ReadonlySet<string> = new Set([
  * alone, "cyber" stopped matching "cybersecurity" — 249 active notices say cybersecurity, 25 say cyber
  * (measured 2026-09-22) — so a "cyber" search would have lost ~90% of its market.
  */
-export const CONCEPTS: ReadonlyArray<{ id: string; forms: string[]; acronyms?: string[]; cooccur?: string[]; names?: string[]; implies?: string[] }> = [
+export const CONCEPTS: ReadonlyArray<{ id: string; forms: string[]; acronyms?: string[]; cooccur?: string[]; names?: string[]; implies?: string[]; guarded?: { forms: string[]; veto: string[] } }> = [
   { id: 'artificial intelligence', forms: ['artificial intelligence'], acronyms: ['AI'] },
   { id: 'machine learning', forms: ['machine learning'], acronyms: ['ML'] },
   { id: 'information technology', forms: ['information technology'], acronyms: ['IT'] },
@@ -215,10 +220,22 @@ export const CONCEPTS: ReadonlyArray<{ id: string; forms: string[]; acronyms?: s
       'road construction', 'road reconstruction', 'road repair', 'road rehabilitation', 'road improvement',
       // NOT 'access road': it is a location ('enter from the access road'), not work; access-road WORK is covered above.
       'road maintenance', 'road resurfacing', 'road widening', 'road paving',
-      'pavement repair', 'pavement rehabilitation', 'pavement preservation', 'pavement replacement',
-      'pavement maintenance', 'pavement reconstruction',
-      'paving', 'repaving', 'resurfacing',
     ],
+    // ⚠️ #3039 (Codex on #2377): the generic pavement words describe runways as often as roads. Coming back leaves
+    // airfield work out on purpose (Y1BD is excluded from the road/bridge preset, market-interpretation.ts), so these
+    // admit only in a record with no airfield word. A road/bridge WORK phrase above still admits a mixed record
+    // ("airfield and access road repair"), so the veto never removes real road work.
+    guarded: {
+      forms: [
+        'pavement repair', 'pavement rehabilitation', 'pavement preservation', 'pavement replacement',
+        'pavement maintenance', 'pavement reconstruction',
+        'paving', 'repaving', 'resurfacing',
+      ],
+      // Bare "apron" is omitted on purpose: civil paving SOWs routinely name "concrete aprons" at entrances/driveways
+      // (measured live 2026-12-06: bare "apron" falsely dropped 6 SEPA Parking Lot Repaving notices). Airfield aprons
+      // either name "aircraft/airport apron" or already carry runway/taxiway/airfield/flightline.
+      veto: ['runway', 'taxiway', 'airfield', 'flightline', 'flight line', 'airstrip', 'helipad', 'hardstand', 'aircraft apron', 'airport apron'],
+    },
     names: [
       'bridge and highway', 'bridges and highways', 'highway and bridge', 'highways and bridges',
       'bridge & highway', 'highway & bridge', 'road and bridge', 'roads and bridges', 'bridge and road', 'bridges and roads',
@@ -301,6 +318,7 @@ function conceptsOf(text: string): Concept[] {
       label: c.id, cls: 'distinctive', basis: 'recognized_concept', forms: [...c.forms], aliases: [], inflect: 'full', weight: 1,
       ...(c.acronyms ? { acronyms: [...c.acronyms] } : {}),
       ...(c.cooccur ? { cooccur: c.cooccur.map(wordConcept) } : {}),
+      ...(c.guarded ? { guarded: { forms: [...c.guarded.forms], veto: [...c.guarded.veto] } } : {}),
     });
   }
   t = t.replace(/ ([a-z0-9]+(?:-[a-z0-9]+)+)(?= )/g, (_m, comp: string) => {
@@ -428,8 +446,10 @@ function alternativeOfConcepts(concepts: Concept[]): Alternative | null {
  */
 export function buildTextMatcher(residual: string, exclusions: string[] = []): TextMatcher {
   const trimmed = String(residual || '').trim();
-  // An exclusion removes the NAMED forms only — never the co-occurrence of two ordinary words.
-  const excluded = exclusions.flatMap((e) => conceptsOf(e)).map(({ cooccur: _drop, ...c }) => c);
+  // An exclusion removes every named form (including guarded forms, without the veto), never plain-word co-occurrence.
+  const excluded = exclusions.flatMap((e) => conceptsOf(e)).map(({ cooccur: _drop, guarded, ...c }) => (
+    guarded ? { ...c, forms: [...c.forms, ...guarded.forms] } : c
+  ));
   if (!trimmed) return { mode: 'none', normalized: '', phrase: null, alternatives: [], excluded };
 
   if (isCodeLike(trimmed)) return { mode: 'code', normalized: trimmed.toLowerCase(), phrase: trimmed, alternatives: [], excluded };
@@ -482,15 +502,94 @@ function formAlt(form: string, inflect: Inflect): string {
 }
 
 /**
+ * Factor a list of words that share the same inflection rule into equivalent, shorter regex branches.
+ * Matches the exact same strings as `words.map((w) => wordAlt(w, inflect))`.
+ */
+function compactWordAlts(words: string[], inflect: Inflect): string[] {
+  const uniq = [...new Set(words)];
+  if (uniq.length <= 1) return uniq.map((w) => wordAlt(w, inflect));
+  if (inflect === 'none') return uniq.map(reEscape);
+  if (inflect === 'plural') return [`(${uniq.map(reEscape).join('|')})s?`];
+  const simple: string[] = [];
+  const other: string[] = [];
+  for (const w of uniq) {
+    if (bases(w).length === 1 && !(w.endsWith('e') && w.length > 3)) simple.push(reEscape(w));
+    else other.push(wordAlt(w, 'full'));
+  }
+  const out: string[] = [];
+  if (simple.length >= 2) out.push(`(${simple.join('|')})(s|es|ing|ed)?`);
+  else for (const s of simple) out.push(`${s}(s|es|ing|ed)?`);
+  out.push(...other);
+  return out;
+}
+
+/**
+ * Factor multi-word forms that share a prefix ("bridge (construction|repair|…)") into equivalent, shorter regex
+ * branches (#3039: keeps the RBA Open and Forecast PostgREST filters well below HTTP/undici URL limits).
+ * Single-word forms stay untouched unless `factorSingles` is true, so unrelated concepts remain byte-identical.
+ */
+function compactFormAlts(
+  forms: string[],
+  inflect: Inflect,
+  opts: { factorSingles?: boolean; multiWordTailInflect?: Inflect } = {},
+): string[] {
+  const { factorSingles = false, multiWordTailInflect = 'full' } = opts;
+  const groups = new Map<string, string[]>();
+  const order: Array<{ kind: 'single'; word: string } | { kind: 'group'; head: string }> = [];
+  const seenHead = new Set<string>();
+  const singles: string[] = [];
+
+  for (const f of forms) {
+    const words = f.split(' ').filter(Boolean);
+    if (!words.length) continue;
+    if (words.length === 1) {
+      if (factorSingles) singles.push(words[0]);
+      else order.push({ kind: 'single', word: words[0] });
+      continue;
+    }
+    const head = words.slice(0, -1).join(' ');
+    const last = words[words.length - 1];
+    if (!seenHead.has(head)) {
+      seenHead.add(head);
+      order.push({ kind: 'group', head });
+    }
+    groups.set(head, [...(groups.get(head) || []), last]);
+  }
+
+  const out: string[] = [];
+  if (factorSingles && singles.length) out.push(...compactWordAlts(singles, inflect));
+  for (const entry of order) {
+    if (entry.kind === 'single') {
+      out.push(wordAlt(entry.word, inflect));
+      continue;
+    }
+    const prefix = entry.head.split(' ').map((w) => wordAlt(w, 'none')).join('[-\\s]+');
+    const tails = compactWordAlts(groups.get(entry.head) || [], multiWordTailInflect);
+    out.push(`${prefix}[-\\s]+${tails.length === 1 ? tails[0] : `(${tails.join('|')})`}`);
+  }
+  return [...new Set(out)];
+}
+
+/**
  * A concept's regexes: `ci` (case-insensitive, imatch) for words/phrases/aliases and `cs`
  * (case-SENSITIVE, match) for its upper-case acronyms. Either may be null; never both.
  */
 export function conceptRegexes(c: Concept): { ci: string | null; cs: string | null } {
-  const alts = [...new Set([...c.forms.map((f) => formAlt(f, c.inflect)), ...c.aliases.map((a) => formAlt(a, 'full'))])];
+  const alts = [...new Set([...compactFormAlts(c.forms, c.inflect), ...compactFormAlts(c.aliases, 'full')])];
   const ci = alts.length ? `\\m${alts.length === 1 ? alts[0] : `(${alts.join('|')})`}\\M` : null;
   const acr = [...new Set(c.acronyms || [])].map((a) => `${reEscape(a)}s?`);
   const cs = acr.length ? `\\m${acr.length === 1 ? acr[0] : `(${acr.join('|')})`}\\M` : null;
   return { ci, cs };
+}
+
+/** A guarded concept's two regexes: its guarded forms, and the veto words that cancel them (#3039). */
+export function guardedRegexes(c: Concept): { forms: string; veto: string } | null {
+  if (!c.guarded?.forms.length || !c.guarded.veto.length) return null;
+  const wrap = (alts: string[]) => `\\m${alts.length === 1 ? alts[0] : `(${alts.join('|')})`}\\M`;
+  const formAlts = compactFormAlts(c.guarded.forms, 'full', { factorSingles: true, multiWordTailInflect: 'full' });
+  // Veto words are nouns: singular/plural only (including multi-word veto nouns like "flight line").
+  const vetoAlts = compactFormAlts(c.guarded.veto, 'plural', { factorSingles: true, multiWordTailInflect: 'plural' });
+  return { forms: wrap(formAlts), veto: wrap(vetoAlts) };
 }
 
 /** One ordinary word as a whole-word, fully inflected regex — the same shape the text matcher builds. */
@@ -535,6 +634,12 @@ function conceptUnit(c: Concept, cols: readonly string[]): string {
     if (cs) parts.push(matchClause(col, cs));
   }
   if (c.cooccur?.length) parts.push(`and(${c.cooccur.map((w) => `or(${conceptUnit(w, cols)})`).join(',')})`);
+  const g = guardedRegexes(c);
+  if (g) {
+    // A guarded form in ANY column, and the veto in NO column (NULL-safe), the same record-wide rule as conceptHit.
+    const veto = cols.map((col) => `or(${col}.is.null,${col}.not.imatch.${quote(g.veto)})`);
+    parts.push(`and(or(${cols.map((col) => imatchClause(col, g.forms)).join(',')}),${veto.join(',')})`);
+  }
   return parts.join(',');
 }
 
@@ -587,14 +692,17 @@ export function jsRegex(pgRegex: string, caseSensitive = false): RegExp {
   return new RegExp(pgRegex.replace(/\\m/g, '\\b').replace(/\\M/g, '\\b'), caseSensitive ? '' : 'i');
 }
 
-export function conceptHit(c: Concept, text: string): boolean {
+export function conceptHit(c: Concept, text: string, recordText: string = text): boolean {
   const { ci, cs } = conceptRegexes(c);
+  const g = guardedRegexes(c);
   return (!!ci && jsRegex(ci).test(text)) || (!!cs && jsRegex(cs, true).test(text))
-    || (!!c.cooccur?.length && c.cooccur.every((w) => conceptHit(w, text)));
+    || (!!c.cooccur?.length && c.cooccur.every((w) => conceptHit(w, text, recordText)))
+    || (!!g && jsRegex(g.forms).test(text) && !jsRegex(g.veto).test(recordText));
 }
 
 export function matchesText(m: TextMatcher, texts: Array<string | null | undefined>): boolean {
-  const blob = texts.map((t) => String(t || '')).join(' \n ');
+  // Non-whitespace, non-hyphen separator so multi-word phrases and vetoes never span across separate fields (SQL parity).
+  const blob = texts.map((t) => String(t || '')).join(' | ');
   if (m.excluded.some((c) => conceptHit(c, blob))) return false;
   if (m.mode === 'code') return jsRegex(codeRegex(m.phrase || '')).test(blob);
   if (m.mode === 'exact_phrase') return jsRegex(phraseRegex(m.phrase || '')).test(blob);

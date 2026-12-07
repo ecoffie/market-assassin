@@ -16,9 +16,12 @@ import {
 } from './clocks';
 import { INGEST_BASELINE_PATH } from './workflow-control';
 import {
-  AWARDS_COLUMNS,
+  AWARDS_COLUMNS_THROUGH_IDV,
+  AWARDS_LEGACY_COLUMNS,
   awardsColumnsQuery,
   classifyAwardsSchema,
+  COMPETITION_COLUMNS,
+  COMPETITION_COLUMNS_REQUIRED,
   IDV_IDENTITY_REQUIRED,
 } from './awards-schema';
 
@@ -43,6 +46,8 @@ export interface AwardsIngestSanitizedSnapshot {
    */
   awardsColumnCount?: number | null;
   awardsIdvIdentityMode?: 'present' | 'absent' | 'partial' | null;
+  /** The 9 competition columns (tasks/competition-fields/). Optional: absent = unmeasured. */
+  awardsCompetitionMode?: 'present' | 'absent' | 'partial' | null;
   /** classifyAwardsSchema().ok — false on a type mismatch, a missing legacy column or a partial DDL. */
   awardsSchemaOk?: boolean | null;
   /** IDV rows (award_or_idv_flag='IDV') in the trailing 90 days of action_date — only when present. */
@@ -63,9 +68,15 @@ export interface PostApplyCheckResult {
   recipientsRebuiltAtPopulated: boolean;
   freshnessNotLegacyUnmeasured: boolean;
   freshnessStatus: string | null;
-  /** ≥ 58 columns — enforced only when IDV_IDENTITY_REQUIRED; otherwise reported. */
+  /**
+   * ≥ 58 columns when IDV_IDENTITY_REQUIRED (+ 9 when COMPETITION_COLUMNS_REQUIRED) — enforced only
+   * when a group is required; otherwise reported.
+   */
   awardsColumnCountOk: boolean;
-  /** No type mismatch / missing legacy column / partial IDV DDL (unmeasured = pass unless required). */
+  /**
+   * No type mismatch / missing legacy column / partial IDV or competition DDL, and each required
+   * group present (unmeasured = pass unless required).
+   */
   awardsSchemaTypesOk: boolean;
   /** When the IDV columns are present: recent IDV rows carry ordering_period_end_date. */
   idvOrderingEndFillOk: boolean;
@@ -189,16 +200,16 @@ export async function captureSanitizedSnapshot(): Promise<AwardsIngestSanitizedS
 
 /** Live column count / IDV mode / (when present) recent IDV ordering_period_end_date fill. */
 async function captureAwardsSchemaState(): Promise<Pick<AwardsIngestSanitizedSnapshot,
-  'awardsColumnCount' | 'awardsIdvIdentityMode' | 'awardsSchemaOk' | 'idvRecentRows' | 'idvRecentOrderingEndFilled'>> {
+  'awardsColumnCount' | 'awardsIdvIdentityMode' | 'awardsCompetitionMode' | 'awardsSchemaOk' | 'idvRecentRows' | 'idvRecentOrderingEndFilled'>> {
   const cols = await bqQuery<{ column_name: string; data_type: string }>({
     query: awardsColumnsQuery(),
     bulkJob: 'awards-ingest-post-apply-baseline',
   });
-  // Never classify with the IDV requirement here — verifyPostApply applies it, so a baseline
-  // capture never throws. Unknown/mismatch detail stays out of the snapshot (counts only).
+  // Never classify with the IDV / competition requirement here — verifyPostApply applies it, so a
+  // baseline capture never throws. Unknown/mismatch detail stays out of the snapshot (counts only).
   const state = classifyAwardsSchema(
     cols.map((c) => ({ name: c.column_name, dataType: c.data_type })),
-    { required: false },
+    { required: false, competitionRequired: false },
   );
   let idvRecentRows: number | null = null;
   let idvRecentOrderingEndFilled: number | null = null;
@@ -222,6 +233,7 @@ async function captureAwardsSchemaState(): Promise<Pick<AwardsIngestSanitizedSna
   return {
     awardsColumnCount: cols.length,
     awardsIdvIdentityMode: state.idvMode,
+    awardsCompetitionMode: state.competitionMode,
     awardsSchemaOk: state.ok,
     idvRecentRows,
     idvRecentOrderingEndFilled,
@@ -231,11 +243,16 @@ async function captureAwardsSchemaState(): Promise<Pick<AwardsIngestSanitizedSna
 export function verifyPostApply(
   baseline: AwardsIngestSanitizedSnapshot,
   current: AwardsIngestSanitizedSnapshot,
-  opts: { idvRequired?: boolean } = {},
+  opts: { idvRequired?: boolean; competitionRequired?: boolean } = {},
 ): PostApplyVerificationResult {
   const idvRequired = opts.idvRequired ?? IDV_IDENTITY_REQUIRED;
+  const competitionRequired = opts.competitionRequired ?? COMPETITION_COLUMNS_REQUIRED;
+  const anyRequired = idvRequired || competitionRequired;
+  const requiredColumns = (idvRequired ? AWARDS_COLUMNS_THROUGH_IDV : AWARDS_LEGACY_COLUMNS.length)
+    + (competitionRequired ? COMPETITION_COLUMNS.length : 0);
   const colCount = current.awardsColumnCount ?? null;
   const mode = current.awardsIdvIdentityMode ?? null;
+  const competitionMode = current.awardsCompetitionMode ?? null;
   const idvRows = current.idvRecentRows ?? null;
   const idvFilled = current.idvRecentOrderingEndFilled ?? null;
   const checks: PostApplyCheckResult = {
@@ -261,10 +278,11 @@ export function verifyPostApply(
     freshnessNotLegacyUnmeasured: !current.freshnessLegacyUnmeasured,
     freshnessStatus: current.freshnessStatus,
     // Unmeasured (null) never passes once the columns are required — unknown is not "58".
-    awardsColumnCountOk: idvRequired ? colCount !== null && colCount >= AWARDS_COLUMNS.length : true,
+    awardsColumnCountOk: anyRequired ? colCount !== null && colCount >= requiredColumns : true,
     awardsSchemaTypesOk: current.awardsSchemaOk === false
       ? false
-      : idvRequired ? current.awardsSchemaOk === true && mode === 'present' : true,
+      : (!idvRequired || (current.awardsSchemaOk === true && mode === 'present'))
+        && (!competitionRequired || (current.awardsSchemaOk === true && competitionMode === 'present')),
     idvOrderingEndFillOk: mode === 'present'
       ? idvRows !== null && idvFilled !== null && idvRows > 0 && idvFilled / idvRows >= IDV_ORDERING_END_MIN_FILL
       : !idvRequired,
@@ -296,10 +314,12 @@ export function verifyPostApply(
     failures.push('freshness remains legacy unmeasured');
   }
   if (!checks.awardsColumnCountOk) {
-    failures.push(`awards has ${colCount ?? 'UNMEASURED'} columns; ≥ ${AWARDS_COLUMNS.length} required (IDV_IDENTITY_REQUIRED)`);
+    const which = [idvRequired ? 'IDV_IDENTITY_REQUIRED' : null, competitionRequired ? 'COMPETITION_COLUMNS_REQUIRED' : null]
+      .filter(Boolean).join(' + ');
+    failures.push(`awards has ${colCount ?? 'UNMEASURED'} columns; ≥ ${requiredColumns} required (${which})`);
   }
   if (!checks.awardsSchemaTypesOk) {
-    failures.push(`awards schema refused (idv mode ${mode ?? 'UNMEASURED'}; a type mismatch, missing legacy column or partial IDV DDL)`);
+    failures.push(`awards schema refused (idv mode ${mode ?? 'UNMEASURED'}, competition mode ${competitionMode ?? 'UNMEASURED'}; a type mismatch, missing legacy column, partial IDV/competition DDL or a required group absent)`);
   }
   if (!checks.idvOrderingEndFillOk) {
     failures.push(`recent IDV rows missing ordering_period_end_date (${idvFilled ?? '?'}/${idvRows ?? '?'}; need ≥ ${IDV_ORDERING_END_MIN_FILL * 100}%)`);
@@ -329,7 +349,7 @@ export function formatVerificationReport(result: PostApplyVerificationResult): s
     `recipients_rebuilt_at_populated=${result.checks.recipientsRebuiltAtPopulated}`,
     `freshness_status=${result.checks.freshnessStatus}`,
     `freshness_not_legacy_unmeasured=${result.checks.freshnessNotLegacyUnmeasured}`,
-    `awards_column_count=${result.current.awardsColumnCount ?? 'unmeasured'} idv_mode=${result.current.awardsIdvIdentityMode ?? 'unmeasured'} column_count_ok=${result.checks.awardsColumnCountOk} schema_types_ok=${result.checks.awardsSchemaTypesOk}`,
+    `awards_column_count=${result.current.awardsColumnCount ?? 'unmeasured'} idv_mode=${result.current.awardsIdvIdentityMode ?? 'unmeasured'} competition_mode=${result.current.awardsCompetitionMode ?? 'unmeasured'} column_count_ok=${result.checks.awardsColumnCountOk} schema_types_ok=${result.checks.awardsSchemaTypesOk}`,
     `idv_recent_ordering_end_filled=${result.current.idvRecentOrderingEndFilled ?? 'n/a'}/${result.current.idvRecentRows ?? 'n/a'} fill_ok=${result.checks.idvOrderingEndFillOk}`,
   ];
   if (result.failures.length > 0) {

@@ -202,6 +202,18 @@ describe('capability_market_match budget + charging contract', () => {
     expect(result._meta.degraded && result._meta.grounded !== true).toBe(true);
   });
 
+  it('flags an upstream degraded competitor section without marking a clean zero as failed', async () => {
+    kwMock.mockResolvedValue(coverageFixture());
+    forecastsMock.mockResolvedValue({ forecasts: [], _meta: { grounded: false, degraded: false, count: 0 } });
+    expiringMock.mockResolvedValue({ contracts: [], _meta: { grounded: false, degraded: false, count: 0 } });
+    vocabMock.mockResolvedValue([]);
+    for (const degraded of [true, false]) {
+      contractorsMock.mockResolvedValue({ contractors: [], _meta: { grounded: false, degraded, count: 0 } } as never);
+      const result = await capabilityMarketMatch({ description: 'Precision CNC machining', capabilities: ['CNC machining'] });
+      expect(result._meta.sections_failed?.includes('competitors') === true).toBe(degraded);
+    }
+  });
+
   it('2. coverage ok + competitors hang → inside budget, grounded, competitors omitted, billable shape', async () => {
     kwMock.mockResolvedValue(coverageFixture());
     contractorsMock.mockImplementation(() => hang());
@@ -231,6 +243,8 @@ describe('capability_market_match budget + charging contract', () => {
     expect(result._meta.degraded).toBe(false);
     expect(result.market).not.toBeNull();
     expect(result._meta.sections_omitted).toContain('competitors');
+    // The full market, near-term included: removing the months_min override fails here (#3045 item 6).
+    expect(expiringMock).toHaveBeenCalledWith(expect.objectContaining({ months_min: 0 }));
     expect(result.competitors).toEqual([]);
     expect(result._meta.sections.competitors).toEqual({ shown: 0, available: 0 });
     // Billable: grounded and NOT (degraded && !grounded)

@@ -1,6 +1,6 @@
 {
   "suite": "search-plan",
-  "description": "What the canonical discovery planner understands from a customer's words (src/lib/discovery buildDiscoveryPlan, MCP policy, fixed clock). Claims, not snapshots: buyer / region / set-aside resolved, capability words required, and filler a host passes through never a REQUIRED concept (a required filler word drops every record that lacks it). Synthetic public phrasings only. Cases tagged known-gap fail today and are recorded in the baseline as the gap.",
+  "description": "What the canonical discovery planner understands from a customer's words (src/lib/discovery buildDiscoveryPlan, MCP policy, fixed clock). Claims, not snapshots: buyer / region / set-aside resolved, capability words required, and filler a host passes through never a REQUIRED concept (a required filler word drops every record that lacks it). Synthetic public phrasings only. Cases tagged known-gap fail today and are recorded in the baseline as the gap (none since the customer-framing fix).",
   "source": "Potato P2 broad-intent phrasings + solicitation-intent classes (MCP initialize instructions) + canonical discovery rules (src/lib/discovery), 2026-12-06",
   "cases": [
     {
@@ -228,9 +228,6 @@
     {
       "id": "full-sentence-i-sell-to-buyer",
       "blocker": true,
-      "tags": [
-        "known-gap"
-      ],
       "input": {
         "query": "I sell janitorial services and want to sell to the VA"
       },
@@ -252,9 +249,6 @@
     {
       "id": "full-sentence-want-to-work-with",
       "blocker": true,
-      "tags": [
-        "known-gap"
-      ],
       "input": {
         "query": "I sell cybersecurity services and want to work with SOCOM"
       },
@@ -276,9 +270,6 @@
     {
       "id": "wheres-the-money",
       "blocker": true,
-      "tags": [
-        "known-gap"
-      ],
       "input": {
         "query": "Where's the money for HVAC maintenance?"
       },
@@ -295,9 +286,6 @@
     },
     {
       "id": "help-where-do-i-start",
-      "tags": [
-        "known-gap"
-      ],
       "input": {
         "query": "Help me, where do I start? I do landscaping."
       },
@@ -315,9 +303,6 @@
     },
     {
       "id": "recompete-coming-up-in-state",
-      "tags": [
-        "known-gap"
-      ],
       "input": {
         "query": "HVAC maintenance contracts coming up for recompete in Texas"
       },
@@ -339,9 +324,6 @@
     },
     {
       "id": "set-aside-words-not-a-concept",
-      "tags": [
-        "known-gap"
-      ],
       "input": {
         "query": "women-owned small business set-asides for translation services"
       },
@@ -361,9 +343,6 @@
     },
     {
       "id": "help-me-alone",
-      "tags": [
-        "known-gap"
-      ],
       "input": {
         "query": "help me"
       },

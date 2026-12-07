@@ -224,23 +224,28 @@ export function summaryMarkdown(s: RunSummary, fp?: RunFingerprint | null): stri
 /** Median time to first token may grow by at most this much over the first config. */
 export const CONFIG_TTFT_BUDGET_MS = 1500;
 
-export interface ConfigVerdict { config: string | null; pass: boolean; regressions: number; ttftOver: boolean; stopped: boolean; table: string }
+export interface ConfigVerdict { config: string | null; pass: boolean; regressions: number; ttftOver: boolean; stopped: boolean; ungraded?: boolean; table: string }
 
 /**
  * Model-config comparison: every later config vs the first, strict (any regression fails), plus the latency budget
- * (an unknown median TTFT on either side fails). Exit 1 when any later config fails.
+ * (an unknown median TTFT on either side fails when `checkTtft` is true). Requires at least one graded case on both
+ * sides (unknown / 0-case runs never pass a comparison). Exit 1 when any later config fails.
  */
-export function compareConfigs(results: SuiteRun[], opts: { only?: ReadonlySet<string> | null } = {}): { verdicts: ConfigVerdict[]; exit: 0 | 1 } {
+export function compareConfigs(results: SuiteRun[], opts: { only?: ReadonlySet<string> | null; checkTtft?: boolean } = {}): { verdicts: ConfigVerdict[]; exit: 0 | 1 } {
   if (results.length < 2) return { verdicts: [], exit: 0 };
+  const checkTtft = opts.checkTtft ?? true;
+  const gradedCount = (run: SuiteRun) => run.results.filter((x) => (!opts.only || opts.only.has(x.id)) && x.pass !== null).length;
   const [first, ...rest] = results;
   const firstTtft = summarize(first).ttft_ms.p50;
+  const firstGraded = gradedCount(first);
   const base = toBaseline(first);
   const verdicts = rest.map((r) => {
     const c = compareToBaseline(base, r, opts);
     const ttft = summarize(r).ttft_ms.p50;
-    const ttftOver = firstTtft === null || ttft === null || ttft > firstTtft + CONFIG_TTFT_BUDGET_MS;
+    const ttftOver = checkTtft && (firstTtft === null || ttft === null || ttft > firstTtft + CONFIG_TTFT_BUDGET_MS);
     const stopped = !!r.stopped;
-    return { config: r.config, pass: c.regressions.length === 0 && !ttftOver && !stopped, regressions: c.regressions.length, ttftOver, stopped, table: c.table };
+    const ungraded = firstGraded === 0 || gradedCount(r) === 0;
+    return { config: r.config, pass: c.regressions.length === 0 && !ttftOver && !stopped && !ungraded, regressions: c.regressions.length, ttftOver, stopped, ungraded, table: c.table };
   });
   return { verdicts, exit: verdicts.every((v) => v.pass) ? 0 : 1 };
 }

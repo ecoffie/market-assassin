@@ -38,7 +38,7 @@ import {
   type CloneCandidate,
 } from '../src/lib/awards-ingest/idv-migration-control';
 import {
-  AWARDS_COLUMNS,
+  AWARDS_COLUMNS_THROUGH_IDV,
   awardsColumnsQuery,
   classifyAwardsSchema,
   IDV_IDENTITY_COLUMNS,
@@ -192,7 +192,7 @@ async function main(): Promise<void> {
       const after = await tableState(bq);
       const oblAfter = await obligationTotal(bq, AWARDS);
       const ok = post.ok && after.awardsRows === before.awardsRows && oblAfter === oblBefore;
-      log(`ddl verify: ${describeSchema(post.state)} (expected ${AWARDS_COLUMNS.length}, ${IDV_IDENTITY_COLUMNS.length} IDV typed) rows ${before.awardsRows}->${after.awardsRows} obligation ${oblBefore}->${oblAfter}`);
+      log(`ddl verify: ${describeSchema(post.state)} (expected ${AWARDS_COLUMNS_THROUGH_IDV}, ${IDV_IDENTITY_COLUMNS.length} IDV typed; +9 if the competition DDL already landed, competition=${post.state.competitionMode}) rows ${before.awardsRows}->${after.awardsRows} obligation ${oblBefore}->${oblAfter}`);
       if (!ok) throw new Error('STOP: unexpected change after DDL — see 99-rollback.sql §A');
       return;
     }

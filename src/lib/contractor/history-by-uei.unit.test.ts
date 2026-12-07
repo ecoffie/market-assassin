@@ -192,6 +192,16 @@ describe('getContractorHistoryByUei — warm / cold / budget', () => {
     expect(r.degraded).toBe(true);
   });
 
+  it('reports an empty degraded live read as unavailable without using the registry', async () => {
+    mockGetBq.mockResolvedValue(null);
+    mockBqUnavailable.mockReturnValue(true);
+    mockLookupLocal.mockResolvedValue({ status: 'not_found' });
+    const { getContractorHistoryByUei } = await load();
+    const result = await getContractorHistoryByUei({ uei: NS_UEI, coldPolicy: 'always' });
+    expect(result).toMatchObject({ resolution: 'unavailable', degraded: true, history: null });
+    expect(mockLookupLocal).not.toHaveBeenCalled();
+  });
+
   it('Map coldPolicy=always does not require actor', async () => {
     mockGetBq.mockResolvedValueOnce(null);
     mockBqUnavailable.mockReturnValue(true);

@@ -31,7 +31,7 @@ Mindy (`market-assassin`): the Next.js app behind **getmindy.ai** and **mcp.getm
 5. **Unknown is never zero.** `count ?? 0` on a missing relation is fabrication. A displayed number needs provenance, completeness and a test (`docs/agents/data-integrity.md`).
 6. **Cache first on SAM.gov:** read `sam_api_cache` / our DB / BigQuery before any live SAM call (shared, unmetered-by-header key quota).
 7. **Email:** only through shared `sendEmail()` (Resend, `mail.getmindy.ai`, no fallback).
-8. **People and credentials:** never enter passwords or one-time codes; testing uses an already signed-in session. Never contact customers without Eric's explicit instruction. Exception: the customer-fix fast lane (`docs/agents/customer-fix-fast-lane.md`) lets an agent email the reporter that a LOW/MEDIUM fix is live and verified.
+8. **People and credentials:** Never enter passwords or one-time codes. Test signed in or open a Mindy sign-in link from the support test account’s own inbox. Never contact customers without Eric's explicit instruction. Exception: the customer-fix fast lane (`docs/agents/customer-fix-fast-lane.md`) lets an agent email the reporter that a LOW/MEDIUM fix is live and verified.
 9. **One fix = every surface:** an app data fix must also land in the matching MCP tool / shared lib, and the tool catalog gate must pass (`docs/agents/mcp.md`).
 
 ## Roles and release authority
@@ -242,8 +242,9 @@ Runbook: **`docs/runbooks/decision-makers-sam-contacts.md`**. Read it before tou
   82,017 `sam_entities_pocs` rows are VENDOR POCs yet inherit `source='sam_opportunities_poc'`.
 - Unchanged rows are never re-upserted, so `last_data_advance` moves only on real mutations and
   `updated_at` means "content changed", not "a sweep passed over it".
-- **NOT done (next passes, in order):** person identity (~21K people behind 247K rows; 2,321
-  emails with conflicting names), then vendor-POC provenance + the two frozen importers.
+- Person identity is BUILT (views, 2026-09-20; runbook `docs/runbooks/decision-maker-identity.md`).
+  JOB 27 (2026-11-29): 25,398 identities (19,270 person). Display name: #2782. **NOT done:**
+  vendor-POC provenance + the two frozen importers.
 
 ### Specialty feeds (DIBBS · Grants · SBIR) — ⏸️ PARKED 2026-09-13
 Full record: **`docs/data-core-reliability-dibbs-grants-sbir.md`** (PR #1458). Read it; do NOT re-audit.
@@ -280,7 +281,7 @@ Decision: **differentiate coverage, NOT raw count**. 30-portal registry shipped 
   **separate Teaming view first**. Also needs the paid Apify token.
 
 ### Other active follow-ups
-- `tasks/silent-failure-followups-2026-07-16.md` — the recompete cron erroring on ~18% of NAICS (`fetch failed`, undiagnosed — log `error.cause`), plus 86 grandfathered silent-zero sites.
+- `tasks/silent-failure-followups-2026-07-16.md` — 86 grandfathered silent-zero sites (the recompete `fetch failed` item is closed, re-verified 2026-12-06).
 - `tasks/mi-beta-email-cleanup.md` — `mi_beta_email` is a redundant unsigned localStorage key; deferred auth refactor (16 files).
 
 ---
