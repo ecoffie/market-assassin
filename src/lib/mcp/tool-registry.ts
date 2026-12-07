@@ -3042,6 +3042,7 @@ async function dispatchMcpTool(
       notice_id: typeof args.notice_id === 'string' ? args.notice_id : undefined,
       rfp_text: typeof args.rfp_text === 'string' ? args.rfp_text : undefined,
       userEmail: ctx.userEmail,
+      ...(ctx.samCacheOnly ? { samCacheOnly: true } : {}),
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
