@@ -61,8 +61,14 @@ BEGIN
   END IF;
 END $$;
 
+-- ALTER ROLE names only attributes any CREATEROLE role may set. PostgreSQL checks
+-- the caller's right to an attribute whenever the clause is NAMED, even as NO...:
+-- naming SUPERUSER, REPLICATION or BYPASSRLS fails for the non-superuser migration
+-- role on Supabase with 42501 "permission denied to alter role", and naming
+-- CREATEDB needs the caller to hold CREATEDB. CREATE ROLE above already leaves
+-- all five off, and the assertion block at the end still fails the migration if
+-- either role holds any of them.
 ALTER ROLE scorecard_reader LOGIN NOINHERIT
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   CONNECTION LIMIT 3;
 ALTER ROLE scorecard_reader SET default_transaction_read_only = on;
 ALTER ROLE scorecard_reader SET statement_timeout = '20s';
@@ -70,7 +76,6 @@ ALTER ROLE scorecard_reader SET idle_in_transaction_session_timeout = '15s';
 ALTER ROLE scorecard_reader SET idle_session_timeout = '60s';
 
 ALTER ROLE scorecard_rotator LOGIN NOINHERIT
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   CONNECTION LIMIT 2;
 ALTER ROLE scorecard_rotator SET statement_timeout = '5s';
 ALTER ROLE scorecard_rotator SET idle_session_timeout = '60s';
@@ -444,7 +449,7 @@ BEGIN
            OR r.rolreplication OR r.rolbypassrls
            OR r.rolconnlimit <> CASE WHEN r.oid = reader THEN 3 ELSE 2 END)
   ) THEN
-    bad := bad || 'role attributes are not the narrow login defined above';
+    bad := bad || 'role attributes are not the narrow login defined above'::text;
   END IF;
 
   -- 2. Memberships.

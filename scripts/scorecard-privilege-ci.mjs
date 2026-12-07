@@ -100,6 +100,7 @@ async function expect42501(client, sql) {
 
 async function main() {
   const admin = await connect(url);
+  await supabaseMigrationRole(admin);
   await admin.query(STUBS);
   await admin.query(`
     DO $$ BEGIN
@@ -341,6 +342,65 @@ async function main() {
   console.log('scorecard privilege ci: read-only grants, rotation, replay, expiry, concurrency, drift, and rollback passed');
 }
 
+/**
+ * Supabase's migration role (`postgres`) has CREATEROLE but is NOT a superuser, and a CI
+ * superuser hides every statement that only a superuser may run. A first apply as that kind of
+ * role must work in a scratch database. Two shapes are tried: the Supabase one (CREATEROLE
+ * CREATEDB REPLICATION BYPASSRLS, no SUPERUSER) and the narrowest one (CREATEROLE alone).
+ * Everything this creates is dropped before the superuser checks below run.
+ */
+const MIGRATOR_SHAPES = [
+  ['ci_supabase_migrator', 'LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS NOSUPERUSER'],
+  ['ci_minimal_migrator', 'LOGIN CREATEROLE NOSUPERUSER'],
+];
+
+async function supabaseMigrationRole(admin) {
+  await admin.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+    END $$;
+  `);
+  const preexisting = (await admin.query(
+    `SELECT count(*)::int AS n FROM pg_roles WHERE rolname IN ('scorecard_reader', 'scorecard_rotator')`,
+  )).rows[0].n;
+  if (preexisting !== 0) die('scorecard roles already exist: the first-apply check needs a clean cluster');
+
+  for (const [role, attributes] of MIGRATOR_SHAPES) {
+    const password = `ci-migrator-${role}-not-production`;
+    const database = `${role}_db`;
+    await admin.query(`CREATE ROLE ${role} ${attributes} PASSWORD '${password}'`);
+    await admin.query(`CREATE DATABASE ${database} OWNER ${role}`);
+    const shape = (await admin.query(
+      `SELECT rolsuper FROM pg_roles WHERE rolname = $1`, [role],
+    )).rows[0];
+    if (!shape || shape.rolsuper) die(`${role} must not be a superuser`);
+
+    const scratch = new URL(url);
+    scratch.username = role;
+    scratch.password = password;
+    scratch.pathname = `/${database}`;
+    const migrator = await connect(scratch.toString());
+    await migrator.query(STUBS);
+    const outcome = await applyMigration(migrator);
+    if (outcome !== 'ok') die(`first apply as non-superuser ${role} failed: ${outcome.slice(0, 200)}`);
+    const roles = (await migrator.query(`
+      SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
+      FROM pg_roles WHERE rolname IN ('scorecard_reader', 'scorecard_rotator') ORDER BY rolname
+    `)).rows;
+    const narrow = roles.length === 2 && roles.every((r) => r.rolcanlogin
+      && !r.rolsuper && !r.rolcreatedb && !r.rolcreaterole && !r.rolreplication && !r.rolbypassrls);
+    if (!narrow) die(`roles created as ${role} were not narrow logins: ${JSON.stringify(roles)}`);
+    if (await applyMigration(migrator) !== 'ok') die(`second apply as non-superuser ${role} failed`);
+    await migrator.end();
+
+    await admin.query(`DROP DATABASE ${database}`);
+    await admin.query('DROP ROLE scorecard_reader');
+    await admin.query('DROP ROLE scorecard_rotator');
+    await admin.query(`DROP ROLE ${role}`);
+  }
+}
+
 const WORKFLOW_REF = 'ecoffie/market-assassin/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main';
 
 function die(message) {
@@ -442,7 +502,18 @@ async function rerunAndDrift(admin) {
     die(`drift survived a rerun: ${JSON.stringify(after)}`);
   }
 
+  const ATTRIBUTES = 'role attributes are not the narrow login defined above';
   const refusals = [
+    ...[
+      ['reader with CREATEDB', 'ALTER ROLE scorecard_reader CREATEDB'],
+      ['reader with CREATEROLE', 'ALTER ROLE scorecard_reader CREATEROLE'],
+      ['reader with REPLICATION', 'ALTER ROLE scorecard_reader REPLICATION'],
+      ['reader with BYPASSRLS', 'ALTER ROLE scorecard_reader BYPASSRLS'],
+      ['reader with SUPERUSER', 'ALTER ROLE scorecard_reader SUPERUSER'],
+      ['rotator with CREATEDB', 'ALTER ROLE scorecard_rotator CREATEDB'],
+      ['rotator with BYPASSRLS', 'ALTER ROLE scorecard_rotator BYPASSRLS'],
+      ['rotator with SUPERUSER', 'ALTER ROLE scorecard_rotator SUPERUSER'],
+    ].map(([label, drift]) => [`${label} (attribute drift)`, drift, ATTRIBUTES]),
     ['a PUBLIC table grant', 'GRANT SELECT ON public.cron_jobs TO PUBLIC', 'effective table privilege'],
     ['a PUBLIC column grant', 'GRANT SELECT (error) ON public.cron_job_runs TO PUBLIC', 'effective column'],
     ['a divergent audit table', 'ALTER TABLE public.scorecard_credential_audit ADD COLUMN password text', 'audit table'],
