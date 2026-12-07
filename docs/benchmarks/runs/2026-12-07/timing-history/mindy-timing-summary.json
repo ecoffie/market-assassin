@@ -1,0 +1,216 @@
+{
+  "eligible_export_rows": 471,
+  "resolved_links": 467,
+  "dropped_links": 4,
+  "drop_reasons": {
+    "predecessor_ambiguous": 2,
+    "followon_ambiguous": 2,
+    "predecessor_not_found": 1
+  },
+  "outcomes": {
+    "KEPT": 466,
+    "LOST": 1
+  },
+  "chapter_2": {
+    "awards": 44375,
+    "not_measurable_by_lead": {
+      "90": 23456,
+      "180": 33762,
+      "365": 40028
+    },
+    "rows": [
+      {
+        "lead_days": 90,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "0",
+        "n": 15404,
+        "further_extension": 825
+      },
+      {
+        "lead_days": 90,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "1",
+        "n": 793,
+        "further_extension": 113
+      },
+      {
+        "lead_days": 90,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "2+",
+        "n": 277,
+        "further_extension": 50
+      },
+      {
+        "lead_days": 90,
+        "psc_group": "service",
+        "extensions_so_far": "0",
+        "n": 2881,
+        "further_extension": 417
+      },
+      {
+        "lead_days": 90,
+        "psc_group": "service",
+        "extensions_so_far": "1",
+        "n": 681,
+        "further_extension": 149
+      },
+      {
+        "lead_days": 90,
+        "psc_group": "service",
+        "extensions_so_far": "2+",
+        "n": 883,
+        "further_extension": 172
+      },
+      {
+        "lead_days": 180,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "0",
+        "n": 6274,
+        "further_extension": 824
+      },
+      {
+        "lead_days": 180,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "1",
+        "n": 459,
+        "further_extension": 114
+      },
+      {
+        "lead_days": 180,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "2+",
+        "n": 216,
+        "further_extension": 65
+      },
+      {
+        "lead_days": 180,
+        "psc_group": "service",
+        "extensions_so_far": "0",
+        "n": 2351,
+        "further_extension": 464
+      },
+      {
+        "lead_days": 180,
+        "psc_group": "service",
+        "extensions_so_far": "1",
+        "n": 517,
+        "further_extension": 145
+      },
+      {
+        "lead_days": 180,
+        "psc_group": "service",
+        "extensions_so_far": "2+",
+        "n": 796,
+        "further_extension": 227
+      },
+      {
+        "lead_days": 365,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "0",
+        "n": 1503,
+        "further_extension": 561
+      },
+      {
+        "lead_days": 365,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "1",
+        "n": 222,
+        "further_extension": 100
+      },
+      {
+        "lead_days": 365,
+        "psc_group": "other_or_unknown",
+        "extensions_so_far": "2+",
+        "n": 141,
+        "further_extension": 53
+      },
+      {
+        "lead_days": 365,
+        "psc_group": "service",
+        "extensions_so_far": "0",
+        "n": 1450,
+        "further_extension": 429
+      },
+      {
+        "lead_days": 365,
+        "psc_group": "service",
+        "extensions_so_far": "1",
+        "n": 384,
+        "further_extension": 179
+      },
+      {
+        "lead_days": 365,
+        "psc_group": "service",
+        "extensions_so_far": "2+",
+        "n": 647,
+        "further_extension": 245
+      }
+    ]
+  },
+  "mindy_kept_timing": [
+    {
+      "lead_days": 0,
+      "measured": 460,
+      "no_file": 0,
+      "no_mod_by_then": 6,
+      "no_end_date": 0,
+      "median_gap": -96,
+      "within_30": "22%",
+      "within_90": "28%",
+      "later_than_90": "0%",
+      "earlier_than_90": "72%",
+      "kept_median": -96,
+      "lost_median": null
+    },
+    {
+      "lead_days": 90,
+      "measured": 348,
+      "no_file": 0,
+      "no_mod_by_then": 118,
+      "no_end_date": 0,
+      "median_gap": -98,
+      "within_30": "15%",
+      "within_90": "24%",
+      "later_than_90": "1%",
+      "earlier_than_90": "74%",
+      "kept_median": -98,
+      "lost_median": null
+    },
+    {
+      "lead_days": 180,
+      "measured": 252,
+      "no_file": 0,
+      "no_mod_by_then": 214,
+      "no_end_date": 0,
+      "median_gap": -96,
+      "within_30": "14%",
+      "within_90": "25%",
+      "later_than_90": "6%",
+      "earlier_than_90": "69%",
+      "kept_median": -96,
+      "lost_median": null
+    },
+    {
+      "lead_days": 365,
+      "measured": 107,
+      "no_file": 0,
+      "no_mod_by_then": 359,
+      "no_end_date": 0,
+      "median_gap": -55,
+      "within_30": "18%",
+      "within_90": "26%",
+      "later_than_90": "27%",
+      "earlier_than_90": "47%",
+      "kept_median": -55,
+      "lost_median": null
+    }
+  ],
+  "t6_kept_median_days": {
+    "90": 1,
+    "180": 48,
+    "365": 156.5
+  },
+  "scope": "Live and expired links. Timing is kept only. Candidate 4 counts restrict the seeded sample to award keys with no referenced IDV.",
+  "action_date_note": "As-of history uses warehouse action date as the signed-date proxy.",
+  "comparison": "Gap direction differs from T6; Step 2 remains pending."
+}

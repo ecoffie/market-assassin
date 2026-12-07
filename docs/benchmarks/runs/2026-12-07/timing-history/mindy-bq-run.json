@@ -1,0 +1,11 @@
+{
+  "identity": "mindy-bigquery-read-only",
+  "run_at": "2026-12-07T07:47:13.310653-05:00",
+  "query": "WITH base AS (\n  SELECT award_id, piid, txn_id, mod_number, action_date, pop_end_date,\n         awarding_agency_code, awarding_agency, psc_code,\n         (UPPER(piid) IN UNNEST(@piids)) AS in_step1\n  FROM `market-assasin.usaspending.awards`\n  WHERE UPPER(piid) IN UNNEST(@piids)\n     OR (STARTS_WITH(award_id, 'CONT_AWD_') AND MOD(ABS(FARM_FINGERPRINT(award_id)), 100) = 0)\n),\nw AS (\n  SELECT *,\n    LAG(pop_end_date) OVER (PARTITION BY award_id ORDER BY action_date, mod_number, txn_id) AS prev_end,\n    ROW_NUMBER()      OVER (PARTITION BY award_id ORDER BY action_date, mod_number, txn_id) AS rn,\n    MIN(action_date)  OVER (PARTITION BY award_id) AS first_action,\n    LAST_VALUE(pop_end_date) OVER (PARTITION BY award_id ORDER BY action_date, mod_number, txn_id\n                                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS final_end\n  FROM base\n)\nSELECT award_id, piid, txn_id, mod_number, action_date, pop_end_date,\n       awarding_agency_code, awarding_agency, psc_code,\n       in_step1,\n       (STARTS_WITH(award_id, 'CONT_AWD_') AND MOD(ABS(FARM_FINGERPRINT(award_id)), 100) = 0\n        AND first_action BETWEEN DATE '2016-01-01' AND DATE '2021-12-31'\n        AND final_end <= DATE '2025-12-31') AS in_ch2,\n       final_end, rn = 1 AS is_first_row,\n       (rn > 1 AND pop_end_date IS DISTINCT FROM prev_end) AS end_changed\nFROM w\nWHERE in_step1\n   OR (STARTS_WITH(award_id, 'CONT_AWD_') AND MOD(ABS(FARM_FINGERPRINT(award_id)), 100) = 0\n       AND first_action BETWEEN DATE '2016-01-01' AND DATE '2021-12-31'\n       AND final_end <= DATE '2025-12-31'\n       AND (rn = 1 OR pop_end_date IS DISTINCT FROM prev_end))\nORDER BY award_id, action_date, mod_number;\n",
+  "dry_run_bytes": 10684523709,
+  "maximum_bytes_billed": 10737418240,
+  "bytes_processed": 10684523709,
+  "bytes_billed": 10684989440,
+  "rows": 306257,
+  "job_id": "job_XBvWZ6OJGsbugft3V5uH3au2fvyU"
+}
