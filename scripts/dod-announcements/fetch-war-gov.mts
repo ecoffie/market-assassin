@@ -77,7 +77,7 @@ let fetched = 0, skipped = 0, failed = 0, done = false;
 const seen = new Set<string>();
 for (let n = 1; n <= MAX_LIST && !done; n++) {
   const list = await get(`${BASE}/News/Contracts/${n > 1 ? `?Page=${n}` : ''}`);
-  const links = [...new Set([...list.matchAll(/href="((?:https:\/\/www\.war\.gov)?\/News\/Contracts\/Contract\/Article\/(\d+)\/[^"]+)"/gi)].map((m) => (m[1].startsWith('http') ? m[1] : BASE + m[1])))];
+  const links = [...new Set([...list.matchAll(/(?:href|article-url)="((?:https:\/\/www\.war\.gov)?\/News\/Contracts\/Contract\/Article\/(\d+)\/[^"]+)"/gi)].map((m) => (m[1].startsWith('http') ? m[1] : BASE + m[1])))];
   if (!links.length) { console.log(`list page ${n}: no links, stopping`); break; }
   for (const url of links) {
     if (seen.has(url)) continue; seen.add(url);
