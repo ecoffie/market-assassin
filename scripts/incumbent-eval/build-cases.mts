@@ -3,7 +3,7 @@
  * candidate follow-on awards for each. Public USAspending API, no key. Writes out/parents.json and
  * out/candidates.json for hand adjudication (step 2 writes labels.json).
  *
- *   npx tsx scripts/incumbent-eval/build-cases.mts [--n 60] [--seed incumbent-v1] [--from 2024-01-01] [--to 2025-03-31] [--out-dir out/x] [--allow-recent]
+ *   npx tsx scripts/incumbent-eval/build-cases.mts [--n 60] [--seed incumbent-v1] [--from 2024-01-01] [--to 2025-03-31] [--out-dir out/x] [--allow-recent] [--sign-from 2017] [--sign-to 2023] [--per-agency 8]
  *
  * Parents: COMPETED definitive contracts (type D) with a named recipient, for services (PSC starts with a letter; construction Y/Z and R&D A left
  * out because they are usually one-time work), $2M-$200M, signed 2017-2023, current end date inside the window.
@@ -51,7 +51,7 @@ const ENDED_AGENCIES = new Set(['Agency for International Development']);
 
 // 1. Parent candidates, one search per signing quarter.
 const candidates = new Map<string, any>();
-for (let y = 2017; y <= 2023; y++) {
+for (let y = Number(arg('sign-from') ?? 2017); y <= Number(arg('sign-to') ?? 2023); y++) {
   for (const [a, b] of [['01-01', '03-31'], ['04-01', '06-30'], ['07-01', '09-30'], ['10-01', '12-31']]) {
     for (let page = 1; page <= 3; page++) {
       const r = await call('/search/spending_by_award/', {
