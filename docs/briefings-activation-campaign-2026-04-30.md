@@ -40,7 +40,7 @@ Ultimate verification notes:
 
 - The 7 previously flagged "missing-access" customers all have full Ultimate access and should receive standard Ultimate activation messaging.
 - `customer F, address removed` and `customer G, address removed` are included in standard Ultimate setup-needed messaging.
-- `customer H, address removed` receives the personal Mia email below.
+- `customer H, address removed` receives the personal email below.
 
 ## Send Schedule
 

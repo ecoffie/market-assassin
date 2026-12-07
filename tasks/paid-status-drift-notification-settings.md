@@ -12,7 +12,7 @@ maintained**. They drift from the real entitlement state (`user_profiles.access_
 |---|---|
 | Pro-entitled (`user_profiles.access_briefings=true`) | 56 |
 | `user_notification_settings.paid_status=true` | 50 |
-| **Entitled but `paid_status=false`** (the eruffin@ mismatch) | **37** |
+| **Entitled but `paid_status=false`** (the customer O mismatch) | **37** |
 | `paid_status=true` but `stripe_customer_id IS NULL` | 49 |
 
 So `stripe_customer_id` is essentially **never populated** (49/50 null), and ~37 genuinely
@@ -20,7 +20,7 @@ Pro users read as unpaid in this table.
 
 ## Why access is NOT affected
 `hasProAccess` reads `user_profiles.access_briefings` + KV, NOT `paid_status`. Those looked
-correct for eruffin@ (access_briefings was already true). See memory
+correct for customer O (access_briefings was already true). See memory
 [[pro_population_is_a_union]]: "MI Pro" is computed as a UNION (purchases ∪ access_* ∪
 paid-classifications ∪ access_team), deliberately NOT off a single `paid_status` flag — which
 is exactly why this drift hasn't broken anyone's access. **The systems that matter already

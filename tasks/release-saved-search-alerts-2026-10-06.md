@@ -16,7 +16,7 @@
 - Production MCP `list_market_schedules` (connected internal account) returns per-search `alert_status`: `delivered` with provider-accepted time and `inbox_delivery: not_observable`, `checked_no_alert_sent` with the recorded-only wording, and job status `partial_failure` labelled "saved-search alerts".
 - Watchdog dry run before go-live: `storeAvailable: true`, response carries `abandoned` / `confirmFailed`; wrote nothing.
 
-## Denise (customer S, address removed): filter support vs account state, kept separate
+## Customer S: filter support vs account state, kept separate
 - Filter support, production Open API (public filters, not her account): Marine Corps + 541611 + WOSB: 0 open, 1 across all statuses. DAI + 541611 + WOSB: 1 across all statuses (open count not queried via the API; DB read earlier: 0 open).
 - Account status through the production saved-search API: NOT verified (requires her identity; not impersonated).
 - Stored check state after the 2026-10-06 11:00 UTC run (DB, read-only): both searches evaluated (Marine Corps 11:00:31.391Z, DAI 11:00:30.786Z), `last_seen_notice_ids` = [] (0 open matches recorded as baseline), `total_alerts_sent` 0. The Marine Corps watch's first check ran on #1840's corrected filter (#1840 was live from ~09:0x UTC), so no old-filter baseline occurred. Catch-up implication: because the baseline is empty, any matching open notice seen on a later check is new to it.
