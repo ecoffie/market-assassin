@@ -1,6 +1,6 @@
 # Task: reconcile `paid_status` drift in `user_notification_settings` (~37 users)
 
-**Filed:** 2026-07-23 (discovered while fixing eruffin@jps-online.com's stranded Pro entitlement).
+**Filed:** 2026-07-23 (discovered while fixing customer O, address removed's stranded Pro entitlement).
 **Severity:** metrics/reporting accuracy — **NOT an access outage**. Do not treat as urgent-P0.
 
 ## The problem
@@ -49,7 +49,7 @@ only cleans the existing set.
    full 37-row list + a sample before the real run (rule #11). Idempotent.
 
 ## Reference: the one already fixed
-eruffin@jps-online.com — fixed 2026-07-23 via `applyMemberGrant(tier=pro)` (KV+profile+audit)
+customer O, address removed — fixed 2026-07-23 via `applyMemberGrant(tier=pro)` (KV+profile+audit)
 + a direct `user_notification_settings` update (paid_status→true,
 stripe_customer_id→cus_Ur6S4QuENEsQDQ). Verified 1 row. That's the template for the backfill.
 

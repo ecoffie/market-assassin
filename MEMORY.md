@@ -156,7 +156,7 @@ useEffect(() => {
 
 #### The Problem
 
-Kevin Wayne Johnson (`thejohnsonleadershipgroup@gmail.com`) was not receiving daily briefings despite being a paying customer ($99/mo). Investigation revealed:
+Kevin Wayne Johnson (`customer E, address removed`) was not receiving daily briefings despite being a paying customer ($99/mo). Investigation revealed:
 
 1. **Previous state filter fix** (commit `57b114d`) added NULL `pop_state` support
 2. **Real root cause:** Kevin's keywords ("Leadership Training", "Leadership development", "Management training", etc.) matched **zero** SAM opportunities
@@ -224,7 +224,7 @@ return {
 
 1. Restored Kevin's original keywords (10 leadership-related terms)
 2. Deleted his "skipped" `briefing_log` record
-3. Triggered test briefing: `curl -sL "https://tools.govcongiants.org/api/cron/send-briefings-fast?test=true&email=thejohnsonleadershipgroup@gmail.com"`
+3. Triggered test briefing: `curl -sL "https://tools.govcongiants.org/api/cron/send-briefings-fast?test=true&email=customer E, address removed"`
 4. Result: `{"success":true,"briefingsSent":1}` — confirms NAICS fallback working
 
 #### Key Insight

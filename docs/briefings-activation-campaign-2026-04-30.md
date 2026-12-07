@@ -39,8 +39,8 @@ Source files:
 Ultimate verification notes:
 
 - The 7 previously flagged "missing-access" customers all have full Ultimate access and should receive standard Ultimate activation messaging.
-- `kydun00@yahoo.com` and `sylvester.anderson@andslylegacy.com` are included in standard Ultimate setup-needed messaging.
-- `miazhudson@gmail.com` receives the personal Mia email below.
+- `customer F, address removed` and `customer G, address removed` are included in standard Ultimate setup-needed messaging.
+- `customer H, address removed` receives the personal Mia email below.
 
 ## Send Schedule
 
