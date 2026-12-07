@@ -1,0 +1,237 @@
+{
+  "model": {
+    "id": "anthropic/claude-haiku-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "64a79745e79d84d1",
+  "summary": {
+    "system": "anthropic/claude-haiku-5.5 (medium)",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 22,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.48717948717948717,
+    "auc_lo": 0.22321428571428573,
+    "auc_hi": 0.7231404958677686,
+    "brier": 0.2492863636363637,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": -0.03123589743589772,
+    "accuracy": 0.45454545454545453,
+    "cost_usd": 0.0048373,
+    "p50_s": 2.761,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbents on full-and-open service recompetes win often but not reliably, and this record shows only three offers, a Florida-specific scope, and no sign of an extension or bridge that would signal a follow-on award to the same firm.",
+      "ms": 2589,
+      "cost_usd": 0.0002023,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent won under full and open competition but was the only offeror, which suggests an incumbent advantage in a thin market, though a recompete could still draw new bidders or be disrupted by Job Corps policy changes.",
+      "ms": 2908,
+      "cost_usd": 0.0001999,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "NORC has run the National Longitudinal Surveys for years, and the original full-and-open award drew only one offer, which points to a thin field and a strong incumbent position, though a recompete can still draw a new entrant.",
+      "ms": 2713,
+      "cost_usd": 0.0001757,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Job Corps center recompetes draw many bidders (11 offers here) and are frequently re-awarded to new operators, so an incumbent with a six-year track record has a meaningful but below-even chance of retaining the work.",
+      "ms": 3172,
+      "cost_usd": 0.00018,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent retention on Job Corps center operations recompetes is uncertain, and the 2025 Job Corps policy disruption adds uncertainty about whether the follow-on is re-competed or restructured, so I put it near even odds with a slight tilt against the incumbent.",
+      "ms": 2708,
+      "cost_usd": 0.00021119999999999998,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Job Corps center recompetes often change operators, and the HUBZONE set-aside could block Serrato if it loses that status, but a bridge or extension to the incumbent is common while DOL's Job Corps policy is unsettled, so the incumbent keeps the work somewhat less than half the time.",
+      "ms": 3386,
+      "cost_usd": 0.0002644,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "Job Corps center operations recompetes are often won by the incumbent, but the field of nine prior offerors, the small-business set-aside, and DOL's shifting Job Corps policy leave a real chance of a new operator or a bridge extension instead.",
+      "ms": 2623,
+      "cost_usd": 0.0002265,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent operators usually have a transition and past-performance advantage on Job Corps center work, but with eight offers and a full-and-open small-business recompete, a different firm winning is quite plausible.",
+      "ms": 2761,
+      "cost_usd": 0.0002179,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Incumbent retention on VA janitorial recompetes is uncertain: the SDVOSB set-aside draws several small firms, five offers were received at award, and price usually decides janitorial awards, so a different firm winning is at least as likely as the incumbent keeping the work.",
+      "ms": 2659,
+      "cost_usd": 0.0002109,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Incumbent recompete wins are roughly a coin flip for a full-and-open, multi-offer service contract like this, and the record gives no signal on performance, a bridge, or a rival's strength, so the estimate sits near the base rate.",
+      "ms": 2808,
+      "cost_usd": 0.0002592,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "The incumbent has held a full-and-open, three-offer contract since 2019 with a long performance history, which favors retention, but the follow-on is unknown and recompetes of this kind often change hands, so I put it near even odds.",
+      "ms": 2054,
+      "cost_usd": 0.00015780000000000001,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "Incumbent advantage and a likely bridge or extension to the current holder push the estimate above even, but two offers on the original full-and-open competition and an unknown recompete structure keep it near a coin flip.",
+      "ms": 2653,
+      "cost_usd": 0.00022559999999999998,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Incumbents usually win recompetes at a high rate, but this was a full-and-open award with nine offerors, and CDC wastewater funding and priorities have shifted, so the follow-on could be re-scoped, bridged, or won by a competitor.",
+      "ms": 2951,
+      "cost_usd": 0.00023909999999999998,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent, Truveta Inc., is a Washington-based health data firm that won this small-business set-aside against four other offers, so it has a real advantage from its performance history and local presence. However, a competitive field of five, a possible loss of small-business eligibility on re-award, and the usual recompete turnover keep the odds near even.",
+      "ms": 2627,
+      "cost_usd": 0.0002105,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The incumbent won this small-business set-aside as the sole offeror, and such incumbents often retain recompetes, but the follow-on could draw new bidders and the record does not show any transition signals.",
+      "ms": 2459,
+      "cost_usd": 0.0002331,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "UNOS has been the sole OPTN operator and the single offer at award points to limited competition, but HRSA has been restructuring the OPTN and may split or recompete the work, which lowers the odds of a clean incumbent renewal.",
+      "ms": 2626,
+      "cost_usd": 0.0002398,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent won this 8(a) set-aside against 14 offers and likely has strong past performance, but the follow-on may be re-set-aside or opened to other 8(a) firms, and the incumbent's program eligibility or size status could change by the recompete.",
+      "ms": 2564,
+      "cost_usd": 0.00023180000000000002,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Incumbents on competitive services recompetes retain the work roughly half the time, and nine offers on the original award signal a crowded field. Incumbent Montech's WOSB status and any acquisition or size change could also shift the outcome.",
+      "ms": 2866,
+      "cost_usd": 0.00021590000000000002,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The follow-on will likely remain an 8(a) set-aside, which narrows the field and favors an incumbent with a strong track record, but the 2021 award drew only three offers and the successor may be restructured or re-sized, so the outcome is close to a coin flip.",
+      "ms": 3697,
+      "cost_usd": 0.0003207,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "The incumbent won a full-and-open award that drew only one offer, and a specialized natural gas distribution service with a thin bidder pool and a decade of incumbency tends to favor the same firm on the follow-on, though a re-scoping or a new entrant remains possible.",
+      "ms": 2957,
+      "cost_usd": 0.0002034,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent has held this full-and-open vision administration contract since 2016 with only two offers received, which suggests a reasonably strong position but leaves real room for a competitor to win the recompete.",
+      "ms": 3011,
+      "cost_usd": 0.0001921,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "Incumbents on small, thinly bid Army medical-physics services recompetes often retain the work, but only two offers were received at the original award, and the set-aside size status of a JV can shift at recompete, leaving the outcome close to even.",
+      "ms": 2795,
+      "cost_usd": 0.0002195,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-07T07:49:37.980Z"
+}

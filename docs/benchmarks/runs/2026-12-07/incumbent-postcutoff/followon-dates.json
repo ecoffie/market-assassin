@@ -1,0 +1,597 @@
+{
+ "FA877126C0001": {
+  "date_signed": "2026-01-22",
+  "start": "2026-01-24",
+  "recipient": "ACCENTURE FEDERAL SERVICES LLC",
+  "uei": "C47BNA8GM833",
+  "amount": 18864999.94,
+  "id": "CONT_AWD_FA877126C0001_9700_-NONE-_-NONE-"
+ },
+ "HB000126C0008": {
+  "date_signed": "2026-05-15",
+  "start": "2026-05-18",
+  "recipient": "BOOZ ALLEN HAMILTON INC.",
+  "uei": "VWE7ANVJJ948",
+  "amount": 10214038.36,
+  "id": "CONT_AWD_HB000126C0008_9700_-NONE-_-NONE-"
+ },
+ "2032H826F00032": {
+  "date_signed": "2026-06-30",
+  "start": "2026-07-01",
+  "recipient": "EXPLOSIVE COUNTERMEASURES INTERNATIONAL INC",
+  "uei": "X3KANA51G3C3",
+  "amount": 5287583.59,
+  "id": "CONT_AWD_2032H826F00032_2050_47QSWA19D0059_4732"
+ },
+ "1605JE26F00002": {
+  "date_signed": "2026-05-29",
+  "start": "2026-06-01",
+  "recipient": "SERRATO CORPORATION",
+  "uei": "UFU3KV3SYHR3",
+  "amount": 7513466.67,
+  "id": "CONT_AWD_1605JE26F00002_1605_1605JE22D0018_1605"
+ },
+ "W9127826FA137": {
+  "date_signed": "2026-05-29",
+  "start": "2026-06-01",
+  "recipient": "R & D MAINTENANCE SERVICES INC",
+  "uei": "R759RF3GV7B5",
+  "amount": 4228535.96,
+  "id": "CONT_AWD_W9127826FA137_9700_W9127826DA072_9700"
+ },
+ "SP060026C8380": {
+  "date_signed": "2026-07-31",
+  "start": "2026-08-01",
+  "recipient": "OMEGA PIPELINE COMPANY, LLC",
+  "uei": "UKM5RKJ1YY71",
+  "amount": 874620.3,
+  "id": "CONT_AWD_SP060026C8380_9700_-NONE-_-NONE-"
+ },
+ "W911S026CA002": {
+  "date_signed": "2026-01-13",
+  "start": "2026-01-13",
+  "recipient": "CHITRA PRODUCTIONS LLC",
+  "uei": "FZA5KT3QE4H3",
+  "amount": 20315266.01,
+  "id": "CONT_AWD_W911S026CA002_9700_-NONE-_-NONE-"
+ },
+ "19AQMM26C0245": {
+  "date_signed": "2026-03-27",
+  "start": "2026-03-26",
+  "recipient": "NV SECURITAS SECURITAS CRITICAL INFRASTRUCTURE SERVICES SOC.",
+  "uei": "GVHPMHC4AKW1",
+  "amount": 8146247.17,
+  "id": "CONT_AWD_19AQMM26C0245_1900_-NONE-_-NONE-"
+ },
+ "75S20326F42004": {
+  "date_signed": "2026-09-08",
+  "start": "2026-09-08",
+  "recipient": "POLICY RESEARCH ASSOCIATES, INC.",
+  "uei": "F47ACHPW3MN3",
+  "amount": 0,
+  "id": "CONT_AWD_75S20326F42004_7522_HHSS283201700057I_7522"
+ },
+ "88310327F00004": {
+  "date_signed": "2026-10-05",
+  "start": "2026-10-15",
+  "recipient": "ISLAND EMPIRE TECHNOLOGY SYSTEMS LLC",
+  "uei": "TGGAL8H2TRQ4",
+  "amount": 5250566.49,
+  "id": "CONT_AWD_88310327F00004_8800_47QTCA24D006T_4732"
+ },
+ "W911S726CA003": {
+  "date_signed": "2025-11-26",
+  "start": "2025-12-01",
+  "recipient": "TSAY PROFESSIONAL SERVICES, INC.",
+  "uei": "M95UQGRBHQB9",
+  "amount": 27471258.26,
+  "id": "CONT_AWD_W911S726CA003_9700_-NONE-_-NONE-"
+ },
+ "HQ085326CE004": {
+  "date_signed": "2026-05-29",
+  "start": "2026-08-14",
+  "recipient": "ITC DEFENSE CORP",
+  "uei": "LJSJAJW9KMW6",
+  "amount": 10942000,
+  "id": "CONT_AWD_HQ085326CE004_9700_-NONE-_-NONE-"
+ },
+ "75FCMC26F0042": {
+  "date_signed": "2026-02-24",
+  "start": "2026-02-23",
+  "recipient": "J29, INC.",
+  "uei": "YL93HF9LZXK9",
+  "amount": 3548266.8,
+  "id": "CONT_AWD_75FCMC26F0042_7530_47QTCA21D00AL_4732"
+ },
+ "HQ051626CE010": {
+  "date_signed": "2026-08-31",
+  "start": "2026-09-01",
+  "recipient": "TAFT BROADCASTING COMPANY, L.L.C.",
+  "uei": "M1LEQUGLAQD1",
+  "amount": 2105138.13,
+  "id": "CONT_AWD_HQ051626CE010_9700_-NONE-_-NONE-"
+ },
+ "36C24826C0008": {
+  "date_signed": "2026-08-11",
+  "start": "2026-09-01",
+  "recipient": "SUPERIOR KEYSTONE LLC",
+  "uei": "N6YCL13CJQ59",
+  "amount": 11412949.91,
+  "id": "CONT_AWD_36C24826C0008_3600_-NONE-_-NONE-"
+ },
+ "W519TC26FA253": {
+  "date_signed": "2026-04-29",
+  "start": "2026-05-01",
+  "recipient": "SIX MILE, LLC",
+  "uei": "GB9VB4RGAN65",
+  "amount": 3474220.44,
+  "id": "CONT_AWD_W519TC26FA253_9700_W519TC26DA013_9700"
+ },
+ "W9124926CA009": {
+  "date_signed": "2026-04-03",
+  "start": "2026-04-01",
+  "recipient": "BURNINGCASTLE, LLC",
+  "uei": "KMQZYLFFBP38",
+  "amount": 3664170.74,
+  "id": "CONT_AWD_W9124926CA009_9700_-NONE-_-NONE-"
+ },
+ "1605JW26F00004": {
+  "date_signed": "2026-04-16",
+  "start": "2026-05-01",
+  "recipient": "MANAGEMENT & TRAINING CORPORATION",
+  "uei": "G58ZEJ7HJGM1",
+  "amount": 12078760.88,
+  "id": "CONT_AWD_1605JW26F00004_1605_1605JE22D0014_1605"
+ },
+ "2082AA26C00001": {
+  "date_signed": "2026-01-30",
+  "start": "2026-02-01",
+  "recipient": "INTEGRITY NATIONAL CORPORATION",
+  "uei": "EHMRD16DNEU4",
+  "amount": 1004735.88,
+  "id": "CONT_AWD_2082AA26C00001_2044_-NONE-_-NONE-"
+ },
+ "47QPCA26F0022": {
+  "error": "not in candidates"
+ },
+ "1605C526C0006": {
+  "date_signed": "2026-04-22",
+  "start": "2026-04-22",
+  "recipient": "HEITECH SERVICES, LLC",
+  "uei": "ED4YYJ9HHU48",
+  "amount": 2803609,
+  "id": "CONT_AWD_1605C526C0006_1605_-NONE-_-NONE-"
+ },
+ "HT001126CE012": {
+  "date_signed": "2026-01-15",
+  "start": "2026-01-15",
+  "recipient": "LEIDOS, INC.",
+  "uei": "QLNMVC12KWY3",
+  "amount": 3946705.6,
+  "id": "CONT_AWD_HT001126CE012_9700_-NONE-_-NONE-"
+ },
+ "19AQMM25C1063": {
+  "date_signed": "2025-09-15",
+  "start": "2025-10-01",
+  "recipient": "G4S PNG JV",
+  "uei": "CBCZG9BCHGB3",
+  "amount": 1882700,
+  "id": "CONT_AWD_19AQMM25C1063_1900_-NONE-_-NONE-"
+ },
+ "1605JE26F00004": {
+  "date_signed": "2026-05-29",
+  "start": "2026-06-01",
+  "recipient": "ADAMS AND ASSOCIATES INC",
+  "uei": "HV9FBNEWXMY9",
+  "amount": 13014257.3,
+  "id": "CONT_AWD_1605JE26F00004_1605_1605JE22D0011_1605"
+ },
+ "1605C526F00014": {
+  "date_signed": "2026-07-22",
+  "start": "2026-07-23",
+  "recipient": "NATIONAL OPINION RESEARCH CENTER",
+  "uei": "MPYFY5UMSDP4",
+  "amount": 13320780.31,
+  "id": "CONT_AWD_1605C526F00014_1605_47QRCA26DU008_4732"
+ },
+ "1605JE26C0004": {
+  "date_signed": "2026-08-28",
+  "start": "2026-09-01",
+  "recipient": "EDUCATION & TRAINING RESOURCES LLC",
+  "uei": "MV7PBX3HLST1",
+  "amount": 7910895.45,
+  "id": "CONT_AWD_1605JE26C0004_1605_-NONE-_-NONE-"
+ },
+ "693KA826C00003": {
+  "date_signed": "2026-03-05",
+  "start": "2026-03-05",
+  "recipient": "M. C. DEAN, INC.",
+  "uei": "RD55NEXJ5EW4",
+  "amount": 8526371.82,
+  "id": "CONT_AWD_693KA826C00003_6920_-NONE-_-NONE-"
+ },
+ "1605JE26F00006": {
+  "date_signed": "2026-08-27",
+  "start": "2026-09-01",
+  "recipient": "ARBOR E & T LLC",
+  "uei": "MSYFSPW9KMD3",
+  "amount": 7178717.5,
+  "id": "CONT_AWD_1605JE26F00006_1605_1605JE22D0017_1605"
+ },
+ "1605JW26F00005": {
+  "date_signed": "2026-04-16",
+  "start": "2026-05-01",
+  "recipient": "MANAGEMENT & TRAINING CORPORATION",
+  "uei": "G58ZEJ7HJGM1",
+  "amount": 8509530.59,
+  "id": "CONT_AWD_1605JW26F00005_1605_1605JE22D0014_1605"
+ },
+ "1605JE26F00001": {
+  "date_signed": "2026-05-29",
+  "start": "2026-06-01",
+  "recipient": "SERRATO CORPORATION",
+  "uei": "UFU3KV3SYHR3",
+  "amount": 7199969.57,
+  "id": "CONT_AWD_1605JE26F00001_1605_1605JE22D0018_1605"
+ },
+ "19AQMM26F0406": {
+  "date_signed": "2026-03-31",
+  "start": "2026-03-31",
+  "recipient": "DNI EMERGING TECHNOLOGIES, LLC",
+  "uei": "MKAQAB8ECG69",
+  "amount": 18182679.17,
+  "id": "CONT_AWD_19AQMM26F0406_1900_47QRCA25DA005_4732"
+ },
+ "50310225C0033": {
+  "date_signed": "2025-09-18",
+  "start": "2026-01-01",
+  "recipient": "METROPOLITAN LIFE INSURANCE CO",
+  "uei": "XN1CSKV5KNR8",
+  "amount": 15866454.72,
+  "id": "CONT_AWD_50310225C0033_5000_-NONE-_-NONE-"
+ },
+ "75R60226C00003": {
+  "date_signed": "2026-03-18",
+  "start": "2026-03-21",
+  "recipient": "HENNEPIN HEALTHCARE RESEARCH INSTITUTE",
+  "uei": "MV9GTK4QFA99",
+  "amount": 5961463,
+  "id": "CONT_AWD_75R60226C00003_7526_-NONE-_-NONE-"
+ },
+ "70LGLY26CGLB00008": {
+  "date_signed": "2026-09-30",
+  "start": "2026-10-01",
+  "recipient": "OPS TECH ALLIANCE, LLC",
+  "uei": "F8KJNL4JX6Z6",
+  "amount": 2313927.32,
+  "id": "CONT_AWD_70LGLY26CGLB00008_7015_-NONE-_-NONE-"
+ },
+ "36C10X26C0013": {
+  "date_signed": "2026-05-26",
+  "start": "2026-05-30",
+  "recipient": "REVELATIONS COUNSELING & CONSULTING, LLC",
+  "uei": "YMASVT8DKH63",
+  "amount": 15099629.48,
+  "id": "CONT_AWD_36C10X26C0013_3600_-NONE-_-NONE-"
+ },
+ "19AQMM25C1125": {
+  "date_signed": "2025-09-29",
+  "start": "2026-01-01",
+  "recipient": "JOEUN SYSTEM CORP.",
+  "uei": "KB5SYL8QMN78",
+  "amount": 1842000,
+  "id": "CONT_AWD_19AQMM25C1125_1900_-NONE-_-NONE-"
+ },
+ "16PBGC26C0005": {
+  "date_signed": "2026-03-27",
+  "start": "2026-03-27",
+  "recipient": "NINETY ONE NORTH AMERICA, INC.",
+  "uei": "NU1ZXK7GC3N3",
+  "amount": 1214286,
+  "id": "CONT_AWD_16PBGC26C0005_1665_-NONE-_-NONE-"
+ },
+ "70B04C26C00000013": {
+  "date_signed": "2026-04-03",
+  "start": "2026-04-03",
+  "recipient": "CHENEGA ADVANCED SOLUTIONS AND INTELLIGENCE SERVICES, LLC",
+  "uei": "MGVCM9X4D338",
+  "amount": 18268123.08,
+  "id": "CONT_AWD_70B04C26C00000013_7014_-NONE-_-NONE-"
+ },
+ "70FA6026C00000003": {
+  "date_signed": "2026-06-11",
+  "start": "2026-06-15",
+  "recipient": "INSURANCE SERVICES OFFICE, INC.",
+  "uei": "RFDZMGHEVVB9",
+  "amount": 11169016.2,
+  "id": "CONT_AWD_70FA6026C00000003_7022_-NONE-_-NONE-"
+ },
+ "15A00026FAQA00002": {
+  "date_signed": "2025-11-28",
+  "start": "2025-12-01",
+  "recipient": "FORFEITURE SUPPORT ASSOCIATES LLC",
+  "uei": "KJV1FNRCA649",
+  "amount": 1305000,
+  "id": "CONT_AWD_15A00026FAQA00002_1560_15JPSS20D00000271_1501"
+ },
+ "1605JW26C0001": {
+  "date_signed": "2026-06-30",
+  "start": "2026-07-01",
+  "recipient": "CHUGACH SOLUTIONS ENTERPRISE, LLC",
+  "uei": "N6LCFMKNCNT5",
+  "amount": 5602595.44,
+  "id": "CONT_AWD_1605JW26C0001_1605_-NONE-_-NONE-"
+ },
+ "70CMSD26C00000009": {
+  "date_signed": "2026-08-31",
+  "start": "2026-09-01",
+  "recipient": "LEXISNEXIS RISK SOLUTIONS INC",
+  "uei": "UJJ2MWZC6SJ9",
+  "amount": 2935308,
+  "id": "CONT_AWD_70CMSD26C00000009_7012_-NONE-_-NONE-"
+ },
+ "80SSC026F0004": {
+  "date_signed": "2026-01-08",
+  "start": "2026-02-01",
+  "recipient": "CAYUSE FEDERAL SERVICES LLC",
+  "uei": "FQDQNUJ7ZMN4",
+  "amount": 5051665.59,
+  "id": "CONT_AWD_80SSC026F0004_8000_47QRCA25DA046_4732"
+ },
+ "19AQMM26C0582": {
+  "date_signed": "2026-05-29",
+  "start": "2026-06-01",
+  "recipient": "HUMAN RESOURCES RESEARCH ORGANIZATION (HUMRRO)",
+  "uei": "NXP5KAA6CNJ3",
+  "amount": 1789201.22,
+  "id": "CONT_AWD_19AQMM26C0582_1900_-NONE-_-NONE-"
+ },
+ "19AQMM26C0270": {
+  "date_signed": "2026-05-14",
+  "start": "2026-08-14",
+  "recipient": "G4S PNG JV",
+  "uei": "CBCZG9BCHGB3",
+  "amount": 3210400,
+  "id": "CONT_AWD_19AQMM26C0270_1900_-NONE-_-NONE-"
+ },
+ "19AQMM26C0525": {
+  "date_signed": "2026-05-31",
+  "start": "2026-09-01",
+  "recipient": "CGS-OPCL SECURITY LLC",
+  "uei": "TRDDALMB7SW7",
+  "amount": 874300,
+  "id": "CONT_AWD_19AQMM26C0525_1900_-NONE-_-NONE-"
+ },
+ "1605C526C0002": {
+  "date_signed": "2026-03-19",
+  "start": "2026-03-21",
+  "recipient": "IPSOS PUBLIC AFFAIRS, LLC",
+  "uei": "G3HKA2SVBNK7",
+  "amount": 24612359.93,
+  "id": "CONT_AWD_1605C526C0002_1605_-NONE-_-NONE-"
+ },
+ "47QFCA26C0001": {
+  "date_signed": "2026-04-17",
+  "start": "2026-04-17",
+  "recipient": "LEIDOS, INC.",
+  "uei": "UE9QJD4KK1L6",
+  "amount": 97623508,
+  "id": "CONT_AWD_47QFCA26C0001_4732_-NONE-_-NONE-"
+ },
+ "16PBGC26P0008": {
+  "date_signed": "2026-09-25",
+  "start": "2026-09-25",
+  "recipient": "WELLINGTON MANAGEMENT COMPANY LLP",
+  "uei": "KL3PTB7TL426",
+  "amount": 3200000,
+  "id": "CONT_AWD_16PBGC26P0008_1665_-NONE-_-NONE-"
+ },
+ "1605JW26F00003": {
+  "date_signed": "2026-04-16",
+  "start": "2026-05-01",
+  "recipient": "ODLE MANAGEMENT GROUP, L.L.C.",
+  "uei": "NKU3DN6KB1N4",
+  "amount": 7788704.82,
+  "id": "CONT_AWD_1605JW26F00003_1605_1605JE22D0016_1605"
+ },
+ "19AQMM26C0344": {
+  "date_signed": "2026-03-31",
+  "start": "2026-08-01",
+  "recipient": "VXL ENTERPRISES LLC",
+  "uei": "FK3WEY7RXSM4",
+  "amount": 1844200,
+  "id": "CONT_AWD_19AQMM26C0344_1900_-NONE-_-NONE-"
+ },
+ "12319826C5002": {
+  "date_signed": "2026-09-28",
+  "start": "2026-09-28",
+  "recipient": "COVENTBRIDGE (USA) LLC",
+  "uei": "RBM1DQ8BQJJ4",
+  "amount": 5200200,
+  "id": "CONT_AWD_12319826C5002_12F2_-NONE-_-NONE-"
+ },
+ "75D30126C21285": {
+  "date_signed": "2026-08-31",
+  "start": "2026-09-01",
+  "recipient": "TRUVETA INC",
+  "uei": "DTRUKWPAWGF7",
+  "amount": 4781478,
+  "id": "CONT_AWD_75D30126C21285_7523_-NONE-_-NONE-"
+ },
+ "16PBGC26C0004": {
+  "date_signed": "2026-03-27",
+  "start": "2026-03-27",
+  "recipient": "LOS ANGELES CAPITAL MANAGEMENT LLC",
+  "uei": "SLLSJXPB91J9",
+  "amount": 3000000,
+  "id": "CONT_AWD_16PBGC26C0004_1665_-NONE-_-NONE-"
+ },
+ "75Q80125C00002": {
+  "date_signed": "2025-08-26",
+  "start": "2025-08-27",
+  "recipient": "RESEARCH TRIANGLE INSTITUTE",
+  "uei": "JJHCMK4NT5N3",
+  "amount": 24793547.62,
+  "id": "CONT_AWD_75Q80125C00002_7528_-NONE-_-NONE-"
+ },
+ "SPE60326C5008": {
+  "date_signed": "2026-01-22",
+  "start": "2026-01-23",
+  "recipient": "HORIZON DJIBOUTI TERMINALS LTD",
+  "uei": "K48DQZTDS6L5",
+  "amount": 46746500.16,
+  "id": "CONT_AWD_SPE60326C5008_9700_-NONE-_-NONE-"
+ },
+ "16PBGC26P0010": {
+  "date_signed": "2026-09-25",
+  "start": "2026-09-25",
+  "recipient": "PACIFIC INVESTMENT MANAGEMENT COMPANY LLC",
+  "uei": "L16CWVGYDTK7",
+  "amount": 5500000,
+  "id": "CONT_AWD_16PBGC26P0010_1665_-NONE-_-NONE-"
+ },
+ "140A1626F0018": {
+  "date_signed": "2026-02-24",
+  "start": "2026-03-01",
+  "recipient": "ECODATA ANALYTICS LLC",
+  "uei": "K181JWTAK9B1",
+  "amount": 8784321.29,
+  "id": "CONT_AWD_140A1626F0018_1450_140A1626D0001_1450"
+ },
+ "75H70426C00001": {
+  "date_signed": "2026-02-03",
+  "start": "2026-02-03",
+  "recipient": "KADIAK LLC",
+  "uei": "S58NJBBDKRF5",
+  "amount": 11181743.9,
+  "id": "CONT_AWD_75H70426C00001_7527_-NONE-_-NONE-"
+ },
+ "1605JW26F00001": {
+  "date_signed": "2026-03-13",
+  "start": "2026-03-16",
+  "recipient": "ARBOR E & T LLC",
+  "uei": "MSYFSPW9KMD3",
+  "amount": 17612804,
+  "id": "CONT_AWD_1605JW26F00001_1605_1605JE22D0017_1605"
+ },
+ "1605C226C0016": {
+  "date_signed": "2026-08-19",
+  "start": "2026-08-21",
+  "recipient": "INTERNATIONAL UNION OF OPERATING ENGINEERS NATIONAL TRAINING FUND",
+  "uei": "MK5GF6NL18C6",
+  "amount": 10852526.69,
+  "id": "CONT_AWD_1605C226C0016_1605_-NONE-_-NONE-"
+ },
+ "75D30126F00001": {
+  "date_signed": "2026-09-29",
+  "start": "2026-09-29",
+  "recipient": "VERILY HEALTH INC.",
+  "uei": "U92RDNGXL1E5",
+  "amount": 6124144.76,
+  "id": "CONT_AWD_75D30126F00001_7523_75D30126D21689_7523"
+ },
+ "70LART26CPFB00002": {
+  "date_signed": "2026-06-30",
+  "start": "2026-07-01",
+  "recipient": "CMI MANAGEMENT, LLC",
+  "uei": "XE68Z7CJJ323",
+  "amount": 3296995.4,
+  "id": "CONT_AWD_70LART26CPFB00002_7015_-NONE-_-NONE-"
+ },
+ "1605JW26F00010": {
+  "date_signed": "2026-07-31",
+  "start": "2026-08-01",
+  "recipient": "SERRATO CORPORATION",
+  "uei": "UFU3KV3SYHR3",
+  "amount": 3790130.83,
+  "id": "CONT_AWD_1605JW26F00010_1605_1605JE22D0018_1605"
+ },
+ "HC108426F0145": {
+  "date_signed": "2026-03-04",
+  "start": "2026-03-04",
+  "recipient": "CASEPOINT, LLC",
+  "uei": "NNBKLLXPY4L6",
+  "amount": 2042771.1,
+  "id": "CONT_AWD_HC108426F0145_9700_HC108426A0001_9700"
+ },
+ "HQ085826FE002": {
+  "date_signed": "2026-04-01",
+  "start": "2026-05-03",
+  "recipient": "YULISTA SOLUTIONS, LLC",
+  "uei": "C6KAN1XKA915",
+  "amount": 11264728.16,
+  "id": "CONT_AWD_HQ085826FE002_9700_47QRCA25DS555_4732"
+ },
+ "HS002126CE011": {
+  "date_signed": "2026-06-30",
+  "start": "2026-07-05",
+  "recipient": "IWORKS CORP",
+  "uei": "ZGHSJN13NVZ5",
+  "amount": 7954672.04,
+  "id": "CONT_AWD_HS002126CE011_9700_-NONE-_-NONE-"
+ },
+ "70Z02326F93130004": {
+  "date_signed": "2026-02-11",
+  "start": "2026-02-11",
+  "recipient": "SHIELD AI INC",
+  "uei": "DVEJNK717BB6",
+  "amount": 2447083.48,
+  "id": "CONT_AWD_70Z02326F93130004_7008_70Z02324D93130001_7008"
+ },
+ "191BWC26C0043": {
+  "date_signed": "2026-03-31",
+  "start": "2026-04-01",
+  "recipient": "VEOLIA WATER WEST OPERATING SERVICES INC",
+  "uei": "VQTPF9KTZAY8",
+  "amount": 23311736.65,
+  "id": "CONT_AWD_191BWC26C0043_19BM_-NONE-_-NONE-"
+ },
+ "SPE60326C5009": {
+  "date_signed": "2026-01-28",
+  "start": "2026-01-28",
+  "recipient": "CHEVRON AL KHALIJ",
+  "uei": "NNLLJM1L3TM5",
+  "amount": 29370329.28,
+  "id": "CONT_AWD_SPE60326C5009_9700_-NONE-_-NONE-"
+ },
+ "16PBGC26C0003": {
+  "date_signed": "2026-03-27",
+  "start": "2026-03-27",
+  "recipient": "SCHRODER INVESTMENT MANAGEMENT NORTH AMERICA INC",
+  "uei": "FBUJY982V6Q6",
+  "amount": 2313650,
+  "id": "CONT_AWD_16PBGC26C0003_1665_-NONE-_-NONE-"
+ },
+ "16PBGC26P0009": {
+  "date_signed": "2026-09-25",
+  "start": "2026-09-25",
+  "recipient": "GOLDMAN SACHS ASSET MANAGEMENT, L.P",
+  "uei": "TG1XXUNU7BU5",
+  "amount": 2400000,
+  "id": "CONT_AWD_16PBGC26P0009_1665_-NONE-_-NONE-"
+ },
+ "SPE60326C5010": {
+  "date_signed": "2026-04-08",
+  "start": "2026-05-01",
+  "recipient": "T SQUARE LOGISTICS SERVICES CORPORATION",
+  "uei": "WM8EWMBPD714",
+  "amount": 14807354.4,
+  "id": "CONT_AWD_SPE60326C5010_9700_-NONE-_-NONE-"
+ },
+ "12RADA26C0001": {
+  "date_signed": "2026-04-30",
+  "start": "2026-05-01",
+  "recipient": "NATIONAL RURAL WATER ASSOCIATION",
+  "uei": "FHNNYNLC22N3",
+  "amount": 14581150.41,
+  "id": "CONT_AWD_12RADA26C0001_12E3_-NONE-_-NONE-"
+ },
+ "1605JE26C0002": {
+  "date_signed": "2026-07-29",
+  "start": "2026-08-01",
+  "recipient": "EDUCATION & TRAINING RESOURCES LLC",
+  "uei": "MV7PBX3HLST1",
+  "amount": 9481844.8,
+  "id": "CONT_AWD_1605JE26C0002_1605_-NONE-_-NONE-"
+ }
+}

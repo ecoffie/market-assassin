@@ -4,7 +4,7 @@
     "labelled_at": "2026-12-07",
     "labelled_by": "Claude, by reading USAspending records (candidate lists from build-cases.mts/triage.mts plus keyword lookups with lookup.mts for some parents ending Jul-Dec 2026). A labeller that is also a system under test.",
     "rules": "Same standard as labels.json: KEPT = the follow-on that carries the work went to the incumbent, its corporate parent or a joint venture it leads. LOST = it went to another vendor. PENDING = only bridges/extensions so far. EXCLUDED = no follow-on found, one-time work, restructured beyond matching, or ended. Extra rule: a follow-on whose USAspending date_signed is before 2026-07-01 makes the case EXCLUDED with reason \"pre-cutoff follow-on\" (the original reading is kept in would_be). Only KEPT/LOST are scored. Date used = date_signed from the award record, not the start date (several follow-ons start after 2026-07-01 but were signed before it).",
-    "caveats": "DoD posts awards to USAspending about 90 days late, so follow-ons signed after roughly 2026-09 are under-counted for DoD parents and some EXCLUDED \"no follow-on found\" cases will turn into scorable ones later. Some LOSTs are a consolidation or split (47QFCA22C0006 and 47QFCA20C0003 share one follow-on; SPE60017C5032 and SPE60017C5037 share one). Parents ending Oct-Dec 2026 mostly have no follow-on posted yet (Job Corps centers, guard contracts).",
+    "caveats": "DoD posts awards to USAspending about 90 days late, so follow-ons signed after roughly 2026-09 are under-counted for DoD parents and some EXCLUDED \"no follow-on found\" cases will turn into scorable ones later. Some LOSTs are a consolidation or split (47QFCA22C0006 and 47QFCA20C0003 share one follow-on; SPE60017C5032 and SPE60017C5037 share one). Parents ending Oct-Dec 2026 mostly have no follow-on posted yet (Job Corps centers, guard contracts). DoD is 40% of the 256 parents but only 9% (2 of 22) of the scored cases, so the scored set is mostly civilian agencies (Job Corps, State, GSA, HHS, DOE, Treasury).",
     "counts": {
       "EXCLUDED": 212,
       "PENDING": 22,
@@ -13,7 +13,11 @@
     },
     "pre_cutoff_excluded": 52,
     "parents": 256,
-    "scored": 22
+    "scored": 22,
+    "dod_share": {
+      "all_parents": "103 of 256 (40%)",
+      "scored_cases": "2 of 22 (9%)"
+    }
   },
   "labels": {
     "FA877120C0014": {

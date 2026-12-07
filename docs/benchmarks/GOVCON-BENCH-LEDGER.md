@@ -316,8 +316,78 @@ or a split of the work). Caveat: the recorded end date already includes every ex
 test is the end date as it stood 6 to 12 months earlier (modification history; next step). Script:
 `scripts/incumbent-eval/timing.mts` (inputs: T4 `labels.json` + `out/*parents.json` + `out/candidates.json`).
 
+### T4 post-cutoff (2026-12-07)
+
+Question: do the T4 results hold when the follow-on award was signed on or after 2026-07-01, after the newest tested
+model's training cutoff? Same prompt (`incumbent-retention-v1`), same label rules as `labels.json`, plus: a follow-on
+signed before 2026-07-01 makes the case EXCLUDED ("pre-cutoff follow-on"). Date used = `date_signed` of the follow-on
+award record, not its start date (several follow-ons start after 2026-07-01 but were signed in April-June). Labels:
+`scripts/incumbent-eval/labels-postcutoff.json`. Outputs: `docs/benchmarks/runs/2026-12-07/incumbent-postcutoff/`.
+
+Build: two runs of `build-cases.mts --allow-recent --sign-from 2015 --sign-to 2025 --per-agency 25`, parents with a current
+end date 2026-01-01..2026-09-30 (150 parents, seed `incumbent-postcutoff-v1`) and 2026-10-01..2026-12-31 (106 parents, seed
+`incumbent-postcutoff-v1-b2`, added because the first window gave only 13 scorable cases). 256 parents labelled by hand,
+plus keyword lookups (`lookup.mts`) for about 35 parents with no visible follow-on.
+
+| Label | Count |
+|---|---|
+| KEPT | 13 |
+| LOST | 9 |
+| PENDING (bridges/extensions only) | 22 |
+| EXCLUDED | 212 (52 of them "pre-cutoff follow-on", the rest no follow-on found / one-time / unclear) |
+| **Scored (KEPT + LOST)** | **22** (keep rate 59%) |
+
+DoD is 103 of 256 parents (40%) but only 2 of the 22 scored cases (9%).
+
+**This set is far smaller than the 80-120 target.** Of 256 parents, 52 had a follow-on signed before the cutoff, 22 more
+are bridges only, and most of the other 160 had no follow-on visible yet (or were one-time work). A follow-on signed after 2026-07-01 exists only for contracts ending roughly Jul-Dec 2026,
+and many of those have not been awarded or posted as of 2026-12-07.
+
+Prediction run, facts variant, temperature 0, no web. AUC with seeded bootstrap 95% range; a failed call counts as wrong.
+Original = T4 on the 109 older cases (2026-12-06 ledger, and open-weight section for GLM/DeepSeek).
+
+| System | Post-cutoff AUC (95% range) | Answered | Cost (as reported) | Original T4 AUC | Original answered |
+|---|---|---|---|---|---|
+| DeepSeek V4 Pro | 0.78 (0.55-0.96) | 20/22 | unknown | 0.73 | 107/109 |
+| GPT-6.1 Terra (Low) | 0.71 (0.46-0.90) | 22/22 | $0.02 | 0.770 | 102/109 |
+| Gemini 4 Neon | 0.69 (0.41-0.91) | 22/22 | $0.45 | 0.838 | 109/109 |
+| GPT-6 Luna (Xhigh) | 0.61 (0.33-0.83) | 22/22 | $0.01 | 0.747 | 103/109 |
+| MiMo-V2.6-Flash | 0.60 (0.33-0.85) | 22/22 | $0.00 | 0.714 | 109/109 |
+| GLM 5.3 | 0.57 (0.30-0.81) | 22/22 | $0.08 | 0.73 | 108/109 |
+| Claude Sonnet 5.5 (Medium) | 0.51 (0.25-0.77) | 22/22 | $0.05 | 0.728 | 99/109 |
+| Claude Haiku 5.5 (Medium) | 0.49 (0.22-0.72) | 22/22 | $0.00 | 0.623 | 109/109 |
+| GPT-4o mini | 0.45 (0.31-0.60) | 22/22 | $0.00 | 0.467 | 109/109 |
+| Record numbers only (no model) | 0.18 (0.03-0.39) | 22/22 | n/a | 0.787 | 109/109 |
+
+Web arm (prompt `incumbent-followon-find-v1`, OpenRouter web plugin), kept/lost call right, on the 9 lost cases, winner right:
+
+| System | Kept/lost right | On lost | Winner right | Answered | Cost (excl. web fees) | Original T4 (right / on lost / winner) |
+|---|---|---|---|---|---|---|
+| Claude Haiku 5.5 + web | 64% | 67% | 59% | 22/22 | $0.38 | 69% / 76% / 71% |
+| Claude Sonnet 5.5 + web | 50% | 56% | 50% | 19/22 | unknown | 74% / 84% / 73% |
+| Gemini 4 Neon + web (rerun) | 50% | 33% | 50% | 22/22 | $0.73 | 67% / 59% / 64% |
+
+- Gemini + web first run: 14 of 22 calls failed with OpenRouter HTTP 402 (`in_flight_budget_exhausted`, concurrency 4), scored
+  18% / 11% / 18% with 8/22 answered. Reran at concurrency 1 (table row). Sonnet + web lost 3 calls to the same 402 and was not
+  rerun (counted wrong, 19/22), because the account balance was close to its limit.
+- Reading: at n=22 every 95% range spans 0.25-0.3 of AUC, so no ordering of models is supported. The only clear point is that the
+  record-numbers baseline, which was second best on the old set (0.787), fell to 0.18 here, and the old Gemini/Claude gaps shrank
+  or reversed. Nothing here shows models "remembering" the old answers: ranges overlap the old values for most systems, but the
+  set is too small to rule memory in or out.
+- Caveats: n=22 (13 kept / 9 lost); 2 pairs of parents share one follow-on (47QFCA22C0006 and 47QFCA20C0003; SPE60017C5032 and
+  SPE60017C5037), so the cases are not independent; DoD posts to USAspending about 90 days late, so recent DoD losses are
+  under-counted and some "no follow-on found" cases will become scorable after about March 2027; mostly civilian agencies; the
+  labeller (Claude) is also a system under test, and Sonnet/Haiku are in the table; the leave-one-out baseline on 22 cases is
+  unstable. A re-run of the same builds in about March 2027, once DoD and Q4 awards have posted, is the way to a usable n.
+- Spend: OpenRouter key usage 195.42 -> 202.61 = $7.19 for this task (limit $15). Per-run "cost" values in the tables are what
+  the harness reported and do not add up to the key delta; the key delta is the figure to trust. Unknown cost is shown as unknown.
+- Reproduce: `npx tsx scripts/incumbent-eval/build-cases.mts --out-dir out/postcutoff --from 2026-01-01 --to 2026-09-30 --n 250 --seed incumbent-postcutoff-v1 --allow-recent --sign-from 2015 --sign-to 2025 --per-agency 25`
+  (and the b2 command with `--from 2026-10-01 --to 2026-12-31 --seed incumbent-postcutoff-v1-b2`), then
+  `run-eval.mts --out-dir out/postcutoff --labels labels-postcutoff.json --variant facts` and `run-find.mts` with the same two flags.
+
 ## Log
 
+- 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.25-0.3 wide); re-run after DoD posting lag (about March 2027).
 - 2026-12-07: Open-weight baselines on T4 + T5 (GLM 5.3 best: 0.73 / 59.5%). T4 web finished (Gemini 67%/59% on losses, Terra 54%/24%). Held-out: Mindy (Haiku + Mindy data) 23/34 with 28 false alarms; Terra + web 21/34, 47. Key limit raised to $400; $195 used. Opus not rerun (cost).
 
 - 2026-12-06: T5 memory check (facts withheld): Sonnet 45%, Gemini 44%, Haiku 43.5% vs 43% baseline, so T5 scores are judgment, not recall. T3 held-out built (34 errors / 114 clean): Mindy checks 16/34 with 18 false alarms; Haiku 27/34, Sonnet + web 25/34. Opus + web T4 72% / 89% on losses. OpenRouter key exhausted ($170 of $165); Terra/Gemini web, open-weight baselines and Mindy held-out wait on a top-up.

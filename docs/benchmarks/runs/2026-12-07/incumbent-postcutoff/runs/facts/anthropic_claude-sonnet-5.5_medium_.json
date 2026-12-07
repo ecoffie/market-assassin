@@ -1,0 +1,237 @@
+{
+  "model": {
+    "id": "anthropic/claude-sonnet-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-sonnet-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 2,
+    "price_out_per_m": 10,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "64a79745e79d84d1",
+  "summary": {
+    "system": "anthropic/claude-sonnet-5.5 (medium)",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 22,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.5128205128205128,
+    "auc_lo": 0.2523809523809524,
+    "auc_hi": 0.7714285714285715,
+    "brier": 0.2619,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": -0.08341538461538489,
+    "accuracy": 0.5454545454545454,
+    "cost_usd": 0.04509599999999999,
+    "p50_s": 1.56,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Incumbent Coventbridge holds an investigative-services contract that was competed with only 3 offers, and incumbents on recompetes for this type of work usually keep it slightly more often than not, but with no sign of how strong its performance has been the odds stay near even.",
+      "ms": 1599,
+      "cost_usd": 0.001746,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The International Union of Operating Engineers National Training Fund is the specialized, union-affiliated heavy construction CTT provider for Job Corps, and it was the only offer at the 2023 award, so few rivals are likely to challenge it on the follow-on.",
+      "ms": 1660,
+      "cost_usd": 0.001848,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "NORC at the University of Chicago has run the National Longitudinal Surveys (NLSY79/NLSY97) for decades, the 2021 award drew only one offer, and few firms can run a large longitudinal panel, so the incumbent is likely to win the follow-on.",
+      "ms": 2604,
+      "cost_usd": 0.001834,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Job Corps center operations contracts are competed small-business set-asides with many offers (11 at award), and incumbents sometimes lose, but the incumbent's experience and past performance give a moderate edge; there is also some risk from Job Corps program disruptions and a possible change in the set-aside.",
+      "ms": 1913,
+      "cost_usd": 0.00203,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Job Corps center operations recompetes are competitive, with 5 offers at the original award and a long period of performance, but incumbents often hold an advantage and DOL's Job Corps contractors frequently keep their centers.",
+      "ms": 1623,
+      "cost_usd": 0.001704,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The Little Rock Job Corps Center operations contract is HUBZone set-aside, so the incumbent must still qualify, and 4 offers at award signals real competition. Incumbents on Job Corps center recompetes often retain, but DOL has recompeted or changed the Job Corps procurement approach, which adds uncertainty.",
+      "ms": 1870,
+      "cost_usd": 0.002028,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Job Corps center operations contracts are often recompeted, and the Dayton award was a small business set-aside with 9 offers, so competition will be strong; the incumbent's performance record gives it some advantage, but DOL has been shifting Job Corps contracts and facing disruptions, which adds uncertainty.",
+      "ms": 1525,
+      "cost_usd": 0.00201,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Job Corps center operations contracts are often re-awarded to the incumbent when performance is satisfactory, but the competition was small-business set-aside with 8 offers, and DOL has recompeted or closed some centers, so there is a meaningful chance of turnover.",
+      "ms": 1466,
+      "cost_usd": 0.001888,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "The incumbent is an SDVOSB joint venture and the follow-on will likely be competed again as a set-aside with several bidders, so the base rate for an incumbent winning a janitorial recompete is moderate, and a joint venture's eligibility or structure could shift.",
+      "ms": 1421,
+      "cost_usd": 0.002068,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "E&Y has incumbent advantage on SAM.gov entity validation after a long run, but the follow-on is likely a full and open recompete where D&B or others could win, and the requirement may change.",
+      "ms": 4119,
+      "cost_usd": 0.004474,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent has run this specialized managed-services work in Utah for seven years, and only 3 offers were received at award, which points to a thin competitive field. FEDSIM recompetes still carry real turnover risk, and the work could be restructured or moved to another vehicle.",
+      "ms": 1437,
+      "cost_usd": 0.001886,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.72,
+      "reason": "Life Science Logistics runs the government-owned pharmaceutical and medical supply site for the Strategic National Stockpile-type work. Few firms can do it (only 2 offers at award), and switching providers is costly. Those factors favor the incumbent, but a full-and-open recompete through FEDSIM leaves some risk.",
+      "ms": 1452,
+      "cost_usd": 0.002122,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Verily won this CDC wastewater surveillance testing contract in a competitive 9-offer procurement and holds incumbency, but the follow-on is uncertain: the work may be re-scoped or restructured, funding for wastewater surveillance is uncertain, and competition is strong, so I put the odds slightly below even.",
+      "ms": 1526,
+      "cost_usd": 0.001942,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Truveta is a specialized health-data provider in WA, and its data-access role at CDC is hard to replace. However, the small business set-aside, 5 offers at the original award, and possible loss of small-business status or a shift to a different vehicle add real recompete risk.",
+      "ms": 1514,
+      "cost_usd": 0.00179,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent won a small-business set-aside as the only offeror and is a long-standing specialized medical records vendor at NIH CC, which favors retention, though a new competition in 2026 could draw other bidders.",
+      "ms": 1406,
+      "cost_usd": 0.001692,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "UNOS has held the OPTN contract since 1986, but HRSA's OPTN modernization split the work into multiple separately awarded contracts (e.g., the board, IT, and other functions) and Congress and HRSA are pressing for reform, so it may lose parts or all of the follow-on, even though it received the 2019 award as the sole offeror.",
+      "ms": 1834,
+      "cost_usd": 0.002056,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "The original award was an 8(a) competed contract with 14 offers, and the follow-on will likely be competed again. The incumbent may have graduated from the 8(a) program or be unable to compete in a new set-aside, and a nationwide labor services contract draws many bidders, so an incumbent win is less likely than not.",
+      "ms": 1364,
+      "cost_usd": 0.001966,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "The incumbent won a competitive WOSB set-aside with 9 offers, and DOE/NNSA security guard work in NM is usually re-competed, so retention is roughly a coin flip, with some edge to the incumbent from continuity and security clearances.",
+      "ms": 1560,
+      "cost_usd": 0.001738,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent is an Alaska Native Corporation-owned 8(a) firm, and the follow-on is likely to be competed again as an 8(a) or small-business set-aside. Because the 8(a) graduation limits and the competitive field (3 offers last time) make a repeat win uncertain, I put the incumbent's odds somewhat below even.",
+      "ms": 2041,
+      "cost_usd": 0.002374,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Utility privatization (UP) contracts for natural gas distribution at Fort Leonard Wood are 10-50 year service contracts, so the incumbent is often retained through modification or a sole-source follow-on; the single offer at award also points to a thin competitive field. Ownership changes at the incumbent (Omega Pipeline was acquired by a larger firm) add some uncertainty.",
+      "ms": 2090,
+      "cost_usd": 0.002198,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.72,
+      "reason": "The incumbent UnitedHealthcare (Spectera vision) has held this OCC vision insurance administration contract through a long period of performance, vision benefit administration is a niche market with few bidders (only 2 offers at award), and incumbent switching costs are high, so retention is likely.",
+      "ms": 1411,
+      "cost_usd": 0.001922,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "Incumbent JV has held a niche medical physicist services contract through five years of options with only 2 offers at award, which suggests a thin competitive field and favors retention, but the small-business set-aside and possible JV eligibility changes leave real recompete risk.",
+      "ms": 1517,
+      "cost_usd": 0.00178,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-07T07:49:25.579Z"
+}
