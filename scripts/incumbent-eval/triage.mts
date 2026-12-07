@@ -4,12 +4,12 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { OUT_DIR } from './common.mjs';
+import { LABELS_PATH, OUT_DIR } from './common.mjs';
 
 const { parents } = JSON.parse(readFileSync(join(OUT_DIR, 'parents.json'), 'utf8'));
 const cands: Record<string, any[]> = JSON.parse(readFileSync(join(OUT_DIR, 'candidates.json'), 'utf8'));
 // Cases already labelled are skipped, so a person reads each record once.
-const labelled = new Set(Object.keys(JSON.parse(readFileSync(join(OUT_DIR, '..', 'labels.json'), 'utf8')).labels));
+const labelled = new Set(Object.keys(JSON.parse(readFileSync(LABELS_PATH, 'utf8')).labels));
 const STOP = new Set('THE AND FOR OF TO IN A AN ON AT BY WITH SERVICES SERVICE SUPPORT CONTRACT FY IGF OT CT CL PROVIDE PROVIDES TASK ORDER BASE YEAR OPTION PERIOD NEW AWARD THIS IS'.split(' '));
 const toks = (s: string) => new Set(String(s).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w)));
 const jac = (a: Set<string>, b: Set<string>) => { let i = 0; for (const x of a) if (b.has(x)) i++; return a.size + b.size ? i / (a.size + b.size - i) : 0; };

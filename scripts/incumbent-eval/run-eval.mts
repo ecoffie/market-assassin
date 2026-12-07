@@ -2,7 +2,7 @@
  * Incumbent retention test (T4), step 3: each model predicts whether the incumbent keeps the work; scored against
  * the hand labels.
  *
- *   NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected npx tsx scripts/incumbent-eval/run-eval.mts [--variant facts|id_only] [--only <id>] [--limit N]
+ *   NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected npx tsx scripts/incumbent-eval/run-eval.mts [--variant facts|id_only] [--only <id>] [--limit N] [--out-dir out/x] [--labels labels-x.json]
  *
  * Cases = every KEPT/LOST label in labels.json, with facts from out/parents.json and out/pilot/parents.json.
  * Systems: --models (default ../extraction-eval/models-openrouter.json, the T1 model set) plus a no-model baseline,
@@ -15,9 +15,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
 import { parseAnswer, PROMPT_VERSION, promptFor, summarize, VARIANTS, type RetentionCase, type RetentionRow, type RetentionSummary, type Variant } from '../../src/lib/evals/incumbent/retention';
-import { arg, OUT_DIR, ROOT, writeJson } from './common.mjs';
+import { arg, LABELS_PATH, OUT_DIR, ROOT, writeJson } from './common.mjs';
 
-const labels: Record<string, any> = JSON.parse(readFileSync(join(ROOT, 'labels.json'), 'utf8')).labels;
+const labels: Record<string, any> = JSON.parse(readFileSync(LABELS_PATH, 'utf8')).labels;
 const parents = new Map<string, any>();
 for (const f of [join(OUT_DIR, 'pilot', 'parents.json'), join(OUT_DIR, 'parents.json')]) {
   if (existsSync(f)) for (const p of JSON.parse(readFileSync(f, 'utf8')).parents) parents.set(p.piid, p);
