@@ -2,7 +2,7 @@
 
 ### Your bid notices are public by law. Getting them is not free.
 
-**A GovCon Giants / Mindy white paper for public procurement officials and city leadership**
+**A Mindy white paper, published by GovCon Giants AI, for public procurement officials and city leadership**
 Draft — August 2026
 
 ---
@@ -122,9 +122,9 @@ Cities have more room here than most assume.
 
 ## Our position
 
-**Mindy publishes municipal, county and district solicitations on a free public map.** Cities post at no cost. Businesses search at no cost. No subscription, no per-document charge, no login between a public notice and the public that paid for it.
+**Our plan is a free public map of municipal, county and district solicitations.** It is not live yet: today Mindy covers federal opportunities. The aim is that cities post at no cost and businesses search at no cost, with no subscription, no per-document charge and no login between a public notice and the public that paid for it.
 
-We are onboarding cities one at a time, and publishing what we learn as we go — including bid counts and local award share, which currently exist nowhere as public statistics.
+We intend to bring cities on one at a time and publish what we learn, including bid counts and local award share, which currently exist nowhere as public statistics.
 
 **One commitment, stated plainly, because the obvious question about a free service is what happens once it has the inventory:** public bid notices posted to Mindy remain free to find, free to search, and free to receive. If we ever build paid products, they will not be a toll on access to public procurement information. That is the arrangement this paper argues against, and we are not interested in becoming the next version of it.
 
@@ -150,4 +150,4 @@ Zillow Group Form S-1 and subsequent public filings; industry reporting on ListH
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*
