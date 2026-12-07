@@ -29,7 +29,7 @@ export type FindAnyResult = (FollowOnMatch & { status: 'ok' }) | { status: 'fail
 
 const FIELDS = [
   'Award ID', 'Recipient Name', 'Recipient UEI', 'recipient_id', 'Start Date', 'End Date', 'Award Amount', 'Description',
-  'Awarding Office', 'Place of Performance State Code', 'NAICS', 'PSC', 'generated_internal_id',
+  'Awarding Office', 'Awarding Sub Agency', 'Place of Performance State Code', 'NAICS', 'PSC', 'generated_internal_id',
 ];
 
 function shiftMonths(ymd: string, months: number): string {
@@ -53,6 +53,7 @@ const toCandidate = (r: Row): FollowOnCandidate & { recipient_id: string | null 
   amount: reportedAmount(s(r['Award Amount'])),
   description: s(r['Description']) || null,
   awarding_office: s(r['Awarding Office']) || null,
+  awarding_sub_agency: s(r['Awarding Sub Agency']) || null,
   place_state: s(r['Place of Performance State Code']) || null,
   naics_code: parseUsaspendingNaics(r['NAICS']).code,
   psc_code: code(r['PSC']),

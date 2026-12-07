@@ -66,7 +66,7 @@ describe('matchFollowOn', () => {
     const bland = { ...parent, description: 'IGF::OT::IGF', place_of_performance_state: 'ME' };
     const next = (o: Partial<FollowOnCandidate> = {}) => cand({
       piid: 'NEXT', recipient_name: parent.incumbent_name, recipient_uei: parent.incumbent_uei, place_state: 'ME',
-      description: 'RENAMED SITE OPERATIONS', ...o,
+      awarding_sub_agency: parent.awarding_sub_agency, description: 'RENAMED SITE OPERATIONS', ...o,
     });
 
     it('calls it kept when the incumbent starts the same PSC work the day after the predecessor ends', () => {
@@ -93,10 +93,29 @@ describe('matchFollowOn', () => {
       ['another company', { recipient_name: 'OTHER OPERATOR INC', recipient_uei: 'AAAA1111BBBB' }],
       ['a name-only family', { recipient_uei: 'ZZZZ', recipient_name: 'CAREER SYSTEMS HOLDINGS' }],
       ['another state', { place_state: 'NM' }],
+      ['an unknown state', { place_state: null }],
+      ['a blank state', { place_state: '  ' }],
+      ['another sub-agency', { awarding_sub_agency: 'Department of Defense' }],
+      ['an unknown sub-agency', { awarding_sub_agency: null }],
+      ['a missing end', { end: null }],
+      ['an impossible end date', { end: '2024-02-30' }],
+      ['an unparseable end date', { end: 'not-a-date' }],
       ['a bridge-length award', { end: '2024-09-30' }],
       ['other work (different PSC and NAICS)', { psc_code: 'R499', naics_code: '541611' }],
     ] as const)('does not infer a hand-off from %s', (_label, o) => {
       expect(matchFollowOn(bland, [next({ start: '2024-05-01', ...o })]).outcome).toBe('unknown');
+    });
+
+    it('does not infer a hand-off when the predecessor has no state or no sub-agency', () => {
+      const c = next({ start: '2024-05-01' });
+      expect(matchFollowOn({ ...bland, place_of_performance_state: null }, [c]).outcome).toBe('unknown');
+      expect(matchFollowOn({ ...bland, place_of_performance_state: ' ' }, [c]).outcome).toBe('unknown');
+      expect(matchFollowOn({ ...bland, awarding_sub_agency: null }, [c]).outcome).toBe('unknown');
+    });
+
+    it('compares state, sub-agency and work codes after trimming and upper-casing', () => {
+      const c = next({ start: '2024-05-01', place_state: ' me ', awarding_sub_agency: `  ${parent.awarding_sub_agency!.toLowerCase()} `, psc_code: ' u006 ' });
+      expect(matchFollowOn(bland, [c])).toMatchObject({ outcome: 'kept', family: 'same_uei' });
     });
 
     it('does not treat a missing or malformed predecessor end as a hand-off date', () => {
