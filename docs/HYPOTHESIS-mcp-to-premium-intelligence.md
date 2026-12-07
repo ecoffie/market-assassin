@@ -47,7 +47,7 @@ timestamps.** Checked against `purchases.created_at`:
 
 | User | First premium report | First purchase | Order |
 |---|---|---|---|
-| jgruber@claveworkforce.com | 08-17 18:29 | 08-17 19:12 | **report → purchase, 43 min** |
+| (customer A, address removed) | 08-17 18:29 | 08-17 19:12 | **report → purchase, 43 min** |
 | westover105@gmail.com | 07-21 16:20 | 06-23 12:09 | bought 28 days FIRST |
 | louis.reed@reedasolutions.com | 08-22 11:48 | 07-28 21:14 | bought 25 days FIRST |
 | rochbuf@gmail.com | 08-20 | — | 7 premium runs, **never bought** |
