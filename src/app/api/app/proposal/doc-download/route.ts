@@ -51,13 +51,20 @@ export async function GET(request: NextRequest) {
     .select('id, pipeline_id, user_email, filename, storage_path, sam_url, doc_source')
     .eq('id', docId)
     .maybeSingle();
-  if (docErr) console.error('[doc-download] doc query error:', docErr.message);
+  if (docErr) {
+    // A failed lookup is "couldn't check", never "not found".
+    console.error('[doc-download] doc query error:', docErr.message);
+    return NextResponse.json({ success: false, error: 'Could not load this document. Try again.' }, { status: 503 });
+  }
   if (!doc) return notFound();
 
   const owner = typeof doc.user_email === 'string' ? doc.user_email.trim().toLowerCase() : '';
   let mayRead = owner.length > 0 && owner === scopedEmail;
   if (!mayRead && doc.pipeline_id) {
     const access = await authorizePursuitRead(supabase, request, caller, doc.pipeline_id);
+    if (!access.ok && access.reason === 'error') {
+      return NextResponse.json({ success: false, error: 'Could not check access to this document. Try again.' }, { status: 503 });
+    }
     mayRead = access.ok;
   }
 
