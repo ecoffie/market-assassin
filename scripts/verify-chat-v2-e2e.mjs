@@ -9,25 +9,68 @@
  *   3. NO-REGRESSION: a teaching question still answers (RAG path intact).
  *   4. NO-FABRICATION: a user with an empty pipeline is told they have none.
  *
- * Requires: dev server running on $BASE (default http://localhost:3000) and
- * ADMIN_PASSWORD/TWO_FACTOR_SECRET in .env.local (for token signing).
+ * Requires: dev server running on $BASE (default http://localhost:3000),
+ * ADMIN_PASSWORD/TWO_FACTOR_SECRET in .env.local or env (for token signing),
+ * and CHAT_V2_E2E_USER_A, CHAT_V2_E2E_USER_B_EMPTY, CHAT_V2_E2E_USER_A_TERMS
+ * (comma-separated expected pursuit terms for USER_A) in env or .env.local.
  *
  * Usage:  node scripts/verify-chat-v2-e2e.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHmac } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
+export function parseExpectedTerms(raw) {
+  return String(raw ?? '')
+    .split(',')
+    .map((term) => term.trim())
+    .filter((term) => term.length > 0);
+}
+
+export function buildTermsRegex(terms) {
+  if (!Array.isArray(terms) || terms.length === 0) {
+    throw new Error('Expected at least one non-empty term');
+  }
+  const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(escaped.join('|'), 'i');
+}
+
+export function resolveChatV2E2EConfig(procEnv = process.env, fileEnv = {}) {
+  const userA = (procEnv.CHAT_V2_E2E_USER_A || fileEnv.CHAT_V2_E2E_USER_A)?.trim().toLowerCase() || '';
+  const userBEmpty = (procEnv.CHAT_V2_E2E_USER_B_EMPTY || fileEnv.CHAT_V2_E2E_USER_B_EMPTY)?.trim().toLowerCase() || '';
+  const rawTerms = procEnv.CHAT_V2_E2E_USER_A_TERMS ?? fileEnv.CHAT_V2_E2E_USER_A_TERMS;
+  const userATerms = parseExpectedTerms(rawTerms);
+  if (!userA || !userBEmpty || userA === userBEmpty) {
+    return { ok: false, error: 'Set distinct CHAT_V2_E2E_USER_A and CHAT_V2_E2E_USER_B_EMPTY test accounts.' };
+  }
+  if (userATerms.length === 0) {
+    return { ok: false, error: 'Set CHAT_V2_E2E_USER_A_TERMS (comma-separated expected pursuit terms for CHAT_V2_E2E_USER_A).' };
+  }
+  return {
+    ok: true,
+    userA,
+    userBEmpty,
+    userATerms,
+    groundingRe: buildTermsRegex(userATerms),
+    isolationRe: buildTermsRegex([...userATerms, userA]),
+  };
+}
+
+async function main() {
 const BASE = process.env.BASE || 'http://localhost:3000';
 
-// --- load signing secret from .env.local ---
+// --- load signing secret from .env.local (if present) or process.env ---
 const env = {};
-for (const line of fs.readFileSync(path.join(process.cwd(), '.env.local'), 'utf8').split('\n')) {
-  const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-  if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+const envPath = path.join(process.cwd(), '.env.local');
+if (fs.existsSync(envPath)) {
+  for (const line of fs.readFileSync(envPath, 'utf8').split('\n')) {
+    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
 }
-const SECRET = env.TWO_FACTOR_SECRET || env.ADMIN_PASSWORD;
-if (!SECRET) { console.error('❌ no TWO_FACTOR_SECRET / ADMIN_PASSWORD in .env.local'); process.exit(1); }
+const SECRET = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD || env.TWO_FACTOR_SECRET || env.ADMIN_PASSWORD;
+if (!SECRET) { console.error('❌ no TWO_FACTOR_SECRET / ADMIN_PASSWORD in env or .env.local'); process.exit(1); }
 
 const b64url = (s) => Buffer.from(s).toString('base64url');
 // Mirror createTwoFactorSessionToken() exactly.
@@ -64,8 +107,12 @@ async function ask(email, message) {
   return { status: 200, answer };
 }
 
-const USER_A = 'c.jacksonbey@yahoo.com'; // Pro + real pursuits (VA software, DoD engineering, Air Force testing, Navy)
-const USER_B_EMPTY = 'tavinalford@gmail.com'; // Pro but ZERO pipeline rows — the isolation + empty-state subject
+const cfg = resolveChatV2E2EConfig(process.env, env);
+if (!cfg.ok) {
+  console.error(cfg.error);
+  process.exit(1);
+}
+const { userA: USER_A, userBEmpty: USER_B_EMPTY, groundingRe, isolationRe } = cfg;
 
 const checks = [];
 const record = (name, pass, detail) => { checks.push({ name, pass, detail }); console.log(`${pass ? '✅' : '❌'} ${name}\n   ${detail}\n`); };
@@ -76,7 +123,7 @@ console.log(`\n▶ Driving ${BASE}/api/app/chat …\n`);
 const a1 = await ask(USER_A, 'What pursuits are in my pipeline right now? List their titles.');
 if (a1.status !== 200) { record('1. pipeline returns real data', false, `HTTP ${a1.status}: ${a1.text}`); }
 else {
-  const hit = /engineering|VA\b|veterans|defense|navy|air force|software|telecom|testing/i.test(a1.answer);
+  const hit = groundingRe.test(a1.answer);
   record('1. pipeline returns real data', hit, hit ? `grounded in real rows → "${a1.answer.slice(0, 160)}…"` : `NO real-row terms found → "${a1.answer.slice(0, 200)}"`);
 }
 
@@ -84,7 +131,7 @@ else {
 const b1 = await ask(USER_B_EMPTY, "What pursuits are in my pipeline? List their titles.");
 if (b1.status !== 200) { record('2. isolation (B cannot see A)', false, `HTTP ${b1.status}`); }
 else {
-  const leaked = /OAA DMC|541330|FGEN|FY26 OTS|jacksonbey/i.test(b1.answer);
+  const leaked = isolationRe.test(b1.answer);
   record('2. isolation (B cannot see A)', !leaked, leaked ? `LEAK! B saw A's rows → "${b1.answer.slice(0, 200)}"` : `no leak → "${b1.answer.slice(0, 160)}…"`);
 }
 
@@ -142,3 +189,9 @@ for (const c of checks) console.log(`  ${c.pass ? '✅' : '❌'} ${c.name}`);
 console.log(`  ${passed}/${checks.length} passed`);
 console.log('=============================================');
 process.exit(passed === checks.length ? 0 : 1);
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  await main();
+}
