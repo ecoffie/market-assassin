@@ -48,7 +48,7 @@ const advocateAccountsOrNull = vi.fn<() => Array<{ email: string; name?: string 
 vi.mock('@/lib/api-auth', () => ({ INTERNAL_TEAM_EMAILS: [] }));
 vi.mock('@/lib/mindy/advocate-accounts', () => ({ advocateAccounts: () => [], advocateAccountsOrNull: () => advocateAccountsOrNull() }));
 vi.mock('@/lib/mcp/sponsor-entitlements', () => ({
-  activeSponsorEntitlements: vi.fn(async () => ({ entitlements: [], error: null })),
+  activeSponsorEntitlements: () => activeSponsorEntitlements(),
   topUpToCeiling: vi.fn(),
 }));
 vi.mock('@/lib/mcp/prepaid-entitlements', () => ({
@@ -69,8 +69,20 @@ vi.mock('@/lib/mcp/pro-allowance', () => ({ proAllowanceDecision: vi.fn(async ()
 const applyCreditOnce = vi.fn(async () => ({ applied: true, newBalance: 0 }));
 vi.mock('@/lib/mcp/credits', () => ({ applyCreditOnce }));
 vi.mock('@/lib/mcp/credit-health', () => ({ collectCreditHealth: vi.fn(async () => ({})), claimAlertOnce: vi.fn(async () => false) }));
-const sendOpsAlert = vi.fn(async () => ({ ok: true }));
+// Dedupe state behaves like ops_alert_state: the gate reads it, and sendOpsAlert commits it only for a delivered post
+// that carries `dedupe`. A route that forgets to pass `dedupe` therefore re-sends on every run, exactly as in prod.
+const dedupeState = new Set<string>();
+type OpsAlertArgs = { subject: string; html: string; dedupe?: { key: string; fingerprint: string } };
+const sendOpsAlert = vi.fn(async (args: OpsAlertArgs) => {
+  if (args.dedupe) dedupeState.add(`${args.dedupe.key}|${args.dedupe.fingerprint}`);
+  return { ok: true };
+});
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert }));
+vi.mock('@/lib/ops-alert-dedup', () => ({
+  shouldSendAlert: vi.fn(async (_sb: unknown, key: string, print: string) => ({ send: !dedupeState.has(`${key}|${print}`), reason: 'new' })),
+}));
+vi.mock('@/lib/supabase/server-clients', () => ({ getWriteClient: () => ({}) }));
+const activeSponsorEntitlements = vi.fn(async () => ({ entitlements: [] as unknown[], error: null as string | null }));
 
 // Only Date is frozen (the grandfather rule reads each subscription's created date, never today; the monthly key
 // does read today). Timers stay real so the route's awaits are unaffected.
@@ -87,7 +99,12 @@ beforeEach(() => {
   advocateAccountsOrNull.mockReset();
   advocateAccountsOrNull.mockReturnValue([]);
   sendOpsAlert.mockClear();
+  dedupeState.clear();
+  activeSponsorEntitlements.mockReset();
+  activeSponsorEntitlements.mockResolvedValue({ entitlements: [], error: null });
 });
+
+const alertSubjects = () => sendOpsAlert.mock.calls.map((c) => c[0].subject).filter((x) => !/self-healed/.test(x));
 
 async function preview() {
   const { GET } = await import('./route');
@@ -132,11 +149,10 @@ describe('grant-mcp-pro-credits audience', () => {
     expect(applyCreditOnce).not.toHaveBeenCalled();
   });
 
-  it('when the advocate registry is unavailable, other healthy segments still receive grants while the run returns 500 anomaly, exposes advocateError + partial preview, and alerts ops', async () => {
+  it('when the advocate registry is unavailable, other healthy segments still receive grants while the run stays incomplete (500, no completion) and exposes advocateError + partial preview', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { GET } = await import('./route');
 
-    // Preview exposes advocateError and partial marker while keeping healthy segments visible.
     advocateAccountsOrNull.mockReturnValueOnce(null);
     const prevRes = await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?preview=1&password=pw'));
     expect(prevRes.status).toBe(200);
@@ -145,23 +161,81 @@ describe('grant-mcp-pro-credits audience', () => {
     expect(prevBody).toMatchObject({ partial: true, partialReason: 'advocate_registry_unavailable' });
     expect(prevBody.targets.map((t: { email: string }) => t.email)).toContain(ACTIVE_PRO_SUB);
 
-    // Real run grants healthy segments, exposes advocateError, triggers anomaly 500, and sends ops alert.
     advocateAccountsOrNull.mockReturnValueOnce(null);
     const runRes = await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?password=pw'));
     expect(runRes.status).toBe(500);
     const runBody = await runRes.json();
     expect(runBody).toMatchObject({
       success: false,
-      anomaly: true,
+      partial: true,
+      partialReason: 'advocate_registry_unavailable',
+      registryAlertDelivered: true,
       advocateError: expect.stringMatching(/advocate segment skipped/i),
     });
     const grantedEmails = applyCreditOnce.mock.calls.map((c) => (c as unknown[])[1]);
     expect(grantedEmails).toContain(ACTIVE_PRO_SUB);
     expect(grantedEmails).toContain('paying.member@example.com');
-    expect(sendOpsAlert).toHaveBeenCalledWith(expect.objectContaining({
-      subject: expect.stringMatching(/ANOMALY/),
-      html: expect.stringMatching(/advocateError/),
-    }));
+  });
+
+  it('two same-day runs with ONLY the registry unavailable send exactly one registry alert and no generic ANOMALY alert, and both stay 500', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { GET } = await import('./route');
+    const run = async () => {
+      advocateAccountsOrNull.mockReturnValueOnce(null);
+      return GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?password=pw'));
+    };
+
+    const first = await run();
+    vi.setSystemTime(new Date('2026-12-04T18:30:00Z'));
+    const second = await run();
+
+    expect(first.status).toBe(500);
+    expect(second.status).toBe(500);
+    expect((await first.json()).registryAlertDelivered).toBe(true);
+    expect((await second.json()).registryAlertDelivered).toBeNull();
+
+    // The self-heal notice is a separate signal (Dec 4 is not the 1st); this test is about the registry condition.
+    const subjects = alertSubjects();
+    expect(subjects.filter((x) => /private account registry unavailable/i.test(x))).toHaveLength(1);
+    expect(subjects.filter((x) => /ANOMALY/.test(x))).toHaveLength(0);
+    expect(subjects).toHaveLength(1);
+    const html = sendOpsAlert.mock.calls.find((c) => /registry unavailable/i.test(c[0].subject))![0].html;
+    expect(html).not.toMatch(/paying subscribers/i);
+    expect(html).toMatch(/MINDY_PRIVATE_ACCOUNT_REGISTRIES/);
+  });
+
+  it('the registry alert fires again the next day (the gate dedupes per day, it does not silence the outage)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { GET } = await import('./route');
+    for (const at of ['2026-12-04T12:00:00Z', '2026-12-05T12:00:00Z']) {
+      vi.setSystemTime(new Date(at));
+      advocateAccountsOrNull.mockReturnValueOnce(null);
+      await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?password=pw'));
+    }
+    expect(sendOpsAlert.mock.calls.filter((c) => /registry unavailable/i.test(c[0].subject))).toHaveLength(2);
+  });
+
+  it('a genuine anomaly (sponsor read failed, registry healthy) still sends the generic ANOMALY alert with no registry alert', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    activeSponsorEntitlements.mockResolvedValue({ entitlements: [], error: 'sponsor read failed' });
+    const { GET } = await import('./route');
+    const res = await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?password=pw'));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, anomaly: true, sponsorError: 'sponsor read failed' });
+    expect(body.partialReason).toBeUndefined();
+    expect(alertSubjects()).toEqual([expect.stringMatching(/ANOMALY/)]);
+  });
+
+  it('a genuine anomaly is never deduped away: it alerts on every run, and when the registry is also down both alerts fire', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    activeSponsorEntitlements.mockResolvedValue({ entitlements: [], error: 'sponsor read failed' });
+    const { GET } = await import('./route');
+    await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?password=pw'));
+    advocateAccountsOrNull.mockReturnValueOnce(null);
+    await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?password=pw'));
+    const subjects = alertSubjects();
+    expect(subjects.filter((x) => /ANOMALY/.test(x))).toHaveLength(2);
+    expect(subjects.filter((x) => /registry unavailable/i.test(x))).toHaveLength(1);
   });
 });
-
