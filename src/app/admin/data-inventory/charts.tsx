@@ -509,6 +509,7 @@ export function AwardWarehouseCard({ d }: { d: Dataset | undefined }) {
   const span = limit * 2;
   const lag = ing?.sourceAgeDays ?? null;
   const healthy = ing?.status === 'healthy';
+  const debt = d.freshness.laggardDebt;
   return (
     <Panel title="Award warehouse" question="How large and fresh is the USASpending transaction warehouse?">
       <div className="text-3xl font-bold text-white">{compact(d.stored)}</div>
@@ -534,6 +535,20 @@ export function AwardWarehouseCard({ d }: { d: Dataset | undefined }) {
           <div aria-hidden className="absolute inset-y-[-3px] w-[2px] bg-ink-soft" style={{ left: `${(limit / span) * 100}%` }} />
         </div>
       </div>
+      {debt && (
+        <div role="alert" className="mt-3 rounded border border-red-500/40 bg-red-950/30 p-2 text-[11px] text-red-200">
+          <div className="font-semibold">Laggard debt — uncovered cohort, last weekly run ended non-green</div>
+          <ul className="mt-1 list-disc pl-4">
+            {debt.cohorts.map((c) => (
+              <li key={c.cohort}>
+                cohort {c.cohort}: frontier {c.frontier ?? 'unmeasured'}
+                {c.daysUncovered != null ? `, ${c.daysUncovered} days uncovered (cap ${debt.maxCatchUpDays})` : ''}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 text-red-200/80">recorded {day(debt.runAt)}; stays open until a later run stamps its clocks.</div>
+        </div>
+      )}
       <p className="mt-3 rounded border border-amber-500/30 bg-amber-950/20 p-2 text-[11px] text-amber-200/90">
         Recency is not completeness. Per-agency monthly cohort completeness is checked separately by
         <code className="mx-1">npm run verify:oracles -- --only freshness</code>and can fail while this reads healthy.

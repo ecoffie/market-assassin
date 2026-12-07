@@ -32,6 +32,7 @@ import { readAllPages } from '@/lib/paged-read';
 import { CHANGE_FIELD_LABEL, classifyLeaderboardMovement, type RankRow } from '@/lib/data-core/observation';
 import { readUeiCoverage, UEI_COVERAGE_BASIS, UEI_COVERAGE_KEYS } from '@/lib/data-core/uei-coverage';
 import { AWARDS_INGEST_STALE_DAYS, classifyFreshness, resolveAwardsIngestClocks } from '@/lib/awards-ingest/clocks';
+import { describeLaggardDebt, openLaggardDebt } from '@/lib/awards-ingest/laggard-debt';
 import {
   computeTotals,
   countUpstreamPublishers,
@@ -331,10 +332,14 @@ export async function GET(request: NextRequest) {
   // notes, so the warehouse's data date is read without scanning 65M BigQuery rows.
   const awardClocks = resolveAwardsIngestClocks({ notes: bqAwardsRow?.notes, lastBuilt: bqAwardsBuilt });
   const awardFreshness = classifyFreshness({ clocks: awardClocks, now: now.toISOString() });
+  // An uncovered laggard cohort (#3142) is a known hole recorded by the failed weekly run. While it is open the
+  // warehouse cannot read CURRENT, even when the clocks of an earlier run are still inside their window.
+  const laggardDebt = openLaggardDebt(bqAwardsRow?.notes, awardClocks);
   const awardState: FreshnessState =
-    awardFreshness.status === 'healthy' ? 'CURRENT'
-      : awardFreshness.status === 'unmeasured' ? 'UNKNOWN'
-        : 'STALE'; // upstream_stale and ingest_broken both mean the data is behind
+    laggardDebt ? 'STALE'
+      : awardFreshness.status === 'healthy' ? 'CURRENT'
+        : awardFreshness.status === 'unmeasured' ? 'UNKNOWN'
+          : 'STALE'; // upstream_stale and ingest_broken both mean the data is behind
 
   // ── Control-plane helpers ─────────────────────────────────────────────────────
   const instances = controlPlane.instances ?? [];
@@ -534,7 +539,9 @@ export async function GET(request: NextRequest) {
           runAgeDays: awardFreshness.runAgeDays,
           staleAfterDays: AWARDS_INGEST_STALE_DAYS,
         },
+        ...(laggardDebt ? { laggardDebt } : {}),
         detail: [
+          ...(laggardDebt ? [describeLaggardDebt(laggardDebt)] : []),
           `ingest: ${awardFreshness.status}`
             + (awardFreshness.sourceAgeDays != null ? ` · source ${awardFreshness.sourceAgeDays}d behind` : '')
             + (awardFreshness.runAgeDays != null ? ` · last run ${awardFreshness.runAgeDays}d ago` : ''),

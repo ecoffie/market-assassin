@@ -80,6 +80,9 @@ import {
   resolveDenseFrontier,
   encodeAwardsIngestClocks,
   encodeAdvancement,
+  buildLaggardDebt,
+  encodeLaggardDebt,
+  MAX_LAGGARD_CATCHUP_DAYS,
   dodLagDays,
   type AwardsIngestAdvancement,
   formatStagingLoadFailure,
@@ -485,6 +488,37 @@ async function main() {
         if (updErr || !upd) throw new Error(updErr?.message || 'advancement update touched no row');
       } catch (e) {
         log(`ERROR: advancement record NOT written (${e instanceof Error ? e.message : e}) — if this run stamps its clocks, the watchdog reports missing_record`);
+      }
+    }
+
+    // LAGGARD DEBT (#3142): an uncovered cohort is a known hole. The run ends NON-GREEN at the capped-laggard gate below
+    // (before any clock stamp); this is the lasting trace, written HERE so a later gate failure cannot skip it. It goes on
+    // the existing data_sources[bq_awards] notes (versioned block, src/lib/awards-ingest/laggard-debt.ts), which the admin
+    // inventory reads. A failed write is logged loudly and never replaces the throw.
+    if (uncoveredLaggards.length > 0) {
+      try {
+        const debt = buildLaggardDebt({
+          uncovered: uncoveredLaggards,
+          laggardMaxes: { [DOD_AWARDING_AGENCY_CODE]: watermarks.dod },
+          windowStart: startDate,
+          slackDays: LAGGARD_CONTINUITY_SLACK_DAYS,
+          maxCatchUpDays: MAX_LAGGARD_CATCHUP_DAYS,
+          runAt: new Date().toISOString(),
+        });
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!url || !key) throw new Error('Supabase env missing');
+        const { createClient } = await import('@supabase/supabase-js');
+        const sbDebt = createClient(url, key);
+        const DEBT_TABLE = 'data_sources'; // a constant: the wiring tests anchor on the clock stamp's literal .from() call below
+        const { data: row, error: readErr } = await sbDebt.from(DEBT_TABLE).select('notes').eq('key', 'bq_awards').limit(1).maybeSingle();
+        if (readErr || !row) throw new Error(readErr?.message || 'data_sources[bq_awards] missing');
+        const { data: upd, error: updErr } = await sbDebt.from(DEBT_TABLE)
+          .update({ notes: encodeLaggardDebt(row.notes, debt) }).eq('key', 'bq_awards').select('key').limit(1).maybeSingle();
+        if (updErr || !upd) throw new Error(updErr?.message || 'laggard debt update touched no row');
+        log(`laggard debt recorded on data_sources[bq_awards]: ${debt.cohorts.map((c) => `${c.cohort} frontier ${c.frontier ?? 'UNMEASURED'} (${c.daysUncovered ?? '?'} days uncovered)`).join(' · ')}`);
+      } catch (e) {
+        log(`ERROR: laggard debt record NOT written (${e instanceof Error ? e.message : e}) — the run still ends non-green at the capped-laggard gate`);
       }
     }
 

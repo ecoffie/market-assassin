@@ -85,12 +85,58 @@ describe('ingest script wiring', () => {
 
   it('an uncovered laggard fails the run AFTER the completeness gate and BEFORE the clock stamp (never green)', () => {
     const gate = script.indexOf('await runCompletenessGate(');
-    const capped = script.indexOf('if (uncoveredLaggards.length > 0) {');
+    const capped = script.lastIndexOf('if (uncoveredLaggards.length > 0) {'); // the throw site; an earlier same-guard block records the debt (#3142)
     const stamp = script.indexOf(".from('data_sources')");
     expect(gate).toBeGreaterThan(-1);
     expect(capped).toBeGreaterThan(gate);
     expect(stamp).toBeGreaterThan(capped);
     expect(script).toMatch(/if \(uncoveredLaggards\.length > 0\) \{[\s\S]{0,300}throw new Error\(`\$\{outcome\.status\}: laggard cohort\(s\) not caught up/);
     expect(script).not.toMatch(/NOT re-pulled here \(bounded weekly run\)/);
+  });
+
+  describe('an uncovered cohort leaves a lasting debt record on data_sources[bq_awards] (#3142)', () => {
+    const throwAt = script.indexOf('if (uncoveredLaggards.length > 0) {\n      const outcome');
+    const debtAt = script.indexOf('encodeLaggardDebt(row.notes, debt)');
+    const debtGuard = script.indexOf('if (uncoveredLaggards.length > 0) {\n      try {');
+    const debtEnd = script.indexOf('// IDV-only history backfill');
+
+    it('writes only when uncoveredLaggards is non-empty, and persists cohort, frontier, window and run time', () => {
+      expect(debtGuard).toBeGreaterThan(-1);
+      expect(debtAt).toBeGreaterThan(debtGuard);
+      const write = script.slice(debtGuard, debtAt + 200);
+      expect(write).toMatch(/buildLaggardDebt\(\{\s*uncovered: uncoveredLaggards,\s*laggardMaxes: \{ \[DOD_AWARDING_AGENCY_CODE\]: watermarks\.dod \},\s*windowStart: startDate,/);
+      expect(write).toMatch(/maxCatchUpDays: MAX_LAGGARD_CATCHUP_DAYS,\s*runAt: new Date\(\)\.toISOString\(\)/);
+    });
+
+    it('goes on the EXISTING bq_awards row as a notes block, not a new key, row or table', () => {
+      const write = script.slice(debtGuard, debtEnd);
+      expect(write).toMatch(/\.eq\('key', 'bq_awards'\)\.limit\(1\)\.maybeSingle\(\)/);
+      expect(write).toMatch(/\.update\(\{ notes: encodeLaggardDebt\(row\.notes, debt\) \}\)\.eq\('key', 'bq_awards'\)/);
+      expect(write).not.toMatch(/\.insert\(|\.upsert\(|\.delete\(/);
+    });
+
+    it('is written BEFORE the capped-laggard throw, and a failed write cannot replace or swallow that throw', () => {
+      expect(debtAt).toBeGreaterThan(-1);
+      expect(throwAt).toBeGreaterThan(debtAt);
+      const write = script.slice(debtGuard, debtEnd);
+      const catchAt = write.indexOf('} catch (e) {');
+      expect(catchAt).toBeGreaterThan(-1);
+      expect(write.lastIndexOf('throw ')).toBeLessThan(catchAt); // every throw in the block is inside the try
+      expect(write.slice(catchAt)).toMatch(/log\(`ERROR: laggard debt record NOT written/);
+      expect(write.slice(catchAt)).not.toMatch(/\bthrow\b/);
+    });
+
+    it('keeps the throw, and the healthy/current clock stamp (the only last_built write) still sits after it', () => {
+      const throwSite = script.slice(throwAt, throwAt + 400);
+      expect(throwSite).toMatch(/throw new Error\(`\$\{outcome\.status\}: laggard cohort\(s\) not caught up/);
+      const stamp = script.indexOf(".from('data_sources')");
+      expect(stamp).toBeGreaterThan(throwAt);
+      expect(script.indexOf('encodeAwardsIngestClocks(sourceRow.notes, clocks)')).toBeGreaterThan(throwAt);
+      // The debt write must not stamp: it never touches last_built or the clock block.
+      const write = script.slice(debtGuard, debtEnd);
+      expect(write).not.toMatch(/last_built|encodeAwardsIngestClocks/);
+      // The debt write goes through a constant, so the literal-call anchor above can only be the clock stamp.
+      expect(write).not.toMatch(/\.from\('data_sources'\)/);
+    });
   });
 });
