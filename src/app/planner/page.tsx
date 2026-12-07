@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getUserProgress, getPhases, type ProgressSummary } from '@/lib/supabase/planner';
 import { useAuth } from '@/lib/supabase/AuthContext';
-import { signOut } from '@/lib/supabase/auth';
+import { signOutPlanner } from '@/lib/supabase/planner-client';
 import { getGamificationData, getOnboardingStatus, BADGE_DEFINITIONS, type GamificationData } from '@/lib/supabase/gamification';
 import OnboardingFlow from '@/components/planner/OnboardingFlow';
 
@@ -69,7 +69,7 @@ function UserDropdown({ email }: { email?: string }) {
   const router = useRouter();
 
   const handleLogout = async () => {
-    await signOut();
+    await signOutPlanner();
     router.push('/planner/login');
   };
 

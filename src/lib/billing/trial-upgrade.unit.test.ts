@@ -7,14 +7,18 @@ import type Stripe from 'stripe';
 
 vi.mock('@/lib/stripe', () => ({ getStripe: () => { throw new Error('no live Stripe'); } }));
 vi.mock('@/lib/mcp/credits', () => ({ applyCreditOnce: vi.fn() }));
-vi.mock('@/lib/stripe/resolve-customer', () => ({
-  resolveStripeCustomerByEmail: vi.fn(async (_s: unknown, email: string) => {
-    const map: Record<string, string[]> = { 'me@x.com': ['cus_me', 'cus_me_dup'], 'alt@x.com': ['cus_alt'] };
-    const ids = map[email] ?? [];
-    const all = ids.map((id) => ({ id }));
-    return { customer: all[0] ?? null, all };
-  }),
-}));
+vi.mock('@/lib/stripe/resolve-customer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/stripe/resolve-customer')>();
+  return {
+    ...actual,
+    resolveStripeCustomerByEmail: vi.fn(async (_s: unknown, email: string) => {
+      const map: Record<string, string[]> = { 'me@x.com': ['cus_me', 'cus_me_dup'], 'alt@x.com': ['cus_alt'] };
+      const ids = map[email] ?? [];
+      const all = ids.map((id) => ({ id }));
+      return { customer: all[0] ?? null, all };
+    }),
+  };
+});
 
 const { upgradeTrialNow, listTrialUpgradeOffers, isTrialUpgradeEligible, trialUpgradeIdempotencyKey } = await import('./trial-upgrade');
 const { EARLY_UPGRADE_FLAG } = await import('@/lib/mcp/trial-upgrade-bonus');

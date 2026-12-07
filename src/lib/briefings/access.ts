@@ -125,7 +125,7 @@ export async function revokeBriefingsAccessBothSides(email: string): Promise<Ent
  * only the fast gate; prefer `revokeBriefingsAccessBothSides` for a real
  * end-of-entitlement revocation, or the profile flag will strand access.
  */
-export async function revokeBriefingsAccess(email: string): Promise<void> {
+export async function revokeBriefingsAccess(email: string, opts: { throwOnFailure?: boolean } = {}): Promise<void> {
   const normalizedEmail = email.toLowerCase().trim();
   if (!normalizedEmail) return;
 
@@ -133,6 +133,9 @@ export async function revokeBriefingsAccess(email: string): Promise<void> {
     await kv.del(`briefings:${normalizedEmail}`);
   } catch (error) {
     console.warn(`[Briefings Access] KV unavailable for revokeBriefingsAccess ${normalizedEmail}`, error);
-    // Revoke operation failed but don't throw
+    // A caller that must not report a revoke it did not do (applyMemberGrant: the admin Remove
+    // button and the ambassador term job) asks for the failure (Codex on #2084). The legacy
+    // callers keep the old swallow.
+    if (opts.throwOnFailure) throw error instanceof Error ? error : new Error(String(error));
   }
 }

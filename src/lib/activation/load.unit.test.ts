@@ -1,3 +1,4 @@
+import { ADVOCATE_ACCOUNTS } from '@/lib/mindy/advocate-accounts';
 import { describe, it, expect } from 'vitest';
 import { loadActivationData, isExcludedAccount, isEmailClick, isSuccessfulMainChatAnswer, OPEN_OPPORTUNITY_TOOLS } from './load';
 
@@ -204,7 +205,9 @@ describe('activation loader', () => {
   it('exclusions', () => {
     expect(isExcludedAccount('demo@getmindy.ai')).toBe(true);
     expect(isExcludedAccount('someone@govcongiants.com')).toBe(true);
-    expect(isExcludedAccount('westover105@gmail.com')).toBe(true); // advocate
+    for (const { email } of ADVOCATE_ACCOUNTS) {
+      expect(isExcludedAccount(email)).toBe(true);
+    }
     expect(isExcludedAccount('x@example.com')).toBe(true);
     expect(isExcludedAccount('buyer@acme.io')).toBe(false);
   });
