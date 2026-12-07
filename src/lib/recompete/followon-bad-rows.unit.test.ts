@@ -21,7 +21,14 @@ describe('follow-on bad-rows read script', () => {
     expect(read).toContain("'name_state_only'");
     expect(read).toContain("'zero_only'");
     expect(read).toContain("'both'");
-    expect(read).toContain('WHERE c.name_state OR c.is_zero');
+    expect(read).toContain('WHERE m.name_state OR m.is_zero');
+  });
+
+  it('identifies the parent by PIID plus awarding agency, and sends an unconfirmed parent to verify_parent', () => {
+    expect(read.match(/p\.awarding_agency IS NOT DISTINCT FROM f\.awarding_agency/g)).toHaveLength(2);
+    expect(read).toContain("WHEN m.parent_match = 'same_agency' THEN 'flag'");
+    expect(read).toContain("WHEN m.name_state THEN 'verify_parent'");
+    expect(read).toContain("'cross_agency_only'");
   });
 
   it('never outputs a name or a contact column', () => {
@@ -44,10 +51,15 @@ describe('follow-on quarantine fix script', () => {
   it('writes one thing: quality_flag on unflagged follow-on rows, never a delete', () => {
     expect(fix.match(/\bUPDATE\b/g)).toHaveLength(1);
     expect(fix).not.toMatch(/\b(insert|upsert|delete|merge|alter|drop|create|truncate|copy|call|rpc)\b/i);
-    expect(fix).toMatch(/SET quality_flag = 'followon_state_mismatch'\s+FROM checks c/);
+    expect(fix).toMatch(/SET quality_flag = 'followon_state_mismatch'\s+FROM verdict v/);
     expect(fix).toMatch(/AND r\.quality_flag IS NULL/);
     expect(fix).toMatch(/AND r\.data_source = 'usaspending_followon'/);
-    expect(fix).toMatch(/AND c\.name_state\s+RETURNING/);
+    expect(fix).toMatch(/AND v\.name_state\s+AND v\.parent_confirmed\s+RETURNING/);
+  });
+
+  it('flags only on a parent at the same awarding agency', () => {
+    expect(fix).toContain('(c.same_agency_differs AND NOT c.same_agency_matches) AS parent_confirmed');
+    expect(fix.match(/p\.awarding_agency IS NOT DISTINCT FROM f\.awarding_agency/g)).toHaveLength(2);
   });
 
   it('does not write the zero-obligation-only rows', () => {
@@ -56,7 +68,7 @@ describe('follow-on quarantine fix script', () => {
   });
 
   it('reports what it would change', () => {
-    for (const s of ['would_flag_total', 'would_flag_row', 'not_changed_already_hidden', 'not_changed_verify_source']) {
+    for (const s of ['would_flag_total', 'would_flag_row', 'null_flag_name_state_candidates', 'not_changed_already_hidden', 'not_changed_verify_parent', 'not_changed_verify_source']) {
       expect(fix).toContain(`'${s}'`);
     }
   });
