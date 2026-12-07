@@ -44,16 +44,16 @@ vi.mock('stripe', () => {
   return { default: StripeMock };
 });
 
+const advocateAccountsOrNull = vi.fn<() => Array<{ email: string; name?: string }> | null>(() => []);
 vi.mock('@/lib/api-auth', () => ({ INTERNAL_TEAM_EMAILS: [] }));
-const adv = vi.hoisted(() => ({ list: [] as Array<{ email: string }> | null }));
-vi.mock('@/lib/mindy/advocate-accounts', () => ({ advocateAccounts: () => adv.list ?? [], advocateAccountsOrNull: () => adv.list }));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ advocateAccounts: () => [], advocateAccountsOrNull: () => advocateAccountsOrNull() }));
 vi.mock('@/lib/mcp/sponsor-entitlements', () => ({
   activeSponsorEntitlements: vi.fn(async () => ({ entitlements: [], error: null })),
   topUpToCeiling: vi.fn(),
 }));
 vi.mock('@/lib/mcp/prepaid-entitlements', () => ({
   listActivePrepaidEntitlements: vi.fn(async () => ({ entitlements: [], error: null })),
-  catchUpPrepaidMonths: vi.fn(async () => ({ released: [], errors: [] })),
+  catchUpPrepaidMonths: vi.fn(async () => ({ granted: [], alreadyClaimed: [], forfeited: [], errors: [] })),
   dueMonths: vi.fn(() => []),
   monthlyGrantKey: (email: string, month: string) => `pro:${email}:${month}`,
   accessDate: () => '2026-11-09',
@@ -69,7 +69,8 @@ vi.mock('@/lib/mcp/pro-allowance', () => ({ proAllowanceDecision: vi.fn(async ()
 const applyCreditOnce = vi.fn(async () => ({ applied: true, newBalance: 0 }));
 vi.mock('@/lib/mcp/credits', () => ({ applyCreditOnce }));
 vi.mock('@/lib/mcp/credit-health', () => ({ collectCreditHealth: vi.fn(async () => ({})), claimAlertOnce: vi.fn(async () => false) }));
-vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async () => ({ ok: true })) }));
+const sendOpsAlert = vi.fn(async () => ({ ok: true }));
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert }));
 
 // Only Date is frozen (the grandfather rule reads each subscription's created date, never today; the monthly key
 // does read today). Timers stay real so the route's awaits are unaffected.
@@ -83,7 +84,9 @@ beforeEach(() => {
   kvGet.mockClear();
   kvScan.mockClear();
   applyCreditOnce.mockClear();
-  adv.list = [];
+  advocateAccountsOrNull.mockReset();
+  advocateAccountsOrNull.mockReturnValue([]);
+  sendOpsAlert.mockClear();
 });
 
 async function preview() {
@@ -129,15 +132,36 @@ describe('grant-mcp-pro-credits audience', () => {
     expect(applyCreditOnce).not.toHaveBeenCalled();
   });
 
-  it('registry unavailable: the advocate segment is skipped and the run is PARTIAL (never a healthy run)', async () => {
-    adv.list = null;
+  it('when the advocate registry is unavailable, other healthy segments still receive grants while the run returns 500 anomaly, exposes advocateError + partial preview, and alerts ops', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const body = await preview();
-    expect(body).toMatchObject({ partial: true, partialReason: 'advocate_registry_unavailable' });
-    const src = (await import('node:fs')).readFileSync(`${process.cwd()}/src/app/api/cron/grant-mcp-pro-credits/route.ts`, 'utf8');
-    expect(src).toMatch(/success: !advocateRegistryUnavailable,/);
-    expect(src).toMatch(/\}, advocateRegistryUnavailable \? \{ status: 503 \} : undefined\);/);
-    expect(src).toMatch(/dedupe: \{ key, fingerprint \},/);
+    const { GET } = await import('./route');
+
+    // Preview exposes advocateError and partial marker while keeping healthy segments visible.
+    advocateAccountsOrNull.mockReturnValueOnce(null);
+    const prevRes = await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?preview=1&password=pw'));
+    expect(prevRes.status).toBe(200);
+    const prevBody = await prevRes.json();
+    expect(prevBody.advocateError).toMatch(/advocate segment skipped/i);
+    expect(prevBody).toMatchObject({ partial: true, partialReason: 'advocate_registry_unavailable' });
+    expect(prevBody.targets.map((t: { email: string }) => t.email)).toContain(ACTIVE_PRO_SUB);
+
+    // Real run grants healthy segments, exposes advocateError, triggers anomaly 500, and sends ops alert.
+    advocateAccountsOrNull.mockReturnValueOnce(null);
+    const runRes = await GET(new NextRequest('http://localhost/api/cron/grant-mcp-pro-credits?password=pw'));
+    expect(runRes.status).toBe(500);
+    const runBody = await runRes.json();
+    expect(runBody).toMatchObject({
+      success: false,
+      anomaly: true,
+      advocateError: expect.stringMatching(/advocate segment skipped/i),
+    });
+    const grantedEmails = applyCreditOnce.mock.calls.map((c) => (c as unknown[])[1]);
+    expect(grantedEmails).toContain(ACTIVE_PRO_SUB);
+    expect(grantedEmails).toContain('paying.member@example.com');
+    expect(sendOpsAlert).toHaveBeenCalledWith(expect.objectContaining({
+      subject: expect.stringMatching(/ANOMALY/),
+      html: expect.stringMatching(/advocateError/),
+    }));
   });
 });
 

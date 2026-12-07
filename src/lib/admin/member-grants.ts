@@ -717,6 +717,17 @@ export function computeVerdict(
       requiresReason: false,
     };
   }
+  // Comp/advocate registry unavailable: do not present "no Stripe payment" as an ordinary non-complimentary account.
+  if (special?.kind === 'unknown') {
+    return {
+      level: 'warn',
+      headline: 'Comp/advocate registry unavailable — no Stripe payment on file',
+      detail: status.tier !== 'free'
+        ? `Holds ${status.tier.toUpperCase()} access with no Stripe payment, and the comp/advocate registry is unavailable — cannot tell whether this is a complimentary account. Verify before revoking or pick a source.`
+        : 'No Stripe record, and the comp/advocate registry is unavailable — cannot tell whether this is a complimentary account. Verify before acting or pick a source + note.',
+      requiresReason: true,
+    };
+  }
   // No Stripe payment found — the off-link case. Allowed, but needs a reason.
   return {
     level: 'warn',
