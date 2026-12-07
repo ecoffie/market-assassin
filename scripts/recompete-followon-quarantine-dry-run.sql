@@ -1,4 +1,4 @@
--- DRY RUN. Proposed remediation for bad usaspending_followon rows. NOTHING IS PERSISTED: the transaction below ends in
+-- DRY RUN. Proposed remediation for bad follow-on rows. NOTHING IS PERSISTED: the transaction below ends in
 -- ROLLBACK. This file has no COMMIT and no apply flag; applying is a separate change the owner approves after reading
 -- this output (see the PR). The set it would change is the SAME set scripts/recompete-followon-bad-rows.sql marks
 -- disposition = 'flag' (a test pins that equality).
@@ -10,26 +10,26 @@
 -- Population: data_source IN ('usaspending_followon', 'usaspending-sync') AND predecessor_piid IS NOT NULL (the follow-on
 -- capture plus the follow-on links the general USAspending sync re-wrote). Counts are shown per data_source and for 'ALL'.
 --
--- Remediation: SET quality_flag = 'followon_state_mismatch' on a follow-on row that
---   * has quality_flag IS NULL (it is live on the map, in MCP find_opportunities, and on the recompete pages), AND
---   * has a parent AT THE SAME AWARDING AGENCY (PIID is not unique across agencies, so the parent is PIID + agency)
---     with the same incumbent name and a different place_of_performance_state, and no parent at that agency with the
---     same name and the SAME state (parent_match = 'same_agency'). Alone or together with total_obligation = 0.
--- It is a flag, not a delete: reversible with UPDATE ... SET quality_flag = NULL WHERE quality_flag =
--- 'followon_state_mismatch'. Every reader keys on quality_flag IS NULL, so the row leaves live results.
+-- Ground-truth validation result (seed pr-3147-wrong-state-2026-12-07; 4 x 20 = 80 links verified against USAspending):
+--   usaspending-sync:     name_state tripped = 90.0% wrong (18/20) vs not tripped = 64.7% wrong (11/17) -> gap 25.3 pp
+--   usaspending_followon: name_state tripped = 100.0% wrong (20/20) vs not tripped = 94.4% wrong (17/18) -> gap  5.6 pp
+-- Under the pre-registered decision rule (gap >= 40 pp with unflagged mostly REPLACED), name_state does NOT discriminate
+-- for either writer and is demoted to informational-only (like early_start_90d). Those rows are dropped from the flag set.
+--
+-- Remediation: SET quality_flag = 'followon_state_mismatch' on rows where v.should_flag is true.
+-- Under the decision rule, v.should_flag is FALSE for both writers (0 rows flagged; prior 248 live name_state/same_agency
+-- rows dropped from the flag set). Any future flag remains a flag, never a delete, and is reversible with:
+--   UPDATE recompete_opportunities SET quality_flag = NULL WHERE quality_flag = 'followon_state_mismatch';
+-- Every reader keys on quality_flag IS NULL.
 --
 -- NOT changed, and reported so nothing is hidden from review:
---   already_hidden  rows whose quality_flag is already set ('expired', 'expired_followon_pending*', ...). They are
---                   invisible to every reader already; overwriting would erase the expiry signal and could pull a
---                   pending row out of the sync's retry queue.
---   verify_parent   live rows whose same-name, different-state parent is NOT confirmed at the follow-on's agency: it
---                   exists only at another agency (a PIID string collision) or the follow-on's agency also has a parent
---                   in the follow-on's own state. The parent match itself may be wrong, so nothing is flagged.
---   verify_source   live zero-obligation rows with no name/state candidate. A $0 can be a real award or an old-finder
---                   default for a missing amount; only a USAspending lookup can tell. Not flagged here.
--- Reconciliation: would_flag_total + not_changed_verify_parent = null_flag_name_state_candidates, and that last figure is
--- the null-flag count of the original (PIID-only) name/state bucket. early_start_90d is informational in the read script
--- only; it plays no part here.
+--   informational_name_state_live                   live rows tripping name_state (now informational-only, not flagged)
+--   informational_name_state_same_agency_live       subset formerly targeted for flagging (139 sync + 109 original = 248)
+--   informational_name_state_unconfirmed_parent_live subset with cross_agency_only or same_agency_conflict (78 + 109 = 187)
+--   not_changed_already_hidden                      zero-obligation rows whose quality_flag is already set (5 original)
+--   not_changed_verify_source                       live zero-obligation rows (23 original; needs USAspending check)
+-- Reconciliation: informational_name_state_same_agency_live + informational_name_state_unconfirmed_parent_live
+--   = informational_name_state_live, and would_flag_total = 0. early_start_90d is informational in the read script only.
 --
 -- Shape: ONE join of the population to its parents with FILTER aggregates, not a correlated subquery per row per
 -- predicate (the per-row EXISTS form timed out on production).
@@ -65,7 +65,10 @@ joined AS (
 verdict AS (
   SELECT j.contract_id, j.piid, j.data_source, j.quality_flag, j.name_state,
          COALESCE(j.total_obligation = 0, false) AS is_zero,
-         (j.same_agency_differs AND NOT j.same_agency_matches) AS parent_confirmed
+         (j.same_agency_differs AND NOT j.same_agency_matches) AS parent_confirmed,
+         -- name_state demoted to informational-only for both writers per ground-truth validation
+         -- (seed pr-3147-wrong-state-2026-12-07); zero-only rows stay verify_source (never auto-flagged).
+         false AS should_flag
   FROM joined j
 ),
 changed AS (
@@ -76,8 +79,7 @@ changed AS (
     AND r.data_source IN ('usaspending_followon', 'usaspending-sync')
     AND r.predecessor_piid IS NOT NULL
     AND r.quality_flag IS NULL
-    AND v.name_state
-    AND v.parent_confirmed
+    AND v.should_flag
   RETURNING r.contract_id, r.piid
 ),
 pop AS (
@@ -91,28 +93,34 @@ flagged AS (
 )
 SELECT section, data_source, reason, n, contract_id, piid
 FROM (
-  SELECT 'would_flag_total' AS section, src AS data_source, NULL::text AS reason, count(*) AS n, NULL::text AS contract_id, NULL::text AS piid
-  FROM flagged GROUP BY src
+  SELECT 'would_flag_total' AS section, p.src AS data_source, NULL::text AS reason,
+         count(ch.contract_id) AS n, NULL::text AS contract_id, NULL::text AS piid
+  FROM pop p
+  LEFT JOIN changed ch ON ch.contract_id = p.contract_id
+  GROUP BY p.src
   UNION ALL
   SELECT 'would_flag_by_reason', src, CASE WHEN is_zero THEN 'both' ELSE 'name_state_only' END, count(*), NULL, NULL
   FROM flagged GROUP BY src, 3
   UNION ALL
-  SELECT 'null_flag_name_state_candidates', src, NULL, count(*), NULL, NULL
-  FROM pop WHERE name_state AND quality_flag IS NULL GROUP BY src
+  SELECT 'informational_name_state_live', src, NULL, count(*) FILTER (WHERE name_state AND quality_flag IS NULL), NULL, NULL
+  FROM pop GROUP BY src
   UNION ALL
-  SELECT 'not_changed_already_hidden', src, NULL, count(*), NULL, NULL
-  FROM pop WHERE (name_state OR is_zero) AND quality_flag IS NOT NULL GROUP BY src
+  SELECT 'informational_name_state_same_agency_live', src, NULL, count(*) FILTER (WHERE name_state AND parent_confirmed AND quality_flag IS NULL), NULL, NULL
+  FROM pop GROUP BY src
   UNION ALL
-  SELECT 'not_changed_verify_parent', src, NULL, count(*), NULL, NULL
-  FROM pop WHERE name_state AND NOT parent_confirmed AND quality_flag IS NULL GROUP BY src
+  SELECT 'informational_name_state_unconfirmed_parent_live', src, NULL, count(*) FILTER (WHERE name_state AND NOT parent_confirmed AND quality_flag IS NULL), NULL, NULL
+  FROM pop GROUP BY src
   UNION ALL
-  SELECT 'not_changed_verify_source', src, NULL, count(*), NULL, NULL
-  FROM pop WHERE is_zero AND NOT name_state AND quality_flag IS NULL GROUP BY src
+  SELECT 'not_changed_already_hidden', src, NULL, count(*) FILTER (WHERE is_zero AND quality_flag IS NOT NULL), NULL, NULL
+  FROM pop GROUP BY src
+  UNION ALL
+  SELECT 'not_changed_verify_source', src, NULL, count(*) FILTER (WHERE is_zero AND quality_flag IS NULL), NULL, NULL
+  FROM pop GROUP BY src
   UNION ALL
   SELECT 'would_flag_row', src, CASE WHEN is_zero THEN 'both' ELSE 'name_state_only' END, 1, contract_id, piid
   FROM flagged WHERE src <> 'ALL'
 ) u
-ORDER BY array_position(ARRAY['would_flag_total','would_flag_by_reason','null_flag_name_state_candidates','not_changed_already_hidden','not_changed_verify_parent','not_changed_verify_source','would_flag_row'], section),
+ORDER BY array_position(ARRAY['would_flag_total','would_flag_by_reason','informational_name_state_live','informational_name_state_same_agency_live','informational_name_state_unconfirmed_parent_live','not_changed_already_hidden','not_changed_verify_source','would_flag_row'], section),
          data_source, reason, contract_id;
 
 ROLLBACK;
