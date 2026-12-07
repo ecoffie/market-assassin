@@ -334,8 +334,30 @@ half the follow-ons start more than 90 days after the end date then on record, b
 contracts drift most (median +154 days at a year), which fits bridges and extensions granted to an incumbent who then
 keeps the work. Caveat: 43 contracts, not a random half (the ones USAspending built first).
 
+**T6 proper, all 82 (2026-12-07), from BigQuery `awards`.** One read-only query (Codex Local, read-only service
+account, 9.05 GB billed, 2,691 modification rows, 82/82 awards found, run record `bq-run.json`). Warehouse check: on the
+43 contracts that also have a USAspending file, **172/172 as-of end dates agree**, so the warehouse's per-modification
+`pop_end_date` history is verified for this use.
+
+| Lead time | Median gap (start − known end) | Within 30 days | Within 90 days | Starts >90 days later | Starts >90 days earlier | Kept median | Lost median |
+|---|---|---|---|---|---|---|---|
+| 0 (hindsight) | 0 days | 67% | 78% | 9% | 13% | +1 | −29 |
+| 90 days | +1 day | 51% | 83% | 10% | 7% | +1 | −14 |
+| 180 days | +32 days | 38% | 66% | 29% | 5% | +48 | +1 |
+| 365 days | +154 days | 20% | 35% | 63% | 1% | +156.5 | +108 |
+
+Read (82, replaces the 43-contract read): 3 months out, the end date on record is a good timer (83% of follow-ons start
+within 90 days of it). By 6 months it starts to slip (median +32 days, 29% start more than 90 days later), and a year out
+it is a poor timer (median +154 days; 63% start more than 90 days later). The slip is mostly extensions granted later to
+contracts the incumbent then keeps (kept median +156.5 days at a year). For the recompete map: time on the current end
+date inside 90 days, and widen the window (or flag "likely extended") further out. Potential end date history is not in
+the warehouse (fix plan item 5). Scope: FY2015+ transactions; 82 hand-confirmed recompetes, not a random sample. Output:
+`docs/benchmarks/runs/2026-12-07/timing-history/timing-history-bq.json`.
+
 
 ## Log
+
+- 2026-12-07: T6 proper on all 82 from BigQuery `awards` (Codex Local, read-only, 9.05 GB): BigQuery and USAspending agree 172/172. End date 90 days out: 83% within 90 days; 180 days: median +32; a year: median +154, 63% start >90 days later.
 
 - 2026-12-07: T6 proper on 43/82 (USAspending mod files): end date 90–180 days out is a good timer (67–79% within 90 days); a year out, 53% of follow-ons start >90 days later. Remaining 39 to come from BigQuery `awards` instead.
 
