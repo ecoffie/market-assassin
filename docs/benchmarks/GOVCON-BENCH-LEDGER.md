@@ -339,7 +339,7 @@ plus keyword lookups (`lookup.mts`) for about 35 parents with no visible follow-
 
 DoD is 103 of 256 parents (40%) but only 2 of the 22 scored cases (9%).
 
-**This set is far smaller than the 80-120 target.** Of 256 parents, 52 had a follow-on signed before the cutoff, 22 more
+**Treat this as a pilot, not a score: only 22 cases are scorable (13 kept / 9 lost), far below the 80-120 target.** Of 256 parents, 52 had a follow-on signed before the cutoff, 22 more
 are bridges only, and most of the other 160 had no follow-on visible yet (or were one-time work). A follow-on signed after 2026-07-01 exists only for contracts ending roughly Jul-Dec 2026,
 and many of those have not been awarded or posted as of 2026-12-07.
 
