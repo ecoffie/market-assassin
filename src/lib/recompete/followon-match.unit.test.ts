@@ -124,7 +124,7 @@ describe('matchFollowOn', () => {
       start: '2024-02-01', end: '2024-06-30', description: 'EL PASO GROUNDS' });
     const others = [cand({ piid: 'O1', description: 'DRAINAGE PUMP REPAIR', recipient_uei: 'O1' }), cand({ piid: 'O2', description: 'AIR FILTER SUPPLY', recipient_uei: 'O2' })];
     expect(matchFollowOn(p, [bridge, ...others]).outcome).toBe('unknown');
-    expect(matchFollowOn(p, [{ ...bridge, end: '2027-01-31' }, ...others]).outcome).toBe('kept');
+    expect(matchFollowOn(p, [{ ...bridge, end: '2028-01-31' }, ...others]).outcome).toBe('kept');
   });
 
   it('does not treat same office alone as continuity of work', () => {
