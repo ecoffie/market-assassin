@@ -13,9 +13,10 @@ const S2 = '22222222-2222-4222-8222-222222222222';
 const S3 = '33333333-3333-4333-8333-333333333333';
 const THEIRS = '44444444-4444-4444-8444-444444444444';
 
-type Row = { id: string; user_email: string; title: string; message_count: number; updated_at: string; pinned_at?: string | null };
+type Row = { id: string; user_email: string; title: string; message_count: number | null; updated_at: string; pinned_at?: string | null };
 type Query = {
   selectCols: string; head: boolean; counted: boolean; eq: Record<string, unknown>; neq: Record<string, unknown>;
+  orExpr: string | null;
   pinnedFilter: 'not-null' | null; orders: Array<[string, Record<string, unknown> | undefined]>; limit: number | null;
   update: Record<string, unknown> | null;
 };
@@ -40,13 +41,14 @@ vi.mock('@/lib/access/chat-access', () => ({ canUseAskMindy: async () => state.e
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
 
 function builder() {
-  const qs: Query = { selectCols: '', head: false, counted: false, eq: {}, neq: {}, pinnedFilter: null, orders: [], limit: null, update: null };
+  const qs: Query = { selectCols: '', head: false, counted: false, eq: {}, neq: {}, orExpr: null, pinnedFilter: null, orders: [], limit: null, update: null };
   state.queries.push(qs);
   const q: Record<string, unknown> = {};
   q.select = (cols: string, opts?: { head?: boolean; count?: string }) => { qs.selectCols = cols; qs.head = !!opts?.head; qs.counted = opts?.count === 'exact'; return q; };
   q.update = (values: Record<string, unknown>) => { qs.update = values; return q; };
   q.eq = (k: string, v: unknown) => { qs.eq[k] = v; return q; };
   q.neq = (k: string, v: unknown) => { qs.neq[k] = v; return q; };
+  q.or = (expr: string) => { qs.orExpr = expr; return q; };
   q.not = (k: string, op: string, v: unknown) => { if (k === 'pinned_at' && op === 'is' && v === null) qs.pinnedFilter = 'not-null'; return q; };
   q.order = (k: string, o?: Record<string, unknown>) => { qs.orders.push([k, o]); return q; };
   q.limit = (n: number) => { qs.limit = n; return q; };
@@ -58,6 +60,9 @@ function builder() {
     if (state.columnMissing && touchesPinned) return Promise.resolve({ data: null, error: qs.head ? { message: '' } : state.missingError, count: null }).then(res);
     let rows = state.rows.filter((r) => Object.entries(qs.eq).every(([k, v]) => (r as Record<string, unknown>)[k] === v))
       .filter((r) => Object.entries(qs.neq).every(([k, v]) => (r as Record<string, unknown>)[k] !== v));
+    if (qs.orExpr === 'message_count.is.null,message_count.neq.0') {
+      rows = rows.filter((r) => r.message_count === null || r.message_count !== 0);
+    }
     if (qs.pinnedFilter === 'not-null') rows = rows.filter((r) => r.pinned_at);
     if (qs.head) return Promise.resolve({ data: null, error: null, count: state.nullCount ? null : rows.length }).then(res);
     if (qs.counted && !qs.update) {
@@ -298,5 +303,37 @@ describe('chat-sessions GET: unrelated missing column', () => {
     state.missingError = { code: '42703', message: 'column mindy_chat_sessions.some_other_col does not exist' };
     const { status } = await list();
     expect(status).not.toBe(200);
+  });
+
+  it('filters 0-message stub sessions in the DB query before .limit(120) while keeping NULL-count sessions', async () => {
+    const stubs: Row[] = Array.from({ length: 130 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      user_email: ME,
+      title: `Failed stub ${i}`,
+      message_count: 0,
+      updated_at: `2029-12-06T12:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}Z`,
+      pinned_at: null,
+    }));
+    const validOlder: Row = {
+      id: S1, user_email: ME, title: 'Valid older chat', message_count: 2, updated_at: '2029-11-01T10:00:00Z', pinned_at: null,
+    };
+    const legacyNullCount: Row = {
+      id: S2, user_email: ME, title: 'Legacy null-count chat', message_count: null, updated_at: '2029-10-01T10:00:00Z', pinned_at: null,
+    };
+    state.rows = [...stubs, validOlder, legacyNullCount];
+
+    const primary = await list();
+    expect(primary.status).toBe(200);
+    expect(primary.body.sessions.map((s: { id: string }) => s.id)).toEqual([S1, S2]);
+    expect(state.queries[0]?.orExpr).toBe('message_count.is.null,message_count.neq.0');
+
+    // Legacy fallback (when pinned_at column is missing) must also filter in the query before .limit(120).
+    state.queries = [];
+    state.columnMissing = true;
+    state.missingError = MISSING;
+    const legacy = await list();
+    expect(legacy.status).toBe(200);
+    expect(legacy.body.sessions.map((s: { id: string }) => s.id)).toEqual([S1, S2]);
+    expect(state.queries[1]?.orExpr).toBe('message_count.is.null,message_count.neq.0');
   });
 });
