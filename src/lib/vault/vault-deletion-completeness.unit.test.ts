@@ -269,8 +269,18 @@ describe('path guards', () => {
 
 type DocRow = { id: string; user_email: string; storage_path: string | null; parent_id: string | null };
 
-function fakeDb(rows: DocRow[], opts: { failDelete?: boolean; nullCount?: boolean; maxRowsCap?: number; nullKids?: boolean } = {}) {
+function fakeDb(
+  rows: DocRow[],
+  opts: {
+    failDelete?: boolean;
+    nullCount?: boolean;
+    maxRowsCap?: number;
+    nullKids?: boolean;
+    onParentPageRead?: (pageNum: number, rows: DocRow[]) => void;
+  } = {},
+) {
   const deletes: string[][] = [];
+  let parentPagesRead = 0;
   const db = {
     from: () => {
       const filters: Array<(r: DocRow) => boolean> = [];
@@ -283,6 +293,7 @@ function fakeDb(rows: DocRow[], opts: { failDelete?: boolean; nullCount?: boolea
         select: () => q,
         delete: () => { mode = 'delete'; return q; },
         eq: (col: keyof DocRow, val: unknown) => { filters.push((r) => r[col] === val); return q; },
+        gt: (col: keyof DocRow, val: unknown) => { filters.push((r) => String(r[col] ?? '') > String(val)); return q; },
         in: (col: keyof DocRow, vals: unknown[]) => {
           if (col === 'parent_id') isParentQuery = true;
           filters.push((r) => vals.includes(r[col]));
@@ -316,6 +327,10 @@ function fakeDb(rows: DocRow[], opts: { failDelete?: boolean; nullCount?: boolea
             hit = hit.slice(from, from + capped);
           } else if (opts.maxRowsCap) {
             hit = hit.slice(0, opts.maxRowsCap);
+          }
+          if (isParentQuery && opts.onParentPageRead) {
+            parentPagesRead++;
+            opts.onParentPageRead(parentPagesRead, rows);
           }
           return resolve({ data: hit, error: null });
         },
@@ -520,6 +535,42 @@ describe('single-document Delete (distinct from Archive)', () => {
     expect(deletes).toHaveLength(0);
     expect(rows).toHaveLength(3);
     expect(f.calls.removed).toHaveLength(0);
+  });
+
+  // Reviewer B on #2260 (@bb9b731e): offset paging skips rows if an earlier sibling is deleted between pages.
+  it('uses a stable keyset cursor so deleting an earlier sibling between pages never skips or orphans later revisions', async () => {
+    const c1 = '22222222-2222-4222-8222-000000000001';
+    const c2 = '22222222-2222-4222-8222-000000000002';
+    const c3 = '22222222-2222-4222-8222-000000000003';
+    const c4 = '22222222-2222-4222-8222-000000000004';
+    const c5 = '22222222-2222-4222-8222-000000000005';
+    const siblings: DocRow[] = [
+      { id: DOC, user_email: OWNER, storage_path: `${OWNER}/generated/0-root.docx`, parent_id: null },
+      { id: c1, user_email: OWNER, storage_path: `${OWNER}/generated/1-c1.docx`, parent_id: DOC },
+      { id: c2, user_email: OWNER, storage_path: `${OWNER}/generated/2-c2.docx`, parent_id: DOC },
+      { id: c3, user_email: OWNER, storage_path: `${OWNER}/generated/3-c3.docx`, parent_id: DOC },
+      { id: c4, user_email: OWNER, storage_path: `${OWNER}/generated/4-c4.docx`, parent_id: DOC },
+      { id: c5, user_email: OWNER, storage_path: `${OWNER}/generated/5-c5.docx`, parent_id: DOC },
+      { id: FOREIGN, user_email: 'other@x.com', storage_path: 'other@x.com/9-secret.pdf', parent_id: null },
+    ];
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: siblings.map((x) => x.storage_path!) });
+    // After page 1 returns [c1, c2], simulate a concurrent delete removing c1 from the live table.
+    // With offset paging, c3 would shift to index 1 (behind offset=2) and be skipped/orphaned!
+    const { db } = fakeDb(siblings, {
+      maxRowsCap: 2,
+      onParentPageRead: (pageNum, liveRows) => {
+        if (pageNum === 1) {
+          const idx = liveRows.findIndex((r) => r.id === c1);
+          if (idx >= 0) liveRows.splice(idx, 1);
+        }
+      },
+    });
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    // c1 was concurrently removed from DB before our final delete (5 surviving DB rows deleted),
+    // and every later sibling (c2, c3, c4, c5) MUST be traversed and deleted — zero orphans!
+    expect(r).toMatchObject({ ok: true, receipt: { documents: 5, files: 6 } });
+    expect(siblings.map((x) => x.id)).toEqual([FOREIGN]);
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
   });
 });
 

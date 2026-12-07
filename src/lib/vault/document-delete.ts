@@ -62,29 +62,39 @@ export async function hardDeleteVaultDocument(
     const nextFrontier: string[] = [];
     for (let i = 0; i < frontier.length; i += FRONTIER_BATCH_SIZE) {
       const batch = frontier.slice(i, i + FRONTIER_BATCH_SIZE);
-      let offset = 0;
+      let lastId: string | null = null;
       let pages = 0;
       while (true) {
         if (pages++ >= MAX_REVISION_PAGES_PER_BATCH) {
           return { ok: false, status: 500, code: 'inconsistent', message: 'Document revision listing exceeded page limit; nothing was deleted.' };
         }
-        const { data: kids, error: kidErr } = await deps.db.from(TABLE)
+        // Keyset pagination (id > lastId) avoids skipping siblings if an earlier row is concurrently
+        // deleted between page reads, and still handles lower PostgREST max-rows server caps.
+        let query = deps.db.from(TABLE)
           .select('id, storage_path')
           .in('parent_id', batch)
-          .eq('user_email', ownerEmail)
+          .eq('user_email', ownerEmail);
+        if (lastId !== null) {
+          query = query.gt('id', lastId);
+        }
+        const { data: kids, error: kidErr } = await query
           .order('id', { ascending: true })
-          .range(offset, offset + REVISION_PAGE_SIZE - 1);
+          .range(0, REVISION_PAGE_SIZE - 1);
         if (kidErr || !Array.isArray(kids)) {
           return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document versions.' };
         }
         if (kids.length === 0) break;
+        const pageLastId = String((kids[kids.length - 1] as Row)?.id ?? '');
+        if (!pageLastId || (lastId !== null && pageLastId <= lastId)) {
+          return { ok: false, status: 500, code: 'inconsistent', message: 'Document revision cursor did not advance; nothing was deleted.' };
+        }
         for (const k of kids as Row[]) {
           if (!k?.id || seen.has(k.id)) continue;
           seen.add(k.id);
           rows.push(k);
           nextFrontier.push(k.id);
         }
-        offset += kids.length;
+        lastId = pageLastId;
       }
     }
     frontier = nextFrontier;
@@ -162,13 +172,26 @@ export async function hardDeleteVaultDocument(
 
   const { count, error: delErr } = await deps.db.from(TABLE)
     .delete({ count: 'exact' }).eq('user_email', ownerEmail).in('id', ids);
-  if (delErr || typeof count !== 'number' || count !== ids.length) {
+  if (delErr || typeof count !== 'number') {
     return {
       ok: false, status: 500, code: 'delete_failed',
       message: 'The file was removed but the document record could not be fully deleted. Try again.',
       // A missing count is UNKNOWN (the delete may have committed), never 0 (Rule #11).
-      partial: { files: files.removed, documents: typeof count === 'number' ? count : null, backupPurge },
+      partial: { files: files.removed, documents: null, backupPurge },
     };
+  }
+  if (count !== ids.length) {
+    // A lower count can occur legitimately if an earlier sibling was concurrently deleted after traversal.
+    // Verify none of the targeted rows remain before reporting success; fail closed otherwise.
+    const { data: leftover, error: leftErr } = await deps.db.from(TABLE)
+      .select('id').eq('user_email', ownerEmail).in('id', ids).range(0, 0);
+    if (leftErr || !Array.isArray(leftover) || leftover.length > 0) {
+      return {
+        ok: false, status: 500, code: 'delete_failed',
+        message: 'The file was removed but the document record could not be fully deleted. Try again.',
+        partial: { files: files.removed, documents: count, backupPurge },
+      };
+    }
   }
 
   return {
