@@ -221,7 +221,7 @@ export async function GET(request: NextRequest) {
     try {
       const { data: samRow, error: samRowErr } = await supabase
         .from('sam_opportunities')
-        .select('title, description, sow_text, description_url, raw_data')
+        .select('title, description, sow_text, raw_data')
         .eq('notice_id', pipelineRow.notice_id)
         .maybeSingle();
       if (samRowErr) console.error('[pursuit-docs] sam query error:', samRowErr.message);
@@ -233,9 +233,11 @@ export async function GET(request: NextRequest) {
       const rawDesc = typeof rawData.description === 'string' ? rawData.description.trim() : '';
 
       // description may still be a noticedesc LINK on older rows — resolve it.
+      // sam_opportunities has no separate link column; selecting one made
+      // PostgREST reject the whole query and lose the cached row (2026-12-07).
       const link = (desc && isDescriptionLink(desc) && desc)
         || (rawDesc && isDescriptionLink(rawDesc) && rawDesc)
-        || (typeof samRow?.description_url === 'string' ? samRow.description_url : '');
+        || '';
       if (desc && isDescriptionLink(desc)) desc = '';
       if (!desc && rawDesc && !isDescriptionLink(rawDesc)) desc = rawDesc;
       // Resolve a noticedesc LINK → text. Needs the SAM API key server-side
