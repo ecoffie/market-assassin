@@ -58,16 +58,18 @@ function getStripe(testMode = false) {
   return new Stripe(testMode ? testKey : liveKey);
 }
 
-// Idempotency check
+// Idempotency: completed 2xx events stay in processedEvents; in-flight attempts are tracked
+// separately so an overlapping Stripe retry awaits the real outcome (never a premature 200 duplicate).
 const processedEvents = new Set<string>();
+const inFlightEvents = new Map<string, Promise<{ status: number; body: string; contentType: string }>>();
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
   const signature = request.headers.get('stripe-signature');
 
   console.log('Webhook received, signature present:', !!signature);
-  console.log('Live secret configured:', !!liveWebhookSecret, liveWebhookSecret ? `(starts with ${liveWebhookSecret.substring(0, 10)}...)` : '(empty)');
-  console.log('Test secret configured:', !!testWebhookSecret, testWebhookSecret ? `(starts with ${testWebhookSecret.substring(0, 10)}...)` : '(empty)');
+  console.log('Live secret configured:', !!liveWebhookSecret);
+  console.log('Test secret configured:', !!testWebhookSecret);
 
   let event: Stripe.Event;
   let isTestMode = false;
@@ -111,12 +113,42 @@ export async function POST(request: NextRequest) {
   if (processedEvents.has(event.id)) {
     return NextResponse.json({ received: true, duplicate: true });
   }
-  processedEvents.add(event.id);
-  if (processedEvents.size > 1000) {
-    const first = processedEvents.values().next().value;
-    if (first) processedEvents.delete(first);
+  const existingInFlight = inFlightEvents.get(event.id);
+  if (existingInFlight) {
+    const settled = await existingInFlight;
+    return new NextResponse(settled.body, {
+      status: settled.status,
+      headers: { 'content-type': settled.contentType },
+    });
   }
 
+  const work = (async () => {
+    const response = await handleVerifiedStripeEvent(event, isTestMode);
+    const body = await response.text();
+    const contentType = response.headers.get('content-type') || 'application/json';
+    if (response.status < 400) {
+      processedEvents.add(event.id);
+      if (processedEvents.size > 1000) {
+        const first = processedEvents.values().next().value;
+        if (first) processedEvents.delete(first);
+      }
+    }
+    return { status: response.status, body, contentType };
+  })();
+
+  inFlightEvents.set(event.id, work);
+  try {
+    const settled = await work;
+    return new NextResponse(settled.body, {
+      status: settled.status,
+      headers: { 'content-type': settled.contentType },
+    });
+  } finally {
+    inFlightEvents.delete(event.id);
+  }
+}
+
+async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolean): Promise<NextResponse> {
   const stripe = getStripe(isTestMode);
   const supabase = getSupabase();
 

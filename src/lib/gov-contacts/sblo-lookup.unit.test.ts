@@ -8,7 +8,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('@/lib/bigquery/recipients', () => ({ searchRecipients: vi.fn(async () => ({ rows: [] })) }));
+const searchRecipients = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/bigquery/recipients', () => ({ searchRecipients }));
 
 vi.mock('@/data/sblo-roster-2026-06.json', () => ({
   default: {
@@ -41,7 +42,7 @@ vi.mock('@/data/prime-contractors-database.json', () => ({
   default: { primes: [{ name: 'PANTEXAS DETERRENCE LLC', sbloName: 'Pat Doe', email: 'pat.doe@pantexas.com', title: 'SBLO', source: 'SBA Prime Directory FY24' }] },
 }));
 
-import { lookupSbloContact } from './sblo-lookup';
+import { lookupSbloContact, lookupSbloContactEnriched } from './sblo-lookup';
 
 describe('sblo-lookup verification labelling', () => {
   it('a Jun-2026 snapshot personal email is labelled unverified personal, with the research date — not verified', () => {
@@ -78,4 +79,11 @@ describe('sblo-lookup verification labelling', () => {
     expect(p.verification!.email_status).toBe('unverified');
     expect(p.verification!.fields.email.verified_at).toBeNull();
   });
+});
+
+it.each(['unavailable', 'success_zero'])('preserves availability for an empty %s name lookup', async (status) => {
+  searchRecipients.mockResolvedValue({ rows: [], total: 0, status });
+  const result = await lookupSbloContactEnriched('Synthetic Lookup Fixture');
+  expect(result.matchType).toBe('none');
+  expect(result.bqDegraded === true).toBe(status === 'unavailable');
 });

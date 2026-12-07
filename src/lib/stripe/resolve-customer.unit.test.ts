@@ -131,4 +131,78 @@ describe('resolveStripeCustomerByEmail', () => {
     );
     expect(r.all).toHaveLength(3);
   });
+  it('prefers an older ACTIVE duplicate over a newer TRIALING duplicate for the same email', async () => {
+    const r = await resolveStripeCustomerByEmail(
+      stubStripe(
+        [{ id: 'cus_new_trial', created: 200 }, { id: 'cus_old_active', created: 100 }],
+        { cus_new_trial: ['trialing'], cus_old_active: ['active'] },
+      ),
+      'dup@example.com',
+    );
+    expect(r.customer!.id).toBe('cus_old_active');
+    expect(r.reason).toBe('active-sub');
+  });
+
+  it.each(['past_due', 'unpaid', 'paused'])('prefers an older %s subscription over a newer canceled duplicate', async (status) => {
+    const r = await resolveStripeCustomerByEmail(
+      stubStripe(
+        [{ id: 'cus_new_canceled', created: 200 }, { id: 'cus_old_manageable', created: 100 }],
+        { cus_new_canceled: ['canceled'], cus_old_manageable: [status] },
+      ),
+      'dup@example.com',
+    );
+    expect(r.customer!.id).toBe('cus_old_manageable');
+    expect(r.reason).toBe('any-sub');
+  });
+});
+
+describe('hasManageableSubscription (which linked email the billing portal opens)', () => {
+  // REGRESSION (2026-11-20, "cancel button not working"): the portal + billing routes picked the
+  // linked email whose customer had a status:'active' plan. A plan on a free trial or past due
+  // never matched, so the portal opened an older record with no plan and no cancel option.
+  it.each(['active', 'trialing', 'past_due', 'unpaid', 'paused'])('a %s plan can be managed', async (status) => {
+    const { hasManageableSubscription } = await import('./resolve-customer');
+    expect(await hasManageableSubscription(stubStripe([], { cus_1: [status] }), 'cus_1')).toBe(true);
+  });
+
+  it.each(['canceled', 'incomplete', 'incomplete_expired'])('only a %s plan cannot', async (status) => {
+    const { hasManageableSubscription } = await import('./resolve-customer');
+    expect(await hasManageableSubscription(stubStripe([], { cus_1: [status] }), 'cus_1')).toBe(false);
+  });
+
+  it('paginates past older canceled subscriptions (has_more) to find a manageable plan', async () => {
+    const { hasManageableSubscription } = await import('./resolve-customer');
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ id: 'sub_1', status: 'canceled' }, { id: 'sub_2', status: 'incomplete_expired' }],
+        has_more: true,
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: 'sub_3', status: 'past_due' }],
+        has_more: false,
+      });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const stripe = { subscriptions: { list } } as any;
+    expect(await hasManageableSubscription(stripe, 'cus_paged')).toBe(true);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list.mock.calls[1][0]).toMatchObject({ customer: 'cus_paged', starting_after: 'sub_2' });
+  });
+
+  it('propagates Stripe API errors instead of silently treating unknown as no subscription', async () => {
+    const { hasManageableSubscription } = await import('./resolve-customer');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const stripe = { subscriptions: { list: vi.fn().mockRejectedValue(new Error('stripe_down')) } } as any;
+    await expect(hasManageableSubscription(stripe, 'cus_err')).rejects.toThrow('stripe_down');
+  });
+
+  it('both billing routes use ranked linked-customer resolution (not a status:"active"-only check)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    for (const f of ['src/app/api/app/billing/route.ts', 'src/app/api/app/billing/portal/route.ts']) {
+      const src = readFileSync(join(__dirname, '..', '..', '..', f), 'utf8');
+      expect(src, f).toContain('resolvePreferredLinkedCustomer(stripe,');
+      expect(src, f).not.toMatch(/customer: r\.customer\.id, status: 'active'/);
+    }
+  });
 });

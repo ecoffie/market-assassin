@@ -95,7 +95,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
     headlineAccent: 'get real answers',
     sub: 'Connect Mindy to Claude, ChatGPT or Cursor. Ask in plain English and get answers built from SAM.gov, USASpending and agency forecasts.',
     hero: clip('mindy-in-your-ai', 'Mindy answering a federal contracting question inside an AI chat'),
-    tryHref: '/mcp/about',
+    tryHref: '/mcp/setup',
     tryLabel: 'Connect Mindy to your AI',
     sections: [
       {

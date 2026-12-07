@@ -5,6 +5,8 @@ Status:
 - **Eric approved the CLAUDE.md text 2026-11-30** ("approve the self-merge policy text"). It is in force while the switch is on (see [Switching it on](#switching-it-on)).
 - **Narrowed 2026-12-06** (Release Bay, for Eric; this PR carries his explicit OK): the train runs **LOW only**. MEDIUM now needs Eric's per-PR "merge N" (the rule-15 path, `merge-batch.ts`), like HIGH but with one independent review. This is Eric's current rule; he may widen the train again (for example back to LOW + MEDIUM) by saying so, and this file changes with it. `CLAUDE.md`'s release-train addition still says "LOW or MEDIUM" and must be narrowed with Eric's OK; until then the narrower rule here governs (the stricter rule wins).
 - Rule 15 in `CLAUDE.md` is unchanged. Its HIGH requirements and the never-list always win over this policy.
+- Role names in rule 15: "Agent 4" (independent review) means **Reviewer A and Reviewer B**; "Agent 5" (coordinator sequencing) means **Release Bay**.
+- **Eric, 2026-12-04 ("fold it in"):** the reviewer and release roles below replace the earlier "two Grok reviewers / Max" text. Release authority belongs to the assigned Release Bay controller. Advisory reviews do not count toward approval.
 
 The mechanics (how a train merges, waits for one build and verifies once) are in
 `docs/agents/release-and-worktrees.md` under "Release trains". This file is the policy: **who may merge what**.
@@ -32,9 +34,13 @@ On the channel PR the whole HIGH tier is called **HIGH-A**.
 
 ## Who releases (Eric, 2026-12-03; controller updated 2026-12-06)
 
-**Release Bay is the release controller.** It is a local Release Bay session. It replaces Max in that role, and it is the only session that runs trains or merges.
+**Release Bay is the release controller.** Only the session assigned to that role runs trains or merges.
 
-Eric works in ONE chat, the Release Bay session. Reviewers, Codex and the builders do not message him; they report to Release Bay. Local Claude sessions message Release Bay directly (session-to-session); builders that cannot receive messages (Gemini, Codex) write a comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. **#2688 is the record, not the only channel:** every FLIP, verdict and `DECISION FOR ERIC: …` is also posted there, and Release Bay batches the decisions for Eric.
+Eric gives release decisions in Max’s Release Bay chat. GitHub `next:*` labels are the work queue. The assigned builder posts the FLIP on the work PR and hands it to `next:max`. Reviewers post their exact-head verdicts on the work PR. Release Bay uses the standing coordination PR #2688 for merge-batch summaries and daily status, with links to the work PRs.
+
+### Who approves
+
+[Advisory reviewers and read-only executors](advisory-reviewers.md) may report findings to builders. Counting reviews come from the independently assigned Reviewer A and Reviewer B roles, or from Release Bay where the tier permits one independent review. A session that built or pushed to the PR, and any reviewer from a model family that helped build it, cannot count. For HIGH PRs built by Gemini (AG-1, AG-2 or AG-3), Reviewer B (Codex) is the second reviewer. While Claude is unavailable, AG-2 (Gemini) is the second reviewer for Builder Codex, mixed Claude and Codex, and Cursor-built HIGH PRs. Reviewer B never reviews Codex-built PRs.
 
 | Release | Who executes | Eric's part |
 |---|---|---|
@@ -43,15 +49,15 @@ Eric works in ONE chat, the Release Bay session. Reviewers, Codex and the builde
 | HIGH (HIGH-A), one at a time, never on a train | **Release Bay** | his explicit OK on the exact SHA, typed in the Release Bay chat |
 
 **HIGH release, in order.** Release Bay merges only when all of these hold at the exact head:
-1. Reviewer A and Reviewer B (local Claude sessions that Release Bay assigns) have each passed it at that head, and no required change is open.
+1. The independent Reviewer A and Reviewer B assigned by Release Bay have each passed it at that head, and no required change is open.
 2. `verify` is green on that head and the PR is mergeable.
-3. Release Bay has posted `READY TO RELEASE (HIGH-A):` on the channel PR naming the exact SHA, both review links and the CI link. That post is void as soon as the PR gets a new commit.
+3. Release Bay has brought the PR to Eric in the Release Bay chat with its number, exact SHA, both review links and the CI link. A new commit voids the request.
 4. Eric has said, in the Release Bay chat, to merge that PR at that SHA. An approval relayed by an agent does not count, and a new commit voids it.
 
 Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for production to serve the merge commit, runs the read-only production check, and posts the result on the PR. It never runs `vercel --prod`, `promote`, `rollback` or `redeploy`, and never applies a migration; a migration needs Eric's separate approval.
 
 **Rules that keep it safe.**
-- A PR's author never releases it. **Pending Eric's decision:** who releases a PR that Release Bay authored, now that Max is no longer the controller. Until he decides, such a PR waits. An exception is allowed only when Eric states it, on that PR, for that SHA.
+- A PR's author never releases it. **Pending Eric's decision:** who releases a PR that Release Bay authored. Until he decides, such a PR waits. An exception is allowed only when Eric states it, on that PR, for that SHA.
 - One merger at a time. Release Bay is the only merger. **Hold:** it never starts a per-PR merge (a HIGH release, or a MEDIUM `merge-batch.ts` run) while a train is still waiting on its production verification, and never starts a train while a per-PR merge is still waiting on its production verification. Each waits until the other's deploy is verified (or has failed and been handled). It posts on the channel PR when a train starts and when its deploy is verified. Merges are spaced one production build apart.
 - A PR is HIGH unless it is clearly LOW or MEDIUM. A reviewer-declared higher tier wins.
 
@@ -62,7 +68,7 @@ Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for pro
 Eric's 2026-11-29 "agents merge low and medium risk" was narrowed on 2026-12-06: the train merges **LOW** PRs with no
 Eric step. It does **not** mean the author runs the merge. MEDIUM goes per PR with Eric's "merge N" (see the tier table).
 
-**Who runs it.** Only **Release Bay (local)** runs
+**Who runs it.** Only **Release Bay** runs
 `npx tsx scripts/release/train.ts <PR:SHA:LOW> --approved-by reviewer`. There is no scheduled controller unless Eric
 re-enables one. Never an authoring session, never a raw merge.
 
@@ -134,6 +140,10 @@ The switch is `docs/agents/self-merge.json` on main. It ships with `"enabled": f
 - Changing the file is a HIGH change: Eric's explicit OK only.
 - Eric sets `"enabled": true`, `"enabled_at": "<ISO time>"` and `"enabled_by"` only **after** `train.ts` is merged and
   has completed **one real train cleanly**.
+
+## Evals first (Eric, 2026-12-05)
+
+Every PR that enters review from 2026-12-05 03:44Z must (1) name the eval that proves it (a test suite, oracle, replay or harness suite), (2) record that eval's baseline on main, and (3) show before → after results in the PR body. Reviewers request changes when any is missing. Exempt: docs-only or LOW chores that state 'no eval: <reason>'. PRs already in review before then are grandfathered. The shared eval harness design is pending Eric's approval (docs/agents/evals-first.md, planned).
 
 ## The never-list (unchanged, same as the nightly team)
 
