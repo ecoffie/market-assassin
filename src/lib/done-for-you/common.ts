@@ -57,16 +57,17 @@ export function fmtDate(v: unknown): string | null {
 export function fmtDeadline(v: unknown): string | null {
   const s = str(v);
   if (!s) return null;
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(\.\d+)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i);
   if (!m) return s;
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const datePart = `${months[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])}, ${m[1]}`;
   if (m[4] === undefined || m[5] === undefined) return datePart;
   const hour24 = Number(m[4]);
   const minute = m[5];
-  const rawZone = m[7]?.toUpperCase();
+  const fracZero = !m[7] || /^\.0+$/.test(m[7]);
+  const rawZone = m[8]?.toUpperCase();
   const isUtcZone = rawZone === 'Z' || rawZone === '+00' || rawZone === '+0000' || rawZone === '+00:00' || rawZone === '-00' || rawZone === '-0000' || rawZone === '-00:00';
-  if (isUtcZone && hour24 === 0 && minute === '00' && (!m[6] || m[6] === '00')) {
+  if (isUtcZone && hour24 === 0 && minute === '00' && (!m[6] || m[6] === '00') && fracZero) {
     return datePart;
   }
   const sec = m[6] && m[6] !== '00' ? `:${m[6]}` : '';
