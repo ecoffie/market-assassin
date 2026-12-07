@@ -29,12 +29,32 @@
    "answered": 98,
    "cases": 109,
    "cost_usd": null
+  },
+  {
+   "model": "Gemini 4 Neon + web",
+   "keep_call": 0.6697247706422018,
+   "keep_call_lost": 0.5945945945945946,
+   "winner": 0.6422018348623854,
+   "piid": 0.5229357798165137,
+   "answered": 108,
+   "cases": 109,
+   "cost_usd": null
+  },
+  {
+   "model": "GPT-6.1 Terra + web",
+   "keep_call": 0.5412844036697247,
+   "keep_call_lost": 0.24324324324324326,
+   "winner": 0.6055045871559633,
+   "piid": 0.4954128440366973,
+   "answered": 105,
+   "cases": 109,
+   "cost_usd": null
   }
  ],
  "meta": [
   {
    "label": "Status",
-   "value": "3 of 5 web systems scored. Opus's last 11 calls failed when the OpenRouter key hit its limit and count as wrong. GPT-6.1 Terra and Gemini web runs wait on a key top-up."
+   "value": "All 5 web systems scored. Opus's last 11 calls failed when the OpenRouter key hit its limit and count as wrong. Web-search fees are not in any cost."
   }
  ]
 }
