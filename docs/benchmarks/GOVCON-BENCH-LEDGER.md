@@ -89,7 +89,8 @@ before it is published as Mindy's score. On 1,451 other sampled records the chec
 | Haiku + web | 28/34 | 50 (44%) | $0.36 |
 | Sonnet + web | 25/34 | 31 (27%) | unknown (7 unanswered) |
 | **Mindy production checks (`record-checks.ts`)** | **16/34** | **18 (16%)** | $0 (rules) |
-| Terra + web, Mindy (Haiku + Mindy data) | not scored: OpenRouter key limit hit mid-run | | |
+| **Mindy (Haiku + Mindy data)** | **23/34** | **28 (25%)** | $0.13 |
+| Terra + web | 21/34 | 47 (41%) | $0.69 |
 
 Mindy's precision is 47% here vs 26/28 caught with 1 false alarm on the tuned T3 set: the checks overfit T3.
 Weighted over the 1,500 pool, Mindy finds about 11% of the estimated ~151 errors (it misses most wrong NAICS/PSC
@@ -217,8 +218,11 @@ Prompt `incumbent-followon-find-v1` (`src/lib/evals/incumbent/followon-find.ts`)
 | Claude Sonnet 5.5 + web | 74% | 84% | 73% | 51% | 107/109 | unknown |
 | Claude Haiku 5.5 + web | 69% | 76% | 71% | 52% | 109/109 | $1.80 |
 | Claude Opus 5.5 + web | 72% | 89% | 72% | 54% | 98/109 | unknown |
+| Gemini 4 Neon + web | 67% | 59% | 64% | 52% | 108/109 | unknown |
+| GPT-6.1 Terra + web | 54% | 24% | 61% | 50% | 105/109 | unknown |
 
-Opus: the last 11 calls failed when the OpenRouter key hit its limit (counted wrong). GPT-6.1 Terra and Gemini web runs stopped on credit; rerun with `run-find.mts --only <id>` after a top-up.
+Opus: the last 11 calls failed when the OpenRouter key hit its limit (counted wrong). All 5 web systems now scored.
+With search, the Claude models find losses best; without search Gemini ranks keep/lose best (0.84 AUC).
 Mindy's UEI-anchored finder sees 0 of the 37 losses by design; a web model names the winner of most of them.
 Outputs: `docs/benchmarks/runs/2026-12-06/incumbent-eval/`. Dashboard: `#incumbent` (page v16).
 
@@ -281,6 +285,22 @@ GPT-4o mini 20% (8 models; MiMo stalled and was stopped, not scored). Every mode
 proposal" bar and calls nearly every case "denied" (outcome 77-85%, the denied share is 85%). So the facts scores
 above (Opus 67%) are judgment, not recall. Runs: `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/runs-memory/`.
 
+### Open-weight baselines on T4 and T5 (2026-12-07)
+
+Models in `scripts/incumbent-eval/models-open.json` (OpenRouter). Unanswered counts as wrong.
+
+| Model | T4 AUC (facts) | T4 answered | T5 issue score (facts) | T5 memory only | T5 answered (facts/memory) | T5 cost (facts) |
+|---|---|---|---|---|---|---|
+| GLM 5.3 | 0.73 | 108/109 | **59.5%** | 19% | 90 / 68 | $0.48 |
+| DeepSeek V4 Pro | 0.73 | 107/109 | 49.5% | 27% | 75 / 70 | $1.39 |
+| Llama 4 Maverick | 0.60 | 109/109 | 50% | 11.5% | 100 / 100 | $0.06 |
+| gpt-oss-120b | 0.67 | 97/109 | 47.5% | 28.5% | 98 / 85 | $0.03 |
+| Qwen 3.8 27B | 0.58 | 97/109 | 47.5% | 4% | 85 / 27 | unknown |
+
+T5 baseline (always OWN_PROPOSAL) is 43%. GLM 5.3 matches Sonnet/Luna (60%) on T5 and Sonnet (0.73) on T4 for a
+fraction of the cost, which makes it the first fine-tuning candidate. DeepSeek and Qwen fail too often to rank. MiMo
+memory retry: 33% (facts 56%). Outputs: `docs/benchmarks/runs/2026-12-06/{incumbent-eval,gao-incumbent-eval}/`.
+
 ### T6 recompete timing, first cut: does the follow-on start at the end date? (2026-12-06)
 
 No model. Of the 109 T4 contracts, 82 have a hand-confirmed follow-on with a start date in the frozen candidate
@@ -297,6 +317,8 @@ test is the end date as it stood 6 to 12 months earlier (modification history; n
 `scripts/incumbent-eval/timing.mts` (inputs: T4 `labels.json` + `out/*parents.json` + `out/candidates.json`).
 
 ## Log
+
+- 2026-12-07: Open-weight baselines on T4 + T5 (GLM 5.3 best: 0.73 / 59.5%). T4 web finished (Gemini 67%/59% on losses, Terra 54%/24%). Held-out: Mindy (Haiku + Mindy data) 23/34 with 28 false alarms; Terra + web 21/34, 47. Key limit raised to $400; $195 used. Opus not rerun (cost).
 
 - 2026-12-06: T5 memory check (facts withheld): Sonnet 45%, Gemini 44%, Haiku 43.5% vs 43% baseline, so T5 scores are judgment, not recall. T3 held-out built (34 errors / 114 clean): Mindy checks 16/34 with 18 false alarms; Haiku 27/34, Sonnet + web 25/34. Opus + web T4 72% / 89% on losses. OpenRouter key exhausted ($170 of $165); Terra/Gemini web, open-weight baselines and Mindy held-out wait on a top-up.
 

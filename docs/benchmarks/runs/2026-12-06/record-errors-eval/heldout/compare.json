@@ -44,8 +44,38 @@
       "cost_usd_total": null,
       "ms_p50": 2296,
       "fingerprint": "b97c46aa29fdaa4c"
+    },
+    {
+      "system": "gpt-6.1-terra + web",
+      "positives": 34,
+      "negatives": 114,
+      "caught": 21,
+      "right_part": 21,
+      "missed": 13,
+      "false_alarms": 47,
+      "no_answer": 0,
+      "recall": 0.6176470588235294,
+      "false_alarm_rate": 0.41228070175438597,
+      "cost_usd_total": 0.6871610000000002,
+      "ms_p50": 4836,
+      "fingerprint": "b97c46aa29fdaa4c"
+    },
+    {
+      "system": "mindy (haiku-5.5 + Mindy data)",
+      "positives": 34,
+      "negatives": 114,
+      "caught": 23,
+      "right_part": 23,
+      "missed": 11,
+      "false_alarms": 28,
+      "no_answer": 0,
+      "recall": 0.6764705882352942,
+      "false_alarm_rate": 0.24561403508771928,
+      "cost_usd_total": 0.12988060000000004,
+      "ms_p50": 5426,
+      "fingerprint": "b97c46aa29fdaa4c"
     }
   ],
   "fingerprint": "b97c46aa29fdaa4c",
-  "updated_at": "2026-12-06T21:21:16.410Z"
+  "updated_at": "2026-12-06T21:54:55.370Z"
 }

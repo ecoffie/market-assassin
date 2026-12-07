@@ -11,9 +11,33 @@
       "piid": 0.5412844036697247,
       "cost_usd": null,
       "p50_s": 16.438
+    },
+    {
+      "system": "gemini-4-neon + web",
+      "cases": 109,
+      "answered": 108,
+      "found_rate": 0.6697247706422018,
+      "keep_call": 0.6697247706422018,
+      "keep_call_lost": 0.5945945945945946,
+      "winner": 0.6422018348623854,
+      "piid": 0.5229357798165137,
+      "cost_usd": null,
+      "p50_s": 12.917
+    },
+    {
+      "system": "gpt-6.1-terra + web",
+      "cases": 109,
+      "answered": 105,
+      "found_rate": 0.6238532110091743,
+      "keep_call": 0.5412844036697247,
+      "keep_call_lost": 0.24324324324324326,
+      "winner": 0.6055045871559633,
+      "piid": 0.4954128440366973,
+      "cost_usd": null,
+      "p50_s": 2.745
     }
   ],
   "prompt_version": "incumbent-followon-find-v1",
   "cases": 109,
-  "updated_at": "2026-12-06T21:21:54.935Z"
+  "updated_at": "2026-12-06T23:45:56.654Z"
 }

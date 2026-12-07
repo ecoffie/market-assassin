@@ -85,7 +85,67 @@
       "outcome_accuracy": 0.83,
       "sustained_found": 0,
       "cost_usd_total": 3.6273180000000003
+    },
+    {
+      "model": "open/deepseek-v4-pro",
+      "cases": 100,
+      "answered": 70,
+      "issue_score": 0.27,
+      "issue_exact": 0.22,
+      "outcome_accuracy": 0.48,
+      "sustained_found": 0.36363636363636365,
+      "cost_usd_total": 1.0538244021
+    },
+    {
+      "model": "open/qwen3.8-27b",
+      "cases": 100,
+      "answered": 27,
+      "issue_score": 0.04,
+      "issue_exact": 0.02,
+      "outcome_accuracy": 0.16,
+      "sustained_found": 0.09090909090909091,
+      "cost_usd_total": 0.5785347800000001
+    },
+    {
+      "model": "open/glm-5.3",
+      "cases": 100,
+      "answered": 68,
+      "issue_score": 0.19,
+      "issue_exact": 0.17,
+      "outcome_accuracy": 0.59,
+      "sustained_found": 0,
+      "cost_usd_total": 0.7621196298999999
+    },
+    {
+      "model": "open/gpt-oss-120b",
+      "cases": 100,
+      "answered": 85,
+      "issue_score": 0.285,
+      "issue_exact": 0.22,
+      "outcome_accuracy": 0.67,
+      "sustained_found": 0,
+      "cost_usd_total": 0.04998708000000001
+    },
+    {
+      "model": "open/llama-4-maverick",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.115,
+      "issue_exact": 0.04,
+      "outcome_accuracy": 0.78,
+      "sustained_found": 0.18181818181818182,
+      "cost_usd_total": 0.018629049999999998
+    },
+    {
+      "model": "xiaomi/mimo-v2.6-flash",
+      "cases": 100,
+      "answered": 97,
+      "issue_score": 0.33,
+      "issue_exact": 0.27,
+      "outcome_accuracy": 0.76,
+      "sustained_found": 0.36363636363636365,
+      "cost_usd_total": 0.04938583999999999
     }
   ],
-  "updated_at": "2026-12-06T21:13:33.933Z"
+  "updated_at": "2026-12-07T00:05:10.069Z"
 }
