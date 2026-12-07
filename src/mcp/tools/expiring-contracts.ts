@@ -159,7 +159,7 @@ export function orderLookupCandidates(
 
 /** Which competition intent leads the ranking. */
 export type CompetitionIntentKey = 'offers' | 'not_competed';
-const NOT_COMPETED_RE = /\bnot competed\b|not available for competition/i;
+const NOT_COMPETED_RE = /\bnot competed\b|not available for competition|^8\(a\) sole source$/i;
 
 /**
  * Intent filters (Agent 4, 2026-11-29): "one or two offers" → max_offers; "sole source / no competition" →

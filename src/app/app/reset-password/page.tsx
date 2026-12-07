@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { getSupabase } from '@/lib/supabase/client';
+import { clearStoredSupabaseSession } from '@/lib/supabase/stored-session';
 
 export default function MIResetPasswordPage() {
   const router = useRouter();
@@ -114,10 +115,18 @@ export default function MIResetPasswordPage() {
         return;
       }
 
-      await supabase.auth.signOut();
-      localStorage.removeItem('mi_beta_email');
-      localStorage.removeItem('mi_beta_2fa_verified_at');
-      localStorage.removeItem('mi_beta_2fa_token');
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Local clear below still runs during an outage (#3082 / #3059).
+      } finally {
+        clearStoredSupabaseSession();
+        localStorage.removeItem('mi_beta_email');
+        localStorage.removeItem('mi_beta_authenticated_at');
+        localStorage.removeItem('mi_beta_auth_token');
+        localStorage.removeItem('mi_beta_2fa_verified_at');
+        localStorage.removeItem('mi_beta_2fa_token');
+      }
 
       setSuccess(true);
       setTimeout(() => router.push('/app?reset=success'), 1800);

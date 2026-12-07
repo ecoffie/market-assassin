@@ -194,10 +194,6 @@ const BODY = `
       <a class="btn primary" href="#introduce">Introduce a buying organization &rarr;</a>
       <a class="btn ghost" href="#founding50">What is the Founding 50?</a>
     </div>
-    <div class="proofstrip">
-      <span class="pulse"></span>
-      <span class="txt"><span class="lbl">Now onboarding</span> <b>Two county governments</b> are bringing Supplier Discovery to their live procurements &mdash; so the right small businesses get found on real requirements.</span>
-    </div>
   </div>
 </header>
 
@@ -262,8 +258,8 @@ const BODY = `
         <div class="arrow">${DOWN}</div>
         <div class="step"><span class="dot"></span>Suppliers discover the opportunity</div>
         <div class="arrow">${DOWN}</div>
-        <div class="step"><span class="dot"></span>More qualified competition</div>
-        <div class="term">Better procurement outcomes.</div>
+        <div class="step"><span class="dot"></span>The aim: more qualified competition</div>
+        <div class="term">The pilot measures whether it happens.</div>
       </div>
     </div>
   </div>
@@ -277,7 +273,7 @@ const BODY = `
     <div class="stats">
       <div class="st"><div class="n">&minus;38%</div><div class="l">small-business suppliers of common goods &amp; services, 2010&ndash;2019</div><div class="s">BPC 2021</div></div>
       <div class="st"><div class="n">&minus;79%</div><div class="l">new small-business entrants, 2005&ndash;2019</div><div class="s">CSIS + SBA</div></div>
-      <div class="st up"><div class="n">28.4%</div><div class="l">of FY23 dollars to small business &mdash; goal met, yet fewer firms</div><div class="s">SBA Scorecard</div></div>
+      <div class="st up"><div class="n">28.78%</div><div class="l">of FY24 dollars to small business &mdash; goal met, yet fewer firms</div><div class="s">SBA Scorecard</div></div>
     </div>
   </div>
 </section>
@@ -295,7 +291,7 @@ const BODY = `
         <span class="topic">Small-business participation</span>
         <span class="topic">Procurement intelligence</span>
       </div>
-      <a class="link" href="/institute">Read the research from the Mindy Institute &rarr;</a>
+      <a class="link" href="/research">Read the research from the Mindy Institute &rarr;</a>
     </div>
   </div>
 </section>
@@ -306,7 +302,7 @@ const BODY = `
     <h2 style="margin-top:14px">You have the agency relationships. We bring Supplier Discovery.</h2>
     <div class="steps">
       <div class="card"><div class="n">01</div><h3>Bring us an agency</h3><p>A buying office you already work with that wants more qualified small-business competition on a real requirement.</p></div>
-      <div class="card"><div class="n">02</div><h3>We run a Supplier Discovery pilot</h3><p>Mindy identifies qualified suppliers the agency's channels are missing &mdash; and measures the difference against a baseline.</p></div>
+      <div class="card"><div class="n">02</div><h3>We run a Supplier Discovery pilot</h3><p>Mindy identifies qualified suppliers the agency's channels are missing. Together we agree how to measure participation before and after.</p></div>
       <div class="card"><div class="n">03</div><h3>Your clients get found</h3><p>The ready suppliers you've been coaching become the firms an agency actually discovers &mdash; the outcome you exist to create.</p></div>
     </div>
   </div>
@@ -426,7 +422,7 @@ const HTML = govPage({
   canonical: 'https://getmindy.ai/gov/apex',
   title: 'For APEX Accelerators — Supplier Discovery for Public Procurement | Mindy',
   description:
-    'You prepare small businesses to compete. We help public agencies discover them. Mindy is the Supplier Discovery layer for public procurement — with two county governments now onboarding.',
+    'You prepare small businesses to compete. We help public agencies discover them. Mindy is the Supplier Discovery layer for public procurement.',
   active: 'partners',
   body: BODY,
 });
