@@ -61,7 +61,7 @@ export default function TrustPage() {
             <div className="mp-prose" style={{ marginTop: 10 }}>
               <p>
                 We’re honest about the roadmap. For teams and agencies that need it, we’re adding organization-level
-                workspaces and, where a contract requires it, deployment inside your own government-authorized cloud
+                workspaces. Mindy is not FedRAMP authorized and does not offer deployment in a government cloud
                 environment. Ask us — we’ll tell you exactly where a capability stands today.
               </p>
               <p style={{ marginBottom: 0 }}>

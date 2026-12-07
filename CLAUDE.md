@@ -31,7 +31,7 @@ Mindy (`market-assassin`): the Next.js app behind **getmindy.ai** and **mcp.getm
 5. **Unknown is never zero.** `count ?? 0` on a missing relation is fabrication. A displayed number needs provenance, completeness and a test (`docs/agents/data-integrity.md`).
 6. **Cache first on SAM.gov:** read `sam_api_cache` / our DB / BigQuery before any live SAM call (shared, unmetered-by-header key quota).
 7. **Email:** only through shared `sendEmail()` (Resend, `mail.getmindy.ai`, no fallback).
-8. **People and credentials:** never enter passwords or one-time codes; testing uses an already signed-in session. Never contact customers without Eric's explicit instruction. Exception: the customer-fix fast lane (`docs/agents/customer-fix-fast-lane.md`) lets an agent email the reporter that a LOW/MEDIUM fix is live and verified.
+8. **People and credentials:** Never enter passwords or one-time codes. Test signed in or open a Mindy sign-in link from the support test account’s own inbox. Never contact customers without Eric's explicit instruction. Exception: the customer-fix fast lane (`docs/agents/customer-fix-fast-lane.md`) lets an agent email the reporter that a LOW/MEDIUM fix is live and verified.
 9. **One fix = every surface:** an app data fix must also land in the matching MCP tool / shared lib, and the tool catalog gate must pass (`docs/agents/mcp.md`).
 
 ## Roles and release authority
@@ -105,10 +105,7 @@ audit: `tasks/maps-latency-transition-audit-2026-09-24.md`. ✅ Merged `7ce3a668
 - Recompete keyword cost was fixed separately: Gate 1 trigram indexes (applied) + Gate 2 compute-once (see below).
 
 ### Maps P1/P2 — instant feedback + Building your market (PR #1693) — ✅ PRODUCTION-PROVEN 2026-09-25
-Record: **`tasks/maps-p1-feedback-2026-09-24.md`** (states, matrix, production acceptance) · first load:
-`tasks/maps-first-load-investigation-2026-09-25.md`. Merge `24dbb20e`; future verification = serving SHA CONTAINS it
-(`git merge-base --is-ancestor 24dbb20e <serving-sha>`) + live behavior. Do not reopen for polish or another perf pass.
-#1696 (Open 500) ✅ FIXED by #1706 (`9ee7bb85`, production-proven 2026-09-26): it was a DUPLICATE BOOT ROUND, not a cold start.
+Records: **`tasks/maps-p1-feedback-2026-09-24.md`** (states, matrix, prod acceptance) · `tasks/maps-first-load-investigation-2026-09-25.md`. Merge `24dbb20e`; verify via `git merge-base --is-ancestor 24dbb20e <serving-sha>` + live behavior. Do not reopen for polish/perf. #1696 (Open 500) ✅ fixed by #1706 (`9ee7bb85`, production-proven 2026-09-26): duplicate boot round, not cold start.
 - ⚠️ A client abort does NOT cancel the PostgREST/Postgres statement (`authenticator` statement_timeout=8s), so every duplicate round is real DB load. Remove duplicates at the source; never rely on the abort.
 - A `moveend` with the same centre and zoom is a LAYOUT move (`layout-move.ts`) and fetches only newly exposed area.
 - Auto-fit waits for the round to settle.
@@ -155,12 +152,7 @@ SHARE → CLICK → SESSION → SIGNUP → ACTIVATION → PAID from first-party 
 
 ### Canonical Discovery — Phase A (#1637) + Phase B MCP (2026-09-22)
 Records: **`tasks/canonical-discovery-phase-a-2026-09-22.md`**, **`tasks/canonical-discovery-phase-b-2026-09-22.md`**.
-`src/lib/discovery/` is the ONE search-meaning layer. **MCP `find_opportunities` (Phase B) and Maps Open (Phase C,
-`src/lib/opportunities/maps-open-discovery.ts`, record `tasks/canonical-discovery-phase-c-maps-open-2026-09-22.md`)
-consume it, and Maps Recompete (Phase C2, ✅ production-accepted + FROZEN 2026-09-23 on `566c1fe9`, `src/lib/recompete/maps-recompete-discovery.ts`, record
-`tasks/canonical-discovery-phase-c2-maps-recompete-2026-09-22.md`), and Maps Forecast (Phase C3, ✅ production-accepted + FROZEN 2026-09-23 on `d131e272`, `src/lib/opportunities/maps-forecast-discovery.ts` — forecast-map AND forecasts/unplaced; record
-`tasks/canonical-discovery-phase-c3-maps-forecast-2026-09-23.md`).** Saved-search **Forecast** has a canonical engine that ships **OFF** behind `SAVED_SEARCH_FORECAST_CANONICAL='true'`: plan = `src/lib/saved-searches/forecast-discovery.ts` (same builder as Maps Forecast), newness = the **created_at watermark** + per-buyer gap boundaries + publisher alert floors (`forecast-watermark.ts`, `src/lib/forecasts/alert-floor.ts`, migration `20260924_saved_search_forecast_watermark.sql` — NOT applied). ⚠️ Never use `last_synced_at` or a row window for Forecast newness. Large intervals resume via (created_at, id) keyset progress in `forecast_pending` — pages must stay under PostgREST's 1,000-row response cap (a 1,000-row page silently dropped 1,018/2,018 rows). Bulk forecast loads are refused by the `agency_forecasts_floor_guard` trigger unless the publisher is suspended (`runPublisherBackfill` / `scripts/forecast-publisher-floor.ts`); only the 5 daily crons may declare `forecastWriterClient('daily_sync')`. A daily run over 500 new rows for a floored publisher writes ZERO new rows and quarantines them (`forecast_refused_loads` → `scripts/forecast-refused-load.ts`). Canonical sends take a CAS lease: at-least-once, never exactly-once (record §12.5). Emergency rollback = unset the flag: canonically-measured searches get NO legacy Forecasts, Open continues. Records `tasks/saved-search-forecast-migration-2026-09-23.md` + `tasks/saved-search-forecast-watermark-2026-09-24.md`; blocked on DHS identity (#1682). Saved-search Open and daily alerts are NOT migrated. `applyMapFilters` still runs the old search
-brain for callers that pass `search` — Maps Open blanks `search`/`agency` and never lets it interpret.
+`src/lib/discovery/` is the ONE search-meaning layer, consumed by **MCP `find_opportunities` (Phase B), Maps Open (Phase C, `src/lib/opportunities/maps-open-discovery.ts`, `tasks/canonical-discovery-phase-c-maps-open-2026-09-22.md`), Maps Recompete (Phase C2, ✅ prod-accepted + FROZEN 2026-09-23 `566c1fe9`, `src/lib/recompete/maps-recompete-discovery.ts`, `tasks/canonical-discovery-phase-c2-maps-recompete-2026-09-22.md`), and Maps Forecast (Phase C3, ✅ prod-accepted + FROZEN 2026-09-23 `d131e272`, `src/lib/opportunities/maps-forecast-discovery.ts` — forecast-map + forecasts/unplaced, `tasks/canonical-discovery-phase-c3-maps-forecast-2026-09-23.md`).** Saved-search **Forecast** canonical engine ships **OFF** behind `SAVED_SEARCH_FORECAST_CANONICAL='true'`: `src/lib/saved-searches/forecast-discovery.ts` (same builder as Maps Forecast), newness = **created_at watermark** + per-buyer gap boundaries + publisher alert floors (`forecast-watermark.ts`, `src/lib/forecasts/alert-floor.ts`, migration `20260924_saved_search_forecast_watermark.sql` NOT applied). ⚠️ Never use `last_synced_at` or a row window for Forecast newness. Large intervals resume via `(created_at, id)` keyset in `forecast_pending` — pages <1,000 rows (PostgREST cap; a 1,000-row page silently dropped 1,018/2,018 rows). `agency_forecasts_floor_guard` refuses bulk loads unless publisher is suspended (`runPublisherBackfill` / `scripts/forecast-publisher-floor.ts`); only the 5 daily crons may use `forecastWriterClient('daily_sync')`. Daily runs >500 new rows for a floored publisher write 0 new rows and quarantine them (`forecast_refused_loads` → `scripts/forecast-refused-load.ts`). Canonical sends use a CAS lease (at-least-once, never exactly-once; record §12.5). Rollback = unset flag (canonically-measured searches skip legacy Forecasts; Open continues). Records: `tasks/saved-search-forecast-migration-2026-09-23.md` + `tasks/saved-search-forecast-watermark-2026-09-24.md`; blocked on DHS identity (#1682). Saved-search Open and daily alerts are NOT migrated. `applyMapFilters` still runs the old search brain for callers passing `search` — Maps Open blanks `search`/`agency` and never lets it interpret.
 - Pipeline (locked): raw → structured intent → concept classification → eligibility → horizon policy → ranking.
 - ⛔ Do not fix Maps/saved-search search locally — migrate the consumer. The **cross-surface gate**
   (`src/lib/discovery/cross-surface-plan.unit.test.ts`) registers every surface; flip one to `migrated` with a real
@@ -203,25 +195,13 @@ Track: first-turn sequencing only. Do **not** reopen Potato v1 evidence engines.
 - Company identity moves to PATHWAY FIT. Clearance only when evidence makes it decision-changing. No first-turn deliverable menu.
 - Branch: `feat/potato-p2-value-first`. Do not start another P2 issue. No server-side FIND debit guard unless a live host still triple-calls FIND after this ships.
 
-Concise pointers to the living records so a new session doesn't spend an hour
-reconstructing state. When one of these is closed, update it here.
+Pointers to living records — when one closes, update it here.
 
 ### Current Acquisition Intelligence v0 — ✅ FROZEN COMPLETE 2026-09-15
-Contract: **`docs/PRD-current-acquisition-intelligence-v0.md`**. MCP tool
-`get_current_acquisition_intelligence` (8 credits). Journey:
-**FIND → UNDERSTAND → CURRENT INTELLIGENCE → PATHWAY**.
-- Shipped PR #1539 + language guardrails (unavailable ≠ zero; historical evidence ≠ future certainty;
-  empty `do_differently` when unearned). Host SOCOM cyber re-run PASS.
-- **Production acceptance (only this counts):** merge to `main` on Vercel project **`market-assassin`**
-  (Git integration) → **getmindy.ai** verified **61 tools**, CAI @ **8cr**, catalog description includes
-  unavailable-horizon / future-certainty guardrail language.
-- **Not acceptance evidence:** a successful deploy to the accidental Vercel project
-  `cai-language-guardrails` (green build, wrong project — do not cite).
-- **⛔ No more CAI polishing.** Do not reopen compose, host_rules, or pathway classifiers unless a
-  production defect breaks the killer rule or invents pathways. PATHWAY FIT and Potato v1 are
-  **CLOSED** — see `docs/POTATO-V1-COMPLETION.md`. Do not treat CAI follow-ups as “continue Potato.”
-  (Process debt: a worktree CLI upload has shipped the wrong Vercel project twice.
-  Production acceptance is a merge to `main`. Do not divert PATHWAY/TALENT for a CLI guard.)
+Contract: **`docs/PRD-current-acquisition-intelligence-v0.md`** (`get_current_acquisition_intelligence`, 8cr; **FIND → UNDERSTAND → CURRENT INTELLIGENCE → PATHWAY**).
+- Shipped PR #1539 + language guardrails (unavailable ≠ zero; historical evidence ≠ future certainty; empty `do_differently` when unearned). Host SOCOM cyber re-run PASS.
+- **Production acceptance (only this counts):** merge to `main` on Vercel project **`market-assassin`** (Git integration) → **getmindy.ai** verified **61 tools**, CAI @ **8cr**, catalog description includes unavailable-horizon / future-certainty guardrail language. Never cite deploys to accidental project `cai-language-guardrails` (green build, wrong project).
+- **⛔ No more CAI polishing.** Do not reopen compose, host_rules, or pathway classifiers unless a prod defect breaks the killer rule or invents pathways. PATHWAY FIT and Potato v1 are **CLOSED** (`docs/POTATO-V1-COMPLETION.md`); do not treat CAI follow-ups as “continue Potato.” (Process debt: worktree CLI uploads twice shipped to the wrong Vercel project; production acceptance is a merge to `main`; do not divert PATHWAY/TALENT for a CLI guard.)
 
 ### Decision Makers — source 1 SHIPPED 2026-09-15 (PRs #1524/#1525/#1527/#1528)
 Runbook: **`docs/runbooks/decision-makers-sam-contacts.md`**. Read it before touching
@@ -242,8 +222,9 @@ Runbook: **`docs/runbooks/decision-makers-sam-contacts.md`**. Read it before tou
   82,017 `sam_entities_pocs` rows are VENDOR POCs yet inherit `source='sam_opportunities_poc'`.
 - Unchanged rows are never re-upserted, so `last_data_advance` moves only on real mutations and
   `updated_at` means "content changed", not "a sweep passed over it".
-- **NOT done (next passes, in order):** person identity (~21K people behind 247K rows; 2,321
-  emails with conflicting names), then vendor-POC provenance + the two frozen importers.
+- Person identity is BUILT (views, 2026-09-20; runbook `docs/runbooks/decision-maker-identity.md`).
+  JOB 27 (2026-11-29): 25,398 identities (19,270 person). Display name: #2782. **NOT done:**
+  vendor-POC provenance + the two frozen importers.
 
 ### Specialty feeds (DIBBS · Grants · SBIR) — ⏸️ PARKED 2026-09-13
 Full record: **`docs/data-core-reliability-dibbs-grants-sbir.md`** (PR #1458). Read it; do NOT re-audit.
@@ -257,7 +238,7 @@ demand is forming BEFORE the solicitation appears?*
 - **Research/Lab multi-source ⚠️ PARTIAL** — healthy NIH masks dormant sources: `darpa_baa` and the `grants_gov` slice are ~5 months dead and `nsf_sbir` has NEVER written a row, while both crons logged **75 successful runs of 86**. Needs **per-source** advancement monitoring (a dataset-level clock reports this corpus healthy).
 - ⛔ While parked: do NOT wire SBIR.gov, expand SBIR coverage, investigate DARPA, repair NSF, add DIBBS monitoring, change grant retention, dedupe grant populations, change sync schedules, or add specialty feeds.
 - Inventory truth is DONE and merged (#1457): DIBBS + "Research & Lab Funding Opportunities" are represented, grants is `curated` not passthrough, SBIR is a **non-counting subtype**. PR #1339 closed as superseded.
-- **`/admin/data-inventory` is an ADMIN TRUTH SURFACE (rewritten 2026-09-26, audit `tasks/data-inventory-audit-2026-09-26.md`).** Semantics live in `src/lib/data-core/inventory-model.ts`: every dataset has ONE `kind` (`source_corpus` · `derived_intelligence` · `derived_index` · `static_manual` · `passthrough`) and ONLY `source_corpus` enters the source totals, split BY GRAIN: owned source RECORDS (primary) + award TRANSACTIONS (`grain: 'transaction'`, the BQ warehouse) = persisted source rows. Never call it "unique" — datasets are summed per store, not deduplicated across each other (a test fails on the word). Stored ≠ served (SAM active, recompete `quality_flag IS NULL`, contacts `contact_kind = government_buyer`). A "source" is an UPSTREAM PUBLISHER, never a label. Registry counts that disagree are shown as DEBT, never adopted. ⚠️ `embedding_source='none'` rows carry an EMPTY-ARRAY sentinel, not a vector — `sow_embedding IS NOT NULL` over-counts the index by ~55K. ⚠️ The BQ `awards` table is TRANSACTION grain (65M rows), not distinct awards. `inventory-truth.unit.test.ts` derives candidate collectors from `src/app/api/cron/` — a new `institute-*`/`sync-*` collector fails CI until it has a row. **Visual dashboard + Observation Moat (2026-09-26):** charts live in `src/app/admin/data-inventory/charts.tsx`, one component per management question, palette validated with the dataviz validator. The OBSERVATION moat reads ONLY append-only / point-in-time stores (`recompete_changes`, `daily_metric_snapshots`, `leaderboard_snapshots`, `intelligence_changes`) via `src/lib/data-core/observation.ts`. ⛔ NOT `daily_saved_search_snapshots` (customer watchlist history) and NOT `mcp_external_cache` (24h overwrite cache). Competition Health is an ON-DEMAND scorecard with NO retained history: the card may not claim trend/movement (test-guarded). Snapshotting is a separate, unbuilt track: `tasks/competition-health-longitudinal-snapshots-design-2026-09-26.md`.
+- **`/admin/data-inventory` is an ADMIN TRUTH SURFACE (rewritten 2026-09-26, audit `tasks/data-inventory-audit-2026-09-26.md`, semantics `src/lib/data-core/inventory-model.ts`).** Every dataset has ONE `kind` (`source_corpus` · `derived_intelligence` · `derived_index` · `static_manual` · `passthrough`); ONLY `source_corpus` enters source totals, split BY GRAIN: owned source RECORDS (primary) + award TRANSACTIONS (`grain: 'transaction'`, BQ warehouse) = persisted source rows. Never call it "unique" (summed per store, not deduplicated across each other, test-guarded). Stored ≠ served (SAM active, recompete `quality_flag IS NULL`, contacts `contact_kind = government_buyer`). A "source" is an UPSTREAM PUBLISHER, never a label; disagreeing registry counts show as DEBT, never adopted. ⚠️ `embedding_source='none'` rows carry an empty-array sentinel, not a vector (`sow_embedding IS NOT NULL` over-counts ~55K). ⚠️ BQ `awards` is transaction grain (65M rows), not distinct awards. `inventory-truth.unit.test.ts` derives candidate collectors from `src/app/api/cron/` — a new `institute-*`/`sync-*` collector fails CI until it has a row. **Visual dashboard + Observation Moat (2026-09-26):** charts (`src/app/admin/data-inventory/charts.tsx`), one component per management question, palette validated with the dataviz validator. Observation moat (`src/lib/data-core/observation.ts`) reads ONLY append-only/point-in-time stores (`recompete_changes`, `daily_metric_snapshots`, `leaderboard_snapshots`, `intelligence_changes`) — ⛔ NOT `daily_saved_search_snapshots` (customer watchlist history) or `mcp_external_cache` (24h overwrite cache). Competition Health is on-demand with no retained history (no trend/movement claims, test-guarded); snapshotting is a separate, unbuilt track (`tasks/competition-health-longitudinal-snapshots-design-2026-09-26.md`).
 
 ### MCP Connectors Directory — SUBMITTED 2026-07-17
 Full record: **`tasks/mcp-directory-submission-readiness-2026-07-17.md`**. Don't re-investigate; read that file.

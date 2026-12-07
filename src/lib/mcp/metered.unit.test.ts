@@ -17,7 +17,7 @@ vi.mock('./paywall', () => ({
   paywallMessage: vi.fn(() => 'pay'),
   RESUME_BASE: 'https://getmindy.ai/mcp/continue',
 }));
-vi.mock('@/lib/ambassadors/store', () => ({ isApprovedAmbassador: vi.fn(async () => false) }));
+vi.mock('@/lib/ambassadors/store', () => ({ reserveAmbassadorCall: vi.fn(async () => null), refundAmbassadorCall: vi.fn(async () => undefined) }));
 // PR 4A: runMeteredTool now resolves WHO PAYS before charging. Mocked to the
 // production-today answer — zero pools exist, so every real caller is `personal` and
 // `debitResolvedPayer` delegates straight to `debitCredits`. Mocking it this way keeps

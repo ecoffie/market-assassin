@@ -263,7 +263,8 @@ export async function lookupSbloContactEnriched(companyName: string): Promise<Sb
   if (!target || target.length < 4) return curated; // too short to name-match a prime safely
 
   try {
-    const { rows } = await searchRecipients({ search: companyName, liveBq: true, sortBy: 'total_obligated', limit: 8 });
+    const { rows, status } = await searchRecipients({ search: companyName, liveBq: true, sortBy: 'total_obligated', limit: 8 });
+    if (status === 'unavailable' || status === 'coverage_incomplete') return { ...curated, bqDegraded: true };
     if (!rows.length) return curated;
 
     // BQ search is a substring LIKE — keep only an exact name, else ONE company whose name starts with

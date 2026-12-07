@@ -2,7 +2,7 @@
 
 ### Your own commissioned research names the highest-return fix. Seventy percent of states aren't using it.
 
-**A GovCon Giants / Mindy white paper for state departments of transportation and federal highway program leadership**
+**A Mindy white paper, published by GovCon Giants AI, for state departments of transportation and federal highway program leadership**
 Draft — August 2026
 
 ---
@@ -132,9 +132,9 @@ The lowest-cost interventions are the ones that reduce that friction:
 
 ## Where we fit
 
-**Mindy publishes public solicitations on a free public map** — including state, county, municipal and district work. Agencies post at no cost. Contractors search at no cost. No subscription, no per-document charge, no login between a public notice and the firms that would bid on it.
+**Our plan is a free public map of public solicitations**, including state, county, municipal and district work. It is not live yet: today Mindy covers federal opportunities. The aim is that agencies post at no cost and contractors search at no cost, with no subscription, no per-document charge and no login between a public notice and the firms that would bid on it.
 
-**Public bid notices posted to Mindy stay free to find, free to search and free to receive.** An access toll between an agency's letting and its market is a cost the agency pays without receiving the revenue.
+**When agencies can post to Mindy, their bid notices will stay free to find, free to search and free to receive.** An access toll between an agency's letting and its market is a cost the agency pays without receiving the revenue.
 
 ---
 
@@ -163,4 +163,4 @@ Open Contracting Partnership (April 2025) — two-to-three bids observation; cro
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*
