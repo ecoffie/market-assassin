@@ -15,7 +15,12 @@ const RECIPIENT = 'https://api.usaspending.gov/api/v2/recipient/';
 const SEARCH_LIMIT = 100;
 const MAX_SEARCH_PAGES = 3;
 
-export interface FindAnyOptions { fetchImpl?: typeof fetch; signal?: AbortSignal }
+export interface FindAnyOptions {
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  /** Replay harnesses compare matcher versions on one captured pool. Production uses the default. */
+  matcher?: typeof matchFollowOn;
+}
 export type FindAnyResult = (FollowOnMatch & { status: 'ok' }) | { status: 'failed'; error: string };
 
 const FIELDS = [
@@ -86,7 +91,7 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
     }
   }
 
-  const m = matchFollowOn(p, pool);
+  const m = (opts.matcher ?? matchFollowOn)(p, pool);
   // A loss on name and UEI alone may still be the incumbent's parent company: check the winner's parent UEI once.
   if (m.outcome === 'lost' && m.award) {
     const rid = pool.find((c) => c.piid === m.award!.piid)?.recipient_id;

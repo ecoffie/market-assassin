@@ -53,21 +53,6 @@ describe('matchFollowOn', () => {
     expect(matchFollowOn(parent, []).outcome).toBe('unknown');
   });
 
-  it.each([
-    ['2024-01-31', 'lost'],
-    ['2024-01-30', 'unknown'],
-    ['2024-02-30', 'unknown'],
-    [null, 'unknown'],
-  ] as const)('requires a valid start on or after the inclusive 90-day cutoff (%s)', (start, outcome) => {
-    expect(matchFollowOn(parent, [cand({ ...pool[0], start, description: parent.description })]).outcome).toBe(outcome);
-  });
-
-  it('excludes an early incumbent award before ranking an on-time award for the same work', () => {
-    const early = cand({ ...pool[0], piid: 'EARLY', start: '2024-01-01', recipient_uei: parent.incumbent_uei, description: parent.description });
-    const onTime = cand({ ...pool[0], description: parent.description });
-    expect(matchFollowOn(parent, [early, onTime])).toMatchObject({ award: { piid: onTime.piid }, outcome: 'lost' });
-  });
-
   it('allows corroborated same-office work below the standalone description threshold', () => {
     const p = { ...parent, description: 'PENOBSCOT OUTREACH ADMISSIONS TRAINING', awarding_office: ' FIELD OFFICE ' };
     const local = cand({ ...pool[0], awarding_office: 'Field Office', description: 'PENOBSCOT OUTREACH' });
@@ -75,8 +60,71 @@ describe('matchFollowOn', () => {
     expect(matchFollowOn(p, [{ ...local, awarding_office: 'OTHER OFFICE' }]).outcome).toBe('unknown');
   });
 
-  it('abstains when the predecessor end date cannot establish the cutoff', () => {
-    expect(matchFollowOn({ ...parent, period_of_performance_current_end: null }, pool).outcome).toBe('unknown');
+  describe('hand-off: the incumbent\'s own company starting the same work at the end', () => {
+    // Boilerplate or renamed descriptions share no distinctive word with the predecessor (hand labels 1630DC18C0016,
+    // 36C10G20C0004, W81XWH18C0337 ...). The vendor and the start date are the evidence.
+    const bland = { ...parent, description: 'IGF::OT::IGF', place_of_performance_state: 'ME' };
+    const next = (o: Partial<FollowOnCandidate> = {}) => cand({
+      piid: 'NEXT', recipient_name: parent.incumbent_name, recipient_uei: parent.incumbent_uei, place_state: 'ME',
+      description: 'RENAMED SITE OPERATIONS', ...o,
+    });
+
+    it('calls it kept when the incumbent starts the same PSC work the day after the predecessor ends', () => {
+      expect(matchFollowOn(bland, [next({ start: '2024-05-01' })])).toMatchObject({ outcome: 'kept', family: 'same_uei', award: { piid: 'NEXT' } });
+    });
+
+    it.each([
+      ['2024-07-29', 'kept'],
+      ['2024-07-30', 'unknown'],
+      ['2024-01-31', 'kept'],
+      ['2024-01-30', 'unknown'],
+    ] as const)('is inclusive at 90 days either side of the end (%s)', (start, outcome) => {
+      expect(matchFollowOn(bland, [next({ start })]).outcome).toBe(outcome);
+    });
+
+    it('matches on the parent company UEI too', () => {
+      const group = { ...bland, incumbent_uei: 'CHILD', incumbent_parent_uei: 'PARENT' };
+      expect(matchFollowOn(group, [next({ recipient_uei: 'PARENT', recipient_name: 'PARENT HOLDINGS' })]).family).toBe('same_parent_uei');
+    });
+
+    it.each([
+      ['a malformed start', { start: '2024-02-30' }],
+      ['a missing start', { start: null }],
+      ['another company', { recipient_name: 'OTHER OPERATOR INC', recipient_uei: 'AAAA1111BBBB' }],
+      ['a name-only family', { recipient_uei: 'ZZZZ', recipient_name: 'CAREER SYSTEMS HOLDINGS' }],
+      ['another state', { place_state: 'NM' }],
+      ['a bridge-length award', { end: '2024-09-30' }],
+      ['other work (different PSC and NAICS)', { psc_code: 'R499', naics_code: '541611' }],
+    ] as const)('does not infer a hand-off from %s', (_label, o) => {
+      expect(matchFollowOn(bland, [next({ start: '2024-05-01', ...o })]).outcome).toBe('unknown');
+    });
+
+    it('does not treat a missing or malformed predecessor end as a hand-off date', () => {
+      expect(matchFollowOn({ ...bland, period_of_performance_current_end: null }, [next()]).outcome).toBe('unknown');
+      expect(matchFollowOn({ ...bland, period_of_performance_current_end: '2024-02-30' }, [next()]).outcome).toBe('unknown');
+    });
+  });
+
+  it('keeps a true successor that starts more than 90 days before the predecessor\'s current end', () => {
+    // Hand label 91990019C0043: the end was extended to 2025-02-19 after the successor started 2024-11-01.
+    const early = cand({ ...pool[0], start: '2024-01-15', description: parent.description });
+    expect(matchFollowOn(parent, [early])).toMatchObject({ outcome: 'lost', award: { piid: early.piid } });
+  });
+
+  it('matches a parent whose end date is unknown, as it always did', () => {
+    const m = matchFollowOn({ ...parent, period_of_performance_current_end: null }, pool);
+    expect(m).toMatchObject({ outcome: 'lost', award: { piid: '1605JE24C0011' } });
+  });
+
+  it('does not take a short award in another state for the follow-on because of one shared name', () => {
+    // Hand label 70B03C20C00000007: a five-month, $1.6K award by the same company in New Mexico won on the word PASO
+    // while the real El Paso, TX successor went unnoticed.
+    const p = { ...parent, description: 'EL PASO MODULAR JANITORIAL AND GROUNDS MAINTENANCE', place_of_performance_state: 'TX' };
+    const bridge = cand({ piid: 'NM-BRIDGE', recipient_name: parent.incumbent_name, recipient_uei: parent.incumbent_uei, place_state: 'NM',
+      start: '2024-02-01', end: '2024-06-30', description: 'EL PASO GROUNDS' });
+    const others = [cand({ piid: 'O1', description: 'DRAINAGE PUMP REPAIR', recipient_uei: 'O1' }), cand({ piid: 'O2', description: 'AIR FILTER SUPPLY', recipient_uei: 'O2' })];
+    expect(matchFollowOn(p, [bridge, ...others]).outcome).toBe('unknown');
+    expect(matchFollowOn(p, [{ ...bridge, end: '2027-01-31' }, ...others]).outcome).toBe('kept');
   });
 
   it('does not treat same office alone as continuity of work', () => {

@@ -12,11 +12,16 @@
  * This module finds the award that continued THE SAME WORK, whoever won it:
  *   1. candidates = new awards from the parent's own buying sub-agency, in its NAICS or its PSC, starting from 9 months
  *      before the parent's end to 18 months after (plus the incumbent family's own awards in that window).
- *      Only starts on or after the 90-day transition cutoff qualify;
+ *      There is no lower bound on the start date: a true successor often starts months before the predecessor's CURRENT
+ *      end, because bridge extensions move that end later (measured on the hand labels, see the replay script);
  *   2. each candidate is scored on how much of the parent's DISTINCTIVE description it repeats, with words weighted by
  *      rarity in the candidate pool (every Job Corps award says "JOB CORPS CENTER"; only one says "PENOBSCOT"), plus
  *      place-of-performance state, same office and start-date closeness;
- *   3. the best candidate must clear a similarity floor, or the answer is UNKNOWN (never "lost", never "not recompeted");
+ *   3. the best candidate must clear a similarity floor, or the answer is UNKNOWN (never "lost", never "not recompeted").
+ *      Two things stand in for the floor: a hand-off (the incumbent's own UEI or parent UEI starts the same PSC or NAICS
+ *      work within 90 days either side of the predecessor's end, in the same state, not a bridge: renamed or boilerplate
+ *      descriptions share nothing, the timing and vendor do) and, in the other direction, a short award in another
+ *      state never counts as the follow-on;
  *   4. kept vs lost is decided on corporate family: same UEI, same parent UEI, or a winner name that shares a
  *      distinctive word with the incumbent's (JV / affiliate naming), else lost.
  *
@@ -103,7 +108,8 @@ export function familyMatch(p: FollowOnParentRecord, c: FollowOnCandidate): Foll
   return null;
 }
 
-const TRANSITION_WINDOW_DAYS = 90;
+/** A successor starting this close to the recorded end, from the same vendor, is a hand-off. */
+export const HANDOFF_WINDOW_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 function awardDay(value: string | null): number {
@@ -123,12 +129,23 @@ export const UNIQUE_FLOOR = 0.08;
 export const LOCAL_FLOOR = 0.2;
 export const LOCAL_MARGIN = 0.15;
 
+/**
+ * The incumbent's own company (same UEI or parent UEI) starting work under the predecessor's PSC or NAICS, in the same
+ * state, within HANDOFF_WINDOW_DAYS either side of the predecessor's recorded end. Missing or malformed dates, a
+ * bridge-length award, another state, or a name-only family never qualify. Another company's award always needs
+ * description evidence: a replacement vendor has no timing signature of its own.
+ */
+function isHandoff(p: FollowOnParentRecord, c: FollowOnCandidate, short: boolean, otherState: boolean): boolean {
+  if (short || otherState) return false;
+  const family = familyMatch(p, c);
+  if (family !== 'same_uei' && family !== 'same_parent_uei') return false;
+  const sameWorkCode = (!!p.psc_code && p.psc_code === c.psc_code) || (!!p.naics_code && p.naics_code === c.naics_code);
+  return sameWorkCode && Math.abs(awardDay(c.start) - awardDay(p.period_of_performance_current_end)) <= HANDOFF_WINDOW_DAYS;
+}
+
 export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]): FollowOnMatch {
   const end = p.period_of_performance_current_end;
-  const earliestStart = awardDay(end) - TRANSITION_WINDOW_DAYS;
-  const cands = pool.filter((c) =>
-    c.piid && c.piid !== p.piid && (!end || !c.end || c.end > end) && awardDay(c.start) >= earliestStart,
-  );
+  const cands = pool.filter((c) => c.piid && c.piid !== p.piid && (!end || !c.end || c.end > end));
   // Dedupe by PIID (the family and NAICS/PSC queries overlap).
   const byPiid = new Map<string, FollowOnCandidate>();
   for (const c of cands) if (!byPiid.has(c.piid)) byPiid.set(c.piid, c);
@@ -165,10 +182,13 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
       const gap = Math.abs(monthsBetween(end, c.start));
       score += Math.max(0, 0.1 - 0.01 * gap); // closest to the parent's end wins ties
     }
-    if (c.start && c.end && monthsBetween(c.start, c.end) < 7) { score -= 0.2; reasons.push('short (bridge?)'); }
+    const short = !!(c.start && c.end && monthsBetween(c.start, c.end) < 7);
+    if (short) { score -= 0.2; reasons.push('short (bridge?)'); }
     const local = sameOffice && reasons.includes('same state');
     const otherState = !!(p.place_of_performance_state && c.place_state && p.place_of_performance_state !== c.place_state);
-    return { c, sim, score, reasons, unique: unique.length > 0, local, otherState };
+    const handoff = isHandoff(p, c, short, otherState);
+    if (handoff) reasons.push(`same vendor family starts within ${HANDOFF_WINDOW_DAYS} days of the predecessor end`);
+    return { c, sim, score, reasons, unique: unique.length > 0, local, otherState, short, handoff };
   }).sort((a, b) => b.score - a.score);
 
   const best = scored[0];
@@ -181,7 +201,10 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
     : best.sim >= MATCH_FLOOR || (best.unique && best.sim >= UNIQUE_FLOOR);
   // Same-office evidence lowers the description threshold only when the state also matches
   // and the candidate leads by a clear margin. An office can buy unrelated work.
-  const confident = sameWork || (best.local && best.sim >= LOCAL_FLOOR && margin >= LOCAL_MARGIN);
+  const corroborated = sameWork || (best.local && best.sim >= LOCAL_FLOOR && margin >= LOCAL_MARGIN) || best.handoff;
+  // A short award in another state is a bridge or a different site; a distinctive word it happens to share is not
+  // enough (an incumbent's $1.6K five-month award in New Mexico was taken for its El Paso, TX janitorial follow-on).
+  const confident = corroborated && !(best.short && best.otherState);
   if (!confident) {
     return { outcome: 'unknown', award: null, similarity: Math.round(best.sim * 1000) / 1000, family: null, reasons: [`best candidate ${best.c.piid} repeats too little of the description`, ...best.reasons], runner_up };
   }
