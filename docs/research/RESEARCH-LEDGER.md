@@ -1,0 +1,21 @@
+# Mindy Institute research ledger
+
+Every case study we have started, where it stands, and what is left. **Come back here before starting new research.**
+A study is published only after its finding is proven in Mindy (live behaviour or Mindy's own data) and Eric approves.
+Rules: every number links to its source; unknown is never zero; no claim about a competitor without a source.
+
+Status: **idea** → **measuring** → **drafted** → **proving in Mindy** → **ready for Eric** → **published**.
+
+| # | Study | Status | Finding so far | What's left | Where |
+|---|---|---|---|---|---|
+| 1 | When does a recompete really start? | proving in Mindy | 82 recompetes: the end date is a good clock 90 days out (83% within 90 days); a year out, the follow-on starts a median 154 days later | #3148: score 471 kept contracts from Mindy's own links; then the end-date label change (Step 2); charts; Eric | `docs/research/recompete-timing/paper-draft.md`, issue #3148, ledger T6 |
+| 1b | Will an extended contract be extended again? (chapter 2 of #1) | measuring | hypothesis | extension counts in the #3148 pull | issue #3150 candidate 4 |
+| 2 | DoD's blind spot: announcements vs USAspending | measuring | DoD posts to USAspending about 90 days late (prior note); not yet measured from announcements | war.gov archive download (Max, PR pending); parse contract numbers; one read-only BigQuery match; charts; DoD email intake out of quarantine before claiming Mindy sees awards same-day | `docs/research/dod-announcements/`, GovCon-Bench #8 |
+| 3 | Who really won the recompete? | measuring | 43 of 109 hand-confirmed recompetes (39%) went to a task order, a split, or an affiliate/JV under another UEI; Mindy's live links are 470 kept / 1 lost | #3147 cleanup lands; re-grade the live matcher with the any-winner finder; read-only checks in #3150 | issue #3150 candidate 1, ledger T4 |
+| 4 | Is the agency forecast a better recompete clock than the end date? | idea | hypothesis | read-only forecast vs award match (#3150) | issue #3150 candidate 2 |
+| 5 | Does a GAO protest buy the losing incumbent time? | measuring | GAO denied 85 of 100 incumbent protests; most common issue: the incumbent's own proposal (37) | extension signed during/after the protest (BigQuery, #3150) | issue #3150 candidate 3, ledger T5 |
+| 6 | Which AI models know federal contracting? | measuring | general models make up contract facts; Mindy's data cuts that (ledger T1–T4) | write-up; T4 post-cutoff rerun March 2027 | `docs/benchmarks/GOVCON-BENCH-LEDGER.md`, dashboard |
+| 7 | How often are public award records wrong? | parked | ~151 estimated errors in 1,500 FY2026 records; Mindy's checks don't clearly win yet (16/34 vs Haiku 27/34) | revisit after the record-check fixes | ledger T3 held-out |
+
+## Log
+- 2026-12-07: ledger created. Studies 1–7 from GovCon-Bench and Max's candidates (#3150).

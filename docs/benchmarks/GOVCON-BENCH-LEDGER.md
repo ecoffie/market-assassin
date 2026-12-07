@@ -18,6 +18,8 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
   temperature 0. Cost = token counts × listed prices, not a bill; web-plugin fees excluded.
 - Do NOT test Fable (Eric: too expensive). Mindy arm = Haiku 5.5 + Mindy tool output, no web.
 
+Case studies built from these results are tracked in `docs/research/RESEARCH-LEDGER.md`.
+
 ## Tests
 
 | # | Test | Code | Answer key | Prompt version | Status |
