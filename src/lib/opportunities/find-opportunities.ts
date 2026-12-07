@@ -19,6 +19,7 @@ import {
 import { dedupeForecasts, type ForecastIdentityLike } from '@/lib/forecasts/forecast-identity';
 import { classifySearchFailure } from './search-failure';
 import { recompeteRowAnnotations } from '@/lib/recompete/annotate';
+import { withholdUnverifiedFollowOn } from '@/lib/recompete/unverified-follow-on';
 import { parseAwardLineage, NOT_ORDER_UNDER_VEHICLE_OR } from '@/lib/recompete/award-lineage';
 import { dedupeRecompeteRows, recompeteNaturalKey, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
 import { evidenceMarket, evidenceGroupsEnabled, openEvidenceSummary, type EvidenceCountsScope, type EvidenceTotals } from './evidence-group-map';
@@ -1261,7 +1262,10 @@ async function queryComingBack(
     // Belt and braces: the same rule in JS (parseAwardLineage), so a row the SQL predicate let
     // through can still never become an individual Coming Back item.
     const unioned = inRegion(unionRows(baseRows, (data || []) as Array<Record<string, unknown>>, 'contract_id'), 'place_of_performance_state', p);
-    const lineageOk = unioned.filter((r) => parseAwardLineage(r as { contract_id?: string; contract_type?: string }).award_kind !== 'order_under_vehicle');
+    // withholdUnverifiedFollowOn: a stored follow-on link never reaches a Coming back item, and a corrupt NAICS reads as unknown (#3153).
+    const lineageOk = unioned
+      .filter((r) => parseAwardLineage(r as { contract_id?: string; contract_type?: string }).award_kind !== 'order_under_vehicle')
+      .map(withholdUnverifiedFollowOn);
     // The same award can sit under a legacy April id AND its CONT_AWD_ id (dedupe-orders.ts) —
     // e.g. definitive contract 36C10X23C0057. One award, one Coming Back item.
     const { rows: rawRows, collapsed: duplicatesCollapsed } = dedupeRecompeteRows(lineageOk as Array<Record<string, unknown> & DedupeableRecompeteRow>);

@@ -81,7 +81,8 @@ describe('comparison + the one response builder', () => {
     expect(compareReads(req, base, { ...base, inView: 3 })).toEqual(expect.arrayContaining(['in_view_total', 'response_body']));
     expect(compareReads(req, base, { ...base, pins: [row('B'), row('A')] })).toEqual(expect.arrayContaining(['pin_ids', 'pin_payload']));
     expect(compareReads(req, base, { ...base, pins: [row('A'), { ...row('B'), piid: 'X' }] })).toEqual(['pin_payload', 'response_body']);
-    expect(compareReads(req, base, { ...base, followOns: [] })).toEqual(expect.arrayContaining(['follow_on_ids', 'response_body']));
+    // Stored follow-ons are unverified (#3153): they still differ as READS, but no longer reach the response body.
+    expect(compareReads(req, base, { ...base, followOns: [] })).toEqual(['follow_on_ids']);
   });
   it('old_degraded ONLY when the old side lost a count and filling it makes the reads identical', async () => {
     const { isOldDegradedOnly } = await import('./recompete-map-paths');
