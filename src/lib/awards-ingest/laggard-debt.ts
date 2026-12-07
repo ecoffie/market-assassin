@@ -99,3 +99,25 @@ export function describeLaggardDebt(debt: LaggardDebt): string {
   return `LAGGARD DEBT: the ${debt.runAt.slice(0, 10)} weekly run could not catch up ${parts.join('; ')}. The run ended non-green and its clocks were not stamped; `
     + 'this stays open until a later run stamps them.';
 }
+
+/** The slice of the Supabase client the debt write needs (kept structural so the write is testable with a fake). */
+export interface LaggardDebtStore {
+  from(table: 'data_sources'): {
+    select(columns: 'notes'): { eq(col: 'key', v: 'bq_awards'): { limit(n: 1): { maybeSingle(): PromiseLike<{ data: { notes: string | null } | null; error: { message: string } | null }> } } };
+    update(values: { notes: string }): { eq(col: 'key', v: 'bq_awards'): { select(columns: 'key'): { limit(n: 1): { maybeSingle(): PromiseLike<{ data: { key: string } | null; error: { message: string } | null }> } } } };
+  };
+}
+
+/**
+ * Persist the debt block on the EXISTING data_sources[bq_awards] row. Reads the current notes first so the clock and
+ * advancement blocks are carried through untouched (encodeLaggardDebt replaces only its own block). Never touches
+ * `last_built` or the clock block, so it cannot make a failed run look healthy. Throws when the row is missing or the
+ * update touches nothing; the caller logs that and still ends the run non-green.
+ */
+export async function writeLaggardDebt(store: LaggardDebtStore, debt: LaggardDebt): Promise<void> {
+  const { data: row, error: readErr } = await store.from('data_sources').select('notes').eq('key', 'bq_awards').limit(1).maybeSingle();
+  if (readErr || !row) throw new Error(readErr?.message || 'data_sources[bq_awards] missing');
+  // truncation-ok: one row addressed by its primary key, and the result is only used as "did it touch the row".
+  const { data: upd, error: updErr } = await store.from('data_sources').update({ notes: encodeLaggardDebt(row.notes, debt) }).eq('key', 'bq_awards').select('key').limit(1).maybeSingle();
+  if (updErr || !upd) throw new Error(updErr?.message || 'laggard debt update touched no row');
+}

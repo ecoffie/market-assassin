@@ -81,7 +81,8 @@ import {
   encodeAwardsIngestClocks,
   encodeAdvancement,
   buildLaggardDebt,
-  encodeLaggardDebt,
+  writeLaggardDebt,
+  type LaggardDebtStore,
   MAX_LAGGARD_CATCHUP_DAYS,
   dodLagDays,
   type AwardsIngestAdvancement,
@@ -234,6 +235,7 @@ async function main() {
       log(`WARNING: laggard cohort(s) ${window.unmeasuredLaggards.join(', ')} have no measurable dense frontier — window anchored on the global watermark only`);
     }
   }
+  const hasUncoveredLaggards = uncoveredLaggards.length > 0;
   const optionalGroups = await optionalColumnGroupsPresent();
   const writeIdvIdentity = optionalGroups.idv;
   const writeCompetition = optionalGroups.competition;
@@ -495,7 +497,7 @@ async function main() {
     // (before any clock stamp); this is the lasting trace, written HERE so a later gate failure cannot skip it. It goes on
     // the existing data_sources[bq_awards] notes (versioned block, src/lib/awards-ingest/laggard-debt.ts), which the admin
     // inventory reads. A failed write is logged loudly and never replaces the throw.
-    if (uncoveredLaggards.length > 0) {
+    if (hasUncoveredLaggards) {
       try {
         const debt = buildLaggardDebt({
           uncovered: uncoveredLaggards,
@@ -509,14 +511,8 @@ async function main() {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (!url || !key) throw new Error('Supabase env missing');
         const { createClient } = await import('@supabase/supabase-js');
-        const sbDebt = createClient(url, key);
-        const DEBT_TABLE = 'data_sources'; // a constant: the wiring tests anchor on the clock stamp's literal .from() call below
-        const { data: row, error: readErr } = await sbDebt.from(DEBT_TABLE).select('notes').eq('key', 'bq_awards').limit(1).maybeSingle();
-        if (readErr || !row) throw new Error(readErr?.message || 'data_sources[bq_awards] missing');
-        const { data: upd, error: updErr } = await sbDebt.from(DEBT_TABLE)
-          .update({ notes: encodeLaggardDebt(row.notes, debt) }).eq('key', 'bq_awards').select('key').limit(1).maybeSingle();
-        if (updErr || !upd) throw new Error(updErr?.message || 'laggard debt update touched no row');
-        log(`laggard debt recorded on data_sources[bq_awards]: ${debt.cohorts.map((c) => `${c.cohort} frontier ${c.frontier ?? 'UNMEASURED'} (${c.daysUncovered ?? '?'} days uncovered)`).join(' · ')}`);
+        await writeLaggardDebt(createClient(url, key) as unknown as LaggardDebtStore, debt); // structural slice of the client; the full generic type is too deep for tsc
+        log(`laggard debt recorded on data_sources[bq_awards]: cohort ${debt.cohorts[0].cohort} frontier ${debt.cohorts[0].frontier ?? 'UNMEASURED'} (${debt.cohorts[0].daysUncovered ?? '?'} days uncovered)`);
       } catch (e) {
         log(`ERROR: laggard debt record NOT written (${e instanceof Error ? e.message : e}) — the run still ends non-green at the capped-laggard gate`);
       }

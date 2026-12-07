@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { decodeAwardsIngestClocks, encodeAwardsIngestClocks } from './clocks';
 import { decodeAdvancement, encodeAdvancement, type AwardsIngestAdvancement } from './advancement';
 import {
-  buildLaggardDebt, decodeLaggardDebt, describeLaggardDebt, encodeLaggardDebt, openLaggardDebt,
+  buildLaggardDebt, decodeLaggardDebt, describeLaggardDebt, encodeLaggardDebt, openLaggardDebt, writeLaggardDebt,
+  type LaggardDebtStore,
 } from './laggard-debt';
 import {
   LAGGARD_CONTINUITY_SLACK_DAYS, MAX_LAGGARD_CATCHUP_DAYS, planLaggardCatchUps, resolveIngestWindowStart,
 } from './ingest-window';
+
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2027-02-21T14:30:00.000Z')); });
+afterAll(() => { vi.useRealTimers(); });
 
 // The 123-day case from laggard-catchup.unit.test.ts: frontier 2026-07-26, weekly window start 2026-11-12.
 const laggardMaxes = { '097': '2026-07-26' };
@@ -92,5 +96,54 @@ describe('openLaggardDebt', () => {
 
   it('no block, no debt', () => {
     expect(openLaggardDebt('[awards-ingest-clocks:v1]\n{}\n[/awards-ingest-clocks]', null)).toBeNull();
+  });
+});
+
+describe('writeLaggardDebt (the write the Sunday apply path makes)', () => {
+  const CLOCKS = '[awards-ingest-clocks:v1]\n{"sourceActionMax":"2027-02-14","acquiredAt":"2027-02-14T13:00:00.000Z","mergedAt":"2027-02-14T14:00:00.000Z","recipientsRebuiltAt":"2027-02-14T15:00:00.000Z"}\n[/awards-ingest-clocks]';
+
+  function fakeStore(initial: { key: string; notes: string | null; last_built: string }[]) {
+    const rows = initial.map((r) => ({ ...r }));
+    const writes: Array<{ table: string; values: Record<string, unknown>; key: string }> = [];
+    const store: LaggardDebtStore = {
+      from: (table) => ({
+        select: () => ({ eq: (_c, key) => ({ limit: () => ({ maybeSingle: async () => ({ data: rows.find((r) => r.key === key) ?? null, error: null }) }) }) }),
+        update: (values) => ({ eq: (_c, key) => ({ select: () => ({ limit: () => ({ maybeSingle: async () => {
+          const row = rows.find((r) => r.key === key);
+          writes.push({ table, values, key });
+          if (!row) return { data: null, error: null };
+          Object.assign(row, values);
+          return { data: { key }, error: null };
+        } }) }) }) }),
+      }),
+    };
+    return { store, rows, writes };
+  }
+
+  it('writes ONE update to the existing bq_awards row: notes only, clock block carried through, last_built untouched', async () => {
+    const { store, rows, writes } = fakeStore([{ key: 'bq_awards', notes: CLOCKS, last_built: '2027-02-14' }]);
+    await writeLaggardDebt(store, debt());
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ table: 'data_sources', key: 'bq_awards' });
+    expect(Object.keys(writes[0].values)).toEqual(['notes']);
+    expect(rows[0].last_built).toBe('2027-02-14');
+    expect(decodeAwardsIngestClocks(rows[0].notes)?.mergedAt).toBe('2027-02-14T14:00:00.000Z');
+    expect(decodeLaggardDebt(rows[0].notes)).toEqual(debt());
+    // The failed run never stamped, so the debt is open against the prior run's clocks.
+    expect(openLaggardDebt(rows[0].notes, decodeAwardsIngestClocks(rows[0].notes))).not.toBeNull();
+  });
+
+  it('a later stamped run (clock block rewritten after the debt) closes it', async () => {
+    const { store, rows } = fakeStore([{ key: 'bq_awards', notes: CLOCKS, last_built: '2027-02-14' }]);
+    await writeLaggardDebt(store, debt());
+    const clocks = { sourceActionMax: '2027-02-28', acquiredAt: '2027-02-28T13:00:00.000Z', mergedAt: '2027-02-28T14:00:00.000Z', recipientsRebuiltAt: '2027-02-28T15:00:00.000Z' };
+    const restamped = encodeAwardsIngestClocks(rows[0].notes, clocks);
+    expect(openLaggardDebt(restamped, decodeAwardsIngestClocks(restamped))).toBeNull();
+  });
+
+  it('throws (never silently succeeds) when the bq_awards row is missing', async () => {
+    const { store, writes } = fakeStore([]);
+    await expect(writeLaggardDebt(store, debt())).rejects.toThrow(/data_sources\[bq_awards\] missing/);
+    expect(writes).toEqual([]);
   });
 });

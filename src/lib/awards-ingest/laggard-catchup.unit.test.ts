@@ -96,11 +96,12 @@ describe('ingest script wiring', () => {
 
   describe('an uncovered cohort leaves a lasting debt record on data_sources[bq_awards] (#3142)', () => {
     const throwAt = script.indexOf('if (uncoveredLaggards.length > 0) {\n      const outcome');
-    const debtAt = script.indexOf('encodeLaggardDebt(row.notes, debt)');
-    const debtGuard = script.indexOf('if (uncoveredLaggards.length > 0) {\n      try {');
+    const debtAt = script.indexOf('await writeLaggardDebt(createClient(url, key) as unknown as LaggardDebtStore, debt);');
+    const debtGuard = script.indexOf('if (hasUncoveredLaggards) {\n      try {');
     const debtEnd = script.indexOf('// IDV-only history backfill');
 
-    it('writes only when uncoveredLaggards is non-empty, and persists cohort, frontier, window and run time', () => {
+    it('writes only when uncoveredLaggards is non-empty (hasUncoveredLaggards), and persists cohort, frontier, window and run time', () => {
+      expect(script).toMatch(/const hasUncoveredLaggards = uncoveredLaggards\.length > 0;/);
       expect(debtGuard).toBeGreaterThan(-1);
       expect(debtAt).toBeGreaterThan(debtGuard);
       const write = script.slice(debtGuard, debtAt + 200);
@@ -110,9 +111,11 @@ describe('ingest script wiring', () => {
 
     it('goes on the EXISTING bq_awards row as a notes block, not a new key, row or table', () => {
       const write = script.slice(debtGuard, debtEnd);
-      expect(write).toMatch(/\.eq\('key', 'bq_awards'\)\.limit\(1\)\.maybeSingle\(\)/);
-      expect(write).toMatch(/\.update\(\{ notes: encodeLaggardDebt\(row\.notes, debt\) \}\)\.eq\('key', 'bq_awards'\)/);
-      expect(write).not.toMatch(/\.insert\(|\.upsert\(|\.delete\(/);
+      expect(write).toMatch(/await writeLaggardDebt\(createClient\(url, key\) as unknown as LaggardDebtStore, debt\);/);
+      expect(write).not.toMatch(/\.insert\(|\.upsert\(|\.delete\(|\.update\(/);
+      const lib = readFileSync(join(process.cwd(), 'src/lib/awards-ingest/laggard-debt.ts'), 'utf8');
+      expect(lib).toMatch(/\.update\(\{ notes: encodeLaggardDebt\(row\.notes, debt\) \}\)\.eq\('key', 'bq_awards'\)/);
+      expect(lib).not.toMatch(/\.insert\(|\.upsert\(|\.delete\(/);
     });
 
     it('is written BEFORE the capped-laggard throw, and a failed write cannot replace or swallow that throw', () => {
@@ -135,7 +138,7 @@ describe('ingest script wiring', () => {
       // The debt write must not stamp: it never touches last_built or the clock block.
       const write = script.slice(debtGuard, debtEnd);
       expect(write).not.toMatch(/last_built|encodeAwardsIngestClocks/);
-      // The debt write goes through a constant, so the literal-call anchor above can only be the clock stamp.
+      // The debt write has no literal .from('data_sources') call, so the anchor above can only be the clock stamp.
       expect(write).not.toMatch(/\.from\('data_sources'\)/);
     });
   });
