@@ -24,10 +24,10 @@ on:
     branches: [main]
   deployment_status:
 
-# Keep non-PR events on the same ref from canceling each other's different jobs.
+# Only PR runs supersede each other. Every non-PR run gets its own group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
