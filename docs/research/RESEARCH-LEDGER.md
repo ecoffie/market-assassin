@@ -8,7 +8,7 @@ Status: **idea** → **measuring** → **drafted** → **proving in Mindy** → 
 
 | # | Study | Status | Finding so far | What's left | Where |
 |---|---|---|---|---|---|
-| 1 | When does a recompete really start? | proving in Mindy | 82 recompetes: the end date is a good clock 90 days out (83% within 90 days); a year out, the follow-on starts a median 154 days later | #3148: score 471 kept contracts from Mindy's own links; then the end-date label change (Step 2); charts; Eric | `docs/research/recompete-timing/paper-draft.md`, issue #3148, ledger T6 |
+| 1 | When does a recompete really start? | proving in Mindy | 82 recompetes: the end date is a good clock 90 days out (83% within 90 days); a year out, the follow-on starts a median 154 days later | #3148 Step 1 did NOT reproduce on Mindy's own links (467 kept: follow-on starts a median ~96 days BEFORE the as-of end, vs +1 to +156 in T6). Likely cause: many stored links are not true successors (concurrent awards, as T4 found). Next: hand-check 30 random Mindy links; re-measure on verified successors only. Step 2 on hold | `docs/research/recompete-timing/paper-draft.md`, issue #3148, ledger T6 |
 | 1b | Will an extended contract be extended again? (chapter 2 of #1) | measuring | hypothesis | extension counts in the #3148 pull | issue #3150 candidate 4 |
 | 2 | DoD's blind spot: announcements vs USAspending | measuring | DoD posts to USAspending about 90 days late (prior note); not yet measured from announcements | war.gov archive download (Max, PR pending); parse contract numbers; one read-only BigQuery match; charts; DoD email intake out of quarantine before claiming Mindy sees awards same-day | `docs/research/dod-announcements/`, GovCon-Bench #8 |
 | 3 | Who really won the recompete? | measuring | 43 of 109 hand-confirmed recompetes (39%) went to a task order, a split, or an affiliate/JV under another UEI; Mindy's live links are 470 kept / 1 lost | #3147 cleanup lands; re-grade the live matcher with the any-winner finder; read-only checks in #3150 | issue #3150 candidate 1, ledger T4 |
@@ -18,4 +18,5 @@ Status: **idea** → **measuring** → **drafted** → **proving in Mindy** → 
 | 7 | How often are public award records wrong? | parked | ~151 estimated errors in 1,500 FY2026 records; Mindy's checks don't clearly win yet (16/34 vs Haiku 27/34) | revisit after the record-check fixes | ledger T3 held-out |
 
 ## Log
+- 2026-12-07: #3148 Step 1 (commit e4a0ff4fe): Mindy cohort contradicts T6; treated as a link-quality question, not a refutation, until links are checked.
 - 2026-12-07: ledger created. Studies 1–7 from GovCon-Bench and Max's candidates (#3150).
