@@ -29,3 +29,43 @@ Unknown is never zero: an unmatched contract is reported as unmatched, never as 
 - Delay distribution (histogram of days, one bar per week) with the median marked.
 - Coverage curve: % of announced contracts visible in USAspending by days since announcement, one line per year.
 - Monthly bars, last 12 months: dollars announced vs dollars visible in USAspending today.
+
+## Parsed (2026-12-07)
+`scripts/dod-announcements/parse.mts` on the 3,000 announcements (2014-10-01 to 2026-12-04, PR #3155):
+42,223 award paragraphs, 41,188 with a DoD contract number (97.5%; the 1,035 without are kept and counted),
+27,791 distinct primary contract numbers. Kinds: 22,521 new, 15,114 modifications, 4,588 orders. Output
+`awards.csv.gz`; warehouse parameters `bq-input.json` (parallel arrays `ann_row`, `ann_piids`, `ann_dates`, plus `piids`).
+
+## Warehouse match (read-only, Codex Local; dry run first, `maximum_bytes_billed` 10 GB per query)
+Q1: one row per announcement, nearest USAspending transaction for the same contract number.
+```sql
+WITH ann AS (
+  SELECT r AS ann_row, p AS piid, PARSE_DATE('%Y-%m-%d', d) AS ann_date
+  FROM UNNEST(@ann_row) r WITH OFFSET o1
+  JOIN UNNEST(@ann_piids) p WITH OFFSET o2 ON o1 = o2
+  JOIN UNNEST(@ann_dates) d WITH OFFSET o3 ON o1 = o3),
+tx AS (
+  SELECT piid, action_date, obligation_amount, awarding_agency_code
+  FROM `market-assasin.usaspending.awards`
+  WHERE piid IN UNNEST(@piids))
+SELECT ann.ann_row, ann.piid, ann.ann_date,
+  COUNT(tx.action_date) AS n_txn,
+  MIN(tx.action_date) AS first_action, MAX(tx.action_date) AS last_action,
+  MIN(ABS(DATE_DIFF(tx.action_date, ann.ann_date, DAY))) AS nearest_gap_days,
+  COUNTIF(ABS(DATE_DIFF(tx.action_date, ann.ann_date, DAY)) <= 30) AS n_txn_30d,
+  SUM(IF(ABS(DATE_DIFF(tx.action_date, ann.ann_date, DAY)) <= 30, tx.obligation_amount, 0)) AS obligated_30d,
+  SUM(tx.obligation_amount) AS obligated_total,
+  STRING_AGG(DISTINCT tx.awarding_agency_code) AS agency_codes
+FROM ann LEFT JOIN tx USING (piid)
+GROUP BY ann.ann_row, ann.piid, ann.ann_date
+ORDER BY ann.ann_row;
+```
+Q2: the warehouse's DoD frontier, so "not there yet" is read against how current the warehouse is.
+```sql
+SELECT DATE_TRUNC(action_date, MONTH) AS month, COUNT(*) AS txns, SUM(obligation_amount) AS obligated
+FROM `market-assasin.usaspending.awards`
+WHERE awarding_agency_code = '097' AND action_date >= '2024-10-01'
+GROUP BY 1 ORDER BY 1;
+```
+Output: `bq-match.csv` (Q1, NULL as empty), `bq-frontier.csv` (Q2), `bq-run.json` (identity, job ids, bytes processed/billed, rows).
+An announcement with no transaction is a row with `n_txn = 0`, never dropped.
