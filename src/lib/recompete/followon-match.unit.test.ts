@@ -53,6 +53,37 @@ describe('matchFollowOn', () => {
     expect(matchFollowOn(parent, []).outcome).toBe('unknown');
   });
 
+  it.each([
+    ['2024-01-31', 'lost'],
+    ['2024-01-30', 'unknown'],
+    ['2024-02-30', 'unknown'],
+    [null, 'unknown'],
+  ] as const)('requires a valid start on or after the inclusive 90-day cutoff (%s)', (start, outcome) => {
+    expect(matchFollowOn(parent, [cand({ ...pool[0], start, description: parent.description })]).outcome).toBe(outcome);
+  });
+
+  it('excludes an early incumbent award before ranking an on-time award for the same work', () => {
+    const early = cand({ ...pool[0], piid: 'EARLY', start: '2024-01-01', recipient_uei: parent.incumbent_uei, description: parent.description });
+    const onTime = cand({ ...pool[0], description: parent.description });
+    expect(matchFollowOn(parent, [early, onTime])).toMatchObject({ award: { piid: onTime.piid }, outcome: 'lost' });
+  });
+
+  it('allows corroborated same-office work below the standalone description threshold', () => {
+    const p = { ...parent, description: 'PENOBSCOT OUTREACH ADMISSIONS TRAINING', awarding_office: ' FIELD OFFICE ' };
+    const local = cand({ ...pool[0], awarding_office: 'Field Office', description: 'PENOBSCOT OUTREACH' });
+    expect(matchFollowOn(p, [local])).toMatchObject({ outcome: 'lost', award: { piid: local.piid } });
+    expect(matchFollowOn(p, [{ ...local, awarding_office: 'OTHER OFFICE' }]).outcome).toBe('unknown');
+  });
+
+  it('abstains when the predecessor end date cannot establish the cutoff', () => {
+    expect(matchFollowOn({ ...parent, period_of_performance_current_end: null }, pool).outcome).toBe('unknown');
+  });
+
+  it('does not treat same office alone as continuity of work', () => {
+    const sameOffice = cand({ ...pool[0], awarding_office: 'FIELD OFFICE', description: 'CUSTODIAL' });
+    expect(matchFollowOn({ ...parent, awarding_office: 'FIELD OFFICE' }, [sameOffice]).outcome).toBe('unknown');
+  });
+
   it('never returns the parent itself or an award that ends before it', () => {
     const m = matchFollowOn(parent, [cand({ ...pool[0], piid: parent.piid }), cand({ ...pool[0], piid: 'OLD', end: '2024-01-01' })]);
     expect(m.outcome).toBe('unknown');

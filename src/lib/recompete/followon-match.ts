@@ -11,7 +11,8 @@
  *
  * This module finds the award that continued THE SAME WORK, whoever won it:
  *   1. candidates = new awards from the parent's own buying sub-agency, in its NAICS or its PSC, starting from 9 months
- *      before the parent's end to 18 months after (plus the incumbent family's own awards in that window);
+ *      before the parent's end to 18 months after (plus the incumbent family's own awards in that window).
+ *      Only starts on or after the 90-day transition cutoff qualify;
  *   2. each candidate is scored on how much of the parent's DISTINCTIVE description it repeats, with words weighted by
  *      rarity in the candidate pool (every Job Corps award says "JOB CORPS CENTER"; only one says "PENOBSCOT"), plus
  *      place-of-performance state, same office and start-date closeness;
@@ -102,6 +103,17 @@ export function familyMatch(p: FollowOnParentRecord, c: FollowOnCandidate): Foll
   return null;
 }
 
+const TRANSITION_WINDOW_DAYS = 90;
+const DAY_MS = 86_400_000;
+
+function awardDay(value: string | null): number {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
+    ? timestamp / DAY_MS
+    : NaN;
+}
+
 const monthsBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / (30.44 * 86400e3);
 
 export const MATCH_FLOOR = 0.34;
@@ -113,7 +125,10 @@ export const LOCAL_MARGIN = 0.15;
 
 export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]): FollowOnMatch {
   const end = p.period_of_performance_current_end;
-  const cands = pool.filter((c) => c.piid && c.piid !== p.piid && (!end || !c.end || c.end > end));
+  const earliestStart = awardDay(end) - TRANSITION_WINDOW_DAYS;
+  const cands = pool.filter((c) =>
+    c.piid && c.piid !== p.piid && (!end || !c.end || c.end > end) && awardDay(c.start) >= earliestStart,
+  );
   // Dedupe by PIID (the family and NAICS/PSC queries overlap).
   const byPiid = new Map<string, FollowOnCandidate>();
   for (const c of cands) if (!byPiid.has(c.piid)) byPiid.set(c.piid, c);
@@ -142,14 +157,16 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
       if (p.place_of_performance_state === c.place_state) { score += 0.15; reasons.push('same state'); }
       else { score -= 0.2; reasons.push(`different state (${c.place_state})`); }
     }
-    if (p.awarding_office && c.awarding_office && p.awarding_office.toUpperCase() === c.awarding_office.toUpperCase()) { score += 0.1; reasons.push('same office'); }
+    const office = p.awarding_office?.trim().toUpperCase();
+    const sameOffice = !!office && office === c.awarding_office?.trim().toUpperCase();
+    if (sameOffice) { score += 0.1; reasons.push('same office'); }
     if (p.psc_code && c.psc_code && p.psc_code === c.psc_code) { score += 0.05; reasons.push('same PSC'); }
     if (end && c.start) {
       const gap = Math.abs(monthsBetween(end, c.start));
       score += Math.max(0, 0.1 - 0.01 * gap); // closest to the parent's end wins ties
     }
     if (c.start && c.end && monthsBetween(c.start, c.end) < 7) { score -= 0.2; reasons.push('short (bridge?)'); }
-    const local = reasons.includes('same state') && reasons.includes('same office');
+    const local = sameOffice && reasons.includes('same state');
     const otherState = !!(p.place_of_performance_state && c.place_state && p.place_of_performance_state !== c.place_state);
     return { c, sim, score, reasons, unique: unique.length > 0, local, otherState };
   }).sort((a, b) => b.score - a.score);
@@ -159,9 +176,12 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
   const margin = scored[1] ? best.score - scored[1].score : Infinity;
   // Work done in another state is the same work only if a name ties it to the parent (the same program, renamed site
   // lists): shared generic words (JOB CORPS CENTER, CUSTODIAL) are not enough.
-  const confident = best.otherState ? best.unique && best.sim >= MATCH_FLOOR : best.sim >= MATCH_FLOOR
-    || (best.unique && best.sim >= UNIQUE_FLOOR)
-    || (best.local && best.sim >= LOCAL_FLOOR && margin >= LOCAL_MARGIN);
+  const sameWork = best.otherState
+    ? best.unique && best.sim >= MATCH_FLOOR
+    : best.sim >= MATCH_FLOOR || (best.unique && best.sim >= UNIQUE_FLOOR);
+  // Same-office evidence lowers the description threshold only when the state also matches
+  // and the candidate leads by a clear margin. An office can buy unrelated work.
+  const confident = sameWork || (best.local && best.sim >= LOCAL_FLOOR && margin >= LOCAL_MARGIN);
   if (!confident) {
     return { outcome: 'unknown', award: null, similarity: Math.round(best.sim * 1000) / 1000, family: null, reasons: [`best candidate ${best.c.piid} repeats too little of the description`, ...best.reasons], runner_up };
   }
