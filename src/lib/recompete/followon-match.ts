@@ -19,7 +19,7 @@
  *      place-of-performance state, same office and start-date closeness;
  *   3. the best candidate must clear a similarity floor, or the answer is UNKNOWN (never "lost", never "not recompeted").
  *      Two things stand in for the floor: a hand-off (the incumbent's own UEI or parent UEI starts the same PSC or NAICS
- *      work within 90 days either side of the predecessor's end, in the same state, not a bridge: renamed or boilerplate
+ *      work within 90 days either side of the predecessor's end, in the same state and sub-agency, not a bridge: renamed or boilerplate
  *      descriptions share nothing, the timing and vendor do) and, in the other direction, a short award in another
  *      state never counts as the follow-on;
  *   4. kept vs lost is decided on corporate family: same UEI, same parent UEI, or a winner name that shares a
@@ -52,6 +52,7 @@ export interface FollowOnCandidate {
   amount: number | null;
   description: string | null;
   awarding_office: string | null;
+  awarding_sub_agency?: string | null;
   place_state: string | null;
   naics_code: string | null;
   psc_code: string | null;
@@ -129,17 +130,24 @@ export const UNIQUE_FLOOR = 0.08;
 export const LOCAL_FLOOR = 0.2;
 export const LOCAL_MARGIN = 0.15;
 
+const norm = (v: string | null | undefined) => (v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+
 /**
  * The incumbent's own company (same UEI or parent UEI) starting work under the predecessor's PSC or NAICS, in the same
- * state, within HANDOFF_WINDOW_DAYS either side of the predecessor's recorded end. Missing or malformed dates, a
- * bridge-length award, another state, or a name-only family never qualify. Another company's award always needs
- * description evidence: a replacement vendor has no timing signature of its own.
+ * state and the same buying sub-agency, within HANDOFF_WINDOW_DAYS either side of the predecessor's recorded end. It
+ * fails closed: a missing or different state or sub-agency, a missing or malformed date on either side, a
+ * bridge-length award, or a name-only family never qualify. Another company's award always needs description
+ * evidence: a replacement vendor has no timing signature of its own.
  */
-function isHandoff(p: FollowOnParentRecord, c: FollowOnCandidate, short: boolean, otherState: boolean): boolean {
-  if (short || otherState) return false;
+function isHandoff(p: FollowOnParentRecord, c: FollowOnCandidate, short: boolean): boolean {
+  if (short) return false;
+  if (!norm(p.place_of_performance_state) || norm(p.place_of_performance_state) !== norm(c.place_state)) return false;
+  if (!norm(p.awarding_sub_agency) || norm(p.awarding_sub_agency) !== norm(c.awarding_sub_agency)) return false;
+  if (!Number.isFinite(awardDay(c.end))) return false;
   const family = familyMatch(p, c);
   if (family !== 'same_uei' && family !== 'same_parent_uei') return false;
-  const sameWorkCode = (!!p.psc_code && p.psc_code === c.psc_code) || (!!p.naics_code && p.naics_code === c.naics_code);
+  const sameCode = (a: string | null, b: string | null) => !!norm(a) && norm(a) === norm(b);
+  const sameWorkCode = sameCode(p.psc_code, c.psc_code) || sameCode(p.naics_code, c.naics_code);
   return sameWorkCode && Math.abs(awardDay(c.start) - awardDay(p.period_of_performance_current_end)) <= HANDOFF_WINDOW_DAYS;
 }
 
@@ -186,7 +194,7 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
     if (short) { score -= 0.2; reasons.push('short (bridge?)'); }
     const local = sameOffice && reasons.includes('same state');
     const otherState = !!(p.place_of_performance_state && c.place_state && p.place_of_performance_state !== c.place_state);
-    const handoff = isHandoff(p, c, short, otherState);
+    const handoff = isHandoff(p, c, short);
     if (handoff) reasons.push(`same vendor family starts within ${HANDOFF_WINDOW_DAYS} days of the predecessor end`);
     return { c, sim, score, reasons, unique: unique.length > 0, local, otherState, short, handoff };
   }).sort((a, b) => b.score - a.score);
