@@ -84,7 +84,7 @@ const insert = async () => {
     await db.query(
       `INSERT INTO recompete_opportunities (contract_id, piid, incumbent_name, awarding_agency, place_of_performance_state,
          total_obligation, predecessor_piid, quality_flag, data_source, followon_captured_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'usaspending_followon','2026-12-01T00:00:00Z')`, [id, piid, name, agency, st, amt, pred, flag]);
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'usaspending_followon','2026-06-01T00:00:00Z')`, [id, piid, name, agency, st, amt, pred, flag]);
   }
   // A non-follow-on row with both defects: neither script may touch it.
   await db.query(
