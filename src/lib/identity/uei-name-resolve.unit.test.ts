@@ -4,6 +4,8 @@ import {
   type CompanyIdentityInput, type MirrorEntity, type MirrorLookup, type MirrorReader,
 } from './uei-name-resolve';
 
+const PERSONAL_MAIL_FIXTURE = 'uei-fixture-do-not-contact@gmail.com'; // secret-scan: allow — synthetic provider fixture.
+
 // Synthetic registrations only: no real company, customer or UEI.
 const FUTURE = '2099-01-01';
 const ent = (o: Partial<MirrorEntity> & { uei: string; legalBusinessName: string }): MirrorEntity => ({
@@ -42,7 +44,7 @@ describe('normalization', () => {
     expect(normalizeCompanyName('The Quillmark Group')).toBe('quillmark group');
   });
   it('drops personal-mail and government domains; keeps a business domain', () => {
-    expect(businessDomain('a@gmail.com')).toBeNull();
+    expect(businessDomain(PERSONAL_MAIL_FIXTURE)).toBeNull();
     expect(businessDomain('a@agency.gov')).toBeNull();
     expect(businessDomain('a@Zyphra-Test.Example')).toBe('zyphra-test.example');
     expect(businessDomain('not-an-email')).toBeNull();
