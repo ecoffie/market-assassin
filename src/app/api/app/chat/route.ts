@@ -1382,24 +1382,42 @@ export async function POST(request: NextRequest) {
                 .eq('pipeline_id', pipelineId)
                 .not('extracted_text', 'is', null)
                 .limit(PURSUIT_DOC_LOAD_CAP + 1); // one extra row tells us more exist than we read
-              if (error) console.error('[chat] pursuit_documents query error:', error.message);
+              if (error) {
+                console.error('[chat] pursuit_documents query error:', error.message);
+                return { data: null, error, truncated: false };
+              }
               const rows = (data as PursuitDocText[] | null) ?? null;
               const truncated = !!rows && rows.length > PURSUIT_DOC_LOAD_CAP;
               const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
-              for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
-              if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
               if ((kept ?? []).length > 0) {
-                privateDocsReadThisTurn = true;
-                // Commit the KV session lock BEFORE any private text can stream to the client or be stored for
-                // card replay, closing concurrent-tab and replay races (Codex pre-check on #2091).
+                // Fail closed: commit the durable KV session lock BEFORE any private excerpt can be returned to the
+                // model, streamed to the client, or stored for card replay. If the lock cannot be written durably,
+                // withhold all excerpts so no private text can ever enter an unlocked conversation (Reviewer B on #2091).
                 if (!privateDocsPreLocked) {
                   try {
-                    await kv.set(privateDocsKvKey(sessionId), '1');
+                    const lockTimeoutMs = Math.min(3000, Math.max(20, Math.floor(deadlines.toolMs / 2)));
+                    const lockResult: unknown = await withTimeout(
+                      Promise.resolve().then(() => kv.set(privateDocsKvKey(sessionId), '1')),
+                      lockTimeoutMs,
+                      'private_docs_lock',
+                    );
+                    if (lockResult === null || lockResult === false) {
+                      throw new Error('private_docs_lock_not_confirmed');
+                    }
                     privateDocsPreLocked = true;
                   } catch (lockErr) {
-                    console.error('[chat] eager private-docs lock write failed:', lockErr instanceof Error ? lockErr.message : String(lockErr));
+                    console.error('[chat] eager private-docs lock write failed; withholding pursuit documents:', lockErr instanceof Error ? lockErr.message : String(lockErr));
+                    turnTrace.notices.push('private_docs_lock_unavailable');
+                    return {
+                      data: null,
+                      error: { message: 'private_docs_lock_unavailable' },
+                      truncated: false,
+                    };
                   }
                 }
+                for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
+                if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
+                privateDocsReadThisTurn = true;
               }
               return { data: kept, error, truncated };
             },

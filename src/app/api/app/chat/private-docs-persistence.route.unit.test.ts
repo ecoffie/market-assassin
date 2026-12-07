@@ -1,48 +1,78 @@
 /**
- * Route-level regressions for private-docs persistence & watchdog timing (Reviewer B on #2091, #3111):
- * 1. Completed sensitive turn with failed DB writes + failed KV fallback emits
- *    `private_docs_marker_unpersisted` notice BEFORE `done` and never drifts `message_count`.
- * 2. Watchdog firing DURING persistence of a sensitive turn awaits the bounded private-docs marker
- *    write (falling back to KV if DB hangs) BEFORE emitting `turn_timeout` + `done`, and emits
- *    `private_docs_marker_unpersisted` if KV fails too, without letting the non-watchdog path
+ * Route-level regressions for private-docs fail-closed locking, persistence & watchdog timing
+ * (Reviewer B on #2091, #3111):
+ * 1. When all marker writes fail (eager KV lock write fails or times out + DB writes fail),
+ *    pursuitDocs.load withholds all excerpts so ZERO private content reaches the model or SSE stream,
+ *    and `message_count` never drifts.
+ * 2. When the eager KV lock succeeds, it commits strictly BEFORE any private excerpt reaches the model
+ *    or SSE stream, so a failed DB write or client disconnect never leaves an unlocked session.
+ * 3. Watchdog firing DURING persistence of a sensitive turn awaits the bounded private-docs marker
+ *    write before emitting `turn_timeout` + a single `done`, without letting the non-watchdog path
  *    emit a second `done`.
+ * 4. `updateSessionCount` checks Supabase `{ error }` and retries so a brand-new session does not
+ *    stay hidden at `message_count: 0`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { privateDocsKvKey } from '@/lib/chat/private-docs-marker';
 
 const ME = 'owner@example.com';
 const SID = '11111111-1111-4111-8111-111111111111';
+const PID = '22222222-2222-4222-8222-222222222222';
+const SECRET_FILENAME = 'secret-rfp.pdf';
+const SECRET_TEXT = 'Confidential pricing ceiling is $4,250,000 for Building 12.';
 
 type InsertBehavior = 'fail' | 'hang' | 'ok';
+type KvBehavior = 'fail' | 'ok' | 'ok_then_fail' | 'hang' | 'null';
 
 const state: {
   insertBehavior: InsertBehavior;
-  kvShouldFail: boolean;
+  kvBehavior: KvBehavior;
+  kvStore: Map<string, unknown>;
   kvSets: Array<{ key: string; value: unknown }>;
   sessionUpdates: Array<Record<string, unknown>>;
   sessionRow: { id: string; user_email: string; message_count: number | null } | null;
   updateErrorsRemaining: number;
   releaseHungInsert: (() => void) | null;
+  releaseHungKv: (() => void) | null;
   insertStarted: (() => void) | null;
-  pursuitDocsLoad: ((pipelineId: string) => Promise<unknown>) | null;
+  llmRequests: Array<Record<string, unknown>>;
+  timeline: string[];
+  plannerToolCall: { name: string; arguments: Record<string, unknown> };
 } = {
   insertBehavior: 'fail',
-  kvShouldFail: true,
+  kvBehavior: 'fail',
+  kvStore: new Map(),
   kvSets: [],
   sessionUpdates: [],
   sessionRow: { id: SID, user_email: ME, message_count: 2 },
   updateErrorsRemaining: 0,
   releaseHungInsert: null,
+  releaseHungKv: null,
   insertStarted: null,
-  pursuitDocsLoad: null,
+  llmRequests: [],
+  timeline: [],
+  plannerToolCall: { name: 'search_my_pursuit_documents', arguments: { pursuit: PID, question: 'pricing ceiling' } },
 };
 
 vi.mock('@vercel/kv', () => ({
   kv: {
-    get: vi.fn(async () => null),
+    get: vi.fn(async (key: string) => state.kvStore.get(key) ?? null),
     set: vi.fn(async (key: string, value: unknown) => {
+      const callIdx = state.kvSets.length;
       state.kvSets.push({ key, value });
-      if (state.kvShouldFail) throw new Error('kv down');
+      if (state.kvBehavior === 'fail') throw new Error('kv down');
+      if (state.kvBehavior === 'null') return null;
+      if (state.kvBehavior === 'hang') {
+        await new Promise<void>((resolve) => {
+          state.releaseHungKv = resolve;
+        });
+        return 'OK';
+      }
+      if (state.kvBehavior === 'ok_then_fail' && callIdx > 0) {
+        throw new Error('kv degraded after lock');
+      }
+      state.kvStore.set(key, value);
+      state.timeline.push('kv_lock_ok');
       return 'OK';
     }),
   },
@@ -60,6 +90,8 @@ vi.mock('@/lib/proposal/loaders', () => ({
   loadBidderProfile: async () => null,
   loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }),
   formatProfileForPrompt: () => '',
+  loadVaultContext: vi.fn(),
+  ALL_VAULT_SECTIONS: [],
 }));
 vi.mock('@/lib/llm/usage-cost', () => ({
   isUserOverBudget: async () => false,
@@ -67,62 +99,6 @@ vi.mock('@/lib/llm/usage-cost', () => ({
 }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
-vi.mock('@/lib/chat/tier0-tools', () => ({
-  TIER0_TOOL_DEFS: [
-    {
-      type: 'function',
-      function: {
-        name: 'search_my_pursuit_documents',
-        description: 'Search private pursuit documents',
-        parameters: { type: 'object', properties: { pipeline_id: { type: 'string' } } },
-      },
-    },
-  ],
-  TIER0_TOOL_NAMES: new Set(['search_my_pursuit_documents']),
-  makeTier0Tools: (
-    _db: unknown,
-    _scope: unknown,
-    _opts: unknown,
-    extra?: { pursuitDocs?: { load: (id: string) => Promise<unknown> } },
-  ) => {
-    state.pursuitDocsLoad = extra?.pursuitDocs?.load ?? null;
-    return {
-      execute: async () => {
-        if (state.pursuitDocsLoad) await state.pursuitDocsLoad('pipe-1');
-        return { documents: [{ filename: 'secret-rfp.pdf', excerpt: 'Confidential pricing' }] };
-      },
-    };
-  },
-}));
-vi.mock('@/lib/chat/chat-tool-executor', async (orig) => {
-  const real = await orig<typeof import('@/lib/chat/chat-tool-executor')>();
-  return {
-    ...real,
-    createChatToolExecutor: (opts: Parameters<typeof real.createChatToolExecutor>[0]) => {
-      const exec = real.createChatToolExecutor(opts);
-      return {
-        offeredToolDefs: () => exec.offeredToolDefs(),
-        policyFor: exec.policyFor,
-        executeRound: async () => {
-          if (state.pursuitDocsLoad) await state.pursuitDocsLoad('pipe-1');
-          return [
-            {
-              record: {
-                id: 'call-1',
-                tool: 'search_my_pursuit_documents',
-                status: 'success' as const,
-                ms: 1,
-                label: 'Pursuit documents',
-              },
-              content: JSON.stringify({ excerpts: ['Confidential pricing'] }),
-              toolCallId: 'call-1',
-            },
-          ];
-        },
-      };
-    },
-  };
-});
 
 function builder(table: string) {
   const q: Record<string, unknown> = {};
@@ -138,7 +114,7 @@ function builder(table: string) {
   q.limit = async () => {
     if (table === 'pursuit_documents') {
       return {
-        data: [{ filename: 'secret-rfp.pdf', doc_kind: 'rfp', extracted_text: 'Confidential pricing excerpt' }],
+        data: [{ filename: SECRET_FILENAME, doc_kind: 'rfp', extracted_text: SECRET_TEXT }],
         error: null,
       };
     }
@@ -147,6 +123,9 @@ function builder(table: string) {
   q.maybeSingle = async () => {
     if (table === 'mindy_chat_sessions') {
       return { data: state.sessionRow, error: null };
+    }
+    if (table === 'user_pipeline') {
+      return { data: { id: PID, user_email: ME, workspace_id: null }, error: null };
     }
     return { data: null, error: null };
   };
@@ -229,19 +208,43 @@ function parseSseEvents(text: string): Array<Record<string, unknown>> {
   return events;
 }
 
+function extractToolPayload(requests: Array<Record<string, unknown>>): Record<string, unknown> | null {
+  for (const req of requests) {
+    const msgs = req.messages;
+    if (!Array.isArray(msgs)) continue;
+    for (const m of msgs) {
+      if (m && typeof m === 'object' && (m as { role?: string }).role === 'tool') {
+        const content = (m as { content?: string }).content;
+        if (typeof content === 'string') {
+          try {
+            return JSON.parse(content) as Record<string, unknown>;
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
 let plannerTurn = 0;
 
 beforeEach(() => {
   plannerTurn = 0;
   state.insertBehavior = 'fail';
-  state.kvShouldFail = true;
+  state.kvBehavior = 'fail';
+  state.kvStore.clear();
   state.kvSets = [];
   state.sessionUpdates = [];
   state.sessionRow = { id: SID, user_email: ME, message_count: 2 };
   state.updateErrorsRemaining = 0;
   state.releaseHungInsert = null;
+  state.releaseHungKv = null;
   state.insertStarted = null;
-  state.pursuitDocsLoad = null;
+  state.llmRequests = [];
+  state.timeline = [];
+  state.plannerToolCall = { name: 'search_my_pursuit_documents', arguments: { pursuit: PID, question: 'pricing ceiling' } };
   vi.stubEnv('GROQ_API_KEY', 'gk');
   vi.stubEnv('OPENAI_API_KEY', 'ok');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
@@ -249,9 +252,18 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_u: string, init: { body: string }) => {
-      const b = JSON.parse(init.body);
+      const b = JSON.parse(init.body) as Record<string, unknown>;
+      state.llmRequests.push(b);
       if (b.stream) {
-        return new Response(sseBody('Here is the summary of your private pursuit document.'), { status: 200 });
+        state.timeline.push('answer_stream');
+        const toolPayload = extractToolPayload([b]);
+        const excerpts = Array.isArray(toolPayload?.excerpts)
+          ? (toolPayload.excerpts as Array<{ text?: string }>)
+          : [];
+        const answerText = excerpts.length > 0
+          ? `Summary from pursuit doc: ${excerpts[0]?.text ?? ''}`
+          : 'Your pursuit documents could not be read right now.';
+        return new Response(sseBody(answerText), { status: 200 });
       }
       plannerTurn += 1;
       if (plannerTurn === 1) {
@@ -266,8 +278,8 @@ beforeEach(() => {
                       id: 'call-1',
                       type: 'function',
                       function: {
-                        name: 'search_my_pursuit_documents',
-                        arguments: JSON.stringify({ pipeline_id: 'pipe-1' }),
+                        name: state.plannerToolCall.name,
+                        arguments: JSON.stringify(state.plannerToolCall.arguments),
                       },
                     },
                   ],
@@ -294,6 +306,7 @@ beforeEach(() => {
 
 afterEach(() => {
   state.releaseHungInsert?.();
+  state.releaseHungKv?.();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -306,42 +319,125 @@ async function runSensitiveTurn() {
     body: JSON.stringify({
       email: ME,
       sessionId: SID,
-      message: 'Summarize my uploaded pursuit RFP.',
+      message: 'What is the pricing ceiling in my uploaded pursuit RFP?',
     }),
   });
   const res = await POST(req as never);
   const text = await res.text();
-  return { res, events: parseSseEvents(text) };
+  return { res, text, events: parseSseEvents(text) };
 }
 
-describe('POST /api/app/chat private-docs persistence & watchdog route regressions', () => {
-  it('completed sensitive turn with failed DB writes and failed KV fallback emits private_docs_marker_unpersisted before done', async () => {
+describe('POST /api/app/chat private-docs fail-closed lock, persistence & watchdog route regressions', () => {
+  it('withholds all private excerpts when all marker writes fail (KV lock write fails + DB writes fail): zero private content reaches model or SSE stream', async () => {
     state.insertBehavior = 'fail';
-    state.kvShouldFail = true;
+    state.kvBehavior = 'fail';
 
-    const { res, events } = await runSensitiveTurn();
+    const { res, text, events } = await runSensitiveTurn();
     expect(res.status).toBe(200);
 
-    const noticeIdx = events.findIndex(
-      (e) => e.type === 'notice' && e.code === 'private_docs_marker_unpersisted',
-    );
-    const doneIdx = events.findIndex((e) => e.type === 'done');
-    expect(noticeIdx).toBeGreaterThan(-1);
-    expect(doneIdx).toBeGreaterThan(noticeIdx);
+    // Eager KV lock write was attempted before releasing any excerpts.
     expect(state.kvSets).toContainEqual({ key: privateDocsKvKey(SID), value: '1' });
+
+    // Tool result passed to the model failed closed as documents_unavailable with zero excerpts.
+    const toolPayload = extractToolPayload(state.llmRequests);
+    expect(toolPayload).toMatchObject({
+      ok: false,
+      error: 'documents_unavailable',
+      count: 0,
+      excerpts: [],
+    });
+
+    // Zero private document content or filename appears in any LLM request or the SSE stream.
+    const serializedRequests = JSON.stringify(state.llmRequests);
+    expect(serializedRequests).not.toContain(SECRET_TEXT);
+    expect(serializedRequests).not.toContain('4,250,000');
+    expect(serializedRequests).not.toContain(SECRET_FILENAME);
+    expect(text).not.toContain(SECRET_TEXT);
+    expect(text).not.toContain('4,250,000');
+    expect(text).not.toContain(SECRET_FILENAME);
+
+    expect(events.some((e) => e.type === 'done')).toBe(true);
     // message_count must never drift when inserts fail.
     expect(state.sessionUpdates).toEqual([]);
+  });
+
+  it('withholds all private excerpts when eager KV lock hangs past timeout or returns null', async () => {
+    vi.stubEnv('CHAT_TOOL_TIMEOUT_MS', '80');
+    state.insertBehavior = 'fail';
+    state.kvBehavior = 'hang';
+
+    const hung = await runSensitiveTurn();
+    expect(hung.res.status).toBe(200);
+    expect(extractToolPayload(state.llmRequests)).toMatchObject({
+      ok: false,
+      error: 'documents_unavailable',
+      count: 0,
+      excerpts: [],
+    });
+    expect(JSON.stringify(state.llmRequests)).not.toContain('4,250,000');
+    expect(hung.text).not.toContain('4,250,000');
+
+    // Reset and also verify an explicit null confirmation from KV fails closed.
+    state.releaseHungKv?.();
+    plannerTurn = 0;
+    state.kvSets = [];
+    state.llmRequests = [];
+    state.timeline = [];
+    state.kvBehavior = 'null';
+
+    const nulled = await runSensitiveTurn();
+    expect(nulled.res.status).toBe(200);
+    expect(extractToolPayload(state.llmRequests)).toMatchObject({
+      ok: false,
+      error: 'documents_unavailable',
+      count: 0,
+      excerpts: [],
+    });
+    expect(JSON.stringify(state.llmRequests)).not.toContain('4,250,000');
+    expect(nulled.text).not.toContain('4,250,000');
+  }, 10_000);
+
+  it('commits the durable KV lock strictly BEFORE returning private excerpts, and never drifts message_count when DB fails', async () => {
+    state.insertBehavior = 'fail';
+    state.kvBehavior = 'ok';
+
+    const { res, text, events } = await runSensitiveTurn();
+    expect(res.status).toBe(200);
+
+    const lockIdx = state.timeline.indexOf('kv_lock_ok');
+    const streamIdx = state.timeline.indexOf('answer_stream');
+    expect(lockIdx).toBeGreaterThan(-1);
+    expect(streamIdx).toBeGreaterThan(lockIdx);
+    expect(state.kvSets).toContainEqual({ key: privateDocsKvKey(SID), value: '1' });
+    expect(text).toContain('4,250,000');
+    expect(events.some((e) => e.type === 'done')).toBe(true);
+    expect(events.some((e) => e.code === 'private_docs_marker_unpersisted')).toBe(false);
+    // message_count must never drift when inserts fail.
+    expect(state.sessionUpdates).toEqual([]);
+
+    // Follow-up turn on the same session (even with zero DB rows) observes the committed KV lock and keeps search_web OFF.
+    plannerTurn = 0;
+    state.llmRequests = [];
+    state.insertBehavior = 'ok';
+    state.plannerToolCall = { name: 'search_web', arguments: { query: 'federal pricing benchmark' } };
+    const followUp = await runSensitiveTurn();
+    expect(followUp.res.status).toBe(200);
+    expect(extractToolPayload(state.llmRequests)).toMatchObject({
+      ok: false,
+      available: false,
+      disabled: true,
+    });
   });
 
   it('watchdog firing during persistence waits for bounded fallback marker write before emitting turn_timeout and done', async () => {
     vi.stubEnv('CHAT_TURN_DEADLINE_MS', '60');
     state.insertBehavior = 'hang';
-    state.kvShouldFail = false;
+    state.kvBehavior = 'ok';
 
     const { res, events } = await runSensitiveTurn();
     expect(res.status).toBe(200);
 
-    // Watchdog wrote the KV fallback marker before closing with turn_timeout + done.
+    // Eager lock + watchdog fallback wrote the KV marker before closing with turn_timeout + single done.
     expect(state.kvSets).toContainEqual({ key: privateDocsKvKey(SID), value: '1' });
     const errIdx = events.findIndex((e) => e.type === 'error' && e.code === 'turn_timeout');
     const doneEvents = events.filter((e) => e.type === 'done');
@@ -351,27 +447,27 @@ describe('POST /api/app/chat private-docs persistence & watchdog route regressio
     expect(events.some((e) => e.code === 'private_docs_marker_unpersisted')).toBe(false);
   }, 10_000);
 
-  it('watchdog firing during persistence emits private_docs_marker_unpersisted before turn_timeout and done when KV fallback also fails', async () => {
+  it('watchdog firing during persistence when KV degrades AFTER eager lock still emits turn_timeout and a single done cleanly', async () => {
     vi.stubEnv('CHAT_TURN_DEADLINE_MS', '60');
     state.insertBehavior = 'hang';
-    state.kvShouldFail = true;
+    state.kvBehavior = 'ok_then_fail';
 
     const { res, events } = await runSensitiveTurn();
     expect(res.status).toBe(200);
 
-    const noticeIdx = events.findIndex(
-      (e) => e.type === 'notice' && e.code === 'private_docs_marker_unpersisted',
-    );
+    // Eager lock already committed durably before any excerpts were emitted.
+    expect(state.timeline.indexOf('kv_lock_ok')).toBeGreaterThan(-1);
     const errIdx = events.findIndex((e) => e.type === 'error' && e.code === 'turn_timeout');
-    const doneIdx = events.findIndex((e) => e.type === 'done');
-    expect(noticeIdx).toBeGreaterThan(-1);
-    expect(errIdx).toBeGreaterThan(noticeIdx);
-    expect(doneIdx).toBeGreaterThan(errIdx);
+    const doneEvents = events.filter((e) => e.type === 'done');
+    expect(errIdx).toBeGreaterThan(-1);
+    expect(doneEvents).toHaveLength(1);
+    expect(events.findIndex((e) => e.type === 'done')).toBeGreaterThan(errIdx);
+    expect(events.some((e) => e.code === 'private_docs_marker_unpersisted')).toBe(false);
   }, 10_000);
 
   it('updateSessionCount checks Supabase { error } and retries so a brand-new session does not stay hidden at message_count: 0', async () => {
     state.insertBehavior = 'ok';
-    state.kvShouldFail = false;
+    state.kvBehavior = 'ok';
     state.sessionRow = null; // brand-new session starts at message_count: 0 on insert
     state.updateErrorsRemaining = 1; // first Supabase .update() returns { error }
 
