@@ -49,8 +49,10 @@ export function fmtDate(v: unknown): string | null {
 
 /**
  * Format a response deadline while preserving cutoff time and time zone whenever the source provides them
- * (Reviewer B on #2896). Date-only values stay "Jul 10, 2029"; timestamp values keep their exact wall-clock
- * time and zone without shifting across time zones (e.g. "Jul 10, 2029 at 8:30 AM UTC-04:00").
+ * (Reviewer B on #2896). Date-only values — including SAM ingest's midnight-UTC storage representation
+ * (`YYYY-MM-DDT00:00:00.000Z` / `+00:00`) — render as "Jul 10, 2029" without fabricating a cutoff time.
+ * Non-midnight UTC timestamps and explicit non-UTC offset timestamps keep their exact wall-clock time
+ * and zone without shifting across time zones (e.g. "Jul 10, 2029 at 8:30 AM UTC-04:00").
  */
 export function fmtDeadline(v: unknown): string | null {
   const s = str(v);
@@ -62,13 +64,17 @@ export function fmtDeadline(v: unknown): string | null {
   if (m[4] === undefined || m[5] === undefined) return datePart;
   const hour24 = Number(m[4]);
   const minute = m[5];
+  const rawZone = m[7]?.toUpperCase();
+  const isUtcZone = rawZone === 'Z' || rawZone === '+00' || rawZone === '+0000' || rawZone === '+00:00' || rawZone === '-00' || rawZone === '-0000' || rawZone === '-00:00';
+  if (isUtcZone && hour24 === 0 && minute === '00' && (!m[6] || m[6] === '00')) {
+    return datePart;
+  }
   const sec = m[6] && m[6] !== '00' ? `:${m[6]}` : '';
   const suffix = hour24 >= 12 ? 'PM' : 'AM';
   const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
   const timePart = `${hour12}:${minute}${sec} ${suffix}`;
-  const rawZone = m[7]?.toUpperCase();
   if (!rawZone) return `${datePart} at ${timePart} (time zone not specified)`;
-  if (rawZone === 'Z' || rawZone === '+00' || rawZone === '+0000' || rawZone === '+00:00' || rawZone === '-00' || rawZone === '-0000' || rawZone === '-00:00') {
+  if (isUtcZone) {
     return `${datePart} at ${timePart} UTC`;
   }
   const zm = rawZone.match(/^([+-])(\d{2}):?(\d{2})?$/);

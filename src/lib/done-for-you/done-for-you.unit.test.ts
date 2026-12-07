@@ -247,6 +247,47 @@ describe('bid / no-bid package', () => {
     expect(lotText).toContain('Lot 1: Aug 13, 2029 at 8:00 AM UTC');
     expect(lotText).toContain('Lot 2: Aug 14, 2029 at 2:15 PM UTC-04:00');
   });
+
+  it('normalizes midnight-UTC date-only response deadlines without fabricating a 12:00 AM UTC cutoff', async () => {
+    const midnightLookup = ok({
+      items: [{
+        kind: 'RESOLVED_SOLICITATION',
+        notice_id: 'dateonly123',
+        title: 'Date-only SAM deadline solicitation',
+        identifiers: ['W912-29-R-0101'],
+        buyer: 'USACE',
+        response_deadline: '2029-07-10T00:00:00.000Z',
+        status: 'OPEN',
+        naics: '561210',
+        deadline_conflict: false,
+      }],
+    });
+    const { fn } = caller({ lookup_solicitation: midnightLookup });
+    const { model } = await assembleBidPackage({ solicitation: 'W912-29-R-0101' }, fn);
+    expectValid(model);
+    const text = docToText(model);
+    expect(text).toContain('Responses due: Jul 10, 2029');
+    expect(text).not.toContain('12:00 AM UTC');
+
+    // Explicit non-UTC midnight offset is preserved as a real cutoff.
+    const explicitOffsetLookup = ok({
+      items: [{
+        kind: 'RESOLVED_SOLICITATION',
+        notice_id: 'midnightest123',
+        title: 'Explicit local-midnight cutoff solicitation',
+        identifiers: ['W912-29-R-0102'],
+        buyer: 'USACE',
+        response_deadline: '2029-07-10T00:00:00-04:00',
+        status: 'OPEN',
+        naics: '561210',
+        deadline_conflict: false,
+      }],
+    });
+    const { fn: offsetFn } = caller({ lookup_solicitation: explicitOffsetLookup });
+    const { model: offsetModel } = await assembleBidPackage({ solicitation: 'W912-29-R-0102' }, offsetFn);
+    expectValid(offsetModel);
+    expect(docToText(offsetModel)).toContain('Responses due: Jul 10, 2029 at 12:00 AM UTC-04:00');
+  });
 });
 
 describe('capability statement', () => {
