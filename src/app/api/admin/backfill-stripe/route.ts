@@ -4,6 +4,7 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { getStripe } from '@/lib/stripe';
 import { chargeMirrorRow, enrichChargeMetadata } from '@/lib/stripe/charge-sync';
+import { customerMirrorRow, recordRecoveredContactEmail, normalizeRecoverableEmail } from '@/lib/stripe/subscription-mirror';
 import { isInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -402,18 +403,19 @@ async function backfillSubscriptions(supabase: any, stats: any, errors: string[]
 async function backfillSubscriptionsFast(supabase: any, stats: any, errors: string[]) {
   let hasMore = true;
   let startingAfter: string | undefined;
-  const seenCustomers = new Set<string>();
   // Collect all rows, then BULK upsert once at the end — ~365 sequential
   // per-row round-trips was the slow part (~100s); two batched upserts is
   // seconds. (Fixes the residual slowness in the timeout fix.)
-  const customerRows: Record<string, unknown>[] = [];
+  const fullCustomerRows = new Map<string, Record<string, unknown>>();
+  const bareCustomerRows = new Map<string, Record<string, unknown>>();
+  const invoiceEmailsForBare = new Map<string, { email: string; created: number }>();
   const subRows: Record<string, unknown>[] = [];
 
   while (hasMore) {
     const params: Stripe.SubscriptionListParams = {
       limit: BATCH_SIZE,
       status: 'all',
-      expand: ['data.customer'],
+      expand: ['data.customer', 'data.latest_invoice'],
     };
     if (startingAfter) params.starting_after = startingAfter;
 
@@ -425,22 +427,30 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
       const sub = subscription as any;
       const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
 
-      // Self-heal the FK: stage a minimal customer row for any referenced
-      // customer (REFERENCES stripe_customers(id)). `customer` is expanded so
-      // this needs no extra API call.
-      if (customerId && !seenCustomers.has(customerId)) {
-        seenCustomers.add(customerId);
-        const cust = typeof sub.customer === 'object' && sub.customer && !sub.customer.deleted ? sub.customer : null;
-        customerRows.push({
-          id: customerId,
-          email: cust?.email || '',
-          name: cust?.name ?? null,
-          phone: cust?.phone ?? null,
-          metadata: cust?.metadata || {},
-          created_at: cust?.created ? new Date(cust.created * 1000).toISOString() : new Date().toISOString(),
-          livemode: cust?.livemode ?? true,
-          deleted: cust?.deleted || false,
-        });
+      // Self-heal the FK: full customers refresh their row; deleted/bare customers only fill the FK
+      // (ignoreDuplicates: true) so nightly sync never wipes a recovered email back to ''.
+      if (customerId) {
+        const isFull = typeof sub.customer === 'object' && sub.customer && !sub.customer.deleted;
+        if (isFull) {
+          fullCustomerRows.set(customerId, customerMirrorRow(sub.customer));
+          bareCustomerRows.delete(customerId);
+          invoiceEmailsForBare.delete(customerId);
+        } else if (!fullCustomerRows.has(customerId)) {
+          if (!bareCustomerRows.has(customerId)) {
+            bareCustomerRows.set(customerId, customerMirrorRow(sub.customer));
+          }
+          const invObj = typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice : null;
+          const invEmail = normalizeRecoverableEmail(invObj ? invObj.customer_email : null);
+          const invCreated = typeof invObj?.created === 'number'
+            ? invObj.created
+            : (typeof sub.created === 'number' ? sub.created : 0);
+          if (invEmail) {
+            const prev = invoiceEmailsForBare.get(customerId);
+            if (!prev || invCreated > prev.created) {
+              invoiceEmailsForBare.set(customerId, { email: invEmail, created: invCreated });
+            }
+          }
+        }
       }
 
       stats.subscriptions.fetched++;
@@ -481,9 +491,13 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
     for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
     return out;
   };
-  for (const batch of chunk(customerRows, 500)) {
+  for (const batch of chunk([...fullCustomerRows.values()], 500)) {
     const { error } = await supabase.from('stripe_customers').upsert(batch, { onConflict: 'id' });
     if (error) errors.push(`Customers (fk) batch: ${error.message}`);
+  }
+  for (const batch of chunk([...bareCustomerRows.values()], 500)) {
+    const { error } = await supabase.from('stripe_customers').upsert(batch, { onConflict: 'id', ignoreDuplicates: true });
+    if (error) errors.push(`Customers (bare fk) batch: ${error.message}`);
   }
   for (const batch of chunk(subRows, 500)) {
     const { error } = await supabase.from('stripe_subscriptions').upsert(batch, { onConflict: 'id' });
@@ -493,6 +507,13 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
     } else {
       stats.subscriptions.inserted += batch.length;
     }
+  }
+  // Record deleted-customer invoice emails in reporting-only metadata AFTER subscription rows have
+  // landed so recovery round-trips can never starve the subscription refresh under a tight budget
+  // and canonical stripe_customers.email stays blank for entitlement safety (#2526).
+  for (const [custId, recovered] of invoiceEmailsForBare) {
+    const recorded = await recordRecoveredContactEmail(supabase, custId, recovered.email, 'latest_invoice');
+    if (recorded.error) errors.push(`Customer contact email recovery (${custId}): ${recorded.error}`);
   }
 }
 

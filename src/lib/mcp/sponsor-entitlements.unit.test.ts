@@ -27,7 +27,7 @@ const TEAM = 1000;
 
 describe('sponsor entitlements — no-stacking resolution', () => {
   it('a sponsored account with no other source gets the sponsored allowance as a top-up', () => {
-    const [t] = resolve([{ email: 'rochbuf@gmail.com', amount: SPONSORED, group: 'sponsored', mode: 'topup' }]);
+    const [t] = resolve([{ email: 'fixture@example.com', amount: SPONSORED, group: 'sponsored', mode: 'topup' }]);
     expect(t.amount).toBe(8000);
     expect(t.mode).toBe('topup');
   });
@@ -35,8 +35,8 @@ describe('sponsor entitlements — no-stacking resolution', () => {
   it('a SMALLER paid plan does not reduce the sponsored benefit', () => {
     // The case Eric named explicitly: Pro (1,500) alongside a sponsorship (8,000).
     const targets = resolve([
-      { email: 'rochbuf@gmail.com', amount: PRO, group: 'pro-sub' },
-      { email: 'rochbuf@gmail.com', amount: SPONSORED, group: 'sponsored', mode: 'topup' },
+      { email: 'fixture@example.com', amount: PRO, group: 'pro-sub' },
+      { email: 'fixture@example.com', amount: SPONSORED, group: 'sponsored', mode: 'topup' },
     ]);
     expect(targets).toHaveLength(1);
     expect(targets[0].amount).toBe(8000);

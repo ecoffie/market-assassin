@@ -1,3 +1,4 @@
+import { competitionUpdateFor } from '@/lib/recompete/competition-backfill';
 /**
  * get_expiring_contracts: each returned award carries how it was competed, from its own record. The row columns
  * competition_type / number_of_offers are 0% filled by the sync (15/15 VA HVAC rows empty, 2026-11-27).
@@ -39,6 +40,16 @@ beforeEach(() => {
 });
 
 describe('competition on expiring contracts', () => {
+  it('ranks a backfilled 8(a) sole-source award first and matches it without a lookup', () => {
+    const stored = competitionUpdateFor('Z', {
+      award_id: 'Z', extent_competed_code: null, extent_competed: null,
+      set_aside: '8(A) SOLE SOURCE', number_of_offers_received: null,
+      fair_opportunity_limited_sources: null,
+    }, '2020-01-15T00:00:00Z');
+    expect(stored.competition_type).toBe('8(a) sole source');
+    expect(orderLookupCandidates([row('A'), { ...row('Z'), ...stored }], [], 'not_competed')[0]).toBe('Z');
+    expect(intentMatch(stored, { competition: 'not_competed' })).toBe('match');
+  });
   it('attaches each award\'s competition; offers null = not reported; a miss is unknown', async () => {
     queryMock.mockResolvedValue({ contracts: ['A', 'B', 'C', 'D'].map(row), total: 4, count: 4, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     const r = await expiringContracts({ naics: '238220', state: 'DC' }, opts);

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
-import { getPlannerSupabase as getSupabase } from './planner-client';
+import { getPlannerSupabase as getSupabase, onPlannerLocalSignOut } from './planner-client';
 
 interface AuthContextType {
   user: User | null;
@@ -47,8 +47,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     );
 
+    // Clear React auth state if signOutPlanner() fell back to local clear during a Supabase outage (#3082).
+    const unsubscribeLocalSignOut = onPlannerLocalSignOut(() => {
+      setSession(null);
+      setUser(null);
+      setIsLoading(false);
+    });
+
     return () => {
       subscription.unsubscribe();
+      unsubscribeLocalSignOut();
     };
   }, []);
 
