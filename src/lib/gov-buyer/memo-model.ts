@@ -18,6 +18,7 @@
  */
 
 import { RULE_OF_TWO_EXCLUSION_LABEL, type MarketResearchResult, type RuleOfTwoExclusion, type ScoredEntity } from '@/lib/gov-buyer/market-research';
+import { measuredCapableDepth } from '@/lib/gov-buyer/capable-depth';
 import type { AcquisitionContext } from '@/lib/gov-buyer/acquisition-context';
 import type { CompetitionDepth } from '@/lib/analytics/competition-depth';
 
@@ -32,14 +33,16 @@ export const TIER_LABEL: Record<string, string> = {
  * §3's reconciliation line (Reviewer A on #2859): the tier tallies include capable-tier firms that are NOT counted
  * (size for the NAICS, certification), so say how many count and why the rest do not, next to the tallies.
  */
-export function ruleOfTwoCountLine(r: Pick<MarketResearchResult, 'capableDepth' | 'ruleOfTwoExclusions' | 'query'>): string {
+export function ruleOfTwoCountLine(r: Pick<MarketResearchResult, 'capableDepth' | 'ruleOfTwoExclusions' | 'query' | 'dataDegraded'>): string {
+  const depth = measuredCapableDepth(r);
+  if (depth === null) return 'Counted toward the Rule of Two: not measured (award history unavailable).';
   const ex = r.ruleOfTwoExclusions;
   const parts = ex
     ? (Object.keys(RULE_OF_TWO_EXCLUSION_LABEL) as RuleOfTwoExclusion[])
         .filter((k) => (ex[k] ?? 0) > 0)
         .map((k) => `${ex[k]} ${RULE_OF_TWO_EXCLUSION_LABEL[k]}`)
     : [];
-  return `Counted toward the Rule of Two: ${r.capableDepth} (capable tier, small for NAICS ${r.query.naics}` +
+  return `Counted toward the Rule of Two: ${depth} (capable tier, small for NAICS ${r.query.naics}` +
     `${r.query.setAside && !/^(small business|sba|sb|small)$/i.test(r.query.setAside) ? `, ${r.query.setAside} certification not known to be expired` : ''}).` +
     (parts.length ? ` Not counted: ${parts.join('; ')}.` : '');
 }

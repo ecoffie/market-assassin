@@ -53,7 +53,7 @@ describe('Rule of Two gates on CAPABLE depth, not emerging (FM-03)', () => {
 
 describe('the tool surfaces capable_depth + an honest "wide but shallow" headline', () => {
   it('capable_depth is a first-class field + in _meta', () => {
-    expect(tool).toContain('capable_depth: number;');
+    expect(tool).toContain('capable_depth: number | null;');
     expect(tool).toContain('capable_depth: capableDepth');
   });
   it('the hint headline is CAPABLE-based and flags WIDE but SHALLOW', () => {

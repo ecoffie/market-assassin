@@ -44,6 +44,57 @@ export interface ResolvedCustomer {
 
 const LIVE_STATUSES: Stripe.Subscription.Status[] = ['active', 'trialing'];
 
+/**
+ * Statuses a customer can still manage or cancel in the billing portal. Wider than LIVE_STATUSES
+ * on purpose: a past-due, unpaid, or paused plan is non-terminal and the customer must be able
+ * to manage, resume, or cancel it.
+ */
+export const MANAGEABLE_SUB_STATUSES: readonly Stripe.Subscription.Status[] = [
+  'active',
+  'trialing',
+  'past_due',
+  'unpaid',
+  'paused',
+];
+
+/**
+ * Paginate every subscription for a Stripe customer (newest-first), stopping early when
+ * `stopWhen` matches. Prevents truncation at `limit: 10`/`20` when a customer has many
+ * older canceled/incomplete subscriptions ahead of a live/manageable plan.
+ */
+export async function listCustomerSubscriptions(
+  stripe: Stripe,
+  customerId: string,
+  opts: {
+    expand?: string[];
+    stopWhen?: (sub: Stripe.Subscription) => boolean;
+  } = {},
+): Promise<Stripe.Subscription[]> {
+  const out: Stripe.Subscription[] = [];
+  let startingAfter: string | undefined;
+  const maxPages = 20;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await stripe.subscriptions.list({
+      customer: customerId,
+      status: 'all',
+      limit: 100,
+      ...(opts.expand ? { expand: opts.expand } : {}),
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    const batch = res.data ?? [];
+    for (const sub of batch) {
+      out.push(sub);
+      if (opts.stopWhen?.(sub)) return out;
+    }
+    if (!res.has_more || batch.length === 0) break;
+    if (page === maxPages - 1) {
+      throw new Error(`listCustomerSubscriptions(${customerId}): exceeded ${maxPages} pages (truncated)`);
+    }
+    startingAfter = batch[batch.length - 1].id;
+  }
+  return out;
+}
+
 export async function resolveStripeCustomerByEmail(
   stripe: Stripe,
   email: string,
@@ -64,22 +115,110 @@ export async function resolveStripeCustomerByEmail(
   );
 
   // Look for a live subscription across ALL of the records, not just the newest.
+  // Preference order: active > trialing > other manageable (past_due/unpaid/paused) > any sub > oldest.
+  let trialingSubCustomer: Stripe.Customer | null = null;
+  let manageableSubCustomer: Stripe.Customer | null = null;
   let anySubCustomer: Stripe.Customer | null = null;
   for (const c of all) {
-    const subs = await stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 10 });
-    if (!subs.data.length) continue;
-    if (subs.data.some((s) => LIVE_STATUSES.includes(s.status))) {
+    const subs = await listCustomerSubscriptions(stripe, c.id, {
+      stopWhen: (s) => s.status === 'active',
+    });
+    if (!subs.length) continue;
+    if (subs.some((s) => s.status === 'active')) {
       return { customer: c, all, reason: 'active-sub' };
     }
-    // Remember the first record with ANY subscription, but keep looking for a live one.
+    if (!trialingSubCustomer && subs.some((s) => s.status === 'trialing')) {
+      trialingSubCustomer = c;
+    }
+    if (!manageableSubCustomer && subs.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status))) {
+      manageableSubCustomer = c;
+    }
+    // Remember the first record with ANY subscription, but keep looking for an active/trialing/manageable one.
     if (!anySubCustomer) anySubCustomer = c;
   }
+  if (trialingSubCustomer) return { customer: trialingSubCustomer, all, reason: 'active-sub' };
+  if (manageableSubCustomer) return { customer: manageableSubCustomer, all, reason: 'any-sub' };
   if (anySubCustomer) return { customer: anySubCustomer, all, reason: 'any-sub' };
 
   // No subscriptions anywhere → the ORIGINAL record. Deterministic, unlike Stripe's
   // newest-first default, so repeated calls don't bounce between records.
   const oldest = [...all].sort((a, b) => a.created - b.created)[0];
   return { customer: oldest, all, reason: 'oldest' };
+}
+
+export type CustomerSubscriptionRank = 'active' | 'trialing' | 'manageable' | 'none';
+
+/**
+ * Classify the highest-priority subscription a customer holds:
+ *   - 'active': active paid subscription (always wins first across linked emails)
+ *   - 'trialing': free trial (beats paused/unpaid/past_due and empty, loses to active)
+ *   - 'manageable': past_due, unpaid, or paused (preferred over empty/canceled, loses to active/trialing)
+ *   - 'none': no manageable subscription
+ */
+export async function customerSubscriptionRank(
+  stripe: Stripe,
+  customerId: string,
+): Promise<CustomerSubscriptionRank> {
+  const subs = await listCustomerSubscriptions(stripe, customerId, {
+    stopWhen: (s) => s.status === 'active',
+  });
+  if (subs.some((s) => s.status === 'active')) return 'active';
+  if (subs.some((s) => s.status === 'trialing')) return 'trialing';
+  if (subs.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status))) return 'manageable';
+  return 'none';
+}
+
+/**
+ * Does this customer hold a subscription the user can manage or cancel?
+ *
+ * Used to pick WHICH linked email's customer to open. It used to check `status: 'active'` only,
+ * so a plan on a free trial or past due on a linked address lost to an older record on the
+ * signed-in address: the portal opened on a customer with no plan and no cancel option.
+ */
+export async function hasManageableSubscription(stripe: Stripe, customerId: string): Promise<boolean> {
+  const subs = await listCustomerSubscriptions(stripe, customerId, {
+    stopWhen: (s) => MANAGEABLE_SUB_STATUSES.includes(s.status),
+  });
+  return subs.some((s) => MANAGEABLE_SUB_STATUSES.includes(s.status));
+}
+
+/**
+ * Pick the best Stripe customer across an ordered list of authorized candidate emails:
+ *   1. First candidate whose customer has an ACTIVE subscription
+ *   2. First candidate whose customer has a TRIALING subscription
+ *   3. First candidate whose customer has another MANAGEABLE (past_due/unpaid/paused) subscription
+ *   4. First candidate with any Stripe customer record
+ *
+ * Ensures an earlier trialing/paused/unpaid/past_due account never beats a later active linked
+ * account, while still surfacing trialing and manageable non-active plans when no active plan exists (#2228).
+ */
+export async function resolvePreferredLinkedCustomer(
+  stripe: Stripe,
+  candidateEmails: readonly string[],
+): Promise<{ customer: Stripe.Customer | null; resolvedVia: string | null }> {
+  let trialingMatch: { customer: Stripe.Customer; resolvedVia: string } | null = null;
+  let manageableMatch: { customer: Stripe.Customer; resolvedVia: string } | null = null;
+  let fallbackMatch: { customer: Stripe.Customer; resolvedVia: string } | null = null;
+
+  for (const candidate of candidateEmails) {
+    const r = await resolveStripeCustomerByEmail(stripe, candidate);
+    if (!r.customer) continue;
+    const rank = await customerSubscriptionRank(stripe, r.customer.id);
+    if (rank === 'active') {
+      return { customer: r.customer, resolvedVia: candidate };
+    }
+    if (rank === 'trialing' && !trialingMatch) {
+      trialingMatch = { customer: r.customer, resolvedVia: candidate };
+    }
+    if (rank === 'manageable' && !manageableMatch) {
+      manageableMatch = { customer: r.customer, resolvedVia: candidate };
+    }
+    if (!fallbackMatch) {
+      fallbackMatch = { customer: r.customer, resolvedVia: candidate };
+    }
+  }
+
+  return trialingMatch ?? manageableMatch ?? fallbackMatch ?? { customer: null, resolvedVia: null };
 }
 
 /**

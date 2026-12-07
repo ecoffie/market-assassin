@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { classifyNameHits, type AwardNameCandidate } from './name-resolution';
+import { describe, it, expect, vi } from 'vitest';
+import { classifyNameHits, resolveAwardCorpusByName, type AwardNameCandidate } from './name-resolution';
 
 const TANAQ: AwardNameCandidate[] = [
   { name: 'TANAQ SUPPORT SERVICES, LLC', uei: 'UM53UXL5QNF5', total_obligated: 261_903_825.7, award_count: 54 },
@@ -67,5 +67,28 @@ describe('classifyNameHits', () => {
     if (r.status !== 'unique') return;
     expect(r.uei).toBe('MMWUEI000001');
     expect(r.match).toBe('exact_dba_stem');
+  });
+});
+
+const bq = vi.hoisted(() => ({
+  searchRecipients: vi.fn(),
+  resolveCanonicalSlug: vi.fn(),
+  getRollupOrSingleBySlug: vi.fn(),
+}));
+vi.mock('@/lib/bigquery/recipients', () => ({ ...bq, recipientSlug: () => 'fixture' }));
+
+describe('warehouse name lookup completeness', () => {
+  it.each(['unavailable', 'success_zero'])('handles an empty %s name lookup', async (status) => {
+    bq.resolveCanonicalSlug.mockResolvedValue(null);
+    bq.getRollupOrSingleBySlug.mockResolvedValue(null);
+    bq.searchRecipients.mockResolvedValue({ rows: [], total: 0, status });
+    expect((await resolveAwardCorpusByName('Fixture')).status).toBe(status === 'unavailable' ? 'degraded' : 'none');
+  });
+
+  it.each(['resolveCanonicalSlug', 'getRollupOrSingleBySlug'] as const)('surfaces %s failures', async (method) => {
+    bq.resolveCanonicalSlug.mockResolvedValue(null);
+    bq.getRollupOrSingleBySlug.mockResolvedValue(null);
+    bq[method].mockRejectedValueOnce(new Error('warehouse unavailable'));
+    expect((await resolveAwardCorpusByName('Fixture')).status).toBe('degraded');
   });
 });
