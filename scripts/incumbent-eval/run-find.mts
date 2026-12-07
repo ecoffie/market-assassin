@@ -1,7 +1,7 @@
 /**
  * Incumbent retention test (T4), web arm: each web-enabled model tries to FIND the follow-on award and its winner.
  *
- *   NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected npx tsx scripts/incumbent-eval/run-find.mts [--only <id>] [--limit N]
+ *   NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected npx tsx scripts/incumbent-eval/run-find.mts [--only <id>] [--limit N] [--out-dir out/x] [--labels labels-x.json]
  *
  * Cases = every KEPT/LOST label in labels.json (facts from out/parents.json + out/pilot/parents.json).
  * Systems = the "+ web" systems of scripts/recompete-eval/systems.json (same models, effort, web plugin and prices
@@ -12,9 +12,9 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
 import { FIND_PROMPT_VERSION, findPrompt, gradeFind, parseFindAnswer, summarizeFind, type FindCase, type FindRow, type FindSummary } from '../../src/lib/evals/incumbent/followon-find';
-import { arg, OUT_DIR, ROOT, writeJson } from './common.mjs';
+import { arg, LABELS_PATH, OUT_DIR, ROOT, writeJson } from './common.mjs';
 
-const labels: Record<string, any> = JSON.parse(readFileSync(join(ROOT, 'labels.json'), 'utf8')).labels;
+const labels: Record<string, any> = JSON.parse(readFileSync(LABELS_PATH, 'utf8')).labels;
 const parents = new Map<string, any>();
 for (const f of [join(OUT_DIR, 'pilot', 'parents.json'), join(OUT_DIR, 'parents.json')]) {
   if (existsSync(f)) for (const p of JSON.parse(readFileSync(f, 'utf8')).parents) parents.set(p.piid, p);

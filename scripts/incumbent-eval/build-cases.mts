@@ -3,11 +3,13 @@
  * candidate follow-on awards for each. Public USAspending API, no key. Writes out/parents.json and
  * out/candidates.json for hand adjudication (step 2 writes labels.json).
  *
- *   npx tsx scripts/incumbent-eval/build-cases.mts [--n 60] [--seed incumbent-v1] [--from 2024-01-01] [--to 2025-03-31]
+ *   npx tsx scripts/incumbent-eval/build-cases.mts [--n 60] [--seed incumbent-v1] [--from 2024-01-01] [--to 2025-03-31] [--out-dir out/x] [--allow-recent] [--sign-from 2017] [--sign-to 2023] [--per-agency 8]
  *
  * Parents: COMPETED definitive contracts (type D) with a named recipient, for services (PSC starts with a letter; construction Y/Z and R&D A left
  * out because they are usually one-time work), $2M-$200M, signed 2017-2023, current end date inside the window.
- * The window closes at least 20 months before the run so a follow-on has had time to be awarded.
+ * The window closes at least 20 months before the run so a follow-on has had time to be awarded; --allow-recent
+ * overrides that (post-cutoff builds, where the follow-on may not exist yet and such parents are labelled PENDING/EXCLUDED).
+ * --out-dir writes somewhere other than out/ (relative to this folder).
  *
  * Candidates are found two ways, because a follow-on is not linked to its predecessor in USAspending:
  *   - same buyer: same sub-agency and PSC, signed from 12 months before to 9 months after the parent ended;
@@ -18,7 +20,7 @@
  */
 import { join } from 'node:path';
 import { seededRandom } from '../../src/lib/evals/gao-protest/cases';
-import { arg, OUT_DIR, writeJson } from './common.mjs';
+import { arg, flag, OUT_DIR, writeJson } from './common.mjs';
 
 const API = 'https://api.usaspending.gov/api/v2';
 const n = Number(arg('n') ?? 60);
@@ -26,6 +28,9 @@ const seed = arg('seed') ?? 'incumbent-v1';
 const from = arg('from') ?? '2024-01-01';
 const to = arg('to') ?? '2025-03-31';
 const perAgency = Number(arg('per-agency') ?? 8);
+if (!flag('allow-recent') && Date.parse(to) > Date.now() - 20 * 30.4375 * 864e5) {
+  throw new Error(`--to ${to} is less than 20 months ago, so follow-ons may not exist yet; pass --allow-recent to build anyway`);
+}
 
 async function call(path: string, body?: unknown): Promise<any> {
   for (let i = 0; ; i++) {
@@ -46,7 +51,7 @@ const ENDED_AGENCIES = new Set(['Agency for International Development']);
 
 // 1. Parent candidates, one search per signing quarter.
 const candidates = new Map<string, any>();
-for (let y = 2017; y <= 2023; y++) {
+for (let y = Number(arg('sign-from') ?? 2017); y <= Number(arg('sign-to') ?? 2023); y++) {
   for (const [a, b] of [['01-01', '03-31'], ['04-01', '06-30'], ['07-01', '09-30'], ['10-01', '12-31']]) {
     for (let page = 1; page <= 3; page++) {
       const r = await call('/search/spending_by_award/', {

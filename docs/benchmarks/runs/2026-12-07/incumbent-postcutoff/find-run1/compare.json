@@ -1,0 +1,43 @@
+{
+  "runs": [
+    {
+      "system": "haiku-5.5 + web",
+      "cases": 22,
+      "answered": 22,
+      "found_rate": 0.7272727272727273,
+      "keep_call": 0.6363636363636364,
+      "keep_call_lost": 0.6666666666666666,
+      "winner": 0.5909090909090909,
+      "piid": 0.45454545454545453,
+      "cost_usd": 0.37662229999999997,
+      "p50_s": 13.504
+    },
+    {
+      "system": "sonnet-5.5 + web",
+      "cases": 22,
+      "answered": 19,
+      "found_rate": 0.5454545454545454,
+      "keep_call": 0.5,
+      "keep_call_lost": 0.5555555555555556,
+      "winner": 0.5,
+      "piid": 0.3181818181818182,
+      "cost_usd": null,
+      "p50_s": 7.441
+    },
+    {
+      "system": "gemini-4-neon + web",
+      "cases": 22,
+      "answered": 8,
+      "found_rate": 0.22727272727272727,
+      "keep_call": 0.18181818181818182,
+      "keep_call_lost": 0.1111111111111111,
+      "winner": 0.18181818181818182,
+      "piid": 0.18181818181818182,
+      "cost_usd": null,
+      "p50_s": 12.523
+    }
+  ],
+  "prompt_version": "incumbent-followon-find-v1",
+  "cases": 22,
+  "updated_at": "2026-12-07T07:58:12.782Z"
+}

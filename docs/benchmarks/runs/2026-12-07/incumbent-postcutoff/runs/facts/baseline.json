@@ -1,0 +1,197 @@
+{
+  "summary": {
+    "system": "record numbers only (no model)",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 22,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.1794871794871795,
+    "auc_lo": 0.02857142857142857,
+    "auc_hi": 0.3904761904761905,
+    "brier": 0.327717549357976,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": -0.3556862725577812,
+    "accuracy": 0.3181818181818182,
+    "cost_usd": 0,
+    "p50_s": null,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.6346502383823885,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.6912234074990757,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.6175952892521136,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.4537522705357268,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.6029526843187555,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.4316583002343123,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.6062652536568257,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.451188577151449,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.6115455051816345,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.4742598439597581,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.6402119147487483,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.7548357517973188,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.7306965652042965,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.6335092763027205,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.5484517470377083,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.704881787718253,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.6522126247939445,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.6557012605396054,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.4317983701210449,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.1407089773682246,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.7404395147650261,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.6200718992062243,
+      "ms": 0,
+      "cost_usd": 0,
+      "ok": true
+    }
+  ]
+}

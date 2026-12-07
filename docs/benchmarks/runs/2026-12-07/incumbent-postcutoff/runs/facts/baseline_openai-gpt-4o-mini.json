@@ -1,0 +1,240 @@
+{
+  "model": {
+    "id": "baseline/openai-gpt-4o-mini",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-4o-mini",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.15,
+    "price_out_per_m": 0.6,
+    "price_source": "OpenRouter OpenAI endpoint, 2026-12-06",
+    "extra_body": {
+      "provider": {
+        "order": [
+          "OpenAI"
+        ],
+        "allow_fallbacks": false
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "64a79745e79d84d1",
+  "summary": {
+    "system": "baseline/openai-gpt-4o-mini",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 22,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.44871794871794873,
+    "auc_lo": 0.3076923076923077,
+    "auc_hi": 0.6,
+    "brier": 0.26136363636363635,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": -0.08119658119658135,
+    "accuracy": 0.5909090909090909,
+    "cost_usd": 0.00134025,
+    "p50_s": 0.907,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong position due to their existing contract performance and the nature of full and open competition may favor them if they have demonstrated satisfactory service.",
+      "ms": 893,
+      "cost_usd": 0.00006075,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The incumbent has a strong position due to being the sole offeror and the nature of the work likely favors continuity.",
+      "ms": 1244,
+      "cost_usd": 0.000059399999999999994,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the work and there was only one offer received, indicating a potentially favorable position.",
+      "ms": 1194,
+      "cost_usd": 0.00005655,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong position due to their experience and the small business set-aside, but competition is significant.",
+      "ms": 1064,
+      "cost_usd": 0.00006225,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong performance record in similar contracts, which increases their likelihood of winning the follow-on.",
+      "ms": 989,
+      "cost_usd": 0.00006,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong chance of retaining the contract due to their prior performance and the HUBZone set-aside, which may favor them if they remain compliant.",
+      "ms": 1101,
+      "cost_usd": 0.000063,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong chance of retaining the contract due to their established performance and the small business set-aside nature of the competition.",
+      "ms": 907,
+      "cost_usd": 0.00006135,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong position due to their experience and the small business set-aside nature of the contract.",
+      "ms": 847,
+      "cost_usd": 0.00006014999999999999,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may provide a competitive advantage in a set-aside environment.",
+      "ms": 901,
+      "cost_usd": 0.00006735,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract was awarded through full and open competition, indicating a competitive environment but also a solid performance history.",
+      "ms": 898,
+      "cost_usd": 0.00006195,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in managed service support and the contract was awarded through full and open competition, indicating a competitive environment but also a potential preference for continuity.",
+      "ms": 749,
+      "cost_usd": 0.00006615000000000001,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in managing similar services, which may favor their chances in the recompete.",
+      "ms": 709,
+      "cost_usd": 0.0000609,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong position with experience in the specific work area and a competitive bidding environment with multiple offers.",
+      "ms": 720,
+      "cost_usd": 0.000056099999999999995,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent, Truveta Inc, is a small business and has competition but may have an advantage due to existing performance and relationships with the CDC.",
+      "ms": 1146,
+      "cost_usd": 0.0000615,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong chance of retaining the contract due to being the sole offeror and the small business set-aside nature of the competition.",
+      "ms": 951,
+      "cost_usd": 0.00006315,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.8,
+      "reason": "The incumbent has a strong position with no competition at the award and a significant contract value.",
+      "ms": 816,
+      "cost_usd": 0.000053099999999999996,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong chance of retaining the contract due to their existing performance and the competitive landscape.",
+      "ms": 765,
+      "cost_usd": 0.00005684999999999999,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a women-owned small business and there was significant competition, but their established presence and experience in the contract may favor their retention.",
+      "ms": 1416,
+      "cost_usd": 0.00005925,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent is an 8(a) small business and the contract is set aside for 8(a) competition, which increases their chances of retaining the work.",
+      "ms": 935,
+      "cost_usd": 0.00007185,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has been the sole offeror and has a long-term contract, indicating a strong likelihood of retaining the work.",
+      "ms": 954,
+      "cost_usd": 0.000057900000000000005,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong position due to their established relationship and experience with the buyer, but competition remains a factor.",
+      "ms": 886,
+      "cost_usd": 0.00006,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific service area and the contract is set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 791,
+      "cost_usd": 0.00006075,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-07T07:54:35.405Z"
+}
