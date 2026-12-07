@@ -39,7 +39,7 @@ interface Business {
 
 interface Research {
   marketDepth: number;
-  capableDepth: number;
+  capableDepth: number | null;
   ruleOfTwoMet: boolean | null;   // null = could not assess (#1289), NOT 'not met'
   // DEFECT-9A: prefer these — a bare `false` conflates "fewer than two exist" with
   // "we evaluated only part of the eligible population".
@@ -496,7 +496,7 @@ export default function GovMarketResearchPage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Stat label="Qualified small businesses" value={data.marketDepth.toLocaleString()} accent
                   sub="Excludes registered-only firms" />
-                <Stat label="Capable depth" value={data.capableDepth.toLocaleString()}
+                <Stat label="Capable depth" value={data.capableDepth?.toLocaleString() ?? 'Not measured'}
                   sub="Active performers + capable" />
                 <Stat label="Active performers" value={(data.counts.active_performer ?? 0).toLocaleString()}
                   sub="Won relevant work recently" />

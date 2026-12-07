@@ -15,6 +15,8 @@ import {
   AWARDS_COLUMNS,
   AWARDS_LEGACY_COLUMNS,
   classifyAwardsSchema,
+  COMPETITION_COLUMNS,
+  competitionSelectExpr,
   IDV_IDENTITY_COLUMNS,
   IDV_IDENTITY_REQUIRED,
   idvIdentitySelectExpr,
@@ -22,7 +24,7 @@ import {
   mergeColumns,
   rebuildSelectExpr,
 } from './awards-schema';
-import { buildAwardsMergeSql, resolveIdvIdentityColumnsMode } from './merge-sql';
+import { buildAwardsMergeSql, resolveCompetitionColumnsMode, resolveIdvIdentityColumnsMode } from './merge-sql';
 
 const ROOT = join(__dirname, '..', '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
@@ -35,8 +37,11 @@ const ROLLBACK_99 = 'tasks/idv-vehicle-foundation/99-rollback.sql';
 const targets = (cols: readonly { target: string }[]) => cols.map((c) => c.target);
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 const IDV = targets(IDV_IDENTITY_COLUMNS);
+const COMP = targets(COMPETITION_COLUMNS);
 const ALL = targets(AWARDS_COLUMNS);
 const MERGE_ALL = ALL.filter((c) => !MERGE_EXEMPT.has(c));
+/** The MERGE with IDV on and competition off: legacy 41 + IDV 7 = 48. */
+const MERGE_THROUGH_IDV = MERGE_ALL.filter((c) => !COMP.includes(c));
 
 const mergeBase = {
   awardsTable: '`market-assasin.usaspending.awards`',
@@ -98,12 +103,16 @@ function mergeParts(sql: string) {
 }
 
 describe('canonical awards schema', () => {
-  it('is 51 live legacy columns + 7 IDV identity columns = 58, no duplicates', () => {
+  it('is 51 live legacy columns + 7 IDV identity + 9 competition = 67, no duplicates', () => {
     expect(AWARDS_LEGACY_COLUMNS).toHaveLength(51);
     expect(IDV_IDENTITY_COLUMNS).toHaveLength(7);
-    expect(AWARDS_COLUMNS).toHaveLength(58);
-    expect(new Set(ALL).size).toBe(58);
-    expect(targets(AWARDS_COLUMNS.slice(51))).toEqual(IDV);
+    expect(COMPETITION_COLUMNS).toHaveLength(9);
+    expect(AWARDS_COLUMNS).toHaveLength(67);
+    expect(new Set(ALL).size).toBe(67);
+    expect(targets(AWARDS_COLUMNS.slice(51, 58))).toEqual(IDV);
+    expect(targets(AWARDS_COLUMNS.slice(58))).toEqual(COMP);
+    // number_of_offers_received is the one INT64 among the competition columns.
+    expect(COMPETITION_COLUMNS.filter((c) => c.type !== 'STRING').map((c) => c.target)).toEqual(['number_of_offers_received']);
     // ordering_period_end_date is the one DATE among the identity columns.
     expect(IDV_IDENTITY_COLUMNS.find((c) => c.target === 'ordering_period_end_date')?.type).toBe('DATE');
   });
@@ -180,14 +189,32 @@ describe('build-derived.sql (full rebuild) == AWARDS_COLUMNS', () => {
 });
 
 describe('weekly MERGE == AWARDS_COLUMNS − MERGE_EXEMPT', () => {
-  it('with IDV on: SELECT and INSERT == all 58 − exec_*, UPDATE SET == same − txn_id', () => {
+  it('with IDV on (competition off): SELECT and INSERT == legacy 41 + IDV 7, UPDATE SET == same − txn_id', () => {
     const m = mergeParts(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true }));
+    expect(m.selectAliases).toEqual(MERGE_THROUGH_IDV);
+    expect(m.insertCols).toEqual(MERGE_THROUGH_IDV);
+    expect(m.insertVals).toEqual(MERGE_THROUGH_IDV.map((c) => `S.${c}`));
+    expect(m.updateTargets).toEqual(MERGE_THROUGH_IDV.filter((c) => c !== 'txn_id'));
+    for (const col of IDV_IDENTITY_COLUMNS) expect(m.selectText).toContain(idvIdentitySelectExpr(col));
+    expect(targets(mergeColumns({ idvIdentityColumns: true }))).toEqual(MERGE_THROUGH_IDV);
+    for (const c of COMP) expect(m.selectText).not.toContain(c);
+  });
+
+  it('with IDV and competition on: SELECT and INSERT == all 67 − exec_*, UPDATE SET == same − txn_id', () => {
+    const m = mergeParts(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true, competitionColumns: true }));
     expect(m.selectAliases).toEqual(MERGE_ALL);
     expect(m.insertCols).toEqual(MERGE_ALL);
-    expect(m.insertVals).toEqual(MERGE_ALL.map((c) => `S.${c}`));
     expect(m.updateTargets).toEqual(MERGE_ALL.filter((c) => c !== 'txn_id'));
-    for (const col of IDV_IDENTITY_COLUMNS) expect(m.selectText).toContain(idvIdentitySelectExpr(col));
-    expect(targets(mergeColumns({ idvIdentityColumns: true }))).toEqual(MERGE_ALL);
+    for (const col of COMPETITION_COLUMNS) expect(m.selectText).toContain(competitionSelectExpr(col));
+    expect(targets(mergeColumns({ idvIdentityColumns: true, competitionColumns: true }))).toEqual(MERGE_ALL);
+    // Unknown is never zero: offers is SAFE_CAST from the string field, never COALESCEd.
+    expect(m.selectText).not.toMatch(/COALESCE\([^)]*number_of_offers_received/);
+  });
+
+  it('competition off is BYTE-IDENTICAL to the statement without the option (no drift for today\'s ingest)', () => {
+    expect(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true, competitionColumns: false }))
+      .toBe(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true }));
+    expect(buildAwardsMergeSql({ ...mergeBase, competitionColumns: false })).toBe(buildAwardsMergeSql(mergeBase));
   });
 
   it('with IDV off: the legacy 41 columns (51 − exec_*), no IDV column anywhere', () => {
@@ -235,6 +262,30 @@ describe('IDV DDL / backfill / rollback == IDV_IDENTITY_COLUMNS', () => {
     expect(drops).toEqual(IDV);
     const live = sql.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('--'));
     expect(live).toEqual([]);
+  });
+});
+
+describe('competition-column gate (tasks/competition-fields/): mirrors the IDV gate', () => {
+  const legacy = AWARDS_LEGACY_COLUMNS.map((c) => ({ name: c.target, dataType: c.type }));
+  const idv = IDV_IDENTITY_COLUMNS.map((c) => ({ name: c.target, dataType: c.type }));
+  const comp = COMPETITION_COLUMNS.map((c) => ({ name: c.target, dataType: c.type }));
+  it('none present → absent (MERGE unchanged); all 9 → present', () => {
+    expect(resolveCompetitionColumnsMode([...legacy, ...idv])).toBe('absent');
+    expect(resolveCompetitionColumnsMode([...legacy, ...idv, ...comp])).toBe('present');
+  });
+  it('partial → throws (a half-applied DDL is a config error)', () => {
+    expect(() => resolveCompetitionColumnsMode([...legacy, ...idv, ...comp.slice(0, 4)])).toThrow();
+  });
+  it('a STRING number_of_offers_received is refused (type, not just name)', () => {
+    const wrong = [...legacy, ...idv, ...comp.map((c) => (c.name === 'number_of_offers_received' ? { ...c, dataType: 'STRING' } : c))];
+    expect(() => resolveCompetitionColumnsMode(wrong)).toThrow(/number_of_offers_received/);
+  });
+  it('required + absent → throws (never silently leaves the columns out once required)', () => {
+    expect(() => resolveCompetitionColumnsMode([...legacy, ...idv], { required: true })).toThrow();
+    expect(resolveCompetitionColumnsMode([...legacy, ...idv, ...comp], { required: true })).toBe('present');
+  });
+  it('the IDV gate still accepts a table that also carries the competition columns', () => {
+    expect(resolveIdvIdentityColumnsMode([...legacy, ...idv, ...comp])).toBe('present');
   });
 });
 

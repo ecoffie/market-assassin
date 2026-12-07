@@ -1,0 +1,74 @@
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- 99 — ROLLBACK for the competition columns                               ⛔ NOT EXECUTED
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- Every statement is COMMENTED OUT so running this file whole does nothing (enforced by
+-- scripts/audit-awards-schema-writers.mjs and awards-schema-parity.unit.test.ts). Uncomment only
+-- the section for the step being undone. Every write step in README.md is preceded by a zero-copy
+-- SNAPSHOT, so every rollback below is exact, not a re-derivation.
+
+-- ── §0  Pre-write snapshot (README — run BEFORE 01 / 02, not a rollback) ─────────────────────
+-- CREATE SNAPSHOT TABLE `market-assasin.usaspending.awards_snap_pre_competition_fields`
+--   CLONE `market-assasin.usaspending.awards`
+--   OPTIONS (expiration_timestamp = TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 30 DAY));
+-- A snapshot stores only bytes that later CHANGE in the base table, so it is ~free until the
+-- backfill rewrites partitions. (The principal needs createSnapshot + deleteSnapshot because of the
+-- expiration option — see tasks/idv-vehicle-foundation/PRODUCTION-LEDGER.md; a `CREATE TABLE … CLONE`
+-- is the fallback.)
+
+-- ── §A  Undo 01 (DDL) — drop the 9 columns ──────────────────────────────────────────────────
+-- FIRST: if COMPETITION_COLUMNS_REQUIRED has been flipped to true, revert that commit and deploy it
+-- BEFORE dropping — otherwise the next weekly ingest REFUSES to run (required && absent).
+-- With the flag false, the code gate `resolveCompetitionColumnsMode` sees 'absent' and the ingest
+-- MERGE returns to the byte-identical statement without them. Dropping a column is metadata-only;
+-- no other column's data is touched. Drop ALL 9 or none — a partial schema makes the ingest refuse.
+-- Every value in these columns (backfill AND weekly MERGE writes since 01) is lost; restore from
+-- the §0 snapshot (§C) if they are wanted back.
+-- ALTER TABLE `market-assasin.usaspending.awards`
+--   DROP COLUMN IF EXISTS extent_competed_code,
+--   DROP COLUMN IF EXISTS extent_competed,
+--   DROP COLUMN IF EXISTS solicitation_procedures_code,
+--   DROP COLUMN IF EXISTS number_of_offers_received,
+--   DROP COLUMN IF EXISTS fair_opportunity_limited_sources_code,
+--   DROP COLUMN IF EXISTS fair_opportunity_limited_sources,
+--   DROP COLUMN IF EXISTS other_than_full_and_open_competition_code,
+--   DROP COLUMN IF EXISTS type_of_set_aside_code,
+--   DROP COLUMN IF EXISTS fed_biz_opps_code;
+-- ⚠️ After §A, build-derived.sql still SELECTS these 9 columns (awards-schema.ts AWARDS_COLUMNS),
+-- so a later full rebuild re-creates them filled from awards_raw. To retire them for good, also
+-- remove COMPETITION_COLUMNS from awards-schema.ts + build-derived.sql in a reviewed commit.
+
+-- ── §B  Undo 02 (backfill) for ONE fiscal_year — restore that partition's 9 columns ─────────
+-- Snapshot for this (README step 4, before the first 02 run — same statement as §0, new name):
+-- CREATE SNAPSHOT TABLE `market-assasin.usaspending.awards_snap_pre_competition_backfill`
+--   CLONE `market-assasin.usaspending.awards`
+--   OPTIONS (expiration_timestamp = TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 30 DAY));
+-- 02 wrote only NULL → value, but after 01 the weekly MERGE ALSO writes these columns, so "set back
+-- to NULL" would erase MERGE writes too. Restore from the snapshot instead, one FY at a time:
+-- UPDATE `market-assasin.usaspending.awards` T
+-- SET extent_competed_code = S.extent_competed_code, extent_competed = S.extent_competed,
+--     solicitation_procedures_code = S.solicitation_procedures_code,
+--     number_of_offers_received = S.number_of_offers_received,
+--     fair_opportunity_limited_sources_code = S.fair_opportunity_limited_sources_code,
+--     fair_opportunity_limited_sources = S.fair_opportunity_limited_sources,
+--     other_than_full_and_open_competition_code = S.other_than_full_and_open_competition_code,
+--     type_of_set_aside_code = S.type_of_set_aside_code, fed_biz_opps_code = S.fed_biz_opps_code
+-- FROM `market-assasin.usaspending.awards_snap_pre_competition_backfill` S   -- README step 4: taken AFTER 01, BEFORE the first 02 run
+-- WHERE T.txn_id = S.txn_id AND T.fiscal_year = 2024 AND S.fiscal_year = 2024;
+-- This returns the 9 columns of that FY to the snapshot state — it also reverts any weekly-MERGE
+-- writes to them in that FY since the snapshot (re-run the ingest window afterwards if needed).
+-- (A snapshot taken before 01 has no such columns; for that case §A is the undo.)
+
+-- ── §C  Full restore from the §0 snapshot (exact) ───────────────────────────────────────────
+-- Restore into a NEW table first, verify, then swap — never overwrite blind. NOTE: this also rolls
+-- back every weekly MERGE since the snapshot; re-run the ingest for that window afterwards.
+-- CREATE TABLE `market-assasin.usaspending.awards_restored`
+--   CLONE `market-assasin.usaspending.awards_snap_pre_competition_fields`;
+-- -- verify row count / MAX(action_date) on awards_restored, then:
+-- ALTER TABLE `market-assasin.usaspending.awards` RENAME TO awards_rolled_back_competition;
+-- ALTER TABLE `market-assasin.usaspending.awards_restored` RENAME TO awards;
+-- Then rebuild recipients (scripts/usaspending-ingest/rebuild-recipients-from-awards.sql). Within
+-- 7 days, `FOR SYSTEM_TIME AS OF` time travel is an alternative source for the CLONE.
+
+-- ── §D  Undo the code ───────────────────────────────────────────────────────────────────────
+-- Revert the commit on feat/competition-fields-ingest. The code is safe to ship BEFORE 01: with the
+-- columns absent the MERGE is the existing statement byte-for-byte (golden-pinned).
