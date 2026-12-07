@@ -2882,7 +2882,7 @@ to the block verdict — known status never hides a real problem.
 **Proof:** `classifySpecialAccount()` reads the existing comp/advocate/partner
 registries (campaign-exclusions, advocate-accounts, partner-referrals);
 `computeVerdict()` short-circuits to an ok-level label for them (unless refunded).
-Verified live: westover105 → "Advocate — Sue Kranes — complimentary Pro" (no
+Verified live: customer B → "Advocate — (name removed) — complimentary Pro" (no
 reason required); [email removed] → "Comp / testimonial"; a random email still
 warns + requires a source. Typecheck + full build pass.
 

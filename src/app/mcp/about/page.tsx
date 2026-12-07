@@ -5,7 +5,7 @@
  * both assumed. Answers: what MCP is in plain terms, why a GovCon user wants Mindy
  * inside their AI agent, what it unlocks (the four tool layers, grounded in the real
  * catalog), the no-fabrication contract (the trust moat), who it's for → CTAs to
- * Connect (/mcp) and See pricing (/mcp/pricing). Copy sourced from
+ * Connect (/mcp) and Credit plans for AI agents (/mcp/pricing). Copy sourced from
  * docs/marketing/MCP-WHITEPAPER.md; tool names are the real, live ones.
  *
  * Server component (no interactivity) — matches the /mcp dark design system so it
@@ -110,7 +110,7 @@ export default function McpAboutPage() {
               Start 14-day free trial
             </Link>
             <Link href="/mcp/pricing" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-5 py-2.5 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
-              See pricing
+              Credit plans for AI agents
             </Link>
             <Link href="/mcp/setup" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-5 py-2.5 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
               Step-by-step setup guide
@@ -217,7 +217,7 @@ export default function McpAboutPage() {
               Start 14-day free trial
             </Link>
             <Link href="/mcp/pricing" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-6 py-3 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
-              See pricing
+              Credit plans for AI agents
             </Link>
           </div>
           <p className="mx-auto mt-4 text-[12px] text-(--mp-muted)">14-day free trial of Pro or Team. Already a member? <Link href="/mcp" className="underline underline-offset-2">Connect your agent</Link>.</p>
