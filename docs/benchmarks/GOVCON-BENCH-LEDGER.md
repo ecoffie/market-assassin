@@ -316,7 +316,28 @@ or a split of the work). Caveat: the recorded end date already includes every ex
 test is the end date as it stood 6 to 12 months earlier (modification history; next step). Script:
 `scripts/incumbent-eval/timing.mts` (inputs: T4 `labels.json` + `out/*parents.json` + `out/candidates.json`).
 
+**T6 proper (2026-12-07), end date as it stood before the follow-on.** Public USAspending modification files
+(`scripts/incumbent-eval/timing-history.mts`) for 43 of the 82 contracts (the other 39 were still queued at USAspending
+when the download was stopped; the BigQuery `awards` table holds the same per-modification `pop_end_date` and should
+replace the download). As-of date = follow-on start minus the lead time; known end = end date on the last modification
+signed by then.
+
+| Lead time | Median gap (start − known end) | Within 30 days | Within 90 days | Starts >90 days later | Kept median | Lost median |
+|---|---|---|---|---|---|---|
+| 0 (hindsight) | +1 day | 67% | 77% | 9% | +1 | −20.5 |
+| 90 days | +1 day | 53% | 79% | 12% | +1 | +1 |
+| 180 days | +1 day | 44% | 67% | 28% | +31 | +1 |
+| 365 days | +118 days | 28% | 44% | 53% | +154 | +16 |
+
+Read: 3 to 6 months out, the end date on record is a good timer (two thirds within 90 days). A year out it is not:
+half the follow-ons start more than 90 days after the end date then on record, because extensions come later. Kept
+contracts drift most (median +154 days at a year), which fits bridges and extensions granted to an incumbent who then
+keeps the work. Caveat: 43 contracts, not a random half (the ones USAspending built first).
+
+
 ## Log
+
+- 2026-12-07: T6 proper on 43/82 (USAspending mod files): end date 90–180 days out is a good timer (67–79% within 90 days); a year out, 53% of follow-ons start >90 days later. Remaining 39 to come from BigQuery `awards` instead.
 
 - 2026-12-07: Open-weight baselines on T4 + T5 (GLM 5.3 best: 0.73 / 59.5%). T4 web finished (Gemini 67%/59% on losses, Terra 54%/24%). Held-out: Mindy (Haiku + Mindy data) 23/34 with 28 false alarms; Terra + web 21/34, 47. Key limit raised to $400; $195 used. Opus not rerun (cost).
 
