@@ -53,10 +53,19 @@ function parseRegistries(raw: string): AccountRegistries {
   // Optional checksum: `counts: { advocates, compTestimonial, internalCanaries }`. When present, every list must have
   // exactly that many entries, so a truncated paste reads as unavailable instead of as a shorter list.
   if (counts !== undefined) {
-    const expected = counts as Partial<Record<keyof AccountRegistries, unknown>> | null;
+    if (!counts || typeof counts !== 'object' || Array.isArray(counts)) {
+      throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES counts must be an object');
+    }
+    const expected = counts as Record<string, unknown>;
     const lists = { advocates, compTestimonial, internalCanaries };
+    const allowedKeys = new Set(Object.keys(lists));
+    for (const key of Object.keys(expected)) {
+      if (!allowedKeys.has(key)) {
+        throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES counts has an unexpected key');
+      }
+    }
     for (const key of Object.keys(lists) as Array<keyof typeof lists>) {
-      if (!expected || typeof expected !== 'object' || expected[key] !== lists[key].length) {
+      if (expected[key] !== lists[key].length) {
         throw new Error(`MINDY_PRIVATE_ACCOUNT_REGISTRIES counts.${key} does not match the list`);
       }
     }

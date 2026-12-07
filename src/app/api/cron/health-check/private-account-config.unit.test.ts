@@ -31,12 +31,26 @@ describe('Private Account Config check', () => {
     expect(r.message).toContain('MINDY_PRIVATE_ACCOUNT_REGISTRIES is missing');
   });
 
-  it('flags a malformed INTERNAL_TEST_EMAILS entry without echoing it', () => {
+  it('flags a malformed INTERNAL_TEST_EMAILS entry (including consecutive dots) without echoing it', () => {
     vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', VALID);
-    vi.stubEnv('INTERNAL_TEST_EMAILS', 'tester@example.org,tester.example.org');
+    vi.stubEnv('INTERNAL_TEST_EMAILS', 'tester@example.org,tester.example.org,tester@example..org');
     const r = privateAccountConfigCheck();
     expect(r.passed).toBe(false);
-    expect(r.message).toContain('1 malformed entry');
+    expect(r.message).toContain('2 malformed entries');
     expect(JSON.stringify(r)).not.toContain('tester.example.org');
+    expect(JSON.stringify(r)).not.toContain('tester@example..org');
+  });
+
+  it('flags malformed MINDY_PRIVATE_ACCOUNT_REGISTRIES without echoing addresses in result or console.error', () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sentinel = 'sentinel-secret@example.org';
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', `{"advocates":[{"email":"${sentinel}"}`); // invalid JSON
+    vi.stubEnv('INTERNAL_TEST_EMAILS', 'tester@example.org');
+    const r = privateAccountConfigCheck();
+    expect(r.passed).toBe(false);
+    expect(r.message).toContain('MINDY_PRIVATE_ACCOUNT_REGISTRIES is malformed');
+    expect(JSON.stringify(r)).not.toContain(sentinel);
+    expect(JSON.stringify(errSpy.mock.calls)).not.toContain(sentinel);
   });
 });
