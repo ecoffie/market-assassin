@@ -14,6 +14,7 @@ vi.mock('@/lib/sam/solicitation-documents', () => ({ getSolicitationDocuments: (
 import { assembleNoticeSourceText } from '@/lib/sam/notice-identity';
 import { extractComplianceMatrix } from './compliance-matrix';
 import { classifyBillingOutcome } from '@/lib/mcp/credit-integrity';
+import { runMcpTool } from '@/lib/mcp/tool-registry';
 
 const BASE = 'SECTION E - SOLICITATION PROVISIONS\n\nE.1  52.212-1  INSTRUCTIONS TO OFFERORS\n\nQuotes shall be emailed to the Contracting Officer by the closing date.\n';
 const AMD = 'AMENDMENT 0001\n\nThe closing date is extended to October 30, 2026 at 10:00 EST.\n';
@@ -131,6 +132,23 @@ describe('extract_compliance_matrix — truth contract', () => {
     const r = await extractComplianceMatrix({ rfp_text: BASE });
     expect(r.requirements.map((x) => x.source_doc)).toEqual(['Provided rfp_text']);
     expect(r.withheld.map((x) => x.withheld_reason)).toEqual(['unverifiable']);
+  });
+
+  it('threads samCacheOnly into getSolicitationDocuments only when explicitly requested', async () => {
+    docsMock.mockResolvedValue(pkg([doc('36C24226Q0857_1.docx', BASE)]));
+    llmReturns([{ id: 'REQ-001', requirement: 'Email quotes to the Contracting Officer.', category: 'submission', source_quote: 'Quotes shall be emailed to the Contracting Officer by the closing date.' }]);
+
+    await extractComplianceMatrix({ notice_id: 'n1', samCacheOnly: true });
+    expect(docsMock).toHaveBeenLastCalledWith({ noticeId: 'n1', textMode: 'full', samCacheOnly: true });
+
+    await extractComplianceMatrix({ notice_id: 'n1' });
+    expect(docsMock).toHaveBeenLastCalledWith({ noticeId: 'n1', textMode: 'full' });
+
+    await runMcpTool('extract_compliance_matrix', { notice_id: 'n1' }, { userEmail: 'test@example.com', samCacheOnly: true });
+    expect(docsMock).toHaveBeenLastCalledWith({ noticeId: 'n1', textMode: 'full', samCacheOnly: true });
+
+    await runMcpTool('extract_compliance_matrix', { notice_id: 'n1' }, { userEmail: 'test@example.com' });
+    expect(docsMock).toHaveBeenLastCalledWith({ noticeId: 'n1', textMode: 'full' });
   });
 });
 

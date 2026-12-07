@@ -208,9 +208,9 @@ Runbook: **`docs/runbooks/decision-makers-sam-contacts.md`**. Read it before tou
 `federal_contacts` ingest; don't re-derive.
 - `federal_contacts` is now the registered source **`decision_makers_sam_contacts`** (dataset
   `decision_makers`) with a durable checkpoint in `decision_makers_sync_state` and its own
-  `cron_jobs` row `sync-decision-makers` (`0 */2 * * *`). It previously had **no schedule at
-  all** — only an unawaited `fetch()` from `sync-sam-opportunities`, sweeping an ~11-day rolling
-  window while 50.8% of rows went 90+ days untouched.
+  `cron_jobs` row `sync-decision-makers` (`0 */2 * * *`). Previously unscheduled, it relied on
+  an unawaited `fetch()` from `sync-sam-opportunities` to sweep an ~11-day window while 50.8%
+  of rows went 90+ days untouched.
 - ⚠️ **The cursor is `sam_opportunities.created_at`, never `posted_date`.** 34,906 notices
   (16.8%) are created >2 days after they were posted (worst 30 days), so a posted_date cursor
   silently skips every backdated arrival. Do not "improve" this.
