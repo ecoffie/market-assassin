@@ -502,7 +502,18 @@ async function rerunAndDrift(admin) {
     die(`drift survived a rerun: ${JSON.stringify(after)}`);
   }
 
+  const ATTRIBUTES = 'role attributes are not the narrow login defined above';
   const refusals = [
+    ...[
+      ['reader with CREATEDB', 'ALTER ROLE scorecard_reader CREATEDB'],
+      ['reader with CREATEROLE', 'ALTER ROLE scorecard_reader CREATEROLE'],
+      ['reader with REPLICATION', 'ALTER ROLE scorecard_reader REPLICATION'],
+      ['reader with BYPASSRLS', 'ALTER ROLE scorecard_reader BYPASSRLS'],
+      ['reader with SUPERUSER', 'ALTER ROLE scorecard_reader SUPERUSER'],
+      ['rotator with CREATEDB', 'ALTER ROLE scorecard_rotator CREATEDB'],
+      ['rotator with BYPASSRLS', 'ALTER ROLE scorecard_rotator BYPASSRLS'],
+      ['rotator with SUPERUSER', 'ALTER ROLE scorecard_rotator SUPERUSER'],
+    ].map(([label, drift]) => [`${label} (attribute drift)`, drift, ATTRIBUTES]),
     ['a PUBLIC table grant', 'GRANT SELECT ON public.cron_jobs TO PUBLIC', 'effective table privilege'],
     ['a PUBLIC column grant', 'GRANT SELECT (error) ON public.cron_job_runs TO PUBLIC', 'effective column'],
     ['a divergent audit table', 'ALTER TABLE public.scorecard_credential_audit ADD COLUMN password text', 'audit table'],

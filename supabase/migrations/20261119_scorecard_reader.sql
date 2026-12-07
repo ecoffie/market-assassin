@@ -449,7 +449,7 @@ BEGIN
            OR r.rolreplication OR r.rolbypassrls
            OR r.rolconnlimit <> CASE WHEN r.oid = reader THEN 3 ELSE 2 END)
   ) THEN
-    bad := bad || 'role attributes are not the narrow login defined above';
+    bad := bad || 'role attributes are not the narrow login defined above'::text;
   END IF;
 
   -- 2. Memberships.
