@@ -30,23 +30,23 @@ beforeEach(() => { document.body.innerHTML = ''; });
 
 describe('Your subscriptions: trial end date', () => {
   it('trialing: shows "Trial ends <trial end date>" and never "Renews"', async () => {
-    payload = { plan: 'pro', planLabel: 'Pro', subscriptions: [{ ...base, status: 'trialing', trialEnd: '2026-12-20T12:00:00.000Z', currentPeriodEnd: '2026-12-20T12:00:00.000Z' }] };
+    payload = { plan: 'pro', planLabel: 'Pro', subscriptions: [{ ...base, status: 'trialing', trialEnd: '2031-12-20T12:00:00.000Z', currentPeriodEnd: '2031-12-20T12:00:00.000Z' }] };
     const el = await render();
-    expect(el.textContent).toContain('Trial ends Dec 20, 2026');
+    expect(el.textContent).toContain('Trial ends Dec 20, 2031');
     expect(el.textContent).not.toContain('Renews');
   });
 
   it('trialing without trialEnd: falls back to the current period end (in Stripe the trial is the current period)', async () => {
-    payload = { plan: 'pro', planLabel: 'Pro', subscriptions: [{ ...base, status: 'trialing', currentPeriodEnd: '2026-12-21T12:00:00.000Z' }] };
+    payload = { plan: 'pro', planLabel: 'Pro', subscriptions: [{ ...base, status: 'trialing', currentPeriodEnd: '2031-12-21T12:00:00.000Z' }] };
     const el = await render();
-    expect(el.textContent).toContain('Trial ends Dec 21, 2026');
+    expect(el.textContent).toContain('Trial ends Dec 21, 2031');
     expect(el.textContent).not.toContain('Renews');
   });
 
   it('active: still shows "Renews <date>"', async () => {
-    payload = { plan: 'pro', planLabel: 'Pro', subscriptions: [{ ...base, status: 'active', currentPeriodEnd: '2027-01-15T12:00:00.000Z' }] };
+    payload = { plan: 'pro', planLabel: 'Pro', subscriptions: [{ ...base, status: 'active', currentPeriodEnd: '2032-01-15T12:00:00.000Z' }] };
     const el = await render();
-    expect(el.textContent).toContain('Renews Jan 15, 2027');
+    expect(el.textContent).toContain('Renews Jan 15, 2032');
     expect(el.textContent).not.toContain('Trial ends');
   });
 });
