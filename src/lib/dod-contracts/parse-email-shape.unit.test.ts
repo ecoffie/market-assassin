@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PARSER_VERSION, parseAnnouncement, parseParagraph, stripCss } from './parse';
 import { LIST_FIRST } from './__fixtures__/archive-list-first';
 import { AWARD_COUNT, EXPECTED_COMPONENTS, dec7ShapedEmail, type HeadingStyle } from './__fixtures__/dec7-shaped-email';
+
+beforeAll(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+});
+afterAll(() => vi.useRealTimers());
 
 const STYLES: HeadingStyle[] = ['plain', 'zero-width', 'mixed-case', 'decorated', 'run-in'];
 
