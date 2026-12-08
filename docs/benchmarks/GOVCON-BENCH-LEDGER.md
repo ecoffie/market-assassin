@@ -427,6 +427,7 @@ Web arm (prompt `incumbent-followon-find-v1`, OpenRouter web plugin), kept/lost 
 
 ## Log
 
+- 2026-12-08: Follow-on finder held-out test set built and hand-labelled: 86 unseen parents (none in earlier labels), 47 scorable (27 kept / 20 lost), frozen inputs in `runs/2026-12-08/finder-holdout/`, labels in `scripts/incumbent-eval/labels-holdout.json`. For scoring #3152 and #3160.
 - 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.25-0.3 wide); re-run after DoD posting lag (about March 2027).
 - 2026-12-07: T6 proper on all 82 from BigQuery `awards` (Codex Local, read-only, 9.05 GB): BigQuery and USAspending agree 172/172. End date 90 days out: 83% within 90 days; 180 days: median +32; a year: median +154, 63% start >90 days later.
 
