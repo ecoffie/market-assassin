@@ -1370,6 +1370,14 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     const email = customer.email.toLowerCase();
     console.log(`🚫 FHC subscription canceled for: ${email}`);
 
+    // Finish the independent FHC revocation before asking Stripe to retry the membership decision.
+    let membershipRegistryRetry = false;
+    const fhcResponse = (body: Record<string, unknown>) => {
+      if (!membershipRegistryRetry) return NextResponse.json(body);
+      processedEvents.delete(event.id);
+      return NextResponse.json({ ...body, received: false, retry: 'membership_pro', reason: 'advocate_registry_unavailable' }, { status: 503 });
+    };
+
     // $99 Pro Member plan ended → end the Mindy Pro it gave, only if this link granted it and nothing else grants
     // Pro (membership-pro.ts). Independent of the FHC tool flags below; a lookup error keeps access and alerts.
     try {
@@ -1397,11 +1405,10 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       });
       console.log(`[stripe-webhook] membership Pro end for ${email}:`, memPlan);
       if (memPlan.action === 'kept' && memPlan.keep === 'check_failed' && memPlan.detail === ADVOCATE_REGISTRY_UNAVAILABLE) {
-        // Same scoped retry as the app path: unknown registry -> Stripe redelivers; never 200-and-forget.
-        processedEvents.delete(event.id);
-        return NextResponse.json({ received: false, action: 'membership_pro_retry', reason: 'advocate_registry_unavailable' }, { status: 503 });
+        membershipRegistryRetry = true;
+      } else if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') {
+        await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
       }
-      if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
       if (memPlan.action === 'revoke') {
         const { applyMemberGrant } = await import('@/lib/admin/member-grants');
         const r = await applyMemberGrant({
@@ -1434,7 +1441,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     console.log(`[stripe-webhook] FHC subscription ${subscription.id} ended for ${email}:`, plan);
     if (plan.action !== 'revoke') {
       if (plan.action === 'kept' && plan.keep === 'check_failed') await alertCheckFailed('FHC', email, plan.detail);
-      return NextResponse.json({ received: true, action: `fhc_access_${plan.action}`, plan });
+      return fhcResponse({ received: true, action: `fhc_access_${plan.action}`, plan });
     }
 
     // KV first, so the audit row records what KV actually did. Only the keys whose access was revoked: a kept
@@ -1505,7 +1512,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       return NextResponse.json({ received: false, action: 'revocation_incomplete', revoked: plan.revoke, kvFailed: !wroteKv, profileFailed }, { status: 500 });
     }
 
-    return NextResponse.json({
+    return fhcResponse({
       received: true,
       action: 'revoked',
       email,

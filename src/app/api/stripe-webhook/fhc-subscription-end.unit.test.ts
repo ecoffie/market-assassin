@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { MEMBERSHIP_GRANT_ACTOR } from '@/lib/billing/membership-pro';
 import { purchasesQuery } from '@/lib/billing/__test-helpers__/postgrest-purchases-mock';
 
 const h = vi.hoisted(() => ({
@@ -21,6 +22,8 @@ const h = vi.hoisted(() => ({
   customers: [{ id: 'cus_1', email: 'Member@Example.com' }] as Array<{ id: string; email: string }>,
   subsByCustomer: {} as Record<string, Array<Record<string, unknown>>>,
   proRevoked: [] as string[],
+  membershipGrant: null as Record<string, unknown> | null,
+  membershipRevokes: [] as Record<string, unknown>[],
   customerEmail: 'Member@Example.com',
   osproKv: null as unknown,
   kvGetFails: false,
@@ -34,6 +37,7 @@ vi.mock('@/lib/briefings/access', () => ({
   revokeBriefingsAccessBothSides: vi.fn(async (e: string) => { h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] }; }),
 }));
 vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false, advocateStatus: () => h.advocate, ADVOCATE_REGISTRY_UNAVAILABLE: 'advocate registry unavailable' }));
+vi.mock('@/lib/admin/member-grants', () => ({ applyMemberGrant: vi.fn(async (input: Record<string, unknown>) => { h.membershipRevokes.push(input); return { success: true }; }) }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
 vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
 vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));
@@ -75,9 +79,10 @@ vi.mock('@supabase/supabase-js', () => ({
         select: chain,
         eq: () => q,
         is: () => q,
+        in: () => q,
         order: () => q,
         limit: () => q,
-        then: (res: (v: unknown) => unknown) => res({ data: [], error: null }),
+        then: (res: (v: unknown) => unknown) => res({ data: table === 'mi_admin_grants' && h.membershipGrant ? [h.membershipGrant] : [], error: null }),
         update: (u: Record<string, unknown>) => {
           if (table === 'user_profiles') h.profileUpdates.push(u);
           if (table === 'user_notification_settings') h.settingsUpdates.push(u);
@@ -106,6 +111,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://sb.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
+  h.membershipGrant = null; h.membershipRevokes = [];
   h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
   h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false; h.profileFails = false; h.advocate = false;
 });
@@ -143,6 +149,25 @@ describe('FHC subscription end (Stripe webhook)', () => {
     expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
     expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
     expect(h.audits).toHaveLength(1);
+  });
+
+  it('revokes independent FHC access before asking Stripe to retry the membership decision', async () => {
+    h.advocate = null;
+    h.membershipGrant = { actor_email: MEMBERSHIP_GRANT_ACTOR, action: 'grant', tier: 'pro' };
+    const cancellation = event('evt_fhc_registry_retry', 'customer.subscription.deleted', 'canceled');
+
+    const first = await post(cancellation);
+    expect(first.status).toBe(503);
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
+    expect(h.kvDeleted).toEqual(expect.arrayContaining(['ma:member@example.com', 'ospro:member@example.com']));
+    expect(await first.json()).toMatchObject({ received: false, retry: 'membership_pro', reason: 'advocate_registry_unavailable' });
+
+    expect(h.membershipRevokes).toEqual([]);
+    h.advocate = false;
+    const replay = await post(cancellation);
+    expect(replay.status).toBe(200);
+    expect((await replay.json()).action).toBe('revoked');
+    expect(h.membershipRevokes).toEqual([expect.objectContaining({ targetEmail: 'member@example.com', tier: 'pro', action: 'revoke' })]);
   });
 
   it('a REFUNDED Hunter Pro purchase does not keep the flag (completed purchases only)', async () => {

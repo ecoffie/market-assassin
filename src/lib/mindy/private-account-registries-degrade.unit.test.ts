@@ -33,7 +33,7 @@ describe.each([
   ['missing', undefined, 'missing'],
   ['malformed JSON', '{not json', 'malformed'],
   ['wrong shape', JSON.stringify({ advocates: [] }), 'malformed'],
-  ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: [], internalCanaries: [] }), 'malformed'],
+  ['invalid email', JSON.stringify({ ...JSON.parse(VALID), advocates: [{ email: 'nope' }] }), 'malformed'],
 ])('registry %s (production)', (_label, raw, reason) => {
   it('the safe read never throws and reports the reason; operator scripts still throw', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -73,6 +73,16 @@ describe.each([
     expect(() => isExcludedFromMetrics('someone@example.org')).toThrow(/MINDY_PRIVATE_ACCOUNT_REGISTRIES/);
   });
 });
+
+it.each(['advocates', 'compTestimonial', 'internalCanaries'] as const)(
+  'treats a registry with an empty %s roster as malformed',
+  (key) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    prod(JSON.stringify({ ...JSON.parse(VALID), [key]: [] }));
+    expect(readPrivateAccountRegistries()).toEqual({ ok: false, reason: 'malformed' });
+    expect(privateRegistriesAvailable()).toBe(false);
+  },
+);
 
 describe('registry present and valid (production)', () => {
   it('behaves exactly as the old lists did', () => {
@@ -156,10 +166,6 @@ describe('admin metrics: UNKNOWN on a registry outage, never a fallback number',
     const memberUi = read('src/components/admin/MemberAccessSection.tsx');
     expect(memberUi).toContain("special?.kind === 'unknown'");
     expect(memberUi).toContain('Comp/advocate status unknown');
-  });
-  it('the webhook retries (503) ONLY for the registry-unknown case, on both subscription-end paths', () => {
-    const src = read('src/app/api/stripe-webhook/route.ts');
-    expect(src.match(/detail === ADVOCATE_REGISTRY_UNAVAILABLE\) \{\s*\n(?:\s*\/\/[^\n]*\n)*\s*processedEvents\.delete\(event\.id\);\s*\n\s*return NextResponse\.json\(\{ received: false, action: '(app_access|membership_pro)_retry'/g)?.length).toBe(2);
   });
 });
 
