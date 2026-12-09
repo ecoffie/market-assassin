@@ -45,7 +45,7 @@ curl -s "https://tools.govcongiants.org/api/cron/daily-alerts?password=$ADMIN_PA
 # Check: SMTP delivery rate > 95%
 
 # 3. SAM.gov API responding
-curl -s -H "Authorization: Bearer $CRON_SECRET" "https://tools.govcongiants.org/api/cron/health-check" | jq '.results'
+curl -s -H "Authorization: Bearer $CRON_SECRET" "https://getmindy.ai/api/cron/health-check" | jq '.results[] | select(.category == "SAM.gov APIs") | {name, passed}'
 # Expected: "healthy"
 
 # 4. Correct users receive alerts

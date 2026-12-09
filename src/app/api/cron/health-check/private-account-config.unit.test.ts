@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import * as cronAuth from '@/lib/cron/cron-request-auth';
+import * as retry from '@/lib/health/retry-once';
+import * as alerts from '@/lib/ops-alert';
 import { GET, privateAccountConfigCheck } from './route';
 
 const VALID = JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'] });
@@ -66,4 +68,28 @@ it('rejects requests through the shared cron guard when no secret is configured'
 
   expect(guard).toHaveBeenCalledWith(request);
   expect(response.status).toBe(401);
+});
+
+it('accepts a configured bearer and runs health checks', async () => {
+  vi.stubEnv('CRON_SECRET', 'unit-test-cron');
+  const checks = vi.spyOn(retry, 'runWithOneRetry').mockResolvedValue({ passed: true, message: 'mocked' });
+  const response = await GET(new NextRequest('http://localhost/api/cron/health-check', {
+    headers: { authorization: 'Bearer unit-test-cron' },
+  }));
+
+  expect(response.status).toBe(200);
+  expect(checks).toHaveBeenCalled();
+});
+
+it('does not run checks or alert for an unauthorized email-triggering request', async () => {
+  vi.stubEnv('CRON_SECRET', 'unit-test-cron');
+  const checks = vi.spyOn(retry, 'runWithOneRetry');
+  const sendAlert = vi.spyOn(alerts, 'sendOpsAlert');
+  const response = await GET(new NextRequest('http://localhost/api/cron/health-check?email=true', {
+    headers: { authorization: 'Bearer wrong-test-value' },
+  }));
+
+  expect(response.status).toBe(401);
+  expect(checks).not.toHaveBeenCalled();
+  expect(sendAlert).not.toHaveBeenCalled();
 });
