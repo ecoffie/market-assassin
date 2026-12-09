@@ -15,12 +15,17 @@ const RECIPIENT = 'https://api.usaspending.gov/api/v2/recipient/';
 const SEARCH_LIMIT = 100;
 const MAX_SEARCH_PAGES = 3;
 
-export interface FindAnyOptions { fetchImpl?: typeof fetch; signal?: AbortSignal }
+export interface FindAnyOptions {
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  /** Replay harnesses compare matcher versions on one captured pool. Production uses the default. */
+  matcher?: typeof matchFollowOn;
+}
 export type FindAnyResult = (FollowOnMatch & { status: 'ok' }) | { status: 'failed'; error: string };
 
 const FIELDS = [
   'Award ID', 'Recipient Name', 'Recipient UEI', 'recipient_id', 'Start Date', 'End Date', 'Award Amount', 'Description',
-  'Awarding Office', 'Place of Performance State Code', 'NAICS', 'PSC', 'generated_internal_id',
+  'Awarding Office', 'Awarding Sub Agency', 'Place of Performance State Code', 'NAICS', 'PSC', 'generated_internal_id',
 ];
 
 function shiftMonths(ymd: string, months: number): string {
@@ -44,6 +49,7 @@ const toCandidate = (r: Row): FollowOnCandidate & { recipient_id: string | null 
   amount: reportedAmount(s(r['Award Amount'])),
   description: s(r['Description']) || null,
   awarding_office: s(r['Awarding Office']) || null,
+  awarding_sub_agency: s(r['Awarding Sub Agency']) || null,
   place_state: s(r['Place of Performance State Code']) || null,
   naics_code: parseUsaspendingNaics(r['NAICS']).code,
   psc_code: code(r['PSC']),
@@ -86,7 +92,7 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
     }
   }
 
-  const m = matchFollowOn(p, pool);
+  const m = (opts.matcher ?? matchFollowOn)(p, pool);
   // A loss on name and UEI alone may still be the incumbent's parent company: check the winner's parent UEI once.
   if (m.outcome === 'lost' && m.award) {
     const rid = pool.find((c) => c.piid === m.award!.piid)?.recipient_id;

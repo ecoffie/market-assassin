@@ -11,7 +11,7 @@
 -- chosen so each step still works when an earlier one already ran:
 --   1. both roles lose LOGIN and their open sessions end (step 1 of revocation; a terminated
 --      backend cannot reconnect because LOGIN is gone)
---   2. the two policies are dropped
+--   2. the four scorecard_reader_select policies are dropped
 --   3. both functions are dropped (that removes their EXECUTE grants)
 --   4. every remaining direct grant to either role, and every membership, is revoked
 --   5. anything still owned by or granted to either role is dropped with DROP OWNED BY
@@ -66,6 +66,12 @@ BEGIN
   END IF;
   IF to_regclass('public.institute_sources') IS NOT NULL THEN
     DROP POLICY IF EXISTS scorecard_reader_select ON public.institute_sources;
+  END IF;
+  IF to_regclass('public.cron_jobs') IS NOT NULL THEN
+    DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_jobs;
+  END IF;
+  IF to_regclass('public.cron_job_runs') IS NOT NULL THEN
+    DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_job_runs;
   END IF;
 END $$;
 

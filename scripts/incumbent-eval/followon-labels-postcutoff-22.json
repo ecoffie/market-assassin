@@ -1,0 +1,115 @@
+{
+ "source": "T4 post-cutoff hand labels, ecoffie/market-assassin 6fb9a32b5 scripts/incumbent-eval/labels-postcutoff.json (KEPT/LOST only, 22 cases). Labelled 2026-12-07 by the system builder, so a smoke check, not an independent key.",
+ "labels": {
+  "12319821C0004": {
+   "outcome": "KEPT",
+   "followon": "12319826C5002",
+   "winner": null
+  },
+  "1605C223C0027": {
+   "outcome": "KEPT",
+   "followon": "1605C226C0016",
+   "winner": null
+  },
+  "1605C521C0001": {
+   "outcome": "KEPT",
+   "followon": "1605C526F00014",
+   "winner": null
+  },
+  "1605JE20C0007": {
+   "outcome": "KEPT",
+   "followon": "1605JE26C0002",
+   "winner": null
+  },
+  "1605JE20C0008": {
+   "outcome": "KEPT",
+   "followon": "1605JE26C0004",
+   "winner": null
+  },
+  "1605JW20C0004": {
+   "outcome": "KEPT",
+   "followon": "1605JW26F00010",
+   "winner": null
+  },
+  "1605JW21C0001": {
+   "outcome": "LOST",
+   "followon": "1605JE26F00006",
+   "winner": "ARBOR E & T LLC"
+  },
+  "1605JW21C0006": {
+   "outcome": "KEPT",
+   "followon": "1605JE27C0002",
+   "winner": null
+  },
+  "36C24821C0013": {
+   "outcome": "LOST",
+   "followon": "36C24826C0008",
+   "winner": "SUPERIOR KEYSTONE LLC"
+  },
+  "47QDCA19C0002": {
+   "outcome": "KEPT",
+   "followon": "47QPCA26F0022",
+   "winner": "ERNST & YOUNG LLP"
+  },
+  "47QFCA20C0003": {
+   "outcome": "LOST",
+   "followon": "47QFCA26C0002",
+   "winner": "INTEGRATED QUALITY SOLUTIONS, LLC"
+  },
+  "47QFCA22C0006": {
+   "outcome": "LOST",
+   "followon": "47QFCA26C0002",
+   "winner": "INTEGRATED QUALITY SOLUTIONS, LLC"
+  },
+  "75D30124C18440": {
+   "outcome": "KEPT",
+   "followon": "75D30126F00001",
+   "winner": null
+  },
+  "75D30124C18488": {
+   "outcome": "KEPT",
+   "followon": "75D30126C21285",
+   "winner": null
+  },
+  "75N90025C00004": {
+   "outcome": "KEPT",
+   "followon": "75N98027C00002",
+   "winner": null
+  },
+  "75R60219C00001": {
+   "outcome": "LOST",
+   "followon": "75R60226F34001",
+   "winner": "CUSTOMER VALUE PARTNERS, LLC"
+  },
+  "88310320C00003": {
+   "outcome": "LOST",
+   "followon": "88310327F00004",
+   "winner": "ISLAND EMPIRE TECHNOLOGY SYSTEMS LLC"
+  },
+  "89233121CNA000172": {
+   "outcome": "LOST",
+   "followon": "89233126CNA000445",
+   "winner": "CHENEGA SENTINEL 360, LLC"
+  },
+  "89243321CAU000003": {
+   "outcome": "KEPT",
+   "followon": "89303026CAU000031",
+   "winner": null
+  },
+  "SP060021C8348": {
+   "outcome": "KEPT",
+   "followon": "SP060026C8380",
+   "winner": null
+  },
+  "TCC17HQC0006": {
+   "outcome": "LOST",
+   "followon": "2031JW26C00008",
+   "winner": "VISION SERVICE PLAN INSURANCE CO."
+  },
+  "W81K0021C3001": {
+   "outcome": "LOST",
+   "followon": "W81K0026FA132",
+   "winner": "AIMS-USGP JV LLC"
+  }
+ }
+}

@@ -35,6 +35,8 @@ const si = (i: number) => ({ ['--i' as string]: i }) as CSSProperties;
 
 /** The `?example=` id the page was opened with (null on the server, so the first paint matches). */
 const noSubscribe = () => () => {};
+/** Open a new Claude chat with the text prefilled (cards and the composer share this). */
+const claudeNewChatUrl = (text: string) => `https://claude.ai/new?q=${encodeURIComponent(text)}`;
 const readExampleParam = () => new URLSearchParams(window.location.search).get(GALLERY_EXAMPLE_PARAM);
 
 export default function Gallery({ items }: { items: GalleryItem[] }) {
@@ -191,21 +193,36 @@ function Card({ item, big = false, seed, onOpen }: { item: GalleryItem; big?: bo
   );
 }
 
-/** The sticky "already inside your AI" prompt bar. Types prompt openings, never full prompts. */
+/**
+ * The sticky "already inside your AI" prompt bar. Types prompt openings, never full prompts.
+ * The animation pauses while the bar is hovered, focused or has a text selection inside it, so a
+ * visitor can select and copy the shown starter; its button opens that starter in Claude.
+ */
 function Composer() {
   const [text, setText] = useState('');
+  const [idx, setIdx] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const hold = useRef({ hover: false, focus: false });
   useEffect(() => {
     const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduce) {
       setText(GALLERY_STARTERS[0] + '…');
       return;
     }
-    let idx = 0;
+    const selecting = () => {
+      const sel = document.getSelection?.();
+      return !!sel && !sel.isCollapsed && !!rootRef.current?.contains(sel.anchorNode);
+    };
+    let i = 0;
     let pos = 0;
     let phase: 'type' | 'hold' | 'erase' = 'type';
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      const full = GALLERY_STARTERS[idx] + '…';
+      if (hold.current.hover || hold.current.focus || selecting()) {
+        timer = setTimeout(tick, 250);
+        return;
+      }
+      const full = GALLERY_STARTERS[i] + '…';
       if (phase === 'type') {
         pos++;
         setText(full.slice(0, pos));
@@ -219,7 +236,8 @@ function Composer() {
         setText(full.slice(0, pos));
         if (pos === 0) {
           phase = 'type';
-          idx = (idx + 1) % GALLERY_STARTERS.length;
+          i = (i + 1) % GALLERY_STARTERS.length;
+          setIdx(i);
         }
         timer = setTimeout(tick, pos === 0 ? 300 : 16);
       }
@@ -228,7 +246,16 @@ function Composer() {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div className="cmp" role="region" aria-label="Try Mindy in your AI">
+    <div
+      ref={rootRef}
+      className="cmp"
+      role="region"
+      aria-label="Try Mindy in your AI"
+      onMouseEnter={() => (hold.current.hover = true)}
+      onMouseLeave={() => (hold.current.hover = false)}
+      onFocus={() => (hold.current.focus = true)}
+      onBlur={() => (hold.current.focus = false)}
+    >
       <a className="cmp-top" href="/mcp">
         Connect Mindy MCP to generate <span aria-hidden="true">›</span>
       </a>
@@ -248,8 +275,8 @@ function Composer() {
             <span>Claude · ChatGPT</span>
           </span>
         </span>
-        <a className="cmp-go" href="/mcp">
-          Generate in Claude
+        <a className="cmp-go" href={claudeNewChatUrl(GALLERY_STARTERS[idx])} target="_blank" rel="noopener noreferrer">
+          Try this in Claude
         </a>
       </div>
     </div>
@@ -296,7 +323,7 @@ function Detail({ item, prompts, onClose }: { item: GalleryItem; prompts: Prompt
                 <button type="button" className="mp-btn mp-btn--primary mp-btn--sm" onClick={copy}>
                   {copied ? 'Copied' : 'Copy prompt'}
                 </button>
-                <a className="mp-btn mp-btn--secondary mp-btn--sm" href={`https://claude.ai/new?q=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+                <a className="mp-btn mp-btn--secondary mp-btn--sm" href={claudeNewChatUrl(text)} target="_blank" rel="noopener noreferrer">
                   Open in Claude
                 </a>
                 <a className="mp-btn mp-btn--secondary mp-btn--sm" href={`https://chatgpt.com/?q=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">

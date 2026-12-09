@@ -1,0 +1,550 @@
+{
+ "source": "T4 hand labels, ecoffie/market-assassin 6fb9a32b5 scripts/incumbent-eval/labels.json (KEPT/LOST only). outcome, follow-on PIID and winner name are public USAspending facts.",
+ "labels": {
+  "1231ME18C0005": {
+   "outcome": "KEPT",
+   "followon": "12RADA23C0004",
+   "winner": null
+  },
+  "1305M319CNFFS0013": {
+   "outcome": "KEPT",
+   "followon": "1305M324F0391",
+   "winner": null
+  },
+  "15DDHQ18C00000009": {
+   "outcome": "KEPT",
+   "followon": "15DDHQ23C00000002",
+   "winner": "TATITLEK FEDERAL SERVICES LLC"
+  },
+  "15M30019CA3700001": {
+   "outcome": "KEPT",
+   "followon": "15M30023PA3700014",
+   "winner": null
+  },
+  "1605JE20C0009": {
+   "outcome": "LOST",
+   "followon": "1605JE23F00003",
+   "winner": "ADAMS AND ASSOCIATES INC"
+  },
+  "1605JE22C0001": {
+   "outcome": "LOST",
+   "followon": "1605JE23F00001",
+   "winner": "ADAMS AND ASSOCIATES INC"
+  },
+  "1630DC18C0013": {
+   "outcome": "KEPT",
+   "followon": "1605C223C0031",
+   "winner": "IUPAT FINISHING TRADES INSTITUTE"
+  },
+  "1630DC18C0016": {
+   "outcome": "KEPT",
+   "followon": "1605C223C0030",
+   "winner": null
+  },
+  "1630DC18C0037": {
+   "outcome": "KEPT",
+   "followon": "1605AE23F00002",
+   "winner": null
+  },
+  "1630J119C0003": {
+   "outcome": "KEPT",
+   "followon": "1605JE24C0012",
+   "winner": null
+  },
+  "1630J119C0004": {
+   "outcome": "LOST",
+   "followon": "1605JE24C0011",
+   "winner": "ARBOR E & T LLC"
+  },
+  "1630J119C0006": {
+   "outcome": "KEPT",
+   "followon": "1605JE24C0007",
+   "winner": null
+  },
+  "1630J219C0001": {
+   "outcome": "KEPT",
+   "followon": "1605JE24C0010",
+   "winner": null
+  },
+  "1630J319C0001": {
+   "outcome": "LOST",
+   "followon": "1605JE24C0001",
+   "winner": "STRATEGIX MANAGEMENT LLC"
+  },
+  "1630J319C0002": {
+   "outcome": "LOST",
+   "followon": "1605JE24C0008",
+   "winner": "EDUCATION & TRAINING RESOURCES LLC"
+  },
+  "1630J319C0003": {
+   "outcome": "LOST",
+   "followon": "1605JE24C0014",
+   "winner": "COVENANT LEARNING SOLUTIONS LLC"
+  },
+  "1630J519C0002": {
+   "outcome": "LOST",
+   "followon": "1605JW24C0003",
+   "winner": "HORIZONS YOUTH SERVICES, L.C."
+  },
+  "1630J619C0001": {
+   "outcome": "KEPT",
+   "followon": "1605JW24C0001",
+   "winner": null
+  },
+  "1630J619C0006": {
+   "outcome": "LOST",
+   "followon": "1605JW25C0003",
+   "winner": "ADAMS AND ASSOCIATES INC"
+  },
+  "16PBGC20C0011": {
+   "outcome": "KEPT",
+   "followon": "16PBGC25C0053",
+   "winner": null
+  },
+  "19AQMM18C0012": {
+   "outcome": "KEPT",
+   "followon": "19AQMM24C0006",
+   "winner": "G4S JORDAN JV"
+  },
+  "19AQMM18C0115": {
+   "outcome": "KEPT",
+   "followon": "19AQMM24C0025",
+   "winner": "G4S IVORY COAST JV"
+  },
+  "19AQMM18C0220": {
+   "outcome": "KEPT",
+   "followon": "19AQMM23C0137",
+   "winner": "G4S NETHERLANDS JV"
+  },
+  "19AQMM18C0237": {
+   "outcome": "KEPT",
+   "followon": "19AQMM24F1288",
+   "winner": "ASRC FEDERAL HIGHLAND TECHNOLOGY, INC"
+  },
+  "2032H818C00021": {
+   "outcome": "KEPT",
+   "followon": "2032H824C00001",
+   "winner": null
+  },
+  "20342821C00001": {
+   "outcome": "LOST",
+   "followon": "20342823F00013",
+   "winner": "SIKICH CPA LLC"
+  },
+  "2082AA19C00001": {
+   "outcome": "KEPT",
+   "followon": "2082AA24C00002",
+   "winner": null
+  },
+  "24322619C0007": {
+   "outcome": "KEPT",
+   "followon": "24322625F0002",
+   "winner": null
+  },
+  "28321318C00060088": {
+   "outcome": "KEPT",
+   "followon": "28321323C00060017",
+   "winner": null
+  },
+  "36C10G18C0106": {
+   "outcome": "KEPT",
+   "followon": "36C10X23F0054",
+   "winner": "CONCOURSE FEDERAL GROUP LLC"
+  },
+  "36C10G20C0004": {
+   "outcome": "KEPT",
+   "followon": "36C10G25C0006",
+   "winner": null
+  },
+  "36C24519C0074": {
+   "outcome": "KEPT",
+   "followon": "36C24526C0002",
+   "winner": null
+  },
+  "47QFCA18C0040": {
+   "outcome": "KEPT",
+   "followon": "47QFCA23C0004",
+   "winner": null
+  },
+  "47QFWA18C0008": {
+   "outcome": "LOST",
+   "followon": "47QFWA23C0003",
+   "winner": "TRIDENT MILITARY SYSTEMS LLC"
+  },
+  "50310219C0091": {
+   "outcome": "LOST",
+   "followon": "50310224F0124",
+   "winner": "CASEPOINT, LLC"
+  },
+  "693JK419C500009": {
+   "outcome": "KEPT",
+   "followon": "693JK424C500002",
+   "winner": "BERING STRAITS PROFESSIONAL SERVICES, LLC"
+  },
+  "693KA818C00010": {
+   "outcome": "KEPT",
+   "followon": "693KA924C00021",
+   "winner": null
+  },
+  "697DCK18C00026": {
+   "outcome": "KEPT",
+   "followon": "697DCK23C00346",
+   "winner": null
+  },
+  "70B03C20C00000007": {
+   "outcome": "LOST",
+   "followon": "70B03C24C00000017",
+   "winner": "CHENEGA GOVERNMENT MISSION SOLUTIONS, LLC"
+  },
+  "70CTD018C00000001": {
+   "outcome": "KEPT",
+   "followon": "70CMSD23C00000001",
+   "winner": null
+  },
+  "70FA2019C00000001": {
+   "outcome": "LOST",
+   "followon": "70FA2024F00000009",
+   "winner": "POTAWATOMI TRAINING LLC"
+  },
+  "70LGLY18CGLB00003": {
+   "outcome": "LOST",
+   "followon": "70LGLY25CGLB00004",
+   "winner": "T47 INTERNATIONAL, INC."
+  },
+  "70LGLY20CGLB00002": {
+   "outcome": "LOST",
+   "followon": "70LGLY24CGLB00003",
+   "winner": "IVANTIS GROUP INC"
+  },
+  "70RHAD18C00000003": {
+   "outcome": "KEPT",
+   "followon": "70RWMD24F00000001",
+   "winner": "AMENTUM SERVICES, INC."
+  },
+  "70Z02320CM0200600": {
+   "outcome": "KEPT",
+   "followon": "70Z02325CBSX20001",
+   "winner": null
+  },
+  "75A50119C00079": {
+   "outcome": "KEPT",
+   "followon": "75A50224F80034",
+   "winner": null
+  },
+  "75D30119C05226": {
+   "outcome": "KEPT",
+   "followon": "75D30124C19450",
+   "winner": null
+  },
+  "75D30122C14933": {
+   "outcome": "KEPT",
+   "followon": "75D30125C20439",
+   "winner": null
+  },
+  "75FCMC18C0036": {
+   "outcome": "LOST",
+   "followon": "75FCMC23C0058",
+   "winner": "FEDPATH SOLUTIONS LLC"
+  },
+  "75FCMC18C0055": {
+   "outcome": "KEPT",
+   "followon": "75FCMC23F0134",
+   "winner": null
+  },
+  "75FCMC20C0001": {
+   "outcome": "KEPT",
+   "followon": "75FCMC25CJ001",
+   "winner": null
+  },
+  "75H71119C00001": {
+   "outcome": "KEPT",
+   "followon": "75H71124C00002",
+   "winner": null
+  },
+  "75N90019C00009": {
+   "outcome": "KEPT",
+   "followon": "75N90025C00004",
+   "winner": null
+  },
+  "75N91019C00001": {
+   "outcome": "KEPT",
+   "followon": "75N91024F00002",
+   "winner": null
+  },
+  "75N91019C00008": {
+   "outcome": "KEPT",
+   "followon": "75N91024C00024",
+   "winner": null
+  },
+  "75N93018C00014": {
+   "outcome": "KEPT",
+   "followon": "75N93024C00003",
+   "winner": null
+  },
+  "75N94019C00013": {
+   "outcome": "KEPT",
+   "followon": "75N94024F00001",
+   "winner": null
+  },
+  "75N95019C00023": {
+   "outcome": "LOST",
+   "followon": "75N95024C00002",
+   "winner": "MIAMI ENVIRONMENTAL & ENERGY SOLUTIONS LLC"
+  },
+  "75N96018C00006": {
+   "outcome": "KEPT",
+   "followon": "75N96024C00002",
+   "winner": null
+  },
+  "75Q80119C00006": {
+   "outcome": "LOST",
+   "followon": "75Q80125F80001",
+   "winner": "MOST INVESTMENTS, LLC"
+  },
+  "80AFRC18C0024": {
+   "outcome": "LOST",
+   "followon": "80AFRC24FA002",
+   "winner": "CHENEGA GLOBAL PROTECTION, LLC"
+  },
+  "80GSFC17C0015": {
+   "outcome": "LOST",
+   "followon": "80GSFC25P0001",
+   "winner": "ARES TECHNICAL SERVICES CORPORATION"
+  },
+  "80JSC019C0007": {
+   "outcome": "LOST",
+   "followon": "80KSC024FA137",
+   "winner": "CHENEGA GLOBAL PROTECTION, LLC"
+  },
+  "89233119CNA000072": {
+   "outcome": "LOST",
+   "followon": "89233124CNA000349",
+   "winner": "YULISTA SOLUTIONS, LLC"
+  },
+  "89243118CSC000013": {
+   "outcome": "KEPT",
+   "followon": "89243124CSC000170",
+   "winner": "SIMMONS & GOLDEN SECURITY LLC"
+  },
+  "91990019C0043": {
+   "outcome": "KEPT",
+   "followon": "91990025C0001",
+   "winner": null
+  },
+  "91990019C0045": {
+   "outcome": "KEPT",
+   "followon": "91990025C0003",
+   "winner": null
+  },
+  "91990019C0046": {
+   "outcome": "KEPT",
+   "followon": "91990025C0004",
+   "winner": null
+  },
+  "91990019C0048": {
+   "outcome": "KEPT",
+   "followon": "91990025C0007",
+   "winner": null
+  },
+  "91990019C0049": {
+   "outcome": "KEPT",
+   "followon": "91990025C0005",
+   "winner": null
+  },
+  "91990019C0051": {
+   "outcome": "KEPT",
+   "followon": "91990025C0006",
+   "winner": null
+  },
+  "95332A20C0002": {
+   "outcome": "KEPT",
+   "followon": "20346424F00051",
+   "winner": null
+  },
+  "FA255019CA012": {
+   "outcome": "LOST",
+   "followon": "FA283524F0034",
+   "winner": "SHIELDS POINT LLC"
+  },
+  "FA300218C0003": {
+   "outcome": "LOST",
+   "followon": "FA300224C0009",
+   "winner": "ASRC FEDERAL GULF STATE CONSTRUCTORS LLC"
+  },
+  "FA461018C0001": {
+   "outcome": "KEPT",
+   "followon": "FA461024C0002",
+   "winner": "TUNISTA VALIANT JOINT VENTURE LLC"
+  },
+  "FA481417C0002": {
+   "outcome": "LOST",
+   "followon": "FA481424C0002",
+   "winner": "CHUGACH LOGISTICS AND FACILITY SERVICES JV, LLC"
+  },
+  "FA489019CA004": {
+   "outcome": "LOST",
+   "followon": "FA489024C0003",
+   "winner": "JP LOGISTICS & CONSULTING, LLC"
+  },
+  "FA489019CA005": {
+   "outcome": "KEPT",
+   "followon": "FA489024C0013",
+   "winner": null
+  },
+  "FA820120C0005": {
+   "outcome": "LOST",
+   "followon": "FA820124C0024",
+   "winner": "UTAH DEPARTMENT OF WORKFORCE SERVICES"
+  },
+  "FA860119CA033": {
+   "outcome": "LOST",
+   "followon": "FA860125C0002",
+   "winner": "T SQUARE LOGISTICS SERVICES CORPORATION"
+  },
+  "H9223919C0002": {
+   "outcome": "LOST",
+   "followon": "H9223924C0002",
+   "winner": "NISGA'A CIOPS LLC"
+  },
+  "H9223919C0004": {
+   "outcome": "LOST",
+   "followon": "H9223924F0055",
+   "winner": "T3I, INC."
+  },
+  "H9821019C0004": {
+   "outcome": "LOST",
+   "followon": "H9821024F0001",
+   "winner": "INTERACTIVE GOVERNMENT HOLDINGS, INC."
+  },
+  "HDEC0821C0040": {
+   "outcome": "LOST",
+   "followon": "HQC00824C0009",
+   "winner": "PONDERFUL, LLC"
+  },
+  "HDTRA117C0027": {
+   "outcome": "KEPT",
+   "followon": "HDTRA124F0025",
+   "winner": null
+  },
+  "HDTRA117C0039": {
+   "outcome": "KEPT",
+   "followon": "HDTRA124C0038",
+   "winner": null
+  },
+  "HE125419C1006": {
+   "outcome": "KEPT",
+   "followon": "HE125424F1025",
+   "winner": null
+  },
+  "HHSF223201710133C": {
+   "outcome": "KEPT",
+   "followon": "75F40123C00099",
+   "winner": null
+  },
+  "HHSM500201700044C": {
+   "outcome": "KEPT",
+   "followon": "75FCMC23C0023",
+   "winner": null
+  },
+  "HHSN261201800001C": {
+   "outcome": "KEPT",
+   "followon": "75N91023F00001",
+   "winner": null
+  },
+  "HHSN272201800009C": {
+   "outcome": "LOST",
+   "followon": "75N93023C00005",
+   "winner": "ALPHA GENESIS INC"
+  },
+  "HQ014718C0012": {
+   "outcome": "LOST",
+   "followon": "HQ085823C0003",
+   "winner": "ROTHE ARES JV, LLC"
+  },
+  "HQ042320C0002": {
+   "outcome": "KEPT",
+   "followon": "HQ042324C0006",
+   "winner": null
+  },
+  "HQ072721C0006": {
+   "outcome": "KEPT",
+   "followon": "HQ072723F0100",
+   "winner": null
+  },
+  "HR001118C0151": {
+   "outcome": "LOST",
+   "followon": "HR001124C0341",
+   "winner": "KONIAG PROFESSIONAL SERVICES, LLC"
+  },
+  "HR001118C0152": {
+   "outcome": "KEPT",
+   "followon": "HR001123F0032",
+   "winner": null
+  },
+  "HSCG2317CP1C006": {
+   "outcome": "LOST",
+   "followon": "70Z02324FHSWL0004",
+   "winner": "WJM PROFESSIONAL SERVICES LLC"
+  },
+  "HTC71120CC002": {
+   "outcome": "KEPT",
+   "followon": "HTC71123CC004",
+   "winner": null
+  },
+  "N0018919CZ065": {
+   "outcome": "KEPT",
+   "followon": "N0018924CZ084",
+   "winner": null
+  },
+  "N0042118C0010": {
+   "outcome": "KEPT",
+   "followon": "N0042123F3003",
+   "winner": null
+  },
+  "N4215821CS001": {
+   "outcome": "KEPT",
+   "followon": "N3904024F0093",
+   "winner": null
+  },
+  "SP330018C5001": {
+   "outcome": "KEPT",
+   "followon": "SP330023C5001",
+   "winner": null
+  },
+  "SPE60320C5002": {
+   "outcome": "KEPT",
+   "followon": "SPE60325C5003",
+   "winner": null
+  },
+  "W52P1J19C5009": {
+   "outcome": "KEPT",
+   "followon": "W519TC25CA004",
+   "winner": null
+  },
+  "W56KGY18C0008": {
+   "outcome": "LOST",
+   "followon": "W56KGY25F0054",
+   "winner": "RSC2, INC"
+  },
+  "W81XWH18C0337": {
+   "outcome": "KEPT",
+   "followon": "HT942523C0075",
+   "winner": null
+  },
+  "W900KK19C0017": {
+   "outcome": "KEPT",
+   "followon": "W900KK25CA004",
+   "winner": null
+  },
+  "W911S720C0003": {
+   "outcome": "KEPT",
+   "followon": "W911S725C0003",
+   "winner": "DAWSON MCG, INC."
+  },
+  "W911SD19C0004": {
+   "outcome": "KEPT",
+   "followon": "W911SD24C0007",
+   "winner": null
+  }
+ }
+}

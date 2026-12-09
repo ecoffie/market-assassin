@@ -16,7 +16,7 @@
  * PARSER_VERSION changes whenever a rule changes, and is stored on every row, so rows can be re-parsed.
  */
 
-export const PARSER_VERSION = 'dod-announcement-v1';
+export const PARSER_VERSION = 'dod-announcement-v1.1';
 
 export interface Contractor {
   name: string;
@@ -108,11 +108,17 @@ export function contractNumbers(s: string): string[] {
   return out;
 }
 
-const VERB = /\s(?:was|is|has been|have been|were|are|is being|will be)\s+(?:awarded|issued|selected|modified)|\s(?:received|receives|won)\s/;
+/**
+ * The words that end the contractor head and start the award statement. Multiple-award paragraphs that open with a
+ * list of firms ("A, City, State (PIID); B, City, State (PIID); ... have each been awarded ...") use a few more.
+ */
+const VERB = /\s(?:(?:was|is|has been|have been|were|are|is being|are being|will be|have each been|has each been|are each being|have collectively been)\s+(?:awarded|issued|selected|modified)|(?:received|receives|won|will compete|will share|are sharing)\s)/;
 
 /** "Lockheed Martin Corp.,* Grand Prairie, Texas" -> one contractor. Handles the asterisk on either side of the comma. */
 function contractorFrom(chunk: string): Contractor | null {
-  const t = chunk.replace(/^\s*(?:and\s+)?/, '').trim().replace(/[,;]\s*$/, '');
+  // In a list of firms each entry carries its own contract number "(N66604-18-D-C801)" and sometimes its own ", $128,303,724".
+  const t = chunk.replace(/\(\s*[A-Z][A-Z0-9]{5}-?\d{2}-?[A-Z0-9]-?[A-Z0-9]{4}[^)]*\)/g, '').replace(/,?\s*\$\s?[\d,]+(?:\.\d+)?(?:\s(?:million|billion))?/g, '')
+    .replace(/\s+/g, ' ').replace(/^\s*(?:and\s+)?/, '').trim().replace(/[,;]\s*$/, '');
   if (!t) return null;
   // Name ends at the first comma that is followed by a location (two more comma-separated parts at most).
   const star = /\*/.test(t);
@@ -216,26 +222,102 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
 const HEADING = /^(?:U\.S\.\s+)?[A-Z][A-Z .,&'-]{2,60}$/;
 const NOT_HEADING = /^(?:CONTRACTS?|CORRECTION|UPDATE)\b/;
 
+/**
+ * The buying components that head a section of the announcement, as the archive prints them (3,000 pages, FY2015-FY2027).
+ * An email can show a heading as "Army" or "**ARMY**" or run it into the first award; a line that IS one of these is a
+ * heading whatever its case or decoration.
+ */
+const COMPONENTS = [
+  'ARMY', 'NAVY', 'AIR FORCE', 'SPACE FORCE', 'MARINE CORPS', 'DEFENSE LOGISTICS AGENCY', 'MISSILE DEFENSE AGENCY',
+  'DEFENSE ADVANCED RESEARCH PROJECTS AGENCY', 'DEFENSE HEALTH AGENCY', 'U.S. SPECIAL OPERATIONS COMMAND', 'SPECIAL OPERATIONS COMMAND',
+  'U.S. TRANSPORTATION COMMAND', 'WASHINGTON HEADQUARTERS SERVICES', 'DEFENSE INFORMATION SYSTEMS AGENCY',
+  'DEFENSE FINANCE AND ACCOUNTING SERVICE', 'DEFENSE THREAT REDUCTION AGENCY', 'DEFENSE INTELLIGENCE AGENCY',
+  'DEFENSE COUNTERINTELLIGENCE AND SECURITY AGENCY', 'DEFENSE COMMISSARY AGENCY', 'DEPARTMENT OF DEFENSE EDUCATION ACTIVITY',
+  'DEFENSE HUMAN RESOURCES ACTIVITY', 'DEFENSE MICROELECTRONICS ACTIVITY', 'UNIFORMED SERVICES UNIVERSITY OF THE HEALTH SCIENCES',
+  'SPACE DEVELOPMENT AGENCY', 'DEFENSE SECURITY SERVICE', 'DEFENSE CONTRACT MANAGEMENT AGENCY', 'DEFENSE MEDIA ACTIVITY',
+].sort((a, b) => b.length - a.length);
+const COMPONENT_SET = new Set(COMPONENTS);
+
+/** Characters an HTML-to-text pass leaves around a heading: markdown emphasis, brackets, a trailing colon. */
+const DECORATION = /^[\s*_#>|[\]]+|[\s*_#|[\]:]+$/g;
+
+/** A heading line, plus any award text that ran into it on the same line. Null when the line is not a heading. */
+function headingOf(line: string, startsBlock: boolean): { heading: string; rest: string } | null {
+  // "ARMY Alpha Corp., Reston, Virginia, was awarded ..." (no block tag between heading and paragraph): upper case only,
+  // because a paragraph that starts "Army Contracting Command ..." is not a heading.
+  for (const c of COMPONENTS) {
+    if (line.startsWith(`${c} `)) {
+      const rest = line.slice(c.length).trim();
+      if (rest.length >= 40 && /[a-z]/.test(rest)) return { heading: c, rest };
+    }
+  }
+  const bare = line.replace(DECORATION, '').replace(/\s+/g, ' ');
+  if (!bare || /\$/.test(bare)) return null;
+  if (HEADING.test(bare) && !NOT_HEADING.test(bare)) return { heading: bare, rest: '' };
+  if (startsBlock && COMPONENT_SET.has(bare.toUpperCase())) return { heading: bare.toUpperCase(), rest: '' };
+  return null;
+}
+
+/** Zero-width and soft-hyphen characters (email preheader padding) that stop a heading line from matching; NBSP to space. */
+const INVISIBLE = /[\u200b-\u200d\u2060\ufeff\u00ad]/g;
+
+/**
+ * Remove CSS that an email's <style> block leaked into the text: the tag itself, then every "selector { ... }" block,
+ * nested ones (@media) included. A block counts as CSS only if it is empty or holds a "property: value" declaration.
+ */
+export function stripCss(text: string): string {
+  let t = text.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+  for (let n = 0; n < 6; n++) {
+    const next = t.replace(/[^{}\n]*\{(?:\s*|[^{}]*[a-z-]+\s*:[^{}]*)\}/gi, '');
+    if (next === t) break;
+    t = next;
+  }
+  return t.replace(/^[\s{};]*$/gm, '');
+}
+
+/**
+ * Words only an award paragraph uses. Email chrome (masthead, "View Online", navigation, unsubscribe, sender footer) has
+ * none of them.
+ */
+const THRESHOLD_LINE = /\bvalued at \$\s?[\d.,]+(?:\s(?:million|billion))?\s+or more\b/i;
+const AWARD_LANGUAGE = /\b(?:awarded|contracting activit(?:y|ies)|firm-fixed|fixed-price|cost-plus|indefinite-delivery)\b/i;
+
 export function parseAnnouncement(text: string, subject: string | null = null): Announcement {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const clean = stripCss(text.replace(/\r\n?/g, '\n').replace(INVISIBLE, '').replace(/\u00a0/g, ' '));
+  const lines = clean.split('\n');
   const announcement_date = parseDate(subject ?? '') ?? parseDate(lines.slice(0, 15).join(' ').match(/Contracts\s+for\s+[^\n]+/i)?.[0] ?? '');
-  const paragraphs: AwardParagraph[] = [];
+
+  // Split into blocks (blank-line separated), carrying the section heading each sits under.
+  const blocks: { raw: string; component: string | null }[] = [];
   let component: string | null = null;
   let buf: string[] = [];
   const flush = () => {
     const raw = buf.join(' ').trim();
     buf = [];
-    if (raw.length < 40) return;
-    paragraphs.push(parseParagraph(raw, component, paragraphs.length));
+    if (raw.length >= 40) blocks.push({ raw, component });
   };
-  for (const line of lines) {
+  lines.forEach((line, n) => {
     const t = line.trim();
-    if (!t) { flush(); continue; }
-    if (HEADING.test(t) && !NOT_HEADING.test(t) && !/\$/.test(t)) { flush(); component = t.replace(/\s+/g, ' '); continue; }
+    if (!t) { flush(); return; }
+    const h = headingOf(t, n === 0 || !lines[n - 1].trim());
+    if (h) { flush(); component = h.heading; if (h.rest) buf.push(h.rest); return; }
     buf.push(t);
-  }
+  });
   flush();
-  // Only paragraphs that look like awards count; boilerplate (subscription footers, "*Small business") is 'unparsed'.
+
+  // Everything before the first dollar amount and after the last is the email's own chrome. It is not an award, so it is
+  // not stored as an unparsed award row (the email body is kept whole in body_text). A paragraph with award wording is
+  // kept wherever it sits, so an award shape the parser cannot read still shows up as unparsed, never vanishes.
+  // The anchors are paragraphs with a dollar amount AND award wording: the masthead's "Contracts valued at $7.5 million
+  // or more are announced each business day" has a dollar sign but is not an award.
+  const dollars = blocks.flatMap((b, n) => (/\$\s?\d/.test(b.raw) && AWARD_LANGUAGE.test(b.raw) ? [n] : []));
+  const first = dollars[0] ?? Infinity;
+  const last = dollars.at(-1) ?? -Infinity;
+  // Corrections and cancellations ("CORRECTION: ... for $8,426,952 ...") carry an amount but no award wording, and can sit
+  // outside the award run; they are kept (the legacy parser stored them too). Only the masthead's threshold line is not.
+  const kept = blocks.filter((b, n) => (n >= first && n <= last) || AWARD_LANGUAGE.test(b.raw) || (/\$\s?\d/.test(b.raw) && !THRESHOLD_LINE.test(b.raw)));
+
+  const paragraphs = kept.map((b, n) => parseParagraph(b.raw, b.component, n));
   const counts = { total: paragraphs.length, parsed: 0, partial: 0, unparsed: 0 };
   for (const p of paragraphs) counts[p.parse_status]++;
   return { announcement_date, paragraphs, counts };

@@ -1,0 +1,341 @@
+{
+ "meta": {
+  "baseline_ref": "08a20d7be",
+  "labels": "followon-labels-postcutoff-22.json",
+  "source": "public USAspending API v2, replayed through findFollowOnAnyWinner (same pool, same three-page guard)"
+ },
+ "summary": {
+  "old (08a20d7be)": {
+   "cases": 22,
+   "kept_right": 10,
+   "false_kept": 1,
+   "lost_right": 6,
+   "false_lost": 1,
+   "unknown": 4,
+   "incomplete": 0,
+   "failed": 0,
+   "exact_piid": 15
+  },
+  "new (working tree)": {
+   "cases": 22,
+   "kept_right": 10,
+   "false_kept": 1,
+   "lost_right": 6,
+   "false_lost": 1,
+   "unknown": 4,
+   "incomplete": 0,
+   "failed": 0,
+   "exact_piid": 15
+  }
+ },
+ "cases": [
+  {
+   "piid": "12319821C0004",
+   "label": "KEPT",
+   "labelled_followon": "12319826C5002",
+   "parent_end": "2026-09-30",
+   "old": {
+    "outcome": "unknown",
+    "found": null
+   },
+   "new": {
+    "outcome": "unknown",
+    "found": null
+   }
+  },
+  {
+   "piid": "1605C223C0027",
+   "label": "KEPT",
+   "labelled_followon": "1605C226C0016",
+   "parent_end": "2026-07-31",
+   "old": {
+    "outcome": "kept",
+    "found": "1605C226P00002"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "1605C226P00002"
+   }
+  },
+  {
+   "piid": "1605C521C0001",
+   "label": "KEPT",
+   "labelled_followon": "1605C526F00014",
+   "parent_end": "2026-03-13",
+   "old": {
+    "outcome": "kept",
+    "found": "1605C526F00014"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "1605C526F00014"
+   }
+  },
+  {
+   "piid": "1605JE20C0007",
+   "label": "KEPT",
+   "labelled_followon": "1605JE26C0002",
+   "parent_end": "2026-07-31",
+   "old": {
+    "outcome": "kept",
+    "found": "1605JE26C0002"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "1605JE26C0002"
+   }
+  },
+  {
+   "piid": "1605JE20C0008",
+   "label": "KEPT",
+   "labelled_followon": "1605JE26C0004",
+   "parent_end": "2026-08-31",
+   "old": {
+    "outcome": "kept",
+    "found": "1605JE26C0004"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "1605JE26C0004"
+   }
+  },
+  {
+   "piid": "1605JW20C0004",
+   "label": "KEPT",
+   "labelled_followon": "1605JW26F00010",
+   "parent_end": "2026-07-31",
+   "old": {
+    "outcome": "kept",
+    "found": "1605JW26F00010"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "1605JW26F00010"
+   }
+  },
+  {
+   "piid": "1605JW21C0001",
+   "label": "LOST",
+   "labelled_followon": "1605JE26F00006",
+   "parent_end": "2026-08-31",
+   "old": {
+    "outcome": "lost",
+    "found": "1605JE26F00006"
+   },
+   "new": {
+    "outcome": "lost",
+    "found": "1605JE26F00006"
+   }
+  },
+  {
+   "piid": "1605JW21C0006",
+   "label": "KEPT",
+   "labelled_followon": "1605JE27C0002",
+   "parent_end": "2026-11-30",
+   "old": {
+    "outcome": "kept",
+    "found": "1605JE27C0002"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "1605JE27C0002"
+   }
+  },
+  {
+   "piid": "36C24821C0013",
+   "label": "LOST",
+   "labelled_followon": "36C24826C0008",
+   "parent_end": "2026-04-30",
+   "old": {
+    "outcome": "lost",
+    "found": "36C24826C0008"
+   },
+   "new": {
+    "outcome": "lost",
+    "found": "36C24826C0008"
+   }
+  },
+  {
+   "piid": "47QDCA19C0002",
+   "label": "KEPT",
+   "labelled_followon": "47QPCA26F0022",
+   "parent_end": "2026-09-17",
+   "old": {
+    "outcome": "kept",
+    "found": "47QPCA26F0022"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "47QPCA26F0022"
+   }
+  },
+  {
+   "piid": "47QFCA20C0003",
+   "label": "LOST",
+   "labelled_followon": "47QFCA26C0002",
+   "parent_end": "2026-11-17",
+   "old": {
+    "outcome": "unknown",
+    "found": null
+   },
+   "new": {
+    "outcome": "unknown",
+    "found": null
+   }
+  },
+  {
+   "piid": "47QFCA22C0006",
+   "label": "LOST",
+   "labelled_followon": "47QFCA26C0002",
+   "parent_end": "2026-12-13",
+   "old": {
+    "outcome": "lost",
+    "found": "47QFCA26C0002"
+   },
+   "new": {
+    "outcome": "lost",
+    "found": "47QFCA26C0002"
+   }
+  },
+  {
+   "piid": "75D30124C18440",
+   "label": "KEPT",
+   "labelled_followon": "75D30126F00001",
+   "parent_end": "2026-09-14",
+   "old": {
+    "outcome": "unknown",
+    "found": null
+   },
+   "new": {
+    "outcome": "unknown",
+    "found": null
+   }
+  },
+  {
+   "piid": "75D30124C18488",
+   "label": "KEPT",
+   "labelled_followon": "75D30126C21285",
+   "parent_end": "2026-07-17",
+   "old": {
+    "outcome": "kept",
+    "found": "75D30126C21285"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "75D30126C21285"
+   }
+  },
+  {
+   "piid": "75N90025C00004",
+   "label": "KEPT",
+   "labelled_followon": "75N98027C00002",
+   "parent_end": "2026-10-31",
+   "old": {
+    "outcome": "lost",
+    "found": "75N99026F00027"
+   },
+   "new": {
+    "outcome": "lost",
+    "found": "75N99026F00027"
+   }
+  },
+  {
+   "piid": "75R60219C00001",
+   "label": "LOST",
+   "labelled_followon": "75R60226F34001",
+   "parent_end": "2026-12-29",
+   "old": {
+    "outcome": "unknown",
+    "found": null
+   },
+   "new": {
+    "outcome": "unknown",
+    "found": null
+   }
+  },
+  {
+   "piid": "88310320C00003",
+   "label": "LOST",
+   "labelled_followon": "88310327F00004",
+   "parent_end": "2026-03-31",
+   "old": {
+    "outcome": "kept",
+    "found": "88310326C00003"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "88310326C00003"
+   }
+  },
+  {
+   "piid": "89233121CNA000172",
+   "label": "LOST",
+   "labelled_followon": "89233126CNA000445",
+   "parent_end": "2026-12-15",
+   "old": {
+    "outcome": "lost",
+    "found": "89233126CNA000445"
+   },
+   "new": {
+    "outcome": "lost",
+    "found": "89233126CNA000445"
+   }
+  },
+  {
+   "piid": "89243321CAU000003",
+   "label": "KEPT",
+   "labelled_followon": "89303026CAU000031",
+   "parent_end": "2026-11-02",
+   "old": {
+    "outcome": "kept",
+    "found": "89303026CAU000031"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "89303026CAU000031"
+   }
+  },
+  {
+   "piid": "SP060021C8348",
+   "label": "KEPT",
+   "labelled_followon": "SP060026C8380",
+   "parent_end": "2026-07-31",
+   "old": {
+    "outcome": "kept",
+    "found": "SP060026C8380"
+   },
+   "new": {
+    "outcome": "kept",
+    "found": "SP060026C8380"
+   }
+  },
+  {
+   "piid": "TCC17HQC0006",
+   "label": "LOST",
+   "labelled_followon": "2031JW26C00008",
+   "parent_end": "2026-12-31",
+   "old": {
+    "outcome": "lost",
+    "found": "2031JW26C00008"
+   },
+   "new": {
+    "outcome": "lost",
+    "found": "2031JW26C00008"
+   }
+  },
+  {
+   "piid": "W81K0021C3001",
+   "label": "LOST",
+   "labelled_followon": "W81K0026FA132",
+   "parent_end": "2026-10-31",
+   "old": {
+    "outcome": "lost",
+    "found": "W81K0026FA132"
+   },
+   "new": {
+    "outcome": "lost",
+    "found": "W81K0026FA132"
+   }
+  }
+ ]
+}

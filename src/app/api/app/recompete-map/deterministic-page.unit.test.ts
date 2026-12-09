@@ -46,7 +46,7 @@ function fixture(): Row[] {
   const rows: Row[] = [];
   // 1,200 regular contracts ALL expiring the same day → the tie crosses the 1,000-pin cap.
   for (let i = 0; i < 1200; i++) rows.push({ contract_id: `CONT_${String(i).padStart(5, '0')}`, period_of_performance_current_end: DAY, data_source: 'usaspending', map_lat: 38, map_lng: -77, naics_code: '541512' });
-  // 250 follow-ons (> the 100-id chunk) expiring later — never in the capped page, always merged in.
+  // 250 follow-ons (> the 100-id chunk) expiring later — never in the capped page, and (since #3153) never merged in.
   for (let i = 0; i < 250; i++) rows.push({ contract_id: `FOLLOW_${String(i).padStart(4, '0')}`, period_of_performance_current_end: '2030-01-01', data_source: 'usaspending_followon', map_lat: 38, map_lng: -77, naics_code: '541512' });
   return rows;
 }
@@ -86,16 +86,12 @@ describe('the 1,000-pin page is identical under any plan (expiry → contract_id
     expect(pageOld(shuffled(base, 1))).not.toBe(pageOld(shuffled(base, 7)));
   });
 
-  it('follow-ons: the identical 250-id set on every plan, merged after the page, in contract_id order (crosses the 100-id chunk)', async () => {
-    const sets: string[] = [];
+  it('follow-ons: stored links are unverified (#3153), so the 250 captured follow-ons are NEVER force-merged onto the map, on any plan', async () => {
     for (const seed of [3, 11]) {
       FIXTURE = shuffled(base, seed);
       const d = await callRoute();
-      const fo = d.pins.filter((p) => p.id.startsWith('FOLLOW_')).map((p) => p.id);
-      expect(fo).toHaveLength(250);
-      expect(fo).toEqual([...fo].sort());
-      sets.push(fo.join(','));
+      expect(d.pins.filter((p) => p.id.startsWith('FOLLOW_'))).toEqual([]);
+      expect(d.pins).toHaveLength(1000);
     }
-    expect(sets[0]).toBe(sets[1]);
   });
 });
