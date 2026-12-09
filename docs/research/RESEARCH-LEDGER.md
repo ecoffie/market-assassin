@@ -18,6 +18,7 @@ Status: **idea** → **measuring** → **drafted** → **proving in Mindy** → 
 | 7 | How often are public award records wrong? | parked | ~151 estimated errors in 1,500 FY2026 records; Mindy's checks don't clearly win yet (16/34 vs Haiku 27/34) | revisit after the record-check fixes | ledger T3 held-out |
 
 ## Log
+- 2026-12-09: #3152 (same-vendor hand-offs replace the 90-day cutoff) merged 2026-12-08 (`7f5d798a`). Its fix for incomplete candidate searches (issue #3160) is draft PR #3164. Unseen 47-case test set for scoring both: `scripts/incumbent-eval/labels-holdout.json`. Study 1 Step 1 re-runs on links rebuilt by the merged matcher, after #3164.
 - 2026-12-07: 84% of stored follow-on links wrong (AG-2, 80 hand-checked); cleanup moved to #3153. Tighter matcher #3152 back with Codex (drops real matches). war.gov archive complete. #3150 checks done.
 - 2026-12-07: #3148 Step 1 (commit e4a0ff4fe): Mindy cohort contradicts T6; treated as a link-quality question, not a refutation, until links are checked.
 - 2026-12-07: ledger created. Studies 1–7 from GovCon-Bench and Max's candidates (#3150).
