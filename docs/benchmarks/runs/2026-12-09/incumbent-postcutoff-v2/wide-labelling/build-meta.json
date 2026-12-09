@@ -1,0 +1,26 @@
+{
+  "source": "USAspending API v2",
+  "frozen_at": "2026-12-09T21:58:43.618Z",
+  "seed": "incumbent-postcutoff-wide-v1",
+  "window": {
+    "from": "2026-01-01",
+    "to": "2027-03-31"
+  },
+  "cutoff": "2026-07-01",
+  "signing_years": [
+    2012,
+    2025
+  ],
+  "band": [
+    1000000,
+    200000000
+  ],
+  "pool": 1949,
+  "sampled": 1351,
+  "stage_a_passed": 590,
+  "per_agency_cap": 150,
+  "skipped": {
+    "not_competed": 0,
+    "placeholder_recipient": 8
+  }
+}
