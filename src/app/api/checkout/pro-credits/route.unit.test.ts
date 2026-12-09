@@ -135,7 +135,7 @@ describe('/api/checkout/pro-credits', () => {
       payment_method_collection: 'always',
       allow_promotion_codes: true,
       metadata: { tier: 'briefings_monthly', pro_addon: 'growth', source: 'pricing_pro_card' },
-      success_url: 'https://getmindy.ai/app?trial=started',
+      success_url: 'https://getmindy.ai/app/signup?paid=1',
       cancel_url: 'https://getmindy.ai/pricing',
     }));
   });

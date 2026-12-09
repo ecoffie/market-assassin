@@ -273,7 +273,9 @@ export async function POST(req: NextRequest) {
       allow_promotion_codes: true,
       metadata,
       ...(eligibility.status === 'eligible' ? { customer_email: eligibility.email } : {}),
-      success_url: `${SITE}/app?trial=started`,
+      success_url: eligibility.status === 'anonymous'
+        ? `${SITE}/app/signup?paid=1`
+        : `${SITE}/app?trial=started`,
       cancel_url: `${SITE}/pricing`,
     });
     if (!session.url) return NextResponse.redirect(fallback, 303);

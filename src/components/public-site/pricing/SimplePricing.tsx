@@ -22,7 +22,7 @@ import {
   PRO_ANNUAL_USD, PRO_MONTHLY_USD, PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, SALES_URL,
   TEAM_ANNUAL_PER_MONTH, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, pctOff,
 } from './app-plan-links';
-import { PRO_CREDIT_ADDONS, PENDING_ADDON_KEY, addonCheckoutHref, addonPrice, proWithAddonCheckoutHref, type ProCreditAddon } from '@/lib/billing/pro-credit-addons';
+import { PRO_CREDIT_ADDONS, PENDING_ADDON_KEY, addonPrice, proWithAddonCheckoutHref, type ProCreditAddon } from '@/lib/billing/pro-credit-addons';
 import { TRIAL_AGAIN_URL, trialNav, trialStartedRecently } from '@/lib/billing/trial-repeat-guard';
 // Team seat card (owner mockup 2026-11-25) — DISPLAY ONLY, PROPOSED, off unless
 // NEXT_PUBLIC_TEAM_SEAT_PRICING === 'on'. Never reads billing; see team-seat-pricing.ts.
@@ -168,7 +168,6 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   // Same token every Mindy page sends; /api/app/me verifies it server-side. Any failure leaves the
   // public page as is (never guesses a plan), while marking eligibility unreadable for add-on trial forms.
   const [me, setMe] = useState<MePlan | null>(null);
-  const [meEmail, setMeEmail] = useState<string | null>(null);
   const [meToken, setMeToken] = useState<string | null>(null);
   const [meStatus, setMeStatus] = useState<'anonymous' | 'loading' | 'known' | 'ineligible' | 'unreadable'>('anonymous');
   const [trialBlockNotice, setTrialBlockNotice] = useState<string | null>(null);
@@ -200,7 +199,6 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         }
         const plan = d.plan as MePlan;
         setMe(plan);
-        setMeEmail(String(d.email));
         if (plan === 'free') {
           if (d.proFeatures === true || d.trialCheckoutEligible === false) {
             setMeStatus('ineligible');
@@ -485,7 +483,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
             )}
             {p.name === 'Pro' && addon && p.current && (
               <>
-                <a className="cta addon-cta" href={addonCheckoutHref(addon, annual, meEmail)}>Add {fmt(addon.credits)} credits · ${fmt(addonPrice(addon, annual))}/mo</a>
+                <a className="cta addon-cta" href="/app?panel=settings&section=credits&tab=billing">Manage {fmt(addon.credits)} credits · ${fmt(addonPrice(addon, annual))}/mo</a>
                 <NoRefundNote style={{ margin: '-14px 0 18px' }} />
               </>
             )}

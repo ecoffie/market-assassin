@@ -27,6 +27,11 @@ describe('subscriptions with Pro + a credit add-on', () => {
     expect(row).toMatchObject({ kind: 'app', amount: 398, planName: 'Mindy Ai + extra credits', interval: 'month' });
   });
 
+  it('reports the actual paid add-on ID from the Stripe line, even on a trial', () => {
+    expect(describeSubscription(sub([mid, pro]), 'Mindy Pro', 'a@x.co').creditAddonIds).toEqual(['mid']);
+    expect(describeSubscription(sub([mid]), 'MCP credits', 'a@x.co').creditAddonIds).toEqual(['mid']);
+  });
+
   it('a lone credit plan is still an MCP subscription', () => {
     expect(subscriptionKind(sub([mid]))).toBe('mcp');
   });

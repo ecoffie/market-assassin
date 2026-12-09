@@ -203,18 +203,22 @@ export async function confirmEmailLink(
  * Every address this signed-in user can act as — their own first, then verified links.
  * Billing/entitlement lookups fan out over this instead of a single email.
  */
-export async function getLinkedEmails(ownerEmail: string): Promise<string[]> {
+export async function getLinkedEmails(ownerEmail: string, options: { requireComplete?: boolean } = {}): Promise<string[]> {
   const owner = normalizeEmail(ownerEmail);
   if (!owner) return [];
   const t = await tableReady();
-  if (!t.ready) return [owner]; // degrade to today's behaviour, never throw
+  if (!t.ready) {
+    if (options.requireComplete) throw new Error('Linked billing addresses unavailable');
+    return [owner];
+  }
   const { data, error } = await db()
     .from('account_linked_emails')
     .select('owner_email, linked_email')
     .eq('owner_email', owner)
     .not('verified_at', 'is', null);
-  if (error) {
-    console.error('[linked-emails] read failed:', error.message);
+  if (error || !data) {
+    if (options.requireComplete) throw new Error('Linked billing addresses unavailable');
+    console.error('[linked-emails] read failed:', error?.message || 'no data');
     return [owner];
   }
   const extra = (data || [])

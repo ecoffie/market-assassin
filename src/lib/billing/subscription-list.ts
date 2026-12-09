@@ -9,12 +9,13 @@
  * (/api/app/billing/portal), opened on the customer that holds the subscription.
  */
 import type Stripe from 'stripe';
-import { listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES, resolveStripeCustomerByEmail } from '@/lib/stripe/resolve-customer';
+import { listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES } from '@/lib/stripe/resolve-customer';
 import { subscriptionGrantForPriceId } from '@/lib/mcp/packages';
 import { MCP_SUBSCRIPTION_TYPE } from '@/lib/mcp/stripe-subscription';
 import { appTierForAmount } from '@/lib/mcp/app-tier-subscription';
 import { hasEarlyUpgradeFlag } from '@/lib/mcp/trial-upgrade-bonus';
 import { appTierItem, primaryItem, subscriptionTotalCents } from './subscription-items';
+import { PRO_CREDIT_ADDONS, type AddonPlanId } from './pro-credit-addons';
 
 export type SubscriptionKind = 'mcp' | 'app';
 
@@ -37,6 +38,7 @@ export interface SubscriptionRow {
    * (POST /api/app/billing/trial-upgrade re-checks everything server-side).
    */
   trialUpgradeEligible: boolean;
+  creditAddonIds: AddonPlanId[] | null;
 }
 
 const LIVE = new Set<Stripe.Subscription.Status>(MANAGEABLE_SUB_STATUSES);
@@ -68,6 +70,11 @@ export function describeSubscription(
     (sub as unknown as { current_period_end?: number }).current_period_end ??
     null;
   const kind = subscriptionKind(sub);
+  const lineItems = sub.items?.data;
+  const priceIds = lineItems?.map((item) => typeof item.price === 'string' ? item.price : item.price?.id);
+  const creditAddonIds = priceIds && !sub.items.has_more && priceIds.every(Boolean)
+    ? PRO_CREDIT_ADDONS.filter((addon) => priceIds.includes(addon.monthlyPriceId) || priceIds.includes(addon.annualPriceId)).map((addon) => addon.id)
+    : null;
   return {
     id: sub.id,
     kind,
@@ -81,6 +88,7 @@ export function describeSubscription(
     trialEnd: typeof sub.trial_end === 'number' ? new Date(sub.trial_end * 1000).toISOString() : null,
     cancelAtPeriodEnd: !!sub.cancel_at_period_end,
     billedTo,
+    creditAddonIds,
     trialUpgradeEligible:
       kind === 'app'
       && sub.status === 'trialing'
@@ -96,11 +104,11 @@ export async function listLiveSubscriptions(stripe: Stripe, emails: string[]): P
   const productNames = new Map<string, string | null>();
 
   for (const email of emails) {
-    const { customer } = await resolveStripeCustomerByEmail(stripe, email);
-    if (!customer) continue;
-    const subs = await listCustomerSubscriptions(stripe, customer.id, {
+    const customers = await stripe.customers.list({ email, limit: 100 });
+    if (customers.has_more) throw new Error('Stripe customer list incomplete');
+    const subs = (await Promise.all(customers.data.map((customer) => listCustomerSubscriptions(stripe, customer.id, {
       expand: ['data.items.data.price'],
-    });
+    })))).flat();
     for (const sub of subs) {
       if (!LIVE.has(sub.status) || seen.has(sub.id)) continue;
       seen.add(sub.id);
