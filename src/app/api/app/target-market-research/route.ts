@@ -59,7 +59,8 @@ import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedEr
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { excludeDodRows, type CategoryRowIdentity } from '@/lib/market/category-dod-filter';
 import { countCategoryActivityRows, emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
-import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
+import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap, getStateFromZip } from '@/lib/utils/usaspending-helpers';
+import { pickLocationWidening } from '@/lib/market/location-widening-note';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
 // Bounded per-agency contract-count calls (anchored rows, cache-miss only) push the
@@ -408,6 +409,9 @@ interface FindAgenciesPayload {
   message?: string;
   /** At least one USAspending request errored: an empty `agencies` is unconfirmed. */
   upstream_failed?: boolean;
+  /** 1 = state only, 2 = + bordering, 3 = + extended region, 4 = nationwide. */
+  locationTier?: number;
+  searchedState?: string | null;
 }
 
 export async function POST(request: NextRequest) {
@@ -551,6 +555,13 @@ export async function POST(request: NextRequest) {
     const normStates = (Array.isArray(locationStates) ? locationStates : [])
       .map((s) => String(s).trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)).sort();
     const stateSuffix = normStates.length ? `|st:${normStates.join(',')}` : '';
+    // A ZIP with no States filter scopes find-agencies to the ZIP's state (then widens it
+    // when results are thin), so the ZIP's state is a different market too. Without it a
+    // ZIP search could be served another location's cached rows (and widening note).
+    const zipState = !normStates.length && typeof zipCode === 'string' && zipCode.trim()
+      ? getStateFromZip(zipCode)
+      : null;
+    const zipSuffix = zipState ? `|zip:${zipState}` : '';
 
     // SINGLE SOURCE OF TRUTH for the market scope. Every USASpending call below
     // derives its filter from THIS object — the $116B/FERC bug was the `states`
@@ -664,7 +675,7 @@ export async function POST(request: NextRequest) {
     // so it splits the key the same way states do (no column — folded into the string).
     const dodSuffix = excludeDOD ? '|xdod' : '';
     const cacheKey = {
-      naics_code: `${cacheToken}${stateSuffix}${dodSuffix}|${SPEND_SCHEMA_VERSION}`,
+      naics_code: `${cacheToken}${stateSuffix}${zipSuffix}${dodSuffix}|${SPEND_SCHEMA_VERSION}`,
       psc_code: psc,
       business_type: effectiveBusinessType,
       veteran_status: veteranStatus || '',
@@ -728,6 +739,9 @@ export async function POST(request: NextRequest) {
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
             set_aside_complete: cacheRow.source_versions?.set_aside_complete === true,
+            // How far find-agencies widened a ZIP search (null on entries written before this field).
+            location_tier: typeof cacheRow.source_versions?.location_tier === 'number' ? cacheRow.source_versions.location_tier : null,
+            searched_state: typeof cacheRow.source_versions?.searched_state === 'string' ? cacheRow.source_versions.searched_state : null,
             cached: true,
             cache_age_ms: age,
             free_tier_limited: isFree && rows.length > FREE_TIER_ROW_LIMIT,
@@ -794,6 +808,8 @@ export async function POST(request: NextRequest) {
     const findData = await safeJson(findRes);
     const totalData = await safeJson(totalRes);
     const findAgenciesMs = Date.now() - findAgenciesStart;
+    // How far find-agencies widened a ZIP-only search (state → bordering → region → nationwide).
+    const locationWidening = pickLocationWidening(findData, totalData);
 
     // Upstream (find-agencies) timed out on a market too big to break down in the
     // budget. Tell the user how to make it succeed rather than dead-ending. The
@@ -1928,6 +1944,8 @@ export async function POST(request: NextRequest) {
             set_aside_complete: setAsideComplete,
             // What the stored totals were measured for: a cache hit signs snapshots with THIS scope.
             spend_scope: spendScope,
+            location_tier: locationWidening.location_tier,
+            searched_state: locationWidening.searched_state,
           },
         }, { onConflict: 'naics_code,psc_code,business_type,veteran_status' });
     } catch (cacheWriteErr) {
@@ -1963,6 +1981,9 @@ export async function POST(request: NextRequest) {
       // panel show coverage instead of asking the user to manage codes. Built once
       // above (keywordCoveragePayload) so the cache write persists the same shape.
       keyword_coverage: keywordCoveragePayload,
+      // find-agencies locationTier: 1 = ZIP's state only, 2 = + bordering, 3 = + region, 4 = nationwide.
+      location_tier: locationWidening.location_tier,
+      searched_state: locationWidening.searched_state,
       cached: false,
       generation_ms: Date.now() - startedAt,
       source_versions: {

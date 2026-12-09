@@ -1,6 +1,6 @@
 # Task: reconcile `paid_status` drift in `user_notification_settings` (~37 users)
 
-**Filed:** 2026-07-23 (discovered while fixing eruffin@jps-online.com's stranded Pro entitlement).
+**Filed:** 2026-07-23 (discovered while fixing customer O, address removed's stranded Pro entitlement).
 **Severity:** metrics/reporting accuracy — **NOT an access outage**. Do not treat as urgent-P0.
 
 ## The problem
@@ -12,7 +12,7 @@ maintained**. They drift from the real entitlement state (`user_profiles.access_
 |---|---|
 | Pro-entitled (`user_profiles.access_briefings=true`) | 56 |
 | `user_notification_settings.paid_status=true` | 50 |
-| **Entitled but `paid_status=false`** (the eruffin@ mismatch) | **37** |
+| **Entitled but `paid_status=false`** (the customer O mismatch) | **37** |
 | `paid_status=true` but `stripe_customer_id IS NULL` | 49 |
 
 So `stripe_customer_id` is essentially **never populated** (49/50 null), and ~37 genuinely
@@ -20,7 +20,7 @@ Pro users read as unpaid in this table.
 
 ## Why access is NOT affected
 `hasProAccess` reads `user_profiles.access_briefings` + KV, NOT `paid_status`. Those looked
-correct for eruffin@ (access_briefings was already true). See memory
+correct for customer O (access_briefings was already true). See memory
 [[pro_population_is_a_union]]: "MI Pro" is computed as a UNION (purchases ∪ access_* ∪
 paid-classifications ∪ access_team), deliberately NOT off a single `paid_status` flag — which
 is exactly why this drift hasn't broken anyone's access. **The systems that matter already
@@ -49,7 +49,7 @@ only cleans the existing set.
    full 37-row list + a sample before the real run (rule #11). Idempotent.
 
 ## Reference: the one already fixed
-eruffin@jps-online.com — fixed 2026-07-23 via `applyMemberGrant(tier=pro)` (KV+profile+audit)
+customer O, address removed — fixed 2026-07-23 via `applyMemberGrant(tier=pro)` (KV+profile+audit)
 + a direct `user_notification_settings` update (paid_status→true,
 stripe_customer_id→cus_Ur6S4QuENEsQDQ). Verified 1 row. That's the template for the backfill.
 
