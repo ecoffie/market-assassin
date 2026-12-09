@@ -24,6 +24,8 @@ type Sub = {
   amount: number | null;
   interval: string | null;
   currentPeriodEnd: string | null;
+  /** Stripe trial_end; during a trial Stripe's current period IS the trial, so currentPeriodEnd is the fallback. */
+  trialEnd?: string | null;
   cancelAtPeriodEnd: boolean;
   billedTo: string;
   trialUpgradeEligible?: boolean;
@@ -166,7 +168,8 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
             <p className="text-[12px] text-slate-500">No paid subscriptions. Credit top-ups are one-time and don&apos;t renew.</p>
           ) : (
             subs.map((s) => {
-              const date = fmt(s.currentPeriodEnd);
+              const trialing = s.status === 'trialing';
+              const date = fmt(trialing ? (s.trialEnd ?? s.currentPeriodEnd) : s.currentPeriodEnd);
               const price = s.amount != null ? `$${s.amount.toLocaleString()}${s.interval ? `/${s.interval === 'month' ? 'mo' : s.interval === 'year' ? 'yr' : s.interval}` : ''}` : null;
               const ok = s.status === 'active' || s.status === 'trialing';
               return (
@@ -182,7 +185,7 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
                         <span data-status-color className={`rounded-full px-2 py-0.5 font-medium ${ok && !s.cancelAtPeriodEnd ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
                           {s.cancelAtPeriodEnd ? 'Cancelling' : statusLabel(s.status)}
                         </span>
-                        {date && <span className="text-slate-500">{s.cancelAtPeriodEnd ? `Ends ${date}` : `Renews ${date}`}</span>}
+                        {date && <span className="text-slate-500">{s.cancelAtPeriodEnd ? `Ends ${date}` : trialing ? `Trial ends ${date}` : `Renews ${date}`}</span>}
                       </p>
                       {email && s.billedTo !== email.toLowerCase() && (
                         <p className="mt-1 text-[11px] text-slate-500">Billed to {s.billedTo}</p>

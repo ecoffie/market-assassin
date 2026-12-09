@@ -16,7 +16,7 @@ import { claimLikePattern, monthlyGrantKey } from './prepaid-entitlements';
 const mig = (f: string) => readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8');
 const MIGRATION = mig('20261005_mcp_prepaid_entitlements.sql');
 const db = new PGlite();
-const EMAIL = 'delmarbennett@revoconstruction.com';
+const EMAIL = 'prepaid-fixture@example.com';
 
 const row = (o: Record<string, unknown> = {}) => ({
   user_email: EMAIL, monthly_credits: 1500, first_month: '2026-10-01', last_month: '2027-03-01',

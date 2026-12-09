@@ -39,7 +39,7 @@
 -- default it may change. Its write boundary is the ACL above plus RLS.
 --
 -- Rerunnable: rerunning reconciles drift it owns (memberships it can revoke,
--- direct grants it can revoke, the two policies, function and table owners) and
+-- direct grants it can revoke, the four policies, function and table owners) and
 -- fails on drift it cannot fix (a grant made by another grantor, a PUBLIC table
 -- grant, a divergent audit table) instead of silently keeping it.
 -- Rollback: supabase/rollbacks/20261119_scorecard_reader.down.sql.
@@ -61,8 +61,14 @@ BEGIN
   END IF;
 END $$;
 
+-- ALTER ROLE names only attributes any CREATEROLE role may set. PostgreSQL checks
+-- the caller's right to an attribute whenever the clause is NAMED, even as NO...:
+-- naming SUPERUSER, REPLICATION or BYPASSRLS fails for the non-superuser migration
+-- role on Supabase with 42501 "permission denied to alter role", and naming
+-- CREATEDB needs the caller to hold CREATEDB. CREATE ROLE above already leaves
+-- all five off, and the assertion block at the end still fails the migration if
+-- either role holds any of them.
 ALTER ROLE scorecard_reader LOGIN NOINHERIT
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   CONNECTION LIMIT 3;
 ALTER ROLE scorecard_reader SET default_transaction_read_only = on;
 ALTER ROLE scorecard_reader SET statement_timeout = '20s';
@@ -70,7 +76,6 @@ ALTER ROLE scorecard_reader SET idle_in_transaction_session_timeout = '15s';
 ALTER ROLE scorecard_reader SET idle_session_timeout = '60s';
 
 ALTER ROLE scorecard_rotator LOGIN NOINHERIT
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   CONNECTION LIMIT 2;
 ALTER ROLE scorecard_rotator SET statement_timeout = '5s';
 ALTER ROLE scorecard_rotator SET idle_session_timeout = '60s';
@@ -399,6 +404,23 @@ CREATE POLICY scorecard_reader_select
   TO scorecard_reader
   USING (true);
 
+-- Production has RLS enabled and forced on these two, with only service_role_full_access.
+-- Without a reader policy the column SELECTs above would return zero rows, not an error.
+-- service_role_full_access is neither dropped nor altered.
+DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_jobs;
+CREATE POLICY scorecard_reader_select
+  ON public.cron_jobs
+  FOR SELECT
+  TO scorecard_reader
+  USING (true);
+
+DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_job_runs;
+CREATE POLICY scorecard_reader_select
+  ON public.cron_job_runs
+  FOR SELECT
+  TO scorecard_reader
+  USING (true);
+
 -- ---------------------------------------------------------------------------
 -- Assertion block. Fails the migration (and so rolls back every statement
 -- above) when either role holds anything not intended.
@@ -444,7 +466,7 @@ BEGIN
            OR r.rolreplication OR r.rolbypassrls
            OR r.rolconnlimit <> CASE WHEN r.oid = reader THEN 3 ELSE 2 END)
   ) THEN
-    bad := bad || 'role attributes are not the narrow login defined above';
+    bad := bad || 'role attributes are not the narrow login defined above'::text;
   END IF;
 
   -- 2. Memberships.
@@ -594,21 +616,22 @@ BEGIN
     bad := bad || 'audit table: public.scorecard_credential_audit does not match the expected columns, unique jti, and RLS'::text;
   END IF;
 
-  -- 7. Policies are exactly the two defined above.
+  -- 7. Policies are exactly the four defined above.
   IF (
     SELECT count(*) FROM pg_policies
     WHERE policyname = 'scorecard_reader_select'
-      AND schemaname = 'public' AND tablename IN ('data_source_instances', 'institute_sources')
+      AND schemaname = 'public'
+      AND tablename IN ('data_source_instances', 'institute_sources', 'cron_jobs', 'cron_job_runs')
       AND cmd = 'SELECT' AND roles = '{scorecard_reader}' AND qual = 'true'
-  ) <> 2 THEN
-    bad := bad || 'policies: scorecard_reader_select is not the expected SELECT USING (true) policy on both tables'::text;
+  ) <> 4 THEN
+    bad := bad || 'policies: scorecard_reader_select is not the expected SELECT USING (true) policy on all four tables'::text;
   END IF;
   bad := bad || ARRAY(
     SELECT format('policy: %s on %s.%s also applies to a scorecard role', policyname, schemaname, tablename)
     FROM pg_policies
     WHERE ('scorecard_reader' = ANY (roles) OR 'scorecard_rotator' = ANY (roles))
       AND NOT (policyname = 'scorecard_reader_select' AND schemaname = 'public'
-               AND tablename IN ('data_source_instances', 'institute_sources'))
+               AND tablename IN ('data_source_instances', 'institute_sources', 'cron_jobs', 'cron_job_runs'))
   );
 
   -- 8. Row visibility. RLS with no applicable SELECT policy returns ZERO rows, not an error, so the scorecard

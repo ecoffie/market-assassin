@@ -16,7 +16,7 @@ import {
   validatePrepaidSchedule, type PrepaidEntitlement,
 } from './prepaid-entitlements';
 
-const EMAIL = 'delmarbennett@revoconstruction.com';
+const EMAIL = 'prepaid-fixture@example.com';
 const ACCESS = { accessStartsOn: '2026-10-05', accessEndsOn: '2027-04-05' };
 const SCHEDULE = scheduleFromAccessWindow(ACCESS.accessStartsOn, ACCESS.accessEndsOn);
 const ENT: PrepaidEntitlement = { id: 'e1', userEmail: EMAIL, monthlyCredits: 1500, ...SCHEDULE, ...ACCESS };
@@ -108,8 +108,8 @@ const OCT_KEY = monthlyGrantKey(EMAIL, '2026-10');
 
 describe('grant behaviour', () => {
   it('uses the exact key October was granted under', () => {
-    expect(OCT_KEY).toBe('pro:delmarbennett@revoconstruction.com:2026-10');
-    expect(monthlyGrantKey(' DelmarBennett@RevoConstruction.com ', '2026-10')).toBe(OCT_KEY);
+    expect(OCT_KEY).toBe('pro:prepaid-fixture@example.com:2026-10');
+    expect(monthlyGrantKey(' prepaid-fixture@example.com ', '2026-10')).toBe(OCT_KEY);
   });
 
   it('October already granted: daily runs (each twice) through mid-2027 add exactly Nov..Mar', async () => {
