@@ -5,12 +5,13 @@
  * Returns counts, never throws for a delivery failure — the caller decides what a 0 means.
  * A DB read error DOES throw: "couldn't read tokens" is not "user has no devices".
  */
+import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendApns, apnsConfigured } from './apns';
 import { sendFcm, fcmConfigured } from './fcm';
 import type { PushMessage } from './types';
 
-export interface DeviceRow { token: string; platform: 'ios' | 'android' }
+interface DeviceRow { token: string; platform: 'ios' | 'android'; last_seen_at: string }
 
 export interface UserPushOutcome {
   devices: number;
@@ -34,28 +35,43 @@ export function pushProvidersConfigured() {
 
 export async function sendPushToDevices(
   db: SupabaseClient,
+  ownerEmail: string,
   devices: DeviceRow[],
   msg: PushMessage,
 ): Promise<UserPushOutcome> {
   const ios = apnsConfigured() ? devices.filter((d) => d.platform === 'ios').map((d) => d.token) : [];
   const android = fcmConfigured() ? devices.filter((d) => d.platform === 'android').map((d) => d.token) : [];
-  const [a, f] = await Promise.all([sendApns(ios, msg), sendFcm(android, msg)]);
+  const expected = new Map(devices.map((device) => [device.token, device]));
+  const stillActive = async (tokens: string[]): Promise<string[]> => {
+    const active = await fetchAllPaged<DeviceRow>(() =>
+      db.from('mobile_push_tokens').select('token, platform, last_seen_at')
+        .eq('user_email', ownerEmail).is('disabled_at', null).order('id'));
+    const current = new Map(active.map((device) => [device.token, device]));
+    return tokens.filter((token) => {
+      const before = expected.get(token);
+      const now = current.get(token);
+      return !!now && before?.last_seen_at === now.last_seen_at && before?.platform === now.platform;
+    });
+  };
+  const [a, f] = await Promise.all([sendApns(ios, msg, stillActive), sendFcm(android, msg, stillActive)]);
   const results = [...a, ...f];
 
-  const dead = results.filter((r) => r.dead).map((r) => r.token);
   let disabled = 0;
-  if (dead.length) {
-    const { error } = await db
+  for (const { token, dead } of results) {
+    const device = expected.get(token);
+    if (!dead || !device) continue;
+    const { error, count } = await db
       .from('mobile_push_tokens')
-      .update({ disabled_at: new Date().toISOString(), disabled_reason: 'provider_rejected' })
-      .in('token', dead);
-    if (error) console.error('[push] could not disable dead tokens', error.message);
-    else disabled = dead.length;
+      .update({ disabled_at: new Date().toISOString(), disabled_reason: 'provider_rejected' }, { count: 'exact' })
+      .eq('token', token).eq('user_email', ownerEmail).eq('last_seen_at', device.last_seen_at)
+      .is('disabled_at', null);
+    if (error) console.error('[push] could not disable dead token', error.message);
+    else if (count === 1) disabled++;
   }
 
   const failedResults = results.filter((r) => !r.ok);
   return {
-    devices: ios.length + android.length,
+    devices: results.length,
     sent: results.filter((r) => r.ok).length,
     failed: failedResults.length,
     disabled,

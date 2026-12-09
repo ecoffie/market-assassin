@@ -10,7 +10,7 @@
  */
 import http2 from 'node:http2';
 import { createPrivateKey, sign } from 'node:crypto';
-import type { PushMessage, PushResult } from './types';
+import type { ActivePushTokens, PushMessage, PushResult } from './types';
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 
@@ -36,7 +36,7 @@ export function apnsJwt(now = Date.now()): string {
 /** Reasons Apple returns when a token will never work again → disable it. */
 const DEAD_TOKEN = new Set(['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic']);
 
-export async function sendApns(tokens: string[], msg: PushMessage): Promise<PushResult[]> {
+export async function sendApns(tokens: string[], msg: PushMessage, activeTokens?: ActivePushTokens): Promise<PushResult[]> {
   if (!tokens.length) return [];
   const host = process.env.APNS_PRODUCTION === 'true'
     ? 'https://api.push.apple.com'
@@ -51,7 +51,8 @@ export async function sendApns(tokens: string[], msg: PushMessage): Promise<Push
   client.on('error', () => { /* surfaced per-request below */ });
 
   try {
-    return await Promise.all(tokens.map((token) => new Promise<PushResult>((resolve) => {
+    const recipients = activeTokens ? await activeTokens(tokens) : tokens;
+    return await Promise.all(recipients.map((token) => new Promise<PushResult>((resolve) => {
       const req = client.request({
         ':method': 'POST',
         ':path': `/3/device/${token}`,

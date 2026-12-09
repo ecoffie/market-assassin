@@ -26,7 +26,35 @@ function pushEnabledFor(platform: string): boolean {
   return raw.split(',').map((p) => p.trim().toLowerCase()).includes(platform);
 }
 
-async function openDeepLink(raw: string) {
+// Capacitor can return a previously delivered launch URL after WebView navigation.
+const recentOAuthReturns = new Set<string>();
+const OAUTH_RETURN_STORAGE_KEY = 'mindy.native.oauth-returns';
+const MAX_RECENT_OAUTH_RETURNS = 32;
+
+async function claimOAuthReturn(value: string): Promise<boolean> {
+  let marker = value;
+  let hashed = false;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    marker = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    hashed = true;
+  } catch { /* fall back to in-memory deduplication */ }
+  if (recentOAuthReturns.has(marker)) return false;
+  recentOAuthReturns.add(marker);
+  if (recentOAuthReturns.size > MAX_RECENT_OAUTH_RETURNS) {
+    const oldest = recentOAuthReturns.values().next().value;
+    if (oldest) recentOAuthReturns.delete(oldest);
+  }
+  if (!hashed) return true;
+  try {
+    const stored = (sessionStorage.getItem(OAUTH_RETURN_STORAGE_KEY) ?? '').split(' ').filter(Boolean);
+    if (stored.includes(marker)) return false;
+    sessionStorage.setItem(OAUTH_RETURN_STORAGE_KEY, [...stored, marker].slice(-MAX_RECENT_OAUTH_RETURNS).join(' '));
+  } catch { /* in-memory deduplication still applies */ }
+  return true;
+}
+
+async function openDeepLink(raw: string, initial = false) {
   if (!raw.startsWith(`${NATIVE_SCHEME}://`)) return;
   let to = '/app';
   let code: string | null = null;
@@ -36,6 +64,9 @@ async function openDeepLink(raw: string) {
     to = safeReturnPath(u.searchParams.get('to'));
     code = u.searchParams.get('code');
   } catch { /* fall back to /app */ }
+  if (code && !/^[A-Za-z0-9-]{8,128}$/.test(code)) return;
+  // A remembered initial URL without a code must not navigate on every mount either.
+  if ((code || initial) && !await claimOAuthReturn(code ? `code:${code}` : `launch:${raw}`)) return;
   void import('@capacitor/browser').then(({ Browser }) => Browser.close()).catch(() => {});
   if (code) {
     const { completeNativeOAuth } = await import('@/lib/native/oauth-pkce');
@@ -54,12 +85,26 @@ export default function NativeBridge() {
     void (async () => {
       try {
         const { App } = await import('@capacitor/app');
-        const link = await App.addListener('appUrlOpen', ({ url }) => { void openDeepLink(url); });
+        const handleLink = ({ url }: { url: string }) => {
+          if (!disposed) void openDeepLink(url);
+        };
+        const link = await App.addListener('appUrlOpen', handleLink);
+        if (disposed) {
+          void link.remove();
+          return;
+        }
         cleanups.push(() => { void link.remove(); });
+        void App.getLaunchUrl().then((launch) => {
+          if (launch && !disposed) void openDeepLink(launch.url, true);
+        }).catch(() => console.warn('[NativeBridge] launch URL unavailable'));
         const back = await App.addListener('backButton', ({ canGoBack }) => {
           if (canGoBack) window.history.back();
           else void App.exitApp();
         });
+        if (disposed) {
+          void back.remove();
+          return;
+        }
         cleanups.push(() => { void back.remove(); });
       } catch (err) {
         console.error('[NativeBridge] app listeners failed', err);

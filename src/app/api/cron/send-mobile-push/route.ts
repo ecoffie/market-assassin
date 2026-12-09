@@ -19,7 +19,7 @@ import { getWriteClient } from '@/lib/supabase/server-clients';
 import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
-import { pushProvidersConfigured, sendPushToDevices, type DeviceRow } from '@/lib/push/send';
+import { pushProvidersConfigured, sendPushToDevices } from '@/lib/push/send';
 import { dailyAlertMessage } from '@/lib/push/messages';
 
 export const runtime = 'nodejs';
@@ -32,7 +32,7 @@ const BUDGET_MS = 90_000;
 /** Lease duration before an interrupted `status='claimed'` row becomes reclaimable (>2× maxDuration=120s). */
 export const PUSH_CLAIM_LEASE_MS = 5 * 60 * 1000;
 
-type TokenRow = { user_email: string; token: string; platform: 'ios' | 'android' };
+type TokenRow = { user_email: string; token: string; platform: 'ios' | 'android'; last_seen_at: string };
 type AlertRow = { user_email: string; opportunities_count: number | null };
 type PushLogRow = { user_email: string; status: string; sent_count: number | null; created_at: string };
 type RetryableClaim = { priorStatus: 'claimed' | 'failed'; createdAt: string };
@@ -70,13 +70,7 @@ export async function GET(request: NextRequest) {
     // 1. Every active device, grouped by user.
     const tokens = await fetchAllPaged<TokenRow>(() =>
       db.from('mobile_push_tokens').select('user_email, token, platform').is('disabled_at', null).order('id')); // truncation-ok: fetchAllPaged pages with .range() until drained
-    const devicesByEmail = new Map<string, DeviceRow[]>();
-    for (const t of tokens) {
-      const list = devicesByEmail.get(t.user_email) || [];
-      list.push({ token: t.token, platform: t.platform });
-      devicesByEmail.set(t.user_email, list);
-    }
-    const emails = [...devicesByEmail.keys()];
+    const emails = [...new Set(tokens.map((token) => token.user_email))];
 
     // 2. Who among them got a non-empty daily alert today, and who was already pushed vs retryable.
     // Completed (`sent`, `no_device`), ambiguous/partial sends (`ambiguous` or `sent_count > 0`),
@@ -181,6 +175,18 @@ export async function GET(request: NextRequest) {
         }
       }
 
+      let activeDevices: TokenRow[];
+      try {
+        // An owner may have signed out or the token may have moved since the initial scan.
+        activeDevices = await fetchAllPaged<TokenRow>(() =>
+          db.from('mobile_push_tokens').select('user_email, token, platform, last_seen_at')
+            .eq('user_email', email).is('disabled_at', null).order('id'));
+      } catch {
+        failedUsers++;
+        if (sampleErrors.length < 5) sampleErrors.push('Could not recheck active device ownership');
+        continue;
+      }
+
       // Durable dispatch barrier (Reviewer B on #1916): persist `status='dispatching'` BEFORE calling
       // APNs/FCM. If the worker crashes or the final status write fails after provider acceptance,
       // the row remains `dispatching` and is NEVER reclaimed/re-sent on later runs. Conversely, if
@@ -207,7 +213,9 @@ export async function GET(request: NextRequest) {
       let sentForUser = 0;
       let errText: string | null = null;
       try {
-        const outcome = await sendPushToDevices(db, devicesByEmail.get(email) || [], dailyAlertMessage(count));
+        const outcome = activeDevices?.length
+          ? await sendPushToDevices(db, email, activeDevices, dailyAlertMessage(count))
+          : { devices: 0, sent: 0, disabled: 0, errors: [], uncertain: false };
         sentDevices += outcome.sent;
         disabled += outcome.disabled;
         sentForUser = outcome.sent;

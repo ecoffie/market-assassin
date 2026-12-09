@@ -5,7 +5,7 @@
  * Missing → `fcmConfigured() === false`, nothing is sent.
  */
 import { createPrivateKey, sign } from 'node:crypto';
-import type { PushMessage, PushResult } from './types';
+import type { ActivePushTokens, PushMessage, PushResult } from './types';
 
 type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 
@@ -52,14 +52,15 @@ async function accessToken(sa: ServiceAccount): Promise<string> {
   return json.access_token;
 }
 
-export async function sendFcm(tokens: string[], msg: PushMessage): Promise<PushResult[]> {
+export async function sendFcm(tokens: string[], msg: PushMessage, activeTokens?: ActivePushTokens): Promise<PushResult[]> {
   if (!tokens.length) return [];
   const sa = serviceAccount();
   if (!sa) return tokens.map((token) => ({ token, ok: false, dead: false, error: 'fcm_not_configured' }));
   const bearer = await accessToken(sa);
   const url = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
 
-  return Promise.all(tokens.map(async (token): Promise<PushResult> => {
+  const recipients = activeTokens ? await activeTokens(tokens) : tokens;
+  return Promise.all(recipients.map(async (token): Promise<PushResult> => {
     try {
       const res = await fetch(url, {
         method: 'POST',

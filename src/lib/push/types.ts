@@ -13,3 +13,5 @@ export interface PushResult {
   dead: boolean;
   error?: string;
 }
+
+export type ActivePushTokens = (tokens: string[]) => Promise<string[]>;

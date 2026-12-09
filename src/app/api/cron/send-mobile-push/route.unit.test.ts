@@ -13,6 +13,8 @@ const state = {
   alerts: [] as Array<{ user_email: string; alert_date: string; alert_type: string; delivery_status: string; opportunities_count: number }>,
   logs: [] as Array<{ user_email: string; push_date: string; push_type: string; status: string; sent_count: number; error: string | null; created_at: string }>,
   failLogUpdateStatuses: new Set<string>(),
+  ownershipChange: null as (() => void) | null,
+  tokenReads: 0,
 };
 
 const sendPushToDevices = vi.fn();
@@ -73,6 +75,7 @@ function makeDb() {
           list.push(payload);
           return resolve({ data: [payload], error: null });
         }
+        if (table === 'mobile_push_tokens' && ++state.tokenReads === 2) state.ownershipChange?.();
         const matched = list.filter((r) => filters.every((f) => f(r)));
         if (mode === 'update' && payload) {
           if (table === 'mobile_push_log' && typeof payload.status === 'string' && state.failLogUpdateStatuses.has(payload.status)) {
@@ -108,6 +111,8 @@ beforeEach(() => {
   ];
   state.logs = [];
   state.failLogUpdateStatuses = new Set();
+  state.ownershipChange = null;
+  state.tokenReads = 0;
   vi.clearAllMocks();
   vi.stubEnv('MOBILE_PUSH_ENABLED', 'true');
   vi.useFakeTimers({ now: new Date('2029-06-15T14:00:00.000Z') });
@@ -119,6 +124,18 @@ afterEach(() => {
 });
 
 describe('/api/cron/send-mobile-push claim, retry, and deduplication', () => {
+  it.each(['sign-out', 'reassignment'])('does not send a stale push after %s', async (change) => {
+    state.ownershipChange = () => {
+      if (change === 'sign-out') state.tokens[0].disabled_at = new Date().toISOString();
+      else state.tokens[0].user_email = 'new-owner@example.com';
+    };
+
+    const response = await call();
+    expect(response.status).toBe(200);
+    expect(sendPushToDevices).not.toHaveBeenCalled();
+    expect(state.logs[0]).toMatchObject({ status: 'no_device', sent_count: 0 });
+  });
+
   it('skips a live in-flight claim within lease, then reclaims and sends after lease expiry (interrupted worker)', async () => {
     // Worker 1 inserted a claim at 14:00:00Z and died before sending.
     state.logs.push({
