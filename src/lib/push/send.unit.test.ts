@@ -7,6 +7,7 @@ const { providerDispatch, refreshProviderAuth } = vi.hoisted(() => ({
   refreshProviderAuth: vi.fn(),
 }));
 
+vi.mock('./token-lease', () => ({ acquirePushTokenLease: async () => async () => {} }));
 vi.mock('./apns', () => ({ apnsConfigured: () => false, sendApns: async () => [] }));
 vi.mock('./fcm', () => ({
   fcmConfigured: () => true,

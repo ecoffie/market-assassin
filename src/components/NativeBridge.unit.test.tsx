@@ -75,12 +75,14 @@ describe('NativeBridge Android launch', () => {
     getLaunchUrl.mockResolvedValue({ url: 'ai.getmindy.app://auth?code=consumed-launch&to=%2F%23consumed-launch' });
     await renderBridge(<NativeBridge />);
     await vi.waitFor(() => expect(completeNativeOAuth).toHaveBeenCalledTimes(1));
-    expect(sessionStorage.getItem('mindy.native.oauth-returns')).toMatch(/^[0-9a-f]{64}$/);
+    await vi.waitFor(() => expect(sessionStorage.getItem('mindy.native.oauth-returns')).toMatch(/^[0-9a-f]{64}$/));
+    const readCompletion = vi.spyOn(Storage.prototype, 'getItem');
 
     vi.resetModules();
     const { default: ReloadedBridge } = await import('./NativeBridge');
     await renderBridge(<ReloadedBridge />);
-    await vi.waitFor(() => expect(getLaunchUrl).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(readCompletion).toHaveBeenCalledWith('mindy.native.oauth-returns'));
+    readCompletion.mockRestore();
     expect(completeNativeOAuth).toHaveBeenCalledTimes(1);
   });
 

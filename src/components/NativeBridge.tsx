@@ -31,7 +31,7 @@ const recentOAuthReturns = new Set<string>();
 const OAUTH_RETURN_STORAGE_KEY = 'mindy.native.oauth-returns';
 const MAX_RECENT_OAUTH_RETURNS = 32;
 
-async function claimOAuthReturn(value: string): Promise<boolean> {
+async function claimOAuthReturn(value: string): Promise<((completed: boolean) => void) | null> {
   let marker = value;
   let hashed = false;
   try {
@@ -39,19 +39,29 @@ async function claimOAuthReturn(value: string): Promise<boolean> {
     marker = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
     hashed = true;
   } catch { /* fall back to in-memory deduplication */ }
-  if (recentOAuthReturns.has(marker)) return false;
+  if (recentOAuthReturns.has(marker)) return null;
   recentOAuthReturns.add(marker);
   if (recentOAuthReturns.size > MAX_RECENT_OAUTH_RETURNS) {
     const oldest = recentOAuthReturns.values().next().value;
     if (oldest) recentOAuthReturns.delete(oldest);
   }
-  if (!hashed) return true;
-  try {
-    const stored = (sessionStorage.getItem(OAUTH_RETURN_STORAGE_KEY) ?? '').split(' ').filter(Boolean);
-    if (stored.includes(marker)) return false;
-    sessionStorage.setItem(OAUTH_RETURN_STORAGE_KEY, [...stored, marker].slice(-MAX_RECENT_OAUTH_RETURNS).join(' '));
-  } catch { /* in-memory deduplication still applies */ }
-  return true;
+  if (hashed) {
+    try {
+      const completed = (sessionStorage.getItem(OAUTH_RETURN_STORAGE_KEY) ?? '').split(' ');
+      if (completed.includes(marker)) return null;
+    } catch { /* in-memory deduplication still applies */ }
+  }
+  return (completed) => {
+    if (!completed) {
+      recentOAuthReturns.delete(marker);
+      return;
+    }
+    if (!hashed) return;
+    try {
+      const stored = (sessionStorage.getItem(OAUTH_RETURN_STORAGE_KEY) ?? '').split(' ').filter(Boolean);
+      sessionStorage.setItem(OAUTH_RETURN_STORAGE_KEY, [...stored, marker].slice(-MAX_RECENT_OAUTH_RETURNS).join(' '));
+    } catch { /* in-memory deduplication still applies */ }
+  };
 }
 
 async function openDeepLink(raw: string, initial = false) {
@@ -66,13 +76,22 @@ async function openDeepLink(raw: string, initial = false) {
   } catch { /* fall back to /app */ }
   if (code && !/^[A-Za-z0-9-]{8,128}$/.test(code)) return;
   // A remembered initial URL without a code must not navigate on every mount either.
-  if ((code || initial) && !await claimOAuthReturn(code ? `code:${code}` : `launch:${raw}`)) return;
+  const finish = code || initial ? await claimOAuthReturn(code ? `code:${code}` : `launch:${raw}`) : undefined;
+  if (finish === null) return;
   void import('@capacitor/browser').then(({ Browser }) => Browser.close()).catch(() => {});
-  if (code) {
-    const { completeNativeOAuth } = await import('@/lib/native/oauth-pkce');
-    const ok = await completeNativeOAuth(code);
-    if (!ok) to = '/app';
+  let completed = !code;
+  try {
+    if (code) {
+      const { completeNativeOAuth } = await import('@/lib/native/oauth-pkce');
+      completed = await completeNativeOAuth(code);
+      if (!completed) to = '/app';
+    }
+  } catch {
+    to = '/app';
+  } finally {
+    finish?.(completed);
   }
+  if (!completed && window.location.pathname === to) return;
   window.location.href = to;
 }
 
