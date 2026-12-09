@@ -5,7 +5,7 @@
  */
 export const GALLERY_PROMPTS: Record<string, string> = {
   'capability-statement':
-    'Build a one-page capability statement for my company from my SAM registration and federal award history: core competencies, differentiators, past performance, NAICS codes and certifications. [paste your UEI]',
+    'Build a one-page capability statement for my company from my SAM registration and federal award history: core competencies, differentiators, past performance, NAICS codes and certifications. If I also have commercial or state and local work that is not in SAM, include it too, and save each project to my company record with save_past_performance. [paste your UEI] [list any other work: client, what you did, when, value]',
   'money-map':
     'Show me on a map where the federal facilities maintenance work is in Florida: what is open now, what contracts are coming back up for bid, and what agencies plan to buy.',
   'where-the-money-is':

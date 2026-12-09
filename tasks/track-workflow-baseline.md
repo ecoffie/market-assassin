@@ -52,7 +52,7 @@ Enough post-ship days elapsed for behavioral metrics to move. The runway fix + k
 
 **The next_action "dip" is a REAL gap, not just the whale.** Diagnosed 2026-07-19:
 - Capped fill on POST-SHIP rows only (created ≥07-11) = **30.6%** — right at the 31% target. The
-  script's 22% is dragged by the pre-ship half of its 14d window + the whale (gary.grant@scientic.com,
+  script's 22% is dragged by the pre-ship half of its 14d window + the whale (customer R, address removed,
   1,212 rows).
 - BUT fill is **bimodal by `source`**, because the write-time stamp only fires on SOME track paths:
   | source | post-ship rows | next_action fill |

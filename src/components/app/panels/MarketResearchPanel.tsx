@@ -40,6 +40,7 @@ import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
 
 import { displayTotalSpending } from '@/lib/market/tmr-set-aside';
+import { locationWideningNote } from '@/lib/market/location-widening-note';
 export { displayTotalSpending };
 import { mapLinkForOpportunity } from '@/lib/maps/map-links';
 import { samNoticeIdFrom } from '../mapRecordIds';
@@ -4358,6 +4359,8 @@ export function AgencyTable({
   });
   const [cached, setCached] = useState(false);
   const [freeTierLimited, setFreeTierLimited] = useState(false);
+  // "We widened your ZIP search" note — restates find-agencies' locationTier, null when not widened.
+  const [locationNote, setLocationNote] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   // Slice 1.5D — drawer for office detail. Holds the row currently
   // being inspected. Null = drawer closed. Persists between sort/lens
@@ -4487,6 +4490,7 @@ export function AgencyTable({
           // (rendered as the calm broaden-filters state below); everything else,
           // including an upstream outage, is a failure = unknown.
           setFetchStatus(data?.empty_confirmed === true ? 'ok' : 'error');
+          setLocationNote(null);
           setRows([]);
           onRowsChange?.([], requestKey, { setAsideFullCoverage: false });
           return;
@@ -4496,6 +4500,7 @@ export function AgencyTable({
         setFetchStatus('ok');
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
+        setLocationNote(locationWideningNote(data));
         // Bubble the full row set AND its own coverage flag to the parent for chart rendering.
         // Done inside the success branch so we never send the parent a stale array during retry.
         onRowsChange?.(nextRows, requestKey, {
@@ -4547,6 +4552,7 @@ export function AgencyTable({
           setError('Network error loading research data');
         }
         setFetchStatus('error');
+        setLocationNote(null);
         setRows([]);
         onRowsChange?.([], requestKey, { setAsideFullCoverage: false });
       })
@@ -5147,6 +5153,9 @@ export function AgencyTable({
               {cached && <span className="ml-1 text-emerald-400">· cached</span>}
               {freeTierLimited && <span className="ml-1 text-amber-400">· Free tier shows top 10; upgrade for the full list</span>}
             </p>
+            {locationNote && (
+              <p className="mt-1 text-xs text-amber-300" data-testid="location-widening-note">{locationNote}</p>
+            )}
             {parentAgencyFilter && (
               <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-200">
                 <span>Filtered: {parentAgencyFilter}</span>

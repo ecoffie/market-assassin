@@ -72,8 +72,8 @@ OpenGovIQ has NO daily briefings, NO opportunity alerts, NO market intel. MI Saa
 - High-ticket is our strength ($12K/mo from 2 enterprise relationships)
 - People pay ~$99/mo for AI tools (4 OpenGovIQ customers)
 - Enterprise appetite exists (Laurie asked, APEX quote sent)
-- **People bought Alert Pro ($19/mo) with NO announcement** (altonseth@gmail.com)
-- **People bought MI ($49/mo) with NO announcement** (jhennings@footprintsfloors.com)
+- **People bought Alert Pro ($19/mo) with NO announcement** (customer I, address removed)
+- **People bought MI ($49/mo) with NO announcement** (customer J, address removed)
 
 **NOT YET VALIDATED:**
 - Will members pay $149/mo for MI specifically?
