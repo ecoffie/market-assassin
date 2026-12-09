@@ -41,7 +41,6 @@ describe.each([
   ['malformed JSON', '{not json', 'malformed'],
   ['wrong shape', JSON.stringify({ advocates: [] }), 'malformed'],
   ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: ['c@example.org'], internalCanaries: ['k@example.org'] }), 'malformed'],
-  ['an empty list (half-set value)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['c@example.org'], internalCanaries: [] }), 'malformed'],
   ['counts mismatch (truncated paste)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 5, compTestimonial: 1, internalCanaries: 1 } }), 'malformed'],
   ['counts unexpected extra key', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 1, compTestimonial: 1, internalCanaries: 1, canaries: 3 } }), 'malformed'],
   ['duplicate advocate (case/whitespace variant)', JSON.stringify({ advocates: [{ email: 'a@example.org' }, { email: ' A@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 2, compTestimonial: 1, internalCanaries: 1 } }), 'malformed'],
@@ -87,6 +86,16 @@ describe.each([
     expect(() => isExcludedFromMetrics('someone@example.org')).toThrow(/MINDY_PRIVATE_ACCOUNT_REGISTRIES/);
   });
 });
+
+it.each(['advocates', 'compTestimonial', 'internalCanaries'] as const)(
+  'treats a registry with an empty %s roster as malformed',
+  (key) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    prod(JSON.stringify({ ...JSON.parse(VALID), [key]: [] }));
+    expect(readPrivateAccountRegistries()).toEqual({ ok: false, reason: 'malformed' });
+    expect(privateRegistriesAvailable()).toBe(false);
+  },
+);
 
 describe('registry present and valid (production)', () => {
   it('behaves exactly as the old lists did', () => {

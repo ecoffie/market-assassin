@@ -192,23 +192,76 @@ describe('findFollowOnAnyWinner', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('reads later candidate pages within the cap and rejects a pool still truncated at page three', async () => {
+  it('reads later candidate pages within the cap', async () => {
     const pages: number[] = [];
-    let exhaust = false;
     const fetchImpl: typeof fetch = async (_url, init) => {
       const { page } = JSON.parse(String(init?.body));
       pages.push(page);
-      return Response.json({
-        results: [{ 'Award ID': `OTHER-${page}` }],
-        page_metadata: { hasNext: exhaust || page === 1 },
-      });
+      return Response.json({ results: [{ 'Award ID': `OTHER-${page}` }], page_metadata: { hasNext: page === 1 } });
     };
     const lookup = { ...parent, incumbent_uei: null, incumbent_parent_uei: null, psc_code: null };
     expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toMatchObject({ status: 'ok' });
-    expect(pages.splice(0)).toEqual([1, 2]);
-    exhaust = true;
-    expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toMatchObject({ status: 'failed' });
-    expect(pages).toEqual([1, 2, 3]);
+    expect(pages).toEqual([1, 2]);
+  });
+
+  describe('a candidate pool larger than three pages', () => {
+    const lookup = { ...parent, incumbent_uei: null, incumbent_parent_uei: null, psc_code: null };
+    const big = (total: number, o: { dup?: boolean; countOk?: boolean } = {}) => {
+      const calls: Array<{ kind: 'page' | 'count'; page?: number }> = [];
+      const fetchImpl: typeof fetch = async (url, init) => {
+        if (String(url).includes('spending_by_award_count')) {
+          calls.push({ kind: 'count' });
+          return o.countOk === false ? new Response('busy', { status: 503 }) : Response.json({ results: { contracts: total } });
+        }
+        const { page, limit } = JSON.parse(String(init?.body));
+        calls.push({ kind: 'page', page });
+        const first = (page - 1) * limit;
+        const n = Math.max(0, Math.min(limit, total - first));
+        const results = Array.from({ length: n }, (_, i) => ({
+          'Award ID': `AWD-${first + i}`, generated_internal_id: o.dup && page === 5 ? `CONT_${first - limit + i}` : `CONT_${first + i}`,
+        }));
+        return Response.json({ results, page_metadata: { hasNext: first + n < total } });
+      };
+      return { fetchImpl, calls };
+    };
+
+    it('reads every page, once the exact size is known, and ranks the whole pool', async () => {
+      const { fetchImpl, calls } = big(450);
+      const seen: number[] = [];
+      const matcher = ((p, candidates) => { seen.push(candidates.length); return matchFollowOn(p, candidates); }) as typeof matchFollowOn;
+      expect(await findFollowOnAnyWinner(lookup, { fetchImpl, matcher })).toMatchObject({ status: 'ok' });
+      expect(calls.filter((c) => c.kind === 'page').map((c) => c.page)).toEqual([1, 2, 3, 4, 5]);
+      expect(calls.filter((c) => c.kind === 'count')).toHaveLength(1);
+      expect(seen).toEqual([450]);
+    });
+
+    it('stays incomplete, before reading the rest, when the pool needs more requests than the budget', async () => {
+      const { fetchImpl, calls } = big(5_000);
+      expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toEqual({ status: 'failed', error: 'USAspending search: incomplete candidate pool' });
+      expect(calls.map((c) => c.page ?? 'count')).toEqual([1, 2, 3, 'count']);
+    });
+
+    it('honours a smaller budget and counts the earlier queries against it', async () => {
+      const { fetchImpl } = big(450);
+      expect(await findFollowOnAnyWinner(lookup, { fetchImpl, maxSearchRequests: 5 })).toMatchObject({ status: 'failed', error: expect.stringContaining('incomplete') });
+      expect(await findFollowOnAnyWinner(lookup, { fetchImpl, maxSearchRequests: 7 })).toMatchObject({ status: 'ok' });
+    });
+
+    it('never ranks a pool that does not add up to its count', async () => {
+      const { fetchImpl } = big(450, { dup: true });
+      expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toMatchObject({ status: 'failed', error: expect.stringContaining('incomplete') });
+    });
+
+    it('reports an outage while sizing the pool as failed, not as no follow-on', async () => {
+      const { fetchImpl } = big(450, { countOk: false });
+      expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toEqual({ status: 'failed', error: 'USAspending search: HTTP 503' });
+    });
+
+    it('treats an unreadable size as incomplete', async () => {
+      const { fetchImpl } = big(450);
+      const bad: typeof fetch = async (url, init) => (String(url).includes('spending_by_award_count') ? Response.json({ results: {} }) : fetchImpl(url, init));
+      expect(await findFollowOnAnyWinner(lookup, { fetchImpl: bad })).toMatchObject({ status: 'failed', error: expect.stringContaining('incomplete') });
+    });
   });
 
   it('reports an incomplete candidate search before ranking a partial pool', async () => {

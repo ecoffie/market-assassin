@@ -1,4 +1,5 @@
 /** Client-side mirror of the /api/admin/data-inventory response. */
+import type { LaggardDebt } from '@/lib/awards-ingest/laggard-debt';
 
 export type Kind = 'source_corpus' | 'derived_intelligence' | 'derived_index' | 'static_manual' | 'passthrough';
 export type FreshnessState = 'CURRENT' | 'STALE' | 'UNREACHABLE' | 'STATIC' | 'MANUAL' | 'PASSTHROUGH' | 'UNKNOWN';
@@ -23,6 +24,7 @@ export interface Dataset {
     state: FreshnessState; asOf: string | null; basis: string; detail?: string;
     schedules?: ScheduleTruth[]; instances?: InstanceFreshness[];
     ingest?: { status: string; sourceAgeDays: number | null; runAgeDays: number | null; staleAfterDays: number };
+    laggardDebt?: LaggardDebt;
   };
   surface: { state: SurfaceState; tools: string[]; app?: string[]; note?: string };
   upstreams: string[]; provenance: string;

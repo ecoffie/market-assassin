@@ -229,6 +229,54 @@ describe('Data Core inventory truth', () => {
     expect(w.provenance).toMatch(/not a count of distinct awards/);
   });
 
+  describe('LAGGARD DEBT (#3142): an uncovered cohort recorded by a failed weekly run is shown, never silent', () => {
+    const FROZEN = '2026-09-23T12:00:00.000Z'; // two days after the fixture's last stamped run
+    const awardsRow = () => DATA_SOURCES.find((r) => r.key === 'bq_awards')!;
+    const clocksNotes = awardsRow().notes as string;
+    const debtBlock = (runAt: string) => `[awards-laggard-debt:v1]\n${JSON.stringify({
+      runAt, windowStart: '2026-11-12', maxCatchUpDays: 120,
+      cohorts: [{ cohort: '097', reason: 'catch-up span 2026-07-12 → 2026-11-11 is 123 days (> 120); run the one-time --from backfill', frontier: '2026-07-26', daysUncovered: 123, spanFrom: '2026-07-12', spanTo: '2026-11-11' }],
+    })}\n[/awards-laggard-debt]`;
+
+    async function load(notes: string) {
+      const original = awardsRow().notes;
+      awardsRow().notes = notes;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(FROZEN));
+      try {
+        vi.resetModules();
+        const { GET } = await import('./route');
+        const { NextRequest } = await import('next/server');
+        const res = await GET(new NextRequest('http://localhost/api/admin/data-inventory?password=pw'));
+        const json = await res.json();
+        return json.datasets.find((d: { key: string }) => d.key === 'bq_awards');
+      } finally {
+        vi.useRealTimers();
+        awardsRow().notes = original;
+      }
+    }
+
+    it('baseline: with no debt block the warehouse reads CURRENT and carries no debt', async () => {
+      const w = await load(clocksNotes);
+      expect(w.freshness.state).toBe('CURRENT');
+      expect(w.freshness.laggardDebt).toBeUndefined();
+      expect(w.freshness.detail).not.toMatch(/LAGGARD DEBT/);
+    });
+
+    it('an open debt block (written after the last stamped run) is surfaced structurally and in the detail, and the state is not CURRENT', async () => {
+      const w = await load(`${clocksNotes}\n\n${debtBlock('2026-09-22T14:30:00.000Z')}`);
+      expect(w.freshness.state).toBe('STALE');
+      expect(w.freshness.laggardDebt.cohorts).toEqual([expect.objectContaining({ cohort: '097', frontier: '2026-07-26', daysUncovered: 123 })]);
+      expect(w.freshness.detail).toMatch(/^LAGGARD DEBT: .*cohort 097 frontier 2026-07-26, 123 days uncovered/);
+    });
+
+    it('a debt block older than the latest stamped run is CLOSED (a later run stamped its clocks) and is not shown', async () => {
+      const w = await load(`${clocksNotes}\n\n${debtBlock('2026-09-20T14:30:00.000Z')}`);
+      expect(w.freshness.state).toBe('CURRENT');
+      expect(w.freshness.laggardDebt).toBeUndefined();
+    });
+  });
+
   it('NO "UNIQUE": nothing the API or page shows claims cross-dataset uniqueness', () => {
     // The API payload is what the page renders, so scan every string in it.
     expect(JSON.stringify(body)).not.toMatch(/unique/i);

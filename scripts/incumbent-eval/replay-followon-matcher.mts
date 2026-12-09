@@ -3,10 +3,10 @@
  * Public USAspending API only; no Mindy data, no writes. Responses are cached in out/ (git-ignored) so every variant
  * scores the same candidate pools.
  *
- *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--detail] [--require-win] [--write-results path.json]
+ *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--require-win] [--write-results path.json]
  *
  * Variants: `old` = followon-match.ts at --baseline-ref (default: the commit PR #3152 branched from), `new` = the working
- * tree. Both run through the same findFollowOnAnyWinner (same pool query, same three-page guard, same parent-UEI check).
+ * tree. Both run through the same findFollowOnAnyWinner (same pool query, same request budget, same parent-UEI check).
  *
  * Metrics (labels: KEPT = the work went to the incumbent's family, LOST = it went elsewhere):
  *   kept right   KEPT label, call `kept`                     (more is better)
@@ -14,7 +14,7 @@
  *   lost right   LOST label, call `lost`
  *   false lost   KEPT label, call `lost`
  *   unknown      the matcher abstained
- *   incomplete   the candidate search hit the three-page guard (a lookup failure, identical for every variant)
+ *   incomplete   the candidate search could not read its whole pool within the request budget (--search-budget 0 = the old three-page guard) (a lookup failure, identical for every variant)
  *   exact PIID   the named follow-on award is the labelled one
  */
 import { execFileSync } from 'node:child_process';
@@ -109,6 +109,7 @@ export function scoreRows(rows: CaseResult[]) {
 
 async function main() {
   const baselineRef = argOf('baseline-ref') ?? '08a20d7be';
+  const searchBudget = argOf('search-budget') === undefined ? undefined : Number(argOf('search-budget'));
   const variants: Array<{ name: string; matcher: typeof import('../../src/lib/recompete/followon-match').matchFollowOn | undefined }> = [];
   const loadMatcher = async (file: string) => (await import(pathToFileURL(file).href)).matchFollowOn;
   const oldFile = resolve(OUT, `followon-match.${baselineRef}.ts`);
@@ -131,7 +132,7 @@ async function main() {
         const piid = piids[i++];
         const l = labels[piid];
         const parent = parents.get(piid)!;
-        const r = await findFollowOnAnyWinner(parent, { fetchImpl: memo, matcher: v.matcher, signal: AbortSignal.timeout(120_000) });
+        const r = await findFollowOnAnyWinner(parent, { fetchImpl: memo, matcher: v.matcher, maxSearchRequests: searchBudget, signal: AbortSignal.timeout(120_000) });
         const incomplete = r.status === 'failed' && /incomplete candidate pool/.test(r.error);
         const outcome = r.status === 'ok' ? r.outcome : incomplete ? 'incomplete' : 'failed';
         const award = r.status === 'ok' ? r.award : null;
