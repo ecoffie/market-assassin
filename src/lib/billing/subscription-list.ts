@@ -26,6 +26,8 @@ export interface SubscriptionRow {
   currency: string;
   interval: string | null;
   currentPeriodEnd: string | null;
+  /** Stripe `trial_end` (ISO), or null when the subscription has no trial. Display only. */
+  trialEnd: string | null;
   cancelAtPeriodEnd: boolean;
   /** The email whose Stripe customer holds this plan (the portal must open on it). */
   billedTo: string;
@@ -69,6 +71,7 @@ export function describeSubscription(
     currency: (price?.currency || 'usd').toUpperCase(),
     interval: price?.recurring?.interval || null,
     currentPeriodEnd: periodEndUnix ? new Date(periodEndUnix * 1000).toISOString() : null,
+    trialEnd: typeof sub.trial_end === 'number' ? new Date(sub.trial_end * 1000).toISOString() : null,
     cancelAtPeriodEnd: !!sub.cancel_at_period_end,
     billedTo,
     trialUpgradeEligible:

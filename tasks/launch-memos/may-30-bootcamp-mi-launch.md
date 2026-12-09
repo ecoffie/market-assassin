@@ -111,9 +111,9 @@ After May 30, customers should be able to:
 ## 6. Proof
 
 ### Customer Evidence
-- **founder@siemable.com** (Score 110): $1,546 spent, multiple purchases, active briefings
-- **hello@eganrose.com** (Score 110): Saved/tracked opportunities, positive feedback
-- **sylwiak@hjgovcontractingcorp.com** (Score 110): Daily engagement with platform
+- **customer Q, address removed** (Score 110): $1,546 spent, multiple purchases, active briefings
+- **customer K, address removed** (Score 110): Saved/tracked opportunities, positive feedback
+- **customer P, address removed** (Score 110): Daily engagement with platform
 
 ### Platform Evidence
 - 7,764 forecasts from 11 agencies
@@ -209,9 +209,9 @@ After May 30, customers should be able to:
 See: `$MINDY_PRIVATE_DIR/eric-founder-calls-20260515.csv` (private; not in the repository)
 
 Top 3:
-1. founder@siemable.com (Score 110, $1,546 spent)
-2. hello@eganrose.com (Score 110, $1,000 spent)
-3. sylwiak@hjgovcontractingcorp.com (Score 110, $1,000 spent)
+1. customer Q, address removed (Score 110, $1,546 spent)
+2. customer K, address removed (Score 110, $1,000 spent)
+3. customer P, address removed (Score 110, $1,000 spent)
 
 ### Annelle/Sikander Outreach List (14 contacts)
 See: `$MINDY_PRIVATE_DIR/annelle-sikander-outreach-list-20260515.csv` (private; not in the repository)

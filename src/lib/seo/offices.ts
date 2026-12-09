@@ -97,11 +97,31 @@ export interface OfficePageData {
   lastModified: string | null;
 }
 
-function sb(): SupabaseClient {
+/** Longest any single PostgREST request of the hub drain may take before it is aborted. */
+export const OFFICE_REQUEST_TIMEOUT_MS = 20_000;
+/** Longest the whole hub drain (every page + the directory chunks) may take. */
+export const OFFICE_HUB_DEADLINE_MS = 45_000;
+
+export interface OfficeReadBudget {
+  requestTimeoutMs?: number;
+  /** Total wall-clock budget for the whole read. Omitted = bounded per request only. */
+  deadlineMs?: number;
+}
+
+function sb(budget: OfficeReadBudget = {}): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new SeoTemporarilyUnavailableError('offices: Supabase env missing');
-  return createClient(url, key, { auth: { persistSession: false } });
+  const requestTimeoutMs = budget.requestTimeoutMs ?? OFFICE_REQUEST_TIMEOUT_MS;
+  const deadline = budget.deadlineMs !== undefined ? AbortSignal.timeout(budget.deadlineMs) : null;
+  // A hung PostgREST call must reject (and the caller degrade) instead of holding the render open.
+  const boundedFetch: typeof fetch = (input, init) => {
+    const signals = [AbortSignal.timeout(requestTimeoutMs)];
+    if (deadline) signals.push(deadline);
+    if (init?.signal) signals.push(init.signal);
+    return fetch(input, { ...init, signal: AbortSignal.any(signals) });
+  };
+  return createClient(url, key, { auth: { persistSession: false }, global: { fetch: boundedFetch } });
 }
 
 function unavailable(dodaac: string, what: string, msg: string): never {
@@ -316,8 +336,8 @@ export async function getOfficeSitemapEntries(): Promise<OfficeSitemapRow[]> {
  * one `.in()` directory read per 200 candidates. Throws on any read error — the sitemap answers
  * 503 and the hub renders its unavailable state; neither ever shows a partial list as complete.
  */
-export async function getOfficeHubEntries(): Promise<OfficeHubEntry[]> {
-  const client = sb();
+export async function getOfficeHubEntries(budget: OfficeReadBudget = {}): Promise<OfficeHubEntry[]> {
+  const client = sb(budget);
   const counts = new Map<string, { n: number; latest: string | null }>();
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await client

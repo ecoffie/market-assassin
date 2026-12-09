@@ -686,6 +686,19 @@ describe('the script and the workflow stay read-only', () => {
     expect(privileges).toContain('SELECT route FROM public.cron_jobs');
     expect(privileges).toContain('SELECT error FROM public.cron_job_runs');
     expect(privileges).toContain('scorecard_institute_resolution');
+    expect(privileges).toContain('NOSUPERUSER');
+    expect(privileges).toContain('supabaseMigrationRole(admin)');
+    expect(privileges).toContain('FORCE ROW LEVEL SECURITY');
+    expect(privileges).toContain('service_role_full_access');
+    const migration = readFileSync(join(process.cwd(), 'supabase/migrations/20261119_scorecard_reader.sql'), 'utf8');
+    for (const table of ['cron_jobs', 'cron_job_runs']) {
+      expect(migration).toContain(`CREATE POLICY scorecard_reader_select\n  ON public.${table}\n  FOR SELECT\n  TO scorecard_reader\n  USING (true);`);
+    }
+    const alterRoleStatements = migration.match(/^ALTER ROLE\b[^;]*;/gm) ?? [];
+    expect(alterRoleStatements.length).toBeGreaterThan(0);
+    for (const statement of alterRoleStatements) {
+      expect(statement).not.toMatch(/\b(NO)?(SUPERUSER|REPLICATION|BYPASSRLS|CREATEDB|CREATEROLE)\b/);
+    }
     expect(workflow).not.toContain('SCORECARD_JWT_SECRET');
     expect(workflow).not.toContain('SCORECARD_READONLY_JWT');
     expect(workflow).not.toContain('SCORECARD_DATABASE_URL:');
@@ -839,6 +852,8 @@ describe('the read-only credential', () => {
     expect(drops.map((d) => d.replace(/\s+/g, ' ').trim())).toEqual([
       'DROP POLICY IF EXISTS scorecard_reader_select ON public.data_source_instances',
       'DROP POLICY IF EXISTS scorecard_reader_select ON public.institute_sources',
+      'DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_jobs',
+      'DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_job_runs',
     ]);
     expect(statements).not.toMatch(/\bDELETE\b/i);
     expect(statements).not.toMatch(/\bTRUNCATE\b/i);

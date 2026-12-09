@@ -3474,14 +3474,15 @@ export async function POST(request: NextRequest) {
         };
         // A turn that read private documents is persisted BEFORE the stream closes, so the private_docs_read flag is
         // stored before the client can send a follow-up (which must not search the web). Other turns stay fire-and-forget.
+        // Cost attribution — this route calls the LLM provider directly (bypasses callLLM), so log usage
+        // explicitly. Fire-and-forget, idempotent, never throws. It runs BEFORE the awaited persistence below: the
+        // provider already generated the answer, and a watchdog firing (or a hung write) during persistence must
+        // not drop its usage from llm_usage_log.
+        recordAnswerUsage();
         if (privateDocsReadFlag.read) await persistTurn();
         if (turnTimedOut) return;
         send({ type: 'done' });
         closeStream();
-
-        // Cost attribution — this route calls the LLM provider directly (bypasses
-        // callLLM), so log usage explicitly. Fire-and-forget; never throws.
-        recordAnswerUsage();
 
         if (!privateDocsReadFlag.read) void persistTurn(); // fire-and-forget (no await — don't block response close)
       } catch (err) {

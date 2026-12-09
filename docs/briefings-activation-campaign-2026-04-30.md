@@ -9,7 +9,7 @@ Campaign clarification:
 - No apology emails.
 - No access corrections.
 - No special handling for the 7 earlier "missing-access" customers; live access verification confirmed they already have full Ultimate access.
-- Mia Hudson receives a personal email that covers both activation and the $500 payment context.
+- Customer H receives a personal email that covers both activation and the $500 payment context.
 
 ## Signup Flow Verification
 
@@ -39,16 +39,16 @@ Source files:
 Ultimate verification notes:
 
 - The 7 previously flagged "missing-access" customers all have full Ultimate access and should receive standard Ultimate activation messaging.
-- `kydun00@yahoo.com` and `sylvester.anderson@andslylegacy.com` are included in standard Ultimate setup-needed messaging.
-- `miazhudson@gmail.com` receives the personal Mia email below.
+- `customer F, address removed` and `customer G, address removed` are included in standard Ultimate setup-needed messaging.
+- `customer H, address removed` receives the personal email below.
 
 ## Send Schedule
 
-Mia Hudson is excluded from the templated batch. Operationally, this is 400 templated sends plus 1 personal email from Eric.
+Customer H is excluded from the templated batch. Operationally, this is 400 templated sends plus 1 personal email from Eric.
 
 | Day | Segment | Count |
 |---|---|---:|
-| Day 1 | Ultimate Giant + Inner Circle | 22 templated + 1 personal Mia email |
+| Day 1 | Ultimate Giant + Inner Circle | 22 templated + 1 personal email to customer H |
 | Day 2 | MI Subscription + Pro Member Active batch 1 | 50 |
 | Day 3 | Pro Member Active remainder + Past Event batch 1 | 50 |
 | Day 4 | Past Event batch 2 | 50 |
@@ -124,11 +124,11 @@ Eric
 
 P.S. If you are joining the May 30 bootcamp, this will pair nicely with that work.
 
-### A3 - Mia Hudson Personal Email
+### A3 - Customer H Personal Email
 
 Subject: Your briefings access and payment note
 
-Hi Mia,
+Hi {{first_name}},
 
 I wanted to send this personally instead of putting you into the regular campaign email.
 
