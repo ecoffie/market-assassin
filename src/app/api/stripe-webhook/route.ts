@@ -1180,7 +1180,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     };
     // Persist each deferral before consulting the daily alert gate. A replay updates neither the first record nor its TTL.
     const alertRegistryRetry = async (kind: string, email: string) => {
-      const mode = isTestMode ? 'test' : 'live';
+      const mode = event.livemode ? 'live' : 'test';
       let persisted = false;
       try {
         await kv.set(`stripe:deferred-cancellation:${mode}:${event.id}`, {
@@ -1195,7 +1195,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
         console.error('[stripe-webhook] deferred cancellation record was not persisted:', event.id);
       }
 
-      const key = 'stripe_webhook_registry_unavailable_retry';
+      const key = event.livemode ? 'stripe_webhook_registry_unavailable_retry' : 'stripe_webhook_registry_unavailable_retry_test';
       const fingerprint = new Date().toISOString().slice(0, 10);
       try {
         const gate = supabase ? await shouldSendAlert(supabase, key, fingerprint) : { send: true };
