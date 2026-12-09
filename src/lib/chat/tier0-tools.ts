@@ -421,6 +421,7 @@ export function makeTier0Tools(
         note: 'This pursuit has no readable documents stored yet (none fetched, or text could not be extracted).' };
     }
     const { excerpts, terms, truncated } = selectPursuitDocExcerpts(docs, question);
+    const fromAmendment = excerpts.some((e) => e.amendment !== undefined);
     return {
       ok: true,
       ...workspaceNote,
@@ -430,6 +431,7 @@ export function makeTier0Tools(
       searched_terms: terms,
       count: excerpts.length,
       excerpts,
+      ...(fromAmendment ? { amendment_note: 'Some excerpts come from an amendment (marked with its number). Where an amendment and the base solicitation disagree, the latest amendment governs: answer from it and say it changed.' } : {}),
       more_matches: truncated,
       ...(excerpts.length === 0
         ? { note: 'No passage in these documents matched the question. Say so; do not guess what they contain. Ask the user which section or term to look for.' }

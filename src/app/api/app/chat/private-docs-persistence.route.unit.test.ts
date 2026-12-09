@@ -38,6 +38,8 @@ const state: {
   llmRequests: Array<Record<string, unknown>>;
   timeline: string[];
   plannerToolCall: { name: string; arguments: Record<string, unknown> };
+  pursuitDocs: Array<{ filename: string; doc_kind: string | null; extracted_text: string }>;
+  usageLogs: Array<{ tool?: string; usage?: unknown }>;
 } = {
   insertBehavior: 'fail',
   kvBehavior: 'fail',
@@ -52,6 +54,8 @@ const state: {
   llmRequests: [],
   timeline: [],
   plannerToolCall: { name: 'search_my_pursuit_documents', arguments: { pursuit: PID, question: 'pricing ceiling' } },
+  pursuitDocs: [{ filename: SECRET_FILENAME, doc_kind: 'rfp', extracted_text: SECRET_TEXT }],
+  usageLogs: [],
 };
 
 vi.mock('@vercel/kv', () => ({
@@ -95,7 +99,7 @@ vi.mock('@/lib/proposal/loaders', () => ({
 }));
 vi.mock('@/lib/llm/usage-cost', () => ({
   isUserOverBudget: async () => false,
-  recordLlmUsage: async () => {},
+  recordLlmUsage: async (row: { tool?: string; usage?: unknown }) => { state.usageLogs.push(row); },
 }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
@@ -114,7 +118,7 @@ function builder(table: string) {
   q.limit = async () => {
     if (table === 'pursuit_documents') {
       return {
-        data: [{ filename: SECRET_FILENAME, doc_kind: 'rfp', extracted_text: SECRET_TEXT }],
+        data: state.pursuitDocs,
         error: null,
       };
     }
@@ -245,6 +249,8 @@ beforeEach(() => {
   state.llmRequests = [];
   state.timeline = [];
   state.plannerToolCall = { name: 'search_my_pursuit_documents', arguments: { pursuit: PID, question: 'pricing ceiling' } };
+  state.pursuitDocs = [{ filename: SECRET_FILENAME, doc_kind: 'rfp', extracted_text: SECRET_TEXT }];
+  state.usageLogs = [];
   vi.stubEnv('GROQ_API_KEY', 'gk');
   vi.stubEnv('OPENAI_API_KEY', 'ok');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
@@ -465,6 +471,23 @@ describe('POST /api/app/chat private-docs fail-closed lock, persistence & watchd
     expect(events.some((e) => e.code === 'private_docs_marker_unpersisted')).toBe(false);
   }, 10_000);
 
+  it('records the answer\'s provider usage even when the watchdog fires while private-docs persistence hangs (Codex P2 @986a8790)', async () => {
+    vi.stubEnv('CHAT_TURN_DEADLINE_MS', '60');
+    state.insertBehavior = 'hang';
+    state.kvBehavior = 'ok';
+
+    const { res, events } = await runSensitiveTurn();
+    expect(res.status).toBe(200);
+    expect(events.some((e) => e.type === 'error' && e.code === 'turn_timeout')).toBe(true);
+
+    // The provider already generated and billed the answer: it must reach llm_usage_log exactly once.
+    const chatUsage = state.usageLogs.filter((u) => u.tool === 'chat' && u.usage !== undefined);
+    expect(chatUsage.length).toBeGreaterThanOrEqual(1);
+    expect(chatUsage[chatUsage.length - 1].usage).toMatchObject({ completion_tokens: 5 });
+    const answerUsage = state.usageLogs.filter((u) => (u.usage as { prompt_tokens?: number } | undefined)?.prompt_tokens === 10);
+    expect(answerUsage).toHaveLength(1);
+  }, 10_000);
+
   it('updateSessionCount checks Supabase { error } and retries so a brand-new session does not stay hidden at message_count: 0', async () => {
     state.insertBehavior = 'ok';
     state.kvBehavior = 'ok';
@@ -477,5 +500,49 @@ describe('POST /api/app/chat private-docs fail-closed lock, persistence & watchd
     // First update returned { error }; retry succeeded and moved message_count from 0 -> 2 so History lists it.
     expect(state.sessionUpdates).toHaveLength(2);
     expect(state.sessionRow?.message_count).toBe(2);
+  });
+
+  it('amendment-first excerpt ranking runs ONLY after the durable KV lock is confirmed (#3109)', async () => {
+    const AMD_FILENAME = 'Amendment 0002.pdf';
+    const AMD_TEXT = 'Amendment 0002: the confidential pricing ceiling is revised to $5,100,000.';
+    state.pursuitDocs = [
+      { filename: SECRET_FILENAME, doc_kind: 'solicitation', extracted_text: SECRET_TEXT },
+      { filename: AMD_FILENAME, doc_kind: 'amendment', extracted_text: AMD_TEXT },
+    ];
+
+    // Lock failure: zero amendment text, filename, or amendment_note leaks to the model or stream.
+    state.insertBehavior = 'fail';
+    state.kvBehavior = 'fail';
+    const lockedOut = await runSensitiveTurn();
+    expect(lockedOut.res.status).toBe(200);
+    const failedTool = extractToolPayload(state.llmRequests);
+    expect(failedTool).toMatchObject({ ok: false, error: 'documents_unavailable', count: 0, excerpts: [] });
+    expect(failedTool?.amendment_note).toBeUndefined();
+    expect(JSON.stringify(state.llmRequests)).not.toContain('5,100,000');
+    expect(JSON.stringify(state.llmRequests)).not.toContain(AMD_FILENAME);
+    expect(lockedOut.text).not.toContain('5,100,000');
+
+    // Lock succeeds: lock commits strictly before answer stream, and latest amendment leads with amendment_note.
+    plannerTurn = 0;
+    state.kvStore.clear();
+    state.kvSets = [];
+    state.llmRequests = [];
+    state.timeline = [];
+    state.insertBehavior = 'ok';
+    state.kvBehavior = 'ok';
+    const unlocked = await runSensitiveTurn();
+    expect(unlocked.res.status).toBe(200);
+    expect(state.timeline.indexOf('kv_lock_ok')).toBeGreaterThan(-1);
+    expect(state.timeline.indexOf('answer_stream')).toBeGreaterThan(state.timeline.indexOf('kv_lock_ok'));
+    const okTool = extractToolPayload(state.llmRequests);
+    expect(okTool).toMatchObject({
+      ok: true,
+      excerpts: expect.arrayContaining([
+        expect.objectContaining({ filename: AMD_FILENAME, amendment: 2 }),
+      ]),
+    });
+    expect((okTool?.excerpts as Array<{ amendment?: number }>)[0]?.amendment).toBe(2);
+    expect(String(okTool?.amendment_note ?? '')).toMatch(/latest amendment governs/);
+    expect(unlocked.text).toContain('5,100,000');
   });
 });
