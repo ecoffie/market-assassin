@@ -5,6 +5,11 @@ import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 const updates: Array<{ payload: Record<string, unknown>; filters: Record<string, unknown> }> = [];
 const upserts: Array<Record<string, unknown>> = [];
 
+const { acquirePushTokenLease } = vi.hoisted(() => ({
+  acquirePushTokenLease: vi.fn<() => Promise<(() => Promise<void>) | null>>(),
+}));
+vi.mock('@/lib/push/token-lease', () => ({ acquirePushTokenLease }));
+
 vi.mock('@/lib/supabase/server-clients', () => ({
   getWriteClient: () => ({
     from: () => ({
@@ -33,6 +38,7 @@ const DEVICE_TOKEN = 'apns-device-token-1234567890abcdef';
 beforeEach(() => {
   updates.length = 0;
   upserts.length = 0;
+  acquirePushTokenLease.mockReset().mockResolvedValue(async () => {});
   vi.stubEnv('TWO_FACTOR_SECRET', 'test-signing-secret-for-push-revoke-123456');
 });
 
@@ -64,6 +70,18 @@ describe('/api/app/push-token device-scoped revocation token', () => {
     expect(updates).toHaveLength(1);
     expect(updates[0].filters).toEqual({ token: DEVICE_TOKEN, user_email: 'alice@example.com' });
     expect(updates[0].payload.disabled_reason).toBe('user_unregistered');
+  });
+
+  it('returns a retryable response without changing the token during a dispatch lease', async () => {
+    acquirePushTokenLease.mockResolvedValueOnce(null);
+    const session = createMIAuthSessionToken('alice@example.com');
+    const request = new NextRequest('https://getmindy.ai/api/app/push-token', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-user-email': 'alice@example.com', 'x-mi-auth-token': session },
+      body: JSON.stringify({ email: 'alice@example.com', token: DEVICE_TOKEN }),
+    });
+    expect((await DELETE(request)).status).toBe(503);
+    expect(updates).toHaveLength(0);
   });
 
   it('rejects tampered, wrong-email, or wrong-token revokeTokens (fail closed, zero IDOR)', async () => {
