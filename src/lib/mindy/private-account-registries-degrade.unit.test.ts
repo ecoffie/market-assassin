@@ -34,7 +34,6 @@ describe.each([
   ['malformed JSON', '{not json', 'malformed'],
   ['wrong shape', JSON.stringify({ advocates: [] }), 'malformed'],
   ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: ['c@example.org'], internalCanaries: ['k@example.org'] }), 'malformed'],
-  ['an empty list (half-set value)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['c@example.org'], internalCanaries: [] }), 'malformed'],
 ])('registry %s (production)', (_label, raw, reason) => {
   it('the safe read never throws and reports the reason; operator scripts still throw', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -74,6 +73,16 @@ describe.each([
     expect(() => isExcludedFromMetrics('someone@example.org')).toThrow(/MINDY_PRIVATE_ACCOUNT_REGISTRIES/);
   });
 });
+
+it.each(['advocates', 'compTestimonial', 'internalCanaries'] as const)(
+  'treats a registry with an empty %s roster as malformed',
+  (key) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    prod(JSON.stringify({ ...JSON.parse(VALID), [key]: [] }));
+    expect(readPrivateAccountRegistries()).toEqual({ ok: false, reason: 'malformed' });
+    expect(privateRegistriesAvailable()).toBe(false);
+  },
+);
 
 describe('registry present and valid (production)', () => {
   it('behaves exactly as the old lists did', () => {

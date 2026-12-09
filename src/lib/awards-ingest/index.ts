@@ -27,3 +27,4 @@ export function shouldFailWhenEmailFails(input: {
   return input.staleCount > 0 && input.notify && !input.emailOk;
 }
 export * from './advancement';
+export * from './laggard-debt';
