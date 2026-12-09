@@ -39,6 +39,7 @@ const state: {
   timeline: string[];
   plannerToolCall: { name: string; arguments: Record<string, unknown> };
   pursuitDocs: Array<{ filename: string; doc_kind: string | null; extracted_text: string }>;
+  usageLogs: Array<{ tool?: string; usage?: unknown }>;
 } = {
   insertBehavior: 'fail',
   kvBehavior: 'fail',
@@ -54,6 +55,7 @@ const state: {
   timeline: [],
   plannerToolCall: { name: 'search_my_pursuit_documents', arguments: { pursuit: PID, question: 'pricing ceiling' } },
   pursuitDocs: [{ filename: SECRET_FILENAME, doc_kind: 'rfp', extracted_text: SECRET_TEXT }],
+  usageLogs: [],
 };
 
 vi.mock('@vercel/kv', () => ({
@@ -97,7 +99,7 @@ vi.mock('@/lib/proposal/loaders', () => ({
 }));
 vi.mock('@/lib/llm/usage-cost', () => ({
   isUserOverBudget: async () => false,
-  recordLlmUsage: async () => {},
+  recordLlmUsage: async (row: { tool?: string; usage?: unknown }) => { state.usageLogs.push(row); },
 }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
@@ -248,6 +250,7 @@ beforeEach(() => {
   state.timeline = [];
   state.plannerToolCall = { name: 'search_my_pursuit_documents', arguments: { pursuit: PID, question: 'pricing ceiling' } };
   state.pursuitDocs = [{ filename: SECRET_FILENAME, doc_kind: 'rfp', extracted_text: SECRET_TEXT }];
+  state.usageLogs = [];
   vi.stubEnv('GROQ_API_KEY', 'gk');
   vi.stubEnv('OPENAI_API_KEY', 'ok');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
@@ -466,6 +469,23 @@ describe('POST /api/app/chat private-docs fail-closed lock, persistence & watchd
     expect(doneEvents).toHaveLength(1);
     expect(events.findIndex((e) => e.type === 'done')).toBeGreaterThan(errIdx);
     expect(events.some((e) => e.code === 'private_docs_marker_unpersisted')).toBe(false);
+  }, 10_000);
+
+  it('records the answer\'s provider usage even when the watchdog fires while private-docs persistence hangs (Codex P2 @986a8790)', async () => {
+    vi.stubEnv('CHAT_TURN_DEADLINE_MS', '60');
+    state.insertBehavior = 'hang';
+    state.kvBehavior = 'ok';
+
+    const { res, events } = await runSensitiveTurn();
+    expect(res.status).toBe(200);
+    expect(events.some((e) => e.type === 'error' && e.code === 'turn_timeout')).toBe(true);
+
+    // The provider already generated and billed the answer: it must reach llm_usage_log exactly once.
+    const chatUsage = state.usageLogs.filter((u) => u.tool === 'chat' && u.usage !== undefined);
+    expect(chatUsage.length).toBeGreaterThanOrEqual(1);
+    expect(chatUsage[chatUsage.length - 1].usage).toMatchObject({ completion_tokens: 5 });
+    const answerUsage = state.usageLogs.filter((u) => (u.usage as { prompt_tokens?: number } | undefined)?.prompt_tokens === 10);
+    expect(answerUsage).toHaveLength(1);
   }, 10_000);
 
   it('updateSessionCount checks Supabase { error } and retries so a brand-new session does not stay hidden at message_count: 0', async () => {
