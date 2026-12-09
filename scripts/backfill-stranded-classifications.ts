@@ -20,10 +20,22 @@ import { createClient } from '@supabase/supabase-js';
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const GO = process.argv.includes('--go');
 
-// Verified against Stripe 2026-08-19: both hold an ACTIVE $149/mo subscription.
-const PAYERS = new Set(['jgruber@claveworkforce.com', 'info@akhgcorporation.com']);
+// Customer addresses are NOT committed (this repo is public). Pass the verified
+// ACTIVE $149/mo payers at run time: BACKFILL_PAYER_EMAILS="a@x.com,b@y.com".
+// Fails closed when missing: guessing would classify a payer as `free`.
+function loadPayers(): Set<string> {
+  const raw = process.env.BACKFILL_PAYER_EMAILS;
+  const emails = (raw || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (emails.length === 0) {
+    throw new Error(
+      'BACKFILL_PAYER_EMAILS is required (comma-separated payer emails, verified against Stripe). Refusing to run: without it every payer would be classified as free.',
+    );
+  }
+  return new Set(emails);
+}
 
 async function main() {
+  const PAYERS = loadPayers();
   const enabled: { user_email: string }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb

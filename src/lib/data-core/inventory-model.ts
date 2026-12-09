@@ -31,6 +31,7 @@
  */
 
 import { classifyGaoFreshness, type GaoClocks } from '@/lib/institute/source-clocks';
+import type { LaggardDebt } from '@/lib/awards-ingest/laggard-debt';
 
 export type DatasetKind =
   | 'source_corpus'
@@ -106,6 +107,8 @@ export interface Freshness {
    * warehouse). Kept separate from `detail` so a visual can plot lag without parsing prose.
    */
   ingest?: { status: string; sourceAgeDays: number | null; runAgeDays: number | null; staleAfterDays: number };
+  /** Open uncovered-laggard-cohort debt recorded by a failed weekly award ingest (#3142). Absent when none is open. */
+  laggardDebt?: LaggardDebt;
   /** The data's own clock (last advance / last sync / file date). null = unknown. */
   asOf: string | null;
   /** Which clock `asOf` and `state` were read from — never implied. */
