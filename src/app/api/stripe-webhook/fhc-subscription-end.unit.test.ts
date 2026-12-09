@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   otherSubs: [] as Array<Record<string, unknown>>,
   settingsUpdates: [] as Array<Record<string, unknown>>,
   opsAlerts: [] as Array<Record<string, unknown>>,
+  deferredCancellations: new Map<string, unknown>(),
+  dedupeRegistryAlert: false,
   listFails: false,
   kvFails: false,
   // Stripe customers as Stripe stores them; customers.list({email}) matches CASE-SENSITIVELY, like Stripe.
@@ -28,12 +30,29 @@ const h = vi.hoisted(() => ({
   advocate: false as boolean | null, // null = the private registry is unavailable
 }));
 
-vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async (k: string) => { if (h.kvGetFails) throw new Error('kv down'); return k.startsWith('ospro:') ? h.osproKv : null; }), set: vi.fn(async () => 'OK') } }));
+vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async (k: string) => { if (h.kvGetFails) throw new Error('kv down'); return k.startsWith('ospro:') ? h.osproKv : null; }), set: vi.fn(async (key: string, value: unknown, options?: { nx?: boolean }) => {
+  if (options?.nx && key.startsWith('stripe:deferred-cancellation:')) {
+    if (h.deferredCancellations.has(key)) return null;
+    h.deferredCancellations.set(key, value);
+  }
+  return 'OK';
+}) } }));
 vi.mock('@/lib/briefings/access', () => ({
   grantBriefingsAccess: vi.fn(async () => true),
   revokeBriefingsAccessBothSides: vi.fn(async (e: string) => { h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] }; }),
 }));
 vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false, advocateStatus: () => h.advocate, ADVOCATE_REGISTRY_UNAVAILABLE: 'advocate registry unavailable' }));
+vi.mock(import('@/lib/ops-alert-dedup'), async (importOriginal) => {
+  const actual = await importOriginal();
+  const shouldSendAlert: typeof actual.shouldSendAlert = (db, key, fingerprint) => {
+    if (!h.dedupeRegistryAlert || key !== 'stripe_webhook_registry_unavailable_retry') {
+      return actual.shouldSendAlert(db, key, fingerprint);
+    }
+    const sent = h.opsAlerts.some((a) => a.alertKey === key);
+    return Promise.resolve(sent ? { send: false, reason: 'suppressed' } : { send: true, reason: 'new' });
+  };
+  return { ...actual, shouldSendAlert };
+});
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
 vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
 vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));
@@ -106,6 +125,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://sb.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
+  h.deferredCancellations.clear(); h.dedupeRegistryAlert = false;
   h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
   h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false; h.profileFails = false; h.advocate = false;
 });
@@ -246,6 +266,23 @@ describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro'
     expect(replay.status).toBe(200);
     expect((await replay.json()).result).toMatchObject({ revokedPro: true });
     expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+
+  it('records each deferred cancellation exactly once even when only one daily alert is sent', async () => {
+    h.advocate = null;
+    h.dedupeRegistryAlert = true;
+    const app = { ...appEnd('evt_deferred_app'), created: 1800000000 };
+    const member = { ...event('evt_deferred_member', 'customer.subscription.deleted', 'canceled'), created: 1800000001 };
+
+    expect((await post(app)).status).toBe(503);
+    expect((await post(member)).status).toBe(503);
+    expect((await post(app)).status).toBe(503);
+
+    expect([...h.deferredCancellations.values()]).toEqual([
+      { eventId: 'evt_deferred_app', subscriptionId: 'sub_app', kind: 'Mindy app', eventCreated: 1800000000 },
+      { eventId: 'evt_deferred_member', subscriptionId: 'sub_fhc', kind: 'Pro Member (Mindy Pro)', eventCreated: 1800000001 },
+    ]);
+    expect(h.opsAlerts.filter((a) => a.alertKey === 'stripe_webhook_registry_unavailable_retry')).toHaveLength(1);
   });
 
   it('app cancel during a registry outage also alerts ops (Stripe only retries for about 3 days)', async () => {

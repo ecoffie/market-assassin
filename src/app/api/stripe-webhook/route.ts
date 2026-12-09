@@ -1178,9 +1178,23 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       // The alert is the only signal a person gets (Stripe will not redeliver a 200): log loudly if it reached nobody.
       if (!delivery?.ok) console.error('[stripe-webhook] ops alert NOT delivered (access kept, needs review):', email, delivery);
     };
-    // Registry outage on a subscription end: Stripe will redeliver (503), but only for about 3 days, so a person is told
-    // once a day while it lasts (deduplicated), never left to a silent drop.
+    // Persist each deferral before consulting the daily alert gate. A replay updates neither the first record nor its TTL.
     const alertRegistryRetry = async (kind: string, email: string) => {
+      const mode = isTestMode ? 'test' : 'live';
+      let persisted = false;
+      try {
+        await kv.set(`stripe:deferred-cancellation:${mode}:${event.id}`, {
+          eventId: event.id,
+          subscriptionId: subscription.id,
+          kind,
+          eventCreated: event.created,
+        }, { nx: true });
+        persisted = true;
+      } catch {
+        // Stripe still receives a retryable response. Log the event ID so operators can find it if the store is down.
+        console.error('[stripe-webhook] deferred cancellation record was not persisted:', event.id);
+      }
+
       const key = 'stripe_webhook_registry_unavailable_retry';
       const fingerprint = new Date().toISOString().slice(0, 10);
       try {
@@ -1188,7 +1202,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
         if (!gate.send) return;
         const delivery = await sendOpsAlert({
           subject: `${kind} subscription end is waiting on the private account registry (Stripe is retrying)`,
-          html: `<p>${kind} subscription ${subscription.id} ended for ${email}, but the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES) is missing or malformed, so the advocate check is unknown and access was not revoked. The webhook answered 503, so Stripe is redelivering, for about 3 days only.</p><p>Restore the registry configuration (then a fresh build), or the revocation will be dropped when Stripe stops retrying.</p><p>Event: ${event.id}</p>`,
+          html: `<p>${kind} subscription ${subscription.id} ended for ${email}, but the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES) is missing or malformed, so the advocate check is unknown and access was not revoked. The webhook answered 503, so Stripe is redelivering, for about 3 days only.</p><p>Restore the registry configuration and reconcile every deferred event using the Stripe deferred-cancellations runbook. Stripe delivery retries expire.</p><p>Durable record for this event: ${persisted ? 'available' : 'write failed, inspect webhook errors'}.</p><p>Event: ${event.id}</p>`,
           alertKey: key,
           dedupe: { key, fingerprint },
         });
