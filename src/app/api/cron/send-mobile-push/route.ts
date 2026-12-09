@@ -179,7 +179,7 @@ export async function GET(request: NextRequest) {
       try {
         // An owner may have signed out or the token may have moved since the initial scan.
         activeDevices = await fetchAllPaged<TokenRow>(() =>
-          db.from('mobile_push_tokens').select('user_email, token, platform, last_seen_at')
+          db.from('mobile_push_tokens').select('user_email, token, platform, last_seen_at') // truncation-ok: fetchAllPaged uses .range() until drained
             .eq('user_email', email).is('disabled_at', null).order('id'));
       } catch {
         failedUsers++;
