@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 527,
+  "count": 526,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
