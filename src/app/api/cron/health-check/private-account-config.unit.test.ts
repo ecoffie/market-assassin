@@ -1,6 +1,8 @@
 /** #3093 item 6: the health check flags missing private account settings without echoing their values. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { privateAccountConfigCheck } from './route';
+import { NextRequest } from 'next/server';
+import * as cronAuth from '@/lib/cron/cron-request-auth';
+import { GET, privateAccountConfigCheck } from './route';
 
 const VALID = JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'] });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -53,4 +55,15 @@ describe('Private Account Config check', () => {
     expect(JSON.stringify(r)).not.toContain(sentinel);
     expect(JSON.stringify(errSpy.mock.calls)).not.toContain(sentinel);
   });
+});
+
+it('rejects requests through the shared cron guard when no secret is configured', async () => {
+  vi.stubEnv('CRON_SECRET', undefined);
+  const guard = vi.spyOn(cronAuth, 'hasValidCronSecret');
+  const request = new NextRequest('http://localhost/api/cron/health-check');
+
+  const response = await GET(request);
+
+  expect(guard).toHaveBeenCalledWith(request);
+  expect(response.status).toBe(401);
 });

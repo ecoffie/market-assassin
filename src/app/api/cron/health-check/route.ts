@@ -776,23 +776,14 @@ export function statusLabel(r: { passed: boolean; unknown?: boolean }): string {
 }
 
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('authorization');
-  const urlPassword = request.nextUrl.searchParams.get('password');
-  const sendEmail = request.nextUrl.searchParams.get('email') === 'true';
-  const format = request.nextUrl.searchParams.get('format') || 'json';
-
-  // Verify auth (cron secret or admin password)
-  const cronSecret = process.env.CRON_SECRET;
-  const isAuthorized =
-    authHeader === `Bearer ${cronSecret}` ||
-    urlPassword === ADMIN_PASSWORD;
-
-  if (!isAuthorized) {
+  if (!hasValidCronSecret(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const sendEmail = request.nextUrl.searchParams.get('email') === 'true';
+  const format = request.nextUrl.searchParams.get('format') || 'json';
   const observedAt = Date.now();
-  const trackUnknown = sendEmail && hasValidCronSecret(request);
+  const trackUnknown = sendEmail;
   console.log('[Health Check] Starting automated health check...');
 
   // Run all tests
