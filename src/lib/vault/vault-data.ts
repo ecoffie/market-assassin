@@ -1,3 +1,4 @@
+import { acquireVaultWriteLease } from './write-fence';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { vaultCompleteDeletionEnabled } from './flags';
 import {
@@ -110,13 +111,14 @@ export async function listVaultStorageFiles(
 }
 
 export interface VaultDeleteResult {
-  tables: { table: VaultTable; rows: number; error?: string }[];
+  tables: { table: VaultTable; rows: number | null; error?: string }[];
   /**
    * `files` counts objects Storage confirmed it removed (never folder entries, never the number
    * requested). Any `error` means the Vault was NOT completely deleted.
    */
   storage: { files: number; requested: number; error?: string; backupPurge?: { markedFiles: number; error?: string } };
-  totalRowsDeleted: number;
+  totalRowsDeleted: number | null;
+  blocked?: 'busy' | 'unavailable';
 }
 
 /**
@@ -128,29 +130,40 @@ export interface VaultDeleteResult {
 export async function deleteAllVaultData(
   supabase: SupabaseClient,
   email: string,
+  afterSweep?: (result: VaultDeleteResult) => Promise<void>,
 ): Promise<VaultDeleteResult> {
-  // With VAULT_COMPLETE_DELETION on, remove Storage first (after write-ahead backup purge marker)
-  // so a Storage preflight or removal failure never leaves DB records destroyed while files survive.
-  if (vaultCompleteDeletionEnabled()) {
-    const storage = await deleteVaultStorage(supabase, email);
-    if (storage.error) {
-      return {
-        tables: VAULT_TABLES.map((table) => ({ table, rows: 0 })),
-        storage,
-        totalRowsDeleted: 0,
-      };
-    }
-    const tables = await deleteVaultTables(supabase, email);
-    const totalRowsDeleted = tables.reduce((sum, t) => sum + t.rows, 0);
-    return { tables, storage, totalRowsDeleted };
+  const lease = await acquireVaultWriteLease(email);
+  if (!lease.ok) {
+    return {
+      tables: [], totalRowsDeleted: 0, blocked: lease.busy ? 'busy' : 'unavailable',
+      storage: {
+        files: 0, requested: 0,
+        error: lease.busy ? 'Another Vault operation is in progress. Try again.' : 'Vault writes are temporarily unavailable. Try again.',
+      },
+    };
   }
 
-  const tables = await deleteVaultTables(supabase, email);
+  try {
+    // Complete deletion verifies Storage first, while the same lease blocks file writers.
+    const complete = vaultCompleteDeletionEnabled();
+    const firstStorage = complete ? await deleteVaultStorage(supabase, email) : null;
+    if (firstStorage?.error) {
+      return { tables: [], storage: firstStorage, totalRowsDeleted: 0 };
+    }
 
-  // Remove the user's Storage files (resumes, uploaded docs, generated files).
-  const storage = await deleteVaultStorage(supabase, email);
-  const totalRowsDeleted = tables.reduce((sum, t) => sum + t.rows, 0);
-  return { tables, storage, totalRowsDeleted };
+    const tables = await deleteVaultTables(supabase, email);
+    const storage = firstStorage ?? await deleteVaultStorage(supabase, email);
+    let totalRowsDeleted: number | null = 0;
+    for (const { rows } of tables) {
+      if (rows === null) { totalRowsDeleted = null; break; }
+      totalRowsDeleted += rows;
+    }
+    const result = { tables, storage, totalRowsDeleted };
+    if (afterSweep) await afterSweep(result);
+    return result;
+  } finally {
+    await lease.release();
+  }
 }
 
 async function deleteVaultTables(
@@ -164,13 +177,13 @@ async function deleteVaultTables(
           .from(table)
           .delete({ count: 'exact' })
           .eq('user_email', email);
-        if (error) return { table, rows: 0, error: error.message };
+        if (error) return { table, rows: null, error: error.message };
         if (typeof count !== 'number') {
-          return { table, rows: 0, error: 'exact delete count unavailable' };
+          return { table, rows: null, error: 'exact delete count unavailable' };
         }
         return { table, rows: count };
       } catch (err) {
-        return { table, rows: 0, error: err instanceof Error ? err.message : 'unknown' };
+        return { table, rows: null, error: err instanceof Error ? err.message : 'unknown' };
       }
     }),
   );

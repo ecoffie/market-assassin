@@ -106,6 +106,9 @@ export async function DELETE(request: NextRequest) {
   const userEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
   const supabase = getSupabase();
   const result = await deleteAllVaultData(supabase, userEmail);
+  if (result.blocked) {
+    return NextResponse.json({ success: false, error: result.storage.error }, { status: result.blocked === 'busy' ? 409 : 503 });
+  }
   const errors = [
     ...result.tables.filter((t) => t.error).map((t) => ({ table: t.table, error: t.error })),
     ...(result.storage.error ? [{ storage: result.storage.error }] : []),

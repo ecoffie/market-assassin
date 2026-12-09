@@ -1,3 +1,4 @@
+import { acquireVaultWriteLease } from './write-fence';
 /**
  * The ONE place a file enters the Vault (user_boilerplate_docs + private bucket
  * 'vault-assets'). Used by the Vault upload route and the Ask Mindy upload route, so
@@ -145,10 +146,10 @@ export type VaultUploadResult =
   | { ok: true; document: Record<string, unknown>; ownerEmail: string; workspace: 'own' | 'client' }
   | {
       ok: false;
-      status: 400 | 409 | 413 | 415 | 422 | 429 | 500;
+      status: 400 | 409 | 413 | 415 | 422 | 429 | 500 | 503;
       code:
         | 'too_large' | 'unsupported_type' | 'empty_file' | 'workspace_unconfirmed' | 'rate_limited'
-        | 'unreadable' | 'prohibited_marking' | 'storage_failed' | 'insert_failed';
+        | 'unreadable' | 'prohibited_marking' | 'storage_failed' | 'insert_failed' | 'vault_busy';
       message: string;
       markingKind?: ProhibitedMarkingKind;
       retryAfterSeconds?: number;
@@ -253,49 +254,61 @@ export async function saveVaultUpload(input: VaultUploadInput, deps: VaultUpload
     };
   }
 
-  if (deps.beforeWrite && !(await deps.beforeWrite(owner))) {
-    return { ok: false, status: 500, code: 'storage_failed', message: 'The file could not be saved. Nothing was stored. Try again.' };
+  const lease = await acquireVaultWriteLease(owner.ownerEmail);
+  if (!lease.ok) {
+    return lease.busy
+      ? { ok: false, status: 409, code: 'vault_busy', message: 'Another Vault operation is in progress. Nothing was saved. Try again.' }
+      : { ok: false, status: 503, code: 'storage_failed', message: 'Vault writes are temporarily unavailable. Nothing was saved.' };
   }
 
-  // 5) Private bucket only.
-  const { data: buckets } = await deps.storage.listBuckets();
-  if (!buckets?.find((b) => b.name === VAULT_BUCKET)) {
-    await deps.storage.createBucket(VAULT_BUCKET, { public: false });
-  }
-  const now = (deps.now ?? Date.now)();
-  const storagePath = `${owner.ownerEmail}/${now}-${safeStorageName(file.name)}`;
-  const { error: uploadErr } = await deps.storage.from(VAULT_BUCKET).upload(storagePath, file.buffer, { contentType: type.mime, upsert: false });
-  if (uploadErr) {
-    return { ok: false, status: 500, code: 'storage_failed', message: 'The file could not be saved. Nothing was stored. Try again.' };
+  try {
+    if (deps.beforeWrite && !(await deps.beforeWrite(owner))) {
+      return { ok: false, status: 500, code: 'storage_failed', message: 'The file could not be saved. Nothing was stored. Try again.' };
+    }
+
+    // 5) Private bucket only.
+    const { data: buckets } = await deps.storage.listBuckets();
+    if (!buckets?.find((b) => b.name === VAULT_BUCKET)) {
+      await deps.storage.createBucket(VAULT_BUCKET, { public: false });
+    }
+    const now = (deps.now ?? Date.now)();
+    const storagePath = `${owner.ownerEmail}/${now}-${safeStorageName(file.name)}`;
+    const { error: uploadErr } = await deps.storage.from(VAULT_BUCKET).upload(storagePath, file.buffer, { contentType: type.mime, upsert: false });
+    if (uploadErr) {
+      return { ok: false, status: 500, code: 'storage_failed', message: 'The file could not be saved. Nothing was stored. Try again.' };
+    }
+
+    // 6) Row. The new columns (migration 20261117_vault_doc_class.sql) are written ONLY
+    //    for non-company rows: a company upload from the Vault screen must keep working
+    //    before that migration is applied, and NULL doc_class already means 'company'.
+    const row: Record<string, unknown> = {
+      user_email: owner.ownerEmail,
+      doc_type: input.docType || 'other',
+      original_filename: file.name.slice(0, 255),
+      mime_type: type.mime,
+      size_bytes: file.buffer.length,
+      storage_path: storagePath,
+      extracted_text: text.length > MAX_STORED_TEXT ? text.slice(0, MAX_STORED_TEXT) : text,
+      page_count: pageCount,
+      parse_status: 'parsed',
+      parse_error: null,
+    };
+    if (input.docClass !== 'company' || input.source !== 'vault') {
+      row.doc_class = input.docClass;
+      row.source = input.source;
+      if (input.chatSessionId && UUID_RE.test(input.chatSessionId)) row.chat_session_id = input.chatSessionId;
+      if (input.noticeId) row.notice_id = String(input.noticeId).slice(0, 64);
+      row.version = 1;
+    }
+    const { data, error: insertErr } = await deps.db.from('user_boilerplate_docs').insert(row).select().maybeSingle();
+    if (insertErr || !data) {
+      const { error: rmErr } = await deps.storage.from(VAULT_BUCKET).remove([storagePath]);
+      if (rmErr) console.error('[vault/upload] orphan blob left after insert failure:', storagePath, rmErr.message);
+      return { ok: false, status: 500, code: 'insert_failed', message: 'The file could not be saved. Nothing was stored. Try again.' };
+    }
+    return { ok: true, document: data, ownerEmail: owner.ownerEmail, workspace: owner.workspace };
+  } finally {
+    await lease.release();
   }
 
-  // 6) Row. The new columns (migration 20261117_vault_doc_class.sql) are written ONLY
-  //    for non-company rows: a company upload from the Vault screen must keep working
-  //    before that migration is applied, and NULL doc_class already means 'company'.
-  const row: Record<string, unknown> = {
-    user_email: owner.ownerEmail,
-    doc_type: input.docType || 'other',
-    original_filename: file.name.slice(0, 255),
-    mime_type: type.mime,
-    size_bytes: file.buffer.length,
-    storage_path: storagePath,
-    extracted_text: text.length > MAX_STORED_TEXT ? text.slice(0, MAX_STORED_TEXT) : text,
-    page_count: pageCount,
-    parse_status: 'parsed',
-    parse_error: null,
-  };
-  if (input.docClass !== 'company' || input.source !== 'vault') {
-    row.doc_class = input.docClass;
-    row.source = input.source;
-    if (input.chatSessionId && UUID_RE.test(input.chatSessionId)) row.chat_session_id = input.chatSessionId;
-    if (input.noticeId) row.notice_id = String(input.noticeId).slice(0, 64);
-    row.version = 1;
-  }
-  const { data, error: insertErr } = await deps.db.from('user_boilerplate_docs').insert(row).select().maybeSingle();
-  if (insertErr || !data) {
-    const { error: rmErr } = await deps.storage.from(VAULT_BUCKET).remove([storagePath]);
-    if (rmErr) console.error('[vault/upload] orphan blob left after insert failure:', storagePath, rmErr.message);
-    return { ok: false, status: 500, code: 'insert_failed', message: 'The file could not be saved. Nothing was stored. Try again.' };
-  }
-  return { ok: true, document: data, ownerEmail: owner.ownerEmail, workspace: owner.workspace };
 }

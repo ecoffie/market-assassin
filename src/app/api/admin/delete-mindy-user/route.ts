@@ -42,8 +42,17 @@ function getSupabase() {
 
 interface TableResult {
   table: string;
-  rows: number;
+  rows: number | null;
   error?: string;
+}
+
+function sumKnownCounts(counts: (number | null)[]): number | null {
+  let total = 0;
+  for (const count of counts) {
+    if (count === null) return null;
+    total += count;
+  }
+  return total;
 }
 
 async function countRows(supabase: ReturnType<typeof getSupabase>, table: string, email: string): Promise<TableResult> {
@@ -52,10 +61,12 @@ async function countRows(supabase: ReturnType<typeof getSupabase>, table: string
     const { count, error } = await (supabase.from(table) as any)
       .select('*', { count: 'exact', head: true })
       .eq('user_email', email);
-    if (error) return { table, rows: 0, error: error.message };
-    return { table, rows: count || 0 };
+    if (error) return { table, rows: null, error: error.message };
+    return typeof count === 'number'
+      ? { table, rows: count }
+      : { table, rows: null, error: 'Exact row count unavailable' };
   } catch (err) {
-    return { table, rows: 0, error: err instanceof Error ? err.message : 'unknown' };
+    return { table, rows: null, error: err instanceof Error ? err.message : 'unknown' };
   }
 }
 
@@ -65,10 +76,12 @@ async function deleteRows(supabase: ReturnType<typeof getSupabase>, table: strin
     const { error, count } = await (supabase.from(table) as any)
       .delete({ count: 'exact' })
       .eq('user_email', email);
-    if (error) return { table, rows: 0, error: error.message };
-    return { table, rows: count || 0 };
+    if (error) return { table, rows: null, error: error.message };
+    return typeof count === 'number'
+      ? { table, rows: count }
+      : { table, rows: null, error: 'Exact row count unavailable' };
   } catch (err) {
-    return { table, rows: 0, error: err instanceof Error ? err.message : 'unknown' };
+    return { table, rows: null, error: err instanceof Error ? err.message : 'unknown' };
   }
 }
 
@@ -111,7 +124,7 @@ export async function GET(request: NextRequest) {
     listVaultStorageFiles(supabase, email),
   ]);
   const allCounts = [...tableCounts, ...vaultCounts];
-  const totalRows = allCounts.reduce((sum, r) => sum + r.rows, 0);
+  const totalRows = sumKnownCounts(allCounts.map(({ rows }) => rows));
 
   return NextResponse.json({
     mode: 'dry-run',
@@ -139,35 +152,39 @@ export async function POST(request: NextRequest) {
 
   const supabase = getSupabase();
 
-  // Delete table rows first, then the auth user — if the auth deletion
-  // somehow fails halfway, we'd rather have the orphan auth row than
-  // orphan profile data.
-  const tableDeletes = await Promise.all(USER_EMAIL_TABLES.map(t => deleteRows(supabase, t, email)));
-  // Vault tables + Storage files via the shared lib (closes the audit gap).
-  const vaultResult = await deleteAllVaultData(supabase, email);
-  // Tool-call log: kept as the transaction record, diagnostic fields cleared (privacy §7).
-  const callLog = await minimizeCallLogDiagnostics(supabase, email);
-  const totalRowsDeleted =
-    tableDeletes.reduce((sum, r) => sum + r.rows, 0) + vaultResult.totalRowsDeleted;
-  const tableErrors = [
-    ...tableDeletes.filter(r => r.error),
-    ...vaultResult.tables.filter(t => t.error).map(t => ({ table: t.table, rows: t.rows, error: t.error })),
-    ...(vaultResult.storage.error ? [{ table: 'vault-assets (storage)', rows: 0, error: vaultResult.storage.error }] : []),
-    ...(callLog.error ? [{ table: 'mcp_call_log (minimize)', rows: 0, error: callLog.error }] : []),
-  ];
+  // Keep the owner fence through account teardown so an upload cannot enter
+  // between the Vault sweep and removal of the account.
+  let response: NextResponse | undefined;
+  const vaultResult = await deleteAllVaultData(supabase, email, async (vaultResult) => {
+    if (vaultResult.storage.error || vaultResult.tables.some(({ error }) => error)) return;
+    const tableDeletes = await Promise.all(USER_EMAIL_TABLES.map(t => deleteRows(supabase, t, email)));
+    // Tool-call log: kept as the transaction record, diagnostic fields cleared (privacy §7).
+    const callLog = await minimizeCallLogDiagnostics(supabase, email);
+    const totalRowsDeleted = sumKnownCounts([vaultResult.totalRowsDeleted, ...tableDeletes.map(({ rows }) => rows)]);
+    const tableErrors = [
+      ...tableDeletes.filter(r => r.error),
+      ...vaultResult.tables.filter(t => t.error).map(t => ({ table: t.table, rows: t.rows, error: t.error })),
+      ...(vaultResult.storage.error ? [{ table: 'vault-assets (storage)', rows: null, error: vaultResult.storage.error }] : []),
+      ...(callLog.error ? [{ table: 'mcp_call_log (minimize)', rows: null, error: callLog.error }] : []),
+    ];
 
-  const authResult = await deleteSupabaseAuthUser(supabase, email);
+    const authResult = await deleteSupabaseAuthUser(supabase, email);
 
-  return NextResponse.json({
-    mode: 'executed',
-    email,
-    tableDeletes,
-    vaultDeletes: vaultResult.tables,
-    vaultStorageFilesDeleted: vaultResult.storage.files,
-    callLogMinimized: callLog,
-    totalRowsDeleted,
-    tableErrors: tableErrors.length > 0 ? tableErrors : undefined,
-    supabaseAuth: authResult,
-    success: tableErrors.length === 0 && (authResult.deleted || authResult.error === 'No Supabase Auth user with this email'),
+    response = NextResponse.json({
+      mode: 'executed',
+      email,
+      tableDeletes,
+      vaultDeletes: vaultResult.tables,
+      vaultStorageFilesDeleted: vaultResult.storage.files,
+      callLogMinimized: callLog,
+      totalRowsDeleted,
+      tableErrors: tableErrors.length > 0 ? tableErrors : undefined,
+      supabaseAuth: authResult,
+      success: tableErrors.length === 0 && (authResult.deleted || authResult.error === 'No Supabase Auth user with this email'),
+    });
   });
+  if (vaultResult.blocked) {
+    return NextResponse.json({ success: false, error: vaultResult.storage.error }, { status: vaultResult.blocked === 'busy' ? 409 : 503 });
+  }
+  return response ?? NextResponse.json({ success: false, vault: vaultResult }, { status: 500 });
 }

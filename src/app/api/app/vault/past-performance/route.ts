@@ -1,3 +1,4 @@
+import { withVaultMutation } from '@/lib/vault/write-fence';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -53,21 +54,22 @@ export async function POST(request: NextRequest) {
   // Coach Mode: add past-perf to the ACTIVE CLIENT's vault, not the coach's.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
   const writeEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
+  return withVaultMutation(writeEmail, async () => {
+    const row = { ...pick(entry), user_email: writeEmail, source: 'manual' };
 
-  const row = { ...pick(entry), user_email: writeEmail, source: 'manual' };
+    const { data, error } = await getSupabase()
+      .from('user_past_performance')
+      .insert(row)
+      .select()
+      .maybeSingle();
 
-  const { data, error } = await getSupabase()
-    .from('user_past_performance')
-    .insert(row)
-    .select()
-    .maybeSingle();
-
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  // Semantic weave: embed the new row into pgvector so it can match RFP
-  // requirements immediately (best-effort — never blocks the save).
-  if (data) await embedVaultRow(getSupabase(), 'past_performance', data, new Date().toISOString());
-  void invalidateCapabilityVector(writeEmail); // past-perf added → re-embed
-  return NextResponse.json({ success: true, entry: data });
+    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    // Semantic weave: embed the new row into pgvector so it can match RFP
+    // requirements immediately (best-effort — never blocks the save).
+    if (data) await embedVaultRow(getSupabase(), 'past_performance', data, new Date().toISOString());
+    void invalidateCapabilityVector(writeEmail); // past-perf added → re-embed
+    return NextResponse.json({ success: true, entry: data });
+  });
 }
 
 export async function PATCH(request: NextRequest) {

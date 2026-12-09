@@ -1,3 +1,4 @@
+import { withVaultMutation } from '@/lib/vault/write-fence';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -46,12 +47,14 @@ export async function POST(request: NextRequest) {
   // Coach Mode: add the capability to the ACTIVE CLIENT's vault, not the coach's.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
   const writeEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
-  const row = { ...pick(entry), user_email: writeEmail };
-  const { data, error } = await getSupabase().from('user_capabilities_library').insert(row).select().maybeSingle();
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  if (data) await embedVaultRow(getSupabase(), 'capability', data, new Date().toISOString());
-  void invalidateCapabilityVector(writeEmail); // capability text changed → re-embed
-  return NextResponse.json({ success: true, entry: data });
+  return withVaultMutation(writeEmail, async () => {
+    const row = { ...pick(entry), user_email: writeEmail };
+    const { data, error } = await getSupabase().from('user_capabilities_library').insert(row).select().maybeSingle();
+    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    if (data) await embedVaultRow(getSupabase(), 'capability', data, new Date().toISOString());
+    void invalidateCapabilityVector(writeEmail); // capability text changed → re-embed
+    return NextResponse.json({ success: true, entry: data });
+  });
 }
 
 export async function PATCH(request: NextRequest) {

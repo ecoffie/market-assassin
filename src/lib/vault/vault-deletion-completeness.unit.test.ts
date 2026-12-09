@@ -4,6 +4,17 @@ import { deleteAllVaultData, listVaultStorageFiles, VAULT_STORAGE_BUCKET } from 
 import { listAllOwnedFiles, removeOwnedFiles, isOwnedPath } from './vault-delete';
 import { hardDeleteVaultDocument } from './document-delete';
 import { saveGeneratedDocument } from './generated';
+import { saveVaultUpload, type VaultUploadDeps } from './upload';
+
+const leases = vi.hoisted(() => new Map<string, string>());
+vi.mock('@vercel/kv', () => ({ kv: {
+  set: async (key: string, owner: string) => {
+    if (leases.has(key)) return null;
+    leases.set(key, owner);
+    return 'OK';
+  },
+  eval: async (_lua: string, [key]: string[], [owner]: string[]) => Number(leases.get(key) === owner && leases.delete(key)),
+} }));
 import { markBackupCopiesForPurge, purgeDueBackupCopies, PURGE_PREFIX, BACKUP_RECOVERY_DAYS } from './vault-backup-purge';
 import { BACKUP_BUCKET } from './vault-file-backup';
 
@@ -36,6 +47,7 @@ function fakeStorage(
     return buckets.get(b)!;
   };
   const storage = {
+    listBuckets: async () => ({ data: [{ name: VAULT_STORAGE_BUCKET }] }),
     from: (b: string) => ({
       list: async (prefix: string, o: { limit?: number; offset?: number } = {}) => {
         if (opts.failListUnder && prefix.startsWith(opts.failListUnder)) return { data: null, error: { message: 'list boom' } };
@@ -95,6 +107,7 @@ const ownerFiles = [`${OWNER}/1-cap.pdf`, `${OWNER}/generated/2-v1-report.docx`,
 const otherFiles = ['other@x.com/9-secret.pdf', 'owner@x.com.evil/8-trap.pdf', 'xowner@x.com/7.pdf'];
 
 beforeEach(() => {
+  leases.clear();
   vi.unstubAllEnvs();
 });
 afterEach(() => {
@@ -103,6 +116,45 @@ afterEach(() => {
 
 describe('account / Vault deletion with VAULT_COMPLETE_DELETION on', () => {
   beforeEach(() => vi.stubEnv('VAULT_COMPLETE_DELETION', 'true'));
+
+  it('blocks an upload between the final Storage listing and the Vault row sweep', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles });
+    const insert = vi.fn(() => ({ select: () => ({ maybeSingle: async () => ({ data: { id: 'new-doc' }, error: null }) }) }));
+    const upload = () => saveVaultUpload({
+      callerEmail: OWNER, request: { headers: { get: () => null } },
+      file: { name: 'new.txt', size: 18, buffer: Buffer.from('A sample document.') },
+      docClass: 'company', source: 'vault',
+    }, {
+      db: { from: () => ({ insert }) } as unknown as VaultUploadDeps['db'],
+      storage: f.storage as unknown as VaultUploadDeps['storage'],
+      resolveScope: async () => ({ kind: 'own', email: OWNER }),
+      limit: async () => ({ allowed: true }),
+    });
+    let during: Awaited<ReturnType<typeof upload>> | undefined;
+    let started = false;
+    const db = { storage: f.storage, from: () => ({ delete: () => ({ eq: async () => {
+      if (!started) { started = true; during = await upload(); }
+      return { count: 1, error: null };
+    } }) }) } as unknown as SupabaseClient;
+
+    const result = await deleteAllVaultData(db, OWNER);
+
+    expect(result.storage.error).toBeUndefined();
+    expect(during).toMatchObject({ ok: false, status: 409, code: 'vault_busy' });
+    expect(insert).not.toHaveBeenCalled();
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual([]);
+    expect((await upload()).ok).toBe(true);
+  });
+
+  it('reports an unavailable table delete count and total as unknown', async () => {
+    const f = fakeStorage();
+    const db = { storage: f.storage, from: () => ({ delete: () => ({
+      eq: async () => ({ count: null, error: null }),
+    }) }) } as unknown as SupabaseClient;
+    const result = await deleteAllVaultData(db, OWNER);
+    expect(result.tables.every((table) => table.rows === null && table.error)).toBe(true);
+    expect(result.totalRowsDeleted).toBeNull();
+  });
 
   it('deletes files in every sub-folder (generated/, resumes/) and counts exactly what was removed', async () => {
     const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: [...ownerFiles, ...otherFiles] });
