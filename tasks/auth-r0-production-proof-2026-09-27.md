@@ -132,7 +132,7 @@ Branch `fix/auth-identity-hardening` @ `b9b9de05`. The R0 commit is in main, so 
 
 New route in the denominator: `/api/alerts/save-profile` (`none` 6, `mi_session` 3). The unauthenticated calls are consistent with `generate-all`'s internal call, which R1 removes.
 
-**Cookie cohort:** unchanged. **1 paying, active Pro customer** (`kem…@gmail.com`; last cookie use 2026-09-28T02:52Z) on `/api/alerts/preferences` and `/api/briefings/latest`.
+**Cookie cohort:** unchanged. **1 paying, active Pro customer** (`customer (masked address removed)`; last cookie use 2026-09-28T02:52Z) on `/api/alerts/preferences` and `/api/briefings/latest`.
 
 **Staff claim:** 1 internal address (on `INTERNAL_TEAM_EMAILS`), `/api/app/me`, 5 calls. Staff/internal.
 
@@ -162,7 +162,7 @@ New route in the denominator: `/api/alerts/save-profile` (`none` 6, `mi_session`
 
 About 32 routes are observed. Weak methods appear on only 3 of them: `/api/alerts/preferences`, `/api/briefings/latest`, `/api/app/me`.
 
-**Cookie cohort: stable at 1.** The same paying, active Pro customer (`kem…@gmail.com`), now with 7 calls. Routes: `/api/briefings/latest` (3), `/api/alerts/preferences` (3), **plus `/api/app/me` (1), which is new**. Last seen 2026-09-28T19:09Z.
+**Cookie cohort: stable at 1.** The same paying, active Pro customer (`customer (masked address removed)`), now with 7 calls. Routes: `/api/briefings/latest` (3), `/api/alerts/preferences` (3), **plus `/api/app/me` (1), which is new**. Last seen 2026-09-28T19:09Z.
 
 **Staff claim: stable at 1.** The internal address, `/api/app/me`, 9 calls. Staff/internal.
 
@@ -202,9 +202,9 @@ Weak methods still appear on only 3 routes:
 
 | Masked email | Cookie calls | Routes | Last seen | Events since 9/1 |
 |---|---|---|---|---|
-| `kem…@gmail.com` | 7 | briefings/latest, alerts/preferences, app/me | 09-28T19:09Z | 176 |
-| `its…@gmail.com` (new) | 6 | alerts/preferences, briefings/latest | 09-30T00:00Z | 158 |
-| `ant…@enprofits.com` (new) | 6 | alerts/preferences, briefings/latest | 09-30T14:07Z | 236 |
+| `customer (masked address removed)` | 7 | briefings/latest, alerts/preferences, app/me | 09-28T19:09Z | 176 |
+| `customer (masked address removed)` (new) | 6 | alerts/preferences, briefings/latest | 09-30T00:00Z | 158 |
+| `customer (masked address removed)` (new) | 6 | alerts/preferences, briefings/latest | 09-30T14:07Z | 236 |
 
 **Pattern:** paid briefings subscribers using the legacy `/briefings` dashboard, where the page authenticates `briefings/latest` + `alerts/preferences` by the `ma_access_email` cookie. The cohort is likely "paid briefings subscribers who open `/briefings` in the window". It grows as weekly-cadence users return, so **a 7-day window will under-count monthly-cadence users.**
 
@@ -212,7 +212,7 @@ Weak methods still appear on only 3 routes:
 
 **Pro routes without identity:** `market-overview` 10 claimants. **All 10 are Free/none** (read-only), so the degrade-to-Free path costs them nothing. `pricing-intel` 1 unverified plus 1 verified; `teaming/suggest` 1.
 
-**Contacts (E6):** 364 listing, **11 bulk, 6 facet, 1 roster_index** (the first non-listing usage). Non-listing users: 2, **both paid** (`kei…@eganrose.com`: bulk 10, facet 5, roster_index 1; `mad…@outlook.com`: bulk 1, facet 1). Users by class: 51 customer, 3 staff, 11 test.
+**Contacts (E6):** 364 listing, **11 bulk, 6 facet, 1 roster_index** (the first non-listing usage). Non-listing users: 2, **both paid** (`customer (masked address removed)`: bulk 10, facet 5, roster_index 1; `customer (masked address removed)`: bulk 1, facet 1). Users by class: 51 customer, 3 staff, 11 test.
 
 **Cap:** 22 / 35 / 27 / 19 email rows per day.
 
@@ -242,10 +242,10 @@ Weak methods still appear on the same 3 routes:
 
 | Masked email | Cookie calls | Note |
 |---|---|---|
-| `isa…@gmail.com` | 14 | **new**, last seen 09-30T17:47Z |
-| `its…@gmail.com` | 8 | |
-| `kem…@gmail.com` | 7 | |
-| `ant…@enprofits.com` | 6 | |
+| `customer (masked address removed)` | 14 | **new**, last seen 09-30T17:47Z |
+| `customer (masked address removed)` | 8 | |
+| `customer (masked address removed)` | 7 | |
+| `customer (masked address removed)` | 6 | |
 
 The cohort is still growing by roughly one paying subscriber per day. This is consistent with readout #4's mechanism conclusion: every paid `/briefings` user is in scope. **No account-list transition will be complete.**
 
@@ -318,7 +318,7 @@ Weak methods still appear only on these routes:
 | `/api/app/me` | cookie 3, staff_claim 29 |
 
 **Cookie cohort: 4 → 5, all PAID** (read-only check).
-- **New: `kei…@eganrose.com`.** 2 calls on `/briefings/latest` + `/alerts/preferences`, last seen 2026-10-02T20:25Z.
+- **New: `customer (masked address removed)`.** 2 calls on `/briefings/latest` + `/alerts/preferences`, last seen 2026-10-02T20:25Z.
 - This is the same paid account seen using contacts bulk/facet in readout #4.
 - The cohort keeps growing with weekly-cadence `/briefings` users, which confirms readout #4: **mechanism-based transition, not an account list.**
 

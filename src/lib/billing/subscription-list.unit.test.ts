@@ -39,4 +39,10 @@ describe('subscription list', () => {
     expect(row).toMatchObject({ kind: 'app', planName: 'Mindy Pro', amount: 149, interval: 'month', cancelAtPeriodEnd: true, billedTo: 'a@b.com' });
     expect(row.currentPeriodEnd).toBe(new Date(1_800_000_000 * 1000).toISOString());
   });
+
+  it('a trialing plan carries its Stripe trial_end so the card can say when the trial ends', () => {
+    const s = { ...sub({ status: 'trialing' }), trial_end: 1_799_000_000 } as unknown as Stripe.Subscription;
+    expect(describeSubscription(s, 'Mindy Pro', 'a@b.com').trialEnd).toBe(new Date(1_799_000_000 * 1000).toISOString());
+    expect(describeSubscription(sub(), 'Mindy Pro', 'a@b.com').trialEnd).toBeNull();
+  });
 });

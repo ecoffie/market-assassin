@@ -13,7 +13,7 @@ vi.mock('./credits', async (orig) => ({
   debitCredits: vi.fn(),
   logCall: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('@/lib/ambassadors/store', () => ({ isApprovedAmbassador: vi.fn(async () => false) }));
+vi.mock('@/lib/ambassadors/store', () => ({ reserveAmbassadorCall: vi.fn(async () => null), refundAmbassadorCall: vi.fn(async () => undefined) }));
 
 import { runMeteredTool } from './metered';
 import * as credits from './credits';

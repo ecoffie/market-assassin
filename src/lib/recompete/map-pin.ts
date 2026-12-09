@@ -7,6 +7,7 @@
 import { mapSetAside, naicsCategory } from '@/lib/opportunities/map-data';
 import { geocodeCity, stableSeed } from '@/lib/geo/city-geocode';
 import { normalizeStateCode } from '@/lib/utils/us-states';
+import { cleanNaicsCode } from './unverified-follow-on';
 
 export const RECOMPETE_PIN_COLS =
   'contract_id, piid, incumbent_name, incumbent_uei, awarding_agency, awarding_sub_agency, naics_code, naics_description, '
@@ -84,8 +85,9 @@ export function toPin(r: Record<string, any>): RecompetePin {
     // since 2026-07-30), so lcHeader shows "Air Force"/"Navy" instead of the parent dept "Defense".
     // Real value, never fabricated — null when genuinely absent, and the card falls back to agency.
     subAgency: r.awarding_sub_agency || null,
-    cat: naicsCategory(r.naics_code) || (r.naics_description || 'Recompete'),
-    naics: String(r.naics_code ?? ''),
+    cat: naicsCategory(cleanNaicsCode(r.naics_code)) || (r.naics_description || 'Recompete'),
+    // A corrupt NAICS ("[object Object]", #3154) is unknown: empty, never shown or sent to the drawer's intel lookups.
+    naics: String(cleanNaicsCode(r.naics_code) ?? ''),
     // Recompete set_aside_type is USASpending vocabulary ("SB-Total", "8(a)", "Full & Open") or
     // NULL (101,694 of 143,532 rows, 2026-09-26). setGroupKey only knows SAM codes, so EVERY value
     // — "SB-Total" included — fell to NONE and rendered "Open / unrestricted". mapSetAside reads

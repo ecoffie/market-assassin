@@ -28,6 +28,18 @@
  */
 
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
+import { kv } from '@vercel/kv';
+import {
+  persistChatExchange,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+  type InsertExchangeResult,
+} from '@/lib/chat/insert-exchange-messages';
+import {
+  awaitPrivateDocsMarkerBeforeDone,
+  hasPrivateDocsMarker,
+  privateDocsKvKey,
+} from '@/lib/chat/private-docs-marker';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -43,7 +55,9 @@ import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CH
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
 import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
-import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES } from '@/lib/chat/tier0-tools';
+import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type PursuitDocsReader } from '@/lib/chat/tier0-tools';
+import { authorizePursuitDocumentRead } from '@/lib/proposal/pursuit-access';
+import type { PursuitDocText } from '@/lib/proposal/pursuit-doc-excerpts';
 import { makeMyDocumentsTool, MY_DOCUMENTS_TOOL_DEF, FIND_MY_DOCUMENTS } from '@/lib/chat/my-documents-tool';
 import { connectedAppsEnabledFor, connectedAppsDraftsEnabledFor } from '@/lib/connected-apps/config';
 import { loadConnectedFilesContext } from '@/lib/connected-apps/read-file-tool';
@@ -136,7 +150,7 @@ import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
-import { toolLabel } from '@/lib/chat/context-sources';
+import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
 import { COMPETITION_AND_START_PLAYBOOK } from '@/lib/ask-mindy/competition-playbook';
 import { ANSWER_TRUST_RULES } from '@/lib/ask-mindy/answer-trust-rules';
@@ -193,7 +207,7 @@ const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 6
 const PLANNER_LAST_ANSWER_CHARS = 12_000;
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import {
-  isCardChatEnabled, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
+  cardChatGate, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
   CARD_CHAT_TOOLS, buildOpportunityContextBlock, toolBillingOutcome, unbillableToolReason, type ToolBillingOutcome,
 } from '@/lib/chat/card-chat';
 import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord, cardOpenItemForGate } from '@/lib/chat/selected-notice';
@@ -203,6 +217,9 @@ import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } 
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
 import { deliverableNote, detectDeliverableRequest, isUnsupportedDocumentFormat } from '@/lib/chat/deliverable-requests';
 import { parseTurnId, claimCardTurn, completeCardTurn, failCardTurn, type ClaimResult } from '@/lib/chat/card-chat-turns';
+
+/** Ask Mindy reads at most this many documents of one pursuit; more than this is reported as a PARTIAL set. */
+const PURSUIT_DOC_LOAD_CAP = 60;
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -348,7 +365,7 @@ GROUNDING:
 
 YOUR DATA TOOLS:
 You have a LARGE toolset over the federal Data Core — each tool's own description says exactly when to use it. USE them instead of giving generic advice: if a tool can answer a question with real data, call it. Never tell the user to "go check SAM.gov / the panel" for something a tool covers. What you can reach, by category:
-- THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
+- THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault) and search_my_pursuit_documents (passages from one tracked pursuit's stored RFP/SOW/Q&A/uploads that answer the question — name the pursuit by its title words or pursuit_id). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
 - ADD / SAVE / TRACK requests: chat cannot write to their pipeline, saved list or alerts. When they ask to add, save or track an opportunity, do NOT stop at "I can't": point them to the step that does it — the "Start pursuit" button on the opportunity's map card (adds it to their pursuits), or "Generate proposal" on that card to start a proposal workspace for it. When the opportunity is attached to this chat (its notice chip shows above the message box), the chip's "Start a proposal" button does both: it saves it to My Pursuits and opens a proposal workspace. For an ongoing alert on a market, offer schedule_market_search.
 - OPPORTUNITIES: open SAM.gov solicitations (general + by buying office), agency forecasts, expiring/recompete contracts, IDV/GWAC vehicles, grants.
   ⚠️ LABEL THE TYPE of every opportunity you list — never blend them into one flat list. There are three distinct kinds, and mixing them misleads the user:
@@ -408,6 +425,26 @@ USER PROFILE (use to personalize answers when relevant; if blank, write generica
 // corpus, teaching chunks AND podcasts, is gone from this route. Ask Mindy answers from the Data
 // Core tools; there are no knowledge-base citation chips anymore.)
 
+/**
+ * Has this conversation already read the user's private pursuit documents? (Recorded as trace.private_docs_read on
+ * the turn that read them.) A failed lookup answers TRUE: web search stays off when it can't be proven safe.
+ */
+async function sessionHasReadPrivateDocs(sessionId: string): Promise<boolean> {
+  return hasPrivateDocsMarker(sessionId, {
+    dbHasMarker: async (sid) => {
+      const { data, error } = await getSupabase()
+        .from('mindy_chat_messages')
+        .select('id')
+        .eq('session_id', sid)
+        .eq('trace->>private_docs_read', 'true')
+        .limit(1);
+      if (error) throw new Error(error.message);
+      return (data ?? []).length > 0;
+    },
+    kvGet: (key) => kv.get(key),
+  });
+}
+
 async function persistExchange(params: {
   email: string;
   sessionId: string;
@@ -418,43 +455,13 @@ async function persistExchange(params: {
   latencyMs: number;
   /** Per-turn trace: models, tool execution ids/statuses, notices. No arguments or bodies. */
   trace?: Record<string, unknown>;
-}) {
+}): Promise<InsertExchangeResult> {
   const supabase = getSupabase();
-
-  // Upsert session (create if missing, bump updated_at + message_count if present)
-  const { data: existing, error: existingErr } = await supabase
-    .from('mindy_chat_sessions')
-    .select('id, message_count')
-    .eq('id', params.sessionId)
-    .maybeSingle();
-  if (existingErr) console.error('[chat] session query error:', existingErr.message);
-
   // Titled from the customer's typed words, never the Map view preamble stored with the message.
   const sessionTitle = sessionTitleFrom(params.userMessage) || null;
   const nowIso = new Date().toISOString();
 
-  if (existing) {
-    await supabase
-      .from('mindy_chat_sessions')
-      .update({
-        message_count: (existing.message_count || 0) + 2,
-        updated_at: nowIso,
-      })
-      .eq('id', params.sessionId);
-  } else {
-    await supabase.from('mindy_chat_sessions').insert({
-      id: params.sessionId,
-      user_email: params.email,
-      title: sessionTitle,
-      message_count: 2,
-      created_at: nowIso,
-      updated_at: nowIso,
-    });
-  }
-
-  // Insert both messages. The trace column is additive (migration
-  // 20261114_ask_mindy_execution_trace); if it is absent, retry without it so the
-  // conversation itself is never lost to a telemetry column.
+  // Insert both messages (retry, private-docs fail-closed, and post-insert message_count rules live in persistChatExchange).
   const userRow = {
     session_id: params.sessionId,
     role: 'user',
@@ -469,16 +476,49 @@ async function persistExchange(params: {
     tokens_used: params.tokensUsed,
     latency_ms: params.latencyMs,
   };
-  const { error: insertErr } = await supabase
-    .from('mindy_chat_messages')
-    .insert([userRow, params.trace ? { ...assistantRow, trace: params.trace } : assistantRow]);
-  if (insertErr) {
-    console.error('[chat] message insert rejected:', insertErr.message);
-    if (params.trace) {
-      const { error: retryErr } = await supabase.from('mindy_chat_messages').insert([userRow, assistantRow]);
-      if (retryErr) console.error('[chat] message insert retry rejected:', retryErr.message);
-    }
-  }
+  return persistChatExchange(
+    {
+      findSession: async (sid) => {
+        const { data, error } = await supabase
+          .from('mindy_chat_sessions')
+          .select('id, user_email, message_count')
+          .eq('id', sid)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data;
+      },
+      createSession: async (row) => {
+        const { error } = await supabase.from('mindy_chat_sessions').insert(row);
+        return { error };
+      },
+      countSessionMessages: async (sid) => {
+        const { count, error } = await supabase
+          .from('mindy_chat_messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('session_id', sid);
+        if (error) throw new Error(error.message);
+        return typeof count === 'number' ? count : null;
+      },
+      updateSessionCount: async (sid, messageCount, updatedAt) => {
+        const { error } = await supabase
+          .from('mindy_chat_sessions')
+          .update({ message_count: messageCount, updated_at: updatedAt })
+          .eq('id', sid);
+        if (error) throw new Error(error.message);
+      },
+      messagesTable: supabase.from('mindy_chat_messages'),
+      onPrivateDocsMarkerLost: () => kv.set(privateDocsKvKey(params.sessionId), '1'),
+    },
+    {
+      email: params.email,
+      sessionId: params.sessionId,
+      title: sessionTitle,
+      nowIso,
+      userRow,
+      assistantRow,
+      trace: params.trace,
+    },
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -543,7 +583,9 @@ export async function POST(request: NextRequest) {
 
   // Auth without re-reading the body. Still validates Supabase session,
   // MI 2FA token, signed query token, and legacy cookie via the helper.
-  const auth = await verifyUserOwnsEmail(request, email);
+  // requireStrongAuth: the same verification the Vault routes use (since R1 every caller is strong-only; the flag only
+  // changes the error text). Chat reads private pursuit documents (search_my_pursuit_documents), so it says so.
+  const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
   // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
   const traceTurn = TRACE_EVENTS || traceAccountEnabled(auth.authenticated ? auth.email : null);
@@ -564,11 +606,21 @@ export async function POST(request: NextRequest) {
   // `context: { kind: 'opportunity', notice_id }` is parsed on every turn, flag or not. The client sends only
   // the notice id; the record and its buyer/contact/incumbent facts are loaded here, never taken from the client.
   // The legacy card-chat path (per-turn credits for non-Pro + its narrowed tool list) still exists only behind
-  // MAP_CARD_CHAT_ENABLED, which is off in production; with it off, a selected notice changes the context only:
-  // the Pro gate, the full tool set and the CURRENT_FIND contract are unchanged.
-  const cardFlag = isCardChatEnabled();
+  // MAP_CARD_CHAT_ENABLED (off in production), or (flag off) a session-verified synthetic account on
+  // MAP_CARD_CHAT_ALLOWLIST. Nothing the client sends can turn this on: the email and auth method come from
+  // verifyUserOwnsEmail above. With both off, a selected notice changes the context only: the Pro gate,
+  // the full tool set and the CURRENT_FIND contract are unchanged.
+  const cardGate = cardChatGate({ email: auth.email, authMethod: auth.method });
+  const cardFlag = cardGate.enabled;
   const selectedCtx = parseOpportunityContext((body as { context?: unknown }).context);
   const cardCtx = cardFlag ? selectedCtx : null;
+  if (cardGate.via === 'allowlist' && cardCtx) {
+    // Audit trail for every production-route acceptance turn (synthetic @example.com accounts only).
+    console.info('[card-chat:allowlist]', JSON.stringify({
+      email: auth.email, notice_id: cardCtx.noticeId, turn_id: parseTurnId(body.turn_id),
+      replay_only: body.replay_only === true, at: new Date().toISOString(),
+    }));
+  }
   const turnCredits = cardChatTurnCredits();
   // Charge once per question: a question already answered is replayed from its saved copy BEFORE any balance
   // check (it was paid for once already), with no model call and no debit.
@@ -709,8 +761,11 @@ export async function POST(request: NextRequest) {
       // A client that disconnected makes enqueue/close throw. That must never be mistaken for a
       // tool failure (it would inject a "tools unavailable" note after a completed write), and it
       // must never skip cost recording or persistence: both are wrapped and never throw.
-      const send = (obj: unknown) => {
-        if (clientGone || ended) return;
+      // Once the watchdog claims the timeout (turnTimedOut), only the watchdog may emit events or
+      // close the stream so an early-error branch can never send `done` before the private-docs
+      // marker write settles (#3111).
+      const send = (obj: unknown, fromWatchdog = false) => {
+        if (clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
         try { controller.enqueue(encoder.encode(sseEvent(obj))); } catch { clientGone = true; }
       };
       const closeStream = () => {
@@ -718,22 +773,54 @@ export async function POST(request: NextRequest) {
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
       };
+      // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
+      const privateDocsReadFlag = { read: false };
+      // True ONLY when THIS turn loaded private pursuit documents (so a durable marker must be written before `done`).
+      let privateDocsReadThisTurn = false;
+      // True once the KV session lock has already been written eagerly when private excerpts were loaded.
+      let privateDocsPreLocked = false;
+      let pendingPrivateDocsPersist: Promise<InsertExchangeResult> | null = null;
+      let privateDocsNoticeSent = false;
+      const notifyPrivateDocsMarkerLost = (fromWatchdog = false) => {
+        if (privateDocsNoticeSent || clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
+        privateDocsNoticeSent = true;
+        send({
+          type: 'notice',
+          code: PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+          message: PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+        }, fromWatchdog);
+      };
       // A7 turn watchdog: whatever is still waiting (a provider, a tool, a database read), the customer gets
       // an error and the stream ends before the platform limit. A card turn is released (free, re-askable)
       // instead of staying locked in progress for its lease.
+      // #3111: if this turn read private documents, wait (bounded) for the durable marker before sending `done`.
       const watchdog = setTimeout(() => {
-        if (ended) return;
+        if (ended || turnTimedOut) return;
         turnTimedOut = true;
         console.error('[chat] turn deadline reached after', deadlines.turnMs, 'ms');
         try { answerAbort?.abort(new ChatTimeoutError('turn', deadlines.turnMs)); } catch { /* already done */ }
         void answerReader?.cancel().catch(() => {});
-        send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') });
-        send({ type: 'done' });
-        closeStream();
         if (claimToken && turnId && !turnSettled) {
           turnSettled = true;
           void failCardTurn({ turnId, claimToken, reason: 'turn_timeout' })
             .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+        }
+        const finalizeTimeout = () => {
+          send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') }, true);
+          send({ type: 'done' }, true);
+          closeStream();
+        };
+        if (privateDocsReadThisTurn) {
+          void awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          }).then(({ durable }) => {
+            if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost(true);
+            finalizeTimeout();
+          });
+        } else {
+          finalizeTimeout();
         }
       }, researchTurn ? RESEARCH_TURN_MS : deadlines.turnMs);
 
@@ -1285,7 +1372,69 @@ export async function POST(request: NextRequest) {
         try {
           if (actingScope.kind === 'client') turnTrace.notices.push('acting_scope:client_workspace');
           if (actingScope.kind === 'unavailable') turnTrace.notices.push('acting_scope:unavailable');
-          const tier0Runtime = makeTier0Tools(getSupabase(), actingScope);
+          // Every pursuit-document text read this turn joins search_web's document guard, so a private excerpt (and any
+          // third-party PII in it) can never be copied into an outside search query (Codex on #2091).
+          const pursuitDocTexts: string[] = [];
+          // Once a conversation has read private pursuit documents, web search is OFF for the rest of it (structural, not
+          // a pattern guard): an earlier turn's read is recorded in the persisted trace; an unreadable trace fails closed.
+          if (await sessionHasReadPrivateDocs(sessionId)) privateDocsReadFlag.read = true;
+          const pursuitDocs: PursuitDocsReader = {
+            // Owner, or a member / authorized coach of the pursuit's workspace (#2086). A missing
+            // pursuit and someone else's answer the same way.
+            // Owner, an authorized coach, or an explicit member whose pursuit author is a real member (never
+            // workspace_id alone); an unknown membership reads as 'documents unavailable', never 'no documents'.
+            authorize: (pipelineId) => authorizePursuitDocumentRead(getSupabase(), request, auth.email!, pipelineId),
+            load: async (pipelineId) => {
+              const { data, error } = await getSupabase()
+                .from('pursuit_documents')
+                // truncation-ok: ONE pipeline_id (max 39 docs measured 2026-08-23); excerpts are chosen downstream.
+                .select('filename, doc_kind, extracted_text')
+                .eq('pipeline_id', pipelineId)
+                .not('extracted_text', 'is', null)
+                .limit(PURSUIT_DOC_LOAD_CAP + 1); // one extra row tells us more exist than we read
+              if (error) {
+                console.error('[chat] pursuit_documents query error:', error.message);
+                return { data: null, error, truncated: false };
+              }
+              const rows = (data as PursuitDocText[] | null) ?? null;
+              const truncated = !!rows && rows.length > PURSUIT_DOC_LOAD_CAP;
+              const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
+              if ((kept ?? []).length > 0) {
+                // Fail closed: commit the durable KV session lock BEFORE any private excerpt can be returned to the
+                // model, streamed to the client, or stored for card replay. If the lock cannot be written durably,
+                // withhold all excerpts so no private text can ever enter an unlocked conversation (Reviewer B on #2091).
+                if (!privateDocsPreLocked) {
+                  try {
+                    const lockTimeoutMs = Math.min(3000, Math.max(20, Math.floor(deadlines.toolMs / 2)));
+                    const lockResult: unknown = await withTimeout(
+                      Promise.resolve().then(() => kv.set(privateDocsKvKey(sessionId), '1')),
+                      lockTimeoutMs,
+                      'private_docs_lock',
+                    );
+                    if (lockResult === null || lockResult === false) {
+                      throw new Error('private_docs_lock_not_confirmed');
+                    }
+                    privateDocsPreLocked = true;
+                  } catch (lockErr) {
+                    console.error('[chat] eager private-docs lock write failed; withholding pursuit documents:', lockErr instanceof Error ? lockErr.message : String(lockErr));
+                    turnTrace.notices.push('private_docs_lock_unavailable');
+                    return {
+                      data: null,
+                      error: { message: 'private_docs_lock_unavailable' },
+                      truncated: false,
+                    };
+                  }
+                }
+                for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
+                if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
+                privateDocsReadThisTurn = true;
+              }
+              return { data: kept, error, truncated };
+            },
+          };
+          // Private pursuit documents need a REAL session (Supabase or the Mindy sign-in session). An email-action link
+          // token authenticates other routes but never these reads: a forwarded alert link must not open private files.
+          const tier0Runtime = makeTier0Tools(getSupabase(), actingScope, undefined, { pursuitDocs, strongAuth: auth.method === 'session' });
           const turnSessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId) ? sessionId : null;
           // find_my_documents (Vault documents, metadata then excerpts) — behind VAULT_ASK_MINDY_UPLOADS.
           const myDocs = isVaultChatDocumentsEnabled(auth.email) ? makeMyDocumentsTool(getSupabase(), actingScope, { chatSessionId: body.sessionId === sessionId ? turnSessionId : null }) : null;
@@ -1331,9 +1480,7 @@ export async function POST(request: NextRequest) {
               resolveScope: () => resolveChatActingScope(auth.email!, request),
               callerEmail: auth.email!,
               verifiedSources: (): VerifiedSource[] => [
-                ...turnSources
-                  .filter((x) => x.owner === null && (x.status === 'ok' || x.status === 'truncated'))
-                  .map((x) => ({ text: x.content, officialOnly: x.tool === 'search_web' || x.tool === 'read_web_page' })),
+                ...verifiedSourcesForEmailDraft(turnSources),
                 ...(noticeRecord ? [{ text: JSON.stringify((noticeRecord as { points_of_contact?: unknown }).points_of_contact ?? '') }] : []),
               ],
             })
@@ -1343,7 +1490,8 @@ export async function POST(request: NextRequest) {
           const turnDocumentTexts: string[] = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
           const searchWeb = makeSearchWebTool({
             forbidden: { emails: [auth.email, vaultEmailFor(actingScope)] },
-            documentText: () => turnDocumentTexts.join('\n'),
+            documentText: () => [...turnDocumentTexts, ...pursuitDocTexts].join('\n'),
+            disabled: () => privateDocsReadFlag.read,
             attribution: { callerKey: callerKeyFor(auth.email), sessionId: turnSessionId },
           });
           // read_web_page (research mode only, RM-3): URLs from this turn's search results or the customer's words; page
@@ -1449,12 +1597,25 @@ export async function POST(request: NextRequest) {
               const rmCited = citationsFromSources(sources);
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
+              const persistRm = async (): Promise<InsertExchangeResult> => {
+                const p = persistExchange({
+                  email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
+                  latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
+                }).catch((err): InsertExchangeResult => {
+                  console.error('[chat] persist failed:', err);
+                  return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+                });
+                if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+                const res = await p;
+                if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+                return res;
+              };
+              // Same ordering rule: a turn that read private documents is stored before the stream closes.
+              if (privateDocsReadFlag.read) await persistRm();
+              if (turnTimedOut) return;
               send({ type: 'done' });
               closeStream();
-              await persistExchange({
-                email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
-                latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted },
-              }).catch((err) => console.error('[chat] persist failed:', err));
+              if (!privateDocsReadFlag.read) await persistRm();
             };
             // Research mode is governed ONLY by the plan-based daily caps (ASK_MINDY_RESEARCH_CAPS, checked before this
             // turn started); the monthly dollar limit does not apply (Eric, 2026-11-25). The model is never swapped.
@@ -2916,6 +3077,7 @@ export async function POST(request: NextRequest) {
           void recordProviderEvent({ kind: 'answer_failure', provider: 'none', model: 'none', detail: 'no answer model configured (missing provider key)', userEmail: auth.email! });
         }
         if (!groqRes || !groqRes.body) {
+          if (turnTimedOut) return;
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
           if (traceTurn) {
@@ -2929,6 +3091,15 @@ export async function POST(request: NextRequest) {
               notices: turnTrace.notices,
             });
           }
+          if (privateDocsReadThisTurn) {
+            const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+              privateDocsRead: true,
+              pendingPersist: pendingPrivateDocsPersist,
+              writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+            });
+            if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+          }
+          if (turnTimedOut) return;
           send({ type: 'error', code: kind, message: customerErrorMessage(kind) });
           send({ type: 'done' });
           closeStream();
@@ -3037,9 +3208,19 @@ export async function POST(request: NextRequest) {
         }
 
         if (answerStalled) {
+          if (turnTimedOut) { recordAnswerUsage(); return; }
           turnTrace.notices.push('answer_stalled');
           if (!assistantContent.trim()) {
             // Nothing was shown: an error, not a blank bubble. The prompt was still sent, so its usage counts.
+            if (privateDocsReadThisTurn) {
+              const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+                privateDocsRead: true,
+                pendingPersist: pendingPrivateDocsPersist,
+                writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+              });
+              if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+            }
+            if (turnTimedOut) { recordAnswerUsage(); return; }
             send({ type: 'error', code: 'answer_unavailable', message: customerErrorMessage('answer_unavailable') });
             send({ type: 'done' });
             closeStream();
@@ -3270,28 +3451,53 @@ export async function POST(request: NextRequest) {
           }
         }
         turnTrace.notices.push(...(creditsCharged ? [`credits_charged:${creditsCharged}`] : []));
+        const latencyMs = Date.now() - startedAt;
+        const persistTurn = async (): Promise<InsertExchangeResult> => {
+          const p = persistExchange({
+            email: auth.email!,
+            sessionId,
+            userMessage: message,
+            assistantMessage: assistantContent,
+            citedSources,
+            tokensUsed,
+            latencyMs,
+            // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
+            trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
+          }).catch((err): InsertExchangeResult => {
+            console.error('[chat] persist failed:', err);
+            return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+          });
+          if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+          const res = await p;
+          if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+          return res;
+        };
+        // A turn that read private documents is persisted BEFORE the stream closes, so the private_docs_read flag is
+        // stored before the client can send a follow-up (which must not search the web). Other turns stay fire-and-forget.
+        // Cost attribution — this route calls the LLM provider directly (bypasses callLLM), so log usage
+        // explicitly. Fire-and-forget, idempotent, never throws. It runs BEFORE the awaited persistence below: the
+        // provider already generated the answer, and a watchdog firing (or a hung write) during persistence must
+        // not drop its usage from llm_usage_log.
+        recordAnswerUsage();
+        if (privateDocsReadFlag.read) await persistTurn();
+        if (turnTimedOut) return;
         send({ type: 'done' });
         closeStream();
 
-        // Cost attribution — this route calls the LLM provider directly (bypasses
-        // callLLM), so log usage explicitly. Fire-and-forget; never throws.
-        recordAnswerUsage();
-
-        // Fire-and-forget persistence (no await — don't block response close)
-        const latencyMs = Date.now() - startedAt;
-        persistExchange({
-          email: auth.email!,
-          sessionId,
-          userMessage: message,
-          assistantMessage: assistantContent,
-          citedSources,
-          tokensUsed,
-          latencyMs,
-          trace: turnTrace,
-        }).catch(err => console.error('[chat] persist failed:', err));
+        if (!privateDocsReadFlag.read) void persistTurn(); // fire-and-forget (no await — don't block response close)
       } catch (err) {
         console.error('[chat] stream error:', err);
+        if (turnTimedOut || ended) return;
         // B2: never forward the exception text (it can carry provider bodies) to the customer.
+        if (privateDocsReadThisTurn) {
+          const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          });
+          if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+        }
+        if (turnTimedOut) return;
         send({ type: 'error', code: 'stream_failed', message: customerErrorMessage('stream_failed') });
         send({ type: 'done' });
         closeStream();

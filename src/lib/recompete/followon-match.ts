@@ -1,0 +1,228 @@
+/**
+ * Follow-on matching with ANY winner (T4 finding, 2026-12-06).
+ *
+ * `find-followon.ts` anchors on the incumbent's UEI, so it can only ever report a keep. Scored against 109
+ * hand-labelled contracts (scripts/incumbent-eval/labels.json) it:
+ *   - could not see any of the 37 losses (by design), and called 18 of them "kept", because any later award to the
+ *     same company in the same NAICS counts, from any office, and it takes the NEWEST one (a Job Corps operator that
+ *     lost Penobscot "kept" it because it won another center in 2026);
+ *   - missed 15 of 72 keeps that went to a parent company, affiliate or JV member, or changed NAICS;
+ *   - named the wrong award on 34 of the keeps it did match.
+ *
+ * This module finds the award that continued THE SAME WORK, whoever won it:
+ *   1. candidates = new awards from the parent's own buying sub-agency, in its NAICS or its PSC, starting from 9 months
+ *      before the parent's end to 18 months after (plus the incumbent family's own awards in that window).
+ *      There is no lower bound on the start date: a true successor often starts months before the predecessor's CURRENT
+ *      end, because bridge extensions move that end later (measured on the hand labels, see the replay script);
+ *   2. each candidate is scored on how much of the parent's DISTINCTIVE description it repeats, with words weighted by
+ *      rarity in the candidate pool (every Job Corps award says "JOB CORPS CENTER"; only one says "PENOBSCOT"), plus
+ *      place-of-performance state, same office and start-date closeness;
+ *   3. the best candidate must clear a similarity floor, or the answer is UNKNOWN (never "lost", never "not recompeted").
+ *      Two things stand in for the floor: a hand-off (the incumbent's own UEI or parent UEI starts the same PSC or NAICS
+ *      work within 90 days either side of the predecessor's end, in the same state and sub-agency, not a bridge: renamed or boilerplate
+ *      descriptions share nothing, the timing and vendor do) and, in the other direction, a short award in another
+ *      state never counts as the follow-on;
+ *   4. kept vs lost is decided on corporate family: same UEI, same parent UEI, or a winner name that shares a
+ *      distinctive word with the incumbent's (JV / affiliate naming), else lost.
+ *
+ * Pure: no IO. The USAspending calls live in `find-followon-any.ts`.
+ */
+
+export interface FollowOnParentRecord {
+  piid: string;
+  incumbent_name: string | null;
+  incumbent_uei: string | null;
+  incumbent_parent_uei?: string | null;
+  naics_code: string | null;
+  psc_code: string | null;
+  awarding_sub_agency: string | null;
+  awarding_office: string | null;
+  description: string | null;
+  place_of_performance_state: string | null;
+  period_of_performance_current_end: string | null;
+}
+
+export interface FollowOnCandidate {
+  piid: string;
+  recipient_name: string | null;
+  recipient_uei: string | null;
+  recipient_parent_uei?: string | null;
+  start: string | null;
+  end: string | null;
+  amount: number | null;
+  description: string | null;
+  awarding_office: string | null;
+  awarding_sub_agency?: string | null;
+  place_state: string | null;
+  naics_code: string | null;
+  psc_code: string | null;
+  source_url?: string | null;
+}
+
+export type FollowOnOutcome = 'kept' | 'lost' | 'unknown';
+
+export interface FollowOnMatch {
+  outcome: FollowOnOutcome;
+  award: FollowOnCandidate | null;
+  similarity: number | null; // share of the parent's distinctive description weight the award repeats (0..1)
+  family: 'same_uei' | 'same_parent_uei' | 'name' | null;
+  reasons: string[];
+  runner_up: { piid: string; score: number } | null;
+}
+
+/** Words that say nothing about WHICH work this is. */
+const GENERIC = new Set(
+  ('THE OF AND FOR TO AT IN ON A AN BY WITH WITHOUT FROM AS OR IS ARE BE THIS THAT ITS ALL ANY ' +
+    'SERVICE SERVICES SUPPORT CONTRACT CONTRACTS AWARD NEW BASE YEAR YEARS OPTION OPTIONS PERIOD PERFORMANCE ' +
+    'PROVIDE PROVIDES PROVIDING REQUIREMENT REQUIREMENTS IGF OT CT CL FIRM FIXED PRICE FFP TASK ORDER DELIVERY ' +
+    'IDIQ BPA CALL PURCHASE ACQUISITION PROCUREMENT GOVERNMENT FEDERAL AGENCY DEPARTMENT OFFICE PROGRAM PROJECT ' +
+    'EFFORT VARIOUS GENERAL OTHER RELATED INCLUDING INCLUDE NON PERSONAL WITHIN CONTRACTOR UNITED STATE STATES ' +
+    'NATIONAL SYSTEM SYSTEMS CENTER INSTITUTE MANAGEMENT TECHNICAL OPERATION MAINTENANCE').split(' '),
+);
+
+export function descriptionTokens(s: string | null | undefined): string[] {
+  const clean = (s ?? '')
+    .toUpperCase()
+    .replace(/IGF::[A-Z]+::IGF/g, ' ')
+    .replace(/[^A-Z0-9 ]+/g, ' ');
+  const out = new Set<string>();
+  for (const raw of clean.split(/\s+/)) {
+    const w = raw.length > 4 && raw.endsWith('S') && !raw.endsWith('SS') ? raw.slice(0, -1) : raw; // OPERATIONS = OPERATION
+    if (w.length > 1 && !GENERIC.has(w) && !/^\d+$/.test(w)) out.add(w);
+  }
+  return [...out];
+}
+
+const LEGAL = new Set('LLC INC INCORPORATED CORP CORPORATION CO COMPANY LTD LIMITED LP LLP PLLC PC THE OF AND JV JOINT VENTURE GROUP SERVICES SOLUTIONS FEDERAL GOVERNMENT TECHNOLOGIES TECHNOLOGY INTERNATIONAL GLOBAL MANAGEMENT ASSOCIATES SYSTEMS'.split(' '));
+const nameTokens = (s: string | null) =>
+  new Set((s ?? '').toUpperCase().replace(/\./g, '').replace(/&/g, ' ').replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !LEGAL.has(w)));
+
+/** The winner is in the incumbent's corporate family. Name evidence = a shared distinctive word (JV/affiliate naming). */
+export function familyMatch(p: FollowOnParentRecord, c: FollowOnCandidate): FollowOnMatch['family'] {
+  const u = (x: string | null | undefined) => (x ?? '').trim().toUpperCase();
+  if (u(p.incumbent_uei) && u(p.incumbent_uei) === u(c.recipient_uei)) return 'same_uei';
+  const pp = u(p.incumbent_parent_uei), cp = u(c.recipient_parent_uei);
+  if (pp && (pp === cp || pp === u(c.recipient_uei))) return 'same_parent_uei';
+  if (cp && cp === u(p.incumbent_uei)) return 'same_parent_uei';
+  const a = nameTokens(p.incumbent_name), b = nameTokens(c.recipient_name);
+  for (const w of a) if (b.has(w)) return 'name';
+  return null;
+}
+
+/** A successor starting this close to the recorded end, from the same vendor, is a hand-off. */
+export const HANDOFF_WINDOW_DAYS = 90;
+const DAY_MS = 86_400_000;
+
+function awardDay(value: string | null): number {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
+    ? timestamp / DAY_MS
+    : NaN;
+}
+
+const monthsBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / (30.44 * 86400e3);
+
+export const MATCH_FLOOR = 0.34;
+/** With a name only the parent and the candidate share, a lower overlap is enough. */
+export const UNIQUE_FLOOR = 0.08;
+/** Same state and same office, and clearly ahead of the next candidate: a moderate overlap is enough. */
+export const LOCAL_FLOOR = 0.2;
+export const LOCAL_MARGIN = 0.15;
+
+const norm = (v: string | null | undefined) => (v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+
+/**
+ * The incumbent's own company (same UEI or parent UEI) starting work under the predecessor's PSC or NAICS, in the same
+ * state and the same buying sub-agency, within HANDOFF_WINDOW_DAYS either side of the predecessor's recorded end. It
+ * fails closed: a missing or different state or sub-agency, a missing or malformed date on either side, a
+ * bridge-length award, or a name-only family never qualify. Another company's award always needs description
+ * evidence: a replacement vendor has no timing signature of its own.
+ */
+function isHandoff(p: FollowOnParentRecord, c: FollowOnCandidate, short: boolean): boolean {
+  if (short) return false;
+  if (!norm(p.place_of_performance_state) || norm(p.place_of_performance_state) !== norm(c.place_state)) return false;
+  if (!norm(p.awarding_sub_agency) || norm(p.awarding_sub_agency) !== norm(c.awarding_sub_agency)) return false;
+  if (!Number.isFinite(awardDay(c.end))) return false;
+  const family = familyMatch(p, c);
+  if (family !== 'same_uei' && family !== 'same_parent_uei') return false;
+  const sameCode = (a: string | null, b: string | null) => !!norm(a) && norm(a) === norm(b);
+  const sameWorkCode = sameCode(p.psc_code, c.psc_code) || sameCode(p.naics_code, c.naics_code);
+  return sameWorkCode && Math.abs(awardDay(c.start) - awardDay(p.period_of_performance_current_end)) <= HANDOFF_WINDOW_DAYS;
+}
+
+export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]): FollowOnMatch {
+  const end = p.period_of_performance_current_end;
+  const cands = pool.filter((c) => c.piid && c.piid !== p.piid && (!end || !c.end || c.end > end));
+  // Dedupe by PIID (the family and NAICS/PSC queries overlap).
+  const byPiid = new Map<string, FollowOnCandidate>();
+  for (const c of cands) if (!byPiid.has(c.piid)) byPiid.set(c.piid, c);
+  const list = [...byPiid.values()];
+  if (!list.length) return { outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['no candidate award in the window'], runner_up: null };
+
+  // Word weights: inverse document frequency over the parent + candidate pool.
+  const docs = [descriptionTokens(p.description), ...list.map((c) => descriptionTokens(c.description))];
+  const df = new Map<string, number>();
+  for (const d of docs) for (const w of d) df.set(w, (df.get(w) ?? 0) + 1);
+  const idf = (w: string) => Math.log((docs.length + 1) / ((df.get(w) ?? 0) + 0.5));
+  const pTok = docs[0];
+  const pMass = pTok.reduce((s, w) => s + idf(w), 0);
+
+  const scored = list.map((c, i) => {
+    const cTok = new Set(docs[i + 1]);
+    const shared = pTok.filter((w) => cTok.has(w));
+    const sim = pMass > 0 ? shared.reduce((s, w) => s + idf(w), 0) / pMass : 0;
+    // A word only the parent and this one candidate use (a site or program name: PENOBSCOT, BIOWATCH) is the strongest
+    // single sign that it is the same work.
+    const unique = list.length >= 3 ? shared.filter((w) => df.get(w) === 2) : [];
+    let score = sim + (unique.length ? 0.25 : 0);
+    const reasons = [`description ${Math.round(sim * 100)}%${shared.length ? ' (' + shared.slice(0, 5).join(' ') + ')' : ''}`];
+    if (unique.length) reasons.push(`only shared name: ${unique.slice(0, 3).join(' ')}`);
+    if (p.place_of_performance_state && c.place_state) {
+      if (p.place_of_performance_state === c.place_state) { score += 0.15; reasons.push('same state'); }
+      else { score -= 0.2; reasons.push(`different state (${c.place_state})`); }
+    }
+    const office = p.awarding_office?.trim().toUpperCase();
+    const sameOffice = !!office && office === c.awarding_office?.trim().toUpperCase();
+    if (sameOffice) { score += 0.1; reasons.push('same office'); }
+    if (p.psc_code && c.psc_code && p.psc_code === c.psc_code) { score += 0.05; reasons.push('same PSC'); }
+    if (end && c.start) {
+      const gap = Math.abs(monthsBetween(end, c.start));
+      score += Math.max(0, 0.1 - 0.01 * gap); // closest to the parent's end wins ties
+    }
+    const short = !!(c.start && c.end && monthsBetween(c.start, c.end) < 7);
+    if (short) { score -= 0.2; reasons.push('short (bridge?)'); }
+    const local = sameOffice && reasons.includes('same state');
+    const otherState = !!(p.place_of_performance_state && c.place_state && p.place_of_performance_state !== c.place_state);
+    const handoff = isHandoff(p, c, short);
+    if (handoff) reasons.push(`same vendor family starts within ${HANDOFF_WINDOW_DAYS} days of the predecessor end`);
+    return { c, sim, score, reasons, unique: unique.length > 0, local, otherState, short, handoff };
+  }).sort((a, b) => b.score - a.score);
+
+  const best = scored[0];
+  const runner_up = scored[1] ? { piid: scored[1].c.piid, score: Math.round(scored[1].score * 1000) / 1000 } : null;
+  const margin = scored[1] ? best.score - scored[1].score : Infinity;
+  // Work done in another state is the same work only if a name ties it to the parent (the same program, renamed site
+  // lists): shared generic words (JOB CORPS CENTER, CUSTODIAL) are not enough.
+  const sameWork = best.otherState
+    ? best.unique && best.sim >= MATCH_FLOOR
+    : best.sim >= MATCH_FLOOR || (best.unique && best.sim >= UNIQUE_FLOOR);
+  // Same-office evidence lowers the description threshold only when the state also matches
+  // and the candidate leads by a clear margin. An office can buy unrelated work.
+  const corroborated = sameWork || (best.local && best.sim >= LOCAL_FLOOR && margin >= LOCAL_MARGIN) || best.handoff;
+  // A short award in another state is a bridge or a different site; a distinctive word it happens to share is not
+  // enough (an incumbent's $1.6K five-month award in New Mexico was taken for its El Paso, TX janitorial follow-on).
+  const confident = corroborated && !(best.short && best.otherState);
+  if (!confident) {
+    return { outcome: 'unknown', award: null, similarity: Math.round(best.sim * 1000) / 1000, family: null, reasons: [`best candidate ${best.c.piid} repeats too little of the description`, ...best.reasons], runner_up };
+  }
+  const family = familyMatch(p, best.c);
+  return {
+    outcome: family ? 'kept' : 'lost',
+    award: best.c,
+    similarity: Math.round(best.sim * 1000) / 1000,
+    family,
+    reasons: best.reasons,
+    runner_up,
+  };
+}

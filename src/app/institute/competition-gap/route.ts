@@ -156,7 +156,7 @@ const BODY = `
   <section class="page">
     <div class="snum">Executive summary</div>
     <h2 class="paper-h2" style="margin-top:8px">The money is flowing. The supplier base is not.</h2>
-    <p class="first lead">Federal agencies are hitting their small-business numbers. In FY2023 the government directed a record <b>28.4%</b> of eligible contract dollars &mdash; <b>$178.6 billion</b> &mdash; to small businesses, well past the 23% statutory goal.${c('1')} By the headline metric, small-business contracting is a success story.</p>
+    <p class="first lead">Federal agencies are hitting their small-business numbers. In FY2024 the government directed <b>28.78%</b> of eligible contract dollars &mdash; <b>$183.27 billion</b> &mdash; to small businesses, well past the 23% statutory goal.${c('1')} By the headline metric, small-business contracting is a success story.</p>
     <p>That headline hides the problem. Over roughly the same period, the number of small businesses actually <em>selling</em> to the government has fallen sharply. From 2010 to 2019, small firms providing common products and services to federal agencies declined <b>38%</b>. The number of <b>new</b> small businesses entering the federal marketplace fell <b>79%</b> from 2005 to 2019.${c('2')} At the Department of Defense, the count of small-business vendors dropped from <b>42,723 in 2011 to 24,296 in 2020</b> &mdash; a 43% decline &mdash; even as the dollars going to small business rose.${c('3')}</p>
     <p>The same money is reaching fewer firms. As one SBA official put it, <b>&ldquo;the increase in small-business dollars obscures that there is less small-business opportunity.&rdquo;</b>${c('2')} The Office of Management and Budget has named the problem directly, making a &ldquo;more diverse and resilient federal marketplace&rdquo; an explicit priority and directing agencies to focus on new-entrant participation.${c('4')}</p>
     <p>This paper argues that the root cause is not how agencies <b>post</b> opportunities. It is how &mdash; or whether &mdash; qualified suppliers <b>discover</b> them. Publishing a solicitation is the solved part. Making sure the right small businesses, especially first-time bidders, find it is the unsolved part. We call that unsolved part <b>the competition gap</b>, and we argue it is now measurable, addressable, and squarely within an agency's control.</p>
@@ -166,7 +166,7 @@ const BODY = `
       <div class="body"><div class="statrow">
         <div class="s"><div class="n">&minus;38%</div><div class="l">small-business suppliers of common goods &amp; services, 2010&ndash;2019</div><div class="src">BPC 2021</div></div>
         <div class="s"><div class="n">&minus;79%</div><div class="l">new small-business entrants, 2005&ndash;2019</div><div class="src">CSIS + SBA, via BPC</div></div>
-        <div class="s up"><div class="n">28.4%</div><div class="l">of FY23 dollars to small business &mdash; goal exceeded</div><div class="src">SBA Scorecard</div></div>
+        <div class="s up"><div class="n">28.78%</div><div class="l">of FY24 dollars to small business &mdash; goal exceeded</div><div class="src">SBA Scorecard</div></div>
       </div></div>
     </div>
   </section>
@@ -190,7 +190,7 @@ const BODY = `
   <section class="page" id="s1">
     <div class="snum">Section 1</div>
     <h2 class="paper-h2">The problem: a shrinking, concentrating supplier base</h2>
-    <p class="first">Federal small-business contracting is usually judged by a single number: the share of eligible dollars awarded to small firms against the 23% government-wide goal. By that measure the last several years look excellent &mdash; the goal has been met or exceeded, reaching 28.4% in FY2023.${c('1')} But a dollar share answers only one question: <em>how much money went to small business?</em> It says nothing about <em>how many firms shared it.</em></p>
+    <p class="first">Federal small-business contracting is usually judged by a single number: the share of eligible dollars awarded to small firms against the 23% government-wide goal. By that measure the last several years look excellent &mdash; the goal has been met or exceeded, reaching 28.78% in FY2024.${c('1')} But a dollar share answers only one question: <em>how much money went to small business?</em> It says nothing about <em>how many firms shared it.</em></p>
     <p>When you count firms instead of dollars, the picture inverts. Analysis compiled by the Bipartisan Policy Center found a <b>38% decline</b> in the number of small businesses providing common products and services to the federal government between 2010 and 2019, and a <b>79% decline</b> in new small-business entrants between 2005 and 2019.${c('2')} The Government Accountability Office documented the same dynamic at the Department of Defense: small-business vendors fell from <b>42,723 in 2011 to 24,296 in 2020</b>, even while DoD's small-business obligations increased.${c('3')}</p>
 
     <div class="exhibit">
@@ -308,7 +308,7 @@ const BODY = `
     <h2 class="paper-h2">References</h2>
     <p class="first" style="margin-bottom:6px">Every figure in this paper is cited as published by its original source. No data is modeled, projected, or estimated by the author.</p>
     <div class="refs">
-      <div class="r"><b>U.S. Small Business Administration.</b> Small Business Procurement Scorecard (FY2023). The federal government awarded a record 28.4% of eligible contract dollars &mdash; $178.6 billion &mdash; to small businesses, exceeding the 23% statutory goal. sba.gov/federal-contracting/contracting-data/small-business-procurement-scorecard.</div>
+      <div class="r"><b>U.S. Small Business Administration.</b> Small Business Procurement Scorecard (FY2024), announced in SBA press release 25-24. The federal government awarded 28.78% of eligible contract dollars &mdash; $183.27 billion &mdash; to small businesses, exceeding the 23% statutory goal. sba.gov/federal-contracting/contracting-data/small-business-procurement-scorecard.</div>
       <div class="r"><b>Bipartisan Policy Center.</b> <em>Supporting Small Business and Strengthening the Economy Through Procurement Reform</em> (2021). Reports a 38% decline (2010&ndash;2019) in small businesses providing common goods and services, and a 79% decline (2005&ndash;2019) in new small-business entrants (combining a CSIS analysis of 2005&ndash;2016 with SBA data through 2019); includes the cited SBA-official statement on concentration. bipartisanpolicy.org.</div>
       <div class="r"><b>U.S. Government Accountability Office.</b> <em>Small Business Contracting: Actions Needed to Implement and Monitor DoD's Small Business Strategy</em>, GAO&#8209;22&#8209;104621 (2022). Documents the decline in DoD small-business vendors from 42,723 (2011) to 24,296 (2020) alongside rising small-business obligations. gao.gov.</div>
       <div class="r"><b>Office of Management and Budget.</b> Memorandum M&#8209;23&#8209;11, <em>Creating a More Diverse and Resilient Federal Marketplace</em> (2023). Directs agencies to increase attention on new-entrant participation, where the supplier-base decline has been especially acute. whitehouse.gov.</div>
