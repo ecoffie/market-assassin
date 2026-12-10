@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { archiveAnnouncementId, archiveAwardId, canonicalPiid, contractorFromCsv, mapArchive, ARCHIVE_CSV_VERSION, ARCHIVE_RAW_VERSION, type ArchiveCsvRow } from './archive';
+import { archiveAnnouncementId, archiveAwardId, canonicalPiid, contractorFromCsv, joinContinuations, mapArchive, mapRawPages, ARCHIVE_CSV_VERSION, ARCHIVE_RAW_VERSION, type ArchiveCsvRow } from './archive';
 
 // Fixed clock: the mapping never reads today's date; the dates below are fixed against this one.
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-10T15:00:00Z')); });
@@ -90,5 +90,53 @@ describe('mapArchive', () => {
     expect(contractorFromCsv('Three teams and six individual airlines have been awarded nine').multiple).toBe(true);
     expect(contractorFromCsv('The following companies are being awarded')).toEqual({ contractors: [], multiple: true });
     expect(contractorFromCsv('Lockheed Martin Corp.').contractors[0].name).toBe('Lockheed Martin Corp.');
+  });
+});
+
+describe('mapRawPages (primary input)', () => {
+  const page = {
+    date: '2026-09-30', article_id: '4615442',
+    paragraphs: [
+      'Contracts for Sept. 30, 2026',
+      'DEFENSE LOGISTICS AGENCY',
+      'General Electric Co., Cincinnati, Ohio, has been awarded a maximum $9,155,644 firm-fixed-price, one-',
+      'year contract for engine parts. The contracting activity is the Defense Logistics Agency Aviation, Philadelphia, Pennsylvania (SPE4AX-26-D-0001).',
+      SAP_PARA,
+      'NAVY',
+      'Alpha Corp., Norfolk, Virginia (N00024-26-D-4312); and Beta LLC,* San Diego, California (N00024-26-D-4313), are each awarded a $250,000,000 multiple-award contract. Naval Sea Systems Command, Washington, D.C., is the contracting activity.',
+      '*Small business',
+    ],
+  };
+
+  it('parses every award paragraph under its heading, with the same ids as the CSV path (ordinal = page index)', () => {
+    const m = mapRawPages([page]);
+    expect(m.announcements).toHaveLength(1);
+    const ann = m.announcements[0];
+    expect(ann.id).toBe(archiveAnnouncementId('2026-09-30', '4615442'));
+    expect(ann.parser_version).toBe(ARCHIVE_RAW_VERSION);
+    const awards = m.awardsByAnnouncement.get(ann.id)!;
+    expect(awards.map((a) => [a.ordinal, a.component])).toEqual([[2, 'DEFENSE LOGISTICS AGENCY'], [4, 'DEFENSE LOGISTICS AGENCY'], [6, 'NAVY']]);
+    const sap = awards[1];
+    expect(sap.id).toBe(mapArchive([row({ para: '4' })]).awardsByAnnouncement.get(ann.id)![0].id);
+    expect(sap).toMatchObject({ contractors: [{ name: 'SAP National Security Services', location: 'Newtown Square, Pennsylvania' }], amount_usd: 903000000, primary_contract_number: 'SP4701-26-D-0035' });
+    const multi = awards[2];
+    expect(multi.multiple_award).toBe(true);
+    expect(multi.contractors.map((c) => c.name)).toEqual(['Alpha Corp.', 'Beta LLC']);
+  });
+
+  it('a paragraph split at a line break is joined back (hyphen joins without a space)', () => {
+    const awards = [...mapRawPages([page]).awardsByAnnouncement.values()][0];
+    expect(awards[0].raw_text).toContain('one-year contract for engine parts');
+    expect(awards[0].primary_contract_number).toBe('SPE4AX-26-D-0001');
+    expect(joinContinuations(['ARMY', 'nLogic LLC, has been awarded $9,000,000.'])).toEqual(['ARMY', 'nLogic LLC, has been awarded $9,000,000.']);
+    expect(joinContinuations(['Ends a sentence.', 'iGov Technologies Inc. was awarded $1.'])).toEqual(['Ends a sentence.', 'iGov Technologies Inc. was awarded $1.']);
+    expect(joinContinuations(['A task order', 'provides support.'])).toEqual(['A task order provides support.', null]);
+  });
+
+  it('bad pages are skipped and reported; a repeated page is counted once', () => {
+    const m = mapRawPages([{ ...page, date: 'x' }, page, page]);
+    expect(m.skipped).toEqual([{ line: 1, reason: 'bad date' }]);
+    expect(m.duplicate_pages).toBe(1);
+    expect(m.announcements).toHaveLength(1);
   });
 });

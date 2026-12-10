@@ -1,73 +1,93 @@
 /**
  * Load the war.gov contract-announcement archive into dod_contract_announcements + dod_contract_awards.
  *
- *   npx tsx scripts/dod-announcements/load-archive.mts <awards.csv.gz> [--raw <dir of FY*.jsonl.gz>] [--since YYYY-MM-DD]
- *   npx tsx scripts/dod-announcements/load-archive.mts <awards.csv.gz> ... --go     (writes; see below)
+ *   npx tsx scripts/dod-announcements/load-archive.mts <raw dir> [--since YYYY-MM-DD]            (primary)
+ *   npx tsx scripts/dod-announcements/load-archive.mts <awards.csv.gz> [--raw <dir>] [--since]  (fallback)
+ *   ... --go                                                                                   (writes; see below)
  *
- * DRY RUN BY DEFAULT: reads the CSV, maps every row (src/lib/dod-contracts/archive.ts, the same deterministic ids as
- * the email ingest) and prints counts and a sample. Nothing is written.
+ * PRIMARY input: a directory of archived pages, FY*.jsonl.gz (docs/research/dod-announcements/raw/ on branch
+ * claude/recompete-defense-eval). Every award paragraph is parsed by src/lib/dod-contracts/parse.ts: contractors with
+ * locations (every firm of a multiple award), amount, contract numbers, buying command, work location, completion date.
+ * FALLBACK: awards.csv.gz, which holds only the text before each paragraph's first comma; those fields stay null.
+ * Both map through src/lib/dod-contracts/archive.ts with the email ingest's deterministic ids.
+ *
+ * DRY RUN BY DEFAULT: prints counts and a sample. Nothing is written.
  *
  * --go writes through the ingest store (upsert announcement, replace its awards), and refuses unless:
  *   - DOD_ARCHIVE_LOAD_CONFIRM=load-dod-archive is set in the environment, and
  *   - NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set, and
  *   - the migration 20261206_dod_contract_announcements.sql has been applied (the first write fails otherwise).
  * A production write is a release step: it needs Eric's go (CLAUDE.md rule 15) and is never run by an agent.
- *
- * The CSV has only the text before each paragraph's first comma; --raw adds the full paragraph text (completion
- * date, location, buying command, every firm in a multiple award). Without --raw those fields stay null.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { parse } from 'csv-parse/sync';
 import { createClient } from '@supabase/supabase-js';
-import { mapArchive, type ArchiveCsvRow, type RawPages } from '../../src/lib/dod-contracts/archive';
+import { mapArchive, mapRawPages, type ArchiveCsvRow, type ArchivedPage, type RawPages } from '../../src/lib/dod-contracts/archive';
 import { supabaseAnnouncementStore } from '../../src/lib/dod-contracts/ingest';
 
 const CONFIRM_VALUE = 'load-dod-archive';
 const argv = process.argv.slice(2);
 const flag = (name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-const csvPath = argv.find((a, i) => !a.startsWith('--') && !['--raw', '--since'].includes(argv[i - 1] ?? ''));
-const rawDir = flag('--raw');
+const input = argv.find((a, i) => !a.startsWith('--') && !['--raw', '--since'].includes(argv[i - 1] ?? ''));
 const since = flag('--since');
 const go = argv.includes('--go');
 
-if (!csvPath) {
-  console.error('usage: load-archive.mts <awards.csv.gz> [--raw <dir>] [--since YYYY-MM-DD] [--go]');
+if (!input) {
+  console.error('usage: load-archive.mts <raw dir | awards.csv.gz> [--raw <dir>] [--since YYYY-MM-DD] [--go]');
   process.exit(2);
 }
 if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) { console.error('--since must be YYYY-MM-DD'); process.exit(2); }
 
-const buf = readFileSync(csvPath);
-const text = (csvPath.endsWith('.gz') ? gunzipSync(buf) : buf).toString('utf8');
-const rows = parse(text, { columns: true, skip_empty_lines: true, relax_column_count: true }) as ArchiveCsvRow[];
-
-let raw: RawPages | null = null;
-if (rawDir) {
-  raw = new Map();
-  for (const f of readdirSync(rawDir).filter((x) => /^FY\d{4}\.jsonl\.gz$/.test(x)).sort()) {
-    for (const line of gunzipSync(readFileSync(join(rawDir, f))).toString('utf8').split('\n')) {
-      if (!line.trim()) continue;
-      const pg = JSON.parse(line) as { date: string; article_id: string; paragraphs: string[] };
-      raw.set(`${pg.date}|${String(pg.article_id).trim()}`, pg.paragraphs);
+function readPages(dir: string): ArchivedPage[] {
+  const pages: ArchivedPage[] = [];
+  for (const f of readdirSync(dir).filter((x) => /^FY\d{4}\.jsonl\.gz$/.test(x)).sort()) {
+    for (const line of gunzipSync(readFileSync(join(dir, f))).toString('utf8').split('\n')) {
+      if (line.trim()) pages.push(JSON.parse(line) as ArchivedPage);
     }
   }
+  return pages;
 }
 
-const mapped = mapArchive(rows, raw, { since });
+const rawMode = statSync(input).isDirectory();
+let mapped: ReturnType<typeof mapArchive>;
+let csvRows: number | null = null;
+if (rawMode) {
+  const pages = readPages(input);
+  if (!pages.length) { console.error(`no FY*.jsonl.gz pages in ${input}`); process.exit(2); }
+  const m = mapRawPages(pages, { since });
+  if (m.duplicate_pages) console.log(`duplicate pages (same date and article; last copy kept): ${m.duplicate_pages}`);
+  mapped = m;
+} else {
+  const buf = readFileSync(input);
+  const text = (input.endsWith('.gz') ? gunzipSync(buf) : buf).toString('utf8');
+  const rows = parse(text, { columns: true, skip_empty_lines: true, relax_column_count: true }) as ArchiveCsvRow[];
+  csvRows = rows.length;
+  const rawDir = flag('--raw');
+  let raw: RawPages | null = null;
+  if (rawDir) raw = new Map(readPages(rawDir).map((pg) => [`${pg.date}|${String(pg.article_id).trim()}`, pg.paragraphs]));
+  mapped = mapArchive(rows, raw, { since });
+}
+
 const awards = [...mapped.awardsByAnnouncement.values()].flat();
 const status = { parsed: 0, partial: 0, unparsed: 0 };
-let withText = 0, multiple = 0, noNumber = 0;
+let withText = 0, multiple = 0, noNumber = 0, withCompletion = 0, withWhere = 0, withActivity = 0;
 for (const a of awards) {
   status[a.parse_status]++;
   if (a.parser_version.endsWith('+archive')) withText++;
   if (a.multiple_award) multiple++;
   if (!a.contract_numbers.length) noNumber++;
+  if (a.completion_date) withCompletion++;
+  if (a.work_locations) withWhere++;
+  if (a.contracting_activity) withActivity++;
 }
+const pct = (k: number) => `${awards.length ? ((100 * k) / awards.length).toFixed(1) : '0.0'}%`;
 const dates = mapped.announcements.map((a) => a.announcement_date!).sort();
-console.log(`${go ? 'WRITE' : 'DRY RUN'}: ${csvPath}${rawDir ? ` + raw ${rawDir}` : ''}${since ? ` since ${since}` : ''}`);
-console.log(`csv rows ${rows.length}; announcements ${mapped.announcements.length} (${dates[0] ?? '-'} to ${dates.at(-1) ?? '-'}); awards ${awards.length}`);
+console.log(`${go ? 'WRITE' : 'DRY RUN'}: ${rawMode ? 'archived pages' : 'CSV fallback'} ${input}${since ? ` since ${since}` : ''}`);
+console.log(`${csvRows !== null ? `csv rows ${csvRows}; ` : ''}announcements ${mapped.announcements.length} (${dates[0] ?? '-'} to ${dates.at(-1) ?? '-'}); awards ${awards.length}`);
 console.log(`parse_status parsed ${status.parsed} / partial ${status.partial} / unparsed ${status.unparsed}; full text ${withText}; multiple-award ${multiple}; no contract number ${noNumber}`);
+console.log(`completion date ${pct(withCompletion)}; work location ${pct(withWhere)}; buying command ${pct(withActivity)}`);
 console.log(`skipped ${mapped.skipped.length}${mapped.skipped.length ? ` (first: ${JSON.stringify(mapped.skipped.slice(0, 3))})` : ''}`);
 const sample = awards.filter((a) => a.parse_status === 'parsed').slice(-3);
 for (const a of sample) {

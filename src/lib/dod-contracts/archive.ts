@@ -1,14 +1,18 @@
 /**
- * Map the war.gov contract-announcement archive (docs/research/dod-announcements/awards.csv.gz, one row per award
- * paragraph, optionally with the raw paragraph text from raw/FY*.jsonl.gz) into dod_contract_announcements +
- * dod_contract_awards rows, with the same deterministic ids as ingest.ts:
+ * Map the war.gov contract-announcement archive into dod_contract_announcements + dod_contract_awards rows.
+ *
+ * Primary input: the archived pages (docs/research/dod-announcements/raw/FY*.jsonl.gz, one page per line with its
+ * paragraphs), every award paragraph parsed by parse.ts (contractors with locations, amount, contract numbers, buying
+ * command, work location, completion date). Fallback only: awards.csv.gz (the text before each paragraph's first comma).
+ * Both use the same deterministic ids as ingest.ts:
  *
  *   announcement id = sha(`accepted:message:<message_id>`), one synthetic announcement per (date, article_id),
  *                     message_id `<war-gov-archive.<article_id>.<date>@archive.invalid>`;
  *   award id        = sha(`<announcement id>:<ordinal>`), ordinal = the paragraph's index on the archived page.
  *
- * So a re-run updates the same rows. Unknown stays null: a CSV-only row has no completion date, location or
- * contracting activity, and a multiple-award row whose firms are not named keeps `contractors` empty.
+ * So a re-run updates the same rows, and a page loaded from either input gets the same ids (the CSV's `para` is the
+ * page index). Unknown stays null: a CSV-only row has no completion date, location or contracting activity, and a
+ * multiple-award row whose firms are not named keeps `contractors` empty.
  */
 import { createHash } from 'node:crypto';
 import { contractNumbers, parseParagraph, PARSER_VERSION, type Contractor } from './parse';
@@ -96,7 +100,97 @@ function awardFrom(row: ArchiveCsvRow, announcementId: string, raw: string | und
   };
 }
 
-/** Rows -> announcements + awards. A row without a valid date, article id or paragraph index is skipped and reported. */
+/** The synthetic announcement for one archived page; sorts `awards` by ordinal in place. */
+function announcementRow(date: string, articleId: string, awards: AwardRow[], page: string[] | null): AnnouncementRow {
+  awards.sort((a, b) => a.ordinal - b.ordinal);
+  const counts = { parsed: 0, partial: 0, unparsed: 0 };
+  for (const a of awards) counts[a.parse_status]++;
+  return {
+    id: archiveAnnouncementId(date, articleId), message_id: archiveMessageId(date, articleId), provider_email_id: `war-gov-archive:${articleId}`,
+    from_address: 'archive@war.gov', subject: `Contracts for ${date}`, received_at: `${date}T00:00:00.000Z`, status: 'accepted',
+    quarantine_reason: null, announcement_date: date,
+    body_text: page ? page.join('\n\n') : awards.map((a) => a.raw_text).join('\n\n'),
+    parser_version: page ? ARCHIVE_RAW_VERSION : ARCHIVE_CSV_VERSION,
+    paragraphs_total: awards.length, paragraphs_parsed: counts.parsed, paragraphs_partial: counts.partial, paragraphs_unparsed: counts.unparsed,
+  };
+}
+
+export interface ArchivedPage { date: string; article_id: string; paragraphs: string[] }
+
+/** A section heading on an archived page ("NAVY", "DEFENSE LOGISTICS AGENCY"): the rule awards.csv.gz was built with. */
+export const isArchiveHeading = (p: string) => p.length <= 80 && /[A-Z]/.test(p) && p === p.toUpperCase() && !/\$|\d{4}/.test(p);
+/** An award paragraph names a dollar amount; the masthead's "valued at $7.5 million or more" line is not one. */
+const THRESHOLD_LINE = /\bvalued at \$\s?[\d.,]+(?:\s(?:million|billion))?\s+or more\b/i;
+export const isArchiveAward = (p: string) => /\$\s?\d/.test(p) && !THRESHOLD_LINE.test(p);
+
+/**
+ * The archive sometimes splits one paragraph in two at a line break ("... firm-fixed-price, one-" / "year contract ...",
+ * "... This task order" / "provides ..."). A paragraph that starts in lower case after one that does not end a sentence
+ * (or ends in a hyphen) is joined to it. The joined text stays at the first part's index (so ids do not move) and the
+ * continuation's slot becomes null.
+ */
+export function joinContinuations(paragraphs: unknown[]): Array<string | null> {
+  const out: Array<string | null> = paragraphs.map((p) => (typeof p === 'string' ? p : null));
+  let open = -1; // index of the paragraph a continuation would join
+  for (let i = 0; i < out.length; i++) {
+    const p = out[i];
+    if (p === null) continue;
+    const prev = open >= 0 ? out[open] : null;
+    if (prev !== null && !isArchiveHeading(prev) && /^[a-z]/.test(p.trimStart()) && (/-$/.test(prev.trimEnd()) || !/[.!?)"\u201d]$/.test(prev.trimEnd()))) {
+      out[open] = /-$/.test(prev.trimEnd()) ? prev.trimEnd() + p.trimStart() : `${prev.trimEnd()} ${p.trimStart()}`;
+      out[i] = null;
+      continue;
+    }
+    open = i;
+  }
+  return out;
+}
+
+/**
+ * PRIMARY: archived pages -> announcements + awards, each award paragraph parsed by parse.ts under the heading above it.
+ * ordinal = the paragraph's index on the page. A page seen twice (same date and article) keeps the last copy.
+ */
+export function mapRawPages(pages: Iterable<ArchivedPage>, opts: { since?: string } = {}): ArchiveMapped & { duplicate_pages: number } {
+  const skipped: ArchiveMapped['skipped'] = [];
+  const byKey = new Map<string, ArchivedPage>();
+  let duplicate_pages = 0;
+  let n = 0;
+  for (const pg of pages) {
+    n++;
+    const date = String(pg.date ?? '');
+    const articleId = String(pg.article_id ?? '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { skipped.push({ line: n, reason: 'bad date' }); continue; }
+    if (!/^\d+$/.test(articleId)) { skipped.push({ line: n, reason: 'bad article_id' }); continue; }
+    if (!Array.isArray(pg.paragraphs)) { skipped.push({ line: n, reason: 'no paragraphs' }); continue; }
+    if (opts.since && date < opts.since) continue;
+    const key = `${date}|${articleId}`;
+    if (byKey.has(key)) duplicate_pages++;
+    byKey.set(key, { date, article_id: articleId, paragraphs: pg.paragraphs });
+  }
+  const announcements: AnnouncementRow[] = [];
+  const awardsByAnnouncement = new Map<string, AwardRow[]>();
+  for (const pg of byKey.values()) {
+    const id = archiveAnnouncementId(pg.date, pg.article_id);
+    let heading: string | null = null;
+    const awards: AwardRow[] = [];
+    joinContinuations(pg.paragraphs).forEach((p, ordinal) => {
+      if (p === null) return;
+      if (isArchiveHeading(p)) { heading = p.replace(/\s+/g, ' ').trim(); return; }
+      if (!isArchiveAward(p)) return;
+      awards.push({
+        ...parseParagraph(p, heading, ordinal),
+        id: archiveAwardId(id, ordinal), announcement_id: id, announcement_date: pg.date, parser_version: ARCHIVE_RAW_VERSION,
+      });
+    });
+    if (!awards.length) continue;
+    announcements.push(announcementRow(pg.date, pg.article_id, awards, pg.paragraphs));
+    awardsByAnnouncement.set(id, awards);
+  }
+  announcements.sort((a, b) => String(a.announcement_date).localeCompare(String(b.announcement_date)) || a.id.localeCompare(b.id));
+  return { announcements, awardsByAnnouncement, skipped, duplicate_pages };
+}
+
+/** FALLBACK (no archived text): awards.csv.gz rows -> announcements + awards. A row without a valid date, article id or paragraph index is skipped and reported. */
 export function mapArchive(rows: ArchiveCsvRow[], raw: RawPages | null = null, opts: { since?: string } = {}): ArchiveMapped {
   const skipped: ArchiveMapped['skipped'] = [];
   const groups = new Map<string, { date: string; article_id: string; rows: ArchiveCsvRow[] }>();
@@ -125,18 +219,7 @@ export function mapArchive(rows: ArchiveCsvRow[], raw: RawPages | null = null, o
       seen.add(ord);
       awards.push(awardFrom(r, id, page?.[ord]));
     }
-    awards.sort((a, b) => a.ordinal - b.ordinal);
-    const counts = { parsed: 0, partial: 0, unparsed: 0 };
-    for (const a of awards) counts[a.parse_status]++;
-    const messageId = archiveMessageId(g.date, g.article_id);
-    announcements.push({
-      id, message_id: messageId, provider_email_id: `war-gov-archive:${g.article_id}`, from_address: 'archive@war.gov',
-      subject: `Contracts for ${g.date}`, received_at: `${g.date}T00:00:00.000Z`, status: 'accepted', quarantine_reason: null,
-      announcement_date: g.date,
-      body_text: page ? page.join('\n\n') : awards.map((a) => a.raw_text).join('\n\n'),
-      parser_version: page ? ARCHIVE_RAW_VERSION : ARCHIVE_CSV_VERSION,
-      paragraphs_total: awards.length, paragraphs_parsed: counts.parsed, paragraphs_partial: counts.partial, paragraphs_unparsed: counts.unparsed,
-    });
+    announcements.push(announcementRow(g.date, g.article_id, awards, page));
     awardsByAnnouncement.set(id, awards);
   }
   announcements.sort((a, b) => String(a.announcement_date).localeCompare(String(b.announcement_date)) || a.id.localeCompare(b.id));

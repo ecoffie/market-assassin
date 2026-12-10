@@ -94,9 +94,17 @@ const toCount = (w: string): number | null => (/^\d+$/.test(w) ? Number(w) : WOR
 
 /**
  * DoD PIIDs: 6-character activity code, 2-digit fiscal year, 1-letter type, 4-character serial, with or without
- * hyphens: W31P4Q-20-C-0002, N0001925C0001, FA8615-26-F-B001, SPE4A6-26-D-0123, HQ0034-25-9-0001.
+ * hyphens: W31P4Q-20-C-0002, N0001925C0001, FA8615-26-F-B001, SPE4A6-26-D-0123, HQ0034-25-9-0001. A space in place of
+ * the last hyphen ("SPE300-20-D V350", a typo the announcements carry) is read as the hyphen it stands for.
  */
-const PIID = /\b([A-Z][A-Z0-9]{5})-?(\d{2})-?([A-Z0-9])-?([A-Z0-9]{4})\b/g;
+const PIID = /\b([A-Z][A-Z0-9]{5})-?(\d{2})-?([A-Z0-9])(?:-| (?=[A-Z0-9]{4}\b))?([A-Z0-9]{4})\b/g;
+/**
+ * A DoD solicitation number, not an award: instrument type B (invitation for bids), Q (request for quotations), R (request
+ * for proposals) or T (automated request for quotations), DFARS 204.1603. Some paragraphs close with one; it stays in
+ * contract_numbers but is never the primary (awarded) number.
+ */
+export const isSolicitationNumber = (id: string) => /^[A-Z][A-Z0-9]{5}-\d{2}-[BQRT]-/.test(id);
+
 export function contractNumbers(s: string): string[] {
   const out: string[] = [];
   for (const m of s.matchAll(PIID)) {
@@ -112,7 +120,7 @@ export function contractNumbers(s: string): string[] {
  * The words that end the contractor head and start the award statement. Multiple-award paragraphs that open with a
  * list of firms ("A, City, State (PIID); B, City, State (PIID); ... have each been awarded ...") use a few more.
  */
-const VERB = /\s(?:(?:was|is|has been|have been|were|are|is being|are being|will be|have each been|has each been|are each being|have collectively been)\s+(?:awarded|issued|selected|modified)|(?:received|receives|won|will compete|will share|are sharing)\s)/;
+const VERB = /\s(?:(?:was|is|has been|have been|were|are|is being|are being|will be|have each been|has each been|are each being|are each|were each|is each|have collectively been)\s+(?:awarded|issued|selected|modified)|(?:received|receives|won|will compete|will share|are sharing)\s)/;
 
 /** "Lockheed Martin Corp.,* Grand Prairie, Texas" -> one contractor. Handles the asterisk on either side of the comma. */
 function contractorFrom(chunk: string): Contractor | null {
@@ -127,7 +135,8 @@ function contractorFrom(chunk: string): Contractor | null {
   if (!parts.length) return null;
   // Corporate suffixes after a comma ("Inc.", "LLC", "Corp.", "L.P.") belong to the name.
   let n = 1;
-  while (n < parts.length && /^(?:inc\.?|llc|l\.l\.c\.|corp\.?|co\.?|ltd\.?|l\.p\.|lp|plc|n\.a\.|s\.a\.|gmbh|ag|jv)$/i.test(parts[n].trim())) n++;
+  // "TPMC-WRT, LLC JV" and "Example, A Joint Venture" too.
+  while (n < parts.length && /^(?:(?:inc\.?|llc|l\.l\.c\.?|pllc|corp\.?|co\.?|ltd\.?|l\.p\.|lp|llp|l\.l\.p\.|plc|p\.c\.|n\.a\.|s\.a\.|s\.p\.a\.|b\.v\.|n\.v\.|a\.s\.|gmbh|ag|limited|incorporated)(?:\s+(?:jv|joint venture))?|jv|(?:a\s+)?joint venture)$/i.test(parts[n].trim())) n++;
   const name = parts.slice(0, n).join(', ').trim();
   const location = parts.slice(n).join(', ').trim() || null;
   return name ? { name, small_business: star, location } : null;
@@ -164,6 +173,51 @@ function contractingActivity(text: string): string | null {
   return b ? b[1].trim() : null;
 }
 
+const FULL_DATE = String.raw`([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s*\d{4})`;
+const MONTH_YEAR = String.raw`([A-Z][a-z]{2,8})\.?,?\s+(\d{4})\b`;
+/** The words in front of the date, in the phrasings the announcements use (sampled over the FY2015-FY2027 archive). */
+const COMPLETION_LEADS = [
+  // "with an estimated completion date of Sept. 30, 2027" / "The performance completion date is June 3, 2027" /
+  // "with an estimated completion of Sept. 16, 2027"
+  String.raw`\b(?:estimated\s+|expected\s+|performance\s+)?completion(?:\s+date)?\s+(?:of|is|will\s+be)\s+`,
+  // "is expected to be completed by Sept. 30, 2027" / "expected to begin August 2026 and be completed by August 2027" /
+  // "is expected to be completed, if all options are exercised, by Sept. 30, 2031" / "expected to be ultimately
+  // completed by" / "is expected to complete by September 2016"
+  String.raw`\b(?:expected|scheduled|estimated|anticipated)\s+to\s+(?:begin\s+[^.;]{0,30}?\s+and\s+)?(?:be\s+(?:ultimately\s+)?complete(?:d)?|complete)`
+    + String.raw`(?:\s*,?\s*if\s+[^.;]{0,50}?exercised\s*,?|\s*,[^,.;]{0,60},)?\s+(?:by\s+|in\s+|on\s+|no\s+later\s+than\s+)?`,
+  // "work will be completed by February 2027"
+  String.raw`\bwill\s+be\s+completed\s+(?:by\s+|in\s+|on\s+)?`,
+];
+const COMPLETION_FULL = COMPLETION_LEADS.map((l) => new RegExp(l + FULL_DATE, 'i'));
+const COMPLETION_TRAILING = new RegExp(FULL_DATE + String.raw`,?\s+performance\s+completion\s+date`, 'i');
+// "with an expected completion date of September 2016" / "with an Oct. 2018 performance completion date"
+const COMPLETION_MONTH = [
+  ...COMPLETION_LEADS.map((l) => new RegExp(l + MONTH_YEAR, 'i')),
+  new RegExp(MONTH_YEAR + String.raw`,?\s+performance\s+completion\s+date`, 'i'),
+];
+
+/**
+ * The completion date the paragraph states, ISO. A full date wins ("Sept. 30, 2027"; "with a Dec. 13, 2014, performance
+ * completion date"). A month and year only ("is expected to be completed by September 2027") is the LAST day of that
+ * month: "completed by/in September 2027" means no later than its end. Null when no completion date is stated.
+ */
+export function completionDate(text: string): string | null {
+  for (const re of [...COMPLETION_FULL, COMPLETION_TRAILING]) {
+    const m = text.match(re);
+    const d = m ? parseDate(m[1].replace(/,\s*(\d{4})$/, ', $1')) : null;
+    if (d) return d;
+  }
+  for (const re of COMPLETION_MONTH) {
+    const m = text.match(re);
+    const mo = m ? MONTHS[m[1].toLowerCase()] : undefined;
+    if (!m || !mo) continue;
+    const y = Number(m[2]);
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    return `${y}-${String(mo).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
+  }
+  return null;
+}
+
 export function parseParagraph(raw: string, component: string | null, ordinal: number): AwardParagraph {
   const text = raw.replace(/\s+/g, ' ').trim();
   const base: AwardParagraph = {
@@ -184,9 +238,9 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
   const closing = text.match(/\(([^()]*)\)\s*\.?\s*$/);
   const closingNums = closing ? contractNumbers(closing[1]) : [];
   const mod = text.match(/\bmodification\s*\(?\s*(P\d{5}|A\d{5}|\d{4,6})\)?/i);
-  const completion = text.match(/(?:estimated|expected)\s+(?:completion\s+date\s+of|to\s+be\s+completed\s+(?:by|in))\s+([A-Z][a-z]+\.?\s+\d{1,2},\s+\d{4})/i)
-    ?? text.match(/completion date of\s+([A-Z][a-z]+\.?\s+\d{1,2},\s+\d{4})/i);
-  const where = text.match(/Work will be performed (?:at|in)\s+(.+?)(?:,\s+(?:with|and is)\b|\s+and is expected\b|\.\s)/i);
+  const where = text.match(/Work will be performed (?:at|in)\s+(.+?)(?:,\s+(?:with|and is)\b|\s+and is expected\b|\.\s)/i)
+    // DLA: "Location of performance is Georgia, with a ..." / "Locations of performance are Maryland and Illinois, with ..."
+    ?? text.match(/\bLocations?\s+of\s+performance\s+(?:is|are)\s+(.+?)(?:,?\s+with\b|\.\s|\.$)/i);
   const activity = contractingActivity(text);
   const obligated = text.match(/funds in the amount of\s+(\$[\d,]+(?:\.\d+)?)\s+(?:were|are|will be|are being|is being|was)\s+obligated at (?:the )?time of (?:the )?award/i)
     ?? text.match(/(\$[\d,]+(?:\.\d+)?)\s+(?:were|are|will be|are being|is being|was)\s+obligated at (?:the )?time of (?:the )?award/i);
@@ -204,10 +258,10 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
     amount_usd: parseMoney(rest),
     action: /\bmodification\b/i.test(rest.slice(0, 160)) ? 'modification' : /\b(?:task|delivery)\s+order\b/i.test(rest.slice(0, 160)) ? 'order' : 'award',
     contract_numbers: nums,
-    primary_contract_number: closingNums.at(-1) ?? null,
+    primary_contract_number: closingNums.filter((n) => !isSolicitationNumber(n)).at(-1) ?? null,
     modification_number: mod ? mod[1].toUpperCase() : null,
     work_locations: where ? where[1].trim() : null,
-    completion_date: completion ? parseDate(completion[1]) : null,
+    completion_date: completionDate(text),
     contracting_activity: activity,
     competed,
     offers_received: offers ? toCount(offers[1]) : null,

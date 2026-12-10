@@ -17,7 +17,7 @@ cloud servers (Akamai "Access Denied"). The email subscription delivers the full
 | Tables (NOT applied) | `supabase/migrations/20261206_dod_contract_announcements.sql` |
 | Rollback | `supabase/rollbacks/20261206_dod_contract_announcements.down.sql` |
 | Lookup (read-only; `unavailable` when the table is missing, never an empty list) | `src/lib/dod-contracts/lookup.ts` |
-| Archive loader (dry run by default; `--go` needs `DOD_ARCHIVE_LOAD_CONFIRM` and Eric's go) | `scripts/dod-announcements/load-archive.mts` |
+| Archive loader: archived pages (`raw/FY*.jsonl.gz`) parsed by `parse.ts`, CSV only as a fallback; dry run by default; `--go` needs `DOD_ARCHIVE_LOAD_CONFIRM` and Eric's go | `scripts/dod-announcements/load-archive.mts` |
 
 ## Setup (Eric: production settings, in this order)
 
