@@ -28,6 +28,7 @@ import {
   type MarketFilter,
 } from '@/lib/market/keyword-coverage';
 import { MARKET_SPEND_WINDOW } from '@/lib/utils/usaspending-helpers';
+import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
 
 export const USASPENDING_CATEGORY_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_category';
 
@@ -200,11 +201,11 @@ export function buildSpendingFilters(opts: {
     filters.place_of_performance_locations = [{ country: 'USA', state: opts.state }];
   }
 
-  // Buying department (matches annual-obligations' shape). USASpending ANDs its filters,
-  // so this narrows the market to that agency — exactly what a saved search scoped to
-  // "DEFENSE" means. Omitted when no agency, so existing callers are unchanged.
+  // Buying department or military subtier (matches annual-obligations / awards-search).
+  // USASpending treats Army / Navy / Air Force / Space Force as tier:'subtier' under DoD;
+  // sending them as tier:'toptier' returned empty arrays for every category (#3179).
   if (opts.agency) {
-    filters.agencies = [{ type: 'awarding', tier: 'toptier', name: opts.agency }];
+    filters.agencies = [usaSpendingAwardingAgencyFilter(opts.agency)];
   }
   // Set-aside eligibility (mirrors agency-spending-detail's set_aside buckets).
   if (opts.setAsideCodes?.length) {
