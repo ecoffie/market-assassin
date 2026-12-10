@@ -232,11 +232,13 @@ async function applyProfileFlags(
   email: string,
   updates: Record<string, boolean | string>,
 ): Promise<{ error?: string; softSkip?: string }> {
-  const { data: existing } = await supabase
+  const { data: existing, error: selectError } = await supabase
     .from('user_profiles')
     .select('email')
     .eq('email', email)
     .maybeSingle();
+  // A failed read is UNKNOWN, never "no row, nothing to revoke": a revoke that cannot see the row has not revoked.
+  if (selectError) return { error: `profile lookup failed: ${selectError.message}` };
 
   if (existing) {
     const { error } = await supabase
@@ -417,6 +419,18 @@ export async function applyMemberGrant(opts: {
     return {
       success: false, email, tier: opts.tier, action: opts.action, status,
       welcomeEmailSent: false, message: `Failed to ${opts.action} access: ${kvError}`, error: kvError,
+    };
+  }
+
+  // A REVOKE whose profile write failed is not a revoke. hasBriefingsAccess() falls back to user_profiles.access_briefings
+  // and Team has no KV gate at all, so reporting success here would leave a cancelled customer with live access. Both stores
+  // were attempted above (idempotent, so a retry converges); report failure and write NO 'revoke' audit row, or a replay
+  // would read the account as already revoked.
+  if (!granting && flagError) {
+    const status = await getMemberStatus(email);
+    return {
+      success: false, email, tier: opts.tier, action: opts.action, status,
+      welcomeEmailSent: false, message: `Failed to revoke access: profile flags not written (${flagError})`, error: flagError,
     };
   }
 

@@ -63,7 +63,7 @@ export async function recordDeferredCancellation(
   }
   try {
     const prior = await deps.sb.from('access_grants').select('id')
-      .eq('capability', DEFERRED_CAPABILITY).eq('action', 'deferred').eq('metadata->>event_id', rec.eventId).limit(1);
+      .eq('capability', DEFERRED_CAPABILITY).eq('action', 'deferred').eq('metadata->>mode', rec.mode).eq('metadata->>event_id', rec.eventId).limit(1);
     if (prior.error) throw new Error(prior.error.message);
     if ((prior.data?.length ?? 0) > 0) return { durable: true, store: 'supabase' };
     const { error } = await deps.sb.from('access_grants').insert({
@@ -97,10 +97,10 @@ export async function resolveDeferredCancellation(
   if (!deps.sb) return;
   try {
     const open = await deps.sb.from('access_grants').select('email, metadata')
-      .eq('capability', DEFERRED_CAPABILITY).eq('action', 'deferred').eq('metadata->>event_id', eventId).limit(1);
+      .eq('capability', DEFERRED_CAPABILITY).eq('action', 'deferred').eq('metadata->>mode', mode).eq('metadata->>event_id', eventId).limit(1);
     if (open.error || !open.data?.length) return;
     const done = await deps.sb.from('access_grants').select('id')
-      .eq('capability', DEFERRED_CAPABILITY).eq('action', 'deferred_resolved').eq('metadata->>event_id', eventId).limit(1);
+      .eq('capability', DEFERRED_CAPABILITY).eq('action', 'deferred_resolved').eq('metadata->>mode', mode).eq('metadata->>event_id', eventId).limit(1);
     if (!done.error && (done.data?.length ?? 0) > 0) return;
     const row = open.data[0] as { email: string; metadata: Record<string, unknown> | null };
     const { error } = await deps.sb.from('access_grants').insert({
@@ -118,6 +118,10 @@ export interface OpenDeferredCancellation extends DeferredCancellation {
 }
 
 export type DeferredListResult = { ok: true; open: OpenDeferredCancellation[] } | { ok: false; error: string; open: OpenDeferredCancellation[] };
+
+type FallbackRow = { action: string; metadata: Record<string, unknown> | null };
+const FALLBACK_PAGE_SIZE = 1000; // PostgREST's per-response cap
+const FALLBACK_MAX_PAGES = 50;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
@@ -154,18 +158,28 @@ export async function listOpenDeferredCancellations(deps: { kv: DeferredStoreKv;
     errors.push('supabase: not configured');
   } else {
     try {
-      const { data, error } = await deps.sb.from('access_grants').select('action, metadata')
-        .eq('capability', DEFERRED_CAPABILITY).in('action', ['deferred', 'deferred_resolved']).limit(1000);
-      if (error) throw new Error(error.message);
-      if ((data?.length ?? 0) >= 1000) throw new Error('fallback rows hit the 1000-row page cap; the list is incomplete');
-      const resolved = new Set<string>();
-      for (const row of (data ?? []) as Array<{ action: string; metadata: Record<string, unknown> | null }>) {
-        if (row.action === 'deferred_resolved' && row.metadata) resolved.add(String(row.metadata.event_id));
+      const data: FallbackRow[] = [];
+      for (let page = 0; ; page++) {
+        if (page >= FALLBACK_MAX_PAGES) throw new Error(`fallback rows exceed ${FALLBACK_MAX_PAGES * FALLBACK_PAGE_SIZE}; the list is incomplete`);
+        const from = page * FALLBACK_PAGE_SIZE;
+        const res = await deps.sb.from('access_grants').select('action, metadata')
+          .eq('capability', DEFERRED_CAPABILITY).in('action', ['deferred', 'deferred_resolved'])
+          .order('id', { ascending: true }).range(from, from + FALLBACK_PAGE_SIZE - 1);
+        if (res.error) throw new Error(res.error.message);
+        const rows = (res.data ?? []) as FallbackRow[];
+        data.push(...rows);
+        if (rows.length < FALLBACK_PAGE_SIZE) break;
       }
-      for (const row of (data ?? []) as Array<{ action: string; metadata: Record<string, unknown> | null }>) {
+      const modeOf = (m: Record<string, unknown>): DeferredMode => (m.mode === 'test' ? 'test' : 'live');
+      const resolved = new Set<string>();
+      for (const row of data) {
+        if (row.action === 'deferred_resolved' && row.metadata) resolved.add(`${modeOf(row.metadata)}:${String(row.metadata.event_id)}`);
+      }
+      for (const row of data) {
         const m = row.metadata;
-        if (row.action !== 'deferred' || !m || resolved.has(String(m.event_id))) continue;
-        const mode: DeferredMode = m.mode === 'test' ? 'test' : 'live';
+        if (row.action !== 'deferred' || !m) continue;
+        const mode = modeOf(m);
+        if (resolved.has(`${mode}:${String(m.event_id)}`)) continue;
         const id = `${mode}:${String(m.event_id)}`;
         if (byId.has(id)) continue;
         byId.set(id, {
