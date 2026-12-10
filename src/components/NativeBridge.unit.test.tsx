@@ -55,13 +55,13 @@ afterEach(async () => {
 
 describe('NativeBridge Android launch', () => {
   it('redeems the initial OAuth return when Android starts the app from a stopped state', async () => {
-    getLaunchUrl.mockResolvedValue({ url: 'ai.getmindy.app://auth?code=cold-start&to=%2F%23cold-start' });
+    getLaunchUrl.mockResolvedValue({ url: 'ai.getmindy.app://auth?code=cold-start&to=%2F' });
     await renderBridge(<NativeBridge />);
     await vi.waitFor(() => expect(completeNativeOAuth).toHaveBeenCalledWith('cold-start'));
   });
 
   it('redeems the same OAuth return only once when Android delivers both sources', async () => {
-    const url = 'ai.getmindy.app://auth?code=duplicate-launch&to=%2F%23duplicate-launch';
+    const url = 'ai.getmindy.app://auth?code=duplicate-launch&to=%2F';
     getLaunchUrl.mockImplementation(async () => {
       for (const listener of listeners) listener({ url });
       return { url };
@@ -72,7 +72,7 @@ describe('NativeBridge Android launch', () => {
   });
 
   it('ignores a consumed launch code in a new WebView document', async () => {
-    getLaunchUrl.mockResolvedValue({ url: 'ai.getmindy.app://auth?code=consumed-launch&to=%2F%23consumed-launch' });
+    getLaunchUrl.mockResolvedValue({ url: 'ai.getmindy.app://auth?code=consumed-launch&to=%2F' });
     await renderBridge(<NativeBridge />);
     await vi.waitFor(() => expect(completeNativeOAuth).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(sessionStorage.getItem('mindy.native.oauth-returns')).toMatch(/^[0-9a-f]{64}$/));
@@ -86,4 +86,28 @@ describe('NativeBridge Android launch', () => {
     expect(completeNativeOAuth).toHaveBeenCalledTimes(1);
   });
 
+  it('does not replay a failed cold-start launch URL in a new WebView document', async () => {
+    completeNativeOAuth.mockResolvedValueOnce(false);
+    getLaunchUrl.mockResolvedValue({ url: 'ai.getmindy.app://auth?code=failed-launch&to=%2F' });
+    await renderBridge(<NativeBridge />);
+    await vi.waitFor(() => expect(completeNativeOAuth).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(sessionStorage.getItem('mindy.native.oauth-returns')).toMatch(/^[0-9a-f]{64}$/));
+    const readCompletion = vi.spyOn(Storage.prototype, 'getItem');
+
+    vi.resetModules();
+    const { default: ReloadedBridge } = await import('./NativeBridge');
+    await renderBridge(<ReloadedBridge />);
+    await vi.waitFor(() => expect(readCompletion).toHaveBeenCalledWith('mindy.native.oauth-returns'));
+    readCompletion.mockRestore();
+    expect(completeNativeOAuth).toHaveBeenCalledTimes(1);
+  });
+
+  it('never carries an injected fragment into the WebView or redeems anything for it', async () => {
+    const url = 'ai.getmindy.app://auth?to=%2Fapp%23access_token%3Dattacker%26refresh_token%3Dx';
+    getLaunchUrl.mockResolvedValue(null);
+    await renderBridge(<NativeBridge />);
+    await act(async () => { for (const listener of listeners) listener({ url }); });
+    expect(window.location.hash).toBe('');
+    expect(completeNativeOAuth).not.toHaveBeenCalled();
+  });
 });

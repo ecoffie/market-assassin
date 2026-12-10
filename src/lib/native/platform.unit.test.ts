@@ -10,6 +10,15 @@ describe('native app helpers', () => {
     }
   });
 
+  it('rejects fragments, backslashes and DEL so tokens cannot ride a return path', () => {
+    for (const bad of ['/welcome#access_token=abc', '/app#', '/a\\b', '/a\u007fb', '/a\u0000b']) {
+      expect(safeReturnPath(bad)).toBe('/app');
+    }
+    expect(safeReturnPath(decodeURIComponent('%2Fapp%23access_token%3Dx%26refresh_token%3Dy'))).toBe('/app');
+    expect(nativeReturnUrl('/welcome#access_token=abc', null)).toBe('ai.getmindy.app://auth?to=%2Fapp');
+    expect(nativeReturnUrl('/welcome#access_token=abc', null)).not.toMatch(/%23|#/);
+  });
+
   it('adds native=1 and keeps existing params', () => {
     const u = new URL(withNativeFlag('https://getmindy.ai/app/auth/callback?next=%2Fwelcome'));
     expect(u.searchParams.get('native')).toBe('1');

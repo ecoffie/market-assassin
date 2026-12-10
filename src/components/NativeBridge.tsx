@@ -31,7 +31,7 @@ const recentOAuthReturns = new Set<string>();
 const OAUTH_RETURN_STORAGE_KEY = 'mindy.native.oauth-returns';
 const MAX_RECENT_OAUTH_RETURNS = 32;
 
-async function claimOAuthReturn(value: string): Promise<((completed: boolean) => void) | null> {
+async function claimOAuthReturn(value: string): Promise<(() => void) | null> {
   let marker = value;
   let hashed = false;
   try {
@@ -51,11 +51,7 @@ async function claimOAuthReturn(value: string): Promise<((completed: boolean) =>
       if (completed.includes(marker)) return null;
     } catch { /* in-memory deduplication still applies */ }
   }
-  return (completed) => {
-    if (!completed) {
-      recentOAuthReturns.delete(marker);
-      return;
-    }
+  return () => {
     if (!hashed) return;
     try {
       const stored = (sessionStorage.getItem(OAUTH_RETURN_STORAGE_KEY) ?? '').split(' ').filter(Boolean);
@@ -89,10 +85,12 @@ async function openDeepLink(raw: string, initial = false) {
   } catch {
     to = '/app';
   } finally {
-    finish?.(completed);
+    // A PKCE code is single-use and its verifier is gone once an attempt settles, so a failed
+    // launch URL must be recorded too or Android's sticky getLaunchUrl() replays it forever.
+    finish?.();
   }
   if (!completed && window.location.pathname === to) return;
-  window.location.href = to;
+  window.location.href = safeReturnPath(to);
 }
 
 export default function NativeBridge() {

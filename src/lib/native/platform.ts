@@ -30,11 +30,13 @@ export function nativePlatform(): 'ios' | 'android' | null {
 /**
  * Only same-site relative paths may be followed from a deep link or a push payload.
  * Anything else (absolute URL, protocol-relative, javascript:) falls back to /app.
+ * A fragment is never allowed: `/app#access_token=…` would be ingested by the implicit-flow
+ * Supabase client and sign the app into an attacker's session (same guard as `safeNext`).
  */
 export function safeReturnPath(raw: string | null | undefined): string {
   if (!raw || typeof raw !== 'string') return '/app';
   if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/app';
-  if (/[\u0000-\u001f]/.test(raw)) return '/app';
+  if (raw.includes('#') || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '/app';
   return raw;
 }
 
