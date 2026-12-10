@@ -21,7 +21,7 @@ import {
   type DodAwardDbRow,
   type DodAwardsSource,
 } from './lookup';
-import { completionDatePrecision } from './parse';
+import { completionDatePrecision, parseParagraph } from './parse';
 
 const MIGRATION = readFileSync(join(process.cwd(), 'supabase/migrations/20261206_dod_contract_announcements.sql'), 'utf8').replace(/NOTIFY pgrst[^;]*;/g, '');
 const ID = (c: string) => c.repeat(32);
@@ -363,6 +363,68 @@ describe('helpers', () => {
     expect(completionDatePrecision(fullDate.description)).toBe('day');
     expect(fullDate.completion_date).toBe('2027-09-29');
     expect(completionDatePrecision('No completion date stated.')).toBeNull();
+  });
+
+  it('an order parsed from text is never the award for the contract it is placed under (parser path)', () => {
+    const text = 'Lockheed Martin Corp., Moorestown, New Jersey, is awarded a $14,600,000 delivery order (N00024-26-F-6263) under previously awarded contract (N00024-25-D-6211).';
+    const p = parseParagraph(text, 'NAVY', 1);
+    expect(p.action).toBe('order');
+    expect(p.primary_contract_number).toBe('N00024-25-D-6211'); // the parser's last parenthesised number: the parent
+    const row: DodAwardDbRow = { ...p, id: ID('9'), announcement_id: ID('b'), announcement_date: '2026-12-07' } as DodAwardDbRow;
+    const order = toAnnouncedAward(row);
+    expect(order.contract_number).toBe('N00024-26-F-6263');
+    expect(bestAnnouncedMatch([order], 'N00024-25-D-6211')).toBeNull();
+    expect(bestAnnouncedMatch([order], 'N0002425D6211')).toBeNull();
+    expect(bestAnnouncedMatch([order], 'N00024-26-F-6263')).toBe(order);
+  });
+
+  it('a row with no recognised action that lists several numbers is never promoted; with one number it is', () => {
+    const base = toAnnouncedAward({
+      id: ID('a'), announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'NAVY', ordinal: 9,
+      raw_text: 'Acme Inc., Norfolk, Virginia, $9,000,000 (N00024-26-C-0001, N00024-26-C-0002).', parse_status: 'partial',
+      contractors: [{ name: 'Acme Inc.', small_business: false, location: 'Norfolk, Virginia' }], multiple_award: false,
+      amount_usd: 9000000, action: null, contract_numbers: ['N00024-26-C-0001', 'N00024-26-C-0002'], primary_contract_number: 'N00024-26-C-0002',
+      modification_number: null, work_locations: null, completion_date: null, contracting_activity: null, competed: null,
+      offers_received: null, obligated_at_award_usd: null,
+    });
+    expect(bestAnnouncedMatch([base], 'N00024-26-C-0002')).toBeNull();
+    const single = { ...base, contract_numbers: ['N00024-26-C-0002'] };
+    expect(bestAnnouncedMatch([single], 'N00024-26-C-0002')).toBe(single);
+  });
+
+  it('a month-only or day completion date stored as null is read from the text', () => {
+    const row = (raw_text: string): DodAwardDbRow => ({
+      id: ID('c'), announcement_id: ID('b'), announcement_date: '2026-12-07', component: 'NAVY', ordinal: 10, raw_text, parse_status: 'parsed',
+      contractors: [{ name: 'Test Corp', small_business: false, location: null }], multiple_award: false, amount_usd: 10000000,
+      action: 'award', contract_numbers: ['N40080-27-D-1008'], primary_contract_number: 'N40080-27-D-1008', modification_number: null,
+      work_locations: null, completion_date: null, contracting_activity: null, competed: null, offers_received: null, obligated_at_award_usd: null,
+    });
+    expect(toAnnouncedAward(row('Work will be performed in Washington, D.C., with an expected completion date of December 2034.')).completion_date).toBe('December 2034');
+    expect(toAnnouncedAward(row('Work is expected to be completed in December 2031.')).completion_date).toBe('December 2031');
+    expect(toAnnouncedAward(row('Work is expected to be completed in May 2027.')).completion_date).toBe('May 2027');
+    expect(toAnnouncedAward(row('Work is expected to be completed by Sept. 29, 2027.')).completion_date).toBe('2027-09-29');
+    expect(toAnnouncedAward(row('No completion date stated.')).completion_date).toBeNull();
+  });
+
+  it('Washington Navy Yard and a spaced "D. C." are the District, not Washington state', () => {
+    expect(mentionsState('Work will be performed at the Washington Navy Yard.', 'Washington')).toBe(false);
+    expect(mentionsState('Work will be performed in Washington Navy Yard, D.C.', 'District of Columbia')).toBe(true);
+    expect(mentionsState('Work will be performed in Washington, D. C.', 'Washington')).toBe(false);
+    expect(mentionsState('Work will be performed in Washington, D. C.', 'District of Columbia')).toBe(true);
+    expect(mentionsState('Work will be performed in Seattle, Washington.', 'Washington')).toBe(true);
+  });
+
+  it('complete: false when more rows passed than the limit returns, even below the fetch cap', async () => {
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      id: String(i).repeat(32).slice(0, 32), announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'NAVY', ordinal: i,
+      raw_text: 'x', parse_status: 'parsed' as const, contractors: [{ name: i % 2 ? 'Acme Inc.' : 'Other LLC', small_business: false, location: null }],
+      multiple_award: false, amount_usd: 1, action: 'award' as const, contract_numbers: [`N00024-26-C-000${i}`], primary_contract_number: `N00024-26-C-000${i}`,
+      modification_number: null, work_locations: null, completion_date: null, contracting_activity: null, competed: null, offers_received: null, obligated_at_award_usd: null,
+    }));
+    const src: DodAwardsSource = { byContractNumbers: async () => [], search: async () => rows };
+    const r = await searchAnnouncedAwards(src, { contractor: 'acme', limit: 2 });
+    expect(r.state === 'found' && r.awards.length).toBe(2);
+    expect(r).toMatchObject({ complete: false });
   });
 
   it('agency phrases map to components; the whole Department is all; an unplaced office is unmapped', () => {

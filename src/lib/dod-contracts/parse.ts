@@ -179,18 +179,29 @@ const COMPLETION_MONTH = [
   new RegExp(MONTH_YEAR + String.raw`,?\s+performance\s+completion\s+date`, 'i'),
 ];
 
-/** Whether the paragraph's stated completion date names a specific day, only a month and year, or is absent. */
-export function completionDatePrecision(text: string): 'day' | 'month' | null {
+/** The paragraph's stated completion date: a specific day (ISO), only a month and year, or null when absent. */
+export function statedCompletionDate(text: string):
+  | { precision: 'day'; date: string }
+  | { precision: 'month'; year: number; month: number }
+  | null {
   if (!text) return null;
+  const flat = text.replace(/\s+/g, ' ');
   for (const re of [...COMPLETION_FULL, COMPLETION_TRAILING]) {
-    const m = text.match(re);
-    if (m && parseDate(m[1].replace(/,\s*(\d{4})$/, ', $1'))) return 'day';
+    const m = flat.match(re);
+    const date = m ? parseDate(m[1].replace(/,\s*(\d{4})$/, ', $1')) : null;
+    if (date) return { precision: 'day', date };
   }
   for (const re of COMPLETION_MONTH) {
-    const m = text.match(re);
-    if (m && MONTHS[m[1].toLowerCase()]) return 'month';
+    const m = flat.match(re);
+    const month = m ? MONTHS[m[1].toLowerCase()] : undefined;
+    if (m && month) return { precision: 'month', year: Number(m[2]), month };
   }
   return null;
+}
+
+/** Whether the paragraph's stated completion date names a specific day, only a month and year, or is absent. */
+export function completionDatePrecision(text: string): 'day' | 'month' | null {
+  return statedCompletionDate(text)?.precision ?? null;
 }
 
 export function parseParagraph(raw: string, component: string | null, ordinal: number): AwardParagraph {

@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { completionDatePrecision, contractNumbers } from './parse';
+import { contractNumbers, statedCompletionDate } from './parse';
 
 /** One award row as stored (Supabase returns numerics as numbers, PGlite as strings, dates as strings or Date). */
 export interface DodAwardDbRow {
@@ -177,11 +177,19 @@ export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
   const multiple = r.multiple_award === true || contractors.length > 1;
   const amount = num(r.amount_usd);
   const numbers = Array.isArray(r.contract_numbers) ? r.contract_numbers.filter(Boolean) : [];
+  // A month-only statement ("completed in December 2034") is shown as the month, whether or not the parser stored a
+  // date for it (parser v1.1 stores none, so the month comes from the text); a stated day is shown as the day.
   const compIso = iso(r.completion_date);
-  const compMonth = compIso && completionDatePrecision(r.raw_text) === 'month' ? MONTH_NAMES[Number(compIso.slice(5, 7)) - 1] : null;
-  const completionDate = compMonth && compIso ? `${compMonth} ${compIso.slice(0, 4)}` : compIso;
+  const stated = statedCompletionDate(r.raw_text);
+  const completionDate = stated?.precision === 'month'
+    ? `${MONTH_NAMES[stated.month - 1]} ${stated.year}`
+    : compIso ?? (stated?.precision === 'day' ? stated.date : null);
+  const action = r.action ?? null;
+  // An order's own number is the one the text names as the order; the other numbers it lists are the contract it is
+  // placed under. Never show the parent as the order's number.
+  const orderOwn = action === 'order' ? orderOwnNumbers(r.raw_text, numbers) : [];
   return {
-    contract_number: r.primary_contract_number || numbers[0] || null,
+    contract_number: orderOwn[0] ?? (r.primary_contract_number || numbers[0] || null),
     contract_numbers: numbers,
     contractors,
     multiple_award: multiple,
@@ -190,7 +198,7 @@ export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
     announcement_date: iso(r.announcement_date),
     component: r.component ?? null,
     contracting_activity: r.contracting_activity ?? null,
-    action: r.action ?? null,
+    action,
     modification_number: r.modification_number ?? null,
     description: r.raw_text,
     work_locations: r.work_locations ?? null,
@@ -225,13 +233,42 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
 }
 
 /**
+ * The numbers an order paragraph names as the order itself. Read from the text: a number right after "order"
+ * ("delivery order (N00024-26-F-6263) under previously awarded contract (N00024-25-D-6211)" -> N00024-26-F-6263);
+ * otherwise every listed number the text does not name as the contract the order is placed under ("task order against
+ * previously awarded contract N00024-25-D-6211 (N00024-26-F-6263)" -> N00024-26-F-6263). Empty when the text does not
+ * say which listed number is the order.
+ */
+export function orderOwnNumbers(text: string, numbers: string[]): string[] {
+  const flat = String(text ?? '').replace(/\s+/g, ' ');
+  const after = (lead: string, n: string) =>
+    new RegExp(`\\b${lead}(?:\\s+(?:number|no\\.?))?\\s*\\(?\\s*${escapeRe(n).replace(/-/g, '-?')}(?![A-Za-z0-9])`, 'i').test(flat);
+  const named = numbers.filter((n) => after('order', n));
+  if (named.length) return named;
+  const notParent = numbers.filter((n) => !after('contract', n));
+  if (notParent.length === numbers.length) return numbers.length === 1 ? numbers : [];
+  return notParent;
+}
+
+/**
+ * Whether `a` is the action for one of the wanted numbers (compact form), decided from the row, never from a listed
+ * number alone: an order only for the number the text names as the order, never for the contract it is placed
+ * under; a row with no recognised action that lists several numbers, never (which one is its own is not known).
+ */
+function isOwnAction(a: AnnouncedAward, want: Set<string>): boolean {
+  if (a.action === 'order') return orderOwnNumbers(a.description, a.contract_numbers).some((n) => want.has(compact(n)));
+  if (a.action === null && a.contract_numbers.length > 1) return false;
+  return !!a.contract_number && want.has(compact(a.contract_number));
+}
+
+/**
  * The award for `piid` among its matches: an award whose own number is `piid` (preferring non-modifications, newest
  * first), or a multiple-award IDIQ award listing `piid` among its awarded contract numbers. Never promotes an order or
  * modification that only references `piid` as a parent contract.
  */
 export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): AnnouncedAward | null {
   const want = new Set(contractNumberCandidates(piid).map(compact));
-  const own = awards.filter((a) => a.contract_number && want.has(compact(a.contract_number)));
+  const own = awards.filter((a) => isOwnAction(a, want));
   const multiOwn = awards.filter((a) => a.multiple_award && a.action === 'award' && a.contract_numbers.some((n) => want.has(compact(n))));
   return own.find((a) => a.action !== 'modification') ?? multiOwn[0] ?? own[0] ?? null;
 }
@@ -245,10 +282,10 @@ export function mentionsState(text: string | null | undefined, stateName: string
   const name = stateName.trim();
   if (!text || !name) return false;
   if (/^district\s+of\s+columbia$/i.test(name)) {
-    return /(?<![a-z])(?:district\s+of\s+columbia|d\.c\.|washington(?:\s*,\s*|\s+)d\.?c\.?)(?![a-z])/i.test(text);
+    return /(?<![a-z])(?:district\s+of\s+columbia|d\.\s?c\.|washington(?:\s*,\s*|\s+)(?:d\.?\s?c\.?|navy\s+yard))(?![a-z])/i.test(text);
   }
   const west = /^virginia$/i.test(name) ? '(?<!west\\s+)' : '';
-  const notDc = /^washington$/i.test(name) ? '(?!\\s*,?\\s*(?:d\\.?c\\.?|district\\s+of\\s+columbia)(?![a-z]))' : '';
+  const notDc = /^washington$/i.test(name) ? '(?!\\s*,?\\s*(?:d\\.?\\s?c\\.?|district\\s+of\\s+columbia|navy\\s+yard)(?![a-z]))' : '';
   return new RegExp(`${west}(?<![a-z])${escapeRe(name).replace(/\s+/g, '\\s+')}(?![a-z])${notDc}`, 'i').test(text);
 }
 
@@ -285,14 +322,18 @@ export async function searchAnnouncedAwards(source: DodAwardsSource | null, filt
   try {
     const rows = await source.search({ ...filters, limit }, fetchLimit);
     let locationUnknown = 0;
-    const awards = rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter((a) => {
+    const passed = rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter((a) => {
       const r = passesExact(a, filters);
       if (r === 'location_unknown') locationUnknown += 1;
       return r === 'pass';
-    }).slice(0, limit);
+    });
+    const awards = passed.slice(0, limit);
+    // Incomplete when the fetch hit its cap (more rows, and more location-unknown rows, may exist: location_unknown is
+    // then a lower bound) or when more rows passed than the limit returns.
+    const incomplete = (postFilter && rows.length >= fetchLimit) || passed.length > limit;
     const extra = {
       ...(locationUnknown ? { location_unknown: locationUnknown } : {}),
-      ...(postFilter && rows.length >= fetchLimit ? { complete: false as const } : {}),
+      ...(incomplete ? { complete: false as const } : {}),
     };
     return awards.length ? { state: 'found', awards, ...extra } : { state: 'none_found', ...extra };
   } catch (err) {
