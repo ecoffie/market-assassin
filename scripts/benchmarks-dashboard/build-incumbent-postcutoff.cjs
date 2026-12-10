@@ -1,14 +1,14 @@
 // Builds the two post-cutoff T4 datasets for the benchmarks dashboard:
 //   out/incumbent-postcutoff-results.json       facts arm (ranking score per model) beside the original T4 score
 //   out/incumbent-postcutoff-find-results.json  web arm (kept/lost right, on losses, winner, award number) beside the original
-// Inputs: the archived 2026-12-09 run (docs/benchmarks/runs/2026-12-09/incumbent-postcutoff-v2) and the original T4
+// Inputs: the archived run (default docs/benchmarks/runs/2026-12-10/incumbent-postcutoff-v3; override with T4_RUN_DIR) and the original T4
 // dashboard data (docs/benchmarks/runs/2026-12-06/incumbent-results.json, incumbent-find-results.json).
 // A failed call counts as wrong. Cost is shown only when every call reported one (else null = unknown, never 0).
 //   node scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs
 const fs = require('fs');
 const path = require('path');
 const repo = path.join(__dirname, '..', '..');
-const run = path.join(repo, 'docs/benchmarks/runs/2026-12-09/incumbent-postcutoff-v2');
+const run = path.join(repo, process.env.T4_RUN_DIR || 'docs/benchmarks/runs/2026-12-10/incumbent-postcutoff-v3');
 const orig = path.join(repo, 'docs/benchmarks/runs/2026-12-06');
 const outDir = path.join(__dirname, 'out');
 fs.mkdirSync(outDir, { recursive: true });
@@ -67,8 +67,8 @@ const labels = readJson(path.join(run, 'labels-postcutoff-all.json')).meta;
 const common = [
   { label: 'Test', value: 'Incumbent retention (T4) after the newest tested model\'s training cutoff: the same prompt and label rules as T4, but only contracts whose follow-on award was signed on or after 2026-07-01 (USAspending date_signed), so no model can have seen the answer.' },
   { label: 'Cases', value: `${labels.scored} scored (${labels.counts.KEPT} kept, ${labels.counts.LOST} lost) out of ${labels.parents} contracts read; ${labels.pre_cutoff_excluded} had a follow-on signed before the cutoff and ${labels.verifier_rejected} were rejected by an independent second-pass check. Still a pilot: under about 100 cases the 95% ranges are about 0.25 wide.` },
-  { label: 'Answer key', value: 'scripts/incumbent-eval/labels-postcutoff-all.json (evidence per case). 44 cases were labelled by Claude agents and confirmed by separate Claude verifier agents; 22 come from the 2026-12-07 pilot. Claude is also a system under test.' },
-  { label: 'Run', value: 'OpenRouter, temperature 0, 2026-12-09. Spend $19.77 by the API key (facts arm $1.84, web arm $17.94 mostly web-search fees). Archive: docs/benchmarks/runs/2026-12-09/incumbent-postcutoff-v2.' },
+  { label: 'Answer key', value: 'scripts/incumbent-eval/labels-postcutoff-all.json (evidence per case). Every scored case was confirmed by a separate Claude verifier agent that tries to refute it from the records (32 of 90 proposed labels rejected and left out). Claude also labelled the cases and is a system under test.' },
+  { label: 'Run', value: 'Model answers from 2026-12-09 (OpenRouter, temperature 0; $19.77 by the API key, mostly web-search fees), rescored on the verified cases 2026-12-10 with no new calls. Archive: docs/benchmarks/runs/2026-12-10/incumbent-postcutoff-v3.' },
   { label: 'build-incumbent-postcutoff.cjs', value: fs.readFileSync(__filename, 'utf8'), type: 'code', lang: 'javascript' },
 ];
 fs.writeFileSync(path.join(outDir, 'incumbent-postcutoff-results.json'), JSON.stringify({ rows: facts, meta: common }, null, 1) + '\n');

@@ -465,8 +465,49 @@ Dashboard: `#incumbent-postcutoff` under the incumbent section (page v41), datas
 Reproduce: `build-wide.mts --out-dir out/postcutoff-wide --from 2026-01-01 --to 2027-03-31 --sign-from 2012 --sign-to 2025 --n 4000 --per-agency 150 --concurrency 3 --exclude-labels scripts/incumbent-eval/labels-postcutoff.json`,
 then the `benchmark-run` skill steps 2-7 with `--labels labels-postcutoff-all.json` and `--out-dir out/postcutoff-all`.
 
+### T4 post-cutoff v3: every scored case verified, 58 cases (2026-12-10)
+
+The 22 pilot cases from 2026-12-07 had not been through the verifier. Two `govcon-label-verifier` agents checked them:
+14 CONFIRM, 8 REJECT (3 kept, 5 lost; reasons: follow-on under 10% of the parent's value or a single site of a
+multi-site contract, generic parent title, a different UEI with an unproven corporate link, and the two parents of the
+one consolidated pharmacy-logistics award, whose sites differ). Rejected cases are EXCLUDED, never flipped. The scored set is
+now **58 (44 kept / 14 lost, keep rate 76%)**, and every scored case has passed the second check (32 of 90 proposed
+labels rejected in all). The same model answers were rescored with `scripts/incumbent-eval/rescore.mts`; no new calls,
+no spend. The no-model baseline was refit on the 58. Still a pilot. Outputs:
+`docs/benchmarks/runs/2026-12-10/incumbent-postcutoff-v3/`.
+
+| System | v3 AUC (95% range), n=58 | Answered | Accuracy | v2 AUC, n=66 | Original T4, n=109 |
+|---|---|---|---|---|---|
+| GPT-6 Luna (Xhigh) | **0.79** (0.64-0.93) | 57/58 | 83% | 0.72 | 0.747 |
+| Gemini 4 Neon | 0.78 (0.64-0.91) | 58/58 | 78% | 0.75 | 0.838 |
+| GPT-6.1 Terra (Low) | 0.75 (0.58-0.89) | 55/58 | 79% | 0.70 | 0.770 |
+| Claude Sonnet 5.5 (Medium) | 0.73 (0.57-0.88) | 55/58 | 64% | 0.65 | 0.728 |
+| GLM 5.3 | 0.72 (0.56-0.85) | 58/58 | 71% | 0.66 | 0.73 |
+| MiMo-V2.6-Flash | 0.71 (0.53-0.88) | 58/58 | 64% | 0.69 | 0.714 |
+| Claude Haiku 5.5 (Medium) | 0.69 (0.54-0.83) | 58/58 | 57% | 0.67 | 0.623 |
+| DeepSeek V4 Pro | 0.64 (0.49-0.79) | 57/58 | 78% | 0.65 | 0.73 |
+| Record numbers only (no model) | 0.63 (0.43-0.81) | 58/58 | 72% | 0.54 | 0.787 |
+| GPT-4o mini | 0.46 (0.39-0.56) | 58/58 | 71% | 0.44 | 0.467 |
+
+| Web arm, n=58 (14 lost) | Kept/lost right | On lost | Winner right | Said found |
+|---|---|---|---|---|
+| Gemini 4 Neon + web | 47% | 29% | 45% | 48% |
+| Claude Sonnet 5.5 + web | 38% | 64% | 36% | 38% |
+| Claude Haiku 5.5 + web | 34% | 50% | 34% | 36% |
+
+Reading: removing the doubtful labels raises most models' scores by 0.02-0.08 (cleaner answers are easier to rank),
+and the top is now GPT-6 Luna, Gemini 4 Neon and GPT-6.1 Terra within 0.04 of each other, the same three that led the
+original test apart from Opus (not run here). Ranges still overlap for every model except GPT-4o mini, so no order among
+them is supported. Claude Sonnet and Haiku rank middling but are badly calibrated (Brier skill -0.30 / -0.36). Web search
+is still below the 76% keep rate because most of these recent awards are not found yet. Caveat added: removing cases the
+verifier could not confirm favours clear-cut cases, which may flatter every model equally.
+
+Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incumbentPost` / `incumbentPostFind` rebuilt by
+`scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`, which now reads the v3 archive by default).
+
 ## Log
 
+- 2026-12-10: T4 post-cutoff v3: the 22 pilot cases verified (14 confirm / 8 reject) → 58 scored, all verified (44/14). Rescored with no new calls: Luna 0.79, Gemini 0.78, Terra 0.75; baseline 0.63. Dashboard updated. Also fixed cut-off labels on the record-errors chart.
 - 2026-12-09: T4 post-cutoff v2: 838 parents labelled (582 by 12 labeller agents + 4 verifiers, 24 of 68 rejected), 66 scored (47/19). Facts: Gemini 4 Neon 0.75, Luna 0.72, Terra 0.70; record-numbers baseline 0.54 (was 0.79). Web arm 35-41% right: ~60% "not found" (post-cutoff awards not in search indexes). $19.77. Labeller/verifier agents, benchmark-run skill and budgeted runner added.
 - 2026-12-10: T4 post-cutoff v2 posted to the dashboard (`#incumbent-postcutoff`, two tables beside the original T4 numbers).
 - 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.25-0.3 wide); re-run after DoD posting lag (about March 2027).

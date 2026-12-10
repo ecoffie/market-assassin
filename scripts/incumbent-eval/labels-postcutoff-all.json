@@ -1,25 +1,25 @@
 {
  "meta": {
-  "test": "incumbent-retention-postcutoff-v2",
-  "labelled_at": "2026-12-09",
+  "test": "incumbent-retention-postcutoff-v3",
+  "labelled_at": "2026-12-10",
   "labelled_by": "Claude, by reading USAspending records (candidate lists from build-cases.mts/triage.mts plus keyword lookups with lookup.mts for some parents ending Jul-Dec 2026). A labeller that is also a system under test.",
   "rules": "Same standard as labels.json: KEPT = the follow-on that carries the work went to the incumbent, its corporate parent or a joint venture it leads. LOST = it went to another vendor. PENDING = only bridges/extensions so far. EXCLUDED = no follow-on found, one-time work, restructured beyond matching, or ended. Extra rule: a follow-on whose USAspending date_signed is before 2026-07-01 makes the case EXCLUDED with reason \"pre-cutoff follow-on\" (the original reading is kept in would_be). Only KEPT/LOST are scored. Date used = date_signed from the award record, not the start date (several follow-ons start after 2026-07-01 but were signed before it).",
   "caveats": "DoD posts awards to USAspending about 90 days late, so follow-ons signed after roughly 2026-09 are under-counted for DoD parents and some EXCLUDED \"no follow-on found\" cases will turn into scorable ones later. Some LOSTs are a consolidation or split (47QFCA22C0006 and 47QFCA20C0003 share one follow-on; SPE60017C5032 and SPE60017C5037 share one). Parents ending Oct-Dec 2026 mostly have no follow-on posted yet (Job Corps centers, guard contracts). DoD is 40% of the 256 parents but only 9% (2 of 22) of the scored cases, so the scored set is mostly civilian agencies (Job Corps, State, GSA, HHS, DOE, Treasury). Wide-build labels come from Claude agents reading the same records; the verifier pass is strict by design (rejects stopgaps, tiny follow-ons, mismatched evidence), so some true follow-ons are lost (this biases toward clear-cut cases). EXCLUDED = not verified.",
   "counts": {
-   "EXCLUDED": 734,
-   "LOST": 19,
-   "KEPT": 47,
+   "EXCLUDED": 742,
+   "LOST": 14,
+   "KEPT": 44,
    "PENDING": 38
   },
   "pre_cutoff_excluded": 87,
   "parents": 838,
-  "scored": 66,
+  "scored": 58,
   "dod_share": {
    "all_parents": "103 of 256 (40%)",
    "scored_cases": "2 of 22 (9%)"
   },
-  "verifier_rejected": 24,
-  "build": "First 256 parents: build-cases.mts (hand-labelled in session 2026-12-07, not second-pass verified). Next 582 parents: build-wide.mts (competed services >= $1M signed 2012-2025 ending 2026-01..2027-03, prefiltered for a plausible follow-on signed on/after 2026-07-01); labelled by 12 parallel Claude agents, then every scorable case was re-checked by 4 independent Claude verifier agents (24 of 68 rejected and set to EXCLUDED, reason \"verifier rejected\"; rejected cases that the verifier said were the opposite class are NOT flipped)."
+  "verifier_rejected": 32,
+  "build": "First 256 parents: build-cases.mts (hand-labelled in session 2026-12-07, not second-pass verified). Next 582 parents: build-wide.mts (competed services >= $1M signed 2012-2025 ending 2026-01..2027-03, prefiltered for a plausible follow-on signed on/after 2026-07-01); labelled by 12 parallel Claude agents, then every scorable case was re-checked by 4 independent Claude verifier agents (24 of 68 rejected and set to EXCLUDED, reason \"verifier rejected\"; rejected cases that the verifier said were the opposite class are NOT flipped). 2026-12-10: the 22 pilot cases were also run through the verifier (14 CONFIRM / 8 REJECT), so every scored case is now verified."
  },
  "labels": {
   "12314423C0065": {
@@ -2894,7 +2894,8 @@
    "followon": "SP060026C8380",
    "followon_signed": "2026-07-31",
    "confidence": "medium",
-   "evidence": "Natural gas distribution services at Fort Leonard Wood, same title, same incumbent, 10-year award from 2026-08-01."
+   "evidence": "Natural gas distribution services at Fort Leonard Wood, same title, same incumbent, 10-year award from 2026-08-01.",
+   "verified": true
   },
   "FA850121C0004": {
    "outcome": "EXCLUDED",
@@ -2955,7 +2956,8 @@
     "VEHICLE"
    ],
    "confidence": "medium",
-   "evidence": "FRC nationwide labor services: Blackfish got a 10-month award 2026-04-01 (bridge); FY27 GSA task order to Island Empire for FRC nationwide labor services, 5 years from 2026-10-15."
+   "evidence": "FRC nationwide labor services: Blackfish got a 10-month award 2026-04-01 (bridge); FY27 GSA task order to Island Empire for FRC nationwide labor services, 5 years from 2026-10-15.",
+   "verified": true
   },
   "SPE60323C5008": {
    "outcome": "EXCLUDED",
@@ -3033,7 +3035,8 @@
     "BRIDGE"
    ],
    "confidence": "high",
-   "evidence": "VA Caribbean janitorial services, new vendor from 2026-09-01 after emergency bridge to incumbent (May-Aug)."
+   "evidence": "VA Caribbean janitorial services, new vendor from 2026-09-01 after emergency bridge to incumbent (May-Aug).",
+   "verified": true
   },
   "N0042119C0023": {
    "outcome": "EXCLUDED",
@@ -3101,14 +3104,12 @@
    "evidence": "Mint Denver janitorial/grounds, same incumbent, starts the day after."
   },
   "47QDCA19C0002": {
-   "outcome": "KEPT",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
    "followon": "47QPCA26F0022",
    "followon_signed": "2026-08-21",
-   "winner": "ERNST & YOUNG LLP",
-   "attrs": [
-    "AFFILIATE_JV"
-   ],
-   "confidence": "medium",
+   "verifier_reason": "Chosen award has a different UEI and office code (47QP), value is under 10% of parent, and the corporate-parent link is unverified.",
    "evidence": "Entity validation services for SAM.gov, Ernst & Young (new UEI, same firm), from 2026-08-21 (keyword lookup)."
   },
   "1625DC19C0003": {
@@ -3165,7 +3166,8 @@
     "VEHICLE"
    ],
    "confidence": "medium",
-   "evidence": "BLS NLSY97 recompete task order to NORC from 2026-07-23."
+   "evidence": "BLS NLSY97 recompete task order to NORC from 2026-07-23.",
+   "verified": true
   },
   "HC101323C0002": {
    "outcome": "EXCLUDED",
@@ -3180,7 +3182,8 @@
    "followon": "1605JE26C0004",
    "followon_signed": "2026-08-28",
    "confidence": "high",
-   "evidence": "Iroquois Job Corps, same incumbent, starts 2026-09-01."
+   "evidence": "Iroquois Job Corps, same incumbent, starts 2026-09-01.",
+   "verified": true
   },
   "FA805221C0004": {
    "outcome": "EXCLUDED",
@@ -3209,7 +3212,8 @@
     "VEHICLE"
    ],
    "confidence": "high",
-   "evidence": "Dayton Job Corps with OA/CTS, new operator from 2026-09-01."
+   "evidence": "Dayton Job Corps with OA/CTS, new operator from 2026-09-01.",
+   "verified": true
   },
   "1605JE24C0014": {
    "outcome": "EXCLUDED",
@@ -3562,17 +3566,20 @@
    "followon": "12319826C5002",
    "followon_signed": "2026-09-28",
    "confidence": "medium",
-   "evidence": "SNAP retailer investigations, same incumbent, from 2026-09-28 (smaller value)."
+   "evidence": "SNAP retailer investigations, same incumbent, from 2026-09-28 (smaller value).",
+   "verified": true
   },
   "36C26121C0023": {
    "outcome": "EXCLUDED",
    "evidence": "only modernization projects found, not maintenance"
   },
   "75D30124C18488": {
-   "outcome": "KEPT",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
    "followon": "75D30126C21285",
    "followon_signed": "2026-08-31",
-   "confidence": "medium",
+   "verifier_reason": "Parent description is a generic title and NAICS differs, so the chosen EHR data buy is not clearly the same scope.",
    "evidence": "CDC patient-level EHR data, same incumbent, from 2026-09-01."
   },
   "91990020C0001": {
@@ -3671,7 +3678,8 @@
     "BRIDGE"
    ],
    "confidence": "medium",
-   "evidence": "Job Corps heavy-construction training, same incumbent, new award from 2026-08-21 after a short purchase order."
+   "evidence": "Job Corps heavy-construction training, same incumbent, new award from 2026-08-21 after a short purchase order.",
+   "verified": true
   },
   "47PF0020C0006": {
    "outcome": "EXCLUDED",
@@ -3685,7 +3693,8 @@
     "VEHICLE"
    ],
    "confidence": "medium",
-   "evidence": "CDC wastewater surveillance, same incumbent, from 2026-09-29."
+   "evidence": "CDC wastewater surveillance, same incumbent, from 2026-09-29.",
+   "verified": true
   },
   "70LART21CPFB00001": {
    "outcome": "PENDING",
@@ -3702,13 +3711,12 @@
    "evidence": "no follow-on identified"
   },
   "1605JW20C0004": {
-   "outcome": "KEPT",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
    "followon": "1605JW26F00010",
    "followon_signed": "2026-07-31",
-   "attrs": [
-    "VEHICLE"
-   ],
-   "confidence": "medium",
+   "verifier_reason": "Follow-on is 7.8% of parent value and the description does not show it is the full requirement.",
    "evidence": "Little Rock Job Corps task order to the incumbent from 2026-08-01."
   },
   "HC108421C0002": {
@@ -3837,7 +3845,8 @@
    "followon": "1605JE26C0002",
    "followon_signed": "2026-07-29",
    "confidence": "high",
-   "evidence": "B.L. Hooks Job Corps, same incumbent, from 2026-08-01 (found by keyword lookup)."
+   "evidence": "B.L. Hooks Job Corps, same incumbent, from 2026-08-01 (found by keyword lookup).",
+   "verified": true
   },
   "FA860125C0003": {
    "outcome": "EXCLUDED",
@@ -3888,7 +3897,8 @@
    "followon": "1605JE27C0002",
    "followon_signed": "2026-11-12",
    "confidence": "high",
-   "evidence": "Hubert Humphrey Job Corps, same incumbent, from 2026-12-01."
+   "evidence": "Hubert Humphrey Job Corps, same incumbent, from 2026-12-01.",
+   "verified": true
   },
   "47QFRA21C0002": {
    "outcome": "PENDING",
@@ -3913,7 +3923,8 @@
    "followon": "75N98027C00002",
    "followon_signed": "2026-10-23",
    "confidence": "high",
-   "evidence": "Health information management support, same incumbent, five years from 2026-11-01."
+   "evidence": "Health information management support, same incumbent, five years from 2026-11-01.",
+   "verified": true
   },
   "N6817122C6000": {
    "outcome": "EXCLUDED",
@@ -3936,14 +3947,12 @@
    "evidence": "no follow-on found"
   },
   "47QFCA22C0006": {
-   "outcome": "LOST",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
    "followon": "47QFCA26C0002",
    "followon_signed": "2026-08-31",
-   "winner": "INTEGRATED QUALITY SOLUTIONS, LLC",
-   "attrs": [
-    "CONSOLIDATION"
-   ],
-   "confidence": "high",
+   "verifier_reason": "Parent is Site L but the follow-on is Site G; the shared scope rests on the labeller's claim alone.",
    "evidence": "Managed services support for government-owned pharmaceutical and medical supplies, new vendor, 5 years from 2026-09-28 (one award replaces this and 47QFCA20C0003)."
   },
   "FA330021C0031": {
@@ -4017,23 +4026,21 @@
    "winner": "AMENTUM TECHNOLOGY, INC."
   },
   "75R60219C00001": {
-   "outcome": "LOST",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
    "followon": "75R60226F34001",
    "followon_signed": "2026-07-27",
-   "winner": "CUSTOMER VALUE PARTNERS, LLC",
-   "attrs": [
-    "SPLIT",
-    "VEHICLE"
-   ],
-   "confidence": "medium",
+   "verifier_reason": "Follow-on is only 5.6% of parent value and about 7.9 months, covering just the policy and committee slice.",
    "evidence": "OPTN contract broken into task orders to several vendors (CVP policy and committee support, AIR, GDIT); the incumbent UNOS is not among them."
   },
   "89233121CNA000172": {
-   "outcome": "LOST",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
    "followon": "89233126CNA000445",
    "followon_signed": "2026-09-15",
-   "winner": "CHENEGA SENTINEL 360, LLC",
-   "confidence": "low",
+   "verifier_reason": "Follow-on is a single-complex (JAGAC) award with no matching location in the parent description; low-confidence scope match.",
    "evidence": "NNSA security services; new vendor award for the Albuquerque complex from 2026-11-15."
   },
   "1605JW24C0001": {
@@ -4072,17 +4079,16 @@
    "followon_signed": "2026-09-03",
    "winner": "VISION SERVICE PLAN INSURANCE CO.",
    "confidence": "medium",
-   "evidence": "OCC vision insurance underwriting/administration, new carrier from 2026-09-04."
+   "evidence": "OCC vision insurance underwriting/administration, new carrier from 2026-09-04.",
+   "verified": true
   },
   "W81K0021C3001": {
-   "outcome": "LOST",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
    "followon": "W81K0026FA132",
    "followon_signed": "2026-07-01",
-   "winner": "AIMS-USGP JV LLC",
-   "attrs": [
-    "VEHICLE"
-   ],
-   "confidence": "medium",
+   "verifier_reason": "Follow-on is a $0.00M order for one site (BAMC) and does not show it is the full requirement.",
    "evidence": "Therapeutic medical physicist services at BAMC to a new vendor from 2026-10-01."
   },
   "28321321C00060001": {
@@ -4241,14 +4247,12 @@
    "evidence": "no follow-on found"
   },
   "47QFCA20C0003": {
-   "outcome": "LOST",
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
    "followon": "47QFCA26C0002",
    "followon_signed": "2026-08-31",
-   "winner": "INTEGRATED QUALITY SOLUTIONS, LLC",
-   "attrs": [
-    "CONSOLIDATION"
-   ],
-   "confidence": "high",
+   "verifier_reason": "Same Site G consolidated award; the parent's site is not shown and the evidence only says it is not independent of the other case.",
    "evidence": "Same consolidated award as 47QFCA22C0006 (not independent of it)."
   },
   "75N98020C00002": {
@@ -4300,7 +4304,8 @@
    "followon": "89303026CAU000031",
    "followon_signed": "2026-09-11",
    "confidence": "high",
-   "evidence": "DOE technical/training/administrative support, same incumbent, from 2026-11-03."
+   "evidence": "DOE technical/training/administrative support, same incumbent, from 2026-11-03.",
+   "verified": true
   },
   "1605JE21C0009": {
    "outcome": "EXCLUDED",
