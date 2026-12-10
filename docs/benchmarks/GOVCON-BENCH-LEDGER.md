@@ -25,11 +25,12 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
 | T1 | GAO protest outcome | `scripts/gao-protest-eval`, `src/lib/evals/gao-protest` | 300 GAO decisions (100 sustained/denied/dismissed), KMisener90/GAO-Bid-Protest-Dataset CC BY 4.0 @ fc0791030c6b | gao-protest-v1 | done, memory checks done |
 | T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
 | T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
-| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | run 2026-12-06: 109 scored (72 kept/37 lost); web arm partial (2/5) |
-| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | run 2026-12-06: 9 models; Opus 67% issue score vs 43% baseline; no memory check yet |
+| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | done: 109 scored (72 kept/37 lost), web arm 5/5; post-cutoff pilot 58 verified cases (2026-12-10); memory checks missing for Gemini, Sonnet, MiMo, Muse |
+| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | done: 9 models + 5 open-weight; Opus 67% issue score vs 43% baseline; memory check done (judgment, not recall) |
+| T6 | Recompete timing (does the end date predict the follow-on start?) | `scripts/incumbent-eval/timing*.mts` | T4 follow-ons + public modification history | — | first cut done (hindsight end date); as-it-stood test running 2026-12-10 |
 | — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
 
-All code is on branch `claude/recompete-defense-eval` (not merged).
+Code: T1-T6 on branch `claude/recompete-defense-eval`; T4 post-cutoff, agents, skill and tooling on `claude/t4-postcutoff` (which contains it). Not merged.
 
 ## Results
 
