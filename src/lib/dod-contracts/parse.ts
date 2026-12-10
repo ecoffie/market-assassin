@@ -208,6 +208,20 @@ const COMPLETION_MONTH = [
   new RegExp(MONTH_YEAR + String.raw`,?\s+performance\s+completion\s+date`, 'i'),
 ];
 
+/** Whether the paragraph's stated completion date names a specific day, only a month and year, or is absent. */
+export function completionDatePrecision(text: string): 'day' | 'month' | null {
+  if (!text) return null;
+  for (const re of [...COMPLETION_FULL, COMPLETION_TRAILING]) {
+    const m = text.match(re);
+    if (m && parseDate(m[1].replace(/,\s*(\d{4})$/, ', $1'))) return 'day';
+  }
+  for (const re of COMPLETION_MONTH) {
+    const m = text.match(re);
+    if (m && MONTHS[m[1].toLowerCase()]) return 'month';
+  }
+  return null;
+}
+
 /**
  * The completion date the paragraph states, ISO. A full date wins ("Sept. 30, 2027"; "with a Dec. 13, 2014, performance
  * completion date"). A month and year only ("is expected to be completed by September 2027") is the LAST day of that
@@ -243,8 +257,8 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
 
   const head = text.slice(0, verb.index);
   const rest = text.slice(verb.index);
-  let { list, multiple } = contractorsFrom(head);
-  if (!list.length && multiple) list = listAfterColon(text);
+  const { list: headList, multiple } = contractorsFrom(head);
+  const list = !headList.length && multiple ? listAfterColon(text) : headList;
 
   const nums = contractNumbers(text);
   const closing = text.match(/\(([^()]*)\)\s*\.?\s*$/);

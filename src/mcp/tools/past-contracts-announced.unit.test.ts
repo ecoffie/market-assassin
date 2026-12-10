@@ -13,7 +13,8 @@ vi.mock('@/lib/usaspending/freshness', async (orig) => {
   const real = await orig<typeof import('@/lib/usaspending/freshness')>();
   return { ...real, fetchUsaSpendingLastUpdated: async () => '2026-12-09' };
 });
-vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
+const flags = vi.hoisted(() => ({ aiHint: false }));
+vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: flags }));
 
 import { searchPastContracts } from './past-contracts';
 import type { AnnouncedSearchFilters, DodAwardDbRow, DodAwardsSource } from '@/lib/dod-contracts/lookup';
@@ -37,6 +38,7 @@ const sourceWith = (rows: DodAwardDbRow[] | Error) => {
 };
 
 beforeEach(() => {
+  flags.aiHint = false;
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-10T15:00:00Z'));
   searchMock.mockReset().mockResolvedValue(empty);
@@ -54,8 +56,9 @@ describe('search_past_contracts announced_awards', () => {
     expect(r._meta.lag_note).toBeTruthy();
     expect(r.announced_awards).toHaveLength(1);
     expect(r.announced_awards?.[0]).toMatchObject({ contract_number: 'SP4701-26-D-0035', announced_amount_usd: 903000000, announcement_date: '2026-09-30', contractors: [{ name: 'SAP National Security Services' }] });
-    expect(r._meta.announced_awards).toEqual({ state: 'found', count: 1, source: 'dod_contract_announcements' });
-    expect(searches[0]).toMatchObject({ date_from: '2026-09-01', date_to: '2026-12-10', component_patterns: ['%LOGIS%'], contractor: 'SAP' });
+    expect(r._meta.announced_awards).toEqual({ state: 'found', count: 1, source: 'dod_contract_announcements', window: { date_from: '2026-09-11', date_to: '2026-12-10' } });
+    // The window starts 2026-09-01 but USAspending is current through 2026-09-11 (90 days): only the delay is searched.
+    expect(searches[0]).toMatchObject({ date_from: '2026-09-11', date_to: '2026-12-10', component_patterns: ['%LOGIS%'], contractor: 'SAP' });
   });
 
   it('no agency (DoD in scope) searches every component; keyword and min amount pass through', async () => {
@@ -82,9 +85,9 @@ describe('search_past_contracts announced_awards', () => {
 
   it('a failing lookup is unavailable (count null); an answered empty lookup is none_found', async () => {
     const down = await searchPastContracts({ agency: 'Navy', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: sourceWith(new Error('42P01 relation does not exist')).s });
-    expect(down._meta.announced_awards).toEqual({ state: 'unavailable', count: null, reason: 'table_unavailable' });
+    expect(down._meta.announced_awards).toMatchObject({ state: 'unavailable', count: null, reason: 'table_unavailable' });
     const none = await searchPastContracts({ agency: 'Navy', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: sourceWith([]).s });
-    expect(none._meta.announced_awards).toEqual({ state: 'none_found', count: 0, source: 'dod_contract_announcements' });
+    expect(none._meta.announced_awards).toEqual({ state: 'none_found', count: 0, source: 'dod_contract_announcements', window: { date_from: '2026-10-01', date_to: '2026-12-10' } });
     expect(none.announced_awards).toBeUndefined();
   });
 
@@ -93,5 +96,82 @@ describe('search_past_contracts announced_awards', () => {
     const r = await searchPastContracts({ agency: 'Navy', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: sourceWith([multi]).s });
     expect(r.announced_awards?.[0]).toMatchObject({ multiple_award: true, announced_amount_usd: null, shared_ceiling_usd: 250000000 });
     expect(r.announced_awards?.[0].contractors.map((c) => c.name)).toEqual(['Alpha Corp.', 'Beta LLC']);
+  });
+
+  it('USAspending returned awards or was unreachable: no announced lookup (no duplicates, no outage fallback)', async () => {
+    const { s, searches } = sourceWith([row({})]);
+    const published = { ...empty, awards: [{ awardId: 'SP470126D0035', recipientName: 'SAP', awardAmount: 903000000, agency: 'DLA' }], count: 1, totalEstimate: 1 };
+    searchMock.mockResolvedValue(published);
+    const has = await searchPastContracts({ agency: 'Defense Logistics Agency', date_from: '2026-09-01', date_to: '2026-12-10' }, { announcedSource: s });
+    expect(has.announced_awards).toBeUndefined();
+    expect(has._meta.announced_awards).toEqual({ state: 'not_checked', count: null, reason: 'usaspending_has_results' });
+    searchMock.mockResolvedValue({ ...empty, degraded: true });
+    const down = await searchPastContracts({ agency: 'Defense Logistics Agency', date_from: '2026-09-01', date_to: '2026-12-10' }, { announcedSource: s });
+    expect(down.announced_awards).toBeUndefined();
+    expect(down._meta.announced_awards).toEqual({ state: 'not_checked', count: null, reason: 'usaspending_unavailable' });
+    expect(searches).toHaveLength(0);
+  });
+
+  it('a place-of-performance state query never returns work performed in another state', async () => {
+    const ohioWork = row({ work_locations: 'Work will be performed in Dayton, Ohio.' }); // firm is in Pennsylvania
+    const { s, searches } = sourceWith([ohioWork]);
+    const pop = await searchPastContracts({ state: 'PA', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: s });
+    expect(searches[0]).toMatchObject({ state_name: 'Pennsylvania', state_scope: 'pop' });
+    expect(pop.announced_awards).toBeUndefined();
+    expect(pop._meta.announced_awards).toMatchObject({ state: 'none_found', count: 0, state_scope: 'pop' });
+    const firm = await searchPastContracts({ state: 'PA', state_scope: 'recipient', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: s });
+    expect(firm.announced_awards).toHaveLength(1);
+    expect(firm._meta.announced_awards).toMatchObject({ state: 'found', state_scope: 'recipient' });
+  });
+
+  it('state_scope "both" with a PA firm and unknown work_locations queried for VA reports location_unknown: 1', async () => {
+    const paFirmUnknownWork = row({ work_locations: null }); // firm is in Newtown Square, Pennsylvania
+    const { s } = sourceWith([paFirmUnknownWork]);
+    const r = await searchPastContracts({ state: 'VA', state_scope: 'both', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: s });
+    expect(r.announced_awards).toBeUndefined();
+    expect(r._meta.announced_awards).toMatchObject({ state: 'none_found', count: 0, state_scope: 'both', location_unknown: 1 });
+  });
+
+  it('surfaces complete: false in _meta.announced_awards when the post-filtered overfetch cap is filled', async () => {
+    const cappedSource = (includeOneMatch: boolean): DodAwardsSource => ({
+      byContractNumbers: async () => [],
+      search: async (_f, fetchLimit) =>
+        Array.from({ length: fetchLimit }, (_, i) =>
+          row({
+            id: String(i).padStart(32, '0'),
+            work_locations: includeOneMatch && i === 0
+              ? 'Work will be performed in Norfolk, Virginia.'
+              : 'Work will be performed in Dayton, Ohio.',
+          }),
+        ),
+    });
+    const foundCapped = await searchPastContracts(
+      { state: 'VA', limit: 2, date_from: '2026-10-01', date_to: '2026-12-10' },
+      { announcedSource: cappedSource(true) },
+    );
+    expect(foundCapped.announced_awards).toHaveLength(1);
+    expect(foundCapped._meta.announced_awards).toMatchObject({ state: 'found', count: 1, complete: false });
+
+    const noneCapped = await searchPastContracts(
+      { state: 'VA', limit: 2, date_from: '2026-10-01', date_to: '2026-12-10' },
+      { announcedSource: cappedSource(false) },
+    );
+    expect(noneCapped.announced_awards).toBeUndefined();
+    expect(noneCapped._meta.announced_awards).toMatchObject({ state: 'none_found', count: 0, complete: false });
+  });
+
+  it('preserves parse_status: "partial" on returned announced_awards and flags it in _ai_hint', async () => {
+    const partial = row({ parse_status: 'partial', amount_usd: null });
+    flags.aiHint = true;
+    const r = await searchPastContracts(
+      { agency: 'Defense Logistics Agency', date_from: '2026-10-01', date_to: '2026-12-10' },
+      { announcedSource: sourceWith([partial]).s },
+    );
+    expect(r.announced_awards).toHaveLength(1);
+    expect(r.announced_awards?.[0].parse_status).toBe('partial');
+    expect(r._ai_hint?.summary).toContain('announced by DoD; not yet in the federal award record');
+    expect(r._ai_hint?.summary).toMatch(/partial/i);
+    expect(r._ai_hint?.how_to_use).toContain('announced by DoD; not yet in the federal award record');
+    expect(r._ai_hint?.how_to_use).not.toContain('No grounded results');
   });
 });

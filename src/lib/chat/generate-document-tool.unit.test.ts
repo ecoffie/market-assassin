@@ -12,6 +12,11 @@ import { CARD_CHAT_TOOLS } from './card-chat';
 import { chatToolPolicy } from './chat-tool-policy';
 import { VAULT_GROUNDED_TOOLS } from './chat-tool-executor';
 import { requestedDocSections } from './requested-doc-sections';
+import { fakeKv } from '@/lib/vault/fake-kv.testing';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
+import { deleteAllVaultData } from '@/lib/vault/vault-data';
+
+vi.mock('@vercel/kv', async () => ({ kv: (await import('@/lib/vault/fake-kv.testing')).fakeKv.kv }));
 
 const ME = 'erika@example.com';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -72,6 +77,8 @@ function setup(opts: {
   requestedSections?: ReturnType<typeof requestedDocSections>;
   provenance?: Array<{ retrievedAt: string; asOf?: string | null; url?: string | null; recordIds?: string[] }>;
   retryForHeading?: boolean;
+  epoch?: Awaited<ReturnType<typeof captureVaultEpoch>>;
+  onRender?: () => Promise<void>;
 } = {}) {
   const tables: Record<string, R[]> = { user_boilerplate_docs: opts.rows ?? [], mindy_chat_sessions: [] };
   const storage = fakeStorage();
@@ -83,6 +90,7 @@ function setup(opts: {
     callerEmail: ME,
     request: { headers: { get: () => null } },
     chatSessionId: null,
+    ...(opts.epoch ? { epoch: opts.epoch } : {}),
     today: () => '2026-11-17',
     ...(opts.requestedSections ? { requestedSections: opts.requestedSections } : {}),
     ...(opts.provenance ? { provenance: () => opts.provenance! } : {}),
@@ -95,6 +103,7 @@ function setup(opts: {
       : {}),
     render: (async (m: R, format: string) => {
       renders.push({ format, model: m });
+      if (opts.onRender) await opts.onRender();
       if (format === 'pdf' && opts.pdfDegraded) return { ok: true, format: 'html', bytes: Buffer.from('<html>'), mime: 'text/html', filename: 'x.html', degraded: { requested: 'pdf', reason: 'no browser' } };
       return { ok: true, format, bytes: Buffer.from(`%${format}`), mime: format, filename: `Janitorial-Market-Brief.${format}`, degraded: null };
     }) as never,
@@ -648,5 +657,42 @@ describe("a company's own file-sourced claim in a document FOR that company (Eri
     expect(saved).toContain(CLAIM);
     expect(saved).not.toMatch(/Unverified/);
     expect(String(r.note)).not.toMatch(/NO block cites them/);
+  });
+});
+
+describe('create_document honors the Vault deletion epoch (VAULT_COMPLETE_DELETION on)', () => {
+  const CLIENT = 'client@corp.com';
+  const sweepClient = () => ({
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ data: [], error: null }) }) },
+    from: () => ({ delete: () => ({ eq: async () => ({ count: 0, error: null }) }) }),
+  }) as never;
+  beforeEach(() => { fakeKv.reset(); vi.stubEnv('VAULT_COMPLETE_DELETION', 'true'); });
+
+  it('a client-workspace deletion that finishes while the document renders refuses the save (owner epoch taken at execute start)', async () => {
+    const s = setup({
+      scope: { kind: 'client', email: ME, workspaceId: 'ws-1', vaultEmail: CLIENT },
+      onRender: async () => { await deleteAllVaultData(sweepClient(), CLIENT); },
+    });
+    const r = await s.tool.execute({ doc_model: model() });
+    expect(r).toMatchObject({ ok: false, error: 'vault_deleted' });
+    expect(s.docs()).toEqual([]);
+    expect(s.storage.blobs).toEqual([]);
+  });
+
+  it('an epoch captured by the route before auth refuses a save after the caller\'s Vault was deleted during the turn', async () => {
+    const epoch = await captureVaultEpoch(ME);
+    await deleteAllVaultData(sweepClient(), ME);
+    const s = setup({ epoch });
+    const r = await s.tool.execute({ doc_model: model() });
+    expect(r).toMatchObject({ ok: false, error: 'vault_deleted' });
+    expect(s.docs()).toEqual([]);
+    expect(s.storage.blobs).toEqual([]);
+  });
+
+  it('control: with no deletion the document is saved and the fence is released', async () => {
+    const s = setup({ epoch: await captureVaultEpoch(ME) });
+    expect(await s.tool.execute({ doc_model: model() })).toMatchObject({ ok: true });
+    expect(s.docs()).toHaveLength(2);
+    expect(fakeKv.leases.size).toBe(0);
   });
 });

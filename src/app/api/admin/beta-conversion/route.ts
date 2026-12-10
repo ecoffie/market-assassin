@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { isCampaignExcludedEmail } from '@/lib/mindy/campaign-exclusions';
+import { isCampaignExcludedEmail, privateRegistriesAvailable } from '@/lib/mindy/campaign-exclusions';
 
 /**
  * GET /api/admin/beta-conversion?password=...
@@ -132,6 +132,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    // The exclusion registry decides who counts. Unknown would exclude EVERYONE (campaign rule) and report 0: never.
+    if (!privateRegistriesAvailable()) {
+      return NextResponse.json({ success: false, error: 'exclusion_registry_unavailable' }, { status: 503 });
+    }
     const supabase = sb();
     const [entitled, authEmails, sends] = await Promise.all([
       fetchEntitledEmails(supabase),

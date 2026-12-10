@@ -24,6 +24,7 @@ import { DOC_SCHEMA, labeledUnits, type DocModel } from '@/lib/documents/model';
 import { validateDocModel, demoteUncitedFacts, repairDocModelStructure, hardenedAssumptions, repeatedSentences, fixtureMarkers, neverAnAssumption, citedObservationAsAssumption, BLOCK_TYPE_VALUES, CLAIM_VALUES, SOURCE_KIND_VALUES } from '@/lib/documents/validate';
 import { renderDocument } from '@/lib/documents';
 import { modelHasTables } from '@/lib/documents/render-spreadsheet';
+import { captureVaultEpoch, extendVaultEpoch, type VaultEpoch } from '@/lib/vault/write-fence';
 import { saveGeneratedDocument, type GeneratedDb, type GeneratedFormat } from '@/lib/vault/generated';
 import { htbnHeadingMissing, HTBN_HEADING } from '@/lib/ask-mindy/how-they-buy-now';
 import type { VaultStorage, VaultUploadInput } from '@/lib/vault/upload';
@@ -149,6 +150,11 @@ export interface GenerateDocumentDeps {
   callerEmail: string;
   request: VaultUploadInput['request'];
   chatSessionId: string | null;
+  /**
+   * Deletion epoch captured by the route BEFORE it authorized the caller and did its slow work. Without it the tool
+   * captures at execute(), which cannot see a deletion that finished earlier in the same turn.
+   */
+  epoch?: VaultEpoch;
   render?: typeof renderDocument;
   today?: () => string;
   /**
@@ -277,6 +283,7 @@ export function makeGenerateDocumentTool(deps: GenerateDocumentDeps) {
     // ('true' or allowlisted) behaves exactly like off — nothing is rendered, read or saved.
     if (!vaultDocEnabledFor('generate', deps.callerEmail)) return { ok: false, error: 'not_available', note: 'Creating documents is not available here.' };
     if (!owner) return { ok: false, error: 'workspace_unavailable', note: WORKSPACE_UNCONFIRMED_NOTE };
+    const epoch = deps.epoch ? await extendVaultEpoch(deps.epoch, owner) : await captureVaultEpoch(deps.callerEmail, owner);
     const raw = args?.doc_model;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'invalid_document', note: 'doc_model must be an object.' };
 
@@ -447,7 +454,7 @@ export function makeGenerateDocumentTool(deps: GenerateDocumentDeps) {
     let version: number | null = null;
     const save = async (format: GeneratedFormat, bytes: Buffer, filename: string, parentId: string | null) => {
       const saved = await saveGeneratedDocument(
-        { callerEmail: deps.callerEmail, request: deps.request, format, filename, bytes, docModel: model, text, parentId, chatSessionId: deps.chatSessionId },
+        { callerEmail: deps.callerEmail, request: deps.request, format, filename, bytes, docModel: model, text, parentId, chatSessionId: deps.chatSessionId, epoch },
         { db: deps.db, storage: deps.storage, resolveScope: async () => deps.scope },
       );
       if (!saved.ok) return saved;

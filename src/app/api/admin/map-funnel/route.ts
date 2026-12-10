@@ -34,6 +34,7 @@ import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { computeEmailMapConverter, type EmailMapConverter } from '@/lib/analytics/email-map-converter';
 import { computeMarketPulse } from '@/lib/analytics/market-pulse';
 import { JOURNEY_STEPS, tokensForStep } from '@/lib/analytics/journey-steps';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -95,6 +96,8 @@ export async function GET(request: NextRequest) {
   if (searchParams.get('password') !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
   const days = Math.min(Math.max(parseInt(searchParams.get('days') || '30', 10) || 30, 1), 365);
   const sinceIso = new Date(Date.now() - days * 86400_000).toISOString();
 

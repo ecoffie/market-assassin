@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { contractNumbers } from './parse';
+import { completionDate as statedCompletionDate, completionDatePrecision, contractNumbers } from './parse';
 
 /** One award row as stored (Supabase returns numerics as numbers, PGlite as strings, dates as strings or Date). */
 export interface DodAwardDbRow {
@@ -66,12 +66,16 @@ export interface AnnouncedAward {
   competed: boolean | null;
   offers_received: number | null;
   obligated_at_award_usd: number | null;
+  parse_status: 'parsed' | 'partial';
 }
 
 export type AnnouncedLookup =
-  | { state: 'found'; awards: AnnouncedAward[] }
-  | { state: 'none_found' }
+  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number; complete?: false }
+  | { state: 'none_found'; location_unknown?: number; complete?: false }
   | { state: 'unavailable'; reason: string };
+
+/** Which location a state filter matches, as in search_past_contracts: place of performance, contractor, or either. */
+export type AnnouncedStateScope = 'pop' | 'recipient' | 'both';
 
 export interface AnnouncedSearchFilters {
   /** Inclusive ISO dates. */
@@ -84,8 +88,10 @@ export interface AnnouncedSearchFilters {
   contractor?: string | null;
   /** Substring of the award text. */
   keyword?: string | null;
-  /** Full US state name: matched against the work location and contractor locations. */
+  /** Full US state name, matched as a whole name ("Virginia" never matches "West Virginia") in the `state_scope` field. */
   state_name?: string | null;
+  /** pop (default): work location only. recipient: contractor locations only. both: either. */
+  state_scope?: AnnouncedStateScope | null;
   /** Contract-number prefix (letters/digits). */
   piid_prefix?: string | null;
   limit?: number;
@@ -150,14 +156,54 @@ function contractorsOf(v: unknown): AnnouncedContractor[] {
   });
 }
 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const;
+
+/** Core fields missing from a partial (or incomplete) announced award row. */
+export function unstatedAwardFields(a: AnnouncedAward): string[] {
+  const missing: string[] = [];
+  if (a.contractors.length === 0) missing.push('contractor');
+  if (a.announced_amount_usd == null && a.shared_ceiling_usd == null) missing.push('amount');
+  if (!a.contract_number) missing.push('contract_number');
+  if (!a.action) missing.push('action');
+  return missing;
+}
+
+/**
+ * The completion date a row shows. A stored date is reformatted by the paragraph's precision (a month-only phrase is
+ * "Month YYYY", a full date is ISO). When none is stored (the v1.1 parser does not store month-only or trailing
+ * "..., performance completion date" phrasings) the date is read from the stored paragraph text with the same parser the
+ * archive loader uses; a calendar-invalid date or no stated date is null (unknown).
+ */
+function completionFrom(r: DodAwardDbRow): string | null {
+  const text = String(r.raw_text ?? '').replace(/\s+/g, ' ').trim();
+  const stored = iso(r.completion_date);
+  const day = stored ?? statedCompletionDate(text);
+  if (!day) return null;
+  return completionDatePrecision(text) === 'month' ? `${MONTH_NAMES[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}` : day;
+}
+
+/** The instrument-type letter of a DoD PIID ("N00024-26-F-6263" -> "F"), or null for another shape. */
+const piidType = (id: string): string | null => /^[A-Z0-9]{6}\d{2}([A-Z0-9])/.exec(compact(id))?.[1] ?? null;
+
+/** The order's OWN numbers: delivery/task order PIIDs (type F). The parent vehicle's number (D, G, A, C, ...) is never one. */
+const orderOwnNumbers = (action: AnnouncedAward['action'], numbers: string[]): string[] => (action === 'order' ? numbers.filter((n) => piidType(n) === 'F') : []);
+
 /** A stored row in the shape tools return. */
 export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
   const contractors = contractorsOf(r.contractors);
   const multiple = r.multiple_award === true || contractors.length > 1;
   const amount = num(r.amount_usd);
   const numbers = Array.isArray(r.contract_numbers) ? r.contract_numbers.filter(Boolean) : [];
+  const completionDate = completionFrom(r);
+  // The parser's primary is the number closing the paragraph, which for an order is often its PARENT vehicle. An order
+  // shows its own order number when it states one.
+  const ownOrder = orderOwnNumbers(r.action ?? null, numbers);
+  const contractNumber = ownOrder.find((n) => n === r.primary_contract_number) ?? ownOrder[0] ?? r.primary_contract_number ?? numbers[0] ?? null;
   return {
-    contract_number: r.primary_contract_number || numbers[0] || null,
+    contract_number: contractNumber || null,
     contract_numbers: numbers,
     contractors,
     multiple_award: multiple,
@@ -170,10 +216,11 @@ export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
     modification_number: r.modification_number ?? null,
     description: r.raw_text,
     work_locations: r.work_locations ?? null,
-    completion_date: iso(r.completion_date),
+    completion_date: completionDate,
     competed: typeof r.competed === 'boolean' ? r.competed : null,
     offers_received: typeof r.offers_received === 'number' ? r.offers_received : num(r.offers_received as unknown as string),
     obligated_at_award_usd: num(r.obligated_at_award_usd),
+    parse_status: r.parse_status === 'partial' ? 'partial' : 'parsed',
   };
 }
 
@@ -192,7 +239,7 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
   if (!candidates.length) return { state: 'none_found' };
   try {
     const rows = await source.byContractNumbers(candidates, boundLimit(limit, 10));
-    const awards = rows.map(toAnnouncedAward);
+    const awards = rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward);
     return awards.length ? { state: 'found', awards } : { state: 'none_found' };
   } catch (err) {
     return { state: 'unavailable', reason: reasonOf(err) };
@@ -200,31 +247,62 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
 }
 
 /**
- * The award for `piid` among its matches: the one whose own number is the one asked about and is not a modification,
- * newest first; otherwise the newest match.
+ * The announced award for `piid`, in this order, newest first within a tier:
+ *   1. a base award row (action 'award', not multiple-award) whose own number is `piid`;
+ *   2. a multiple-award IDIQ award row that lists `piid` among its awarded numbers;
+ *   3. an order row, only when `piid` is that order's OWN number (type F). An order that merely references `piid` as its
+ *      parent vehicle, or that states no order number of its own ("delivery order (0035) to contract FA8106-10-D-0001"),
+ *      never matches.
+ * A modification never matches. Nothing else is promoted: orders and modifications on `piid` are related actions.
  */
 export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): AnnouncedAward | null {
   const want = new Set(contractNumberCandidates(piid).map(compact));
-  const own = awards.filter((a) => a.contract_number && want.has(compact(a.contract_number)));
-  return own.find((a) => a.action !== 'modification') ?? own[0] ?? awards[0] ?? null;
+  const wants = (n: string | null | undefined) => !!n && want.has(compact(n));
+  const base = awards.find((a) => a.action === 'award' && !a.multiple_award && wants(a.contract_number));
+  if (base) return base;
+  const multi = awards.find((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants)));
+  if (multi) return multi;
+  return awards.find((a) => orderOwnNumbers(a.action, a.contract_numbers).some(wants)) ?? null;
 }
 
 const lower = (s: string | null | undefined) => String(s ?? '').toLowerCase();
 
-/** Filters a SQL/PostgREST prefilter cannot express exactly; applied the same way on every source. */
-function passesExact(a: AnnouncedAward, f: AnnouncedSearchFilters): boolean {
-  if (f.contractor && !a.contractors.some((c) => lower(c.name).includes(lower(f.contractor)))) return false;
-  if (f.state_name) {
-    const s = lower(f.state_name);
-    const inWork = lower(a.work_locations).includes(s);
-    const inFirm = a.contractors.some((c) => lower(c.location).includes(s));
-    if (!inWork && !inFirm) return false;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A whole state name in free text: "Virginia" does not match "West Virginia", "Washington" does not match "Washington, D.C.". */
+export function mentionsState(text: string | null | undefined, stateName: string): boolean {
+  const name = stateName.trim();
+  if (!text || !name) return false;
+  if (/^district\s+of\s+columbia$/i.test(name)) {
+    return /(?<![a-z])(?:district\s+of\s+columbia|d\.\s?c\.|washington(?:\s*,\s*|\s+)d\.?\s?c\.?|washington\s+navy\s+yard)(?![a-z])/i.test(text);
   }
+  const west = /^virginia$/i.test(name) ? '(?<!west\\s+)' : '';
+  const notDc = /^washington$/i.test(name) ? '(?!\\s*,?\\s*(?:d\\.?\\s?c\\.?|district\\s+of\\s+columbia)(?![a-z])|\\s+navy\\s+yard(?![a-z]))' : '';
+  return new RegExp(`${west}(?<![a-z])${escapeRe(name).replace(/\s+/g, '\\s+')}(?![a-z])${notDc}`, 'i').test(text);
+}
+
+type ExactResult = 'pass' | 'fail' | 'location_unknown';
+
+/** Filters a SQL/PostgREST prefilter cannot express exactly; applied the same way on every source. */
+function passesExact(a: AnnouncedAward, f: AnnouncedSearchFilters): ExactResult {
+  if (f.contractor && !a.contractors.some((c) => lower(c.name).includes(lower(f.contractor)))) return 'fail';
   if (f.piid_prefix) {
     const p = compact(f.piid_prefix);
-    if (!a.contract_numbers.some((n) => compact(n).startsWith(p))) return false;
+    if (!a.contract_numbers.some((n) => compact(n).startsWith(p))) return 'fail';
   }
-  return true;
+  if (f.state_name) {
+    const scope = f.state_scope ?? 'pop';
+    const firmLocations = a.contractors.map((c) => c.location).filter((l): l is string => !!l);
+    const checkWork = scope !== 'recipient';
+    const checkFirm = scope !== 'pop';
+    if (checkWork && mentionsState(a.work_locations, f.state_name)) return 'pass';
+    if (checkFirm && firmLocations.some((l) => mentionsState(l, f.state_name!))) return 'pass';
+    // The field the scope asks about is not stated: unknown, never counted as "not in this state".
+    const firmKnown = a.contractors.length > 0 && firmLocations.length === a.contractors.length;
+    const known = (!checkWork || !!a.work_locations?.trim()) && (!checkFirm || firmKnown);
+    return known ? 'fail' : 'location_unknown';
+  }
+  return 'pass';
 }
 
 /** Recognised award rows matching the filters, newest first, at most `limit` (default 25, max 50). */
@@ -235,8 +313,21 @@ export async function searchAnnouncedAwards(source: DodAwardsSource | null, filt
   const fetchLimit = postFilter ? Math.min(limit * 8, 400) : limit;
   try {
     const rows = await source.search({ ...filters, limit }, fetchLimit);
-    const awards = rows.map(toAnnouncedAward).filter((a) => passesExact(a, filters)).slice(0, limit);
-    return awards.length ? { state: 'found', awards } : { state: 'none_found' };
+    let locationUnknown = 0;
+    const matching = rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter((a) => {
+      const r = passesExact(a, filters);
+      if (r === 'location_unknown') locationUnknown += 1;
+      return r === 'pass';
+    });
+    const awards = matching.slice(0, limit);
+    // Incomplete when matching rows may exist that are not shown: the post-filtered fetch hit its cap (rows beyond it
+    // were never read), or matching rows were cut by `limit`.
+    const incomplete = (postFilter && rows.length >= fetchLimit) || matching.length > awards.length;
+    const extra = {
+      ...(locationUnknown ? { location_unknown: locationUnknown } : {}),
+      ...(incomplete ? { complete: false as const } : {}),
+    };
+    return awards.length ? { state: 'found', awards, ...extra } : { state: 'none_found', ...extra };
   } catch (err) {
     return { state: 'unavailable', reason: reasonOf(err) };
   }
@@ -260,7 +351,7 @@ export function supabaseDodAwardsSource(client: SupabaseClient): DodAwardsSource
       .map(({ dod_contract_announcements: ann, ...r }) => ({ ...r, announcement_date: r.announcement_date ?? ann?.announcement_date ?? null }));
   };
   return {
-    byContractNumbers: (candidates, limit) => finish(base().overlaps('contract_numbers', candidates), limit),
+    byContractNumbers: (candidates, limit) => finish(base().neq('parse_status', 'unparsed').overlaps('contract_numbers', candidates), limit),
     search(f, fetchLimit) {
       let q = base().neq('parse_status', 'unparsed');
       if (f.date_from) q = q.gte('announcement_date', f.date_from);
@@ -284,7 +375,7 @@ export function sqlDodAwardsSource(db: { query<T>(sql: string, params?: unknown[
   const order = 'ORDER BY COALESCE(w.announcement_date, a.announcement_date) DESC NULLS LAST, w.announcement_id, w.ordinal';
   return {
     async byContractNumbers(candidates, limit) {
-      return (await db.query<DodAwardDbRow>(`${head} AND w.contract_numbers && $1::text[] ${order} LIMIT $2`, [candidates, limit])).rows;
+      return (await db.query<DodAwardDbRow>(`${head} AND w.parse_status <> 'unparsed' AND w.contract_numbers && $1::text[] ${order} LIMIT $2`, [candidates, limit])).rows;
     },
     async search(f, fetchLimit) {
       const sql = `${head} AND w.parse_status <> 'unparsed'

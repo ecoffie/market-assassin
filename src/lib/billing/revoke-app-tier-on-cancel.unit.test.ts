@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/api-auth', () => ({ getStaffRole: (e: string) => (e === 'staff@example.com' ? 'admin' : 'none') }));
-vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: (e: string) => e === 'advocate@example.com' }));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: (e: string) => e === 'advocate@example.com', advocateStatus: (e: string) => e === 'advocate@example.com' }));
 vi.mock('@/lib/briefings/access', () => ({ revokeBriefingsAccess: vi.fn() }));
 
 const { appSubVerdict, applyRevoke, ciEmailPattern, gatherGuardFacts, planHash, revokeBlockReason } = await import('./revoke-app-tier-on-cancel');

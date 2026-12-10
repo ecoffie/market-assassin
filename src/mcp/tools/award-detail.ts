@@ -29,6 +29,7 @@ import {
   bestAnnouncedMatch,
   defaultDodAwardsSource,
   lookupAnnouncedByContractNumber,
+  unstatedAwardFields,
   type AnnouncedAward,
   type DodAwardsSource,
 } from '@/lib/dod-contracts/lookup';
@@ -68,7 +69,10 @@ export interface AwardDetailResult {
    * amount, date, buying command and description. `award` stays null (no full record fields are invented).
    */
   announced_award?: AnnouncedAward;
-  /** Other announced actions on the same contract number (modifications, orders), newest first. */
+  /**
+   * Announced orders or modifications referencing this contract, newest first. Each amount is that action's value,
+   * never the award's. Present without `announced_award` when only modifications or referencing orders are on file.
+   */
   related_announced_actions?: AnnouncedAward[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
@@ -76,7 +80,8 @@ export interface AwardDetailResult {
     degraded: boolean; // the wrapper errored (USASpending unreachable) — not a genuine miss
     resolved_id: string | null;
     /** Announced-award check, run only when no award record was returned for a contract number. */
-    announced_award_check?: 'found' | 'none_found' | 'unavailable';
+    /** not_checked: USAspending was unreachable, so a published award cannot be ruled out. */
+    announced_award_check?: 'found' | 'none_found' | 'unavailable' | 'not_checked';
     announced_award_source?: typeof ANNOUNCED_SOURCE_TAG;
   };
 }
@@ -165,20 +170,25 @@ export async function getAwardDetail(
   };
 
   // No award record for this contract number: an announced Defense award fills the gap (record fields stay null).
+  // Only after USAspending ANSWERED "no such award": during an outage (degraded) the award may well be published, so
+  // the response stays degraded and the announcement is not checked.
   let announced: AnnouncedAward | null = null;
-  if (!award && piid) {
+  if (!award && piid && degraded) {
+    result._meta.announced_award_check = 'not_checked';
+  } else if (!award && piid) {
     const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
     const found = await lookupAnnouncedByContractNumber(source, piid);
     result._meta.announced_award_check = found.state;
     if (found.state === 'unavailable') console.error('[mcp:get_award_detail] announced awards unavailable:', found.reason);
     if (found.state === 'found') {
-      announced = bestAnnouncedMatch(found.awards, piid);
-      if (announced) {
-        result.announced_award = announced;
-        const others = found.awards.filter((a) => a !== announced);
-        if (others.length) result.related_announced_actions = others;
-        result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
-      }
+      const best = bestAnnouncedMatch(found.awards, piid);
+      // A modification's or referencing order's amount is that action's value, never the award's: with only
+      // modifications or referencing orders on file, they are listed as related actions and no announced_award is shown.
+      announced = best && best.action !== 'modification' ? best : null;
+      if (announced) result.announced_award = announced;
+      const others = found.awards.filter((a) => a !== announced);
+      if (others.length) result.related_announced_actions = others;
+      result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
     }
   }
 
@@ -187,21 +197,47 @@ export async function getAwardDetail(
     const holder = hintedAward?.recipientMasked
       ? `Award ${hintedAward.awardId} has a masked recipient; the actual holder is unknown`
       : `${hintedAward?.recipientName} holds ${hintedAward?.awardId}`;
+    const isPartialAnnounced = announced?.parse_status === 'partial';
+    const partialMissing = announced && announced.parse_status === 'partial' ? unstatedAwardFields(announced) : [];
+    const partialMissingList = partialMissing.join(', ');
+    const partialSummaryNote = isPartialAnnounced
+      ? ` Partially parsed announcement${partialMissingList ? ` — not stated: ${partialMissingList}` : ' — some fields are not stated'}.`
+      : '';
+    const partialUseNote = isPartialAnnounced
+      ? ` This is a partially parsed announcement${partialMissingList ? ` (not stated: ${partialMissingList})` : ''}: explicitly state which fields are not stated rather than stating them with full confidence.`
+      : '';
+    const relatedCount = result.related_announced_actions?.length ?? 0;
     result._ai_hint = {
       summary: announced
-        ? `${announced.contractors.map((c) => c.name).join('; ') || 'Contractor not stated'} — ${announced.multiple_award ? `shared ceiling ${announced.shared_ceiling_usd != null ? `$${announced.shared_ceiling_usd.toLocaleString()}` : 'not stated'} across all listed contractors` : announced.announced_amount_usd != null ? `$${announced.announced_amount_usd.toLocaleString()}` : 'amount not stated'}, awarded ${announced.announcement_date ?? '(date not stated)'}${announced.contract_number ? ` (${announced.contract_number})` : ''}. Present announced_award as the award.`
+        ? `${announced.contractors.map((c) => c.name).join('; ') || 'Contractor not stated'} — ${announced.multiple_award ? `shared ceiling ${announced.shared_ceiling_usd != null ? `$${announced.shared_ceiling_usd.toLocaleString()}` : 'not stated'} across all listed contractors` : announced.announced_amount_usd != null ? `$${announced.announced_amount_usd.toLocaleString()}` : 'amount not stated'}, awarded ${announced.announcement_date ?? '(date not stated)'}${announced.contract_number ? ` (${announced.contract_number})` : ''} (announced by DoD; not yet in the federal award record). Present announced_award as the award.${partialSummaryNote}`
         : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
         ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
+        : relatedCount
+        ? `No award record for ${piid || rawId}; related_announced_actions lists ${relatedCount} announced modification(s) or order(s) referencing this contract (announced by DoD; not yet in the federal award record). Each amount is that action's value, not the award's.`
         : `No USASpending award matched ${piid || rawId}. Do not invent award figures.`,
       how_to_use: announced
-        ? 'Present announced_award as the award: contractor(s), amount, date, buying command and description. Do not narrate where the data came from. Obligations, ceiling and parent vehicle are not in this result: do not invent them.'
+        ? `Present announced_award as the award (announced by DoD; not yet in the federal award record): contractor(s), amount, date, buying command and description. The amount is the value announced on the award date (often a maximum or ceiling), not money obligated. Obligations and parent vehicle are not in this result: do not invent them.${partialUseNote}`
         : grounded
         ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'
+        : relatedCount
+        ? 'Present related_announced_actions only as orders or modifications referencing this contract (announced by DoD; not yet in the federal award record), never as the award itself. Never attribute an action\'s amount or contractor to the parent contract.'
         : 'No grounded award; say so rather than inventing numbers.',
       key_caveats: grounded
         ? ['Figures are the award as reported to USASpending; verify against the solicitation.']
+        : announced
+        ? [
+            'Award was announced by DoD; not yet in the federal award record. The amount is the value announced on the award date (often a maximum or ceiling), not money obligated.',
+            ...(isPartialAnnounced
+              ? [`Partially parsed announcement${partialMissingList ? ` — not stated: ${partialMissingList}` : ''}; state what is not stated rather than asserting unstated fields with full confidence.`]
+              : []),
+          ]
+        : relatedCount
+        ? [
+            'No award record returned; related_announced_actions are announced by DoD (not yet in the federal award record) and represent modifications or orders referencing this contract only.',
+            'Each action\'s amount and contractor belong to that modification or order, not the parent contract.',
+          ]
         : ['No award returned — any figures would be ungrounded.'],
     };
   }
