@@ -239,4 +239,28 @@ describe('stripe-webhook: Pro + credit add-on', () => {
     expect(h.profileWrites.some((w) => w.access_briefings === true)).toBe(true);
     expect(h.grantBriefingsAccess).toHaveBeenCalledWith('trial.buyer@example.com');
   });
+
+  it('checkout.session.completed for the in-app standalone add-on session grants no Pro access', async () => {
+    h.listLineItemsData = [{ price: { id: 'price_1TuxApK5zyiZ50PBPV40eCvG' }, description: 'Mindy MCP Mid, 3,000 credits' }];
+    const res = await postEvent({
+      id: 'evt_checkout_standalone_addon',
+      type: 'checkout.session.completed',
+      created: 1798790400,
+      data: {
+        object: {
+          id: 'cs_standalone_addon_1',
+          mode: 'subscription',
+          amount_total: 24900,
+          customer: 'cus_1',
+          subscription: 'sub_standalone_addon',
+          customer_details: { email: 'trial.buyer@example.com', name: 'Test Buyer' },
+          metadata: { pro_addon: 'mid', interval: 'month', source: 'billing_pro_addon' },
+        },
+      },
+    });
+
+    expect(res.status).toBe(200);
+    expect(h.grantBriefingsAccess).not.toHaveBeenCalled();
+    expect(h.profileWrites.some((w) => w.access_briefings === true)).toBe(false);
+  });
 });

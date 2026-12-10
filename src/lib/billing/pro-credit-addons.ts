@@ -7,8 +7,9 @@
  *   - Public /pricing (new visitors): ONE combined checkout (/api/checkout/pro-credits, POST)
  *     creates a single two-item Stripe subscription (Pro + add-on, both on the 14-day trial);
  *     add-on credits grant only on a paid line (conversion or early upgrade, never on the $0 trial).
- *   - In-app (Settings → Billing & credits) / signed-in Pro members: the add-on is bought via its
- *     existing Stripe checkout link as a separate subscription; its credits are granted by the
+ *   - In-app (Settings → Billing & credits) / signed-in Pro members: the add-on is bought as a
+ *     separate subscription through a server-created checkout that re-checks ownership at click
+ *     time (/api/app/billing/pro-addon-checkout); its credits are granted by the
  *     existing invoice path (handleMcpSubscriptionInvoice, by price id) into the same balance.
  *
  * Prices and credits are read from SUBSCRIPTION_PLANS (packages.ts is the pricing authority), so
@@ -59,11 +60,4 @@ export function addonById(id: string | null | undefined): ProCreditAddon | null 
 
 export function addonPrice(a: ProCreditAddon, annual: boolean): number {
   return annual ? a.annualPerMonthUsd : a.monthlyUsd;
-}
-
-/** The add-on's checkout link, with the buyer's email filled in when known (Stripe prefilled_email). */
-export function addonCheckoutHref(a: ProCreditAddon, annual: boolean, email?: string | null): string {
-  const base = annual ? a.annualHref : a.monthlyHref;
-  if (!email) return base;
-  return `${base}${base.includes('?') ? '&' : '?'}prefilled_email=${encodeURIComponent(email)}`;
 }

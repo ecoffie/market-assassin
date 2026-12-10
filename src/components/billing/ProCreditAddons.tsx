@@ -8,11 +8,15 @@
  * Each add-on is its own existing credit subscription (src/lib/billing/pro-credit-addons.ts); its
  * credits land in the same balance as Pro's. An add-on picked on /pricing before signup is
  * highlighted here (localStorage, this browser only).
+ *
+ * The view of what the account owns is only a hint. The checkout itself is created by the server
+ * (POST /api/app/billing/pro-addon-checkout), which re-checks ownership at click time, so a tab
+ * left open across another tab's purchase cannot sell the same add-on again.
  */
 import { useEffect, useState } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
 import NoRefundNote from '@/components/NoRefundNote';
-import { PRO_CREDIT_ADDONS, PENDING_ADDON_KEY, addonById, addonCheckoutHref, addonPrice } from '@/lib/billing/pro-credit-addons';
+import { PRO_CREDIT_ADDONS, PENDING_ADDON_KEY, addonById, addonPrice, type ProCreditAddon } from '@/lib/billing/pro-credit-addons';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
@@ -25,6 +29,8 @@ export default function ProCreditAddons({ email }: { email: string | null }) {
   });
   const [ownership, setOwnership] = useState<{ email: string; addons: Set<string> | null } | null>(null);
   const activeAddons = ownership?.email === email ? ownership?.addons : undefined;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const pendingAddon = activeAddons && !activeAddons.has(pending ?? '') ? addonById(pending) : null;
 
   useEffect(() => {
@@ -56,6 +62,34 @@ export default function ProCreditAddons({ email }: { email: string | null }) {
     return () => { disposed = true; };
   }, [email]);
 
+  async function startCheckout(addon: ProCreditAddon) {
+    if (!email || busy) return;
+    setBusy(addon.id);
+    setNotice(null);
+    try {
+      const response = await authedFetch('/api/app/billing/pro-addon-checkout', email, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, addon: addon.id, billing: annual ? 'annual' : 'monthly' }),
+      });
+      const data: { success?: boolean; url?: string; code?: string; error?: string } = await response.json().catch(() => ({}));
+      if (response.ok && data.success && typeof data.url === 'string') {
+        window.location.assign(data.url);
+        return;
+      }
+      if (response.status === 409 && data.code === 'addon_already_active') {
+        setOwnership((prev) => ({ email, addons: new Set([...(prev?.email === email ? prev.addons ?? [] : []), addon.id]) }));
+        setNotice('You already have this add-on. Manage it in Billing.');
+      } else {
+        setNotice(data.error || 'Checkout is unavailable right now. Try again shortly.');
+      }
+    } catch {
+      setNotice('Checkout is unavailable right now. Try again shortly.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <section className="rounded-xl border border-white/[0.07] bg-surface p-4" data-testid="pro-credit-addons" aria-labelledby="pro-addons-h">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -78,6 +112,7 @@ export default function ProCreditAddons({ email }: { email: string | null }) {
           {activeAddons === null ? 'Could not verify add-ons. Reload Billing to try again.' : 'Checking your active add-ons…'}
         </p>
       )}
+      {notice && <p className="mt-3 text-[12px] text-amber-300" role="alert">{notice}</p>}
       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         {PRO_CREDIT_ADDONS.map((a) => (
           <div key={a.id} className={`rounded-lg border p-3 ${pending === a.id ? 'border-emerald-400/60' : 'border-white/[0.08]'}`}>
@@ -86,12 +121,14 @@ export default function ProCreditAddons({ email }: { email: string | null }) {
             {activeAddons?.has(a.id) ? (
               <p className="mt-2.5 text-[12px] font-semibold text-emerald-300">Manage existing add-on in Billing</p>
             ) : activeAddons ? (
-              <a
-                href={addonCheckoutHref(a, annual, email)}
-                className="mt-2.5 inline-flex min-h-[36px] w-full items-center justify-center rounded-lg bg-emerald-500 px-3 text-[12px] font-semibold text-white hover:bg-emerald-400"
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void startCheckout(a)}
+                className="mt-2.5 inline-flex min-h-[36px] w-full items-center justify-center rounded-lg bg-emerald-500 px-3 text-[12px] font-semibold text-white hover:bg-emerald-400 disabled:opacity-60"
               >
-                Add +{fmt(a.credits)}
-              </a>
+                {busy === a.id ? 'Opening checkout…' : `Add +${fmt(a.credits)}`}
+              </button>
             ) : null}
           </div>
         ))}
