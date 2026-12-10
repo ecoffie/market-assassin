@@ -8,6 +8,7 @@
  * jsPDF and docx are imported on demand, so the editor itself stays light.
  */
 import { htmlToBlocks, type Block, type Run } from './editor-html';
+import { stripCitationMarkers } from './submission-text';
 
 export type DocFont = 'times' | 'arial';
 
@@ -37,8 +38,17 @@ export function fitImage(w: number, h: number, maxW: number, maxH = MAX_IMAGE_H)
   return { w: Math.round(w * s), h: Math.round(h * s) };
 }
 
+// The exported file is what gets submitted: citation markers ([1], ¹, [^2]) point at sources the
+// government reader never sees, so they are stripped here — on export only, never in the editor.
+const cleanRuns = (runs: Run[]): Run[] => runs.map((r) => ({ ...r, text: stripCitationMarkers(r.text) })).filter((r) => r.text.length > 0);
+function submissionBlock(b: Block): Block {
+  if (b.kind === 'heading' || b.kind === 'paragraph') return { ...b, runs: cleanRuns(b.runs) };
+  if (b.kind === 'list') return { ...b, items: b.items.map(cleanRuns) };
+  return { ...b, caption: stripCitationMarkers(b.caption) };
+}
+
 async function preloadImages(sections: ExportSection[], loadImage: ExportInput['loadImage']) {
-  const blocksBySection = sections.map((s) => ({ label: s.label, blocks: htmlToBlocks(s.html) }));
+  const blocksBySection = sections.map((s) => ({ label: s.label, blocks: htmlToBlocks(s.html).map(submissionBlock) }));
   const srcs = new Set<string>();
   for (const s of blocksBySection) for (const b of s.blocks) if (b.kind === 'image' && b.src) srcs.add(b.src);
   const images = new Map<string, LoadedImage | null>();
