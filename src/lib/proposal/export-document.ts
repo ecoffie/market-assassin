@@ -40,15 +40,45 @@ export function fitImage(w: number, h: number, maxW: number, maxH = MAX_IMAGE_H)
 
 // The exported file is what gets submitted: citation markers ([1], ¹, [^2]) point at sources the
 // government reader never sees, so they are stripped here — on export only, never in the editor.
-const cleanRuns = (runs: Run[]): Run[] => runs.map((r) => ({ ...r, text: stripCitationMarkers(r.text) })).filter((r) => r.text.length > 0);
-function submissionBlock(b: Block): Block {
-  if (b.kind === 'heading' || b.kind === 'paragraph') return { ...b, runs: cleanRuns(b.runs) };
-  if (b.kind === 'list') return { ...b, items: b.items.map(cleanRuns) };
+//
+// Cleaning runs one at a time missed a marker split across formatting ("<em>[</em>1]") and removed only
+// the first run of a footnote definition ("[^1]: <em>Source title</em> https://…"), so the source still
+// reached the file. The whole paragraph / list item is cleaned as ONE string, and the kept characters
+// are handed back to the runs they came from, so bold / italic / underline survive.
+function cleanRuns(runs: Run[]): Run[] {
+  const joined = runs.map((r) => r.text).join('');
+  const cleaned = stripCitationMarkers(joined);
+  if (cleaned === joined) return runs;
+  const owner: number[] = [];
+  runs.forEach((r, i) => { for (let k = 0; k < r.text.length; k++) owner.push(i); });
+  const texts = runs.map(() => '');
+  // The cleaner only deletes characters, so the cleaned text is a subsequence of the joined text.
+  let j = 0;
+  for (const c of cleaned) {
+    while (j < joined.length && joined[j] !== c) j++;
+    if (j >= joined.length) return runs.map((r) => ({ ...r, text: stripCitationMarkers(r.text) })).filter((r) => r.text.length > 0);
+    texts[owner[j]] += c;
+    j++;
+  }
+  return runs.map((r, i) => ({ ...r, text: texts[i] })).filter((r) => r.text.length > 0);
+}
+const hasText = (runs: Run[]) => runs.some((r) => r.text.trim());
+/** null = the block held only citation material (e.g. a footnote definition) and is dropped. */
+function submissionBlock(b: Block): Block | null {
+  if (b.kind === 'heading' || b.kind === 'paragraph') {
+    const runs = cleanRuns(b.runs);
+    return hasText(runs) || !hasText(b.runs) ? { ...b, runs } : null;
+  }
+  if (b.kind === 'list') {
+    const items = b.items.map((item) => ({ before: item, after: cleanRuns(item) }))
+      .filter(({ before, after }) => hasText(after) || !hasText(before)).map(({ after }) => after);
+    return items.length ? { ...b, items } : null;
+  }
   return { ...b, caption: stripCitationMarkers(b.caption) };
 }
 
 async function preloadImages(sections: ExportSection[], loadImage: ExportInput['loadImage']) {
-  const blocksBySection = sections.map((s) => ({ label: s.label, blocks: htmlToBlocks(s.html).map(submissionBlock) }));
+  const blocksBySection = sections.map((s) => ({ label: s.label, blocks: htmlToBlocks(s.html).map(submissionBlock).filter((b): b is Block => b !== null) }));
   const srcs = new Set<string>();
   for (const s of blocksBySection) for (const b of s.blocks) if (b.kind === 'image' && b.src) srcs.add(b.src);
   const images = new Map<string, LoadedImage | null>();

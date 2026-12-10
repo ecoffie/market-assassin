@@ -30,6 +30,18 @@ describe('stripCitationMarkers', () => {
   });
 });
 
+describe('stripCitationMarkers keeps measurement exponents (Codex #3186)', () => {
+  it('keeps superscript and caret exponents after a unit or a digit', () => {
+    const spec = 'Slab area 500 m², tank 200 m³, density 2.4 kg/m³, accel 9.8 m/s², 200 m^3 and 10^6 cycles, 10⁶ hours, 1,200 sq ft².';
+    expect(stripCitationMarkers(spec)).toBe(spec);
+  });
+
+  it('still strips a superscript or caret citation glued to a word or punctuation', () => {
+    expect(stripCitationMarkers('We delivered 14 migrations¹ and met every milestone.² Data^3 shows it.'))
+      .toBe('We delivered 14 migrations and met every milestone. Data shows it.');
+  });
+});
+
 describe('server .docx export route (src/app/api/app/proposal/export/route.ts)', () => {
   const src = readFileSync(join(__dirname, '../../app/api/app/proposal/export/route.ts'), 'utf8');
 
@@ -67,5 +79,37 @@ describe('editor Word export (buildDocx)', () => {
     expect(text).toContain('NIST 800-53 controls');
     expect(text).not.toMatch(MARKER);
     expect(text).not.toContain('via Mindy');
+  });
+});
+
+describe('editor export cleans citations across formatted runs (Codex #3186)', () => {
+  const docText = async (html: string) => {
+    const blob = await buildDocx({ title: 'T', sections: [{ label: 'S', html }], font: 'times', fontSize: 12, loadImage: async () => null });
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(new Uint8Array(r.result as ArrayBuffer));
+      r.onerror = () => reject(r.error);
+      r.readAsArrayBuffer(blob);
+    });
+    const JSZip = (await import('jszip')).default;
+    return (await (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string'));
+  };
+
+  it('drops a footnote definition whose source text is formatted', async () => {
+    const xml = await docText('<p>Body text stays.</p><p>[^1]: <em>Source title</em> https://example.com/src</p>');
+    const text = xml.replace(/<[^>]+>/g, '');
+    expect(text).toContain('Body text stays.');
+    expect(text).not.toContain('Source title');
+    expect(text).not.toContain('example.com');
+  });
+
+  it('removes a marker split across formatting and keeps the formatting of the prose', async () => {
+    const xml = await docText('<p>We hold <strong>FedRAMP Moderate</strong><em>[</em>1] today.</p><ul><li>NIST <em>controls [2</em>, 4]</li></ul>');
+    const text = xml.replace(/<[^>]+>/g, '');
+    expect(text).toContain('We hold FedRAMP Moderate today.');
+    expect(text).toContain('NIST controls');
+    expect(text).not.toMatch(/\[|\]/);
+    // "FedRAMP Moderate" is still bold in the exported Word file.
+    expect(xml).toMatch(/<w:b\/>[\s\S]{0,400}FedRAMP Moderate/);
   });
 });
