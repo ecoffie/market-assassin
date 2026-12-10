@@ -132,12 +132,28 @@ describe('composeProfileSetup', () => {
       awards: { state: 'ok', value: {} }, keywords: { state: 'ok', value: {} }, sba_profile: sbaMissing,
     }));
     const by = Object.fromEntries(items.map((i) => [i.item, i]));
-    expect(by.sam_registration).toEqual({ item: 'sam_registration', status: 'ok', detail: 'Active until 2027-03-01. Renew soon: 45 days left.' });
+    expect(by.sam_registration).toEqual({ item: 'sam_registration', status: 'ok', detail: "Active until 2027-03-01. Renew soon: 45 days left (per Mindy's copy of SAM.gov; date of Mindy's copy unknown). If you renewed recently, check SAM.gov." });
     expect(by.naics_codes.status).toBe('ok');
     expect(by.service_codes).toMatchObject({ status: 'missing' });
     expect(by.points_of_contact.detail).toBe('2 points of contact registered.');
     expect(by.sba_profile).toEqual({ item: 'sba_profile', status: 'unavailable', detail: 'SBA profile lookup is not available yet; unknown until then: owner, sba keywords.' });
     expect(by.website.status).toBe('unknown');
+  });
+
+  it('the renewal warning says when Mindy\'s copy of SAM.gov was taken and that a recent renewal may not show', () => {
+    const detail = (meta: Record<string, unknown>, entity: Record<string, unknown> = ENTITY) =>
+      Object.fromEntries(composeProfileSetup(ranRun({ sam: { state: 'ok', value: { entity, _meta: { lookup_status: 'found', ...meta } } } }))
+        .map((i) => [i.item, i])).sam_registration.detail;
+    expect(detail({ registration_as_of: '2031-11-27T09:00:00Z' }))
+      .toBe("Active until 2027-03-01. Renew soon: 45 days left (per Mindy's copy of SAM.gov from Nov 27, 2031). If you renewed recently, check SAM.gov.");
+    // The mirror path's as_of is used when registration_as_of is absent.
+    expect(detail({ as_of: '2031-11-20T00:00:00Z' })).toMatch(/from Nov 20, 2031\)/);
+    // Not expiring soon: the expiry is still dated.
+    expect(detail({ registration_as_of: '2031-11-27T09:00:00Z' }, { ...ENTITY, daysUntilExpiration: 300 }))
+      .toBe("Active until 2027-03-01 (per Mindy's copy of SAM.gov from Nov 27, 2031).");
+    // Unknown or unreadable date: said, never invented.
+    expect(detail({ registration_as_of: null })).toMatch(/date of Mindy's copy unknown/);
+    expect(detail({ registration_as_of: 'not-a-date' })).toMatch(/date of Mindy's copy unknown/);
   });
 
   it('a failed SAM lookup is unavailable, never "unregistered"; dependent items are unknown', () => {
