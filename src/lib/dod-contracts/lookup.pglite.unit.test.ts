@@ -378,6 +378,28 @@ describe('helpers', () => {
     expect(bestAnnouncedMatch([order], 'N00024-26-F-6263')).toBe(order);
   });
 
+  it('Reviewer B repros: parent named first, a 4-digit order on the vehicle, and a newer order never shadow the award', () => {
+    const mk = (text: string, date: string): AnnouncedAward =>
+      toAnnouncedAward({ ...parseParagraph(text, 'NAVY', 1), id: ID('d'), announcement_id: ID('b'), announcement_date: date } as DodAwardDbRow);
+    // 1B: no closing parenthesis on the parent; the parent is listed first.
+    const order1b = mk('Lockheed Martin Corp., Moorestown, New Jersey, is awarded a $14,600,000 delivery order under previously awarded contract N00024-25-D-6211 (N00024-26-F-6263) for radar support. Naval Sea Systems Command, Washington, D.C., is the contracting activity.', '2026-10-15');
+    expect(order1b.action).toBe('order');
+    expect(order1b.contract_number).toBe('N00024-26-F-6263');
+    expect(bestAnnouncedMatch([order1b], 'N0002425D6211')).toBeNull();
+    expect(bestAnnouncedMatch([order1b], 'N0002426F6263')).toBe(order1b);
+    // 1C: a legacy 4-digit order whose only listed number is the vehicle.
+    const legacy: AnnouncedAward = { ...order1b, contract_number: 'N00024-25-D-6211', contract_numbers: ['N00024-25-D-6211'], description: 'Acme was awarded a $14,600,000 order (0005) on N00024-25-D-6211.' };
+    expect(bestAnnouncedMatch([legacy], 'N00024-25-D-6211')).toBeNull();
+    // 1C: newest-first [order on the IDIQ, base IDIQ award]: the base award wins.
+    const base: AnnouncedAward = { ...order1b, action: 'award', contract_number: 'N00024-25-D-6211', contract_numbers: ['N00024-25-D-6211'], announced_amount_usd: 900000000, announcement_date: '2026-09-15', description: 'Acme was awarded a $900,000,000 contract (N00024-25-D-6211).' };
+    expect(bestAnnouncedMatch([legacy, base], 'N00024-25-D-6211')).toBe(base);
+    // 1C: newest-first [order on one PIID of a multiple-award IDIQ, the multiple-award IDIQ]: the IDIQ wins.
+    const multi: AnnouncedAward = { ...base, multiple_award: true, announced_amount_usd: null, shared_ceiling_usd: 250000000, contract_number: 'N00024-26-D-4313', contract_numbers: ['N00024-26-D-4312', 'N00024-26-D-4313'] };
+    const orderOn4312: AnnouncedAward = { ...legacy, contract_number: 'N00024-26-D-4312', contract_numbers: ['N00024-26-D-4312'], description: 'Beta was awarded a $10,000,000 order (N00024-26-D-4312).' };
+    expect(bestAnnouncedMatch([orderOn4312, multi], 'N0002426D4312')).toBe(multi);
+    expect(mentionsState('Washington Navy Yard, Washington, D.C.', 'Washington')).toBe(false);
+  });
+
   it('a row with no recognised action that lists several numbers is never promoted; with one number it is', () => {
     const base = toAnnouncedAward({
       id: ID('a'), announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'NAVY', ordinal: 9,

@@ -187,7 +187,9 @@ export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
   const action = r.action ?? null;
   // An order's own number is the one the text names as the order; the other numbers it lists are the contract it is
   // placed under. Never show the parent as the order's number.
-  const orderOwn = action === 'order' ? orderOwnNumbers(r.raw_text, numbers) : [];
+  const orderOwn = action === 'order'
+    ? (() => { const own = orderOwnNumbers(r.raw_text, numbers); return own.length ? own : numbers.filter((n) => !isVehiclePiid(n)); })()
+    : [];
   return {
     contract_number: orderOwn[0] ?? (r.primary_contract_number || numbers[0] || null),
     contract_numbers: numbers,
@@ -251,12 +253,23 @@ export function orderOwnNumbers(text: string, numbers: string[]): string[] {
 }
 
 /**
+ * A vehicle PIID (DFARS 204.1603: 9th character D = IDIQ, A = BOA, G = basic ordering agreement): orders are placed
+ * under it, so an order is never "the award" for it.
+ */
+export function isVehiclePiid(piid: string): boolean {
+  return /^[A-Z0-9]{6}\d{2}[DGA][A-Z0-9]{4,}$/.test(compact(piid));
+}
+
+/**
  * Whether `a` is the action for one of the wanted numbers (compact form), decided from the row, never from a listed
  * number alone: an order only for the number the text names as the order, never for the contract it is placed
- * under; a row with no recognised action that lists several numbers, never (which one is its own is not known).
+ * under and never for a vehicle PIID; a row with no recognised action that lists several numbers, never (which one
+ * is its own is not known).
  */
 function isOwnAction(a: AnnouncedAward, want: Set<string>): boolean {
-  if (a.action === 'order') return orderOwnNumbers(a.description, a.contract_numbers).some((n) => want.has(compact(n)));
+  if (a.action === 'order') {
+    return orderOwnNumbers(a.description, a.contract_numbers).some((n) => want.has(compact(n)) && !isVehiclePiid(n));
+  }
   if (a.action === null && a.contract_numbers.length > 1) return false;
   return !!a.contract_number && want.has(compact(a.contract_number));
 }
@@ -270,7 +283,10 @@ export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): Anno
   const want = new Set(contractNumberCandidates(piid).map(compact));
   const own = awards.filter((a) => isOwnAction(a, want));
   const multiOwn = awards.filter((a) => a.multiple_award && a.action === 'award' && a.contract_numbers.some((n) => want.has(compact(n))));
-  return own.find((a) => a.action !== 'modification') ?? multiOwn[0] ?? own[0] ?? null;
+  // The award itself first (single or multiple-award), however new a later order or modification is; then the
+  // order's own number; then any other own row (a modification is last, and award-detail never shows one as the award).
+  return own.find((a) => a.action === 'award') ?? multiOwn[0]
+    ?? own.find((a) => a.action === 'order') ?? own.find((a) => a.action !== 'modification') ?? own[0] ?? null;
 }
 
 const lower = (s: string | null | undefined) => String(s ?? '').toLowerCase();
