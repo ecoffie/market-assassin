@@ -459,12 +459,16 @@ across both sessions: $26.96. Tooling added for the next run: `.claude/agents/go
 `.claude/agents/govcon-label-verifier.md`, `.claude/skills/benchmark-run/SKILL.md`, `scripts/incumbent-eval/run-budgeted.mts`,
 `followon-dates.mts`, `label-pipeline.mts` (replays this labelling exactly: 838 parents, 0 outcome differences).
 
+Dashboard: `#incumbent-postcutoff` under the incumbent section (page v41), datasets `incumbentPost` / `incumbentPostFind` from
+`scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`.
+
 Reproduce: `build-wide.mts --out-dir out/postcutoff-wide --from 2026-01-01 --to 2027-03-31 --sign-from 2012 --sign-to 2025 --n 4000 --per-agency 150 --concurrency 3 --exclude-labels scripts/incumbent-eval/labels-postcutoff.json`,
 then the `benchmark-run` skill steps 2-7 with `--labels labels-postcutoff-all.json` and `--out-dir out/postcutoff-all`.
 
 ## Log
 
 - 2026-12-09: T4 post-cutoff v2: 838 parents labelled (582 by 12 labeller agents + 4 verifiers, 24 of 68 rejected), 66 scored (47/19). Facts: Gemini 4 Neon 0.75, Luna 0.72, Terra 0.70; record-numbers baseline 0.54 (was 0.79). Web arm 35-41% right: ~60% "not found" (post-cutoff awards not in search indexes). $19.77. Labeller/verifier agents, benchmark-run skill and budgeted runner added.
+- 2026-12-10: T4 post-cutoff v2 posted to the dashboard (`#incumbent-postcutoff`, two tables beside the original T4 numbers).
 - 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.25-0.3 wide); re-run after DoD posting lag (about March 2027).
 - 2026-12-07: Open-weight baselines on T4 + T5 (GLM 5.3 best: 0.73 / 59.5%). T4 web finished (Gemini 67%/59% on losses, Terra 54%/24%). Held-out: Mindy (Haiku + Mindy data) 23/34 with 28 false alarms; Terra + web 21/34, 47. Key limit raised to $400; $195 used. Opus not rerun (cost).
 
