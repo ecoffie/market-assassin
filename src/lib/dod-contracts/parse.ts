@@ -65,13 +65,20 @@ const MONTHS: Record<string, number> = {
   dec: 12, december: 12,
 };
 
-/** "Dec. 4, 2026" / "December 4, 2026" / "Sept. 30, 2031" -> "2026-12-04". */
+/** Days in a calendar month (Gregorian leap years: 2000 and 2020 leap, 2100 not). */
+const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/**
+ * "Dec. 4, 2026" / "December 4, 2026" / "Sept. 30, 2031" -> "2026-12-04". A date that is not on the calendar
+ * ("Feb. 29, 2018", "April 31, 2017") is null (unknown), never clamped to a nearby real day: Postgres rejects it (22008).
+ */
 export function parseDate(s: string): string | null {
   const m = s.match(/\b([A-Z][a-z]{2,8})\.?\s+(\d{1,2}),\s+(\d{4})\b/);
   if (!m) return null;
   const mo = MONTHS[m[1].toLowerCase()];
   const d = Number(m[2]);
-  if (!mo || d < 1 || d > 31) return null;
+  const y = Number(m[3]);
+  if (!mo || d < 1 || y < 1 || d > daysInMonth(y, mo)) return null;
   return `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
@@ -189,6 +196,28 @@ export function completionDatePrecision(text: string): 'day' | 'month' | null {
   for (const re of COMPLETION_MONTH) {
     const m = text.match(re);
     if (m && MONTHS[m[1].toLowerCase()]) return 'month';
+  }
+  return null;
+}
+
+/**
+ * The completion date the paragraph states, ISO. A full date wins ("Sept. 30, 2027"; "with a Dec. 13, 2014, performance
+ * completion date"). A month and year only ("is expected to be completed by September 2027") is the LAST day of that
+ * month: "completed by/in September 2027" means no later than its end. Null when no completion date is stated.
+ */
+export function completionDate(text: string): string | null {
+  for (const re of [...COMPLETION_FULL, COMPLETION_TRAILING]) {
+    const m = text.match(re);
+    const d = m ? parseDate(m[1].replace(/,\s*(\d{4})$/, ', $1')) : null;
+    if (d) return d;
+  }
+  for (const re of COMPLETION_MONTH) {
+    const m = text.match(re);
+    const mo = m ? MONTHS[m[1].toLowerCase()] : undefined;
+    if (!m || !mo) continue;
+    const y = Number(m[2]);
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    return `${y}-${String(mo).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
   }
   return null;
 }

@@ -259,10 +259,11 @@ describe('searchAnnouncedAwards', () => {
 });
 
 describe('helpers', () => {
-  it('best match: with only a modification on file, the modification is returned (never nothing)', async () => {
+  it('best match: with only a modification on file there is no announced award (the modification stays a related action)', async () => {
     const r = await lookupAnnouncedByContractNumber(source, 'W912EQ25C0001');
     if (r.state !== 'found') throw new Error(r.state);
-    expect(bestAnnouncedMatch(r.awards, 'W912EQ25C0001')?.action).toBe('modification');
+    expect(r.awards.map((a) => a.action)).toEqual(['modification']);
+    expect(bestAnnouncedMatch(r.awards, 'W912EQ25C0001')).toBeNull();
   });
 
   it('best match: never promotes an order referencing a parent IDIQ, but matches every PIID on a multiple-award IDIQ', async () => {
