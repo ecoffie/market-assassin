@@ -29,15 +29,41 @@ const h = vi.hoisted(() => ({
   kvGetFails: false,
   profileFails: false,
   advocate: false as boolean | null, // null = the private registry is unavailable
+  memberGrantFails: false,
+  proRevokeFails: false,
+  deferredSets: [] as Array<{ key: string; value: unknown; opts: unknown }>,
+  deferredDeleted: [] as string[],
+  deferredSetFails: false,
+  fallbackRows: [] as Array<Record<string, unknown>>,
 }));
 
-vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async (k: string) => { if (h.kvGetFails) throw new Error('kv down'); return k.startsWith('ospro:') ? h.osproKv : null; }), set: vi.fn(async () => 'OK') } }));
+vi.mock('@vercel/kv', () => ({ kv: {
+  del: vi.fn(async (k: string) => {
+    if (k.startsWith('stripe:deferred-cancellation:')) { h.deferredDeleted.push(k); return 1; }
+    if (h.kvFails) throw new Error('kv down');
+    h.kvDeleted.push(k); return 1;
+  }),
+  get: vi.fn(async (k: string) => { if (h.kvGetFails) throw new Error('kv down'); return k.startsWith('ospro:') ? h.osproKv : null; }),
+  set: vi.fn(async (key: string, value: unknown, opts: unknown) => {
+    if (key.startsWith('stripe:deferred-cancellation:')) {
+      if (h.deferredSetFails) throw new Error('kv down');
+      h.deferredSets.push({ key, value, opts });
+    }
+    return 'OK';
+  }),
+} }));
 vi.mock('@/lib/briefings/access', () => ({
   grantBriefingsAccess: vi.fn(async () => true),
-  revokeBriefingsAccessBothSides: vi.fn(async (e: string) => { h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] }; }),
+  revokeBriefingsAccessBothSides: vi.fn(async (e: string) => {
+    if (h.proRevokeFails) return { ok: false, wroteKv: true, wroteProfile: false, failures: ['profile update failed: db down'] };
+    h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] };
+  }),
 }));
 vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false, advocateStatus: () => h.advocate, ADVOCATE_REGISTRY_UNAVAILABLE: 'advocate registry unavailable' }));
-vi.mock('@/lib/admin/member-grants', () => ({ applyMemberGrant: vi.fn(async (input: Record<string, unknown>) => { h.membershipRevokes.push(input); return { success: true }; }) }));
+vi.mock('@/lib/admin/member-grants', () => ({ applyMemberGrant: vi.fn(async (input: Record<string, unknown>) => {
+  if (h.memberGrantFails) return { success: false, error: 'profile write failed' };
+  h.membershipRevokes.push(input); return { success: true };
+}) }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
 vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
 vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));
@@ -83,6 +109,7 @@ vi.mock('@supabase/supabase-js', () => ({
         order: () => q,
         limit: () => q,
         then: (res: (v: unknown) => unknown) => res({ data: table === 'mi_admin_grants' && h.membershipGrant ? [h.membershipGrant] : [], error: null }),
+        insert: async (row: Record<string, unknown>) => { if (table === 'access_grants') h.fallbackRows.push(row); return { error: null }; },
         update: (u: Record<string, unknown>) => {
           if (table === 'user_profiles') h.profileUpdates.push(u);
           if (table === 'user_notification_settings') h.settingsUpdates.push(u);
@@ -114,6 +141,7 @@ beforeEach(() => {
   h.membershipGrant = null; h.membershipRevokes = [];
   h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
   h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false; h.profileFails = false; h.advocate = false;
+  h.memberGrantFails = false; h.proRevokeFails = false; h.deferredSets = []; h.deferredDeleted = []; h.deferredSetFails = false; h.fallbackRows = [];
 });
 
 describe('FHC subscription end (Stripe webhook)', () => {
@@ -459,5 +487,112 @@ describe('a revocation still failing after an hour of Stripe retries alerts ops 
     const r = await post(aged(event('evt_ra3', 'customer.subscription.deleted', 'canceled'), 5));
     expect(r.status).toBe(500);
     expect(revAlerts()).toHaveLength(0);
+  });
+});
+
+describe('a failed Pro revocation is never acknowledged (Reviewer B #3080 item 1)', () => {
+  const memberGrant = () => { h.membershipGrant = { actor_email: MEMBERSHIP_GRANT_ACTOR, action: 'grant', tier: 'pro' }; };
+
+  it('Pro Member: a failed revoke write keeps FHC revoked, answers non-2xx, and the redelivery revokes Pro', async () => {
+    memberGrant();
+    h.memberGrantFails = true;
+    const cancellation = event('evt_member_write_fail', 'customer.subscription.deleted', 'canceled');
+
+    const first = await post(cancellation);
+    expect(first.status).toBe(500);
+    expect(await first.json()).toMatchObject({ received: false, action: 'revocation_incomplete', retry: 'membership_pro', reason: 'membership_revoke_failed' });
+    // The independent FHC work was preserved, not skipped.
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
+    expect(h.kvDeleted).toEqual(expect.arrayContaining(['ma:member@example.com', 'ospro:member@example.com']));
+    expect(h.membershipRevokes).toEqual([]);
+
+    h.memberGrantFails = false; // write recovers; Stripe redelivers the SAME event
+    const replay = await post(cancellation);
+    expect(replay.status).toBe(200);
+    expect((await replay.json()).action).toBe('revoked');
+    expect(h.membershipRevokes).toEqual([expect.objectContaining({ targetEmail: 'member@example.com', tier: 'pro', action: 'revoke' })]);
+  });
+
+  it('Pro Member: a revoke that THROWS is also non-2xx (it used to be swallowed as a kept check)', async () => {
+    memberGrant();
+    const { applyMemberGrant } = await import('@/lib/admin/member-grants');
+    vi.mocked(applyMemberGrant).mockRejectedValueOnce(new Error('supabase timeout'));
+    const first = await post(event('evt_member_throw', 'customer.subscription.deleted', 'canceled'));
+    expect(first.status).toBe(500);
+    expect(await first.json()).toMatchObject({ reason: 'membership_revoke_failed' });
+  });
+
+  it('Pro Member: a failed revoke is not hidden when FHC has nothing to revoke (purchases keep both tool flags)', async () => {
+    memberGrant();
+    h.memberGrantFails = true;
+    h.purchases = [
+      { product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed' },
+      { product_id: 'market-assassin-standard', product_name: 'Market Assassin Standard', tier: 'standard', status: 'completed' },
+    ];
+    const r = await post(event('evt_member_nothing_fhc', 'customer.subscription.deleted', 'canceled'));
+    expect(h.profileUpdates).toEqual([]);
+    expect(r.status).toBe(500);
+    expect(await r.json()).toMatchObject({ reason: 'membership_revoke_failed' });
+  });
+
+  it('Mindy app: a failed Pro revoke write answers 500 (it answered 200 with a check_failed alert), and the redelivery revokes', async () => {
+    const appItem = { price: { id: 'price_app', product: 'prod_UI5RXVGKsdywuf', metadata: {} } };
+    const appEnd = event('evt_app_write_fail', 'customer.subscription.deleted', 'canceled', appItem, 'sub_app');
+    h.proRevokeFails = true;
+    const first = await post(appEnd);
+    expect(first.status).toBe(500);
+    expect(await first.json()).toMatchObject({ received: false, action: 'revocation_incomplete' });
+    expect(h.proRevoked).toEqual([]);
+
+    h.proRevokeFails = false;
+    const replay = await post(appEnd);
+    expect(replay.status).toBe(200);
+    expect((await replay.json()).result).toMatchObject({ revokedPro: true });
+    expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+});
+
+describe('every deferred cancellation has a durable record (Reviewer B #3080 item 2)', () => {
+  const appItem = { price: { id: 'price_app', product: 'prod_UI5RXVGKsdywuf', metadata: {} } };
+
+  it('app path: the 503 writes one nx KV record keyed by mode and event id; the completing redelivery removes it', async () => {
+    const cancel = event('evt_defer_app', 'customer.subscription.deleted', 'canceled', appItem, 'sub_app');
+    h.advocate = null;
+    expect((await post(cancel)).status).toBe(503);
+    expect(h.deferredSets).toEqual([{
+      key: 'stripe:deferred-cancellation:live:evt_defer_app',
+      value: expect.objectContaining({ eventId: 'evt_defer_app', subscriptionId: 'sub_app', kind: 'Mindy app' }),
+      opts: { nx: true },
+    }]);
+    expect(JSON.stringify(h.deferredSets[0].value)).not.toMatch(/example\.com/);
+    expect(h.deferredDeleted).toEqual([]);
+
+    h.advocate = false;
+    expect((await post(cancel)).status).toBe(200);
+    expect(h.deferredDeleted).toEqual(['stripe:deferred-cancellation:live:evt_defer_app']);
+  });
+
+  it('Pro Member path: the 503 writes a record and the independent FHC revocation still runs', async () => {
+    h.advocate = null;
+    h.membershipGrant = { actor_email: MEMBERSHIP_GRANT_ACTOR, action: 'grant', tier: 'pro' };
+    const cancel = event('evt_defer_member', 'customer.subscription.deleted', 'canceled');
+    expect((await post(cancel)).status).toBe(503);
+    expect(h.deferredSets.map((x) => x.key)).toEqual(['stripe:deferred-cancellation:live:evt_defer_member']);
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false });
+
+    h.advocate = false;
+    expect((await post(cancel)).status).toBe(200);
+    expect(h.deferredDeleted).toEqual(['stripe:deferred-cancellation:live:evt_defer_member']);
+  });
+
+  it('KV store down: the record falls back to a durable Supabase row, and Stripe still gets a retryable 503', async () => {
+    h.advocate = null;
+    h.deferredSetFails = true;
+    const r = await post(event('evt_defer_kv_down', 'customer.subscription.deleted', 'canceled', appItem, 'sub_app'));
+    expect(r.status).toBe(503);
+    expect(h.fallbackRows).toEqual([expect.objectContaining({
+      capability: 'stripe_cancellation_deferred', action: 'deferred',
+      metadata: expect.objectContaining({ event_id: 'evt_defer_kv_down', subscription_id: 'sub_app', mode: 'live' }),
+    })]);
   });
 });

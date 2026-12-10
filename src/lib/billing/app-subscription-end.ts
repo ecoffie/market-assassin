@@ -116,6 +116,8 @@ export interface EndAccessResult {
   revokedTeam: boolean;
   keep?: KeepReason;
   detail?: string;
+  /** A Pro/Team revocation write failed (as opposed to a lookup failing): the caller must not acknowledge the event. */
+  revokeFailed?: boolean;
 }
 
 /**
@@ -156,19 +158,21 @@ export async function endAppAccessIfNoOtherSource(
   // Team access goes when the Team sub ends and no other Team sub is live (Pro may still stay).
   let revokedTeam = false;
   let teamFailure: string | undefined;
+  let teamFailed = false;
   if (endedWasTeam && !otherTeam) {
     const r = await deps.revokeTeam(normalized);
     revokedTeam = r.ok;
-    if (!r.ok) teamFailure = r.failure;
+    if (!r.ok) { teamFailure = r.failure; teamFailed = true; }
   }
 
+  const teamFlag = teamFailed ? { revokeFailed: true as const } : {};
   if (others.length > 0) {
-    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'other_live_app_subscription', detail: teamFailure };
+    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'other_live_app_subscription', detail: teamFailure, ...teamFlag };
   }
   if (liveMembership) {
-    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'live_membership', detail: teamFailure };
+    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'live_membership', detail: teamFailure, ...teamFlag };
   }
-  if (lifetime) return { action: 'kept', revokedPro: false, revokedTeam, keep: 'lifetime_purchase', detail: teamFailure };
+  if (lifetime) return { action: 'kept', revokedPro: false, revokedTeam, keep: 'lifetime_purchase', detail: teamFailure, ...teamFlag };
 
   const r = await deps.revokePro(normalized);
   return {
@@ -177,5 +181,6 @@ export async function endAppAccessIfNoOtherSource(
     revokedTeam,
     ...(r.ok ? {} : { keep: 'check_failed' as const }),
     detail: [teamFailure, ...r.failures].filter(Boolean).join('; ') || undefined,
+    ...(r.ok && !teamFailed ? {} : { revokeFailed: true as const }),
   };
 }
