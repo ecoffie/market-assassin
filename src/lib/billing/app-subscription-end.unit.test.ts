@@ -71,3 +71,19 @@ describe('endAppAccessIfNoOtherSource', () => {
     expect(r2).toMatchObject({ revokedTeam: true, revokedPro: false, keep: 'other_live_app_subscription' });
   });
 });
+
+describe('a failed revocation WRITE is reported, not kept as a lookup failure', () => {
+  it('revokePro failing sets revokeFailed; a lookup failure does not', async () => {
+    const failed = await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), deps({ revokePro: vi.fn(async () => ({ ok: false, failures: ['profile update failed: db down'] })) }));
+    expect(failed).toMatchObject({ action: 'kept', revokedPro: false, revokeFailed: true });
+    const lookup = await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), deps({ listPurchases: vi.fn(async () => { throw new Error('boom'); }) }));
+    expect(lookup).toMatchObject({ action: 'kept', keep: 'check_failed' });
+    expect(lookup.revokeFailed).toBeUndefined();
+  });
+
+  it('a failed Team revoke is reported even when Pro is kept by another source', async () => {
+    const teamSub = sub('s_team', 'canceled', { tier: 'team' });
+    const r = await endAppAccessIfNoOtherSource('a@x.com', teamSub, deps({ revokeTeam: vi.fn(async () => ({ ok: false, failure: 'db down' })), listPurchases: vi.fn(async () => [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle' }]) }));
+    expect(r.revokeFailed).toBe(true);
+  });
+});
