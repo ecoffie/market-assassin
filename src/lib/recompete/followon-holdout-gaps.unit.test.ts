@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MIN_YEARLY_SHARE, ROUND_MIN_OTHERS, familyMatch, matchFollowOn, parentYearlyValue,
+  type FollowOnCandidate, type FollowOnParentRecord,
+} from './followon-match';
+import { placeEvidence, placeTerms } from './place-terms';
+
+// The three misses the 2026-12-08 follow-on holdout left after #3164 (issue #3171). Each fixture is a real USAspending
+// row from scripts/incumbent-eval/labels-holdout.json (the labels file itself stays on the eval branch). Dates are the
+// awards' own, except an end date inside the audit-test-clock window, moved back (the matcher never reads it).
+
+const cand = (o: Partial<FollowOnCandidate>): FollowOnCandidate => ({
+  piid: 'X', recipient_name: null, recipient_uei: null, start: '2023-07-01', end: '2025-06-30', amount: 5_000_000, description: null,
+  awarding_office: null, awarding_sub_agency: null, place_state: null, naics_code: null, psc_code: null, ...o,
+});
+
+describe('gap 1: no place-of-performance state, so the country or mission has to match', () => {
+  // SAQMMA16C0217: Bangkok guard contract, G4S. Labelled lost to the Securitas Thailand JV (19AQMM23C0042). #3164 kept it
+  // through the G4S India JV (19AQMM23F0377) on the shared word G4S.
+  const bangkok: FollowOnParentRecord = {
+    piid: 'SAQMMA16C0217', incumbent_name: 'G4S SECURE INTEGRATION LLC', incumbent_uei: 'DQLPJN54UMW4', incumbent_parent_uei: 'QW12SATJLKM9',
+    naics_code: '561612', psc_code: 'S206', awarding_sub_agency: 'Department of State', awarding_office: 'ACQUISITIONS - AQM MOMENTUM',
+    description: 'IGF::OT::IGF PURCHASE OF LOCAL GUARD SERVICES FOR THE U.S MISSION BANGKOK.', place_of_performance_state: null,
+    period_of_performance_current_end: '2023-06-30',
+  };
+  const india = cand({
+    piid: '19AQMM23F0377', recipient_name: 'G4S INDIA JV', recipient_uei: 'Z3HSBNQJWYD9', amount: 27_500_514, end: '2027-06-30',
+    awarding_sub_agency: 'Department of State', naics_code: '561612', psc_code: 'S206', description: 'LOCAL GUARD SERVICES FOR US MISSION INDIA',
+  });
+  const others = [
+    cand({ piid: '19AQMM23C0046', recipient_name: 'OTHER CO', recipient_uei: 'AAAA1111BBBB', description: 'WINDOW CLEANING SERVICES', awarding_sub_agency: 'Department of State', psc_code: 'S201' }),
+    cand({ piid: '19AQMM23C0047', recipient_name: 'THIRD CO', recipient_uei: 'CCCC2222DDDD', description: 'ELEVATOR REPAIR', awarding_sub_agency: 'Department of State', psc_code: 'J036' }),
+  ];
+
+  it('does not keep the Bangkok contract through the G4S India JV', () => {
+    const m = matchFollowOn(bangkok, [india, ...others]);
+    expect(m).toMatchObject({ outcome: 'unknown', award: null });
+    expect(m.reasons.join(' ')).toContain('another country or mission');
+  });
+
+  it('does not take the other mission\'s award as a loss either', () => {
+    const securitas = cand({ ...india, piid: '19AQMM23C0115', recipient_name: 'SECURITAS A S AND SCIS JV', recipient_uei: 'S1', description: 'LOCAL GUARD SERVICES FOR U.S. MISSION COPENHAGEN, DENMARK' });
+    expect(matchFollowOn(bangkok, [securitas, ...others]).outcome).toBe('unknown');
+  });
+
+  it('refuses the name link itself when the missions differ, not only the ranking', () => {
+    expect(familyMatch(bangkok, india)).toBe(null);
+  });
+
+  it('still keeps the India contract through the G4S India JV: the mission matches', () => {
+    // SAQMMA17C0003C, labelled KEPT to 19AQMM23F0377.
+    const mission: FollowOnParentRecord = { ...bangkok, piid: 'SAQMMA17C0003C', description: 'LOCAL GUARD CONTRACT FOR MISSION INDIA. THIS IS A CONTINUATION OF SAQMMA17C0003.' };
+    expect(familyMatch(mission, india)).toBe('name');
+    expect(matchFollowOn(mission, [india, ...others])).toMatchObject({ outcome: 'kept', family: 'name', award: { piid: '19AQMM23F0377' } });
+  });
+
+  it('does not count a name link when the parent names no place at all', () => {
+    expect(familyMatch({ ...bangkok, description: 'IGF::OT::IGF' }, india)).toBe(null);
+  });
+
+  it('leaves a parent that has a state alone: the state rules decide, as before', () => {
+    expect(familyMatch({ ...bangkok, place_of_performance_state: 'VA' }, india)).toBe('name');
+  });
+
+  it('never needs a place for a same-UEI or same-parent-UEI link', () => {
+    expect(familyMatch({ ...bangkok, description: 'IGF::OT::IGF' }, cand({ recipient_uei: 'DQLPJN54UMW4', description: 'MISSION PERU' }))).toBe('same_uei');
+    expect(familyMatch(bangkok, cand({ recipient_uei: 'QW12SATJLKM9' }))).toBe('same_parent_uei');
+  });
+
+  describe('placeTerms', () => {
+    it.each([
+      ['LOCAL GUARD SERVICES FOR U.S. MISSION COPENHAGEN, DENMARK', ['COPENHAGEN', 'DENMARK']],
+      ['THE FOLLOWING IS THE CONTRACT AWARD FOR LOCAL GUARD SERVICES TO US MISSION UNITED KINGDOM.', ['UNITED KINGDOM']],
+      ['LOCAL GUARD SERVICES - US MISSION GREECEIGF::CL::IGF', ['GREECE']],
+      ['THAILAND,  LOCAL GUARD PROGRAM', ['THAILAND']],
+      ['MISSION UK GUARDS', ['UNITED KINGDOM']],
+      ['PORTFOLIO MANAGEMENT SERVICES', []],
+    ])('reads %s', (text, terms) => {
+      expect([...placeTerms(text)].sort()).toEqual([...terms].sort());
+    });
+
+    it('answers match, mismatch or unknown', () => {
+      expect(placeEvidence('MISSION INDIA', 'LOCAL GUARDS, INDIA')).toBe('match');
+      expect(placeEvidence('MISSION BANGKOK', 'MISSION INDIA')).toBe('mismatch');
+      expect(placeEvidence('MISSION BANGKOK', 'GUARD SERVICES')).toBe('unknown');
+    });
+
+    it('is not fooled by a clause that runs on into the next sentence', () => {
+      // 19AQMM18C0067 (Monrovia) and its labelled follow-on 19AQMM23C0081.
+      const next = 'LOCAL GUARD UNIFORMED AND ARMED SERVICES ON BEHALF OF THE US AMERICAN MISSION MONROVIA WHICH REQUIRES THE CONTRACTOR TO PREVENT LOSS';
+      expect(placeEvidence('LOCAL GUARD SERVICES U.S. MISSION MONROVIA, LIBERIA', next)).toBe('match');
+      expect(placeEvidence(next, 'LOCAL GUARD SERVICES U.S. MISSION MONROVIA, LIBERIA')).toBe('match');
+    });
+  });
+});
+
+describe('gap 2: a follow-on worth a small fraction of the parent\'s yearly value does not count', () => {
+  // W911QY18C0209: Sherpa 6, Natick RDT&E, $24,987,499.73 over 5.1 years (about $4.9M a year). #3164 picked the $0.4M
+  // Raytheon Applied Signal order W911QY23F0104 (California) and called the row lost.
+  const sherpa: FollowOnParentRecord = {
+    piid: 'W911QY18C0209', incumbent_name: 'SHERPA 6 INC', incumbent_uei: 'SAB5XACK9258', incumbent_parent_uei: 'SAB5XACK9258',
+    naics_code: '541512', psc_code: 'R425', awarding_sub_agency: 'Department of the Army', awarding_office: 'W6QK ACC-APG NATICK',
+    description: 'RDT&E', place_of_performance_state: 'MA', period_of_performance_current_end: '2023-10-31',
+    period_of_performance_start: '2018-09-14', total_obligation: 24_987_499.73, potential_total_value: 25_154_513,
+  };
+  const order = cand({
+    piid: 'W911QY23F0104', recipient_name: 'RAYTHEON APPLIED SIGNAL TECHNOLOGY, INC.', recipient_uei: 'YQ8YG53GSM41', start: '2023-06-20', end: '2024-04-30',
+    amount: 377_139, description: 'RDT&E RELATED TO SUSTAINMENT AND TRAINING', awarding_sub_agency: 'Department of the Army', place_state: 'CA',
+    naics_code: '541330', psc_code: 'R425',
+  });
+  const noise = [
+    cand({ piid: 'N1', recipient_name: 'AAA INC', recipient_uei: 'N1', description: 'RANGE FIREFIGHTING SUPPORT', amount: 6_000_000 }),
+    cand({ piid: 'N2', recipient_name: 'BBB INC', recipient_uei: 'N2', description: 'LABORATORY FURNITURE', amount: 6_000_000 }),
+  ];
+
+  it('is the premise: without the size check the small order is taken and the row is called lost', () => {
+    const { total_obligation, potential_total_value, ...unsized } = sherpa;
+    expect(total_obligation).toBeGreaterThan(0);
+    expect(potential_total_value).toBeGreaterThan(0);
+    expect(matchFollowOn(unsized, [order, ...noise])).toMatchObject({ outcome: 'lost', award: { piid: 'W911QY23F0104' } });
+  });
+
+  it('does not pick the $0.4M order for a $4.9M-a-year contract', () => {
+    const m = matchFollowOn(sherpa, [order, ...noise]);
+    expect(m.award?.piid).not.toBe('W911QY23F0104');
+    expect(m.outcome).toBe('unknown');
+    expect(m.reasons.join(' ')).toContain('under 10% of the parent\'s yearly value');
+  });
+
+  it('measures the parent by value per year, counting a short parent as one year', () => {
+    expect(parentYearlyValue(sherpa)).toBeCloseTo(4_872_763, -3);
+    expect(parentYearlyValue({ ...sherpa, period_of_performance_start: '2023-06-01', period_of_performance_current_end: '2023-10-31' })).toBe(24_987_499.73);
+    expect(parentYearlyValue({ ...sherpa, total_obligation: null })).toBe(25_154_513 / ((Date.parse('2023-10-31') - Date.parse('2018-09-14')) / 86_400_000 / 365.25));
+  });
+
+  it('puts the line at 10% of a year, inclusive', () => {
+    expect(MIN_YEARLY_SHARE).toBe(0.1);
+    const yearly = parentYearlyValue(sherpa)!;
+    const same = (amount: number) => cand({ ...order, amount, place_state: 'MA', recipient_name: 'SHERPA 6 INC', recipient_uei: 'SAB5XACK9258' });
+    expect(matchFollowOn(sherpa, [same(yearly * MIN_YEARLY_SHARE), ...noise])).toMatchObject({ outcome: 'kept', award: { piid: 'W911QY23F0104' } });
+    expect(matchFollowOn(sherpa, [same(yearly * MIN_YEARLY_SHARE - 1), ...noise]).outcome).toBe('unknown');
+  });
+
+  it.each([
+    ['no parent obligation or ceiling', { total_obligation: null, potential_total_value: null }],
+    ['no parent start date', { period_of_performance_start: null }],
+    ['a zero obligation and no ceiling', { total_obligation: 0, potential_total_value: null }],
+    ['an end before the start', { period_of_performance_start: '2024-01-01' }],
+  ])('skips the size check with %s: unknown is never zero', (_label, o) => {
+    expect(matchFollowOn({ ...sherpa, ...o }, [order, ...noise])).toMatchObject({ outcome: 'lost', award: { piid: 'W911QY23F0104' } });
+  });
+
+  it('skips the check for a candidate whose amount is missing or zero', () => {
+    for (const amount of [null, 0]) {
+      expect(matchFollowOn(sherpa, [{ ...order, amount }, ...noise])).toMatchObject({ award: { piid: 'W911QY23F0104' } });
+    }
+  });
+});
+
+describe('gap 3: several awards for the same work the same month, and the incumbent holds one', () => {
+  // PBGC01CT170002: Colchester's investment-management contract. PBGC awarded eight manager contracts (16PBGC24C0033 to
+  // 0040), seven starting 2024-01-01 and Colchester's 0040 on 2024-01-26. #3164 picked 0034 (Pugh Capital) and called it lost.
+  const pbgc: FollowOnParentRecord = {
+    piid: 'PBGC01CT170002', incumbent_name: 'COLCHESTER GLOBAL INVESTORS LIMITED', incumbent_uei: 'WNSGK26EFK15', incumbent_parent_uei: 'WNSGK26EFK15',
+    naics_code: '523110', psc_code: 'R710', awarding_sub_agency: 'Pension Benefit Guaranty Corporation', awarding_office: 'PENSION BENEFIT GUARANTY CORP',
+    description: 'IGF::CT::IGF PORTFOLIO MANAGEMENT SERVICES', place_of_performance_state: null, period_of_performance_current_end: '2023-10-31',
+    period_of_performance_start: '2016-10-01', total_obligation: 14_079_621.02, potential_total_value: 14_079_621.02,
+  };
+  const manager = (n: number, name: string, uei: string, amount: number, o: Partial<FollowOnCandidate> = {}) => cand({
+    piid: `16PBGC24C00${n}`, recipient_name: name, recipient_uei: uei, amount, start: '2024-01-01', end: '2025-12-31',
+    awarding_sub_agency: 'Pension Benefit Guaranty Corporation', awarding_office: 'PENSION BENEFIT GUARANTY CORP',
+    naics_code: '523940', psc_code: 'R710', description: 'PORTFOLIO MANAGEMENT & INVESTMENT ADVICE', ...o,
+  });
+  const round = [
+    manager(33, 'LONGFELLOW INVESTMENT MANAGEMENT CO., LLC', 'Y4QZCWQQU2L5', 2_494_442),
+    manager(34, 'PUGH CAPITAL MANAGEMENT INC', 'DQJ7MXRL9JC8', 3_043_474.38),
+    manager(35, 'RAMIREZ ASSET MANAGEMENT, INC.', 'D5FUT8PZDD88', 1_516_102.44, { description: 'PORTFOLIO MANAGEMENT SERVICES' }),
+    manager(36, 'MERGANSER CAPITAL MANAGEMENT, LLC', 'HLBEVANAE3Q4', 1_821_607.87),
+    manager(37, 'NEW CENTURY ADVISORS LLC', 'XJ7KJADLWF68', 2_140_515.84, { description: 'PORTFOLIO MANAGEMENT SERVICES' }),
+    manager(38, 'NATIONAL INVESTMENT SERVICES OF AMERICA, LLC', 'KM4UVFTAZ2D5', 1_104_408, { description: 'PORTFOLIO MANAGEMENT SERVICES' }),
+    manager(40, 'COLCHESTER GLOBAL INVESTORS LIMITED', 'WNSGK26EFK15', 3_163_817.27, { start: '2024-01-26', end: '2025-07-25', description: 'INVESTMENT MANAGEMENT' }),
+  ];
+  const subscriptions = [
+    cand({ piid: '16PBGC24P0011', recipient_name: 'OCTUS INTELLIGENCE, INC.', recipient_uei: 'YQ5', start: '2024-03-08', end: '2025-03-07', amount: 195_000, description: 'REORG SUBSCRIPTION', awarding_sub_agency: 'Pension Benefit Guaranty Corporation', naics_code: '519290', psc_code: 'R710' }),
+    cand({ piid: '16PBGC24P0012', recipient_name: 'CEM BENCHMARKING INC', recipient_uei: 'W8C', start: '2024-04-08', end: '2025-04-07', amount: 135_000, description: 'FINANCIAL BENCHMARKING SERVICES', awarding_sub_agency: 'Pension Benefit Guaranty Corporation', naics_code: '541611', psc_code: 'R710' }),
+  ];
+
+  it('is the premise: the best-scoring award of the round belongs to someone else', () => {
+    const withoutColchester = round.filter((c) => c.piid !== '16PBGC24C0040');
+    const m = matchFollowOn(pbgc, [...withoutColchester, ...subscriptions]);
+    expect(m.outcome).toBe('lost');
+    expect(m.award?.recipient_name).not.toBe('COLCHESTER GLOBAL INVESTORS LIMITED');
+  });
+
+  it('keeps the contract when the incumbent holds one award of the round', () => {
+    const m = matchFollowOn(pbgc, [...round, ...subscriptions]);
+    expect(m).toMatchObject({ outcome: 'kept', family: 'same_uei', award: { piid: '16PBGC24C0040' } });
+    expect(m.reasons.join(' ')).toContain('multi-award round: 7 similar awards');
+    expect(m.reasons.join(' ')).toContain('2024-01');
+  });
+
+  it('is symmetric: it does not depend on the order the pool arrives in', () => {
+    expect(matchFollowOn(pbgc, [...subscriptions, ...[...round].reverse()])).toMatchObject({ outcome: 'kept', award: { piid: '16PBGC24C0040' } });
+  });
+
+  it('does not take a name-only family inside a round when the parent names no place', () => {
+    const jv = round.map((c) => (c.piid === '16PBGC24C0040' ? { ...c, recipient_uei: 'OTHER', recipient_name: 'COLCHESTER GLOBAL INVESTORS JV', description: 'PORTFOLIO MANAGEMENT SERVICES' } : c));
+    expect(matchFollowOn(pbgc, [...jv, ...subscriptions]).outcome).toBe('lost');
+  });
+
+  it('stays lost when the incumbent holds none of the round', () => {
+    const lost = round.filter((c) => c.piid !== '16PBGC24C0040');
+    expect(matchFollowOn(pbgc, [...lost, ...subscriptions])).toMatchObject({ outcome: 'lost', family: null });
+  });
+
+  it.each([
+    ['a different month', { start: '2024-02-01' }],
+    ['a different sub-agency', { awarding_sub_agency: 'Department of Labor' }],
+    ['a different office', { awarding_office: 'OTHER OFFICE' }],
+    ['other work codes', { psc_code: 'R499', naics_code: '541611' }],
+    ['a bridge-length term', { end: '2024-03-31' }],
+    ['a description that repeats nothing of the round', { description: 'COPIER LEASE' }],
+    ['a site name nothing else in the pool uses', { description: 'PORTFOLIO MANAGEMENT SERVICES SPRINGDALE' }],
+  ])('does not take the incumbent\'s award as part of the round: %s', (_label, o) => {
+    const apart = round.map((c) => (c.piid === '16PBGC24C0040' ? { ...c, ...o } : c));
+    expect(matchFollowOn(pbgc, [...apart, ...subscriptions])).toMatchObject({ outcome: 'lost', family: null });
+  });
+
+  it('does not need the round to share a state: each manager performs from its own office', () => {
+    // Live USAspending rows for 16PBGC24C0033 to 0040: DC, WA, DC, DC, MA, NY, WI and Colchester's DC.
+    const states = ['DC', 'WA', 'NY', 'DC', 'MA', 'WI', 'DC'];
+    const spread = round.map((c, i) => ({ ...c, place_state: states[i] }));
+    expect(matchFollowOn(pbgc, [...spread, ...subscriptions])).toMatchObject({ outcome: 'kept', award: { piid: '16PBGC24C0040' } });
+  });
+
+  it('keeps the round to the parent\'s state when the parent has one', () => {
+    const inDc = { ...pbgc, place_of_performance_state: 'DC' };
+    const mixed = (state: string) => round.map((c) => ({ ...c, place_state: c.piid === '16PBGC24C0040' ? state : 'DC' }));
+    expect(matchFollowOn(inDc, [...mixed('DC'), ...subscriptions])).toMatchObject({ outcome: 'kept', award: { piid: '16PBGC24C0040' } });
+    expect(matchFollowOn(inDc, [...mixed('NM'), ...subscriptions])).toMatchObject({ outcome: 'lost', family: null });
+  });
+
+  it('needs a round: two awards are a split', () => {
+    expect(ROUND_MIN_OTHERS).toBe(2);
+    const two = [round[1], round[6]];
+    expect(matchFollowOn(pbgc, [...two, ...subscriptions])).toMatchObject({ outcome: 'lost', award: { piid: '16PBGC24C0034' } });
+    expect(matchFollowOn(pbgc, [...two, round[3], ...subscriptions])).toMatchObject({ outcome: 'kept', award: { piid: '16PBGC24C0040' } });
+  });
+
+  it('does not rewrite a match that is already the incumbent\'s', () => {
+    const own = round.map((c) => (c.piid === '16PBGC24C0034' ? { ...c, recipient_uei: 'WNSGK26EFK15', recipient_name: 'COLCHESTER GLOBAL INVESTORS LIMITED' } : c));
+    expect(matchFollowOn(pbgc, [...own, ...subscriptions]).family).toBe('same_uei');
+  });
+});
