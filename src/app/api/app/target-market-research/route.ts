@@ -1030,10 +1030,10 @@ export async function POST(request: NextRequest) {
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
             // Same raw-row emptiness rule: only complete, usable finite $0 rows leave it empty.
-            const activityCount = countCategoryActivityRows(catResults);
-            departmentOutcome = !allRawRowsUsable || (!catComplete && activityCount === 0)
-              ? 'failed'
-              : { count: activityCount };
+            departmentOutcome = { count: countCategoryActivityRows(catResults) };
+            if (!allRawRowsUsable || (!catComplete && departmentOutcome.count === 0)) {
+              departmentOutcome = 'failed';
+            }
             // Only mark the department total authoritative when EVERY row had a usable finite
             // amount; a malformed/null row mixed with valid rows leaves the subtotal partial.
             const allDeptRowsValid = allRawRowsUsable;
