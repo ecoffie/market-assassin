@@ -131,6 +131,9 @@ export async function POST(request: NextRequest) {
       // The UI surfaces the honest-gap note when an axis came back thin.
       degraded: report._meta?.degraded ?? false,
       sections_grounded: report._meta?.sections_grounded ?? null,
+      sections_failed: report._meta?.sections_failed ?? [],
+      sections_not_measured: report._meta?.sections_not_measured ?? [],
+      section_status: report._meta?.section_status ?? [],
     });
   } catch (err) {
     console.error('[market-report] generate failed:', err);
