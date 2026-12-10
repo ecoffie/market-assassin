@@ -134,9 +134,22 @@ async function checkCallerTrialEligibility(
   }
 
   // 2) Check Stripe subscriptions across the caller's verified email + verified linked emails.
+  // Require a complete linked-email lookup: degrading to [callerEmail] on error would hide an
+  // existing Pro subscription on a verified linked address and allow a duplicate checkout.
+  let emails: string[];
+  try {
+    emails = await getLinkedEmails(callerEmail, { requireComplete: true });
+  } catch (e) {
+    console.error('[checkout:pro-credits] Linked email lookup failed; refusing checkout:', e);
+    return { status: 'unreadable', reason: 'linked_emails_unavailable' };
+  }
+  if (!Array.isArray(emails) || emails.length === 0) {
+    console.error('[checkout:pro-credits] Linked email lookup returned empty list; refusing checkout');
+    return { status: 'unreadable', reason: 'linked_emails_unavailable' };
+  }
+
   try {
     const stripe = getStripe();
-    const emails = await getLinkedEmails(callerEmail);
     const uniqueEmails = Array.from(new Set([callerEmail, ...emails].map((e) => e.toLowerCase().trim()).filter(Boolean)));
     const seenCustomerIds = new Set<string>();
 
@@ -249,6 +262,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.redirect(eligibility.redirectTo, 303);
   }
   if (eligibility.status === 'unreadable') {
+    if (eligibility.reason === 'linked_emails_unavailable') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Unable to verify linked billing addresses right now. Please try again shortly or manage your plan in Billing.',
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
     return NextResponse.redirect(TRIAL_UNAVAILABLE_URL, 303);
   }
 

@@ -270,14 +270,69 @@ describe('/api/checkout/pro-credits', () => {
     expect(h.sessionsCreate).not.toHaveBeenCalled();
   });
 
+  it('POST refuses checkout with 503 when linked-email lookup fails (never creates a Stripe session)', async () => {
+    h.verifyTwoFactorSessionToken.mockReturnValue({ valid: true, email: 'signin@example.com' });
+    h.resolvePlan.mockResolvedValueOnce('free');
+    // Simulate real getLinkedEmails behavior on DB failure: throws only when requireComplete is true,
+    // otherwise silently degrades to [callerEmail] and would miss a Pro subscription on a linked address.
+    h.getLinkedEmails.mockImplementationOnce(async (email: string, opts?: { requireComplete?: boolean }) => {
+      if (opts?.requireComplete) throw new Error('Linked billing addresses unavailable');
+      return [email];
+    });
+    h.customersList.mockImplementation(async ({ email }: { email: string }) =>
+      email === 'linked-pro@example.com'
+        ? { data: [{ id: 'cus_linked_pro', deleted: false }], has_more: false }
+        : { data: [], has_more: false },
+    );
+    h.subscriptionsList.mockResolvedValue({
+      data: [{ id: 'sub_linked_pro', status: 'active', items: { data: [{ price: { product: MINDY_APP_PRODUCT } }] } }],
+      has_more: false,
+    });
+
+    const { POST } = await import('./route');
+    const res = await POST(formPost({ addon: 'mid', billing: 'monthly', mi_token: 'signed.tok' }));
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body).toEqual(expect.objectContaining({
+      success: false,
+      error: expect.stringMatching(/linked billing addresses/i),
+    }));
+    expect(h.getLinkedEmails).toHaveBeenCalledWith('signin@example.com', { requireComplete: true });
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('POST refuses checkout when an existing Mindy Pro subscription sits on a verified linked email', async () => {
+    h.verifyTwoFactorSessionToken.mockReturnValue({ valid: true, email: 'signin@example.com' });
+    h.resolvePlan.mockResolvedValueOnce('free');
+    h.getLinkedEmails.mockResolvedValueOnce(['signin@example.com', 'linked-pro@example.com']);
+    h.customersList.mockImplementation(async ({ email }: { email: string }) =>
+      email === 'linked-pro@example.com'
+        ? { data: [{ id: 'cus_linked_pro', deleted: false }], has_more: false }
+        : { data: [], has_more: false },
+    );
+    h.subscriptionsList.mockResolvedValueOnce({
+      data: [{ id: 'sub_linked_pro', status: 'active', items: { data: [{ price: { product: MINDY_APP_PRODUCT } }] } }],
+      has_more: false,
+    });
+
+    const { POST } = await import('./route');
+    const res = await POST(formPost({ addon: 'mid', billing: 'monthly', mi_token: 'signed.tok' }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('https://getmindy.ai/app?panel=settings&section=credits&tab=billing');
+    expect(h.getLinkedEmails).toHaveBeenCalledWith('signin@example.com', { requireComplete: true });
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+  });
+
   it('POST allows a verified free user with no prior/live Mindy app trial and prefills customer_email', async () => {
     h.verifyTwoFactorSessionToken.mockReturnValue({ valid: true, email: 'free@example.com' });
     h.resolvePlan.mockResolvedValueOnce('free');
-    h.customersList.mockResolvedValueOnce({ data: [], has_more: false });
+    h.getLinkedEmails.mockResolvedValueOnce(['free@example.com', 'linked-free@example.com']);
+    h.customersList.mockResolvedValue({ data: [], has_more: false });
     const { POST } = await import('./route');
     const res = await POST(formPost({ addon: 'entry', billing: 'monthly', mi_token: 'signed.tok' }));
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('https://checkout.stripe.com/c/pay/cs_test_1');
+    expect(h.getLinkedEmails).toHaveBeenCalledWith('free@example.com', { requireComplete: true });
     expect(h.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({
       customer_email: 'free@example.com',
     }));
