@@ -434,6 +434,17 @@ describe('gap 3: several awards for the same work the same month, and the incumb
       for (const m of everyOrder(parent, awards)) expect(m).toMatchObject({ outcome: 'lost', award: { piid: 'CYB2' }, family: null });
     });
 
+    it('does not keep through a word only one core award carries: a core bridge with an extra JANITORIAL (reviewer A)', () => {
+      const parent = parentOf('CYBERSECURITY MONITORING AND SECURITY INCIDENT RESPONSE');
+      const awards = [
+        buy('CYB2', 'CYBERSECURITY MONITORING AND SECURITY INCIDENT RESPONSE', { recipient_name: 'OTHER CYBER LLC', recipient_uei: 'CYBERUEI0002' }),
+        buy('BR', 'CYBERSECURITY MONITORING AND SECURITY JANITORIAL'),
+        buy('BR2', 'CYBERSECURITY SECURITY MONITORING'),
+        buy('K', 'JANITORIAL', incumbents),
+      ];
+      for (const m of everyOrder(parent, awards)) expect(m).toMatchObject({ outcome: 'lost', award: { piid: 'CYB2' }, family: null });
+    });
+
     it('still keeps a round whose members reach the parent\'s words in one hop', () => {
       // PBGC: Colchester's "INVESTMENT MANAGEMENT" has no word of the parent's, but shares INVESTMENT with awards that do.
       for (const order of [round, [...round].reverse()]) {

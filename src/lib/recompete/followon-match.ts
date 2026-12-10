@@ -336,14 +336,13 @@ function isRoundCohort(p: FollowOnParentRecord, best: FollowOnCandidate, other: 
  * says (a round's awards are worded alike, though not identically: "PORTFOLIO MANAGEMENT SERVICES", "INVESTMENT
  * MANAGEMENT"), and carry no word of its own that nothing else in the pool says: a site name (one Job Corps center among
  * several awarded the same month) means different work, not a share of it. The member must also share a word
- * with `best` or with another core award (one that repeats MATCH_FLOOR of the parent's description), one hop and no
- * chain, so a round the parent's work is not part of cannot turn a confident loss into a keep. Measured against the
+ * that at least two core awards (`best` and the awards that repeat MATCH_FLOOR of the parent's description) use: one hop,
+ * no chain, and no word a single core award carries on its own, so a round the parent's work is not part of cannot turn a confident loss into a keep. Measured against the
  * cohort rather than against `best` alone, so the answer does not depend on which tied award ranks first.
  */
 function roundMates<T extends { c: FollowOnCandidate; sim: number }>(cohort: T[], best: T, df: Map<string, number>, parentTokens: string[]): T[] {
   const tokens = new Map(cohort.map((o) => [o, new Set(descriptionTokens(o.c.description))]));
   const parentSet = new Set(parentTokens);
-  const shares = (a: Set<string>, b: Set<string>) => [...a].some((w) => b.has(w));
   // The core of the round: `best`, and the awards that repeat enough of the parent's own description to be follow-on
   // candidates themselves.
   const core = cohort.filter((o) => o === best || o.sim >= MATCH_FLOOR);
@@ -354,6 +353,8 @@ function roundMates<T extends { c: FollowOnCandidate; sim: number }>(cohort: T[]
     if (!sharedWithRound || [...own].some((w) => df.get(w) === 1 && !parentSet.has(w))) return false;
     // One hop, not a chain: awards that only repeat each other (JANITORIAL CLEANING under a cybersecurity parent), or reach
     // `best` through intermediaries that are not themselves the parent's work, are not the parent's round.
-    return o.sim >= MATCH_FLOOR || core.some((x) => x !== o && shares(own, tokens.get(x)!));
+    // A word a core award carries alone (an extra JANITORIAL on a cybersecurity award) is not a tie: at least two core
+    // awards have to use it.
+    return o.sim >= MATCH_FLOOR || [...own].some((w) => core.filter((x) => x !== o && tokens.get(x)!.has(w)).length >= 2);
   });
 }
