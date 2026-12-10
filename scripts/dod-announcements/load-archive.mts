@@ -82,12 +82,25 @@ for (const a of awards) {
   if (a.work_locations) withWhere++;
   if (a.contracting_activity) withActivity++;
 }
+// A date Postgres would reject (22008) aborts --go; count them in the dry run so a regression shows before any write.
+const isRealDate = (d: string | null | undefined) => {
+  if (d == null) return true;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (!m) return false;
+  const t = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return t.getUTCFullYear() === Number(m[1]) && t.getUTCMonth() === Number(m[2]) - 1 && t.getUTCDate() === Number(m[3]);
+};
+const invalidDates = [
+  ...mapped.announcements.filter((a) => !isRealDate(a.announcement_date)).map((a) => `announcement ${a.id} ${a.announcement_date}`),
+  ...awards.filter((a) => !isRealDate(a.completion_date) || !isRealDate(a.announcement_date)).map((a) => `award ${a.id} ${a.announcement_date} / ${a.completion_date}`),
+];
 const pct = (k: number) => `${awards.length ? ((100 * k) / awards.length).toFixed(1) : '0.0'}%`;
 const dates = mapped.announcements.map((a) => a.announcement_date!).sort();
 console.log(`${go ? 'WRITE' : 'DRY RUN'}: ${rawMode ? 'archived pages' : 'CSV fallback'} ${input}${since ? ` since ${since}` : ''}`);
 console.log(`${csvRows !== null ? `csv rows ${csvRows}; ` : ''}announcements ${mapped.announcements.length} (${dates[0] ?? '-'} to ${dates.at(-1) ?? '-'}); awards ${awards.length}`);
 console.log(`parse_status parsed ${status.parsed} / partial ${status.partial} / unparsed ${status.unparsed}; full text ${withText}; multiple-award ${multiple}; no contract number ${noNumber}`);
 console.log(`completion date ${pct(withCompletion)}; work location ${pct(withWhere)}; buying command ${pct(withActivity)}`);
+console.log(`invalid dates ${invalidDates.length}${invalidDates.length ? ` (first: ${JSON.stringify(invalidDates.slice(0, 5))})` : ''}`);
 console.log(`skipped ${mapped.skipped.length}${mapped.skipped.length ? ` (first: ${JSON.stringify(mapped.skipped.slice(0, 3))})` : ''}`);
 const sample = awards.filter((a) => a.parse_status === 'parsed').slice(-3);
 for (const a of sample) {

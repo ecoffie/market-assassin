@@ -115,6 +115,31 @@ describe('awardFrom primary number (CSV fallback)', () => {
   });
 });
 
+describe('awardFrom primary number: solicitation shapes the CSV carries', () => {
+  const only = (piid: string) => mapArchive([row({ piid, all_piids: piid })]).awardsByAnnouncement.values().next().value![0];
+  it.each([
+    ['all-letter DoDAAC', 'SPMELX16R0009'],
+    ['digit-leading GSA code', '47QTCK-24-R-0001'],
+    ['unhyphenated', 'N4008519R9148'],
+    ['lower case', 'n40085-19-r-9148'],
+    ['5-character serial', 'W912DY26R00012'],
+    ['hyphenated, 5-character serial', 'W912DY-26-R-00012'],
+  ])('%s is never the primary award number (it stays in contract_numbers)', (_label, piid) => {
+    const a = only(piid);
+    expect(a.primary_contract_number).toBeNull();
+    expect(a.contract_numbers).toHaveLength(1);
+  });
+  it.each([
+    ['all-letter DoDAAC award', 'SPMELX16D0009', 'SPMELX16D0009'],
+    ['digit-leading GSA award', '47QTCK-24-F-0001', '47QTCK-24-F-0001'],
+    ['5-character serial award', 'W912DY26C00012', 'W912DY26C00012'],
+    ['unhyphenated award', 'N4008519D9148', 'N40085-19-D-9148'],
+    ['lower-case award', 'n40085-19-c-9148', 'N40085-19-C-9148'],
+  ])('%s still comes back as the primary', (_label, piid, expected) => {
+    expect(only(piid).primary_contract_number).toBe(expected);
+  });
+});
+
 describe('mapRawPages (primary input)', () => {
   const page = {
     date: '2026-09-30', article_id: '4615442',

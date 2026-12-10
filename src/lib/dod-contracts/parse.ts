@@ -65,13 +65,20 @@ const MONTHS: Record<string, number> = {
   dec: 12, december: 12,
 };
 
-/** "Dec. 4, 2026" / "December 4, 2026" / "Sept. 30, 2031" -> "2026-12-04". */
+/** Days in a calendar month (Gregorian leap years: 2000 and 2020 leap, 2100 not). */
+const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/**
+ * "Dec. 4, 2026" / "December 4, 2026" / "Sept. 30, 2031" -> "2026-12-04". A date that is not on the calendar
+ * ("Feb. 29, 2018", "April 31, 2017") is null (unknown), never clamped to a nearby real day: Postgres rejects it (22008).
+ */
 export function parseDate(s: string): string | null {
   const m = s.match(/\b([A-Z][a-z]{2,8})\.?\s+(\d{1,2}),\s+(\d{4})\b/);
   if (!m) return null;
   const mo = MONTHS[m[1].toLowerCase()];
   const d = Number(m[2]);
-  if (!mo || d < 1 || d > 31) return null;
+  const y = Number(m[3]);
+  if (!mo || d < 1 || y < 1 || d > daysInMonth(y, mo)) return null;
   return `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
@@ -102,8 +109,13 @@ const PIID = /\b([A-Z][A-Z0-9]{5})-?(\d{2})-?([A-Z0-9])(?:-| (?=[A-Z0-9]{4}\b))?
  * A DoD solicitation number, not an award: instrument type B (invitation for bids), Q (request for quotations), R (request
  * for proposals) or T (automated request for quotations), DFARS 204.1603. Some paragraphs close with one; it stays in
  * contract_numbers but is never the primary (awarded) number.
+ *
+ * The id is normalised first (upper case, hyphens and spaces removed), so "N4008519R9148" and "n40085-19-r-9148" match,
+ * then read as a 6-character alphanumeric activity code (all-letter DoDAACs like SPMELX, digit-leading GSA codes like
+ * 47QTCK), a 2-digit fiscal year, the type letter and a serial of 4 or more characters (W912DY26R00012). Award types
+ * (C, D, F, P, A, G, H, ...) never match.
  */
-export const isSolicitationNumber = (id: string) => /^[A-Z][A-Z0-9]{5}-\d{2}-[BQRT]-/.test(id);
+export const isSolicitationNumber = (id: string) => /^[A-Z0-9]{6}\d{2}[BQRT][A-Z0-9]{4,}$/.test(id.toUpperCase().replace(/[\s-]+/g, ''));
 
 export function contractNumbers(s: string): string[] {
   const out: string[] = [];

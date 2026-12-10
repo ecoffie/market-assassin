@@ -4,7 +4,7 @@
  * completion date; after it 88.2%.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { completionDate, contractNumbers, isSolicitationNumber, parseParagraph } from './parse';
+import { completionDate, contractNumbers, isSolicitationNumber, parseDate, parseParagraph } from './parse';
 
 // Fixed clock: parsing never reads today's date; the dates below are fixed against this one.
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-10T15:00:00Z')); });
@@ -71,5 +71,53 @@ describe('other fields the accuracy check fixed', () => {
   it('"SPE300-20-D V350": a space for the last hyphen is still a contract number', () => {
     expect(contractNumbers('Philadelphia, Pennsylvania (SPE300-20-D V350).')).toEqual(['SPE300-20-D-V350']);
     expect(contractNumbers('contract N00024-17-C 2480. This')).toEqual(['N00024-17-C-2480']);
+  });
+});
+
+describe('calendar-valid dates only (an impossible date is unknown, never clamped)', () => {
+  it('parseDate rejects days the month does not have, incl. leap-year rules', () => {
+    expect(parseDate('Feb. 29, 2018')).toBeNull();
+    expect(parseDate('April 31, 2017')).toBeNull();
+    expect(parseDate('April 31, 2019')).toBeNull();
+    expect(parseDate('Sept. 31, 2018')).toBeNull();
+    expect(parseDate('Feb. 29, 2100')).toBeNull();
+    expect(parseDate('Feb. 30, 2020')).toBeNull();
+    expect(parseDate('Feb. 29, 2020')).toBe('2020-02-29');
+    expect(parseDate('Feb. 29, 2000')).toBe('2000-02-29');
+    expect(parseDate('Feb. 28, 2100')).toBe('2100-02-28');
+    expect(parseDate('Sept. 30, 2031')).toBe('2031-09-30');
+    expect(parseDate('Dec. 31, 2026')).toBe('2026-12-31');
+    expect(parseDate('Dec. 0, 2026')).toBeNull();
+  });
+  it('completionDate is null for an impossible stated date and does not fall through to a guess', () => {
+    expect(completionDate('The work is expected to be completed by Feb. 29, 2018.')).toBeNull();
+    expect(completionDate('with a April 31, 2017, performance completion date.')).toBeNull();
+    expect(completionDate('The performance completion date is April 31, 2019.')).toBeNull();
+    expect(completionDate('The performance completion date is Feb. 29, 2020.')).toBe('2020-02-29');
+    expect(completionDate('The performance completion date is Feb. 29, 2100.')).toBeNull();
+  });
+  it('parseParagraph carries the null through', () => {
+    const p = parseParagraph('Acme Corp., Norfolk, Virginia, has been awarded a $5,000,000 contract for parts. The performance completion date is Feb. 29, 2018. The contracting activity is the Navy (N00024-16-C-0001).', 'NAVY', 0);
+    expect(p.completion_date).toBeNull();
+    expect(p.primary_contract_number).toBe('N00024-16-C-0001');
+  });
+});
+
+describe('isSolicitationNumber', () => {
+  it('recognises solicitations in every shape the archive carries', () => {
+    for (const id of [
+      'N40085-19-R-9148', 'N4008519R9148', 'n40085-19-r-9148', 'N40085 19 R 9148',
+      'SPMELX16R0009', 'SPMELX-16-R-0009', '47QTCK-24-R-0001', '47QTCK24R0001',
+      'W912DY26R00012', 'W912DY-26-R-00012', 'W31P4Q-20-B-0001', 'FA8615-26-Q-B001', 'SPE4A6-26-T-0123',
+    ]) expect(isSolicitationNumber(id), id).toBe(true);
+  });
+  it('never flags an award PIID (C, D, F, P, A, G, H, 9, ...)', () => {
+    for (const id of [
+      'N40085-19-D-9148', 'W31P4Q-20-C-0002', 'N0001925C0001', 'FA8615-26-F-B001', 'SPE4A6-26-D-0123', 'HQ0034-25-9-0001',
+      'SPMELX16D0009', '47QTCK-24-F-0001', 'W912DY26P00012', 'SP4701-26-D-0035', 'SPE300-20-D V350', 'N0002418G0001', 'W15QKN-19-A-0002',
+    ]) expect(isSolicitationNumber(id), id).toBe(false);
+  });
+  it('is not fooled by non-ids', () => {
+    for (const id of ['', 'R', 'Boeing', 'REQUEST', '12345']) expect(isSolicitationNumber(id), id).toBe(false);
   });
 });
