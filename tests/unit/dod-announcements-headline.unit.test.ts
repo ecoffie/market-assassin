@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error .mts script import
-import { classify, dedupe, fyOf, summarize } from '../../scripts/dod-announcements/headline.mts';
+import { classify, dedupe, fyOf, isSharedCeiling, summarize } from '../../scripts/dod-announcements/headline.mts';
 
 const rows = [
   { date: '2016-01-15', piid: 'N0002416C0001', all_piids: 'N0002416C0001', amount: '5000', kind: 'new' },
@@ -19,6 +19,13 @@ const matches = [
 ];
 
 describe('dod headline', () => {
+  it('an order that names its parent vehicle is one award, not a shared ceiling', () => {
+    expect(isSharedCeiling('N0002426F6263 N0002425D6211')).toBe(false); // order + IDIQ parent (Lockheed, 2026-09-03)
+    expect(isSharedCeiling('N0038326FYY2B N0038322GYY01')).toBe(false); // order + ordering agreement (Boeing, 2026-09-04)
+    expect(isSharedCeiling('W9000016D0001 W9000016D0002')).toBe(true); // two IDIQs = multiple award
+    expect(isSharedCeiling('W9000016F0001 W9000016F0002')).toBe(true); // two orders
+    expect(isSharedCeiling('W9000016C0001')).toBe(false);
+  });
   it('fiscal year is Oct-Sep', () => { expect(fyOf('2015-10-01')).toBe(2016); expect(fyOf('2016-09-30')).toBe(2016); });
   it('dedupe keeps the first (piid, amount) and skips rows without a piid', () => {
     expect(dedupe(rows).map((r: { row: number }) => r.row)).toEqual([0, 2, 3, 4]);

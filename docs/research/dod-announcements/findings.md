@@ -35,9 +35,11 @@ They are de-duplicated: first row per (contract number, amount), because war.gov
 Of the 848 unique awards since 2026-09-01 with no warehouse match within 30 days at the 2026-12-07 snapshot
 (`headline.json` `since_window`; 5 of the 848 parse to amounts under $7.5M, so no universal dollar floor is claimed):
 
-- **679 single-contract awards, $127,893,175,396 announced**: new 443 / $83,629,137,255; modification 193 /
-  $35,614,789,900; order 43 / $8,649,248,241. This is announced value, not money obligated.
-- **169 multiple-award contracts**, reported as a row count only. A multiple-award ceiling is shared by every awardee
+- **759 single-contract awards, $131,231,832,298 announced**: new 449 / $83,821,934,690; modification 211 /
+  $36,386,251,734; order 99 / $11,023,645,874. This is announced value, not money obligated. An order that also names
+  its parent vehicle (exactly one order plus one D/A/G vehicle number) is one award, not a shared ceiling
+  (`isSharedCeiling`; Codex review on PR #3188 moved 80 such rows here).
+- **89 multiple-award contracts**, reported as a row count only. A multiple-award ceiling is shared by every awardee
   (and can repeat under several primary contract numbers), so no ceiling total is computed or reported.
 
 ## For customers
