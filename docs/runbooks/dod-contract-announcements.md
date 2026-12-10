@@ -16,6 +16,8 @@ cloud servers (Akamai "Access Denied"). The email subscription delivers the full
 | Webhook (Svix-signed, fails closed) | `src/app/api/webhooks/resend-inbound/route.ts` |
 | Tables (NOT applied) | `supabase/migrations/20261206_dod_contract_announcements.sql` |
 | Rollback | `supabase/rollbacks/20261206_dod_contract_announcements.down.sql` |
+| Lookup (read-only; `unavailable` when the table is missing, never an empty list) | `src/lib/dod-contracts/lookup.ts` |
+| Archive loader (dry run by default; `--go` needs `DOD_ARCHIVE_LOAD_CONFIRM` and Eric's go) | `scripts/dod-announcements/load-archive.mts` |
 
 ## Setup (Eric: production settings, in this order)
 
@@ -65,6 +67,13 @@ delivery without establishing that provenance. If the receiver cannot confirm it
 Match on contract number: `select * from dod_contract_awards where contract_numbers && array['N00024-26-C-4312'];`
 Then compare amount, completion date, offers and competition with the USAspending record. A disagreement is a
 finding to show (record says X, announcement says Y), never an overwrite of either.
+
+## In the tools
+
+`get_award_detail`: when USAspending has no award for a contract number, `announced_award` carries the announced
+award (contractor(s), amount, date, buying command, paragraph text); `award` stays null. `search_past_contracts`: when
+the window is inside the Defense publication delay, `announced_awards` lists matching awards, never added to `awards`
+totals. Both run inside the tool functions, so hosted MCP, stdio MCP and Ask Mindy chat return the same fields.
 
 ## Limits
 
