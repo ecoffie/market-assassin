@@ -14,6 +14,11 @@ const h = vi.hoisted(() => ({
   backfillCalls: [] as Array<{ url: string; headerPw: string | null; isInternal: boolean }>,
   backfillImpl: vi.fn(),
   chargeSync: vi.fn(),
+  reconcile: vi.fn(),
+}));
+
+vi.mock('@/lib/billing/deferred-cancellation-reconcile-run', () => ({
+  runDeferredCancellationReconcile: h.reconcile,
 }));
 
 vi.mock('@/app/api/admin/backfill-stripe/route', () => ({
@@ -61,6 +66,8 @@ beforeEach(() => {
   h.backfillImpl.mockImplementation(async () => subsOkResponse());
   h.chargeSync.mockReset();
   h.chargeSync.mockResolvedValue(chargesOk);
+  h.reconcile.mockReset();
+  h.reconcile.mockResolvedValue({ ok: true, listComplete: true, open: 0, counts: { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 }, deferrals: [] });
   vi.stubEnv('ADMIN_PASSWORD', 'secret-admin-pw');
   vi.stubEnv('CRON_SECRET', 'test-cron-secret');
   vi.stubEnv('STRIPE_CHARGE_SYNC_ENABLED', 'true');
@@ -218,5 +225,24 @@ describe('sync-stripe-cache security and full mode', () => {
     expect(res.status).toBe(500);
     expect(json.success).toBe(false);
     expect(json.failures).toEqual(['subscriptions: 2 errors']);
+  });
+
+  it('returns 500 when a deferred Stripe cancellation is still open past 24h, even though the syncs succeeded', async () => {
+    h.reconcile.mockResolvedValue({
+      ok: false, listComplete: true, open: 1, counts: { moot: 0, pending: 0, at_risk: 1, expired: 0, unknown: 0 },
+      deferrals: [{ mode: 'live', eventId: 'evt_open', subscriptionId: 'sub_1', kind: 'Mindy app', store: 'kv', ageHours: 30, outcome: 'at_risk' }],
+    });
+    const res = await call();
+    const json = await res.json();
+    expect(res.status).toBe(500);
+    expect(json.failures).toEqual([expect.stringContaining('deferred_cancellations: live evt_open')]);
+    expect(json.synced.deferredCancellations).toMatchObject({ open: 1, listComplete: true });
+  });
+
+  it('returns 500 when the deferred-cancellation stores cannot be read (unknown is not "nothing open")', async () => {
+    h.reconcile.mockResolvedValue({ ok: false, listComplete: false, listError: 'kv: kv down', open: 0, counts: { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 }, deferrals: [] });
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect((await res.json()).failures[0]).toMatch(/could not be fully read: kv: kv down/);
   });
 });

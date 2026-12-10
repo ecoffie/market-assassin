@@ -4,6 +4,8 @@ import { syncChargesIncremental } from '@/lib/stripe/charge-sync';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { GET as backfillStripeGet } from '@/app/api/admin/backfill-stripe/route';
 import { createInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
+import { runDeferredCancellationReconcile } from '@/lib/billing/deferred-cancellation-reconcile-run';
+import { describeBacklog } from '@/lib/billing/deferred-cancellation-reconcile';
 
 /**
  * GET /api/cron/sync-stripe-cache
@@ -134,6 +136,13 @@ export async function GET(request: NextRequest) {
   } else {
     results.charges = { skipped: 'charge_sync_disabled' };
   }
+
+  // Stripe cancellations deferred by the private account registry: every open record is confirmed against Stripe.
+  // Independent of the syncs above; a store that cannot be read, or a record past 24h with its decision still open,
+  // is a failed run (unknown is never "nothing open").
+  const deferred = await runDeferredCancellationReconcile();
+  results.deferredCancellations = { open: deferred.open, counts: deferred.counts, listComplete: deferred.listComplete };
+  if (!deferred.ok) failures.push(`deferred_cancellations: ${describeBacklog(deferred).join('; ') || 'reconcile failed'}`);
 
   return NextResponse.json(
     { success: failures.length === 0, mode: 'fast', synced: results, ...(failures.length ? { failures } : {}) },

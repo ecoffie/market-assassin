@@ -8,10 +8,26 @@ When the advocate registry is unknown, the signed webhook keeps the membership a
 
 A failed Pro or Team revocation WRITE (as opposed to a registry deferral) is never acknowledged either: the webhook answers 500 `revocation_incomplete` and Stripe redelivers. The independent FHC revocation still runs first on every delivery.
 
+## Daily reconciliation (no per-event step to remember)
+
+`sync-stripe-cache` runs `src/lib/billing/deferred-cancellation-reconcile-run.ts` every day. It lists every open record across both stores and confirms each against Stripe in the matching mode:
+
+| Outcome | Meaning | Effect |
+|---|---|---|
+| `moot` | the subscription is no longer ended in Stripe | record cleared |
+| `pending` | open for under 24 hours; Stripe is still redelivering | none |
+| `at_risk` | open for 24 hours or more, decision never completed | run fails (non-2xx) and ops is paged |
+| `expired` | open past Stripe's 72 hour window, or no event timestamp | run fails and ops is paged |
+| `unknown` | Stripe could not be read, or the subscription is missing | run fails and ops is paged |
+
+A store that cannot be listed also fails the run. Unknown is never reported as "nothing open". The page lists event and subscription IDs only, once per UTC day and again whenever the set of unresolved events changes.
+
+A deferral that NO store accepted is not covered by the daily page: it pages immediately under `stripe_webhook_registry_unavailable_retry_unpersisted`, one page per event ID, naming the event so it can be reconciled from Stripe.
+
 ## Reconcile after an outage
 
 1. Restore the registry configuration.
-2. List the backlog with `listOpenDeferredCancellations` (both stores, deduplicated by mode and event ID, oldest first). An `ok: false` result means a store could not be read: treat it as unknown, never as empty.
+2. The next daily run lists the backlog (or call `listOpenDeferredCancellations` yourself: both stores, deduplicated by mode and event ID, oldest first). An `ok: false` result means a store could not be read: treat it as unknown, never as empty.
 3. For each entry, verify the event and subscription in the matching Stripe mode. Confirm the webhook completed the decision (the record is gone) or use the approved replay procedure on that event.
 4. For an event outside Stripe's replay window, verify current entitlement sources and route the manual access decision through the release controller.
 5. Search webhook logs covering the outage for `deferred cancellation record was not persisted` and reconcile each logged event ID against Stripe. Use Stripe webhook delivery history to recover IDs if application logs have expired.
