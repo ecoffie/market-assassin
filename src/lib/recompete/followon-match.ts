@@ -212,6 +212,9 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
   // With no state on the parent, the country or mission its description names is the place. An embassy contract does
   // not move to another country: an award naming a different one is another post's contract, not a candidate.
   const noState = !norm(p.place_of_performance_state);
+  // placeEvidence only reads real places (a country, a city with its country, a diplomatic post), so "mismatch" means two
+  // different posts. That holds for the incumbent's own UEI too: G4S Secure Integration's Rabat guard contract is not the
+  // successor to its Bangkok one (SAQMMA16C0217), so the screen does not exempt a UEI or parent-UEI match.
   const elsewhere = (c: FollowOnCandidate) => noState && placeEvidence(p.description, c.description) === 'mismatch';
   // Screened awards still count in the word statistics below: dropping them would shrink the pool and turn a common word
   // (LOCAL GUARD) into a rare one that looks like a site name.
@@ -261,7 +264,7 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
     return { c, sim, score, reasons, unique: unique.length > 0, local, otherState, short, handoff };
   }).sort((a, b) => b.score - a.score).filter((o) => !screened(o.c));
 
-  if (!scored.length) return { outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['no candidate award in the window', ...notes], runner_up: null };
+  if (!scored.length) return { outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['no candidate left after screening', ...notes], runner_up: null };
   const best = scored[0];
   const runner_up = scored[1] ? { piid: scored[1].c.piid, score: Math.round(scored[1].score * 1000) / 1000 } : null;
   const margin = scored[1] ? best.score - scored[1].score : Infinity;
@@ -329,16 +332,30 @@ function isRoundCohort(p: FollowOnParentRecord, best: FollowOnCandidate, other: 
  * The cohort members that are part of the round with `best`. A member's description has to repeat a word another member
  * says (a round's awards are worded alike, though not identically: "PORTFOLIO MANAGEMENT SERVICES", "INVESTMENT
  * MANAGEMENT"), and carry no word of its own that nothing else in the pool says: a site name (one Job Corps center among
- * several awarded the same month) means different work, not a share of it. Measured against the cohort rather than
- * against `best` alone, so the answer does not depend on which tied award ranks first.
+ * several awarded the same month) means different work, not a share of it. The members must also connect to
+ * `best` or the parent by shared words, directly or through another member, so a round the parent's work is not part of
+ * cannot turn a confident loss into a keep. Measured against the cohort rather than against `best` alone, so the answer
+ * does not depend on which tied award ranks first.
  */
 function roundMates<T extends { c: FollowOnCandidate }>(cohort: T[], best: T, df: Map<string, number>, parentTokens: string[]): T[] {
   const tokens = new Map(cohort.map((o) => [o, new Set(descriptionTokens(o.c.description))]));
   const parentSet = new Set(parentTokens);
-  return cohort.filter((o) => {
+  const shares = (a: Set<string>, b: Set<string>) => [...a].some((w) => b.has(w));
+  const candidates = cohort.filter((o) => {
     if (o === best) return false;
     const own = tokens.get(o)!;
     const sharedWithRound = [...own].some((w) => cohort.some((x) => x !== o && tokens.get(x)!.has(w)));
     return sharedWithRound && ![...own].some((w) => df.get(w) === 1 && !parentSet.has(w));
   });
+  // Awards that only repeat each other (two JANITORIAL CLEANING orders under a cybersecurity parent) are not the parent's
+  // round: a mate has to be connected to `best` or the parent's words, directly or through another accepted mate (a round's
+  // awards are worded alike, not identically, so the link can run through a neighbour).
+  const accepted = new Set<T>([best]);
+  const anchor = new Set<string>([...tokens.get(best)!, ...parentSet]);
+  const connected = (o: T) => shares(tokens.get(o)!, anchor) || [...accepted].some((x) => shares(tokens.get(o)!, tokens.get(x)!));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const o of candidates) if (!accepted.has(o) && connected(o)) { accepted.add(o); grew = true; }
+  }
+  return candidates.filter((o) => accepted.has(o));
 }

@@ -1,8 +1,9 @@
 /**
  * The country or mission a contract description names (embassy guard contracts, overseas support), for awards that carry
  * no place-of-performance state. Pure, no IO. Two sources:
- *   - the clause after MISSION / EMBASSY / CONSULATE ("LOCAL GUARD SERVICES FOR U.S. MISSION COPENHAGEN, DENMARK" gives
- *     COPENHAGEN and DENMARK);
+ *   - the clause after a diplomatic post (US / AMERICAN MISSION, EMBASSY, CONSULATE: "LOCAL GUARD SERVICES FOR U.S. MISSION
+ *     COPENHAGEN, DENMARK" gives COPENHAGEN and DENMARK), or a bare MISSION followed by a "city, country" pair. A bare
+ *     MISSION with no country is not a place: MISSION SYSTEMS ENGINEERING is a program, not a location;
  *   - a country name anywhere in the text ("THAILAND, LOCAL GUARD PROGRAM").
  * A city is not mapped to its country: "MISSION BANGKOK" and "THAILAND" share no term, which reads as no match. That
  * fails closed, and it is the point of the rule using this module: a missing match never creates a link.
@@ -42,9 +43,11 @@ const CLAUSE_STOP = new Set(
 
 const PLACE_ALTERNATION = [...COUNTRIES, ...Object.keys(ALIASES)].sort((a, b) => b.length - a.length);
 const COUNTRY_RE = new RegExp(`\\b(${PLACE_ALTERNATION.join('|')})\\b`, 'g');
-const MISSION_RE = /\b(?:MISSION|EMBASSY|CONSULATE(?: GENERAL)?)\s+(?:(?:OF|TO|IN|AT)\s+)?(?:THE\s+)?([A-Z][A-Z ,'-]*)/g;
+const MISSION_RE = /\b((?:(?:US|AMERICAN|UNITED STATES)\s+)*)(MISSION|EMBASSY|CONSULATE(?: GENERAL)?)\s+(?:(?:OF|TO|IN|AT)\s+)?(?:THE\s+)?([A-Z][A-Z ,'-]*)/g;
 
 const canonical = (t: string) => ALIASES[t] ?? t;
+const COUNTRY_START_RE = new RegExp(`^\\s*(?:${PLACE_ALTERNATION.join('|')})\\b`);
+const startsWithCountry = (clausePart: string) => COUNTRY_START_RE.test(clausePart.replace(/-/g, ' '));
 
 function clean(description: string | null | undefined): string {
   return (description ?? '')
@@ -59,8 +62,14 @@ export function placeTerms(description: string | null | undefined): Set<string> 
   const text = clean(description);
   const out = new Set<string>();
   for (const m of text.matchAll(MISSION_RE)) {
+    // MISSION is also ordinary vocabulary ("MISSION SYSTEMS ENGINEERING"). A clause names a place when it is a diplomatic
+    // post (US MISSION, AMERICAN MISSION, EMBASSY, CONSULATE) or a city followed by its country ("MISSION COPENHAGEN,
+    // DENMARK"). A country on its own is found by the scan below.
+    const diplomatic = m[1].trim() !== '' || m[2] !== 'MISSION';
+    const [city, country] = m[3].split(/[.;]/)[0].split(',');
+    if (!diplomatic && (country === undefined || !startsWithCountry(country))) continue;
     // A clause ends at a period or semicolon; a comma separates the city from its country.
-    for (const part of m[1].split(/[.;]/)[0].split(',').slice(0, 2)) {
+    for (const part of [city, ...(country === undefined ? [] : [country])]) {
       const words: string[] = [];
       for (const w of part.trim().split(/\s+/)) {
         if (!w || CLAUSE_STOP.has(w) || words.length >= 3) break;
@@ -85,9 +94,13 @@ const mentions = (text: string, term: string) => new RegExp(`(?:^|[^A-Z0-9])${te
 export function placeEvidence(a: string | null | undefined, b: string | null | undefined): PlaceEvidence {
   const x = placeTerms(a);
   const y = placeTerms(b);
-  if (!x.size || !y.size) return 'unknown';
   const textA = clean(a).replace(/-/g, ' ');
   const textB = clean(b).replace(/-/g, ' ');
+  if (!x.size || !y.size) {
+    for (const t of x) if (mentions(textB, t)) return 'match';
+    for (const t of y) if (mentions(textA, t)) return 'match';
+    return 'unknown';
+  }
   for (const t of x) if (y.has(t) || mentions(textB, t)) return 'match';
   for (const t of y) if (mentions(textA, t)) return 'match';
   return 'mismatch';

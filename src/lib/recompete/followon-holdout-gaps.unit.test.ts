@@ -38,6 +38,12 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
     expect(m.reasons.join(' ')).toContain('another country or mission');
   });
 
+  it('says nothing was left after screening when every candidate is screened out', () => {
+    const only = matchFollowOn(bangkok, [india]);
+    expect(only.outcome).toBe('unknown');
+    expect(only.reasons[0]).toBe('no candidate left after screening');
+  });
+
   it('does not take the other mission\'s award as a loss either', () => {
     const securitas = cand({ ...india, piid: '19AQMM23C0115', recipient_name: 'SECURITAS A S AND SCIS JV', recipient_uei: 'S1', description: 'LOCAL GUARD SERVICES FOR U.S. MISSION COPENHAGEN, DENMARK' });
     expect(matchFollowOn(bangkok, [securitas, ...others]).outcome).toBe('unknown');
@@ -54,7 +60,7 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
     expect(matchFollowOn(mission, [india, ...others])).toMatchObject({ outcome: 'kept', family: 'name', award: { piid: '19AQMM23F0377' } });
   });
 
-  it('keeps a name link on a site name only the parent and the award share, when neither names a country', () => {
+  it('keeps a name link when the parent names the site the mission clause of the award names, with no country', () => {
     // 19AQMM18C0220, labelled KEPT to the G4S Netherlands JV: the parent says THE HAGUE with no mission or country.
     const hague: FollowOnParentRecord = { ...bangkok, piid: '19AQMM18C0220', description: 'LOCAL GUARD PROGRAM - THE HAGUE -AWARD', period_of_performance_current_end: '2024-01-31' };
     const jv = cand({
@@ -63,8 +69,7 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
     });
     const pool = [jv, ...others, cand({ piid: '19AQMM23C0150', recipient_name: 'OTHER GUARD', recipient_uei: 'N2', start: '2024-02-01', description: 'LOCAL GUARD SERVICES FOR US MISSION PERU' })];
     expect(matchFollowOn(hague, pool)).toMatchObject({ outcome: 'kept', family: 'name', award: { piid: '19AQMM23C0137' } });
-    expect(familyMatch(hague, jv)).toBe(null);
-    expect(familyMatch(hague, jv, true)).toBe('name');
+    expect(familyMatch(hague, jv)).toBe('name');
   });
 
   it('does not count a name link when the parent names no place at all', () => {
@@ -80,12 +85,58 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
     expect(familyMatch(bangkok, cand({ recipient_uei: 'QW12SATJLKM9' }))).toBe('same_parent_uei');
   });
 
+  describe('a name or mission phrase that is not a place', () => {
+    // Reviewer A and Codex on #3190: MISSION is ordinary vocabulary, and a place screen is for name-only links.
+    const missionSystems: FollowOnParentRecord = {
+      piid: 'MSE1', incumbent_name: 'ACME DEFENSE LLC', incumbent_uei: 'UEI0000ACME1', incumbent_parent_uei: null,
+      naics_code: '541330', psc_code: 'R425', awarding_sub_agency: 'Department of the Navy', awarding_office: 'NAVSEA',
+      description: 'MISSION SYSTEMS ENGINEERING', place_of_performance_state: null, period_of_performance_current_end: '2023-06-30',
+    };
+    const successor = cand({
+      piid: 'MSE2', recipient_name: 'ACME DEFENSE LLC', recipient_uei: 'UEI0000ACME1', start: '2023-07-01', end: '2026-06-30',
+      description: 'MISSION ENGINEERING SYSTEMS', awarding_sub_agency: 'Department of the Navy', awarding_office: 'NAVSEA', naics_code: '541330', psc_code: 'R425',
+    });
+    const filler = [
+      cand({ piid: 'F1', recipient_name: 'OTHER ONE', recipient_uei: 'F1F1F1F1F1F1', description: 'COPIER LEASE', awarding_sub_agency: 'Department of the Navy' }),
+      cand({ piid: 'F2', recipient_name: 'OTHER TWO', recipient_uei: 'F2F2F2F2F2F2', description: 'GROUNDS MAINTENANCE', awarding_sub_agency: 'Department of the Navy' }),
+    ];
+
+    it('reads no place from MISSION SYSTEMS ENGINEERING', () => {
+      expect(placeEvidence(missionSystems.description, successor.description)).toBe('unknown');
+    });
+
+    it('links the same-UEI successor MISSION ENGINEERING SYSTEMS to MISSION SYSTEMS ENGINEERING', () => {
+      expect(matchFollowOn(missionSystems, [successor, ...filler])).toMatchObject({ outcome: 'kept', family: 'same_uei', award: { piid: 'MSE2' } });
+    });
+
+    it('still screens a same-UEI award that names a different post: G4S Rabat is not the successor to G4S Bangkok', () => {
+      // 19AQMM23C0114, a live USAspending row for the incumbent's own UEI, picked as best once the screen exempted UEI links.
+      const rabat = cand({
+        piid: '19AQMM23C0114', recipient_name: 'G4S SECURE INTEGRATION LLC', recipient_uei: 'DQLPJN54UMW4', start: '2023-12-15', end: '2027-12-31', amount: 9_956_300.8,
+        awarding_sub_agency: 'Department of State', naics_code: '561612', psc_code: 'S206', description: 'U.S. MISSION TO RABAT, MOROCCO - LOCAL GUARD PROGRAM',
+      });
+      const m = matchFollowOn({ ...bangkok, description: 'IGF::OT::IGF PURCHASE OF LOCAL GUARD SERVICES FOR THE U.S MISSION BANGKOK.' }, [rabat, ...others]);
+      expect(m).toMatchObject({ outcome: 'unknown', award: null });
+      expect(m.reasons.join(' ')).toContain('another country or mission');
+    });
+
+    it('links a same-parent-UEI successor whose description names no place the parent also names', () => {
+      const parent = { ...missionSystems, incumbent_parent_uei: 'PARENT000001' };
+      const sameParent = { ...successor, recipient_uei: 'OTHERUEI0001', recipient_parent_uei: 'PARENT000001', recipient_name: 'SUBSIDIARY CO' };
+      expect(matchFollowOn(parent, [sameParent, ...filler])).toMatchObject({ outcome: 'kept', family: 'same_parent_uei' });
+    });
+  });
+
   describe('placeTerms', () => {
     it.each([
       ['LOCAL GUARD SERVICES FOR U.S. MISSION COPENHAGEN, DENMARK', ['COPENHAGEN', 'DENMARK']],
       ['THE FOLLOWING IS THE CONTRACT AWARD FOR LOCAL GUARD SERVICES TO US MISSION UNITED KINGDOM.', ['UNITED KINGDOM']],
       ['LOCAL GUARD SERVICES - US MISSION GREECEIGF::CL::IGF', ['GREECE']],
       ['ON BEHALF OF THE US AMERICAN MISSION THE HAGUE', ['HAGUE']],
+      ['LOCAL GUARD SERVICES, EMBASSY BERN, SWITZERLAND AND LIECHTENSTEIN', ['BERN', 'SWITZERLAND']],
+      ['MISSION BERN, SWITZERLAND', ['BERN', 'SWITZERLAND']],
+      ['MISSION SYSTEMS ENGINEERING SUPPORT', []],
+      ['MISSION ENGINEERING SYSTEMS, ARMY', []],
       ['THAILAND,  LOCAL GUARD PROGRAM', ['THAILAND']],
       ['MISSION UK GUARDS', ['UNITED KINGDOM']],
       ['PORTFOLIO MANAGEMENT SERVICES', []],
@@ -95,7 +146,8 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
 
     it('answers match, mismatch or unknown', () => {
       expect(placeEvidence('MISSION INDIA', 'LOCAL GUARDS, INDIA')).toBe('match');
-      expect(placeEvidence('MISSION BANGKOK', 'MISSION INDIA')).toBe('mismatch');
+      expect(placeEvidence('US MISSION BANGKOK', 'MISSION INDIA')).toBe('mismatch');
+      expect(placeEvidence('MISSION BANGKOK', 'MISSION INDIA')).toBe('unknown');
       expect(placeEvidence('MISSION BANGKOK', 'GUARD SERVICES')).toBe('unknown');
     });
 
@@ -259,6 +311,26 @@ describe('gap 3: several awards for the same work the same month, and the incumb
     const two = [round[1], round[6]];
     expect(matchFollowOn(pbgc, [...two, ...subscriptions])).toMatchObject({ outcome: 'lost', award: { piid: '16PBGC24C0034' } });
     expect(matchFollowOn(pbgc, [...two, round[3], ...subscriptions])).toMatchObject({ outcome: 'kept', award: { piid: '16PBGC24C0040' } });
+  });
+
+  it('does not call two awards that only repeat each other a round (reviewer A, Codex P1)', () => {
+    const cyber: FollowOnParentRecord = {
+      ...pbgc, piid: 'CYB1', incumbent_name: 'SECUREWORKS INC', incumbent_uei: 'CYBERUEI0001', incumbent_parent_uei: null, description: 'CYBERSECURITY MONITORING AND INCIDENT RESPONSE',
+      period_of_performance_start: '2020-10-01', period_of_performance_current_end: '2023-10-31', total_obligation: 9_000_000, potential_total_value: 9_000_000,
+    };
+    const buy = (o: Partial<FollowOnCandidate>) => cand({
+      start: '2024-01-01', end: '2028-12-31', amount: 3_000_000, awarding_sub_agency: 'Pension Benefit Guaranty Corporation', awarding_office: 'PENSION BENEFIT GUARANTY CORP',
+      naics_code: '541512', psc_code: 'D310', ...o,
+    });
+    const replacement = buy({ piid: 'CYB2', recipient_name: 'OTHER CYBER LLC', recipient_uei: 'CYBERUEI0002', description: 'CYBERSECURITY MONITORING AND INCIDENT RESPONSE SERVICES' });
+    const janitorial = [
+      buy({ piid: 'JAN1', recipient_name: 'CLEAN CO', recipient_uei: 'JANUEI000001', description: 'JANITORIAL CLEANING SERVICES' }),
+      buy({ piid: 'JAN2', recipient_name: 'SECUREWORKS INC', recipient_uei: 'CYBERUEI0001', description: 'JANITORIAL CLEANING SUPPORT' }),
+    ];
+    const m = matchFollowOn(cyber, [replacement, ...janitorial, ...subscriptions]);
+    expect(m.outcome).not.toBe('kept');
+    expect(m.award?.piid).not.toBe('JAN2');
+    expect(matchFollowOn(cyber, [...janitorial, replacement, ...subscriptions]).outcome).not.toBe('kept');
   });
 
   it('does not rewrite a match that is already the incumbent\'s', () => {
