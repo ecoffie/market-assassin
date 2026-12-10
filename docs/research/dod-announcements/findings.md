@@ -44,6 +44,7 @@ email (#3056, #3167) and has the 12-year archive.
 
 ## Caveats (must stay with any published number)
 
+- **De-duplication rule.** Each (contract number, amount) pair is counted once across the archive, which removes war.gov reposts but would also merge two genuinely separate actions on the same contract for the same amount on different days; a row with a missing amount counts as $0 in dollar sums (Reviewer A, PR #3188).
 - **Announced dollars are face value.** Reposts are removed (first (contract number, amount) pair kept) and
   multiple-award ceilings are excluded from sums, but one FY2022 paragraph still parses to $49 trillion: the dollar
   figures above are limited to the window since 2026-09-01, and any longer-range dollar sum needs an amount cap first.
