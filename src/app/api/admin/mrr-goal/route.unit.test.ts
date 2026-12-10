@@ -12,7 +12,8 @@ const db = vi.hoisted(() => ({
   subsError: null as null | { message: string },
 }));
 
-vi.mock('@/lib/mindy/campaign-exclusions', () => ({ isExcludedFromMetrics: () => false }));
+const reg = vi.hoisted(() => ({ available: true }));
+vi.mock('@/lib/mindy/campaign-exclusions', () => ({ isExcludedFromMetrics: () => false, privateRegistriesAvailable: () => reg.available }));
 vi.mock('@/lib/mindy/upgrade-intent', () => ({ fetchUpgradeEngagementRows: async () => [] }));
 
 function query(table: string, cols: string) {
@@ -62,6 +63,17 @@ describe('mrr-goal', () => {
     const j = await (await call()).json();
     expect(j.mrr).toBe(799);
     expect(j.mrrBasis.count_unknown).toBe(1);
+  });
+
+  it('a private-registry outage is 503 "unavailable" with NO figure (never the canary counted as MRR)', async () => {
+    reg.available = false;
+    try {
+      const res = await call();
+      expect(res.status).toBe(503);
+      const body = await res.json();
+      expect(body).toMatchObject({ success: false, unavailable: true });
+      expect(JSON.stringify(body)).not.toMatch(/mrr|current|total/i);
+    } finally { reg.available = true; }
   });
 
   it('a failed subscription read is a 500, not a lower MRR', async () => {

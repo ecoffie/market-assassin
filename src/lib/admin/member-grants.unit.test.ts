@@ -23,6 +23,8 @@ const db: {
   grantCountOverride: number | null | 'omit';
   grantFailOnOffset: number | null;
   grantNullDataOnOffset: number | null;
+  profileSelectError: string | null;
+  profileUpdateError: string | null;
 } = {
   profiles: [],
   grants: [],
@@ -31,6 +33,8 @@ const db: {
   grantCountOverride: null,
   grantFailOnOffset: null,
   grantNullDataOnOffset: null,
+  profileSelectError: null,
+  profileUpdateError: null,
 };
 
 function fakeClient() {
@@ -73,7 +77,10 @@ function fakeClient() {
       },
       not: () => builder,
       limit: () => builder,
-      maybeSingle: async () => ({ data: matchRows()[0] ?? null, error: null }),
+      maybeSingle: async () => {
+        if (name === 'user_profiles' && db.profileSelectError) return { data: null, error: { message: db.profileSelectError } };
+        return { data: matchRows()[0] ?? null, error: null };
+      },
       update: (payload: Row) => {
         state.op = 'update';
         state.payload = payload;
@@ -109,6 +116,7 @@ function fakeClient() {
       if (name !== 'user_profiles') return { error: null };
       const payload = state.payload as Row;
       db.updates.push(payload);
+      if (db.profileUpdateError) return { error: { message: db.profileUpdateError } };
       if ('tier' in payload && !ALLOWED_TIERS.has(String(payload.tier))) {
         return {
           error: { message: 'new row for relation "user_profiles" violates check constraint "user_profiles_tier_check"' },
@@ -148,6 +156,9 @@ beforeEach(() => {
   db.grantCountOverride = null;
   db.grantFailOnOffset = null;
   db.grantNullDataOnOffset = null;
+  db.profileSelectError = null;
+  db.profileUpdateError = null;
+  kv.del.mockClear();
 });
 
 describe('applyMemberGrant — Team', () => {
@@ -209,6 +220,71 @@ describe('applyMemberGrant — Pro revoke', () => {
     const r = await applyMemberGrant({
       targetEmail: EMAIL, actorEmail: 'staff@govcongiants.com', tier: 'pro', action: 'revoke', sendWelcome: false,
     });
+    expect(r.success).toBe(true);
+    expect(kv.del).toHaveBeenCalledWith(`briefings:${EMAIL}`);
+  });
+});
+
+// Reviewer B (Gemini) on #3080: the Stripe Pro Member revoke acked 200 and left Pro live when the profile read or write
+// failed, because applyMemberGrant treated the profile flag as best-effort for a revoke too. These run the REAL function.
+describe('applyMemberGrant — a revoke is fail-closed on the profile store', () => {
+  const revoke = async (tier: 'pro' | 'team' = 'pro') => {
+    const { applyMemberGrant } = await import('./member-grants');
+    return applyMemberGrant({ targetEmail: EMAIL, actorEmail: 'staff@govcongiants.com', tier, action: 'revoke', sendWelcome: false });
+  };
+
+  it('a failed user_profiles UPDATE fails the revoke, writes no revoke audit row, and still clears KV (idempotent retry)', async () => {
+    db.profileUpdateError = 'db down';
+    const r = await revoke();
+    expect(r.success).toBe(false);
+    expect(r.error).toBe('db down');
+    expect(r.message).toMatch(/Failed to revoke access/);
+    expect(db.grants).toEqual([]);
+    expect(kv.del).toHaveBeenCalledWith(`briefings:${EMAIL}`);
+    expect(db.profiles[0].access_briefings).toBe(true); // the flag really is still on
+  });
+
+  it('a failed user_profiles SELECT is UNKNOWN, not "nothing to revoke": the revoke fails and writes no audit row', async () => {
+    db.profileSelectError = 'timeout';
+    const r = await revoke();
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/profile lookup failed: timeout/);
+    expect(db.grants).toEqual([]);
+    expect(db.updates).toEqual([]);
+  });
+
+  it('a Team revoke fails the same way (the profile row is its only gate)', async () => {
+    db.profiles = [{ email: EMAIL, user_id: 'u1', tier: 'free', access_briefings: true, access_team: true }];
+    db.profileUpdateError = 'db down';
+    const r = await revoke('team');
+    expect(r.success).toBe(false);
+    expect(db.grants).toEqual([]);
+    expect(db.profiles[0].access_team).toBe(true);
+  });
+
+  it('redelivery after the store recovers revokes and writes the audit row exactly once', async () => {
+    db.profileUpdateError = 'db down';
+    expect((await revoke()).success).toBe(false);
+    db.profileUpdateError = null;
+    const r = await revoke();
+    expect(r.success).toBe(true);
+    expect(db.profiles[0].access_briefings).toBe(false);
+    expect(db.grants).toHaveLength(1);
+    expect(db.grants[0]).toMatchObject({ action: 'revoke', tier: 'pro' });
+  });
+
+  it('a GRANT keeps the existing behavior: a profile write failure is a warning because KV is the primary gate', async () => {
+    db.profiles = [{ email: EMAIL, user_id: 'u1', tier: 'free', access_briefings: false, access_team: false }];
+    db.profileUpdateError = 'db down';
+    const { applyMemberGrant } = await import('./member-grants');
+    const r = await applyMemberGrant({ targetEmail: EMAIL, actorEmail: 'staff@govcongiants.com', tier: 'pro', action: 'grant', sendWelcome: false });
+    expect(r.success).toBe(true);
+    expect(r.warning).toMatch(/profile flags not written/);
+  });
+
+  it('a revoke for an email with no profile row at all still succeeds (nothing to revoke, KV cleared)', async () => {
+    db.profiles = [];
+    const r = await revoke();
     expect(r.success).toBe(true);
     expect(kv.del).toHaveBeenCalledWith(`briefings:${EMAIL}`);
   });

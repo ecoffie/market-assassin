@@ -3,6 +3,7 @@ import { getReadClient, getCountClient } from '@/lib/supabase/server-clients';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { fetchUpgradeEngagementRows } from '@/lib/mindy/upgrade-intent';
 import { monthlyRecurring, type RecurringBasis } from '@/lib/stripe/recurring-normalize';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 /**
  * GET /api/admin/mrr-goal?password=...
@@ -38,6 +39,8 @@ export async function GET(request: NextRequest) {
   if (request.nextUrl.searchParams.get('password') !== ADMIN_PASSWORD) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   try {
     // Pure read-only MRR analytics (GET, no writes) → read replica to keep off primary.

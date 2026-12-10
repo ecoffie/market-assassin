@@ -24,7 +24,7 @@ import { kv } from '@vercel/kv';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getStaffRole } from '@/lib/api-auth';
 import { isTrialOpen } from '@/lib/access/resolve-access';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
+import { advocateStatus } from '@/lib/mindy/advocate-accounts';
 import type { EntitlementSource, LegacyProduct } from './policy';
 
 export interface ResolvedSources {
@@ -193,6 +193,8 @@ export async function resolveEntitlementSources(
           .eq('email', email).neq('status', 'ended').limit(50),
     ]);
 
+  const advocateIs = advocateStatus(email);
+  if (advocateIs === null) failures.push('advocate_registry');
   if (profileRes.error) failures.push('user_profiles');
   if (notifRes.error) failures.push('user_notification_settings');
   if (clsRes.error) failures.push('customer_classifications');
@@ -219,7 +221,7 @@ export async function resolveEntitlementSources(
     mcpBalance: (balRes.data as { balance?: number } | null)?.balance ?? null,
     observations: (obsRes.data as Array<{ source: string; status: string }> | null) ?? [],
     isStaff: identityVerified && getStaffRole(email) !== 'none',
-    isAdvocate: isAdvocateAccount(email),
+    isAdvocate: advocateIs === true, // unknown registry: not a source, and the read is reported incomplete
     trialProgramOpen: isTrialOpen(),
     now: Date.now(),
   });
