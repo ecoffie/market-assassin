@@ -481,18 +481,142 @@ export function competitionCounts(facts: Iterable<CompetitionFacts>): Record<Com
   return c;
 }
 
+const STORED_NOT_COMPETED_RE = /\bnot competed\b|not available for competition|sole[- ]source/i;
+
 /**
- * Stable order for returned rows: within each evidence class (the order classes already arrive in is kept),
- * competed and not-established rows first, then rows whose current award was not competed. Nothing is
- * dropped and no other reordering happens.
+ * Pure. True when a row's competition record (or stored fields when no live lookup ran) establishes
+ * that the current award was not competed (sole source, AbilityOne, not available for competition).
+ * Unknown / absent / competed → false (unknown is never treated as not_competed).
  */
-export function orderCompetedFirst<T extends { evidence_class?: string; competition?: { class?: string } | null }>(items: T[]): T[] {
+export function isKnownNotCompeted(row: {
+  competition?: { class?: string | null } | null;
+  competition_class?: string | null;
+  competition_type?: string | null;
+  set_aside_type?: string | null;
+}): boolean {
+  if (row.competition?.class === 'not_competed') return true;
+  if (row.competition?.class === 'competed' || row.competition?.class === 'unknown') return false;
+  if (row.competition_class === 'not_competed') return true;
+  if (row.competition_class === 'competed' || row.competition_class === 'unknown') return false;
+  if (typeof row.competition_type === 'string' && STORED_NOT_COMPETED_RE.test(row.competition_type)) return true;
+  if (typeof row.set_aside_type === 'string' && /8\s*\(?a\)?\s*sole[- ]source/i.test(row.set_aside_type)) return true;
+  return false;
+}
+
+/**
+ * Stable order for Coming back / recompete rows: within each evidence class (the order classes
+ * already arrive in is kept), competed and not-established rows first, then rows whose current
+ * award was not competed. Nothing is dropped and no other reordering happens.
+ */
+export function orderCompetedFirst<T extends {
+  evidence_class?: string;
+  competition?: { class?: string | null } | null;
+  competition_class?: string | null;
+  competition_type?: string | null;
+  set_aside_type?: string | null;
+}>(items: T[]): T[] {
   const classRank = new Map<string, number>();
   items.forEach((it) => { const k = it.evidence_class ?? ''; if (!classRank.has(k)) classRank.set(k, classRank.size); });
-  const restricted = (it: T) => (it.competition?.class === 'not_competed' ? 1 : 0);
+  const restricted = (it: T) => (isKnownNotCompeted(it) ? 1 : 0);
   return items
     .map((it, i) => ({ it, i }))
     .sort((a, b) => classRank.get(a.it.evidence_class ?? '')! - classRank.get(b.it.evidence_class ?? '')!
       || restricted(a.it) - restricted(b.it) || a.i - b.i)
     .map((x) => x.it);
+}
+
+export interface CompetitionOrderCandidate {
+  contract_id: string;
+  evidence_class?: string;
+  competition_class?: string | null;
+  competition_type?: string | null;
+  set_aside_type?: string | null;
+  hint?: AwardHint;
+}
+
+/**
+ * Order a pre-sorted (evidence-tier → breadth → end-date) Coming back window so that within each
+ * evidence tier, competed and unknown/not-established rows precede not_competed rows BEFORE slicing
+ * to [offset, offset + limit).
+ *
+ * Only tiers overlapping [offset, offset + limit) are queried via `lookup`, scanning in bounded
+ * batches and stopping early once enough non-restricted rows are established to fill the tier's
+ * contribution to the page (mathematically identical to checking every row in the tier, without
+ * wasting API budget on later tiers or rows that cannot jump ahead of the page).
+ * No rows are dropped and tier boundaries are never crossed.
+ */
+export async function rankWindowCompetedFirst<T extends CompetitionOrderCandidate>(
+  window: T[],
+  offset: number,
+  limit: number,
+  lookup: CompetitionLookup | null,
+  opts: { budgetMs?: number; concurrency?: number } = {},
+): Promise<{ ordered: T[]; facts: Map<string, CompetitionFacts> }> {
+  const facts = new Map<string, CompetitionFacts>();
+  if (!window.length || offset >= window.length || limit <= 0) {
+    return { ordered: window, facts };
+  }
+  const pageEnd = Math.min(window.length, offset + limit);
+  const concurrency = Math.max(1, opts.concurrency ?? 8);
+  const deadline = Date.now() + (opts.budgetMs ?? 5000);
+  const ordered = [...window];
+
+  let tierStart = 0;
+  while (tierStart < ordered.length) {
+    const tierKey = ordered[tierStart].evidence_class ?? '';
+    let tierEnd = tierStart + 1;
+    while (tierEnd < ordered.length && (ordered[tierEnd].evidence_class ?? '') === tierKey) tierEnd++;
+
+    if (tierEnd > offset && tierStart < pageEnd) {
+      const tier = ordered.slice(tierStart, tierEnd);
+      const need = Math.min(tierEnd, pageEnd) - tierStart;
+
+      if (lookup) {
+        let nonRestricted = 0;
+        let cursor = 0;
+        while (cursor < tier.length && nonRestricted < need) {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) break;
+          // First batch fetches only `need` rows so already-competed top rows incur zero extra lookups;
+          // subsequent batches scan in parallel (`concurrency`) to reach competed rows quickly.
+          const batchSize = cursor === 0 ? need : Math.max(concurrency, need - nonRestricted);
+          const batch = tier.slice(cursor, cursor + batchSize);
+          cursor += batch.length;
+          const toFetch: string[] = [];
+          const hints = new Map<string, AwardHint>();
+          for (const row of batch) {
+            const id = row.contract_id;
+            if (!id || facts.has(id)) continue;
+            toFetch.push(id);
+            if (row.hint) hints.set(id, row.hint);
+          }
+          if (toFetch.length) {
+            const batchFacts = await competitionFactsFor(toFetch, lookup, { budgetMs: remaining, concurrency, hints });
+            for (const [id, f] of batchFacts) facts.set(id, f);
+          }
+          for (const row of batch) {
+            const f = row.contract_id ? facts.get(row.contract_id) : undefined;
+            const restricted = f ? f.class === 'not_competed' : isKnownNotCompeted(row);
+            if (!restricted) nonRestricted++;
+          }
+        }
+      }
+
+      const reorderedTier = orderCompetedFirst(
+        tier.map((row) => {
+          const f = row.contract_id ? facts.get(row.contract_id) : undefined;
+          return {
+            ...row,
+            ...(f ? { competition: { class: f.class } } : {}),
+            _orig: row,
+          };
+        }),
+      ).map((x) => x._orig);
+      for (let k = 0; k < reorderedTier.length; k++) ordered[tierStart + k] = reorderedTier[k];
+    }
+
+    tierStart = tierEnd;
+  }
+
+  return { ordered, facts };
 }
