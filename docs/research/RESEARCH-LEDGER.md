@@ -19,7 +19,7 @@ Status: **idea** → **measuring** → **drafted** → **proving in Mindy** → 
 
 ## Log
 - 2026-12-10: Study 2: an order naming its parent vehicle is now one award, not a shared ceiling (Codex review, #3188): single-contract 679 / $127.9B -> 759 / $131.2B; multiple-award 169 -> 89.
-- 2026-12-10: Study 2 tested inside Mindy (`docs/research/dod-announcements/mindy-app-test.md`): 8 of 8 sampled unmatched announced awards are absent from Mindy, 3 of 3 controls present; the announcement table is designed but not applied in production, so no tool serves them yet (next build).
+- 2026-12-10: Study 2 tested inside Mindy (`docs/research/dod-announcements/mindy-app-test.md`): 8 of 8 sampled unmatched announced awards are absent from Mindy, 3 of 3 controls present; the announcement tables are live with the daily emails from early December, but no tool reads them yet and the archive is not loaded (#3192, #3193).
 - 2026-12-10: Study 5 pilot on public USAspending: 8 of 38 verifiably identified protesting incumbents got an extension or bridge; 18 decidable cases is too few to publish. Study 2 caveat added: (contract, amount) de-duplication can merge two real same-amount actions.
 - 2026-12-10: Study 2 numbers de-duplicated and reproducible (`headline.mts`, test); headline corrected from 946/1,015 to 848/911; FY2015 explained as a warehouse gap; dashboard v48. Study 6 drafted. `research-study` skill added.
 - 2026-12-10: DoD study scored on the warehouse match (#3161): 946 of 1,015 announced awards since Sep 1 had no warehouse match in the window (superseded by the de-duplicated 848 of 911 in the study 2 row); cliff confirmed on live USAspending. #3164 merged 12-09 (`d90855bb`), production-verified 12-10.

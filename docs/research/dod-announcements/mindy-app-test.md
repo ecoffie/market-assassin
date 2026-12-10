@@ -24,8 +24,7 @@ first one (`search_past_contracts`, recipient "Allen Control Systems", Army, sin
 `result_state: partial` and a lag note that DoD data is "only reliably current through about 2026-09-11" and to
 "check SAM.gov award notices or the agency announcement". Mindy does not claim no award was made.
 
-Gap: Mindy has the parser and table design for the daily announcements (`src/lib/dod-contracts/ingest.ts`,
-`supabase/migrations/20261206_dod_contract_announcements.sql`), but the migration is not applied in production, so no
-announcement is stored or served yet. Next build (branch `claude/dod-announced-awards-tool`, own PR): when an award
-lookup or a recent DoD search comes back empty, show the matching announced award; load the archive; apply the
-migration with Eric's go.
+Gap: the announcement tables are live in production and hold the daily DoD emails from early December (#3056), but
+no customer tool reads them yet, and the September–November announcements above are not stored. Next builds:
+#3192 shows the matching announced award when an award lookup or a recent DoD search comes back empty; #3193 loads
+the archive (production load with Eric's go). After both, re-run this sample.
