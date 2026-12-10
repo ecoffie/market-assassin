@@ -1,0 +1,258 @@
+{
+ "rules": "dedupe first (piid, amount); multiple-award = all_piids > 1 token, ceiling never summed; FY Oct-Sep; visible = n_txn_30d > 0; dollars are announced face value, not obligations",
+ "rows_with_piid": 41188,
+ "unique_rows": 40227,
+ "since": "2026-09-01",
+ "since_window": {
+  "announced": 911,
+  "visible": 63,
+  "not_visible": 848,
+  "single_contract_not_visible": {
+   "n": 679,
+   "announced_usd": 127893175396,
+   "by_kind": {
+    "new": {
+     "n": 443,
+     "announced_usd": 83629137255
+    },
+    "modification": {
+     "n": 193,
+     "announced_usd": 35614789900
+    },
+    "order": {
+     "n": 43,
+     "announced_usd": 8649248241
+    }
+   }
+  },
+  "multiple_award_not_visible": {
+   "n": 169,
+   "ceiling_usd_not_summed_into_headline": 88361846299
+  }
+ },
+ "by_fiscal_year": [
+  {
+   "key": "FY2015",
+   "announced": 3222,
+   "visible": 133,
+   "visible_pct": 4.1
+  },
+  {
+   "key": "FY2016",
+   "announced": 3300,
+   "visible": 2870,
+   "visible_pct": 87
+  },
+  {
+   "key": "FY2017",
+   "announced": 2874,
+   "visible": 2598,
+   "visible_pct": 90.4
+  },
+  {
+   "key": "FY2018",
+   "announced": 3602,
+   "visible": 3274,
+   "visible_pct": 90.9
+  },
+  {
+   "key": "FY2019",
+   "announced": 3758,
+   "visible": 3480,
+   "visible_pct": 92.6
+  },
+  {
+   "key": "FY2020",
+   "announced": 3811,
+   "visible": 3562,
+   "visible_pct": 93.5
+  },
+  {
+   "key": "FY2021",
+   "announced": 3503,
+   "visible": 3258,
+   "visible_pct": 93
+  },
+  {
+   "key": "FY2022",
+   "announced": 3280,
+   "visible": 3061,
+   "visible_pct": 93.3
+  },
+  {
+   "key": "FY2023",
+   "announced": 3260,
+   "visible": 3095,
+   "visible_pct": 94.9
+  },
+  {
+   "key": "FY2024",
+   "announced": 3256,
+   "visible": 3099,
+   "visible_pct": 95.2
+  },
+  {
+   "key": "FY2025",
+   "announced": 3133,
+   "visible": 2974,
+   "visible_pct": 94.9
+  },
+  {
+   "key": "FY2026",
+   "announced": 2878,
+   "visible": 2185,
+   "visible_pct": 75.9
+  },
+  {
+   "key": "FY2027",
+   "announced": 350,
+   "visible": 1,
+   "visible_pct": 0.3
+  }
+ ],
+ "by_month_2025_01_on": [
+  {
+   "key": "2025-01",
+   "announced": 166,
+   "visible": 158,
+   "visible_pct": 95.2
+  },
+  {
+   "key": "2025-02",
+   "announced": 182,
+   "visible": 173,
+   "visible_pct": 95.1
+  },
+  {
+   "key": "2025-03",
+   "announced": 250,
+   "visible": 233,
+   "visible_pct": 93.2
+  },
+  {
+   "key": "2025-04",
+   "announced": 225,
+   "visible": 219,
+   "visible_pct": 97.3
+  },
+  {
+   "key": "2025-05",
+   "announced": 245,
+   "visible": 236,
+   "visible_pct": 96.3
+  },
+  {
+   "key": "2025-06",
+   "announced": 232,
+   "visible": 225,
+   "visible_pct": 97
+  },
+  {
+   "key": "2025-07",
+   "announced": 281,
+   "visible": 270,
+   "visible_pct": 96.1
+  },
+  {
+   "key": "2025-08",
+   "announced": 280,
+   "visible": 268,
+   "visible_pct": 95.7
+  },
+  {
+   "key": "2025-09",
+   "announced": 630,
+   "visible": 598,
+   "visible_pct": 94.9
+  },
+  {
+   "key": "2025-11",
+   "announced": 169,
+   "visible": 138,
+   "visible_pct": 81.7
+  },
+  {
+   "key": "2025-12",
+   "announced": 236,
+   "visible": 221,
+   "visible_pct": 93.6
+  },
+  {
+   "key": "2026-01",
+   "announced": 180,
+   "visible": 172,
+   "visible_pct": 95.6
+  },
+  {
+   "key": "2026-02",
+   "announced": 175,
+   "visible": 163,
+   "visible_pct": 93.1
+  },
+  {
+   "key": "2026-03",
+   "announced": 254,
+   "visible": 245,
+   "visible_pct": 96.5
+  },
+  {
+   "key": "2026-04",
+   "announced": 244,
+   "visible": 222,
+   "visible_pct": 91
+  },
+  {
+   "key": "2026-05",
+   "announced": 207,
+   "visible": 194,
+   "visible_pct": 93.7
+  },
+  {
+   "key": "2026-06",
+   "announced": 266,
+   "visible": 251,
+   "visible_pct": 94.4
+  },
+  {
+   "key": "2026-07",
+   "announced": 283,
+   "visible": 270,
+   "visible_pct": 95.4
+  },
+  {
+   "key": "2026-08",
+   "announced": 303,
+   "visible": 247,
+   "visible_pct": 81.5
+  },
+  {
+   "key": "2026-09",
+   "announced": 561,
+   "visible": 62,
+   "visible_pct": 11.1
+  },
+  {
+   "key": "2026-10",
+   "announced": 159,
+   "visible": 0,
+   "visible_pct": 0
+  },
+  {
+   "key": "2026-11",
+   "announced": 165,
+   "visible": 1,
+   "visible_pct": 0.6
+  },
+  {
+   "key": "2026-12",
+   "announced": 26,
+   "visible": 0,
+   "visible_pct": 0
+  }
+ ],
+ "matched_fy2016_2025_gap": {
+  "n": 31271,
+  "median_abs_gap_days": 0,
+  "within_7_days_pct": 96.3
+ }
+}
