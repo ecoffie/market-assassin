@@ -6,7 +6,7 @@
  * body-only test that hands the builder fields production never selects proves nothing. Here each read path is
  * driven with a fake database that RETURNS ONLY THE SELECTED COLUMNS, then the real builder orders the result.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { mapsRecompeteRequest } from './maps-recompete-discovery';
 import { RECOMPETE_PIN_COLS } from './map-pin';
 import { recompeteOnePassSql } from './maps-recompete-sql';
@@ -77,6 +77,9 @@ function fakeDb() {
 }
 
 describe('Opportunity Map competed-first ordering through the real read paths (#3176)', () => {
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-22T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
+
   it('the shared pin projection carries the stored competition label the sort reads', () => {
     expect(RECOMPETE_PIN_COLS.split(',').map((c) => c.trim())).toContain('competition_type');
     // competition_class awaits migration 20261206 — selecting a column production lacks would fail every map read.
