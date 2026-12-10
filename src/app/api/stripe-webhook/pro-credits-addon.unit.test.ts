@@ -263,4 +263,47 @@ describe('stripe-webhook: Pro + credit add-on', () => {
     expect(h.grantBriefingsAccess).not.toHaveBeenCalled();
     expect(h.profileWrites.some((w) => w.access_briefings === true)).toBe(false);
   });
+
+  const standalone99 = (id: string, metadata: Record<string, string>) => ({
+    id: `evt_${id}`,
+    type: 'checkout.session.completed',
+    created: 1798790400,
+    data: {
+      object: {
+        id: `cs_${id}`,
+        mode: 'subscription',
+        amount_total: 9900,
+        customer: 'cus_1',
+        subscription: 'sub_standalone_entry',
+        customer_details: { email: 'trial.buyer@example.com', name: 'Test Buyer' },
+        metadata,
+      },
+    },
+  });
+  const wrote = (flag: string) => h.profileWrites.some((w) => w[flag] === true);
+
+  it('a standalone $99/mo Entry add-on session grants neither access_briefings nor access_coach_addon', async () => {
+    h.listLineItemsData = [{ price: { id: 'price_1TuxApK5zyiZ50PB8iMg8WqG' }, description: 'Mindy MCP Entry, 500 credits' }];
+    const res = await postEvent(standalone99('entry_addon', { pro_addon: 'entry', interval: 'month', source: 'billing_pro_addon' }));
+    expect(res.status).toBe(200);
+    expect(wrote('access_coach_addon')).toBe(false);
+    expect(wrote('access_briefings')).toBe(false);
+    expect(h.grantBriefingsAccess).not.toHaveBeenCalled();
+  });
+
+  it('the Entry credit plan is never Coach Mode or a tier, even from a Payment Link with no metadata and Coach/Mindy AI wording', async () => {
+    h.listLineItemsData = [{ price: { id: 'price_1TuxApK5zyiZ50PB8iMg8WqG' }, description: 'Mindy AI coach mode credits' }];
+    const res = await postEvent(standalone99('entry_link', {}));
+    expect(res.status).toBe(200);
+    expect(wrote('access_coach_addon')).toBe(false);
+    expect(wrote('access_briefings')).toBe(false);
+    expect(h.grantBriefingsAccess).not.toHaveBeenCalled();
+  });
+
+  it('control: the real $99/mo Coach Mode add-on still sets access_coach_addon', async () => {
+    h.listLineItemsData = [{ price: { id: 'price_coach_mode_99' }, description: 'Coach Mode add-on' }];
+    const res = await postEvent(standalone99('coach_real', {}));
+    expect(res.status).toBe(200);
+    expect(wrote('access_coach_addon')).toBe(true);
+  });
 });

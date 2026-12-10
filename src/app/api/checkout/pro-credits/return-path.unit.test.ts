@@ -117,12 +117,12 @@ describe('Pro + add-on checkout: return path (Stripe mocked)', () => {
 
     // 4. A tab that loaded before step 2 still offers the add-on; the server refuses it.
     const stripe = fakeStripeFromState();
-    const stale = await createProAddonCheckout(stripe, { callerEmail: 'buyer@example.com', emails: ['buyer@example.com'], addon: MID, annual: false, now: Date.UTC(2026, 11, 10) });
+    const stale = await createProAddonCheckout(stripe, { callerEmail: 'buyer@example.com', emails: ['buyer@example.com'], addon: MID, annual: false });
     expect(stale).toMatchObject({ ok: false, code: 'addon_already_active', httpStatus: 409 });
     expect((stripe.checkout.sessions.create as unknown as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
 
     // Another add-on is still sellable (one subscription per add-on, no bundle surprise).
-    const other = await createProAddonCheckout(stripe, { callerEmail: 'buyer@example.com', emails: ['buyer@example.com'], addon: ENTRY, annual: false, now: Date.UTC(2026, 11, 10) });
+    const other = await createProAddonCheckout(stripe, { callerEmail: 'buyer@example.com', emails: ['buyer@example.com'], addon: ENTRY, annual: false });
     expect(other).toMatchObject({ ok: true });
   });
 

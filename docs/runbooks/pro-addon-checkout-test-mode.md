@@ -16,7 +16,8 @@ Pro + 3,000 credits = $398/mo ($149 + $249). Add-on credits start when the trial
 | Trial-start invoice ($0 add-on line) grants no add-on credits; first paid invoice and early upgrade (`subscription_update`) do | `src/lib/mcp/stripe-subscription.unit.test.ts` |
 | A stale Billing tab cannot buy an owned add-on: the server re-reads Stripe (own + linked emails, all non-dead statuses), answers 409, creates nothing; repeats are identical | `src/lib/billing/pro-addon-checkout.unit.test.ts`, `src/components/billing/ProCreditAddons.unit.test.tsx`, `return-path.unit.test.ts` |
 | Any unreadable step (linked emails, customers, subscriptions, items, open sessions) refuses with 503 and creates nothing | `pro-addon-checkout.unit.test.ts`, `src/app/api/app/billing/pro-addon-checkout/route.unit.test.ts` |
-| Concurrent clicks share one session; an outstanding session is returned, not duplicated; a switch of interval expires the other open session | `pro-addon-checkout.unit.test.ts` |
+| At most one open add-on session survives: simultaneous monthly + annual (or same-interval) clicks reconcile after create (oldest wins, the rest expire, the loser retries); same-minute monthly → annual → monthly never returns an expired URL (no idempotency key is used); open sessions are found and expired on every customer behind the caller's emails; the session attaches to the customer holding the subscription | `pro-addon-checkout.unit.test.ts` |
+| A standalone $99/mo Entry add-on session grants neither `access_briefings` nor `access_coach_addon`; a real Coach Mode add-on still sets the flag | `src/app/api/stripe-webhook/pro-credits-addon.unit.test.ts` |
 
 ## NOT proven: needs a live Stripe TEST-mode run (test keys, a Vercel preview, never production)
 
@@ -33,8 +34,11 @@ Stripe CLI event forwarding to the preview webhook. Record the session, subscrip
    "Add +3,000": expect the "already have this add-on" message and no Stripe redirect. Click an
    add-on you do not own: expect a Stripe checkout on the same customer.
 5. **Concurrent / outstanding.** Click the same add-on twice quickly, and again after returning from
-   Stripe without paying: the same session URL each time. Switch monthly to annual: the monthly
-   session shows as expired in Stripe.
+   Stripe without paying: the same session URL each time. Switch monthly to annual and back: only one
+   session is ever open in Stripe, the others show as expired, and the URL you are sent to opens.
+   Repeat with a customer that has a duplicate record or a linked email.
+6a. **No Coach Mode flag.** Buy the +500 ($99/mo) add-on as a Pro member: `user_profiles.access_coach_addon`
+   stays false and the Pro flags are unchanged.
 6. **Trial conversion.** Advance the subscription's test clock past the trial: the add-on's 3,000 credits
    are granted on the first paid invoice, once.
 7. **Pro price lookup.** The Mindy app product has exactly one active $149/mo and one $1,490/yr
@@ -46,5 +50,5 @@ Stripe CLI event forwarding to the preview webhook. Record the session, subscrip
   `/mcp/pricing`). Anyone holding that URL can pay on it; only checkouts created by the app are guarded.
 - Ownership is read from Stripe at click time. Two checkouts that were both OPEN before either was paid
   are prevented only when they are created through this endpoint (shared session, expired sibling).
-- A standalone $99 monthly Entry session has `amount_total` 9,900, which the webhook's existing Coach
-  Mode amount check also matches (same behaviour as the Entry Payment Link). Not changed here.
+- There is no cross-request lock. Concurrency is handled by reconciliation: a loser's URL is never
+  returned, but a URL handed to a tab that then loses a race (same-second creation) can be expired.
