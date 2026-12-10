@@ -34,7 +34,7 @@
  *
  * Pure: no IO. The USAspending calls live in `find-followon-any.ts`.
  */
-import { placeEvidence } from './place-terms';
+import { placeEvidence, placeTerms } from './place-terms';
 
 export interface FollowOnParentRecord {
   piid: string;
@@ -212,17 +212,20 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
   // With no state on the parent, the country or mission its description names is the place. An embassy contract does
   // not move to another country: an award naming a different one is another post's contract, not a candidate.
   const noState = !norm(p.place_of_performance_state);
-  // placeEvidence only reads real places (a country, a city with its country, a diplomatic post), so "mismatch" means two
-  // different posts. That holds for the incumbent's own UEI too: G4S Secure Integration's Rabat guard contract is not the
-  // successor to its Bangkok one (SAQMMA16C0217), so the screen does not exempt a UEI or parent-UEI match.
-  const elsewhere = (c: FollowOnCandidate) => noState && placeEvidence(p.description, c.description) === 'mismatch';
+  // When the parent names a post (a country or a mission city), an award is only a candidate if its own text puts it at the
+  // same place. An award naming another place is another post's contract; one naming no place the list can read (a
+  // typo, an unlisted post, plain "LOCAL GUARD SERVICES") is unconfirmed, so it never becomes a kept or a lost: the answer
+  // is unknown. This holds for the incumbent's own UEI too: G4S's Rabat guard contract is not the successor to its Bangkok
+  // one (SAQMMA16C0217). A parent that names no place is not screened here.
+  const parentNamesPlace = noState && placeTerms(p.description).size > 0;
+  const elsewhere = (c: FollowOnCandidate) => parentNamesPlace && placeEvidence(p.description, c.description) !== 'match';
   // Screened awards still count in the word statistics below: dropping them would shrink the pool and turn a common word
   // (LOCAL GUARD) into a rare one that looks like a site name.
   const screened = (c: FollowOnCandidate) => tooSmall(c) || elsewhere(c);
   const count = (test: (c: FollowOnCandidate) => boolean) => list.filter(test).length;
   const notes = [
     ...(count(tooSmall) ? [`${count(tooSmall)} award(s) under ${MIN_YEARLY_SHARE * 100}% of the parent's yearly value ignored`] : []),
-    ...(count((c) => !tooSmall(c) && elsewhere(c)) ? [`${count((c) => !tooSmall(c) && elsewhere(c))} award(s) naming another country or mission ignored`] : []),
+    ...(count((c) => !tooSmall(c) && elsewhere(c)) ? [`${count((c) => !tooSmall(c) && elsewhere(c))} award(s) not at the parent's place (another country or mission, or none named) ignored`] : []),
   ];
 
   // Word weights: inverse document frequency over the parent + candidate pool.

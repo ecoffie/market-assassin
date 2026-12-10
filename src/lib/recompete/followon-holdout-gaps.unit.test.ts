@@ -120,6 +120,43 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
       expect(m.reasons.join(' ')).toContain('another country or mission');
     });
 
+    describe('a parent that names a post is not linked to an award whose place cannot be confirmed (reviewer B, b56f7382)', () => {
+      const guard = (o: Partial<FollowOnCandidate>) => cand({
+        start: '2024-02-01', end: '2027-12-31', amount: 9_000_000, awarding_sub_agency: 'Department of State', naics_code: '561612', psc_code: 'S206', ...o,
+      });
+      const bangkokParent: FollowOnParentRecord = { ...bangkok, description: 'IGF::OT::IGF PURCHASE OF LOCAL GUARD SERVICES FOR THE U.S MISSION BANGKOK.' };
+
+      it('does not pick 19AQMM24C0032 "US MISSION PHILIPINNES" for the Bangkok contract: a typo is not a place', () => {
+        const philippines = guard({ piid: '19AQMM24C0032', recipient_name: 'EMINENT SECURITY INC.', recipient_uei: 'EMINENTUEI01', amount: 9_185_739.53, description: 'US MISSION PHILIPINNES LOCAL GUARD SERVICES' });
+        for (const pool of [[philippines, ...others], [...others, philippines]]) {
+          const m = matchFollowOn(bangkokParent, pool);
+          expect(m).toMatchObject({ outcome: 'unknown', award: null });
+          expect(m.reasons.join(' ')).toContain('another country or mission');
+        }
+      });
+
+      it.each([
+        ["N'DJAMENA (not on the list as spelt)", "LOCAL GUARD SERVICES FOR US MISSION N'DJAMENA"],
+        ['TALLINN', 'LOCAL GUARD SERVICES FOR US MISSION TALLINN'],
+        ['a post city nobody listed', 'LOCAL GUARD SERVICES FOR US MISSION ZZZVILLE'],
+        ['no place at all', 'LOCAL GUARD SERVICES'],
+      ])('does not keep through a same-UEI award at %s', (_label, description) => {
+        const sameUei = guard({ piid: '19AQMM24C0099', recipient_name: 'G4S SECURE INTEGRATION LLC', recipient_uei: 'DQLPJN54UMW4', description });
+        for (const pool of [[sameUei, ...others], [...others, sameUei]]) expect(matchFollowOn(bangkokParent, pool)).toMatchObject({ outcome: 'unknown', award: null });
+      });
+
+      it('still keeps a same-UEI award that names the parent\'s own post', () => {
+        const sameUei = guard({ piid: '19AQMM24C0100', recipient_name: 'G4S SECURE INTEGRATION LLC', recipient_uei: 'DQLPJN54UMW4', description: 'LOCAL GUARD SERVICES FOR US MISSION BANGKOK' });
+        expect(matchFollowOn(bangkokParent, [sameUei, ...others])).toMatchObject({ outcome: 'kept', family: 'same_uei', award: { piid: '19AQMM24C0100' } });
+      });
+
+      it('leaves a parent that names no place alone', () => {
+        const parent = { ...bangkokParent, description: 'LOCAL GUARD SERVICES' };
+        const sameUei = guard({ piid: '19AQMM24C0099', recipient_name: 'G4S SECURE INTEGRATION LLC', recipient_uei: 'DQLPJN54UMW4', description: 'LOCAL GUARD SERVICES FOR US MISSION TALLINN' });
+        expect(matchFollowOn(parent, [sameUei, ...others])).toMatchObject({ outcome: 'kept', family: 'same_uei' });
+      });
+    });
+
     it('links a same-parent-UEI successor when neither description names a place', () => {
       const parent = { ...missionSystems, incumbent_parent_uei: 'PARENT000001' };
       const sameParent = { ...successor, recipient_uei: 'OTHERUEI0001', recipient_parent_uei: 'PARENT000001', recipient_name: 'SUBSIDIARY CO' };
@@ -152,6 +189,15 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
       ['US MISSION PORT-AU-PRINCE', ['PORT AU PRINCE']],
       ['US MISSION ABIDJAN, COTE D\'IVOIRE', ['ABIDJAN', 'COTE D IVOIRE']],
       ['LOCAL GUARDS, COTE D IVOIRE', ['COTE D IVOIRE']],
+      ['EMBASSY OF THE UNITED STATES IN BERLIN', ['BERLIN']],
+      ['EMBASSY OF THE UNITED STATES AT TOKYO', ['TOKYO']],
+      ['U.S. EMBASSY, BANGKOK', ['BANGKOK']],
+      ["LOCAL GUARDS FOR US MISSION N'DJAMENA", ['NDJAMENA']],
+      ['US CONSULATE ST. PETERSBURG', ['ST PETERSBURG']],
+      ['US CONSULATE SAINT PETERSBURG', ['ST PETERSBURG']],
+      ['US EMBASSY KIEV', ['KYIV']],
+      ['US EMBASSY KYIV', ['KYIV']],
+      ['LOCAL GUARDS FOR US MISSION TALLINN', ['TALLINN']],
     ])('reads %s', (text, terms) => {
       expect([...placeTerms(text)].sort()).toEqual([...terms].sort());
     });
@@ -172,6 +218,10 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
       ['US MISSION PORT-AU-PRINCE', 'GUARD SERVICES PORT-AU-PRINCE', 'match'],
       ['MISSION SYSTEMS ENGINEERING, GERMANY', 'SYSTEMS ENGINEERING FOR JAPAN', 'mismatch'],
       ['LOCAL GUARDS, COTE D\'IVOIRE', 'GUARDS, COTE D IVOIRE', 'match'],
+      ['US EMBASSY KYIV', 'US EMBASSY KIEV', 'match'],
+      ['U.S. EMBASSY, BANGKOK', 'LOCAL GUARD PROGRAM - BANGKOK', 'match'],
+      ["US MISSION N'DJAMENA", 'US MISSION NDJAMENA', 'match'],
+      ['EMBASSY OF THE UNITED STATES IN BERLIN', 'EMBASSY OF THE UNITED STATES AT TOKYO', 'mismatch'],
     ] as const)('reads %s against %s as %s', (a, b, expected) => {
       expect(placeEvidence(a, b)).toBe(expected);
     });

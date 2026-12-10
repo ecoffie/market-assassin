@@ -34,6 +34,7 @@ const COUNTRIES = [
 const ALIASES: Record<string, string> = {
   UK: 'UNITED KINGDOM', 'GREAT BRITAIN': 'UNITED KINGDOM', ENGLAND: 'UNITED KINGDOM', UAE: 'UNITED ARAB EMIRATES',
   'SOUTH KOREA': 'KOREA', 'REPUBLIC OF KOREA': 'KOREA', TURKIYE: 'TURKEY', CZECHIA: 'CZECH REPUBLIC',
+  KIEV: 'KYIV', 'N DJAMENA': 'NDJAMENA', 'SAINT PETERSBURG': 'ST PETERSBURG', 'NUR SULTAN': 'ASTANA', RANGOON: 'YANGON',
 };
 
 
@@ -60,13 +61,16 @@ const POST_CITIES = [
   'SURABAYA', 'SUVA', 'SYDNEY', 'TASHKENT', 'TBILISI', 'TEGUCIGALPA', 'TEL AVIV', 'HAGUE', 'THESSALONIKI', 'TIJUANA', 'TIRANA',
   'TOKYO', 'TORONTO', 'TRIPOLI', 'TUNIS', 'ULAANBAATAR', 'VALLETTA', 'VANCOUVER', 'VIENNA', 'VIENTIANE', 'VILNIUS',
   'VLADIVOSTOK', 'WARSAW', 'WELLINGTON', 'WINDHOEK', 'WUHAN', 'YAOUNDE', 'YEKATERINBURG', 'YEREVAN', 'ZAGREB',
+  'ADEN', 'ANDORRA LA VELLA', 'APIA', 'BENGHAZI', 'DHAHRAN', 'DURBAN', 'EDINBURGH', 'GEORGETOWN', 'HONIARA', 'JUBA', 'LUBUMBASHI', 'MAJURO',
+  'MALABO', 'MAZATLAN', 'MORONI', 'N DJAMENA', 'NAHA', 'NUKU ALOFA', 'NUR SULTAN', 'PALIKIR', 'PORT VILA', 'SAINT PETERSBURG', 'SANAA',
+  'SAO TOME', 'TAIPEI', 'TALLINN', 'VADUZ', 'YANGON', 'ZURICH', 'KOROR',
 ].sort((a, b) => b.length - a.length);
 
 const PLACE_ALTERNATION = [...COUNTRIES, ...Object.keys(ALIASES)].sort((a, b) => b.length - a.length);
 const COUNTRY_RE = new RegExp(`\\b(${PLACE_ALTERNATION.join('|')})\\b`, 'g');
 const CITY_START_RE = new RegExp(`^(${POST_CITIES.join('|')})\\b`);
-const MISSION_RE = /\b(?:MISSION|EMBASSY|CONSULATE(?: GENERAL)?)\s+(?:(?:OF|TO|IN|AT)\s+)?(?:THE\s+)?([A-Z][A-Z ,]*)/g;
-const LEADING_COUNTRY_OF_POST_RE = /^(?:(?:THE\s+)?UNITED STATES(?: OF AMERICA)?|AMERICA|US)\b[ ,]*/;
+const MISSION_RE = /\b(?:MISSION|EMBASSY|CONSULATE(?: GENERAL)?)[\s,]+(?:(?:OF|TO|IN|AT)\s+)?(?:THE\s+)?([A-Z][A-Z ,]*)/g;
+const LEADING_COUNTRY_OF_POST_RE = /^(?:(?:THE\s+)?UNITED STATES(?: OF AMERICA)?|AMERICA|US)\b[ ,]*(?:(?:OF|TO|IN|AT)\s+)?(?:THE\s+)?/;
 
 const canonical = (t: string) => ALIASES[t] ?? t;
 
@@ -80,6 +84,7 @@ function clean(description: string | null | undefined): string {
     .replace(/IGF::[A-Z]+::IGF/g, ' ')
     .replace(/\bU\.\s?S\.?(?=[\s,;:)]|$)/g, 'US')
     .replace(/\s[-\u2013\u2014]+\s/g, '; ')
+    .replace(/\bST\.(?=\s)/g, 'ST')
     .replace(/['-]/g, ' ')
     .replace(/[^A-Z0-9,;. ]+/g, ' ')
     .replace(/ {2,}/g, ' ');
