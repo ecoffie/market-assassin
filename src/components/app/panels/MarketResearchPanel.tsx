@@ -4343,6 +4343,10 @@ export function AgencyTable({
   // already rendered — users couldn't tell more was still coming).
   useEffect(() => { onLoadingChange?.(loading); }, [loading, onLoadingChange]);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by the error banner's Retry button so the user can re-run a failed/unconfirmed
+  // agency search without changing filter inputs.
+  const [retryNonce, setRetryNonce] = useState(0);
+  const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
   // Populated when find-agencies rejects the NAICS itself (invalid_naics).
   // Lets the error block offer real replacement codes instead of a dead end.
   const [naicsSuggestions, setNaicsSuggestions] = useState<Array<{ code: string; name: string }>>([]);
@@ -4561,7 +4565,7 @@ export function AgencyTable({
       });
 
     return () => { cancelled = true; };
-  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, (locationStates || []).join(','), keyword, profileKeywords?.join('|'), onRowsChange]);
+  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, (locationStates || []).join(','), keyword, profileKeywords?.join('|'), onRowsChange, retryNonce]);
 
   // Slice 3B — fetch my saved target list once per email change. We
   // store (office_name → target_id) so the row ★ indicator and the
@@ -5016,7 +5020,12 @@ export function AgencyTable({
   if (error) {
     return (
       <section className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-300">
-        <p>{error}</p>
+        <div className="flex items-center justify-between gap-3">
+          <p>{error}</p>
+          {naicsSuggestions.length === 0 && (
+            <button type="button" onClick={retry} className="shrink-0 underline hover:text-red-200">Retry</button>
+          )}
+        </div>
         {naicsSuggestions.length > 0 && (
           <div className="mt-3">
             <p className="text-xs text-red-200/80 mb-1.5">Try one of these codes (update them in your profile / the “Explore a Different Market” box):</p>

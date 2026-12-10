@@ -155,6 +155,56 @@ describe('Q3: confirmed-empty inspects raw category rows, never display-filtered
     expect(json.empty_confirmed).toBe(true);
     expect(json.total_count).toBe(0);
   });
+
+  it('unusable unnamed/null-name roster or department rows with $0 → unknown, NEVER confirmed empty', async () => {
+    stubUpstreams({
+      roster: [{ name: '', amount: 0 }],
+      department: [],
+    });
+    const json1 = await call();
+    expect(json1.empty_confirmed).toBe(false);
+    expect(json1.total_count).toBeNull();
+
+    stubUpstreams({
+      roster: [],
+      department: [{ name: null, amount: 0 }],
+    });
+    const json2 = await call();
+    expect(json2.empty_confirmed).toBe(false);
+    expect(json2.total_count).toBeNull();
+  });
+
+  it('Exclude DoD: a malformed/unusable DoD-tagged roster row still makes the result unknown, NEVER confirmed empty', async () => {
+    stubUpstreams({
+      roster: [{ name: 'Department of the Army', agency_abbreviation: 'DOD', amount: null }],
+      department: [],
+    });
+    const json = await call({ excludeDOD: true });
+    expect(json.empty_confirmed).toBe(false);
+    expect(json.total_count).toBeNull();
+  });
+
+  it('Exclude DoD: a truncated page-1 roster of DoD rows (hasNext: true) is NOT confirmed empty', async () => {
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      const body = JSON.parse(String(init?.body || '{}'));
+      if (u.includes('/api/usaspending/find-agencies')) return ok(EMPTY_OK);
+      if (u.includes('spending_by_category')) {
+        if (body.category === 'awarding_subagency' && !body.filters?.set_aside_type_codes && !body.filters?.award_amounts) {
+          return ok({
+            results: [{ name: 'Department of the Army', agency_abbreviation: 'DOD', amount: 5_000_000 }],
+            page_metadata: { hasNext: true },
+          });
+        }
+        return ok({ results: [], page_metadata: { hasNext: false } });
+      }
+      return ok({ results: [] });
+    }));
+    const json = await call({ excludeDOD: true });
+    expect(json.empty_confirmed).toBe(false);
+    expect(json.total_count).toBeNull();
+  });
 });
 
 describe('Q3: resolveTmrSetAside distinguishes reported non-positive obligations from absence', () => {

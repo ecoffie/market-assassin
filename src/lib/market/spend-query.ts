@@ -281,15 +281,31 @@ export async function fetchSpendingCategory(
   }
 
   const payload = (await response.json().catch(() => null)) as CategoryResult | null;
-  if (!payload?.results) return fail('returned no results array');
+  if (!Array.isArray(payload?.results)) return fail('returned no results array');
 
-  return payload.results.slice(0, limit).map((row, idx) => ({
-    name: row.name || row.code || `Unknown ${category}`,
-    amount: typeof row.amount === 'number' ? row.amount : 0,
-    // USAspending category results don't always include a count — 0 means "unknown",
-    // and the UI shows "—" rather than claiming zero awards.
-    count: 0,
-    rank: idx + 1,
-    uei: row.uei ?? null,
-  }));
+  const rows: SpendRow[] = [];
+  const slice = payload.results.slice(0, limit);
+  for (let idx = 0; idx < slice.length; idx++) {
+    const row = slice[idx] as unknown;
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      return fail('returned unusable row');
+    }
+    const rec = row as { name?: unknown; code?: unknown; amount?: unknown; uei?: unknown };
+    const rawName = typeof rec.name === 'string' && rec.name.trim()
+      ? rec.name
+      : (typeof rec.code === 'string' && rec.code.trim() ? rec.code : '');
+    if (!rawName || typeof rec.amount !== 'number' || !Number.isFinite(rec.amount)) {
+      return fail('returned unusable row');
+    }
+    rows.push({
+      name: rawName,
+      amount: rec.amount,
+      // USAspending category results don't always include a count — 0 means "unknown",
+      // and the UI shows "—" rather than claiming zero awards.
+      count: 0,
+      rank: idx + 1,
+      uei: typeof rec.uei === 'string' ? rec.uei : null,
+    });
+  }
+  return rows;
 }

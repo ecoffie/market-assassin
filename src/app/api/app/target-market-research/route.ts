@@ -58,7 +58,7 @@ import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info'
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { excludeDodRows, type CategoryRowIdentity } from '@/lib/market/category-dod-filter';
-import { countCategoryActivityRows, emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
+import { countCategoryActivityRows, emptyMarketResponse, isUsableCategoryRow, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap, getStateFromZip } from '@/lib/utils/usaspending-helpers';
 import { pickLocationWidening } from '@/lib/market/location-widening-note';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
@@ -949,7 +949,7 @@ export async function POST(request: NextRequest) {
     let departmentOutcome: RosterOutcome = 'not_fetched';
     // Bounded fetch helper with one retry for a slow/5xx category call. The
     // department total is the headline, so it's worth a second attempt.
-    const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number } & CategoryRowIdentity> | null> => {
+    const fetchCategory = async (category: string, retries = 0): Promise<{ results: Array<{ name: string; amount: number } & CategoryRowIdentity>; complete: boolean } | null> => {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
           const res = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_category', {
@@ -962,7 +962,11 @@ export async function POST(request: NextRequest) {
             // A 200 without a results ARRAY is not an answer — leave it null (failed)
             // so a malformed response can never count as a confirmed-empty roster.
             const payload = await res.json().catch(() => null);
-            if (Array.isArray(payload?.results)) return payload.results as Array<{ name: string; amount: number } & CategoryRowIdentity>;
+            if (Array.isArray(payload?.results)) {
+              const results = payload.results as Array<{ name: string; amount: number } & CategoryRowIdentity>;
+              const hasNext = payload?.page_metadata?.hasNext === true;
+              return { results, complete: results.length < 100 && !hasNext };
+            }
           }
         } catch { /* fall through to retry / null */ }
       }
@@ -978,22 +982,30 @@ export async function POST(request: NextRequest) {
           // Retry ONLY the department total (the headline). The sub-agency roster
           // enriches rows and can degrade gracefully, but a missing headline is the
           // silent-wrong-number bug — so give it a second chance.
-          const rawCatResults = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
-          if (!rawCatResults) continue;
+          const catResponse = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
+          if (!catResponse) continue;
+          const { results: rawCatResults, complete: catComplete } = catResponse;
+          // Assess row usability BEFORE Exclude-DoD filtering: any unusable/unparsed row
+          // (even a DoD-tagged one) means the response cannot confirm an empty market.
+          const allRawRowsUsable = rawCatResults.every(isUsableCategoryRow);
           // "Exclude DoD" applies to the category evidence too (USAspending has no
           // negation filter), so the roster, the department total and the
           // confirmed-empty decision describe the market the user selected.
           const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
           const tierMap = category === 'awarding_subagency' ? subagencyTierByKey : departmentTierByKey;
           for (const r of catResults) {
-            if (!r || typeof r !== 'object') continue;
-            const k = normalizeAgencyKey(r.name || '');
+            if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+            const rawName = typeof r.name === 'string' ? r.name : '';
+            const k = normalizeAgencyKey(rawName);
             if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0);
             if (k && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
               const slot = `${category}|${k}`;
               const identity = JSON.stringify([
-                (r.name || '').trim(), (r.code || '').trim(),
-                (r.agency_abbreviation || r.agency_slug || r.agency_name || '').trim(),
+                rawName.trim(), (typeof r.code === 'string' ? r.code : '').trim(),
+                (typeof r.agency_abbreviation === 'string' && r.agency_abbreviation.trim())
+                  || (typeof r.agency_slug === 'string' && r.agency_slug.trim())
+                  || (typeof r.agency_name === 'string' && r.agency_name.trim())
+                  || '',
               ]);
               if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierIdentityByKey.set(slot, identity); tierEntryByKey.set(slot, r); }
               else if (tierIdentityByKey.get(slot) !== identity) tierMap.set(k, null); // ambiguous buyer
@@ -1003,24 +1015,28 @@ export async function POST(request: NextRequest) {
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
             for (const r of catResults) {
-              if (r && r.name && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
-                subagencyCategoryTotals.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
+              if (isUsableCategoryRow(r) && r.amount > 0) {
+                subagencyCategoryTotals.push({ name: r.name, amount: r.amount, parentAgency: typeof r.agency_name === 'string' ? r.agency_name : '' });
               }
             }
             // Assess emptiness from raw category rows (post Exclude-DoD), never the
-            // display-filtered roster: unnamed rows with spend, unparsed/missing amounts,
-            // and negative net obligations are NOT evidence of an empty market.
-            rosterOutcome = { count: countCategoryActivityRows(catResults) };
+            // display-filtered roster: unusable/unparsed rows, unnamed rows, negative
+            // net obligations, or a truncated page cannot confirm an empty market.
+            const activityCount = countCategoryActivityRows(catResults);
+            rosterOutcome = !allRawRowsUsable || (!catComplete && activityCount === 0)
+              ? 'failed'
+              : { count: activityCount };
           }
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
-            // Same raw-row emptiness rule: only explicit finite $0 rows leave it empty.
-            departmentOutcome = { count: countCategoryActivityRows(catResults) };
+            // Same raw-row emptiness rule: only complete, usable finite $0 rows leave it empty.
+            const activityCount = countCategoryActivityRows(catResults);
+            departmentOutcome = !allRawRowsUsable || (!catComplete && activityCount === 0)
+              ? 'failed'
+              : { count: activityCount };
             // Only mark the department total authoritative when EVERY row had a usable finite
             // amount; a malformed/null row mixed with valid rows leaves the subtotal partial.
-            const allDeptRowsValid = catResults.every(
-              (r) => Boolean(r && typeof r === 'object' && typeof r.amount === 'number' && Number.isFinite(r.amount)),
-            );
+            const allDeptRowsValid = allRawRowsUsable;
             // Discard malformed department aggregates entirely so a partial subtotal is never
             // promoted as an unqualified Relevant Spending headline.
             authoritativeMarketTotal = allDeptRowsValid
