@@ -16,9 +16,12 @@ They are de-duplicated: first row per (contract number, amount), because war.gov
    transaction is dated the same day (median 0 days; 96.3% within 7 days, n = 31,271; `headline.json`
    `matched_fy2016_2025_gap`). FY match rates (unique, visible/announced): FY2016 87.0%, FY2017 90.4, FY2018 90.9,
    FY2019 92.6, FY2020 93.5, FY2021 93.0, FY2022 93.3, FY2023 94.9, FY2024 95.2, FY2025 94.9, FY2026 75.9.
-2. **The last three months are nearly invisible in the public record.** Of 911 unique announced awards with a contract
-   number since 2026-09-01, 63 have a transaction within 30 days in the warehouse: **848 announced DoD awards
-   (each $7.5M or more) are not yet visible**. Visible / announced by announcement month: Jul 270/283 (95%),
+2. **The last three months are mostly not matched in the warehouse.** Of 911 unique announced awards with a contract
+   number since 2026-09-01, 63 have a warehouse transaction within 30 days of the announcement date. **848 announced
+   DoD awards have no warehouse match within that 30-day window** (warehouse snapshot 2026-12-07; the window is the
+   rule, so this is not a claim that they are absent from the public record: 239 of the 848 have warehouse
+   transactions outside the window, and 151 were announced after 2026-11-07, so their 30-day follow-up window was not
+   complete at the snapshot; `headline.json` `since_window`). Visible / announced by announcement month: Jul 270/283 (95%),
    Aug 247/303 (82%), Sep 62/561 (11%), Oct 0/159, Nov 1/165 (0.6%), Dec 0/26 (to Dec 4); all in
    `headline.json` `by_month_2025_01_on`.
 3. **It is DoD's posting delay, not a stale warehouse.** Live USAspending (spending_over_time, contracts, checked
@@ -27,19 +30,21 @@ They are de-duplicated: first row per (contract number, amount), because war.gov
    (`bq-frontier.csv`) has the same shape: 377,894 DoD transactions in July, 314,650 in August, 26,884 in September,
    18 in October.
 
-## Dollars not yet visible (announced face value, not obligations)
+## Dollars with no warehouse match in 30 days (announced face value, not obligations)
 
-Of the 848 unique awards since 2026-09-01 that are not yet visible (`headline.json` `since_window`):
+Of the 848 unique awards since 2026-09-01 with no warehouse match within 30 days at the 2026-12-07 snapshot
+(`headline.json` `since_window`; 5 of the 848 parse to amounts under $7.5M, so no universal dollar floor is claimed):
 
 - **679 single-contract awards, $127,893,175,396 announced**: new 443 / $83,629,137,255; modification 193 /
   $35,614,789,900; order 43 / $8,649,248,241. This is announced value, not money obligated.
-- **169 multiple-award contracts** with $88,361,846,299 in shared ceilings. A ceiling is shared by every awardee, so
-  it is counted separately and never added into the headline dollars.
+- **169 multiple-award contracts**, reported as a row count only. A multiple-award ceiling is shared by every awardee
+  (and can repeat under several primary contract numbers), so no ceiling total is computed or reported.
 
 ## For customers
 
 Anyone tracking DoD through USAspending is about three months behind, and the gap opens over the fiscal year-end
-surge. The daily announcement is the only public same-day record of DoD awards of $7.5M or more. Mindy reads it by
+surge. The daily announcement is a public same-day record of DoD awards (DoD announces awards at or above its reporting
+threshold). Mindy reads it by
 email (#3056, #3167) and has the 12-year archive.
 
 ## Caveats (must stay with any published number)
@@ -55,7 +60,8 @@ email (#3056, #3167) and has the 12-year archive.
   Exclude FY2015 from trend charts. FY2027 (October 2026 onward) is the same blind spot as the last three months.
 - A match is by contract number plus a 30-day window around the announcement date; an unmatched award may post
   later under the same number, or under a different number.
-- "Not yet visible" is measured on 2026-12-07 (warehouse) and 2026-12-10 (live USAspending).
+- "Not visible" means no warehouse match within 30 days at the 2026-12-07 warehouse snapshot (live USAspending was
+  checked 2026-12-10). The newest announcements (after 2026-11-07, 151 of the 848) had an incomplete 30-day window.
 
 ## Still to do before publishing
 

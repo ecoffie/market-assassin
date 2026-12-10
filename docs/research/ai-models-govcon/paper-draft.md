@@ -11,10 +11,12 @@ Unknown is never shown as zero.
 
 ## 1. Headline finding
 
-Ask a general AI model a hard federal contracting question and it will mostly say it does not know, or guess from
-the facts you give it. It almost never remembers the real answer. When we gave a small model Mindy's contract data, it
-got every recompete fact right on 60 contracts (ledger T2, 2026-12-06), but on the harder jobs of spotting bad records
-and predicting who keeps a contract, Mindy did not beat the general models, and we say so below.
+In our tests, the no-web Claude Haiku 5.5 arm answered "don't know" to every recompete-fact question (ledger T2,
+2026-12-06), and the web-search arms got 29.0% to 64.2% of the graded facts right. When we gave Haiku Mindy's contract
+data, every graded recompete fact was right on 60 contracts (T2). Challenger names were verified separately: 42 of 43.
+On the harder jobs of spotting bad records (T3) and predicting who keeps a contract (T4), Mindy did not beat the
+general models, and we say so below. These results describe the models, prompts and cases tested, not AI models in
+general.
 
 ---
 
@@ -69,8 +71,9 @@ This one uses no AI model. It checks whether the end date on record is a good cl
 | GPT-4o mini | 0.572 | 0.518 |
 | Llama 3.1 8B (Groq) | 0.532 | 0.515 |
 
-Baseline: 0.5 is chance. Cost: not recorded in the ledger. Terra shows some memory (0.631) but most of its lead is
-judgment. There is no Mindy arm in T1.
+Baseline: 0.5 is chance. Cost: not recorded in the ledger. The name-only run is a withheld-facts arm: it measures task
+performance with less input, and does not by itself separate memory from judgment. Name-only AUCs range from 0.472 to
+0.631; the highest is Terra's 0.631, above chance, and with the facts Terra scored 0.896. There is no Mindy arm in T1.
 
 ### 3b. T2: Recompete facts, 60 contracts (share of graded facts). Ledger T2, 2026-12-06.
 
@@ -86,7 +89,8 @@ judgment. There is no Mindy arm in T1.
 
 Baseline: Haiku with no web and no data is the floor (it answered "don't know" to everything). Caveat from the
 ledger: Mindy's data and the answer key are both USAspending, so this shows that Mindy retrieves the facts, not
-that it checks them. Terra, Sonnet and Gemini each had 3 to 5 failed calls counted as "don't know".
+that it checks them. Terra, Sonnet and Gemini each had 3 to 5 failed calls counted as "don't know". "Right" is the share of graded facts
+(holder, end date, and so on); challenger names are verified separately (42/43 for Mindy).
 
 ### 3c. T3: Spotting wrong records
 
@@ -170,9 +174,11 @@ A rebuilt matcher (branch `claude/kind-lovelace-brbw9s`, not merged) reached 61%
 | Always "own proposal" (no model) | 43% | n/a | n/a | $0 |
 | Always "denied" (no model) | n/a | 85% | 0 | $0 |
 
-(Luna, Gemini, Muse and MiMo are in ledger T5, at 56% to 60%.) Failed calls count as wrong. Memory check (facts
-withheld): every model scored 45% or lower, at or below the 43%-ish "own proposal" bar, so these scores are judgment,
-not recall. The commonest thing incumbents lose over (the answer key itself) is their own proposal: 37 of 100.
+(Luna, Gemini, Muse and MiMo are in ledger T5, at 56% to 60%.) Failed calls count as wrong and are not dropped (see
+section 6 for failure handling by run; Gemini's score has 20 timeouts, 80/100 answered). Withheld-facts run (case name,
+file number and date only): issue scores were 20% to 45%. The top score, Sonnet's 45%, is numerically above the 43%
+"always own proposal" baseline (Gemini 44% and Haiku 43.5% are also marginally above it); there is no interval, so the
+gap is within noise. This arm measures task performance with less input, not what the models remember. The commonest thing incumbents lose over (the answer key itself) is their own proposal: 37 of 100.
 Mindy has no arm in T5.
 
 ### 3f. T6: When does the follow-on start? (82 recompetes, no model). Ledger T6, 2026-12-07.
@@ -184,34 +190,39 @@ Mindy has no arm in T5.
 | 180 days | +32 days | 66% | 29% |
 | 365 days | +154 days | 35% | 63% |
 
-This is not a model test, but it matters for the same reason: the clock a model (or a person) reads off the record is
-only reliable inside about 90 days. The warehouse history was checked against USAspending: 172 of 172 as-of end dates
+This is not a model test. In these 82 hand-confirmed cases, the end date on record was a good clock 90 days out and a
+poor one a year out. The warehouse history was checked against USAspending: 172 of 172 as-of end dates
 agreed. Note: a later check on Mindy's own stored links did not reproduce this (RESEARCH-LEDGER row 1, issue #3148),
-so treat T6 as measured on 82 hand-confirmed cases only.
+so treat T6 as an observation from 82 selected cases only, not a general rule. Even in the 180-day row, 66% of
+follow-ons were still within 90 days.
 
 ---
 
 ## 4. What it means for contractors
 
-- **A general AI model alone does not know your market.** With no web and no data, Haiku answered "don't know" to all
-  of T2 (ledger T2). With web search, the best general system got 64.2% of recompete facts right and Opus 42.9% (ledger T2).
-- **Models do not remember GAO decisions.** On case name alone they scored near chance (T1: 0.472 to 0.631; T5: 45%
-  or lower). A confident-sounding answer about a protest outcome is judgment from the facts you give it, not recall.
+- **A general AI model alone, tested without web or data, did not answer your market's facts.** With no web and no
+  data, Haiku answered "don't know" to all of T2 (ledger T2); that is one no-web arm, not every model. With web
+  search, the best general system got 64.2% of graded recompete facts right and Opus 42.9% (ledger T2).
+- **With the case facts withheld, the tested models did less well on GAO outcomes.** On case name alone T1 AUCs were
+  0.472 to 0.631 (the facts arm reached 0.896 for Terra), and T5 issue scores were 20% to 45%, with the top 45%
+  (Sonnet) numerically above the 43% baseline. These withheld-facts arms measure task performance with less input;
+  they do not establish what a model remembers.
 - **Being the incumbent did not protect the proposal.** The commonest reason incumbents lose at GAO is their own
   proposal: 37 of 100 cases (ledger T5). 85 of 100 protests were denied.
-- **Do not trust one number from an AI on whether you will keep your contract.** On T4 only one model beat the plain
+- **Treat one AI number on whether you will keep your contract with caution.** On T4 only one model beat the plain
   record-number baseline, and its range overlaps it (ledger T4). With web search, the Claude models were best at
   naming losses (Opus 89%, Sonnet 84% on the 37 lost).
-- **Do not rely on the end date past about 90 days.** In the 82 hand-checked cases, 83% of follow-ons started within
-  90 days of the end date on record 90 days out, but only 35% did a year out (ledger T6).
+- **The end date's usefulness fell with distance in the 82 hand-checked cases.** 83% of follow-ons started within
+  90 days of the end date on record 90 days out, 66% at 180 days, and 35% a year out (ledger T6). This is an
+  observation from 82 selected cases, not a tested rule.
 
 ---
 
 ## 5. Where Mindy wins and where it does not yet
 
 **Where Mindy wins**
-- Retrieval of recompete facts: 100% right, 0% made up, $0.05 for 60 contracts, versus 29.0% to 64.2% for the web
-  systems (ledger T2). Caveat: Mindy's data and the key are both USAspending, so this shows retrieval, not checking.
+- Retrieval of recompete facts: 100% of graded facts right, 0% made up, $0.05 for 60 contracts, versus 29.0% to 64.2%
+  for the web systems (ledger T2); challenger names verified separately, 42 of 43. Caveat: Mindy's data and the key are both USAspending, so this shows retrieval, not checking.
 - Low false-alarm rate from the rule-based record checks: 18 of 114 clean records flagged (16%), against 27% to 44%
   for the raw models (ledger T3 held-out).
 
@@ -224,23 +235,26 @@ so treat T6 as measured on 82 hand-confirmed cases only.
   T4). The rebuilt matcher is better (70% on losses) but unmerged, tuned on 26 cases, and 55% overall on the held-out
   subset (ledger T4 fix table). A newer, separate held-out set (47 cases) exists for scoring it (ledger log, 2026-12-08);
   we have no result from it here.
-- Mindy's stored follow-on links. RESEARCH-LEDGER row 3 reports that about 84% of 1,650 stored links were wrong in an
-  80-link hand check. That is outside the GovCon-Bench ledger and is cited here from the research ledger only.
 
 ---
 
 ## 6. Method and caveats
 
-- **Memory checks.** T1, T4 and T5 each include a run with the facts withheld (name or ID only). They sit near 0.5 to
-  0.6 AUC (T1, T4) or at or below the baseline (T5). Not run: Gemini and Sonnet on T4; MiMo and Muse on T4 (402 errors).
+- **Withheld-facts arms.** T1, T4 and T5 each include a run with the facts withheld (name or ID only). They measure task
+  performance with less input and do not prove what a model remembers. Scores were 0.472 to 0.631 AUC (T1), 0.533 to
+  0.620 (T4), and 20% to 45% issue score (T5, 45% top against a 43% baseline, no interval). Not run: Gemini and Sonnet on T4; MiMo and Muse on T4 (402 errors).
   No T2 or T3 memory check is recorded.
 - **Post-cutoff cases (T4, 2026-12-07).** Follow-ons signed on or after 2026-07-01, after the newest tested model's
   training cutoff. Only **22** cases were scorable (13 kept, 9 lost, keep rate 59%), far below the 80 to 120 target. Ranges
-  are 0.25 to 0.3 of AUC wide, so no model ordering is supported. The record-numbers baseline fell from 0.787 to 0.18.
+  are 0.29 to 0.52 of AUC wide (ledger T4 post-cutoff table), so no model ordering is supported. The record-numbers baseline fell from 0.787 to 0.18.
   Examples: Gemini 4 Neon 0.69 (was 0.838), Haiku 0.49 (was 0.623), Sonnet 0.51 (was 0.728). This is a pilot, not a score.
 - **Baselines.** AUC 0.5 for chance; the keep-rate and "always denied" baselines; the five-field regression (T4); the
-  "always own proposal" baseline (T5). Failed calls count as wrong. A system with more than 10% failed calls is "not
-  scored" (ledger, Decisions).
+  "always own proposal" baseline (T5). A system with more than 10% failed calls is "not scored" (ledger, Decisions), but
+  failure handling differed by run: T2 counted failed calls as "don't know"; T3 did not score Gemini (16 of 48 calls
+  failed); the original T4 run scored a failed call as 0.5 (ledger T4, 2026-12-06), and its web arm counted
+  Opus's 11 key-limit failures as wrong; the T4 post-cutoff run counted failed calls as wrong; T5 counted failed calls
+  as wrong and never dropped them, and still reports Gemini's 58% with 20 timeouts (80/100 answered) despite the 10% rule,
+  so that score should be read as scored down by failures, not as a clean result.
 - **Sample sizes.** T1 300; T2 60; T3 48 (tuned) and 148 (held-out); T4 109 (22 post-cutoff); T5 100 (no interval yet:
   a 4-point gap is within noise); T6 82, hand-confirmed, not random.
 - **Labels and conflicts of interest.** Claude labelled some cases and Opus adjudicated some; both are systems under
