@@ -10,11 +10,34 @@
  *
  * These tests drive the real POST handler against an in-memory table.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { acquireVaultWriteLease } from '@/lib/vault/write-fence';
+
+const kvState = vi.hoisted(() => ({ leases: new Map<string, string>(), failSet: false }));
+vi.mock('@vercel/kv', () => ({
+  kv: {
+    set: async (key: string, owner: string) => {
+      if (kvState.failSet) throw new Error('kv down');
+      if (kvState.leases.has(key)) return null;
+      kvState.leases.set(key, owner);
+      return 'OK';
+    },
+    eval: async (_lua: string, [key]: string[], [owner]: string[]) =>
+      Number(kvState.leases.get(key) === owner && kvState.leases.delete(key)),
+  },
+}));
 
 type Row = Record<string, unknown>;
-const db: { rows: Row[]; bizRows: Row[]; idRows: Row[]; failInsert?: { code: string; message: string }; hideFromFirstUpdate?: boolean; nullCount?: boolean } = { rows: [], bizRows: [], idRows: [] };
+const db: {
+  rows: Row[];
+  bizRows: Row[];
+  idRows: Row[];
+  failInsert?: { code: string; message: string };
+  hideFromFirstUpdate?: boolean;
+  nullCount?: boolean;
+  onIdentityRead?: () => Promise<void> | void;
+} = { rows: [], bizRows: [], idRows: [] };
 
 function table(name: string) {
   const rows = name === 'user_notification_settings' ? db.rows : name === 'user_identity_profile' ? db.idRows : db.bizRows;
@@ -49,7 +72,12 @@ function table(name: string) {
     eq(c: string, v: unknown) { filters.push((r) => r[c] === v); return q; },
     is(c: string, v: unknown) { filters.push((r) => (r[c] ?? null) === v); return q; },
     select(_c?: string, o: typeof opts = {}) { if (o.head) op = 'count'; else if (!op) op = 'select'; return q; },
-    maybeSingle() { return Promise.resolve(exec()); },
+    maybeSingle() {
+      if (name === 'user_identity_profile' && op === 'select' && db.onIdentityRead) {
+        return Promise.resolve(db.onIdentityRead()).then(() => exec());
+      }
+      return Promise.resolve(exec());
+    },
     then(res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) { return Promise.resolve(exec()).then(res, rej); },
   };
   return q;
@@ -74,7 +102,13 @@ const confirmBody = {
 const call = (body: unknown) =>
   POST(new NextRequest('https://getmindy.ai/api/company-setup', { method: 'POST', body: JSON.stringify(body) }));
 
-beforeEach(() => { db.rows = []; db.bizRows = []; db.idRows = []; db.failInsert = undefined; db.hideFromFirstUpdate = false; db.nullCount = false; });
+beforeEach(() => {
+  vi.unstubAllEnvs();
+  kvState.leases.clear();
+  kvState.failSet = false;
+  db.rows = []; db.bizRows = []; db.idRows = []; db.failInsert = undefined; db.hideFromFirstUpdate = false; db.nullCount = false; db.onIdentityRead = undefined;
+});
+afterEach(() => vi.unstubAllEnvs());
 
 describe('user WITHOUT a settings row', () => {
   it('confirm creates the row carrying the confirmed codes and user_confirmed provenance', async () => {
@@ -177,5 +211,52 @@ describe('P0-I — company name is Vault identity, never a notification setting'
     db.rows.push({ user_email: 'new@example.com' });
     await call(confirmBody);
     expect(db.rows.every((r) => !('company_name' in r))).toBe(true);
+  });
+});
+
+describe('Vault write fence (VAULT_COMPLETE_DELETION on)', () => {
+  beforeEach(() => vi.stubEnv('VAULT_COMPLETE_DELETION', 'true'));
+
+  it('refuses to create user_identity_profile with 409 while the owner delete lease is held, then succeeds once released', async () => {
+    const lease = await acquireVaultWriteLease('new@example.com');
+    expect(lease.ok).toBe(true);
+    if (!lease.ok) return;
+
+    const blocked = await call(confirmBody);
+    const blockedJson = await blocked.json();
+    expect(blocked.status).toBe(409);
+    expect(blockedJson.success).toBe(false);
+    expect(db.idRows).toHaveLength(0);
+    expect(db.rows).toHaveLength(0);
+
+    await lease.release();
+
+    const ok = await call(confirmBody);
+    expect(ok.status).toBe(200);
+    expect(db.idRows).toEqual([expect.objectContaining({ user_email: 'new@example.com', legal_name: 'Acme Fences' })]);
+    expect(kvState.leases.size).toBe(0);
+  });
+
+  it('holds the owner lease across the identity read and write', async () => {
+    let leaseHeldDuringRead = false;
+    db.onIdentityRead = async () => {
+      const probe = await acquireVaultWriteLease('new@example.com');
+      leaseHeldDuringRead = !probe.ok && probe.busy;
+      if (probe.ok) await probe.release();
+    };
+    const res = await call(confirmBody);
+    expect(res.status).toBe(200);
+    expect(leaseHeldDuringRead).toBe(true);
+    expect(kvState.leases.size).toBe(0);
+  });
+
+  it('fails closed with 503 when the write fence store is unavailable', async () => {
+    kvState.failSet = true;
+    const res = await call(confirmBody);
+    const j = await res.json();
+    expect(res.status).toBe(503);
+    expect(j.success).toBe(false);
+    expect(db.idRows).toHaveLength(0);
+    expect(db.rows).toHaveLength(0);
   });
 });

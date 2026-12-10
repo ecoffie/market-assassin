@@ -13,6 +13,7 @@
 import { VAULT_STORAGE_BUCKET } from './vault-data';
 import { isOwnedPath, listAllOwnedFiles, removeOwnedFiles, type VaultStorageLike } from './vault-delete';
 import { markBackupCopiesForPurge, reconcileBackupPurgeMarker } from './vault-backup-purge';
+import { acquireVaultWriteLease } from './write-fence';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type VaultDocsDb = { from(table: string): any };
@@ -34,7 +35,7 @@ export interface DocumentDeleteReceipt {
 
 export type DocumentDeleteResult =
   | { ok: true; receipt: DocumentDeleteReceipt }
-  | { ok: false; status: number; code: 'not_found' | 'invalid' | 'storage_failed' | 'delete_failed' | 'inconsistent'; message: string; partial?: Omit<Partial<DocumentDeleteReceipt>, 'documents' | 'files'> & { documents?: number | null; files?: number | null } };
+  | { ok: false; status: number; code: 'not_found' | 'invalid' | 'storage_failed' | 'delete_failed' | 'inconsistent' | 'vault_busy'; message: string; partial?: Omit<Partial<DocumentDeleteReceipt>, 'documents' | 'files'> & { documents?: number | null; files?: number | null } };
 
 type Row = { id: string; storage_path: string | null };
 
@@ -206,154 +207,165 @@ export async function hardDeleteVaultDocument(
   const { id, ownerEmail } = input;
   if (!UUID_RE.test(id) || !ownerEmail) return { ok: false, status: 400, code: 'invalid', message: 'A valid document id is required.' };
 
-  const { data: doc, error: docErr } = await deps.db.from(TABLE)
-    .select('id, storage_path').eq('id', id).eq('user_email', ownerEmail).maybeSingle();
-  if (docErr) return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document.' };
-  if (!doc) return { ok: false, status: 404, code: 'not_found', message: 'The document was not found.' };
-
-  // Traverse the full owner-scoped revision chain (v1 -> v2 -> v3 -> ...) so no descendant survives orphaned.
-  const seen = new Set<string>([(doc as Row).id]);
-  const initialDiscover = await discoverNewDescendants(deps.db, ownerEmail, [(doc as Row).id], seen);
-  if (!initialDiscover.ok) return initialDiscover;
-  const initialRows: Row[] = [doc as Row, ...initialDiscover.added];
-
-  const initialPaths = Array.from(new Set(initialRows.map((r) => r.storage_path).filter((p): p is string => !!p)));
-  if (initialPaths.some((p) => !isOwnedPath(p, ownerEmail))) {
-    return { ok: false, status: 500, code: 'inconsistent', message: 'A stored file is outside this Vault, so nothing was deleted.' };
+  const lease = await acquireVaultWriteLease(ownerEmail);
+  if (!lease.ok) {
+    return lease.busy
+      ? { ok: false, status: 409, code: 'vault_busy', message: 'Another Vault operation is in progress. Nothing was deleted. Try again.' }
+      : { ok: false, status: 503, code: 'delete_failed', message: 'Vault writes are temporarily unavailable. Nothing was deleted. Try again.' };
   }
 
-  const now = (deps.now ?? (() => new Date()))();
-  const initialStorage = await removeStorageBatch(deps.storage, ownerEmail, initialPaths, now);
-  if (!initialStorage.ok) {
-    return {
-      ok: false,
-      status: 500,
-      code: 'storage_failed',
-      message: initialStorage.message,
-      partial: {
-        ...(initialStorage.partialFiles !== 0 || !initialStorage.backupPurge.error ? { files: initialStorage.partialFiles } : {}),
-        backupPurge: initialStorage.backupPurge,
-      },
-    };
-  }
+  try {
+    const { data: doc, error: docErr } = await deps.db.from(TABLE)
+      .select('id, storage_path').eq('id', id).eq('user_email', ownerEmail).maybeSingle();
+    if (docErr) return { ok: false, status: 500, code: 'delete_failed', message: 'Could not read the document.' };
+    if (!doc) return { ok: false, status: 404, code: 'not_found', message: 'The document was not found.' };
 
-  const processedPaths = new Set<string>(initialPaths);
-  let totalRequested = initialStorage.requested;
-  let totalRemoved = initialStorage.removed;
-  let totalMarkedFiles = initialStorage.markedFiles;
+    // Traverse the full owner-scoped revision chain (v1 -> v2 -> v3 -> ...) so no descendant survives orphaned.
+    const seen = new Set<string>([(doc as Row).id]);
+    const initialDiscover = await discoverNewDescendants(deps.db, ownerEmail, [(doc as Row).id], seen);
+    if (!initialDiscover.ok) return initialDiscover;
+    const initialRows: Row[] = [doc as Row, ...initialDiscover.added];
 
-  // Coordinate with concurrent revision creation (#2260): fence every discovered row with archived_at,
-  // then re-scan for any revision inserted between initial traversal and the fence. Include and
-  // clean up any newly discovered children (and fence them too) until quiescent before DB delete.
-  const archivedAtIso = now.toISOString();
-  const fencedIds = new Set<string>();
-  let toFence = Array.from(seen);
-  for (let pass = 0; ; pass++) {
-    if (pass >= MAX_QUIESCE_PASSES) {
+    const initialPaths = Array.from(new Set(initialRows.map((r) => r.storage_path).filter((p): p is string => !!p)));
+    if (initialPaths.some((p) => !isOwnedPath(p, ownerEmail))) {
+      return { ok: false, status: 500, code: 'inconsistent', message: 'A stored file is outside this Vault, so nothing was deleted.' };
+    }
+
+    const now = (deps.now ?? (() => new Date()))();
+    const initialStorage = await removeStorageBatch(deps.storage, ownerEmail, initialPaths, now);
+    if (!initialStorage.ok) {
       return {
         ok: false,
         status: 500,
-        code: 'inconsistent',
-        message: 'New document versions kept arriving during deletion; try again.',
-        partial: { files: totalRemoved, documents: 0, backupPurge: { markedFiles: totalMarkedFiles } },
+        code: 'storage_failed',
+        message: initialStorage.message,
+        partial: {
+          ...(initialStorage.partialFiles !== 0 || !initialStorage.backupPurge.error ? { files: initialStorage.partialFiles } : {}),
+          backupPurge: initialStorage.backupPurge,
+        },
       };
     }
-    if (toFence.length > 0) {
-      const fenced = await fenceTargetRows(deps.db, ownerEmail, toFence, archivedAtIso);
-      if (!fenced.ok) {
+
+    const processedPaths = new Set<string>(initialPaths);
+    let totalRequested = initialStorage.requested;
+    let totalRemoved = initialStorage.removed;
+    let totalMarkedFiles = initialStorage.markedFiles;
+
+    // Coordinate with concurrent revision creation (#2260): fence every discovered row with archived_at,
+    // then re-scan for any revision inserted between initial traversal and the fence. Include and
+    // clean up any newly discovered children (and fence them too) until quiescent before DB delete.
+    const archivedAtIso = now.toISOString();
+    const fencedIds = new Set<string>();
+    let toFence = Array.from(seen);
+    for (let pass = 0; ; pass++) {
+      if (pass >= MAX_QUIESCE_PASSES) {
         return {
           ok: false,
           status: 500,
-          code: 'delete_failed',
-          message: fenced.message,
+          code: 'inconsistent',
+          message: 'New document versions kept arriving during deletion; try again.',
           partial: { files: totalRemoved, documents: 0, backupPurge: { markedFiles: totalMarkedFiles } },
         };
       }
-      for (const fid of toFence) fencedIds.add(fid);
-    }
+      if (toFence.length > 0) {
+        const fenced = await fenceTargetRows(deps.db, ownerEmail, toFence, archivedAtIso);
+        if (!fenced.ok) {
+          return {
+            ok: false,
+            status: 500,
+            code: 'delete_failed',
+            message: fenced.message,
+            partial: { files: totalRemoved, documents: 0, backupPurge: { markedFiles: totalMarkedFiles } },
+          };
+        }
+        for (const fid of toFence) fencedIds.add(fid);
+      }
 
-    const lateDiscover = await discoverNewDescendants(deps.db, ownerEmail, Array.from(seen), seen);
-    if (!lateDiscover.ok) {
-      return {
-        ok: false,
-        status: lateDiscover.status,
-        code: lateDiscover.code,
-        message: lateDiscover.message,
-        partial: { files: totalRemoved, documents: 0, backupPurge: { markedFiles: totalMarkedFiles } },
-      };
-    }
-    if (lateDiscover.added.length === 0) break;
+      const lateDiscover = await discoverNewDescendants(deps.db, ownerEmail, Array.from(seen), seen);
+      if (!lateDiscover.ok) {
+        return {
+          ok: false,
+          status: lateDiscover.status,
+          code: lateDiscover.code,
+          message: lateDiscover.message,
+          partial: { files: totalRemoved, documents: 0, backupPurge: { markedFiles: totalMarkedFiles } },
+        };
+      }
+      if (lateDiscover.added.length === 0) break;
 
-    const newPaths = Array.from(new Set(
-      lateDiscover.added
-        .map((r) => r.storage_path)
-        .filter((p): p is string => !!p && !processedPaths.has(p)),
-    ));
-    if (newPaths.some((p) => !isOwnedPath(p, ownerEmail))) {
-      return {
-        ok: false,
-        status: 500,
-        code: 'inconsistent',
-        message: 'A stored file is outside this Vault, so nothing else was deleted.',
-        partial: { files: totalRemoved, documents: 0, backupPurge: { markedFiles: totalMarkedFiles } },
-      };
-    }
-    if (newPaths.length > 0) {
-      const batchRes = await removeStorageBatch(deps.storage, ownerEmail, newPaths, now);
-      if (!batchRes.ok) {
-        const combinedFiles = batchRes.partialFiles === null ? null : totalRemoved + batchRes.partialFiles;
-        const combinedMarked = totalMarkedFiles + batchRes.backupPurge.markedFiles;
+      const newPaths = Array.from(new Set(
+        lateDiscover.added
+          .map((r) => r.storage_path)
+          .filter((p): p is string => !!p && !processedPaths.has(p)),
+      ));
+      if (newPaths.some((p) => !isOwnedPath(p, ownerEmail))) {
         return {
           ok: false,
           status: 500,
-          code: 'storage_failed',
-          message: batchRes.message,
-          partial: {
-            files: combinedFiles,
-            documents: 0,
-            backupPurge: {
-              markedFiles: combinedMarked,
-              ...(batchRes.backupPurge.error ? { error: batchRes.backupPurge.error } : {}),
-            },
-          },
+          code: 'inconsistent',
+          message: 'A stored file is outside this Vault, so nothing else was deleted.',
+          partial: { files: totalRemoved, documents: 0, backupPurge: { markedFiles: totalMarkedFiles } },
         };
       }
-      for (const p of newPaths) processedPaths.add(p);
-      totalRequested += batchRes.requested;
-      totalRemoved += batchRes.removed;
-      totalMarkedFiles += batchRes.markedFiles;
+      if (newPaths.length > 0) {
+        const batchRes = await removeStorageBatch(deps.storage, ownerEmail, newPaths, now);
+        if (!batchRes.ok) {
+          const combinedFiles = batchRes.partialFiles === null ? null : totalRemoved + batchRes.partialFiles;
+          const combinedMarked = totalMarkedFiles + batchRes.backupPurge.markedFiles;
+          return {
+            ok: false,
+            status: 500,
+            code: 'storage_failed',
+            message: batchRes.message,
+            partial: {
+              files: combinedFiles,
+              documents: 0,
+              backupPurge: {
+                markedFiles: combinedMarked,
+                ...(batchRes.backupPurge.error ? { error: batchRes.backupPurge.error } : {}),
+              },
+            },
+          };
+        }
+        for (const p of newPaths) processedPaths.add(p);
+        totalRequested += batchRes.requested;
+        totalRemoved += batchRes.removed;
+        totalMarkedFiles += batchRes.markedFiles;
+      }
+      toFence = lateDiscover.added.map((r) => r.id).filter((nid) => !fencedIds.has(nid));
     }
-    toFence = lateDiscover.added.map((r) => r.id).filter((nid) => !fencedIds.has(nid));
-  }
 
-  const ids = Array.from(seen);
-  const backupPurge: DocumentDeleteReceipt['backupPurge'] = { markedFiles: totalMarkedFiles };
-  const { count, error: delErr } = await deps.db.from(TABLE)
-    .delete({ count: 'exact' }).eq('user_email', ownerEmail).in('id', ids);
-  if (delErr || typeof count !== 'number') {
-    return {
-      ok: false, status: 500, code: 'delete_failed',
-      message: 'The file was removed but the document record could not be fully deleted. Try again.',
-      // A missing count is UNKNOWN (the delete may have committed), never 0 (Rule #11).
-      partial: { files: totalRemoved, documents: null, backupPurge },
-    };
-  }
-  if (count !== ids.length) {
-    // A lower count can occur legitimately if an earlier sibling was concurrently deleted after traversal.
-    // Verify none of the targeted rows remain before reporting success; fail closed otherwise.
-    const { data: leftover, error: leftErr } = await deps.db.from(TABLE)
-      .select('id').eq('user_email', ownerEmail).in('id', ids).range(0, 0);
-    if (leftErr || !Array.isArray(leftover) || leftover.length > 0) {
+    const ids = Array.from(seen);
+    const backupPurge: DocumentDeleteReceipt['backupPurge'] = { markedFiles: totalMarkedFiles };
+    const { count, error: delErr } = await deps.db.from(TABLE)
+      .delete({ count: 'exact' }).eq('user_email', ownerEmail).in('id', ids);
+    if (delErr || typeof count !== 'number') {
       return {
         ok: false, status: 500, code: 'delete_failed',
         message: 'The file was removed but the document record could not be fully deleted. Try again.',
-        partial: { files: totalRemoved, documents: count, backupPurge },
+        // A missing count is UNKNOWN (the delete may have committed), never 0 (Rule #11).
+        partial: { files: totalRemoved, documents: null, backupPurge },
       };
     }
-  }
+    if (count !== ids.length) {
+      // A lower count can occur legitimately if an earlier sibling was concurrently deleted after traversal.
+      // Verify none of the targeted rows remain before reporting success; fail closed otherwise.
+      const { data: leftover, error: leftErr } = await deps.db.from(TABLE)
+        .select('id').eq('user_email', ownerEmail).in('id', ids).range(0, 0);
+      if (leftErr || !Array.isArray(leftover) || leftover.length > 0) {
+        return {
+          ok: false, status: 500, code: 'delete_failed',
+          message: 'The file was removed but the document record could not be fully deleted. Try again.',
+          partial: { files: totalRemoved, documents: count, backupPurge },
+        };
+      }
+    }
 
-  return {
-    ok: true,
-    receipt: { documents: count, files: totalRemoved, filesAlreadyAbsent: totalRequested - totalRemoved, backupPurge },
-  };
+    return {
+      ok: true,
+      receipt: { documents: count, files: totalRemoved, filesAlreadyAbsent: totalRequested - totalRemoved, backupPurge },
+    };
+  } finally {
+    await lease.release();
+  }
 }

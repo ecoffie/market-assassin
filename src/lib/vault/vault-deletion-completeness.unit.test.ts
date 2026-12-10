@@ -6,9 +6,11 @@ import { hardDeleteVaultDocument } from './document-delete';
 import { saveGeneratedDocument } from './generated';
 import { saveVaultUpload, type VaultUploadDeps } from './upload';
 
-const leases = vi.hoisted(() => new Map<string, string>());
+const kvState = vi.hoisted(() => ({ leases: new Map<string, string>(), failSet: false }));
+const leases = kvState.leases;
 vi.mock('@vercel/kv', () => ({ kv: {
   set: async (key: string, owner: string) => {
+    if (kvState.failSet) throw new Error('kv down');
     if (leases.has(key)) return null;
     leases.set(key, owner);
     return 'OK';
@@ -108,6 +110,7 @@ const otherFiles = ['other@x.com/9-secret.pdf', 'owner@x.com.evil/8-trap.pdf', '
 
 beforeEach(() => {
   leases.clear();
+  kvState.failSet = false;
   vi.unstubAllEnvs();
 });
 afterEach(() => {
@@ -821,6 +824,137 @@ describe('single-document Delete (distinct from Archive)', () => {
     expect(r).toMatchObject({ ok: false, status: 500, code: 'delete_failed' });
     expect(deletes).toHaveLength(0);
     expect(rows).toHaveLength(3);
+  });
+
+  describe('owner write fence (VAULT_COMPLETE_DELETION on)', () => {
+    beforeEach(() => vi.stubEnv('VAULT_COMPLETE_DELETION', 'true'));
+
+    it('blocks hardDeleteVaultDocument with 409 vault_busy while saveGeneratedDocument holds the owner lease, then succeeds once released', async () => {
+      const rows: DocRow[] = [
+        { id: DOC, user_email: OWNER, storage_path: `${OWNER}/generated/1-v1-r.docx`, parent_id: null, doc_class: 'generated', version: 1, archived_at: null },
+        { id: FOREIGN, user_email: 'other@x.com', storage_path: 'other@x.com/9-secret.pdf', parent_id: null, doc_class: 'generated', version: 1, archived_at: null },
+      ];
+      const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: [rows[0].storage_path!, rows[1].storage_path!] });
+      const { db, deletes } = fakeDb(rows);
+
+      let releaseUpload!: () => void;
+      let uploadStarted!: () => void;
+      const uploadStartedPromise = new Promise<void>((res) => { uploadStarted = res; });
+      const uploadGatePromise = new Promise<void>((res) => { releaseUpload = res; });
+
+      const genStorage = {
+        listBuckets: async () => ({ data: [{ name: VAULT_STORAGE_BUCKET }] }),
+        createBucket: async () => ({ error: null }),
+        from: (b: string) => ({
+          upload: async (path: string, body: Buffer) => {
+            uploadStarted();
+            await uploadGatePromise;
+            f.buckets.get(b)!.set(path, body.toString());
+            return { error: null };
+          },
+          remove: async (paths: string[]) => {
+            for (const p of paths) f.buckets.get(b)!.delete(p);
+            return { error: null };
+          },
+        }),
+      };
+
+      const revisionPromise = saveGeneratedDocument(
+        {
+          callerEmail: OWNER,
+          request: { headers: { get: () => null } },
+          format: 'docx',
+          filename: 'Concurrent Revision',
+          bytes: Buffer.from('PK-rev'),
+          docModel: { schema: 'mindy.doc/1', title: 'Concurrent Revision' },
+          text: 'Revised text',
+          parentId: DOC,
+        },
+        { db, storage: genStorage, resolveScope: async (email) => ({ kind: 'own', email }), now: () => 42 },
+      );
+      await uploadStartedPromise;
+
+      // While saveGeneratedDocument holds the lease, permanent delete must refuse with 409 vault_busy
+      // and touch neither Storage nor DB rows.
+      const blocked = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+      expect(blocked).toMatchObject({ ok: false, status: 409, code: 'vault_busy' });
+      expect(deletes).toHaveLength(0);
+      expect(f.calls.removed).toHaveLength(0);
+
+      releaseUpload();
+      const revResult = await revisionPromise;
+      expect(revResult.ok).toBe(true);
+
+      // Once the lease is released, hardDeleteVaultDocument deletes BOTH v1 and the newly saved v2.
+      const delResult = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+      expect(delResult).toEqual({
+        ok: true,
+        receipt: { documents: 2, files: 2, filesAlreadyAbsent: 0, backupPurge: { markedFiles: 2 } },
+      });
+      expect(rows.map((x) => x.id)).toEqual([FOREIGN]);
+      expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+    });
+
+    it('blocks a concurrent saveGeneratedDocument revision while hardDeleteVaultDocument holds the owner lease and releases the lease afterward', async () => {
+      const rows: DocRow[] = [
+        { id: DOC, user_email: OWNER, storage_path: `${OWNER}/generated/1-v1-r.docx`, parent_id: null, doc_class: 'generated', version: 1, archived_at: null },
+        { id: FOREIGN, user_email: 'other@x.com', storage_path: 'other@x.com/9-secret.pdf', parent_id: null, doc_class: 'generated', version: 1, archived_at: null },
+      ];
+      const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: [rows[0].storage_path!, rows[1].storage_path!] });
+      const uploadSpy = vi.fn(async (path: string, body: Buffer) => {
+        f.buckets.get(VAULT_STORAGE_BUCKET)!.set(path, body.toString());
+        return { error: null };
+      });
+      const genStorage = {
+        listBuckets: async () => ({ data: [{ name: VAULT_STORAGE_BUCKET }] }),
+        createBucket: async () => ({ error: null }),
+        from: () => ({
+          upload: uploadSpy,
+          remove: async () => ({ error: { message: 'rollback remove failed' } }),
+        }),
+      };
+
+      let duringRev: Awaited<ReturnType<typeof saveGeneratedDocument>> | undefined;
+      const { db } = fakeDb(rows, {
+        onBeforeDelete: async () => {
+          duringRev = await saveGeneratedDocument(
+            {
+              callerEmail: OWNER,
+              request: { headers: { get: () => null } },
+              format: 'docx',
+              filename: 'Late Revision',
+              bytes: Buffer.from('PK-late'),
+              docModel: { schema: 'mindy.doc/1', title: 'Late Revision' },
+              text: 'Revised text',
+              parentId: DOC,
+            },
+            { db, storage: genStorage, resolveScope: async (email) => ({ kind: 'own', email }), now: () => 42 },
+          );
+        },
+      });
+
+      const delResult = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+      expect(delResult).toEqual({
+        ok: true,
+        receipt: { documents: 1, files: 1, filesAlreadyAbsent: 0, backupPurge: { markedFiles: 1 } },
+      });
+      expect(duringRev).toMatchObject({ ok: false, status: 409, code: 'vault_busy' });
+      expect(uploadSpy).not.toHaveBeenCalled();
+      expect(rows.map((x) => x.id)).toEqual([FOREIGN]);
+      expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual(['other@x.com/9-secret.pdf']);
+      expect(leases.size).toBe(0);
+    });
+
+    it('fails closed with 503 when the write fence store is unavailable', async () => {
+      kvState.failSet = true;
+      const { rows, f } = docFixture();
+      const { db, deletes } = fakeDb(rows);
+      const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+      expect(r).toMatchObject({ ok: false, status: 503, code: 'delete_failed' });
+      expect(deletes).toHaveLength(0);
+      expect(f.calls.removed).toHaveLength(0);
+      expect(rows).toHaveLength(3);
+    });
   });
 });
 

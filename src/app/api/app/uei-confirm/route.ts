@@ -14,6 +14,7 @@ import { getAppSupabase, resolveActiveWorkspace } from '@/lib/app/workspace';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveCompanyUei } from '@/lib/identity/uei-mirror';
 import { computeSuggestion, readOwnerIdentity, recordAnswer } from '@/lib/identity/uei-confirm-store';
+import { withVaultMutation } from '@/lib/vault/write-fence';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
@@ -31,14 +32,18 @@ export async function POST(request: NextRequest) {
   const rl = await checkRateLimit(`uei-confirm:${auth.email!.toLowerCase()}`, 20, 3600);
   if (!rl.allowed) return rateLimitResponse(rl);
 
-  const sb = getAppSupabase();
-  const identity = await readOwnerIdentity(sb, auth.email!);
-  if (!identity.ok) return NextResponse.json({ success: false, error: 'identity_unavailable' }, { status: 503 });
-  const suggestion = await computeSuggestion(identity.value, auth.email!, resolveCompanyUei, body.name);
-  const outcome = await recordAnswer(sb, {
-    owner: auth.email!, email: auth.email!, action, uei: body.uei, identity: identity.value, suggestion, nowIso: new Date().toISOString(),
+  const uei = body.uei;
+  const typedName = body.name;
+  return withVaultMutation(auth.email!, async () => {
+    const sb = getAppSupabase();
+    const identity = await readOwnerIdentity(sb, auth.email!);
+    if (!identity.ok) return NextResponse.json({ success: false, error: 'identity_unavailable' }, { status: 503 });
+    const suggestion = await computeSuggestion(identity.value, auth.email!, resolveCompanyUei, typedName);
+    const outcome = await recordAnswer(sb, {
+      owner: auth.email!, email: auth.email!, action, uei, identity: identity.value, suggestion, nowIso: new Date().toISOString(),
+    });
+    return outcome.ok
+      ? NextResponse.json({ success: true, status: outcome.status })
+      : NextResponse.json({ success: false, error: outcome.error }, { status: outcome.status });
   });
-  return outcome.ok
-    ? NextResponse.json({ success: true, status: outcome.status })
-    : NextResponse.json({ success: false, error: outcome.error }, { status: outcome.status });
 }
