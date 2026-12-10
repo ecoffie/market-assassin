@@ -303,9 +303,12 @@ server.registerTool(
       'or none_found with what was checked) when expired or ending within 180 days. record_checks lists what Mindy ' +
       'checked in the record (codes vs work, place of performance vs site, placeholder recipients and offer counts), ' +
       'issues as recorded vs likely, and the fields passed through unverified. When award is null but announced_award is ' +
-      'present, the award exists: present it as the award (contractor(s), amount, date, buying command, description); the ' +
-      'amount is the value announced on the award date (often a ceiling), not money obligated; a multiple_award ' +
-      'shared_ceiling_usd is shared by all listed contractors.',
+      'present, the award exists (announced by DoD; not yet in the federal award record): present it as the award ' +
+      '(contractor(s), amount, date, buying command, description); the amount is the value announced on the award date ' +
+      '(often a maximum or ceiling), not money obligated; a multiple_award shared_ceiling_usd is shared by every listed ' +
+      'contractor. When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
+      'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
+      'never the award\'s; never present them as the parent award.',
     inputSchema: {
       piid: z.string().optional().describe('Contract number (PIID), e.g. "140F0822D0024".'),
       id: z.string().optional().describe('USASpending generated_internal_id, if already known (skips the resolve).'),
@@ -870,8 +873,10 @@ server.registerTool(
       'the award description; piid_prefix = contract-number prefix (office DoDAAC, e.g. "W912EQ"). Only pass filters the ' +
       'user asked for. _meta.applied_filters lists what was applied; _meta.lag_note flags a window inside the ~90-day ' +
       'DoD publication delay (say "may not be published yet", not "none"). In that window, when awards is empty, ' +
-      'announced_awards lists recent Defense awards (contractor(s), amount, date): present them as awards, apart from ' +
-      'awards and never in its totals; each amount is the announced value (often a ceiling), not money obligated.',
+      'announced_awards lists recent Defense awards (announced by DoD; not yet in the federal award record — contractor(s), ' +
+      'amount, date): present them as awards, separately from awards and never add them to awards totals; each amount is ' +
+      'the value announced on the award date (often a ceiling), not money obligated. On parse_status: "partial" rows, state ' +
+      'which fields are not stated; _meta.announced_awards.complete=false means the fetch cap was reached.',
     inputSchema: {
       state: z.string().optional().describe('State — full name ("Florida") or 2-letter code ("FL").'),
       state_scope: z.enum(['pop', 'recipient', 'both']).optional().describe('Which location to match (default "pop").'),

@@ -15,8 +15,13 @@ import {
   searchAnnouncedAwards,
   sqlDodAwardsSource,
   supabaseDodAwardsSource,
+  toAnnouncedAward,
+  unstatedAwardFields,
+  type AnnouncedAward,
+  type DodAwardDbRow,
   type DodAwardsSource,
 } from './lookup';
+import { completionDatePrecision } from './parse';
 
 const MIGRATION = readFileSync(join(process.cwd(), 'supabase/migrations/20261206_dod_contract_announcements.sql'), 'utf8').replace(/NOTIFY pgrst[^;]*;/g, '');
 const ID = (c: string) => c.repeat(32);
@@ -80,6 +85,11 @@ beforeAll(async () => {
     amount: 12500000, numbers: ['W912EQ-25-C-0001'], primary: 'W912EQ-25-C-0001', action: 'modification',
   });
   await award({ id: ID('4'), ann: ID('b'), ordinal: 5, date: '2026-10-15', component: 'ARMY', text: 'CORRECTION: an earlier notice misstated a figure.', contractors: [], amount: null, numbers: [], primary: null, status: 'unparsed', action: 'award' });
+  await award({
+    id: ID('5'), ann: ID('b'), ordinal: 6, date: '2026-10-15', component: 'AIR FORCE',
+    text: 'CORRECTION: the notice referencing FA8615-26-C-8888 was withdrawn.',
+    contractors: [], amount: null, numbers: ['FA8615-26-C-8888'], primary: 'FA8615-26-C-8888', status: 'unparsed', action: 'award',
+  });
 });
 
 describe('contract number candidates', () => {
@@ -107,7 +117,24 @@ describe('lookupAnnouncedByContractNumber', () => {
       component: 'DEFENSE LOGISTICS AGENCY',
       completion_date: '2027-09-29',
       description: SAP_TEXT,
+      parse_status: 'parsed',
     });
+    expect(unstatedAwardFields(r.awards[0])).toEqual([]);
+  });
+
+  it('excludes unparsed rows even when contract_numbers contains the requested PIID', async () => {
+    expect(await lookupAnnouncedByContractNumber(source, 'FA8615-26-C-8888')).toEqual({ state: 'none_found' });
+    const leaky: DodAwardsSource = {
+      byContractNumbers: async () => [{
+        id: ID('9'), announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'AIR FORCE', ordinal: 9,
+        raw_text: 'CORRECTION: FA8615-26-C-8888', parse_status: 'unparsed', contractors: [], multiple_award: false,
+        amount_usd: null, action: null, contract_numbers: ['FA8615-26-C-8888'], primary_contract_number: 'FA8615-26-C-8888',
+        modification_number: null, work_locations: null, completion_date: null, contracting_activity: null,
+        competed: null, offers_received: null, obligated_at_award_usd: null,
+      }],
+      search: async () => [],
+    };
+    expect(await lookupAnnouncedByContractNumber(leaky, 'FA8615-26-C-8888')).toEqual({ state: 'none_found' });
   });
 
   it('matches any element of contract_numbers, not only the primary', async () => {
@@ -171,14 +198,57 @@ describe('searchAnnouncedAwards', () => {
     expect(popVirginia.state === 'found' && popVirginia.awards.map((a) => a.contract_number)).toEqual(['N00024-26-D-4314']);
     const bothAlabama = await searchAnnouncedAwards(source, { state_name: 'Alabama', state_scope: 'both' });
     expect(bothAlabama.state === 'found' && bothAlabama.awards.map((a) => a.contract_number)).toEqual(['N00024-26-D-4314', 'W912EQ-25-C-0001']);
+    // Under state_scope: 'both', a row whose firm is in Pennsylvania and whose work_locations is null cannot be ruled out of Virginia.
+    const bothVirginia = await searchAnnouncedAwards(source, { state_name: 'Virginia', state_scope: 'both' });
+    expect(bothVirginia).toMatchObject({ state: 'found', location_unknown: 2 });
+    const sapBothVirginia = await searchAnnouncedAwards(source, { contractor: 'SAP', state_name: 'Virginia', state_scope: 'both' });
+    expect(sapBothVirginia).toEqual({ state: 'none_found', location_unknown: 1 });
   });
 
   it('a state matches as a whole name', () => {
     expect(mentionsState('Work will be performed in Charleston, West Virginia.', 'Virginia')).toBe(false);
+    expect(mentionsState('Work will be performed in Charleston, West  Virginia.', 'Virginia')).toBe(false);
     expect(mentionsState('Work will be performed in Charleston, West Virginia.', 'West Virginia')).toBe(true);
+    expect(mentionsState('Charleston, West Virginia, and Norfolk, Virginia', 'Virginia')).toBe(true);
     expect(mentionsState('Little Rock, Arkansas', 'Kansas')).toBe(false);
     expect(mentionsState('Wichita, Kansas (60%), and Norfolk, Virginia (40%)', 'Virginia')).toBe(true);
+    expect(mentionsState('Washington, D.C.', 'Washington')).toBe(false);
+    expect(mentionsState('Washington, DC', 'Washington')).toBe(false);
+    expect(mentionsState('Washington DC', 'Washington')).toBe(false);
+    expect(mentionsState('Washington, District of Columbia', 'Washington')).toBe(false);
+    expect(mentionsState('Washington, D.C.', 'District of Columbia')).toBe(true);
+    expect(mentionsState('Washington, DC', 'District of Columbia')).toBe(true);
+    expect(mentionsState('Washington DC', 'District of Columbia')).toBe(true);
+    expect(mentionsState('Washington, District of Columbia', 'District of Columbia')).toBe(true);
+    expect(mentionsState('Washington, D.C., and Seattle, Washington', 'Washington')).toBe(true);
+    expect(mentionsState('Seattle, Washington', 'Washington')).toBe(true);
     expect(mentionsState(null, 'Ohio')).toBe(false);
+  });
+
+  it('sets complete: false when a post-filtered search hits fetchLimit', async () => {
+    const mkRow = (n: number, work: string): DodAwardDbRow => ({
+      id: `row-${n}`, announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'NAVY', ordinal: n,
+      raw_text: `Firm ${n} awarded $10,000,000 (N00024-26-C-${String(n).padStart(4, '0')})`, parse_status: 'parsed',
+      contractors: [{ name: `Firm ${n}`, small_business: false, location: 'San Diego, California' }],
+      multiple_award: false, amount_usd: 10000000, action: 'award',
+      contract_numbers: [`N00024-26-C-${String(n).padStart(4, '0')}`], primary_contract_number: `N00024-26-C-${String(n).padStart(4, '0')}`,
+      modification_number: null, work_locations: work, completion_date: null, contracting_activity: null,
+      competed: null, offers_received: null, obligated_at_award_usd: null,
+    });
+    const fullFound: DodAwardsSource = {
+      byContractNumbers: async () => [],
+      search: async (_f, fetchLimit) => Array.from({ length: fetchLimit }, (_, i) => mkRow(i, i === 0 ? 'Norfolk, Virginia' : 'San Diego, California')),
+    };
+    const found = await searchAnnouncedAwards(fullFound, { state_name: 'Virginia', limit: 2 });
+    expect(found.state).toBe('found');
+    expect(found.state === 'found' && found.complete).toBe(false);
+
+    const fullNone: DodAwardsSource = {
+      byContractNumbers: async () => [],
+      search: async (_f, fetchLimit) => Array.from({ length: fetchLimit }, (_, i) => mkRow(i, 'San Diego, California')),
+    };
+    const none = await searchAnnouncedAwards(fullNone, { state_name: 'Virginia', limit: 2 });
+    expect(none).toEqual({ state: 'none_found', complete: false });
   });
 
   it('no match in a window that answered is none_found; the limit is bounded', async () => {
@@ -193,6 +263,106 @@ describe('helpers', () => {
     const r = await lookupAnnouncedByContractNumber(source, 'W912EQ25C0001');
     if (r.state !== 'found') throw new Error(r.state);
     expect(bestAnnouncedMatch(r.awards, 'W912EQ25C0001')?.action).toBe('modification');
+  });
+
+  it('best match: never promotes an order referencing a parent IDIQ, but matches every PIID on a multiple-award IDIQ', async () => {
+    const order: AnnouncedAward = {
+      contract_number: 'N00024-26-F-6263',
+      contract_numbers: ['N00024-25-D-6211', 'N00024-26-F-6263'],
+      contractors: [{ name: 'Acme Defense', location: 'Norfolk, Virginia', small_business: false }],
+      multiple_award: false,
+      announced_amount_usd: 25000000,
+      shared_ceiling_usd: null,
+      announcement_date: '2026-10-15',
+      component: 'NAVY',
+      contracting_activity: null,
+      action: 'order',
+      modification_number: null,
+      description: 'Acme Defense was awarded a $25,000,000 task order against previously awarded contract N00024-25-D-6211 (N00024-26-F-6263).',
+      work_locations: null,
+      completion_date: null,
+      competed: null,
+      offers_received: null,
+      obligated_at_award_usd: null,
+      parse_status: 'parsed',
+    };
+    expect(bestAnnouncedMatch([order], 'N0002425D6211')).toBeNull();
+    expect(bestAnnouncedMatch([order], 'N0002426F6263')).toBe(order);
+
+    const multi = await lookupAnnouncedByContractNumber(source, 'N0002426D4312');
+    if (multi.state !== 'found') throw new Error(multi.state);
+    expect(bestAnnouncedMatch(multi.awards, 'N0002426D4312')?.contract_number).toBe('N00024-26-D-4314');
+
+    // A later modification on one PIID of a multiple-award IDIQ must not shadow the IDIQ award itself.
+    const modOnMulti: AnnouncedAward = {
+      ...order,
+      contract_number: 'N00024-26-D-4312',
+      contract_numbers: ['N00024-26-D-4312'],
+      action: 'modification',
+      modification_number: 'P00001',
+    };
+    expect(bestAnnouncedMatch([modOnMulti, ...multi.awards], 'N0002426D4312')?.contract_number).toBe('N00024-26-D-4314');
+  });
+
+  it('partial row carries parse_status: partial and unstatedAwardFields reports missing core fields', () => {
+    const partialRow: DodAwardDbRow = {
+      id: ID('7'), announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'ARMY', ordinal: 7,
+      raw_text: 'An award was issued for support services.', parse_status: 'partial', contractors: [], multiple_award: false,
+      amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null, modification_number: null,
+      work_locations: null, completion_date: null, contracting_activity: null, competed: null, offers_received: null,
+      obligated_at_award_usd: null,
+    };
+    const award = toAnnouncedAward(partialRow);
+    expect(award.parse_status).toBe('partial');
+    expect(unstatedAwardFields(award)).toEqual(['contractor', 'amount', 'contract_number', 'action']);
+    // Multiple-award row with shared_ceiling_usd does not flag amount as unstated.
+    const multiWithCeiling = toAnnouncedAward({
+      ...partialRow,
+      parse_status: 'parsed',
+      multiple_award: true,
+      amount_usd: 250000000,
+      action: 'award',
+      contract_numbers: ['N00024-26-D-4314'],
+      primary_contract_number: 'N00024-26-D-4314',
+      contractors: [{ name: 'Alpha', small_business: false, location: null }, { name: 'Beta', small_business: false, location: null }],
+    });
+    expect(unstatedAwardFields(multiWithCeiling)).toEqual([]);
+  });
+
+  it('month-only completion dates render as "Month YYYY" while full dates stay ISO', () => {
+    const base: DodAwardDbRow = {
+      id: ID('8'), announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'NAVY', ordinal: 8,
+      raw_text: '', parse_status: 'parsed',
+      contractors: [{ name: 'Test Corp', small_business: false, location: 'Reston, Virginia' }],
+      multiple_award: false, amount_usd: 15000000, action: 'award',
+      contract_numbers: ['N00024-26-C-1111'], primary_contract_number: 'N00024-26-C-1111',
+      modification_number: null, work_locations: null, completion_date: null, contracting_activity: null,
+      competed: null, offers_received: null, obligated_at_award_usd: null,
+    };
+    const monthOnly = toAnnouncedAward({
+      ...base,
+      raw_text: 'Work is expected to be completed by September 2027.',
+      completion_date: '2027-09-30',
+    });
+    expect(completionDatePrecision(monthOnly.description)).toBe('month');
+    expect(monthOnly.completion_date).toBe('September 2027');
+
+    const trailingMonth = toAnnouncedAward({
+      ...base,
+      raw_text: 'Contract awarded with an Oct. 2018 performance completion date.',
+      completion_date: '2018-10-31',
+    });
+    expect(completionDatePrecision(trailingMonth.description)).toBe('month');
+    expect(trailingMonth.completion_date).toBe('October 2018');
+
+    const fullDate = toAnnouncedAward({
+      ...base,
+      raw_text: 'Work will be performed in Reston, Virginia, with an estimated completion date of Sept. 29, 2027.',
+      completion_date: '2027-09-29',
+    });
+    expect(completionDatePrecision(fullDate.description)).toBe('day');
+    expect(fullDate.completion_date).toBe('2027-09-29');
+    expect(completionDatePrecision('No completion date stated.')).toBeNull();
   });
 
   it('agency phrases map to components; the whole Department is all; an unplaced office is unmapped', () => {
@@ -214,6 +384,7 @@ describe('helpers', () => {
     const r = await lookupAnnouncedByContractNumber(supabaseDodAwardsSource(client), 'SP470126D0035');
     expect(r).toEqual({ state: 'unavailable', reason: 'table_unavailable' });
     expect(calls).toContainEqual(['eq', ['dod_contract_announcements.status', 'accepted']]);
+    expect(calls).toContainEqual(['neq', ['parse_status', 'unparsed']]);
     expect(calls.find(([m]) => m === 'overlaps')?.[1]).toEqual(['contract_numbers', expect.arrayContaining(['SP4701-26-D-0035'])]);
   });
 });

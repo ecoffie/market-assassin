@@ -1,6 +1,6 @@
 /**
  * get_award_detail: a contract number with no USAspending award (Defense awards publish ~90 days late) returns the
- * announced award's data. `award` stays null; no record field is invented; customer text carries no provenance story.
+ * announced award's data. `award` stays null; no record field is invented; customer text uses only the plain DoD qualifier.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -63,13 +63,15 @@ describe('get_award_detail announced fallback', () => {
     expect(src.calls[0]).toEqual(expect.arrayContaining(['SP4701-26-D-0035']));
   });
 
-  it('the hint presents the data as the award and never narrates where it came from', async () => {
+  it('the hint presents the data as the award with the DoD qualifier and no internal pipeline wording', async () => {
     flags.aiHint = true;
     const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([SAP]) });
     expect(r._ai_hint?.summary).toContain('SAP National Security Services');
     expect(r._ai_hint?.summary).toContain('$903,000,000');
     expect(r._ai_hint?.summary).toContain('2026-09-30');
-    const text = `${r._ai_hint?.summary} ${r._ai_hint?.how_to_use}`;
+    expect(r._ai_hint?.summary).toContain('announced by DoD; not yet in the federal award record');
+    expect(r._ai_hint?.how_to_use).toContain('announced by DoD; not yet in the federal award record');
+    const text = `${r._ai_hint?.summary} ${r._ai_hint?.how_to_use} ${r._ai_hint?.key_caveats.join(' ')}`;
     expect(text).not.toMatch(/email|war\.gov|press release|pipeline|ingest|scrap/i);
   });
 
@@ -120,5 +122,54 @@ describe('get_award_detail announced fallback', () => {
     const down = await getAwardDetail({ piid: 'FA861526C9999' }, { now: NOW, announcedSource: sourceWith(new Error('relation "public.dod_contract_awards" does not exist')) });
     expect(down.announced_award).toBeUndefined();
     expect(down._meta.announced_award_check).toBe('unavailable');
+  });
+
+  it('an order referencing a parent contract stays in related_announced_actions, never as announced_award', async () => {
+    const orderRow: DodAwardDbRow = {
+      ...SAP,
+      component: 'NAVY',
+      raw_text: 'Lockheed Martin Corp., Moorestown, New Jersey, is awarded a $14,600,000 delivery order (N00024-26-F-6263) under previously awarded contract (N00024-25-D-6211).',
+      contractors: [{ name: 'Lockheed Martin Corp.', small_business: false, location: 'Moorestown, New Jersey' }],
+      amount_usd: 14600000,
+      action: 'order',
+      contract_numbers: ['N00024-25-D-6211', 'N00024-26-F-6263'],
+      primary_contract_number: 'N00024-26-F-6263',
+    };
+    flags.aiHint = true;
+    const r = await getAwardDetail({ piid: 'N0002425D6211' }, { now: NOW, announcedSource: sourceWith([orderRow]) });
+    expect(r.announced_award).toBeUndefined();
+    expect(r.related_announced_actions).toHaveLength(1);
+    expect(r.related_announced_actions?.[0]).toMatchObject({
+      contract_number: 'N00024-26-F-6263',
+      action: 'order',
+      announced_amount_usd: 14600000,
+    });
+    expect(r._meta.announced_award_check).toBe('found');
+    expect(r._ai_hint?.summary).toContain('referencing this contract');
+    expect(r._ai_hint?.summary).toContain("not the award's");
+    expect(r._ai_hint?.how_to_use).toContain('never as the award itself');
+    expect(r._ai_hint?.how_to_use).toContain('parent contract');
+  });
+
+  it('a partially parsed row preserves parse_status and flags unstated fields in _ai_hint', async () => {
+    const partial: DodAwardDbRow = { ...SAP, parse_status: 'partial', amount_usd: null, contractors: [] };
+    flags.aiHint = true;
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([partial]) });
+    expect(r.announced_award?.parse_status).toBe('partial');
+    expect(r._ai_hint?.summary).toMatch(/partial/i);
+    expect(r._ai_hint?.summary).toContain('contractor');
+    expect(r._ai_hint?.summary).toContain('amount');
+    expect(r._ai_hint?.how_to_use).toContain('contractor');
+    expect(r._ai_hint?.how_to_use).toContain('amount');
+    expect(r._ai_hint?.key_caveats.join(' ')).toContain('contractor');
+    expect(r._ai_hint?.key_caveats.join(' ')).toContain('amount');
+  });
+
+  it('an unparsed row is excluded from lookup results', async () => {
+    const unparsed: DodAwardDbRow = { ...SAP, parse_status: 'unparsed' };
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([unparsed]) });
+    expect(r.announced_award).toBeUndefined();
+    expect(r.related_announced_actions).toBeUndefined();
+    expect(r._meta.announced_award_check).toBe('none_found');
   });
 });

@@ -13,7 +13,8 @@ vi.mock('@/lib/usaspending/freshness', async (orig) => {
   const real = await orig<typeof import('@/lib/usaspending/freshness')>();
   return { ...real, fetchUsaSpendingLastUpdated: async () => '2026-12-09' };
 });
-vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
+const flags = vi.hoisted(() => ({ aiHint: false }));
+vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: flags }));
 
 import { searchPastContracts } from './past-contracts';
 import type { AnnouncedSearchFilters, DodAwardDbRow, DodAwardsSource } from '@/lib/dod-contracts/lookup';
@@ -37,6 +38,7 @@ const sourceWith = (rows: DodAwardDbRow[] | Error) => {
 };
 
 beforeEach(() => {
+  flags.aiHint = false;
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-10T15:00:00Z'));
   searchMock.mockReset().mockResolvedValue(empty);
@@ -120,5 +122,56 @@ describe('search_past_contracts announced_awards', () => {
     const firm = await searchPastContracts({ state: 'PA', state_scope: 'recipient', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: s });
     expect(firm.announced_awards).toHaveLength(1);
     expect(firm._meta.announced_awards).toMatchObject({ state: 'found', state_scope: 'recipient' });
+  });
+
+  it('state_scope "both" with a PA firm and unknown work_locations queried for VA reports location_unknown: 1', async () => {
+    const paFirmUnknownWork = row({ work_locations: null }); // firm is in Newtown Square, Pennsylvania
+    const { s } = sourceWith([paFirmUnknownWork]);
+    const r = await searchPastContracts({ state: 'VA', state_scope: 'both', date_from: '2026-10-01', date_to: '2026-12-10' }, { announcedSource: s });
+    expect(r.announced_awards).toBeUndefined();
+    expect(r._meta.announced_awards).toMatchObject({ state: 'none_found', count: 0, state_scope: 'both', location_unknown: 1 });
+  });
+
+  it('surfaces complete: false in _meta.announced_awards when the post-filtered overfetch cap is filled', async () => {
+    const cappedSource = (includeOneMatch: boolean): DodAwardsSource => ({
+      byContractNumbers: async () => [],
+      search: async (_f, fetchLimit) =>
+        Array.from({ length: fetchLimit }, (_, i) =>
+          row({
+            id: String(i).padStart(32, '0'),
+            work_locations: includeOneMatch && i === 0
+              ? 'Work will be performed in Norfolk, Virginia.'
+              : 'Work will be performed in Dayton, Ohio.',
+          }),
+        ),
+    });
+    const foundCapped = await searchPastContracts(
+      { state: 'VA', limit: 2, date_from: '2026-10-01', date_to: '2026-12-10' },
+      { announcedSource: cappedSource(true) },
+    );
+    expect(foundCapped.announced_awards).toHaveLength(1);
+    expect(foundCapped._meta.announced_awards).toMatchObject({ state: 'found', count: 1, complete: false });
+
+    const noneCapped = await searchPastContracts(
+      { state: 'VA', limit: 2, date_from: '2026-10-01', date_to: '2026-12-10' },
+      { announcedSource: cappedSource(false) },
+    );
+    expect(noneCapped.announced_awards).toBeUndefined();
+    expect(noneCapped._meta.announced_awards).toMatchObject({ state: 'none_found', count: 0, complete: false });
+  });
+
+  it('preserves parse_status: "partial" on returned announced_awards and flags it in _ai_hint', async () => {
+    const partial = row({ parse_status: 'partial', amount_usd: null });
+    flags.aiHint = true;
+    const r = await searchPastContracts(
+      { agency: 'Defense Logistics Agency', date_from: '2026-10-01', date_to: '2026-12-10' },
+      { announcedSource: sourceWith([partial]).s },
+    );
+    expect(r.announced_awards).toHaveLength(1);
+    expect(r.announced_awards?.[0].parse_status).toBe('partial');
+    expect(r._ai_hint?.summary).toContain('announced by DoD; not yet in the federal award record');
+    expect(r._ai_hint?.summary).toMatch(/partial/i);
+    expect(r._ai_hint?.how_to_use).toContain('announced by DoD; not yet in the federal award record');
+    expect(r._ai_hint?.how_to_use).not.toContain('No grounded results');
   });
 });
