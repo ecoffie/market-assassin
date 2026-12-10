@@ -24,7 +24,8 @@ first one (`search_past_contracts`, recipient "Allen Control Systems", Army, sin
 `result_state: partial` and a lag note that DoD data is "only reliably current through about 2026-09-11" and to
 "check SAM.gov award notices or the agency announcement". Mindy does not claim no award was made.
 
-Gap: Mindy already ingests the announcements (`src/lib/dod-contracts/ingest.ts`, table `dod_contract_announcements`),
-but no customer tool reads them, so the award Mindy holds is not shown. Proposed next build (own PR, MCP + app):
-when an award lookup or a recent DoD search comes back empty, check the announcements and show the match labelled
-"announced by DoD, not yet in USAspending".
+Gap: Mindy has the parser and table design for the daily announcements (`src/lib/dod-contracts/ingest.ts`,
+`supabase/migrations/20261206_dod_contract_announcements.sql`), but the migration is not applied in production, so no
+announcement is stored or served yet. Next build (branch `claude/dod-announced-awards-tool`, own PR): when an award
+lookup or a recent DoD search comes back empty, show the matching announced award; load the archive; apply the
+migration with Eric's go.
