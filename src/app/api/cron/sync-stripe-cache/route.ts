@@ -137,11 +137,12 @@ export async function GET(request: NextRequest) {
     results.charges = { skipped: 'charge_sync_disabled' };
   }
 
-  // Stripe cancellations deferred by the private account registry: every open record is confirmed against Stripe.
+  // Stripe cancellations deferred by the private account registry: every open LIVE record is confirmed against Stripe
+  // (this is a live-mode job; test-mode records are counted, never gated).
   // Independent of the syncs above; a store that cannot be read, or a record past 24h with its decision still open,
   // is a failed run (unknown is never "nothing open").
   const deferred = await runDeferredCancellationReconcile();
-  results.deferredCancellations = { open: deferred.open, counts: deferred.counts, listComplete: deferred.listComplete };
+  results.deferredCancellations = { open: deferred.open, outOfScope: deferred.outOfScope, counts: deferred.counts, listComplete: deferred.listComplete };
   if (!deferred.ok) failures.push(`deferred_cancellations: ${describeBacklog(deferred).join('; ') || 'reconcile failed'}`);
 
   return NextResponse.json(

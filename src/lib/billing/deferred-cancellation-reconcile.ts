@@ -13,7 +13,12 @@
  *   unknown   Stripe could not be read: reported, never treated as resolved.
  *
  * `ok` is false (so the dispatcher records a failed run and ops is alerted) when a store could not be listed or any
- * record is at_risk, expired or unknown. An unreadable store is UNKNOWN, never "nothing open".
+ * in-scope record is at_risk, expired or unknown. An unreadable store is UNKNOWN, never "nothing open".
+ *
+ * Scope: the daily cron is a LIVE-mode job, so by default only `live` records gate it. A `test` record (a Stripe test
+ * webhook that reached the shared stores, e.g. from a preview) is counted in `outOfScope` and left alone: it is never
+ * read from Stripe, never cleared, and never fails the run or pages, so a missing STRIPE_TEST_SECRET_KEY or an aged
+ * test deferral cannot turn the live job red forever. Pass `modes` to include them.
  */
 import { isTerminalStatus } from '@/lib/billing/app-subscription-end';
 import type { DeferredListResult, DeferredMode, OpenDeferredCancellation } from '@/lib/billing/deferred-cancellations';
@@ -40,6 +45,8 @@ export interface ReconcileReport {
   listComplete: boolean;
   listError?: string;
   open: number;
+  /** Open records excluded from the gate by `modes` (default: test-mode records). Informational only. */
+  outOfScope: number;
   counts: Record<DeferredOutcome, number>;
   deferrals: ReconciledDeferral[];
 }
@@ -51,14 +58,19 @@ export interface ReconcileDeps {
   /** Clears one record (a no-op for an already-cleared record). */
   resolve(mode: DeferredMode, eventId: string): Promise<void>;
   nowMs: number;
+  /** Modes that gate this run. Defaults to live only. */
+  modes?: DeferredMode[];
 }
 
 export async function reconcileDeferredCancellations(deps: ReconcileDeps): Promise<ReconcileReport> {
   const listed = await deps.list();
+  const modes = deps.modes ?? ['live'];
+  const inScope = listed.open.filter((r) => modes.includes(r.mode));
+  const outOfScope = listed.open.length - inScope.length;
   const counts: Record<DeferredOutcome, number> = { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 };
   const deferrals: ReconciledDeferral[] = [];
 
-  for (const rec of listed.open) {
+  for (const rec of inScope) {
     const ageHours = Number.isFinite(rec.eventCreated) && rec.eventCreated > 0 ? Math.max(0, (deps.nowMs / 1000 - rec.eventCreated) / 3600) : Infinity;
     const base = (outcome: DeferredOutcome, detail?: string): ReconciledDeferral => ({
       mode: rec.mode, eventId: rec.eventId, subscriptionId: rec.subscriptionId, kind: rec.kind, store: rec.store,
@@ -70,7 +82,7 @@ export async function reconcileDeferredCancellations(deps: ReconcileDeps): Promi
 
   const ok = listed.ok && counts.at_risk === 0 && counts.expired === 0 && counts.unknown === 0;
   return {
-    ok, listComplete: listed.ok, ...(listed.ok ? {} : { listError: listed.error }), open: deferrals.length - counts.moot, counts, deferrals,
+    ok, listComplete: listed.ok, ...(listed.ok ? {} : { listError: listed.error }), open: deferrals.length - counts.moot, outOfScope, counts, deferrals,
   };
 }
 

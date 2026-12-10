@@ -23,6 +23,7 @@ export interface RunDeps {
   sendOpsAlert: typeof sendOpsAlert;
   shouldSendAlert: typeof shouldSendAlert;
   nowMs: number;
+  modes?: DeferredMode[];
 }
 
 function defaultDeps(): RunDeps {
@@ -56,11 +57,12 @@ export async function runDeferredCancellationReconcile(overrides: Partial<RunDep
       retrieveSubscriptionStatus: deps.retrieveSubscriptionStatus,
       resolve: (mode, eventId) => resolveDeferredCancellation(mode, eventId, { kv: deps.kv, sb: deps.sb }),
       nowMs: deps.nowMs,
+      modes: deps.modes,
     });
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     console.error('[deferred-cancellations] reconcile failed:', error);
-    return { ok: false, listComplete: false, listError: error, open: 0, counts: { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 }, deferrals: [] };
+    return { ok: false, listComplete: false, listError: error, open: 0, outOfScope: 0, counts: { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 }, deferrals: [] };
   }
   if (report.ok) return report;
 

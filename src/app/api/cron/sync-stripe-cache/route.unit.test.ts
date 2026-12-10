@@ -239,6 +239,15 @@ describe('sync-stripe-cache security and full mode', () => {
     expect(json.synced.deferredCancellations).toMatchObject({ open: 1, listComplete: true });
   });
 
+  it('stays 200 and reports out-of-scope test-mode deferrals separately', async () => {
+    h.reconcile.mockResolvedValue({ ok: true, listComplete: true, open: 0, outOfScope: 2, counts: { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 }, deferrals: [] });
+    const res = await call();
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.failures).toBeUndefined();
+    expect(json.synced.deferredCancellations).toMatchObject({ open: 0, outOfScope: 2, listComplete: true });
+  });
+
   it('returns 500 when the deferred-cancellation stores cannot be read (unknown is not "nothing open")', async () => {
     h.reconcile.mockResolvedValue({ ok: false, listComplete: false, listError: 'kv: kv down', open: 0, counts: { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 }, deferrals: [] });
     const res = await call();

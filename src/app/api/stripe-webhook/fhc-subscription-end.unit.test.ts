@@ -127,7 +127,7 @@ vi.mock('@supabase/supabase-js', () => ({
         then: (res: (v: unknown) => unknown) => res({ data: table === 'mi_admin_grants' && h.membershipGrant ? [h.membershipGrant] : [], error: null }),
         insert: async (row: Record<string, unknown>) => {
           if (table !== 'access_grants') return { error: null };
-          if (h.fallbackFails) return { error: { message: 'db down' } };
+          if (h.fallbackFails) return { error: { message: 'db down: Key (email)=(member@example.com) could not be written' } };
           h.fallbackRows.push(row); return { error: null };
         },
         update: (u: Record<string, unknown>) => {
@@ -375,6 +375,47 @@ describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro'
     } finally {
       log.mockRestore();
     }
+  });
+
+  // Reviewer B (Gemini) on #3098: alertRegistryRetry put the customer's email into the Slack ops alert.
+  describe('registry-retry ops alert carries Stripe ids only, never the customer email', () => {
+    const allAlertText = () => JSON.stringify(h.opsAlerts);
+    const FHC_EMAIL = 'member@example.com';
+
+    it('Mindy app cancel, record persisted: the alert names the subscription and event, not the email', async () => {
+      h.advocate = null;
+      expect((await post(appEnd('evt_pii_app'))).status).toBe(503);
+      const alerts = h.opsAlerts.filter((a) => /waiting on the private account registry/.test(String(a.subject)));
+      expect(alerts).toHaveLength(1);
+      expect(String(alerts[0].html)).toMatch(/sub_app/);
+      expect(String(alerts[0].html)).toMatch(/evt_pii_app/);
+      expect(allAlertText()).not.toContain(FHC_EMAIL);
+      expect(allAlertText()).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/i);
+    });
+
+    it('FHC/Pro Member cancel during the outage: no email in the alert', async () => {
+      h.advocate = null;
+      expect((await post(event('evt_pii_fhc', 'customer.subscription.deleted', 'canceled'))).status).toBe(503);
+      expect(h.opsAlerts.some((a) => /waiting on the private account registry/.test(String(a.subject)))).toBe(true);
+      expect(allAlertText()).not.toContain(FHC_EMAIL);
+    });
+
+    it('no durable record could be written and the store error echoes the email: the alert still has no email', async () => {
+      h.advocate = null;
+      h.deferredWriteFails = true;
+      h.fallbackFails = true;
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect((await post(appEnd('evt_pii_unpersisted'))).status).toBe(503);
+      } finally {
+        log.mockRestore();
+      }
+      const unpersisted = h.opsAlerts.filter((a) => a.alertKey === 'stripe_webhook_registry_unavailable_retry_unpersisted');
+      expect(unpersisted).toHaveLength(1);
+      expect(String(unpersisted[0].html)).toMatch(/\[email removed\]/);
+      expect(String(unpersisted[0].html)).toMatch(/evt_pii_unpersisted/);
+      expect(allAlertText()).not.toContain(FHC_EMAIL);
+    });
   });
 
   it('app cancel during a registry outage also alerts ops (Stripe only retries for about 3 days)', async () => {
