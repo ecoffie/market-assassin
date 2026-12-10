@@ -2,9 +2,13 @@
  * bestAnnouncedMatch, completion dates and the state/DC match over rows produced by the PARSER from real-shaped
  * announcement text (never hand-set primaries). Pure: no database.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { bestAnnouncedMatch, mentionsState, searchAnnouncedAwards, toAnnouncedAward, type DodAwardDbRow, type DodAwardsSource } from './lookup';
 import { parseParagraph } from './parse';
+
+// Fixed clock: nothing here reads today's date, but the announcement date below is fixed against this one.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-10T15:00:00Z')); });
+afterAll(() => vi.useRealTimers());
 
 let seq = 0;
 function rowFromText(text: string, over: Partial<DodAwardDbRow> = {}): DodAwardDbRow {
