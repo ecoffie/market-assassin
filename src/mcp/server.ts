@@ -1141,7 +1141,7 @@ server.registerTool(
       state: z.string().optional().describe('2-letter state to scope the market geographically.'),
       set_aside: z.string().optional().describe("Normalized: '8(a)','HUBZone','SDVOSB','WOSB','EDWOSB','Small Business'."),
       include_emerging: z.boolean().optional().describe('Include emerging (registered, not-yet-performed) firms (default true).'),
-      limit: z.number().int().min(1).max(200).optional().describe('Max businesses to return.'),
+      limit: z.number().int().min(1).max(200).optional().describe('Max businesses to return in the list (up to 15, default 15). Does not shrink the evaluated market sample.'),
     },
   },
   async ({ naics, state, set_aside, include_emerging, limit }) => {

@@ -1457,7 +1457,10 @@ const MARKET_DEPTH_TOOL_DEF = {
         state: { type: 'string', description: '2-letter state to scope the market geographically.' },
         set_aside: { type: 'string', description: "Normalized label: '8(a)','HUBZone','SDVOSB','WOSB','EDWOSB','Small Business'." },
         include_emerging: { type: 'boolean', description: 'Include emerging (registered, not-yet-performed) firms in the count (default true).' },
-        limit: { type: 'number', description: 'Max businesses to return in the list.' },
+        limit: {
+          type: 'number',
+          description: 'Max businesses to return in the list (1 to 15, default 15). Does not shrink the evaluated market sample.',
+        },
       },
       required: ['naics'],
     },
