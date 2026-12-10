@@ -332,30 +332,25 @@ function isRoundCohort(p: FollowOnParentRecord, best: FollowOnCandidate, other: 
  * The cohort members that are part of the round with `best`. A member's description has to repeat a word another member
  * says (a round's awards are worded alike, though not identically: "PORTFOLIO MANAGEMENT SERVICES", "INVESTMENT
  * MANAGEMENT"), and carry no word of its own that nothing else in the pool says: a site name (one Job Corps center among
- * several awarded the same month) means different work, not a share of it. The members must also connect to
- * `best` or the parent by shared words, directly or through another member, so a round the parent's work is not part of
- * cannot turn a confident loss into a keep. Measured against the cohort rather than against `best` alone, so the answer
- * does not depend on which tied award ranks first.
+ * several awarded the same month) means different work, not a share of it. The member must also share a word
+ * with `best` or with another core award (one that repeats MATCH_FLOOR of the parent's description), one hop and no
+ * chain, so a round the parent's work is not part of cannot turn a confident loss into a keep. Measured against the
+ * cohort rather than against `best` alone, so the answer does not depend on which tied award ranks first.
  */
-function roundMates<T extends { c: FollowOnCandidate }>(cohort: T[], best: T, df: Map<string, number>, parentTokens: string[]): T[] {
+function roundMates<T extends { c: FollowOnCandidate; sim: number }>(cohort: T[], best: T, df: Map<string, number>, parentTokens: string[]): T[] {
   const tokens = new Map(cohort.map((o) => [o, new Set(descriptionTokens(o.c.description))]));
   const parentSet = new Set(parentTokens);
   const shares = (a: Set<string>, b: Set<string>) => [...a].some((w) => b.has(w));
-  const candidates = cohort.filter((o) => {
+  // The core of the round: `best`, and the awards that repeat enough of the parent's own description to be follow-on
+  // candidates themselves.
+  const core = cohort.filter((o) => o === best || o.sim >= MATCH_FLOOR);
+  return cohort.filter((o) => {
     if (o === best) return false;
     const own = tokens.get(o)!;
     const sharedWithRound = [...own].some((w) => cohort.some((x) => x !== o && tokens.get(x)!.has(w)));
-    return sharedWithRound && ![...own].some((w) => df.get(w) === 1 && !parentSet.has(w));
+    if (!sharedWithRound || [...own].some((w) => df.get(w) === 1 && !parentSet.has(w))) return false;
+    // One hop, not a chain: awards that only repeat each other (JANITORIAL CLEANING under a cybersecurity parent), or reach
+    // `best` through intermediaries that are not themselves the parent's work, are not the parent's round.
+    return o.sim >= MATCH_FLOOR || core.some((x) => x !== o && shares(own, tokens.get(x)!));
   });
-  // Awards that only repeat each other (two JANITORIAL CLEANING orders under a cybersecurity parent) are not the parent's
-  // round: a mate has to be connected to `best` or the parent's words, directly or through another accepted mate (a round's
-  // awards are worded alike, not identically, so the link can run through a neighbour).
-  const accepted = new Set<T>([best]);
-  const anchor = new Set<string>([...tokens.get(best)!, ...parentSet]);
-  const connected = (o: T) => shares(tokens.get(o)!, anchor) || [...accepted].some((x) => shares(tokens.get(o)!, tokens.get(x)!));
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const o of candidates) if (!accepted.has(o) && connected(o)) { accepted.add(o); grew = true; }
-  }
-  return candidates.filter((o) => accepted.has(o));
 }

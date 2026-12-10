@@ -86,7 +86,7 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
   });
 
   describe('a name or mission phrase that is not a place', () => {
-    // Reviewer A and Codex on #3190: MISSION is ordinary vocabulary, and a place screen is for name-only links.
+    // Reviewer A, Codex and reviewer B on #3190: MISSION is ordinary vocabulary, so only a country or a post city counts as a place.
     const missionSystems: FollowOnParentRecord = {
       piid: 'MSE1', incumbent_name: 'ACME DEFENSE LLC', incumbent_uei: 'UEI0000ACME1', incumbent_parent_uei: null,
       naics_code: '541330', psc_code: 'R425', awarding_sub_agency: 'Department of the Navy', awarding_office: 'NAVSEA',
@@ -120,7 +120,7 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
       expect(m.reasons.join(' ')).toContain('another country or mission');
     });
 
-    it('links a same-parent-UEI successor whose description names no place the parent also names', () => {
+    it('links a same-parent-UEI successor when neither description names a place', () => {
       const parent = { ...missionSystems, incumbent_parent_uei: 'PARENT000001' };
       const sameParent = { ...successor, recipient_uei: 'OTHERUEI0001', recipient_parent_uei: 'PARENT000001', recipient_name: 'SUBSIDIARY CO' };
       expect(matchFollowOn(parent, [sameParent, ...filler])).toMatchObject({ outcome: 'kept', family: 'same_parent_uei' });
@@ -140,6 +140,18 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
       ['THAILAND,  LOCAL GUARD PROGRAM', ['THAILAND']],
       ['MISSION UK GUARDS', ['UNITED KINGDOM']],
       ['PORTFOLIO MANAGEMENT SERVICES', []],
+      ['U.S. MISSION ASSURANCE ENGINEERING', []],
+      ['US MISSION SUPPORT SERVICES', []],
+      ['AMERICAN MISSION ENGINEERING ASSURANCE', []],
+      ['UNITED STATES MISSION SYSTEMS', []],
+      ['MISSION SYSTEMS ENGINEERING, GERMANY', ['GERMANY']],
+      ['EMBASSY OF THE UNITED STATES, BERLIN, GERMANY', ['BERLIN', 'GERMANY']],
+      ['EMBASSY OF THE UNITED STATES, PARIS, FRANCE', ['PARIS', 'FRANCE']],
+      ['U.S. MISSION TO RABAT, MOROCCO - LOCAL GUARD PROGRAM', ['RABAT', 'MOROCCO']],
+      ['LOCAL GUARD SERVICES - US MISSION BANGKOK - BASE YEAR', ['BANGKOK']],
+      ['US MISSION PORT-AU-PRINCE', ['PORT AU PRINCE']],
+      ['US MISSION ABIDJAN, COTE D\'IVOIRE', ['ABIDJAN', 'COTE D IVOIRE']],
+      ['LOCAL GUARDS, COTE D IVOIRE', ['COTE D IVOIRE']],
     ])('reads %s', (text, terms) => {
       expect([...placeTerms(text)].sort()).toEqual([...terms].sort());
     });
@@ -147,8 +159,21 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
     it('answers match, mismatch or unknown', () => {
       expect(placeEvidence('MISSION INDIA', 'LOCAL GUARDS, INDIA')).toBe('match');
       expect(placeEvidence('US MISSION BANGKOK', 'MISSION INDIA')).toBe('mismatch');
-      expect(placeEvidence('MISSION BANGKOK', 'MISSION INDIA')).toBe('unknown');
+      expect(placeEvidence('MISSION BANGKOK', 'MISSION INDIA')).toBe('mismatch');
       expect(placeEvidence('MISSION BANGKOK', 'GUARD SERVICES')).toBe('unknown');
+    });
+
+    it.each([
+      ['U.S. MISSION ASSURANCE ENGINEERING', 'U.S. MISSION ENGINEERING ASSURANCE', 'unknown'],
+      ['US MISSION SUPPORT SERVICES', 'LOGISTICS SUPPORT', 'unknown'],
+      ['EMBASSY OF THE UNITED STATES, BERLIN, GERMANY', 'EMBASSY OF THE UNITED STATES, PARIS, FRANCE', 'mismatch'],
+      ['EMBASSY OF THE UNITED STATES, BERLIN, GERMANY', 'GUARDS FOR THE EMBASSY OF THE UNITED STATES, BERLIN', 'match'],
+      ['LOCAL GUARD SERVICES - US MISSION BANGKOK - BASE YEAR', 'LOCAL GUARD PROGRAM - BANGKOK', 'match'],
+      ['US MISSION PORT-AU-PRINCE', 'GUARD SERVICES PORT-AU-PRINCE', 'match'],
+      ['MISSION SYSTEMS ENGINEERING, GERMANY', 'SYSTEMS ENGINEERING FOR JAPAN', 'mismatch'],
+      ['LOCAL GUARDS, COTE D\'IVOIRE', 'GUARDS, COTE D IVOIRE', 'match'],
+    ] as const)('reads %s against %s as %s', (a, b, expected) => {
+      expect(placeEvidence(a, b)).toBe(expected);
     });
 
     it('is not fooled by a clause that runs on into the next sentence', () => {
@@ -313,24 +338,58 @@ describe('gap 3: several awards for the same work the same month, and the incumb
     expect(matchFollowOn(pbgc, [...two, round[3], ...subscriptions])).toMatchObject({ outcome: 'kept', award: { piid: '16PBGC24C0040' } });
   });
 
-  it('does not call two awards that only repeat each other a round (reviewer A, Codex P1)', () => {
-    const cyber: FollowOnParentRecord = {
-      ...pbgc, piid: 'CYB1', incumbent_name: 'SECUREWORKS INC', incumbent_uei: 'CYBERUEI0001', incumbent_parent_uei: null, description: 'CYBERSECURITY MONITORING AND INCIDENT RESPONSE',
+  describe('a round has to be the parent\'s work, not a chain of awards that repeat each other (reviewer A, Codex P1, reviewer B)', () => {
+    const parentOf = (description: string): FollowOnParentRecord => ({
+      ...pbgc, piid: 'CYB1', incumbent_name: 'SECUREWORKS INC', incumbent_uei: 'CYBERUEI0001', incumbent_parent_uei: null, description,
       period_of_performance_start: '2020-10-01', period_of_performance_current_end: '2023-10-31', total_obligation: 9_000_000, potential_total_value: 9_000_000,
-    };
-    const buy = (o: Partial<FollowOnCandidate>) => cand({
-      start: '2024-01-01', end: '2028-12-31', amount: 3_000_000, awarding_sub_agency: 'Pension Benefit Guaranty Corporation', awarding_office: 'PENSION BENEFIT GUARANTY CORP',
-      naics_code: '541512', psc_code: 'D310', ...o,
     });
-    const replacement = buy({ piid: 'CYB2', recipient_name: 'OTHER CYBER LLC', recipient_uei: 'CYBERUEI0002', description: 'CYBERSECURITY MONITORING AND INCIDENT RESPONSE SERVICES' });
-    const janitorial = [
-      buy({ piid: 'JAN1', recipient_name: 'CLEAN CO', recipient_uei: 'JANUEI000001', description: 'JANITORIAL CLEANING SERVICES' }),
-      buy({ piid: 'JAN2', recipient_name: 'SECUREWORKS INC', recipient_uei: 'CYBERUEI0001', description: 'JANITORIAL CLEANING SUPPORT' }),
+    const buy = (piid: string, description: string, o: Partial<FollowOnCandidate> = {}) => cand({
+      piid, recipient_name: 'SOME OTHER CO', recipient_uei: `U${piid}`.padEnd(12, '0'), description, start: '2024-01-01', end: '2028-12-31', amount: 3_000_000,
+      awarding_sub_agency: 'Pension Benefit Guaranty Corporation', awarding_office: 'PENSION BENEFIT GUARANTY CORP', naics_code: '541512', psc_code: 'D310', ...o,
+    });
+    const incumbents = { recipient_name: 'SECUREWORKS INC', recipient_uei: 'CYBERUEI0001' };
+    const everyOrder = (parent: FollowOnParentRecord, awards: FollowOnCandidate[]) => [
+      matchFollowOn(parent, [...awards, ...subscriptions]),
+      matchFollowOn(parent, [...[...awards].reverse(), ...subscriptions]),
     ];
-    const m = matchFollowOn(cyber, [replacement, ...janitorial, ...subscriptions]);
-    expect(m.outcome).not.toBe('kept');
-    expect(m.award?.piid).not.toBe('JAN2');
-    expect(matchFollowOn(cyber, [...janitorial, replacement, ...subscriptions]).outcome).not.toBe('kept');
+
+    it('does not keep through two janitorial awards that only repeat each other', () => {
+      const parent = parentOf('CYBERSECURITY MONITORING AND INCIDENT RESPONSE');
+      const awards = [
+        buy('CYB2', 'CYBERSECURITY MONITORING AND INCIDENT RESPONSE SERVICES', { recipient_name: 'OTHER CYBER LLC', recipient_uei: 'CYBERUEI0002' }),
+        buy('JAN1', 'JANITORIAL CLEANING SERVICES'),
+        buy('JAN2', 'JANITORIAL CLEANING SUPPORT', incumbents),
+      ];
+      for (const m of everyOrder(parent, awards)) expect(m).toMatchObject({ outcome: 'lost', award: { piid: 'CYB2' }, family: null });
+    });
+
+    it('does not keep through a 2-hop bridge: SECURITY AND JANITORIAL CLEANING leads to JANITORIAL CLEANING', () => {
+      const parent = parentOf('CYBERSECURITY MONITORING AND SECURITY INCIDENT RESPONSE');
+      const awards = [
+        buy('CYB2', 'CYBERSECURITY MONITORING AND SECURITY INCIDENT RESPONSE', { recipient_name: 'OTHER CYBER LLC', recipient_uei: 'CYBERUEI0002' }),
+        buy('BRIDGE1', 'SECURITY AND JANITORIAL CLEANING'),
+        buy('JAN2', 'JANITORIAL CLEANING', incumbents),
+      ];
+      for (const m of everyOrder(parent, awards)) expect(m).toMatchObject({ outcome: 'lost', award: { piid: 'CYB2' }, family: null });
+    });
+
+    it('does not keep through a 3-hop bridge: ENTERPRISE to DATA to REPORTING leads to FINANCIAL REPORTING', () => {
+      const parent = parentOf('ENTERPRISE CYBERSECURITY MONITORING');
+      const awards = [
+        buy('CYB2', 'ENTERPRISE CYBERSECURITY MONITORING', { recipient_name: 'OTHER CYBER LLC', recipient_uei: 'CYBERUEI0002' }),
+        buy('B1', 'ENTERPRISE DATA'),
+        buy('B2', 'DATA REPORTING'),
+        buy('FIN1', 'FINANCIAL REPORTING', incumbents),
+      ];
+      for (const m of everyOrder(parent, awards)) expect(m).toMatchObject({ outcome: 'lost', award: { piid: 'CYB2' }, family: null });
+    });
+
+    it('still keeps a round whose members reach the parent\'s words in one hop', () => {
+      // PBGC: Colchester's "INVESTMENT MANAGEMENT" has no word of the parent's, but shares INVESTMENT with awards that do.
+      for (const order of [round, [...round].reverse()]) {
+        expect(matchFollowOn(pbgc, [...order, ...subscriptions])).toMatchObject({ outcome: 'kept', award: { piid: '16PBGC24C0040' } });
+      }
+    });
   });
 
   it('does not rewrite a match that is already the incumbent\'s', () => {
