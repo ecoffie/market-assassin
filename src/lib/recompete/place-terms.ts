@@ -42,7 +42,7 @@ const CLAUSE_STOP = new Set(
 
 const PLACE_ALTERNATION = [...COUNTRIES, ...Object.keys(ALIASES)].sort((a, b) => b.length - a.length);
 const COUNTRY_RE = new RegExp(`\\b(${PLACE_ALTERNATION.join('|')})\\b`, 'g');
-const MISSION_RE = /\b(?:MISSION|EMBASSY|CONSULATE(?: GENERAL)?)\s+(?:OF\s+|TO\s+|IN\s+|AT\s+)?([A-Z][A-Z ,'-]*)/g;
+const MISSION_RE = /\b(?:MISSION|EMBASSY|CONSULATE(?: GENERAL)?)\s+(?:(?:OF|TO|IN|AT)\s+)?(?:THE\s+)?([A-Z][A-Z ,'-]*)/g;
 
 const canonical = (t: string) => ALIASES[t] ?? t;
 

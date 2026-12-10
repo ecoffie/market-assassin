@@ -7,7 +7,7 @@ import { placeEvidence, placeTerms } from './place-terms';
 
 // The three misses the 2026-12-08 follow-on holdout left after #3164 (issue #3171). Each fixture is a real USAspending
 // row from scripts/incumbent-eval/labels-holdout.json (the labels file itself stays on the eval branch). Dates are the
-// awards' own, except an end date inside the audit-test-clock window, moved back (the matcher never reads it).
+// awards' own, except end dates inside the audit-test-clock window, which are moved back (the matcher ignores a candidate's end beyond a bridge check).
 
 const cand = (o: Partial<FollowOnCandidate>): FollowOnCandidate => ({
   piid: 'X', recipient_name: null, recipient_uei: null, start: '2023-07-01', end: '2025-06-30', amount: 5_000_000, description: null,
@@ -54,6 +54,19 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
     expect(matchFollowOn(mission, [india, ...others])).toMatchObject({ outcome: 'kept', family: 'name', award: { piid: '19AQMM23F0377' } });
   });
 
+  it('keeps a name link on a site name only the parent and the award share, when neither names a country', () => {
+    // 19AQMM18C0220, labelled KEPT to the G4S Netherlands JV: the parent says THE HAGUE with no mission or country.
+    const hague: FollowOnParentRecord = { ...bangkok, piid: '19AQMM18C0220', description: 'LOCAL GUARD PROGRAM - THE HAGUE -AWARD', period_of_performance_current_end: '2024-01-31' };
+    const jv = cand({
+      piid: '19AQMM23C0137', recipient_name: 'G4S NETHERLANDS JV', recipient_uei: 'N1', start: '2024-02-01', end: '2026-01-31', amount: 17_776_642.57,
+      description: 'LOCAL GUARD UNIFORMED AND ARMED SERVICES ON BEHALF OF THE US AMERICAN MISSION THE HAGUE', awarding_sub_agency: 'Department of State', psc_code: 'S206',
+    });
+    const pool = [jv, ...others, cand({ piid: '19AQMM23C0150', recipient_name: 'OTHER GUARD', recipient_uei: 'N2', start: '2024-02-01', description: 'LOCAL GUARD SERVICES FOR US MISSION PERU' })];
+    expect(matchFollowOn(hague, pool)).toMatchObject({ outcome: 'kept', family: 'name', award: { piid: '19AQMM23C0137' } });
+    expect(familyMatch(hague, jv)).toBe(null);
+    expect(familyMatch(hague, jv, true)).toBe('name');
+  });
+
   it('does not count a name link when the parent names no place at all', () => {
     expect(familyMatch({ ...bangkok, description: 'IGF::OT::IGF' }, india)).toBe(null);
   });
@@ -72,6 +85,7 @@ describe('gap 1: no place-of-performance state, so the country or mission has to
       ['LOCAL GUARD SERVICES FOR U.S. MISSION COPENHAGEN, DENMARK', ['COPENHAGEN', 'DENMARK']],
       ['THE FOLLOWING IS THE CONTRACT AWARD FOR LOCAL GUARD SERVICES TO US MISSION UNITED KINGDOM.', ['UNITED KINGDOM']],
       ['LOCAL GUARD SERVICES - US MISSION GREECEIGF::CL::IGF', ['GREECE']],
+      ['ON BEHALF OF THE US AMERICAN MISSION THE HAGUE', ['HAGUE']],
       ['THAILAND,  LOCAL GUARD PROGRAM', ['THAILAND']],
       ['MISSION UK GUARDS', ['UNITED KINGDOM']],
       ['PORTFOLIO MANAGEMENT SERVICES', []],

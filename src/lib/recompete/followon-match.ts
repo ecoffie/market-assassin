@@ -110,7 +110,7 @@ const nameTokens = (s: string | null) =>
   new Set((s ?? '').toUpperCase().replace(/\./g, '').replace(/&/g, ' ').replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !LEGAL.has(w)));
 
 /** The winner is in the incumbent's corporate family. Name evidence = a shared distinctive word (JV/affiliate naming). */
-export function familyMatch(p: FollowOnParentRecord, c: FollowOnCandidate): FollowOnMatch['family'] {
+export function familyMatch(p: FollowOnParentRecord, c: FollowOnCandidate, sharesSiteName = false): FollowOnMatch['family'] {
   const u = (x: string | null | undefined) => (x ?? '').trim().toUpperCase();
   if (u(p.incumbent_uei) && u(p.incumbent_uei) === u(c.recipient_uei)) return 'same_uei';
   const pp = u(p.incumbent_parent_uei), cp = u(c.recipient_parent_uei);
@@ -120,8 +120,12 @@ export function familyMatch(p: FollowOnParentRecord, c: FollowOnCandidate): Foll
   for (const w of a) {
     if (!b.has(w)) continue;
     // A shared company word (G4S) is also true of the same company's other countries. With no state to compare, the
-    // country or mission in the descriptions has to agree too.
-    if (!norm(p.place_of_performance_state) && placeEvidence(p.description, c.description) !== 'match') return null;
+    // country or mission in the descriptions has to agree too. Where they name none, a word only the parent and this
+    // award use (THE HAGUE) is the site.
+    if (!norm(p.place_of_performance_state)) {
+      const place = placeEvidence(p.description, c.description);
+      if (place !== 'match' && !(place === 'unknown' && sharesSiteName)) return null;
+    }
     return 'name';
   }
   return null;
@@ -169,11 +173,11 @@ function isHandoff(p: FollowOnParentRecord, c: FollowOnCandidate, short: boolean
 }
 
 /**
- * A follow-on has to be worth at least this share of ONE YEAR of the parent's value. Measured on the 47 scorable
- * holdout parents (2026-12-08), the smallest obligation among the hand-labelled follow-ons is 0.74 of the parent's
- * yearly value (median 3.9), while the award that #3164 picked wrongly for W911QY18C0209 is 0.08. 0.10 sits under every
- * labelled follow-on by a factor of seven: it removes only awards too small to carry the work (a $0.4M order against a
- * $4.9M-a-year contract), and leaves room for a real follow-on that is only partly obligated so far.
+ * A follow-on has to be worth at least this share of ONE YEAR of the parent's value. On the 2026-12-08 holdout, the 39
+ * scorable parents whose labelled follow-on has a known amount put it at 0.74 to 10.2 times the parent's yearly value
+ * (median 3.8), while the award #3164 picked wrongly for W911QY18C0209 is 0.08. 0.10 sits under every labelled
+ * follow-on by a factor of seven: it removes only awards too small to carry the work (a $0.4M order against a
+ * $4.9M-a-year contract) and leaves room for a real follow-on that is only partly obligated so far.
  */
 export const MIN_YEARLY_SHARE = 0.10;
 const DAYS_PER_YEAR = 365.25;
@@ -199,22 +203,24 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
   const end = p.period_of_performance_current_end;
   const yearly = parentYearlyValue(p);
   const tooSmall = (c: FollowOnCandidate) => yearly !== null && typeof c.amount === 'number' && c.amount > 0 && c.amount < MIN_YEARLY_SHARE * yearly;
+  // Dedupe by PIID (the family and NAICS/PSC queries overlap).
+  const byPiid = new Map<string, FollowOnCandidate>();
+  for (const c of pool) if (c.piid && c.piid !== p.piid && (!end || !c.end || c.end > end) && !byPiid.has(c.piid)) byPiid.set(c.piid, c);
+  const list = [...byPiid.values()];
+  if (!list.length) return { outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['no candidate award in the window'], runner_up: null };
+
   // With no state on the parent, the country or mission its description names is the place. An embassy contract does
   // not move to another country: an award naming a different one is another post's contract, not a candidate.
   const noState = !norm(p.place_of_performance_state);
   const elsewhere = (c: FollowOnCandidate) => noState && placeEvidence(p.description, c.description) === 'mismatch';
-  const dated = pool.filter((c) => c.piid && c.piid !== p.piid && (!end || !c.end || c.end > end));
-  const cands = dated.filter((c) => !tooSmall(c) && !elsewhere(c));
-  const ignored = (test: (c: FollowOnCandidate) => boolean) => new Set(dated.filter(test).map((c) => c.piid)).size;
+  // Screened awards still count in the word statistics below: dropping them would shrink the pool and turn a common word
+  // (LOCAL GUARD) into a rare one that looks like a site name.
+  const screened = (c: FollowOnCandidate) => tooSmall(c) || elsewhere(c);
+  const count = (test: (c: FollowOnCandidate) => boolean) => list.filter(test).length;
   const notes = [
-    ...(ignored(tooSmall) ? [`${ignored(tooSmall)} award(s) under ${MIN_YEARLY_SHARE * 100}% of the parent's yearly value ignored`] : []),
-    ...(ignored((c) => !tooSmall(c) && elsewhere(c)) ? [`${ignored((c) => !tooSmall(c) && elsewhere(c))} award(s) naming another country or mission ignored`] : []),
+    ...(count(tooSmall) ? [`${count(tooSmall)} award(s) under ${MIN_YEARLY_SHARE * 100}% of the parent's yearly value ignored`] : []),
+    ...(count((c) => !tooSmall(c) && elsewhere(c)) ? [`${count((c) => !tooSmall(c) && elsewhere(c))} award(s) naming another country or mission ignored`] : []),
   ];
-  // Dedupe by PIID (the family and NAICS/PSC queries overlap).
-  const byPiid = new Map<string, FollowOnCandidate>();
-  for (const c of cands) if (!byPiid.has(c.piid)) byPiid.set(c.piid, c);
-  const list = [...byPiid.values()];
-  if (!list.length) return { outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['no candidate award in the window', ...notes], runner_up: null };
 
   // Word weights: inverse document frequency over the parent + candidate pool.
   const docs = [descriptionTokens(p.description), ...list.map((c) => descriptionTokens(c.description))];
@@ -253,8 +259,9 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
     const handoff = isHandoff(p, c, short);
     if (handoff) reasons.push(`same vendor family starts within ${HANDOFF_WINDOW_DAYS} days of the predecessor end`);
     return { c, sim, score, reasons, unique: unique.length > 0, local, otherState, short, handoff };
-  }).sort((a, b) => b.score - a.score);
+  }).sort((a, b) => b.score - a.score).filter((o) => !screened(o.c));
 
+  if (!scored.length) return { outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['no candidate award in the window', ...notes], runner_up: null };
   const best = scored[0];
   const runner_up = scored[1] ? { piid: scored[1].c.piid, score: Math.round(scored[1].score * 1000) / 1000 } : null;
   const margin = scored[1] ? best.score - scored[1].score : Infinity;
@@ -272,20 +279,20 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
   if (!confident) {
     return { outcome: 'unknown', award: null, similarity: Math.round(best.sim * 1000) / 1000, family: null, reasons: [`best candidate ${best.c.piid} repeats too little of the description`, ...best.reasons, ...notes], runner_up };
   }
-  const family = familyMatch(p, best.c);
+  const family = familyMatch(p, best.c, best.unique);
   if (!family) {
     // The buyer split the work among several awards the same month and the best-scoring one went elsewhere: the
     // incumbent holding another award of the round kept the work (PBGC investment managers, eight awards in 2024-01).
     const month = startMonth(best.c);
     const cohort = month ? scored.filter((o) => o === best || isRoundCohort(p, best.c, o.c, o.short, month)) : [];
     const mates = roundMates(cohort, best, df, pTok);
-    const kept = mates.find((o) => familyMatch(p, o.c));
+    const kept = mates.find((o) => familyMatch(p, o.c, o.unique));
     if (kept && mates.length >= ROUND_MIN_OTHERS) {
       return {
         outcome: 'kept',
         award: kept.c,
         similarity: Math.round(kept.sim * 1000) / 1000,
-        family: familyMatch(p, kept.c),
+        family: familyMatch(p, kept.c, kept.unique),
         reasons: [`multi-award round: ${mates.length + 1} similar awards from ${best.c.awarding_sub_agency ?? 'the same buyer'} start in ${month}, the incumbent family holds ${kept.c.piid}`, ...kept.reasons, ...notes],
         runner_up: { piid: best.c.piid, score: Math.round(best.score * 1000) / 1000 },
       };
