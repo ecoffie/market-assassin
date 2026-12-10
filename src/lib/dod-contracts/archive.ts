@@ -15,7 +15,7 @@
  * multiple-award row whose firms are not named keeps `contractors` empty.
  */
 import { createHash } from 'node:crypto';
-import { contractNumbers, parseParagraph, PARSER_VERSION, type Contractor } from './parse';
+import { contractNumbers, isSolicitationNumber, parseParagraph, PARSER_VERSION, type Contractor } from './parse';
 import type { AnnouncementRow, AwardRow } from './ingest';
 
 export const ARCHIVE_CSV_VERSION = 'dod-archive-csv-v1';
@@ -74,7 +74,9 @@ function awardFrom(row: ArchiveCsvRow, announcementId: string, raw: string | und
   const ordinal = Number(row.para);
   const component = row.service.trim() || null;
   const csvNumbers = [...new Set(row.all_piids.split(/\s+/).map(canonicalPiid).filter((x): x is string => !!x))];
-  const csvPrimary = canonicalPiid(row.piid);
+  // A solicitation number (B/Q/R/T) is not an award: never the primary, same rule as parse.ts. Unknown stays null.
+  const csvPiid = canonicalPiid(row.piid);
+  const csvPrimary = csvPiid && !isSolicitationNumber(csvPiid) ? csvPiid : null;
   const csvAmount = row.amount.trim() === '' ? null : Number(row.amount);
   const amount = csvAmount != null && Number.isFinite(csvAmount) ? csvAmount : null;
   const common = { id: archiveAwardId(announcementId, ordinal), announcement_id: announcementId, announcement_date: row.date };

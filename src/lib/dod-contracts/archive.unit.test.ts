@@ -93,6 +93,28 @@ describe('mapArchive', () => {
   });
 });
 
+describe('awardFrom primary number (CSV fallback)', () => {
+  const SOL = 'N40085-19-R-9148';
+  const noPara = (c: Partial<ArchiveCsvRow>) => mapArchive([row(c)]).awardsByAnnouncement.values().next().value![0];
+
+  it('keeps a valid contract number as the primary (CSV-only row)', () => {
+    expect(noPara({}).primary_contract_number).toBe('SP4701-26-D-0035');
+  });
+  it('never returns a solicitation number as the primary (CSV-only row); it stays in contract_numbers', () => {
+    const a = noPara({ piid: SOL, all_piids: SOL });
+    expect(a.primary_contract_number).toBeNull();
+    expect(a.primary_contract_number).not.toBe(SOL);
+    expect(a.contract_numbers).toEqual([SOL]);
+  });
+  it('never falls back to a solicitation number when the raw paragraph has no primary', () => {
+    const text = 'Acme Corp., Norfolk, Virginia, has been awarded a $5,000,000 contract for parts. Work will be performed in Norfolk, Virginia.';
+    const raw = new Map([['2026-09-30|4615442', [text]]]);
+    const first = (c: Partial<ArchiveCsvRow>) => [...mapArchive([row({ para: '0', ...c })], raw).awardsByAnnouncement.values()][0][0];
+    expect(first({ piid: SOL, all_piids: SOL }).primary_contract_number).toBeNull();
+    expect(first({}).primary_contract_number).toBe('SP4701-26-D-0035');
+  });
+});
+
 describe('mapRawPages (primary input)', () => {
   const page = {
     date: '2026-09-30', article_id: '4615442',
