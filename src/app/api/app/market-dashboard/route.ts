@@ -257,7 +257,7 @@ export async function GET(request: NextRequest) {
       recompetes: summary.recompetes ?? null,        // incumbent contracts expiring (grounded; may be null)
     },
     topBuyers,
-    topBuyersTotal: report.sections.top_agencies_total ?? topBuyers.length,
+    topBuyersTotal: report.sections.top_agencies_total === null ? null : (report.sections.top_agencies_total ?? topBuyers.length),
     opportunityDna,                                  // null when no per-row genome (never invented)
     byState,
     topForecasts,

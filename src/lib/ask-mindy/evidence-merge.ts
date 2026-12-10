@@ -53,24 +53,30 @@ export function mergeStateEvidence(results: MarketReportResult[], states: string
     : null;
 
   const basis = base.summary.total_market_basis as Record<string, unknown> | undefined;
+  const mergedCount = (rowsLen: number, pick: (r: MarketReportResult) => number | null): number | null =>
+    rowsLen > 0 ? rowsLen : ok.some((r) => pick(r) === null) ? null : 0;
+  const recompetesCount = mergedCount(recompetes.length, (r) => r.summary.recompetes);
+  const forecastsCount = mergedCount(forecasts.length, (r) => r.summary.forecasts);
+  const agenciesCount = mergedCount(topAgencies.length, (r) => r.summary.buying_agencies);
+  const contractorsCount = mergedCount(contractors.length, (r) => r.summary.top_contractors);
   return {
     ...base,
     summary: {
       ...base.summary,
-      recompetes: recompetes.length,
-      forecasts: forecasts.length,
-      buying_agencies: topAgencies.length,
-      top_contractors: contractors.length,
+      recompetes: recompetesCount,
+      forecasts: forecastsCount,
+      buying_agencies: agenciesCount,
+      top_contractors: contractorsCount,
       contacts: people.length,
       ...(basis ? { total_market_basis: { ...basis, requested_state: states.join(', ') } } : {}),
     } as MarketReportResult['summary'],
     sections: {
       ...base.sections,
       top_agencies: topAgencies as unknown as MarketReportResult['sections']['top_agencies'],
-      top_agencies_total: topAgencies.length,
-      competition: { contractors, count: contractors.length },
-      recompetes: { ...base.sections.recompetes, contracts: recompetes, count: recompetes.length },
-      forecasts: { forecasts, count: forecasts.length },
+      top_agencies_total: agenciesCount,
+      competition: { contractors, count: contractorsCount },
+      recompetes: { ...base.sections.recompetes, contracts: recompetes, count: recompetesCount },
+      forecasts: { forecasts, count: forecastsCount },
       contacts: contacts as unknown as MarketReportResult['sections']['contacts'],
     },
   };
