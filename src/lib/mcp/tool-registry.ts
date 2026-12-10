@@ -1716,7 +1716,9 @@ const FEDERAL_CONTACTS_TOOL_DEF = {
       'an agency/command name OR a 6-char DoDAAC (+ optional office / role / free-text search). The agency\'s OSBP ' +
       'small-business contact is prepended as the front door. _meta.anchor: "dodaac"/"agency-dodaac" = office-precise; ' +
       '"department" = broad civilian preview (may mix offices). Overseas offices are filtered out. grounded=false = no ' +
-      'matching contacts (never an invented POC); email a contact only if it has a real address.',
+      'matching contacts (never an invented POC); email a contact only if it has a real address. Rows with ' +
+      'buyer_type="mo_contractor" / role_category_label="M&O contractor procurement" are contractor-operated facility ' +
+      '(e.g. DOE national lab) purchasing offices, not federal contracting officers — label them as contractor-operated.',
     parameters: {
       type: 'object',
       properties: {

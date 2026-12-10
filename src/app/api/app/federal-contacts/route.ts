@@ -24,6 +24,7 @@ import { osbpContactForAgency } from '@/lib/utils/command-info';
 import { isUsableContactCard, placeholderNameFilter, displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { withDodaacPrefix, dodaacPrefixOrExpr } from '@/lib/gov-contacts/dodaac-prefix';
 import { governmentBuyersOnly } from '@/lib/gov-contacts/contact-kind';
+import { classifyMoContractorContact, moContractorNote } from '@/lib/gov-contacts/mo-contractor';
 
 export const dynamic = 'force-dynamic';
 
@@ -343,12 +344,17 @@ export async function GET(request: NextRequest) {
       const { role, pocLabel, roleCategory } = normalizeTitle(r.contact_title);
       // FM-07: fall back to the DB role_category when the title gave no specific bucket.
       const roleCategoryLabel = roleCategory || roleCategoryLabelFromDb(r.role_category);
+      const mo = classifyMoContractorContact(r.contact_email);
       const list = byOffice.get(office) || [];
-      list.push({
+      const card = {
         contact_fullname: displayContactName(r.contact_fullname) ?? r.contact_fullname, contact_email: r.contact_email,
         contact_phone: r.contact_phone, role, pocLabel, roleCategory: roleCategoryLabel,
         dodaac: dod?.dodaac || null,
-      });
+        buyerType: (mo ? 'mo_contractor' : 'federal_government') as 'federal_government' | 'mo_contractor',
+        ...(mo ? { buyerTypeNote: moContractorNote(mo) } : {}),
+      };
+      if (mo) card.roleCategory = mo.label;
+      list.push(card);
       byOffice.set(office, list);
     }
     // Offices with a real roster (3+), sorted by size.
@@ -542,6 +548,7 @@ export async function GET(request: NextRequest) {
   // "10th Contracting Squadron", not "FA7000". Cached in-process.
   const dodaacNames = await loadDodaacNames();
   const seen = new Set<string>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let contacts = (data || []).filter((r: any) => {
     // Drop OVERSEAS contacts entirely (Eric: "why are Japan/Europe offices in my
     // list?") — a US small business won't bid these. Check office + email host.
@@ -577,7 +584,8 @@ export async function GET(request: NextRequest) {
       if (cleaned) officeName = normalizeOfficeName(cleaned, { mode: 'expand' });
     }
     const nt = normalizeTitle(r.contact_title);
-    return {
+    const mo = classifyMoContractorContact(r.contact_email);
+    const out = {
       ...r,
       ...nt,
       // FM-07: role_category falls back to the DB role_category when the title gave none.
@@ -588,7 +596,11 @@ export async function GET(request: NextRequest) {
       derivedOffice: officeName,
       dodaac: dod?.dodaac || null,
       instrumentType: dod?.instrumentType || null,
+      buyerType: (mo ? 'mo_contractor' : 'federal_government') as 'federal_government' | 'mo_contractor',
+      ...(mo ? { buyerTypeNote: moContractorNote(mo) } : {}),
     };
+    if (mo) out.roleCategory = mo.label;
+    return out;
   });
 
   // SECOND-PASS foreign filter (QA caught: the overseas signal is in the

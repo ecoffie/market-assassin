@@ -33,6 +33,8 @@ export interface FederalContactsToolResult {
     count: number;
     emailable_count: number;
     total: number;
+    /** Returned contacts at M&O / national-lab contractor purchasing offices (not federal COs). Present only when > 0. */
+    mo_contractor_count?: number;
     /** Why the source could not answer (e.g. a statement timeout). Present only when degraded. */
     degraded_reason?: string;
   };
@@ -55,6 +57,7 @@ export async function searchFederalContacts(input: FederalContactsToolInput): Pr
   const grounded = !res.degraded && res.contacts.length > 0;
   const officePrecise = res.anchor === 'dodaac' || res.anchor === 'agency-dodaac';
 
+  const moCount = res.moContractorCount ?? res.contacts.filter((c) => c.buyer_type === 'mo_contractor').length;
   const result: FederalContactsToolResult = {
     contacts: res.contacts,
     _meta: {
@@ -64,6 +67,7 @@ export async function searchFederalContacts(input: FederalContactsToolInput): Pr
       count: res.contacts.length,
       emailable_count: res.emailableCount,
       total: res.total,
+      ...(moCount > 0 ? { mo_contractor_count: moCount } : {}),
       ...(res.degraded
         ? { degraded_reason: res.trace.filter(Boolean).slice(-1)[0] || 'contacts source unavailable' }
         : {}),
@@ -72,6 +76,9 @@ export async function searchFederalContacts(input: FederalContactsToolInput): Pr
 
   if (mcpFlags.aiHint) {
     const named = res.contacts.find((c) => c.contact_email);
+    const moNote = moCount > 0
+      ? ` ${moCount} contact(s) are M&O contractor procurement (contractor-operated national-lab purchasing offices, buyer_type="mo_contractor"), not federal contracting officers — label them as contractor-operated.`
+      : '';
     result._ai_hint = {
       summary: res.degraded
         ? 'The contacts lookup failed or timed out — temporarily unavailable, NOT "no contacts". Retry; do not tell the user this office has no people.'
@@ -80,13 +87,14 @@ export async function searchFederalContacts(input: FederalContactsToolInput): Pr
         : !grounded
         ? 'No contacts matched. Try the parent command, a DoDAAC if you have one, or drop the role filter.'
         : officePrecise
-        ? `${res.contacts.length} contact(s) at this office (${res.anchor === 'dodaac' ? 'DoDAAC-anchored' : 'agency DoDAAC codes'}), ${res.emailableCount} emailable${named ? ` — e.g. ${named.contact_fullname} (${named.role || 'POC'})` : ''}.`
-        : `${res.contacts.length} contact(s) via a department-wide match (no DoDAAC path) — these may span multiple offices; ${res.emailableCount} emailable.`,
+        ? `${res.contacts.length} contact(s) at this office (${res.anchor === 'dodaac' ? 'DoDAAC-anchored' : 'agency DoDAAC codes'}), ${res.emailableCount} emailable${named ? ` — e.g. ${named.contact_fullname} (${named.role || 'POC'})` : ''}.${moNote}`
+        : `${res.contacts.length} contact(s) via a department-wide match (no DoDAAC path) — these may span multiple offices; ${res.emailableCount} emailable.${moNote}`,
       how_to_use:
-        'The OSBP row (is_osbp=true) is the small-business front door — start there, then the Contracting Officer / Contract Specialist for a specific buy. Only email contacts with a real address; a null email means no public address (do not guess one).',
+        'The OSBP row (is_osbp=true) is the small-business front door — start there, then federal Contracting Officers / Contract Specialists. Present any buyer_type="mo_contractor" rows as "M&O contractor procurement" (a prime contractor\'s lab purchasing office, not a federal CO). Only email contacts with a real address; a null email means no public address (do not guess one).',
       key_caveats: [
         'anchor="dodaac"/"agency-dodaac" = office-precise; anchor="department" = a broad department preview (civilian agencies have no DoDAAC path) that may mix offices — say which you got.',
         'Overseas offices are intentionally filtered out (a US small business will not bid them). POC data is from SAM solicitations and can lag staff changes.',
+        ...(moCount > 0 ? ['M&O / national-lab rows (buyer_type="mo_contractor") are contractor-operated purchasing offices buying under prime contracts, not federal government contracting officers.'] : []),
       ],
     };
   }

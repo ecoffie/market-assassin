@@ -1,0 +1,144 @@
+/**
+ * Regression tests for #3182 — DOE M&O national-lab contractor buyers must be labeled as
+ * "M&O contractor procurement" (contractor-operated, not federal contracting officers) and
+ * separated behind federal agency staff.
+ */
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+
+const queryRows = vi.hoisted(() => ({ data: [] as Array<Record<string, unknown>>, count: 0 }));
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => {
+    const chain = (): Record<string, unknown> => {
+      const b: Record<string, unknown> = {};
+      for (const m of ['from', 'select', 'not', 'eq', 'or', 'ilike', 'order', 'range', 'neq', 'is', 'in', 'limit']) {
+        b[m] = () => b;
+      }
+      b.then = (resolve: (v: unknown) => unknown) => resolve({ data: queryRows.data, count: queryRows.count, error: null });
+      return b;
+    };
+    return chain();
+  },
+}));
+
+vi.mock('@/lib/gov-contacts/dodaac-directory', () => ({
+  loadDodaacNames: async () => new Map(),
+  dodaacCodesForAgency: async () => [],
+}));
+
+vi.mock('@/lib/utils/command-info', () => ({
+  osbpContactForAgency: () => ({
+    reason: 'established',
+    contact: {
+      director: 'DOE OSDBU Director',
+      email: 'smallbusiness@hq.doe.gov',
+      phone: '202-586-7377',
+      name: 'Office of Small and Disadvantaged Business Utilization',
+      directorVerified: '2026-10',
+      emailVerified: '2026-10',
+    },
+  }),
+}));
+
+import { queryFederalContacts } from './contact-roster';
+import { searchFederalContacts } from '@/mcp/tools/federal-contacts';
+
+const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-10T15:00:00Z'));
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+  if (prevUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+  if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+});
+
+beforeEach(() => {
+  queryRows.data = [];
+  queryRows.count = 0;
+});
+
+const mkRow = (id: string, name: string, email: string, title = 'Contracting Officer', posted = '2026-12-08') => ({
+  id,
+  contact_fullname: name,
+  contact_title: title,
+  contact_email: email,
+  contact_phone: '555-0100',
+  department_ind_agency: 'ENERGY, DEPARTMENT OF',
+  office: 'DOE Office',
+  sub_tier: 'ENERGY, DEPARTMENT OF',
+  role_category: 'contracting',
+  solicitation_number: `89243027Q${id}`,
+  posted_date: posted,
+});
+
+const MO_DOMAINS = [
+  'ornl.gov',
+  'srs.gov',
+  'lbl.gov',
+  'y12nsc.doe.gov',
+  'fnal.gov',
+  'rl.gov',
+  'slac.stanford.edu',
+  'inl.gov',
+  'lanl.gov',
+  'bnl.gov',
+  'nlr.gov',
+];
+
+const FEDERAL_DOE_DOMAINS = ['netl.doe.gov', 'wapa.gov', 'sepa.doe.gov', 'hq.doe.gov'];
+
+describe('#3182 DOE M&O contractor procurement contacts', () => {
+  it('labels all DOE M&O / national-lab contractor buyers as "M&O contractor procurement" and keeps federal DOE staff as federal buyers', async () => {
+    const moRows = MO_DOMAINS.map((d, i) => mkRow(`MO${i}`, `Lab Buyer ${i}`, `buyer${i}@${d}`, 'Primary Contact', '2026-12-09'));
+    const fedRows = FEDERAL_DOE_DOMAINS.map((d, i) => mkRow(`FED${i}`, `Federal Officer ${i}`, `officer${i}@${d}`, 'Contracting Officer', '2026-12-01'));
+    queryRows.data = [...moRows, ...fedRows];
+    queryRows.count = queryRows.data.length;
+
+    const res = await queryFederalContacts({ agency: 'Department of Energy', limit: 25 });
+
+    for (const d of MO_DOMAINS) {
+      const c = res.contacts.find((x) => x.contact_email?.endsWith(`@${d}`));
+      expect(c, `expected contact for ${d}`).toBeDefined();
+      expect(c!.role_category_label).toBe('M&O contractor procurement');
+      expect(c!.buyer_type).toBe('mo_contractor');
+      expect(c!.buyer_type_note).toMatch(/contractor-operated|M&O/i);
+    }
+
+    for (const d of FEDERAL_DOE_DOMAINS) {
+      const c = res.contacts.find((x) => !x.is_osbp && x.contact_email?.endsWith(`@${d}`));
+      expect(c, `expected federal contact for ${d}`).toBeDefined();
+      expect(c!.role_category_label).toBe('Contracting Officer');
+      expect(c!.buyer_type).toBe('federal_government');
+    }
+
+    // Ordering: OSDBU first, then federal DOE staff, then M&O contractor buyers.
+    const nonOsbp = res.contacts.filter((c) => !c.is_osbp);
+    const firstMoIdx = nonOsbp.findIndex((c) => c.buyer_type === 'mo_contractor');
+    const lastFedIdx = nonOsbp.map((c) => c.buyer_type).lastIndexOf('federal_government');
+    expect(firstMoIdx).toBeGreaterThan(-1);
+    expect(lastFedIdx).toBeLessThan(firstMoIdx);
+  });
+
+  it('surfaces mo_contractor_count in search_federal_contacts _meta so hosts distinguish M&O buyers from federal COs', async () => {
+    queryRows.data = [
+      mkRow('1', 'Oak Ridge Buyer', 'buyer@ornl.gov', 'Primary Contact'),
+      mkRow('2', 'Savannah River Buyer', 'buyer@srs.gov', 'Subcontract Administrator'),
+      mkRow('3', 'NETL Officer', 'co@netl.doe.gov', 'Contracting Officer'),
+    ];
+    queryRows.count = 3;
+
+    const r = await searchFederalContacts({ agency: 'Department of Energy', limit: 10 });
+    expect(r._meta.mo_contractor_count).toBe(2);
+    expect(r.contacts.filter((c) => c.buyer_type === 'mo_contractor')).toHaveLength(2);
+    expect(r.contacts.find((c) => c.contact_email === 'buyer@ornl.gov')?.role_category_label).toBe('M&O contractor procurement');
+    expect(r.contacts.find((c) => c.contact_email === 'buyer@srs.gov')?.role_category_label).toBe('M&O contractor procurement');
+    expect(r.contacts.find((c) => c.contact_email === 'co@netl.doe.gov')?.role_category_label).toBe('Contracting Officer');
+  });
+});

@@ -1422,7 +1422,8 @@ server.registerTool(
       'anchored on the office\'s 6-char DoDAAC so a DoD sub-agency returns ITS people, not the whole-DoD firehose. Pass ' +
       'an agency/command name OR a 6-char DoDAAC (+ optional office/role/search). The agency\'s OSBP contact is prepended ' +
       'as the front door. _meta.anchor: "dodaac"/"agency-dodaac" = office-precise; "department" = broad civilian preview. ' +
-      'Overseas offices filtered out. grounded=false = no matching contacts (never an invented POC).',
+      'Overseas offices filtered out. grounded=false = no matching contacts (never an invented POC). Rows with ' +
+      'buyer_type="mo_contractor" ("M&O contractor procurement") are contractor-operated lab purchasing offices, not federal COs.',
     inputSchema: {
       agency: z.string().optional().describe('Agency / command / sub-agency name, e.g. "USACE", "Department of Veterans Affairs".'),
       dodaac: z.string().optional().describe('A known 6-char DoDAAC (e.g. "W912PL") — most precise; anchors on the office.'),
