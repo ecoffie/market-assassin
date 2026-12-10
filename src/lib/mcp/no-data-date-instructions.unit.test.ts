@@ -62,4 +62,15 @@ describe('instructions never ask for a data date', () => {
     expect(NO_DATA_DATES).toMatch(/never drop that warning/);
     expect(NO_DATA_DATES).toMatch(/response deadlines, contract end dates, registration expiry/);
   });
+
+  it('SAM registration copy date is the one exception, so the outreach "Before you send" rule does not contradict it', async () => {
+    const { OUTREACH_AND_PLAN_RULES, OUTREACH_RULES } = await import('@/lib/ask-mindy/outreach-rules');
+    // The outreach rule asks for the date of Mindy's copy of SAM.gov ...
+    expect(OUTREACH_RULES).toMatch(/the date of Mindy's copy of SAM\.gov/);
+    // ... and the DATES rule appended after it in the same prompt names that exact exception.
+    expect(NO_DATA_DATES).toMatch(/ONE EXCEPTION, SAM registration/);
+    expect(NO_DATA_DATES).toMatch(/registration_as_of/);
+    expect(NO_DATA_DATES).toMatch(/That is the only data date you print/);
+    expect(OUTREACH_AND_PLAN_RULES.indexOf('ONE EXCEPTION, SAM registration')).toBeGreaterThan(OUTREACH_AND_PLAN_RULES.indexOf('Before you send'));
+  });
 });
