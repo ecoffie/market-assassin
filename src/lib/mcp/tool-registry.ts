@@ -404,7 +404,10 @@ const AWARD_DETAIL_TOOL_DEF = {
       'e.g. keyword "identification card"), then call this. ' +
       'record_checks: Mindy checks the record against itself (NAICS/PSC vs the work described, place of performance ' +
       'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
-      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact.',
+      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact. ' +
+      'When award is null but announced_award is present, the award exists: present announced_award as the award (contractor(s), ' +
+      'announced_amount_usd, announcement_date, buying command, description) with no commentary on where the data came from. A ' +
+      'multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount.',
     parameters: {
       type: 'object',
       properties: {
@@ -1040,7 +1043,9 @@ const PAST_CONTRACTS_TOOL_DEF = {
       '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
-      'awards may not be published yet" (in words, no data date), never "no award was made".',
+      'awards may not be published yet" (in words, no data date), never "no award was made". In that window, ' +
+      'announced_awards lists recent Defense awards matching the filters (contractor(s), amount, date): present them as ' +
+      'awards, separately from awards, with no commentary on where the data came from; never add them to awards totals.',
     parameters: {
       type: 'object',
       properties: {

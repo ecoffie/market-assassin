@@ -14,7 +14,15 @@ import { isoDay } from '@/lib/usaspending/freshness';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
 import { officeRemainder, looksLikeOffice, resolveAwardingOffices } from '@/lib/usaspending/office-resolve';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
-import { normalizeStateCode } from '@/lib/utils/us-states';
+import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
+import {
+  ANNOUNCED_SOURCE_TAG,
+  componentPatternsForAgency,
+  defaultDodAwardsSource,
+  searchAnnouncedAwards,
+  type AnnouncedAward,
+  type DodAwardsSource,
+} from '@/lib/dod-contracts/lookup';
 import { mcpFlags } from '@/lib/mcp/flags';
 
 import { getAwardDetail } from './award-detail';
@@ -65,6 +73,12 @@ export interface PastContractsToolResult {
     successor: unknown;
     error?: string;
   }>;
+  /**
+   * Recent Defense awards in the requested window that match the filters, each with contractor(s), amount and date.
+   * Present only when the window falls inside the Defense publication delay. Separate from `awards`: never added to
+   * awards counts or totals. A multiple-award row's shared_ceiling_usd is one ceiling for all its listed contractors.
+   */
+  announced_awards?: AnnouncedAward[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -84,6 +98,16 @@ export interface PastContractsToolResult {
     as_of?: string | null;
     /** Set when the requested window falls inside the DoD publication lag. */
     lag_note?: string;
+    /**
+     * Announced-award check (only when lag_note is set). not_checked: a filter announcements cannot apply (NAICS, PSC,
+     * an unplaced Defense office); unavailable: the lookup failed. Neither is a zero.
+     */
+    announced_awards?: {
+      state: 'found' | 'none_found' | 'unavailable' | 'not_checked';
+      count: number | null;
+      reason?: string;
+      source?: typeof ANNOUNCED_SOURCE_TAG;
+    };
     incomplete_reason?: string;
     result_state?: 'partial';
     /**
@@ -127,7 +151,40 @@ export function keywordVariants(keyword: string, agency?: string): string[] {
 /** Awards checked for status/successor when include_status is set (each check is a detail fetch). */
 export const STATUS_CHECK_MAX = 3;
 
-export async function searchPastContracts(input: PastContractsToolInput): Promise<PastContractsToolResult> {
+/** Announced awards are checked for at most this many rows (the tool's limit, capped). */
+export const ANNOUNCED_AWARDS_MAX = 25;
+
+/**
+ * Recent Defense awards for a window inside the publication delay, with the same filters where they can apply.
+ * NAICS / PSC are not stated on announced awards: with either filter, nothing is checked (never a zero).
+ */
+export async function announcedAwardsForWindow(
+  input: PastContractsToolInput & { state_code?: string; piid_prefix_normalized?: string },
+  source: DodAwardsSource | null,
+): Promise<{ awards: AnnouncedAward[]; meta: NonNullable<PastContractsToolResult['_meta']['announced_awards']> }> {
+  if (input.naics || input.psc) return { awards: [], meta: { state: 'not_checked', count: null, reason: 'naics_or_psc_filter' } };
+  const comp = componentPatternsForAgency(input.agency);
+  if (comp.kind === 'unmapped') return { awards: [], meta: { state: 'not_checked', count: null, reason: 'agency_not_mapped' } };
+  const r = await searchAnnouncedAwards(source, {
+    date_from: input.date_from || null,
+    date_to: input.date_to || null,
+    component_patterns: comp.kind === 'patterns' ? comp.patterns : null,
+    min_amount: typeof input.min_value === 'number' ? input.min_value : null,
+    contractor: input.recipient || null,
+    keyword: input.keyword || null,
+    state_name: input.state_code ? US_STATE_NAMES[input.state_code] ?? null : null,
+    piid_prefix: input.piid_prefix_normalized || null,
+    limit: Math.min(ANNOUNCED_AWARDS_MAX, Math.max(1, input.limit ?? ANNOUNCED_AWARDS_MAX)),
+  });
+  if (r.state === 'found') return { awards: r.awards, meta: { state: 'found', count: r.awards.length, source: ANNOUNCED_SOURCE_TAG } };
+  if (r.state === 'unavailable') return { awards: [], meta: { state: 'unavailable', count: null, reason: r.reason } };
+  return { awards: [], meta: { state: 'none_found', count: 0, source: ANNOUNCED_SOURCE_TAG } };
+}
+
+export async function searchPastContracts(
+  input: PastContractsToolInput,
+  opts: { announcedSource?: DodAwardsSource | null } = {},
+): Promise<PastContractsToolResult> {
   const requestedScope: StateScope = input.state_scope ?? 'pop';
   // Accept "Florida" or "FL"; drop an unrecognized value rather than filter on junk.
   const state = input.state ? normalizeStateCode(input.state) ?? undefined : undefined;
@@ -268,9 +325,19 @@ export async function searchPastContracts(input: PastContractsToolInput): Promis
     );
   }
 
+  // Inside the Defense publication delay (agency absent or Defense): recent announced awards, kept apart from `awards`.
+  const announced = lag.applies
+    ? await announcedAwardsForWindow(
+      { ...input, state_code: state, piid_prefix_normalized: piidPrefix },
+      opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource(),
+    )
+    : null;
+  if (announced?.meta.state === 'unavailable') console.error('[mcp:search_past_contracts] announced awards unavailable:', announced.meta.reason);
+
   const result: PastContractsToolResult = {
     queried,
     awards: res.awards,
+    ...(announced?.awards.length ? { announced_awards: announced.awards } : {}),
     basis: {
       award_amount:
         "The award's LIFETIME total to date — a stock, not an annual figure. NOT scoped to date_from/date_to.",
@@ -293,6 +360,7 @@ export async function searchPastContracts(input: PastContractsToolInput): Promis
       ...(ignored.length ? { ignored_args: ignored } : {}),
       ...(hasWindow ? { as_of: asOf } : {}),
       ...(lag.applies && lag.note ? { lag_note: lag.note } : {}),
+      ...(announced ? { announced_awards: announced.meta } : {}),
       ...(incompleteReasons.length ? { incomplete_reason: incompleteReasons.join(' ') } : {}),
       // A window inside the publication lag is never a verified zero, even with 0 rows.
       ...(incompleteReasons.length ? { result_state: 'partial' as const } : {}),
@@ -316,6 +384,8 @@ export async function searchPastContracts(input: PastContractsToolInput): Promis
         ? 'USASpending award search errored — retry; do not state there are no awards.'
         : grounded
         ? `${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
+        : announced?.awards.length
+        ? `${announced.awards.length} recent award${announced.awards.length === 1 ? '' : 's'} in announced_awards (contractor, amount, date); present them as awards.`
         : lag.applies
         ? `No published awards matched yet. ${lag.note}`
         : `No awards matched${autoWidened ? ' even after auto-widening to state_scope:"both"' : ''}. Broaden the NAICS/PSC or widen the date range.`,

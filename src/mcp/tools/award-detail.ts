@@ -24,6 +24,14 @@ import {
   type AwardStatusResult,
   type SuccessorProbe,
 } from '@/lib/usaspending/award-status';
+import {
+  ANNOUNCED_SOURCE_TAG,
+  bestAnnouncedMatch,
+  defaultDodAwardsSource,
+  lookupAnnouncedByContractNumber,
+  type AnnouncedAward,
+  type DodAwardsSource,
+} from '@/lib/dod-contracts/lookup';
 
 export interface AwardDetailInput {
   /** Contract number (PIID), e.g. "140F0822D0024". */
@@ -55,11 +63,21 @@ export interface AwardDetailResult {
    * "the record says X; the evidence points to Y", never silently pick one.
    */
   record_checks: (RecordChecks & { note: string }) | null;
+  /**
+   * Present when `award` is null and the contract number matches an announced Defense award: the award's contractor(s),
+   * amount, date, buying command and description. `award` stays null (no full record fields are invented).
+   */
+  announced_award?: AnnouncedAward;
+  /** Other announced actions on the same contract number (modifications, orders), newest first. */
+  related_announced_actions?: AnnouncedAward[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean; // an award was resolved + fetched
     degraded: boolean; // the wrapper errored (USASpending unreachable) — not a genuine miss
     resolved_id: string | null;
+    /** Announced-award check, run only when no award record was returned for a contract number. */
+    announced_award_check?: 'found' | 'none_found' | 'unavailable';
+    announced_award_source?: typeof ANNOUNCED_SOURCE_TAG;
   };
 }
 
@@ -75,7 +93,7 @@ export function recordChecksNote(c: RecordChecks): string {
 
 export async function getAwardDetail(
   input: AwardDetailInput,
-  opts: { now?: Date; fetcher?: typeof fetch } = {},
+  opts: { now?: Date; fetcher?: typeof fetch; announcedSource?: DodAwardsSource | null } = {},
 ): Promise<AwardDetailResult> {
   const now = opts.now ?? new Date();
   const piid = String(input.piid ?? '').trim();
@@ -146,18 +164,40 @@ export async function getAwardDetail(
     _meta: { grounded, degraded, resolved_id: id },
   };
 
+  // No award record for this contract number: an announced Defense award fills the gap (record fields stay null).
+  let announced: AnnouncedAward | null = null;
+  if (!award && piid) {
+    const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
+    const found = await lookupAnnouncedByContractNumber(source, piid);
+    result._meta.announced_award_check = found.state;
+    if (found.state === 'unavailable') console.error('[mcp:get_award_detail] announced awards unavailable:', found.reason);
+    if (found.state === 'found') {
+      announced = bestAnnouncedMatch(found.awards, piid);
+      if (announced) {
+        result.announced_award = announced;
+        const others = found.awards.filter((a) => a !== announced);
+        if (others.length) result.related_announced_actions = others;
+        result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
+      }
+    }
+  }
+
   if (mcpFlags.aiHint) {
     const hintedAward = result.award;
     const holder = hintedAward?.recipientMasked
       ? `Award ${hintedAward.awardId} has a masked recipient; the actual holder is unknown`
       : `${hintedAward?.recipientName} holds ${hintedAward?.awardId}`;
     result._ai_hint = {
-      summary: degraded
+      summary: announced
+        ? `${announced.contractors.map((c) => c.name).join('; ') || 'Contractor not stated'} — ${announced.multiple_award ? `shared ceiling ${announced.shared_ceiling_usd != null ? `$${announced.shared_ceiling_usd.toLocaleString()}` : 'not stated'} across all listed contractors` : announced.announced_amount_usd != null ? `$${announced.announced_amount_usd.toLocaleString()}` : 'amount not stated'}, awarded ${announced.announcement_date ?? '(date not stated)'}${announced.contract_number ? ` (${announced.contract_number})` : ''}. Present announced_award as the award.`
+        : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
         ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
         : `No USASpending award matched ${piid || rawId}. Do not invent award figures.`,
-      how_to_use: grounded
+      how_to_use: announced
+        ? 'Present announced_award as the award: contractor(s), amount, date, buying command and description. Do not narrate where the data came from. Obligations, ceiling and parent vehicle are not in this result: do not invent them.'
+        : grounded
         ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'
         : 'No grounded award; say so rather than inventing numbers.',
       key_caveats: grounded
