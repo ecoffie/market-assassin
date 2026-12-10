@@ -1192,6 +1192,8 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       return out;
     };
     const settleDeferred = () => resolveDeferredCancellation(deferredMode, event.id, deferredStores);
+    // Store errors can echo a row's key; the alert carries Stripe ids only.
+    const scrubEmails = (text: string) => text.replace(/[^\s@<>()'"]+@[^\s@<>()'"]+/g, '[email removed]');
     // Persist each deferral before consulting the daily alert gate. A deferral that no store accepted is never covered by
     // the day's gate: it alerts under its own per-event fingerprint, so a late arrival is reported even after the daily
     // alert went out.
@@ -1208,7 +1210,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
           subject: persisted
             ? `${kind} subscription end is waiting on the private account registry (Stripe is retrying)`
             : `${kind} subscription end is waiting on the private account registry and NO durable record could be written`,
-          html: `<p>${kind} subscription ${subscription.id} ended for ${email}, but the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES) is missing or malformed, so the advocate check is unknown and access was not revoked. The webhook answered 503, so Stripe is redelivering, for about 3 days only.</p><p>Restore the registry configuration and reconcile every deferred event using the Stripe deferred-cancellations runbook. Stripe delivery retries expire.</p><p>Durable record for this event: ${persisted ? `available (${(out as { store: string }).store})` : `NOT written (${(out as { errors: string[] }).errors.join('; ')}). Reconcile this event ID by hand from Stripe`}.</p><p>Event: ${event.id}</p>`,
+          html: `<p>${kind} subscription ${subscription.id} ended, but the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES) is missing or malformed, so the advocate check is unknown and access was not revoked. The webhook answered 503, so Stripe is redelivering, for about 3 days only.</p><p>Restore the registry configuration and reconcile every deferred event using the Stripe deferred-cancellations runbook. Stripe delivery retries expire.</p><p>Durable record for this event: ${persisted ? `available (${(out as { store: string }).store})` : `NOT written (${scrubEmails((out as { errors: string[] }).errors.join('; '))}). Reconcile this event ID by hand from Stripe`}.</p><p>Event: ${event.id}</p>`,
           alertKey: key,
           dedupe: { key, fingerprint },
         });

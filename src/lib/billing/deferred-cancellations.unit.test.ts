@@ -33,13 +33,19 @@ function fakeSb(opts: { failInsert?: boolean; failSelect?: boolean } = {}) {
     from: () => {
       const filters: Array<(r: Record<string, unknown>) => boolean> = [];
       const q: Record<string, unknown> = {};
-      const get = (r: Record<string, unknown>, col: string) => (col === 'metadata->>event_id' ? (r.metadata as Record<string, unknown> | null)?.event_id : r[col]);
+      let window: [number, number] | null = null;
+      const get = (r: Record<string, unknown>, col: string) => (col.startsWith('metadata->>') ? (r.metadata as Record<string, unknown> | null)?.[col.slice(11)] : r[col]);
       Object.assign(q, {
         select: () => q,
         eq: (col: string, v: unknown) => { filters.push((r) => get(r, col) === v); return q; },
         in: (col: string, vs: unknown[]) => { filters.push((r) => vs.includes(get(r, col))); return q; },
+        order: () => q,
         limit: () => q,
-        then: (res: (v: unknown) => unknown) => res(opts.failSelect ? { data: null, error: { message: 'db down' } } : { data: rows.filter((r) => filters.every((f) => f(r))), error: null }),
+        range: (from: number, to: number) => { window = [from, to]; return q; },
+        then: (res: (v: unknown) => unknown) => {
+          const matched = rows.filter((r) => filters.every((f) => f(r)));
+          return res(opts.failSelect ? { data: null, error: { message: 'db down' } } : { data: window ? matched.slice(window[0], window[1] + 1) : matched, error: null });
+        },
         insert: async (row: Record<string, unknown>) => {
           if (opts.failInsert) return { error: { message: 'db down' } };
           rows.push(row); return { error: null };
@@ -106,6 +112,39 @@ describe('deferred cancellation records', () => {
     expect(out.ok).toBe(false);
     expect(out.open.map((o) => o.eventId)).toEqual(['evt_1']);
     expect(await listOpenDeferredCancellations({ kv: fakeKv().kv, sb: null })).toMatchObject({ ok: false });
+  });
+
+  it('lists every fallback row past the 1,000-row PostgREST page, never truncating', async () => {
+    const { sb, rows } = fakeSb();
+    for (let i = 0; i < 2_500; i++) {
+      rows.push({ capability: DEFERRED_CAPABILITY, action: 'deferred', email: 'a@example.com', metadata: { event_id: `evt_${i}`, mode: 'live', subscription_id: 'sub', kind: 'Mindy app', event_created: i } });
+    }
+    const out = await listOpenDeferredCancellations({ kv: fakeKv().kv, sb });
+    expect(out.ok).toBe(true);
+    expect(out.open).toHaveLength(2_500);
+  });
+
+  it('an exact multiple of the page size ends on an empty page, and a runaway table is UNKNOWN, not truncated', async () => {
+    const { sb, rows } = fakeSb();
+    for (let i = 0; i < 1_000; i++) rows.push({ capability: DEFERRED_CAPABILITY, action: 'deferred', email: 'a@example.com', metadata: { event_id: `evt_${i}`, mode: 'live', event_created: i } });
+    expect((await listOpenDeferredCancellations({ kv: fakeKv().kv, sb })).open).toHaveLength(1_000);
+    for (let i = 1_000; i < 50_001; i++) rows.push({ capability: DEFERRED_CAPABILITY, action: 'deferred', email: 'a@example.com', metadata: { event_id: `evt_${i}`, mode: 'live', event_created: i } });
+    const out = await listOpenDeferredCancellations({ kv: fakeKv().kv, sb });
+    expect(out.ok).toBe(false);
+    expect((out as { error: string }).error).toMatch(/incomplete/);
+  });
+
+  it('a resolved LIVE record never hides a TEST record with the same event id, and resolve touches only its own mode', async () => {
+    const { kv } = fakeKv();
+    const { sb, rows } = fakeSb();
+    const down = fakeKv({ down: true }).kv;
+    await recordDeferredCancellation({ ...rec, eventId: 'evt_same', mode: 'live' }, { kv: down, sb });
+    await recordDeferredCancellation({ ...rec, eventId: 'evt_same', mode: 'test' }, { kv: down, sb });
+    expect(rows).toHaveLength(2);
+    await resolveDeferredCancellation('live', 'evt_same', { kv, sb });
+    expect(rows.filter((r) => r.action === 'deferred_resolved').map((r) => (r.metadata as { mode: string }).mode)).toEqual(['live']);
+    const out = await listOpenDeferredCancellations({ kv, sb });
+    expect(out.open.map((o) => [o.eventId, o.mode])).toEqual([['evt_same', 'test']]);
   });
 
   it('a failed resolve leaves the record open (no throw)', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DeferredListResult, DeferredMode, OpenDeferredCancellation } from './deferred-cancellations';
 import { AT_RISK_AFTER_HOURS, STRIPE_RETRY_WINDOW_HOURS, describeBacklog, reconcileDeferredCancellations } from './deferred-cancellation-reconcile';
+import { deferredKvKey } from './deferred-cancellations';
 import { runDeferredCancellationReconcile, DEFERRED_BACKLOG_ALERT_KEY } from './deferred-cancellation-reconcile-run';
 
 const NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
@@ -80,10 +81,54 @@ describe('reconcileDeferredCancellations: every open cancellation is enumerated 
   });
 });
 
+// Reviewer B (Gemini) on #3098: sync-stripe-cache is a LIVE job, but test-mode deferrals in the shared stores could fail it
+// (500 plus a daily ops page) forever: unset STRIPE_TEST_SECRET_KEY made them 'unknown', an aged one became 'at_risk'.
+describe('reconcileDeferredCancellations: only live-mode records gate the live job', () => {
+  const testRec = (id: string, ageH: number) => rec(id, ageH, { mode: 'test' });
+
+  it('an aged test-mode record is out of scope: ok, not read from Stripe, not cleared', async () => {
+    const { d, resolve } = deps([testRec('evt_test_old', STRIPE_RETRY_WINDOW_HOURS + 100)]);
+    const read = vi.fn(d.retrieveSubscriptionStatus);
+    const r = await reconcileDeferredCancellations({ ...d, retrieveSubscriptionStatus: read });
+    expect(r).toMatchObject({ ok: true, open: 0, outOfScope: 1, counts: { moot: 0, pending: 0, at_risk: 0, expired: 0, unknown: 0 }, deferrals: [] });
+    expect(read).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('a test-mode record whose Stripe key is missing cannot turn the run red', async () => {
+    const { d } = deps([testRec('evt_test_nokey', 30)], {});
+    const r = await reconcileDeferredCancellations({
+      ...d,
+      retrieveSubscriptionStatus: async (mode) => { if (mode === 'test') throw new Error('no Stripe test key configured'); return 'canceled'; },
+    });
+    expect(r.ok).toBe(true);
+    expect(describeBacklog(r)).toEqual([]);
+  });
+
+  it('a live at-risk record still fails the run, and the backlog never lists the test record', async () => {
+    const { d } = deps([testRec('evt_test_x', 200), rec('evt_live_x', AT_RISK_AFTER_HOURS + 1)]);
+    const r = await reconcileDeferredCancellations(d);
+    expect(r).toMatchObject({ ok: false, open: 1, outOfScope: 1, counts: { at_risk: 1 } });
+    expect(describeBacklog(r).join('\n')).toContain('evt_live_x');
+    expect(describeBacklog(r).join('\n')).not.toContain('evt_test_x');
+  });
+
+  it('an unreadable store still fails the run (it may be hiding a live record)', async () => {
+    const { d } = deps([testRec('evt_test_y', 2)], {}, { ok: false, error: 'kv: kv down' } as Partial<DeferredListResult>);
+    expect((await reconcileDeferredCancellations(d)).ok).toBe(false);
+  });
+
+  it('modes can be widened explicitly to include test records', async () => {
+    const { d } = deps([testRec('evt_test_z', AT_RISK_AFTER_HOURS + 1)]);
+    const r = await reconcileDeferredCancellations({ ...d, modes: ['live', 'test'] });
+    expect(r).toMatchObject({ ok: false, outOfScope: 0, counts: { at_risk: 1 } });
+  });
+});
+
 describe('runDeferredCancellationReconcile: pages ops while a cancellation is at risk', () => {
   const emptySb = (() => {
     const q: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'in', 'limit']) q[m] = () => q;
+    for (const m of ['select', 'eq', 'in', 'limit', 'order', 'range']) q[m] = () => q;
     q.then = (res: (v: unknown) => unknown) => res({ data: [], error: null });
     return { from: () => q } as never;
   })();
@@ -104,6 +149,25 @@ describe('runDeferredCancellationReconcile: pages ops while a cancellation is at
     expect(alerts).toHaveLength(1);
     expect(alerts[0].alertKey).toBe(DEFERRED_BACKLOG_ALERT_KEY);
     expect(String(alerts[0].html)).toContain('evt_risk');
+  });
+
+  it('a test-mode record with no STRIPE_TEST_SECRET_KEY configured neither fails the live run nor pages ops', async () => {
+    const saved = { test: process.env.STRIPE_TEST_SECRET_KEY, live: process.env.STRIPE_SECRET_KEY };
+    delete process.env.STRIPE_TEST_SECRET_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
+    try {
+      const alerts: Array<Record<string, unknown>> = [];
+      const { retrieveSubscriptionStatus: _unused, ...o } = baseOverrides(alerts);
+      void _unused;
+      o.kv.scan = vi.fn(async () => ['0', [deferredKvKey('test', 'evt_test_old')]] as [string, string[]]);
+      o.kv.get = vi.fn(async () => ({ eventId: 'evt_test_old', subscriptionId: 'sub_test', kind: 'Mindy app', eventCreated: hoursAgo(500) }));
+      const r = await runDeferredCancellationReconcile(o);
+      expect(r).toMatchObject({ ok: true, open: 0, outOfScope: 1 });
+      expect(alerts).toHaveLength(0);
+    } finally {
+      if (saved.test !== undefined) process.env.STRIPE_TEST_SECRET_KEY = saved.test;
+      if (saved.live !== undefined) process.env.STRIPE_SECRET_KEY = saved.live;
+    }
   });
 
   it('a healthy backlog sends nothing', async () => {
