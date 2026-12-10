@@ -42,6 +42,18 @@ CREATE TABLE IF NOT EXISTS public.cron_jobs (job_name text PRIMARY KEY, enabled 
 CREATE TABLE IF NOT EXISTS public.cron_job_runs (
   job_name text, started_at timestamptz, finished_at timestamptz, status text, http_status integer, error text
 );
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END $$;
+-- Production shape: RLS enabled and forced, one service_role_full_access policy, no policy for any scorecard role.
+ALTER TABLE public.cron_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cron_jobs FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS service_role_full_access ON public.cron_jobs;
+CREATE POLICY service_role_full_access ON public.cron_jobs FOR ALL TO service_role USING (true) WITH CHECK (true);
+ALTER TABLE public.cron_job_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cron_job_runs FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS service_role_full_access ON public.cron_job_runs;
+CREATE POLICY service_role_full_access ON public.cron_job_runs FOR ALL TO service_role USING (true) WITH CHECK (true);
 CREATE TABLE IF NOT EXISTS public.sam_opportunities (created_at timestamptz, last_modified timestamptz, synced_at timestamptz);
 CREATE TABLE IF NOT EXISTS public.agency_forecasts (
   created_at timestamptz, title text, source_agency text, source_url text, updated_at timestamptz
@@ -100,6 +112,7 @@ async function expect42501(client, sql) {
 
 async function main() {
   const admin = await connect(url);
+  await supabaseMigrationRole(admin);
   await admin.query(STUBS);
   await admin.query(`
     DO $$ BEGIN
@@ -341,6 +354,65 @@ async function main() {
   console.log('scorecard privilege ci: read-only grants, rotation, replay, expiry, concurrency, drift, and rollback passed');
 }
 
+/**
+ * Supabase's migration role (`postgres`) has CREATEROLE but is NOT a superuser, and a CI
+ * superuser hides every statement that only a superuser may run. A first apply as that kind of
+ * role must work in a scratch database. Two shapes are tried: the Supabase one (CREATEROLE
+ * CREATEDB REPLICATION BYPASSRLS, no SUPERUSER) and the narrowest one (CREATEROLE alone).
+ * Everything this creates is dropped before the superuser checks below run.
+ */
+const MIGRATOR_SHAPES = [
+  ['ci_supabase_migrator', 'LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS NOSUPERUSER'],
+  ['ci_minimal_migrator', 'LOGIN CREATEROLE NOSUPERUSER'],
+];
+
+async function supabaseMigrationRole(admin) {
+  await admin.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+    END $$;
+  `);
+  const preexisting = (await admin.query(
+    `SELECT count(*)::int AS n FROM pg_roles WHERE rolname IN ('scorecard_reader', 'scorecard_rotator')`,
+  )).rows[0].n;
+  if (preexisting !== 0) die('scorecard roles already exist: the first-apply check needs a clean cluster');
+
+  for (const [role, attributes] of MIGRATOR_SHAPES) {
+    const password = `ci-migrator-${role}-not-production`;
+    const database = `${role}_db`;
+    await admin.query(`CREATE ROLE ${role} ${attributes} PASSWORD '${password}'`);
+    await admin.query(`CREATE DATABASE ${database} OWNER ${role}`);
+    const shape = (await admin.query(
+      `SELECT rolsuper FROM pg_roles WHERE rolname = $1`, [role],
+    )).rows[0];
+    if (!shape || shape.rolsuper) die(`${role} must not be a superuser`);
+
+    const scratch = new URL(url);
+    scratch.username = role;
+    scratch.password = password;
+    scratch.pathname = `/${database}`;
+    const migrator = await connect(scratch.toString());
+    await migrator.query(STUBS);
+    const outcome = await applyMigration(migrator);
+    if (outcome !== 'ok') die(`first apply as non-superuser ${role} failed: ${outcome.slice(0, 200)}`);
+    const roles = (await migrator.query(`
+      SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
+      FROM pg_roles WHERE rolname IN ('scorecard_reader', 'scorecard_rotator') ORDER BY rolname
+    `)).rows;
+    const narrow = roles.length === 2 && roles.every((r) => r.rolcanlogin
+      && !r.rolsuper && !r.rolcreatedb && !r.rolcreaterole && !r.rolreplication && !r.rolbypassrls);
+    if (!narrow) die(`roles created as ${role} were not narrow logins: ${JSON.stringify(roles)}`);
+    if (await applyMigration(migrator) !== 'ok') die(`second apply as non-superuser ${role} failed`);
+    await migrator.end();
+
+    await admin.query(`DROP DATABASE ${database}`);
+    await admin.query('DROP ROLE scorecard_reader');
+    await admin.query('DROP ROLE scorecard_rotator');
+    await admin.query(`DROP ROLE ${role}`);
+  }
+}
+
 const WORKFLOW_REF = 'ecoffie/market-assassin/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main';
 
 function die(message) {
@@ -442,16 +514,30 @@ async function rerunAndDrift(admin) {
     die(`drift survived a rerun: ${JSON.stringify(after)}`);
   }
 
+  const ATTRIBUTES = 'role attributes are not the narrow login defined above';
   const refusals = [
+    ...[
+      ['reader with CREATEDB', 'ALTER ROLE scorecard_reader CREATEDB'],
+      ['reader with CREATEROLE', 'ALTER ROLE scorecard_reader CREATEROLE'],
+      ['reader with REPLICATION', 'ALTER ROLE scorecard_reader REPLICATION'],
+      ['reader with BYPASSRLS', 'ALTER ROLE scorecard_reader BYPASSRLS'],
+      ['reader with SUPERUSER', 'ALTER ROLE scorecard_reader SUPERUSER'],
+      ['rotator with CREATEDB', 'ALTER ROLE scorecard_rotator CREATEDB'],
+      ['rotator with BYPASSRLS', 'ALTER ROLE scorecard_rotator BYPASSRLS'],
+      ['rotator with SUPERUSER', 'ALTER ROLE scorecard_rotator SUPERUSER'],
+    ].map(([label, drift]) => [`${label} (attribute drift)`, drift, ATTRIBUTES]),
     ['a PUBLIC table grant', 'GRANT SELECT ON public.cron_jobs TO PUBLIC', 'effective table privilege'],
     ['a PUBLIC column grant', 'GRANT SELECT (error) ON public.cron_job_runs TO PUBLIC', 'effective column'],
     ['a divergent audit table', 'ALTER TABLE public.scorecard_credential_audit ADD COLUMN password text', 'audit table'],
     ['an object owned by the reader', 'CREATE TABLE public.ci_owned (x int); ALTER TABLE public.ci_owned OWNER TO scorecard_reader', 'owner'],
-    ['RLS with no policy on a granted table', 'ALTER TABLE public.cron_jobs ENABLE ROW LEVEL SECURITY', 'rls: public.cron_jobs'],
+    ['RLS with no policy on a granted table', 'ALTER TABLE public.sam_opportunities ENABLE ROW LEVEL SECURITY', 'rls: public.sam_opportunities'],
     ['RLS with only a conditional PUBLIC policy',
-      `ALTER TABLE public.cron_job_runs ENABLE ROW LEVEL SECURITY;
-       CREATE POLICY ci_cond ON public.cron_job_runs FOR SELECT USING (current_setting('ci.user', true) = 'x')`,
-      'rls: public.cron_job_runs'],
+      `ALTER TABLE public.agency_pain_points_db ENABLE ROW LEVEL SECURITY;
+       CREATE POLICY ci_cond ON public.agency_pain_points_db FOR SELECT USING (current_setting('ci.user', true) = 'x')`,
+      'rls: public.agency_pain_points_db'],
+    ['a restrictive reader policy on a cron table',
+      'CREATE POLICY ci_restrict_cron ON public.cron_jobs AS RESTRICTIVE FOR SELECT TO scorecard_reader USING (false)',
+      'restrictive policy ci_restrict_cron'],
     ['a restrictive PUBLIC policy',
       'CREATE POLICY ci_restrict ON public.data_source_instances AS RESTRICTIVE FOR SELECT USING (false)',
       'restrictive policy ci_restrict'],
@@ -469,6 +555,27 @@ async function rerunAndDrift(admin) {
     if (!message.includes('scorecard privilege assertion failed') || !message.includes(expected)) {
       die(`${label} did not fail the migration (${message.slice(0, 160)})`);
     }
+  }
+  // The production failure: forced RLS on the cron tables and no reader policy. The migration creates that
+  // policy itself, so apply it with those statements removed and the earlier policies dropped.
+  const withoutCronPolicies = appliedSql().replace(
+    /DROP POLICY IF EXISTS scorecard_reader_select ON public\.cron_job(?:s|_runs);\nCREATE POLICY scorecard_reader_select\n  ON public\.cron_job(?:s|_runs)\n[^;]*;\n/g,
+    '',
+  );
+  if (withoutCronPolicies === appliedSql()) die('the cron reader policies were not found in the migration');
+  await admin.query('BEGIN');
+  await admin.query(`DROP POLICY scorecard_reader_select ON public.cron_jobs;
+    DROP POLICY scorecard_reader_select ON public.cron_job_runs`);
+  let noCronPolicy = 'ok';
+  try {
+    await admin.query(withoutCronPolicies);
+  } catch (err) {
+    noCronPolicy = String(err.message);
+  }
+  await admin.query('ROLLBACK');
+  if (!noCronPolicy.includes('scorecard privilege assertion failed')
+      || !noCronPolicy.includes('rls: public.cron_jobs') || !noCronPolicy.includes('rls: public.cron_job_runs')) {
+    die(`forced RLS with no reader policy on the cron tables did not fail the migration (${noCronPolicy.slice(0, 200)})`);
   }
   await admin.query('BEGIN');
   await admin.query(`ALTER TABLE public.agency_forecasts ENABLE ROW LEVEL SECURITY;

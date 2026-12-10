@@ -7,11 +7,16 @@
 import { mapSetAside, naicsCategory } from '@/lib/opportunities/map-data';
 import { geocodeCity, stableSeed } from '@/lib/geo/city-geocode';
 import { normalizeStateCode } from '@/lib/utils/us-states';
+import { cleanNaicsCode } from './unverified-follow-on';
 
 export const RECOMPETE_PIN_COLS =
   'contract_id, piid, incumbent_name, incumbent_uei, awarding_agency, awarding_sub_agency, naics_code, naics_description, '
   + 'potential_total_value, total_obligation, period_of_performance_current_end, set_aside_type, contract_type, '
-  + 'place_of_performance_city, place_of_performance_state, map_lat, map_lng, map_loc_source, last_synced_at';
+  + 'place_of_performance_city, place_of_performance_state, map_lat, map_lng, map_loc_source, last_synced_at, '
+  // The stored competition label the Coming back competed-first ordering reads (#3176, orderCompetedFirst).
+  // competition_class is NOT listed: its column ships with 20261206_recompete_competition_fields.sql, which is not
+  // applied in production — selecting it now would fail every map read. Add it in the change that applies that migration.
+  + 'competition_type';
 
 export function money(n: number): string {
   if (!n || n <= 0) return '';
@@ -84,8 +89,9 @@ export function toPin(r: Record<string, any>): RecompetePin {
     // since 2026-07-30), so lcHeader shows "Air Force"/"Navy" instead of the parent dept "Defense".
     // Real value, never fabricated — null when genuinely absent, and the card falls back to agency.
     subAgency: r.awarding_sub_agency || null,
-    cat: naicsCategory(r.naics_code) || (r.naics_description || 'Recompete'),
-    naics: String(r.naics_code ?? ''),
+    cat: naicsCategory(cleanNaicsCode(r.naics_code)) || (r.naics_description || 'Recompete'),
+    // A corrupt NAICS ("[object Object]", #3154) is unknown: empty, never shown or sent to the drawer's intel lookups.
+    naics: String(cleanNaicsCode(r.naics_code) ?? ''),
     // Recompete set_aside_type is USASpending vocabulary ("SB-Total", "8(a)", "Full & Open") or
     // NULL (101,694 of 143,532 rows, 2026-09-26). setGroupKey only knows SAM codes, so EVERY value
     // — "SB-Total" included — fell to NONE and rendered "Open / unrestricted". mapSetAside reads

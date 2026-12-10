@@ -11,16 +11,25 @@ import { geocodeCity } from '@/lib/geo/city-geocode';
 import { reportedAmount } from '@/lib/usaspending/award-detail';
 
 const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
+const COUNT = 'https://api.usaspending.gov/api/v2/search/spending_by_award_count/';
 const RECIPIENT = 'https://api.usaspending.gov/api/v2/recipient/';
 const SEARCH_LIMIT = 100;
 const MAX_SEARCH_PAGES = 3;
+/** Search requests (pages and counts) one lookup may spend. Three queries at three pages is 9; the rest is for oversized pools. */
+export const MAX_SEARCH_REQUESTS = 24;
 
-export interface FindAnyOptions { fetchImpl?: typeof fetch; signal?: AbortSignal }
+export interface FindAnyOptions {
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  /** Replay harnesses compare matcher versions on one captured pool. Production uses the default. */
+  matcher?: typeof matchFollowOn;
+  maxSearchRequests?: number;
+}
 export type FindAnyResult = (FollowOnMatch & { status: 'ok' }) | { status: 'failed'; error: string };
 
 const FIELDS = [
   'Award ID', 'Recipient Name', 'Recipient UEI', 'recipient_id', 'Start Date', 'End Date', 'Award Amount', 'Description',
-  'Awarding Office', 'Place of Performance State Code', 'NAICS', 'PSC', 'generated_internal_id',
+  'Awarding Office', 'Awarding Sub Agency', 'Place of Performance State Code', 'NAICS', 'PSC', 'generated_internal_id',
 ];
 
 function shiftMonths(ymd: string, months: number): string {
@@ -44,6 +53,7 @@ const toCandidate = (r: Row): FollowOnCandidate & { recipient_id: string | null 
   amount: reportedAmount(s(r['Award Amount'])),
   description: s(r['Description']) || null,
   awarding_office: s(r['Awarding Office']) || null,
+  awarding_sub_agency: s(r['Awarding Sub Agency']) || null,
   place_state: s(r['Place of Performance State Code']) || null,
   naics_code: parseUsaspendingNaics(r['NAICS']).code,
   psc_code: code(r['PSC']),
@@ -66,27 +76,56 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
   if (!queries.length) return { status: 'ok', outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['parent has no sub-agency, NAICS, PSC or UEI to search on'], runner_up: null };
 
   const pool: Array<FollowOnCandidate & { recipient_id: string | null }> = [];
+  const maxRequests = opts.maxSearchRequests ?? MAX_SEARCH_REQUESTS;
+  let requests = 0;
+  const post = (url: string, body: unknown) => {
+    requests++;
+    signal.throwIfAborted();
+    return f(url, { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  };
+  const pageOf = async (filters: Record<string, unknown>, page: number) => {
+    const res = await post(SEARCH, { filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: SEARCH_LIMIT, page });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = (await res.json().catch(() => null)) as { results?: Row[]; page_metadata?: { hasNext?: boolean } } | null;
+    if (!j || !Array.isArray(j.results)) throw new Error('unreadable response');
+    return { rows: j.results, hasNext: j.page_metadata?.hasNext ?? (j.results.length < SEARCH_LIMIT ? false : null) };
+  };
+  const incomplete = { status: 'failed' as const, error: 'USAspending search: incomplete candidate pool' };
+
   for (const filters of queries) {
-    for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
-      let res: Response;
-      try {
-        signal.throwIfAborted();
-        res = await f(SEARCH, { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: SEARCH_LIMIT, page }) });
-      } catch (err) {
-        return { status: 'failed', error: `USAspending search: ${(err as Error).message}` };
+    const rows: Row[] = [];
+    try {
+      let more: boolean | null = false;
+      for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
+        const r = await pageOf(filters, page);
+        rows.push(...r.rows);
+        more = r.hasNext;
+        if (more === false) break;
+        if (more !== true || r.rows.length === 0) return incomplete;
       }
-      if (!res.ok) return { status: 'failed', error: `USAspending search: HTTP ${res.status}` };
-      const j = (await res.json().catch(() => null)) as { results?: Row[]; page_metadata?: { hasNext?: boolean } } | null;
-      if (!j || !Array.isArray(j.results)) return { status: 'failed', error: 'USAspending search: unreadable response' };
-      pool.push(...j.results.map(toCandidate));
-      if (j.page_metadata?.hasNext === false || (j.page_metadata?.hasNext == null && j.results.length < SEARCH_LIMIT)) break;
-      if (page === MAX_SEARCH_PAGES || j.page_metadata?.hasNext !== true || j.results.length === 0) {
-        return { status: 'failed', error: 'USAspending search: incomplete candidate pool' };
+      if (more) {
+        // Still more after the cheap pages. Ask for the exact size, then read the rest at once or give up: a pool we
+        // could not finish is never ranked (a partial pool reads a missing follow-on as a loss).
+        const cr = await post(COUNT, { filters });
+        if (!cr.ok) throw new Error(`HTTP ${cr.status}`);
+        const total = ((await cr.json().catch(() => null)) as { results?: { contracts?: unknown } } | null)?.results?.contracts;
+        if (typeof total !== 'number' || !Number.isFinite(total)) return incomplete;
+        const lastPage = Math.ceil(total / SEARCH_LIMIT);
+        if (requests + (lastPage - MAX_SEARCH_PAGES) > maxRequests) return incomplete;
+        const rest = Array.from({ length: Math.max(0, lastPage - MAX_SEARCH_PAGES) }, (_, i) => MAX_SEARCH_PAGES + 1 + i);
+        const fetched = await Promise.all(rest.map((page) => pageOf(filters, page)));
+        for (const r of fetched) rows.push(...r.rows);
+        // The count and the pages are separate reads; a pool that does not add up to the count was not read whole.
+        if (new Set(rows.map((r, i) => s(r['generated_internal_id']) || `row-${i}`)).size < total) return incomplete;
       }
+    } catch (err) {
+      return { status: 'failed', error: `USAspending search: ${(err as Error).message}` };
     }
+    const seen = new Set<string>();
+    pool.push(...rows.filter((r) => { const id = s(r['generated_internal_id']); return !id || (!seen.has(id) && !!seen.add(id)); }).map(toCandidate));
   }
 
-  const m = matchFollowOn(p, pool);
+  const m = (opts.matcher ?? matchFollowOn)(p, pool);
   // A loss on name and UEI alone may still be the incumbent's parent company: check the winner's parent UEI once.
   if (m.outcome === 'lost' && m.award) {
     const rid = pool.find((c) => c.piid === m.award!.piid)?.recipient_id;

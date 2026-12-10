@@ -19,6 +19,7 @@ import {
 import { dedupeForecasts, type ForecastIdentityLike } from '@/lib/forecasts/forecast-identity';
 import { classifySearchFailure } from './search-failure';
 import { recompeteRowAnnotations } from '@/lib/recompete/annotate';
+import { withholdUnverifiedFollowOn } from '@/lib/recompete/unverified-follow-on';
 import { parseAwardLineage, NOT_ORDER_UNDER_VEHICLE_OR } from '@/lib/recompete/award-lineage';
 import { dedupeRecompeteRows, recompeteNaturalKey, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
 import { evidenceMarket, evidenceGroupsEnabled, openEvidenceSummary, type EvidenceCountsScope, type EvidenceTotals } from './evidence-group-map';
@@ -87,7 +88,7 @@ import {
 // IMI Workstream C (2026-09-22): region (multi-state) + acquisition-stage intent.
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { regionForToken } from '@/lib/geo/named-regions';
-import { competitionFactsFor, competitionCounts, orderCompetedFirst, compactCompetition, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
+import { classifyCompetition, competitionCounts, rankWindowCompetedFirst, compactCompetition, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
 import {
   parseStageGroup,
   stageOrExpr,
@@ -97,6 +98,7 @@ import {
   ACQUISITION_STAGE_GROUPS,
   type AcquisitionStageGroup,
 } from '@/lib/opportunities/acquisition-stage';
+import { SET_ASIDE_PLAIN_MEANING } from '@/lib/opportunities/set-aside-glossary';
 import { respondEarlyFor, respondEarlySummary, HOST_RULES_RESPOND_EARLY, type RespondEarly, type RespondEarlySummary } from '@/lib/opportunities/respond-early';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -413,6 +415,7 @@ export const HOST_RULES_FIND_FIRST_VALUE = [
   'BODY-ONLY: an Open now item with match_location "description" or "statement_of_work" mentions the words only in the notice body, not in its title or codes. Never present it as core demand for what they sell or count it as a fit without reading the notice; title and code matches come first.',
   `CURRENT END: a Coming back item's current_end (relevant_date_label "current_end") is when the current period of performance ends — show it as "${CURRENT_END_LABEL} <date>" and say once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one; capture_start_date is a suggested start, not a re-bid date either.`,
   'HOLDER_SIGNAL: a Coming back row labelled HOLDER_SIGNAL matched only on the incumbent\'s NAME (the company name contains the search words). It is NOT a direct match and NOT demand for this work — never count it with DIRECT_MATCH. At most say the holder\'s name suggests related work worth checking; the contract itself (see naics_code / psc_code) may be something else entirely.',
+  SET_ASIDE_PLAIN_MEANING,
 ] as const;
 
 /** Added to host_rules ONLY for a company-anchored call (input.uei). The beginner first turn is unchanged. */
@@ -1261,7 +1264,10 @@ async function queryComingBack(
     // Belt and braces: the same rule in JS (parseAwardLineage), so a row the SQL predicate let
     // through can still never become an individual Coming Back item.
     const unioned = inRegion(unionRows(baseRows, (data || []) as Array<Record<string, unknown>>, 'contract_id'), 'place_of_performance_state', p);
-    const lineageOk = unioned.filter((r) => parseAwardLineage(r as { contract_id?: string; contract_type?: string }).award_kind !== 'order_under_vehicle');
+    // withholdUnverifiedFollowOn: a stored follow-on link never reaches a Coming back item, and a corrupt NAICS reads as unknown (#3153).
+    const lineageOk = unioned
+      .filter((r) => parseAwardLineage(r as { contract_id?: string; contract_type?: string }).award_kind !== 'order_under_vehicle')
+      .map(withholdUnverifiedFollowOn);
     // The same award can sit under a legacy April id AND its CONT_AWD_ id (dedupe-orders.ts) —
     // e.g. definitive contract 36C10X23C0057. One award, one Coming Back item.
     const { rows: rawRows, collapsed: duplicatesCollapsed } = dedupeRecompeteRows(lineageOk as Array<Record<string, unknown> & DedupeableRecompeteRow>);
@@ -1291,22 +1297,6 @@ async function queryComingBack(
       const sa = scores.get(a.row); const sb2 = scores.get(b.row);
       return (sb2?.breadth ?? 0) - (sa?.breadth ?? 0) || a.i - b.i; // then soonest end (fetch order)
     });
-    let sliced: typeof classified;
-    let pageAdvance: number | undefined;
-    if (pageLocal) {
-      // Fetch position of each award: its FIRST row in the SQL order (a collapsed twin keeps its first slot).
-      const pos = new Map<string, number>();
-      ((data || []) as Array<Record<string, unknown>>).forEach((r, j) => {
-        const k = recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`;
-        if (!pos.has(k)) pos.set(k, j);
-      });
-      const posOf = (r: Record<string, unknown>) => pos.get(recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`) ?? Infinity;
-      sliced = classified.filter((c) => { const j = posOf(c.row); return j >= offset && j < offset + limit; });
-      pageAdvance = limit;
-    } else {
-      sliced = classified.slice(offset, offset + limit);
-    }
-
     // Empty only when nothing was ranked. A page past the end of a non-empty window is grounded with no
     // rows (see page.has_more), never "no matching recompetes".
     if (!classified.length) {
@@ -1316,6 +1306,44 @@ async function queryComingBack(
         : 'No matching future recompetes under these filters.';
       const empty = emptyHorizon(source, BACK_HANDOFFS, consumed, unsupported, asOf, msg, unmapped);
       return { ...empty, orders_excluded: excluded };
+    }
+
+    // Rank competed and unknown/not-established rows ahead of not_competed rows WITHIN each evidence
+    // tier BEFORE paging (#3176). For windowed queries (!pageLocal), this runs over the ranked window
+    // prior to slicing so page 1 never opens with not_competed when competed/unknown rows exist later
+    // in the same tier. For ordinary page-local queries, it runs over the page's rows.
+    const toCompetitionCandidate = (c: (typeof classified)[number]) => ({
+      ...c,
+      contract_id: String(c.row.contract_id || ''),
+      evidence_class: c.cls ?? 'COMPANY_CODE',
+      competition_class: (c.row.competition_class as string | null) ?? null,
+      competition_type: (c.row.competition_type as string | null) ?? null,
+      set_aside_type: (c.row.set_aside_type as string | null) ?? null,
+      hint: {
+        agency: (c.row.awarding_agency as string) || null,
+        recipient: (c.row.incumbent_name as string) || null,
+      },
+    });
+    let sliced: typeof classified;
+    let pageAdvance: number | undefined;
+    let competitionFacts = new Map<string, CompetitionFacts>();
+    if (pageLocal) {
+      // Fetch position of each award: its FIRST row in the SQL order (a collapsed twin keeps its first slot).
+      const pos = new Map<string, number>();
+      ((data || []) as Array<Record<string, unknown>>).forEach((r, j) => {
+        const k = recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`;
+        if (!pos.has(k)) pos.set(k, j);
+      });
+      const posOf = (r: Record<string, unknown>) => pos.get(recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`) ?? Infinity;
+      const pageRows = classified.filter((c) => { const j = posOf(c.row); return j >= offset && j < offset + limit; });
+      const rankedPage = await rankWindowCompetedFirst(pageRows.map(toCompetitionCandidate), 0, pageRows.length, competitionLookup);
+      sliced = rankedPage.ordered;
+      competitionFacts = rankedPage.facts;
+      pageAdvance = limit;
+    } else {
+      const rankedWindow = await rankWindowCompetedFirst(classified.map(toCompetitionCandidate), offset, limit, competitionLookup);
+      sliced = rankedWindow.ordered.slice(offset, offset + limit);
+      competitionFacts = rankedWindow.facts;
     }
 
     const phraseBack = p.searchText || 'this work';
@@ -1371,24 +1399,19 @@ async function queryComingBack(
       };
     });
 
-    // How each returned award was competed — from its own USASpending record, never inferred.
-    // A not-competed award (AbilityOne mandatory source, 8(a) sole source…) is not an equally
-    // actionable recompete. Failure or budget → 'unknown', never "competed".
+    // Attach the competition facts already resolved during pre-paging ranking (never inferred;
+    // any row whose lookup was skipped by wall-clock budget reads as 'unknown' / Not established).
     let competitionCountsOut: Record<CompetitionClass, number> | null = null;
     if (competitionLookup && items.length) {
-      const facts = await competitionFactsFor(items.map((i) => String(i.contract_id || '')), competitionLookup);
       // Compact on the item (compactCompetition: class, label, offers, set_aside, current/potential end): the full facts would push a 25-row result past the chat's
       // 60K evidence budget (measured: FL janitorial 51K → 63K, Coming back cut from 25 rows to 12).
       const all: CompetitionFacts[] = [];
       for (const it of items) {
-        const f = facts.get(String(it.contract_id || ''));
+        const id = String(it.contract_id || '');
+        const f = competitionFacts.get(id) ?? (id ? classifyCompetition(null) : undefined);
         if (f) { it.competition = compactCompetition(f); all.push(f); }
       }
       competitionCountsOut = competitionCounts(all);
-      // Within each evidence class, rows whose current award was competed (or not established) come before
-      // rows whose current award was not competed. Stable, so soonest-end order is kept inside each group.
-      // Why: answers list rows in tool order; a not-competed row ending soonest led the FL janitorial short list.
-      items.splice(0, items.length, ...orderCompetedFirst(items));
     }
 
     const note = related
