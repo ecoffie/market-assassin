@@ -28,10 +28,12 @@ const state = vi.hoisted(() => ({
   count: 0 as number | 'unavailable',
   listed: [] as Array<{ sessionId: string; ownerEmail: string }>,
   archived: [] as Array<{ id: string; sessionId: string; ownerEmail: string }>,
+  onAuth: undefined as (() => Promise<void>) | undefined,
 }));
+vi.mock('@vercel/kv', async () => ({ kv: (await import('@/lib/vault/fake-kv.testing')).fakeKv.kv }));
 
 vi.mock('@/lib/api-auth', () => ({
-  verifyUserOwnsEmail: async (_r: unknown, email: string, opts: unknown) => { state.strongAuthAsked.push(opts); return { authenticated: true, email }; },
+  verifyUserOwnsEmail: async (_r: unknown, email: string, opts: unknown) => { state.strongAuthAsked.push(opts); if (state.onAuth) await state.onAuth(); return { authenticated: true, email }; },
 }));
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: async () => state.pro }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async (_k: string, limit: number) => ({ allowed: true, remaining: limit, limit, resetAt: 0 }) }));
@@ -73,6 +75,8 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 import { POST, GET, DELETE } from './route';
+import { fakeKv } from '@/lib/vault/fake-kv.testing';
+import { deleteAllVaultData } from '@/lib/vault/vault-data';
 
 function req(method: string, opts: { file?: { name: string; text: string }; headers?: Record<string, string>; query?: string } = {}) {
   const url = `https://getmindy.ai/api/app/chat/documents?email=${encodeURIComponent(ME)}&session_id=${SID}${opts.query ?? ''}`;
@@ -85,6 +89,7 @@ const txt = (text = 'Section L: proposals are due December 4. Page limit 20.') =
 beforeEach(() => {
   vi.stubEnv('VAULT_ASK_MINDY_UPLOADS', 'true');
   Object.assign(state, { pro: true, scope: 'own', sessionOwner: null, count: 0 });
+  state.onAuth = undefined; fakeKv.reset();
   state.strongAuthAsked = []; state.sessionInserts = []; state.docInserts = []; state.blobs = []; state.listed = []; state.archived = [];
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -242,5 +247,29 @@ describe('GET and DELETE', () => {
     expect(await (await GET(req('GET'))).json()).toEqual({ success: true, documents: [] });
     state.sessionOwner = ME;
     expect((await DELETE(req('DELETE', { query: '&id=nope' }))).status).toBe(404);
+  });
+});
+
+describe('POST /api/app/chat/documents honors the Vault deletion epoch (VAULT_COMPLETE_DELETION on)', () => {
+  beforeEach(() => vi.stubEnv('VAULT_COMPLETE_DELETION', 'true'));
+  const sweepClient = () => ({
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ data: [], error: null }) }) },
+    from: () => ({ delete: () => ({ eq: async () => ({ count: 0, error: null }) }) }),
+  }) as never;
+
+  it('refuses an upload whose caller was authorized before the Vault deletion finished: no blob, no row, no conversation', async () => {
+    // The deletion completes while the request is still authenticating (the epoch is taken before auth).
+    state.onAuth = async () => { state.onAuth = undefined; await deleteAllVaultData(sweepClient(), ME); };
+    const res = await POST(req('POST', { file: txt() }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'vault_deleted' });
+    expect(state.blobs).toEqual([]);
+    expect(state.docInserts).toEqual([]);
+    expect(state.sessionInserts).toEqual([]);
+    expect(fakeKv.leases.size).toBe(0);
+  });
+
+  it('control: no deletion → 201', async () => {
+    expect((await POST(req('POST', { file: txt() }))).status).toBe(201);
   });
 });

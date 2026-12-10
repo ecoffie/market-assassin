@@ -49,9 +49,11 @@ export async function GET(request: NextRequest) {
     },
     data: Object.fromEntries(tables.map((t) => [t.table, t.rows])),
     storage_files: storage.paths,
+    ...(storage.incomplete ? { storage_files_incomplete: storage.incomplete } : {}),
     errors: [
       ...tables.filter((t) => t.error).map((t) => ({ table: t.table, error: t.error })),
       ...(storage.error ? [{ storage: storage.error }] : []),
+      ...(storage.incomplete ? [{ storage_incomplete: storage.incomplete }] : []),
     ],
   };
 

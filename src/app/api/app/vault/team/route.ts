@@ -1,3 +1,4 @@
+import { captureVaultEpoch, extendVaultEpoch, withVaultMutation } from '@/lib/vault/write-fence';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -39,18 +40,22 @@ export async function POST(request: NextRequest) {
   if (!email || !entry.full_name || !entry.title) {
     return NextResponse.json({ success: false, error: 'Email, full_name, title required' }, { status: 400 });
   }
+  const epoch = await captureVaultEpoch(email);
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
   // Coach Mode: a team member added while working as a client belongs to the
   // CLIENT's vault (synthetic email), not the coach's — matches vault/route.ts read.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
   const ownerEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
-  const row = { ...pick(entry), user_email: ownerEmail };
-  const { data, error } = await getSupabase().from('user_team_members').insert(row).select().maybeSingle();
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  // Semantic weave: key-personnel bios/certs become matchable evidence.
-  if (data) await embedVaultRow(getSupabase(), 'person', data, new Date().toISOString());
-  return NextResponse.json({ success: true, entry: data });
+  const fence = await extendVaultEpoch(epoch, ownerEmail);
+  return withVaultMutation(ownerEmail, async () => {
+    const row = { ...pick(entry), user_email: ownerEmail };
+    const { data, error } = await getSupabase().from('user_team_members').insert(row).select().maybeSingle();
+    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    // Semantic weave: key-personnel bios/certs become matchable evidence.
+    if (data) await embedVaultRow(getSupabase(), 'person', data, new Date().toISOString());
+    return NextResponse.json({ success: true, entry: data });
+  }, fence);
 }
 
 export async function PATCH(request: NextRequest) {

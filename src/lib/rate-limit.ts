@@ -7,6 +7,8 @@ export interface RateLimitResult {
   remaining: number;
   limit: number;
   resetAt: number; // Unix timestamp in seconds; 0 = unknown (rateLimitResponse then omits the reset headers)
+  /** True only when KV could not be reached and this result is the allow-by-default fallback. */
+  unavailable?: true;
 }
 
 // ============================================
@@ -74,7 +76,9 @@ export async function checkRateLimit(
       isKvQuotaError(error) ? 'quota_exceeded' : 'kv_error',
       `rate-limit KV call failed: ${error instanceof Error ? error.message : String(error)}`,
     );
-    return checkLocalRateLimit(kvKey, limit, windowSeconds);
+    // `unavailable` tells callers the SHARED limiter could not be reached (the result came from the
+    // per-instance fallback), so a fail-closed caller (Vault uploads, VAULT_UPLOAD_LIMIT_FAIL_CLOSED) can refuse.
+    return { ...checkLocalRateLimit(kvKey, limit, windowSeconds), unavailable: true };
   }
 }
 
