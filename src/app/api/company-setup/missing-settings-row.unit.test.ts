@@ -14,19 +14,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { acquireVaultWriteLease } from '@/lib/vault/write-fence';
 
-const kvState = vi.hoisted(() => ({ leases: new Map<string, string>(), failSet: false }));
-vi.mock('@vercel/kv', () => ({
-  kv: {
-    set: async (key: string, owner: string) => {
-      if (kvState.failSet) throw new Error('kv down');
-      if (kvState.leases.has(key)) return null;
-      kvState.leases.set(key, owner);
-      return 'OK';
-    },
-    eval: async (_lua: string, [key]: string[], [owner]: string[]) =>
-      Number(kvState.leases.get(key) === owner && kvState.leases.delete(key)),
-  },
-}));
+vi.mock('@vercel/kv', async () => ({ kv: (await import('@/lib/vault/fake-kv.testing')).fakeKv.kv }));
+import { fakeKv } from '@/lib/vault/fake-kv.testing';
+import { deleteAllVaultData } from '@/lib/vault/vault-data';
 
 type Row = Record<string, unknown>;
 const db: {
@@ -84,9 +74,10 @@ function table(name: string) {
 }
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (n: string) => table(n) }) }));
+const authHook = vi.hoisted(() => ({ onAuth: undefined as (() => Promise<void>) | undefined }));
 vi.mock('@/lib/api-auth', () => ({
   verifyUserOwnsEmail: async (_r: unknown, email: string) =>
-    email ? { authenticated: true, email: String(email).toLowerCase() } : { authenticated: false, email: null, error: 'Email required' },
+    (await authHook.onAuth?.(), email) ? { authenticated: true, email: String(email).toLowerCase() } : { authenticated: false, email: null, error: 'Email required' },
 }));
 vi.mock('@/lib/codes/validate-market-codes', () => ({ validateMarketCodesInput: () => ({ ok: true }) }));
 
@@ -104,8 +95,9 @@ const call = (body: unknown) =>
 
 beforeEach(() => {
   vi.unstubAllEnvs();
-  kvState.leases.clear();
-  kvState.failSet = false;
+  fakeKv.leases.clear();
+  fakeKv.failLease = false;
+  authHook.onAuth = undefined;
   db.rows = []; db.bizRows = []; db.idRows = []; db.failInsert = undefined; db.hideFromFirstUpdate = false; db.nullCount = false; db.onIdentityRead = undefined;
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -234,7 +226,7 @@ describe('Vault write fence (VAULT_COMPLETE_DELETION on)', () => {
     const ok = await call(confirmBody);
     expect(ok.status).toBe(200);
     expect(db.idRows).toEqual([expect.objectContaining({ user_email: 'new@example.com', legal_name: 'Acme Fences' })]);
-    expect(kvState.leases.size).toBe(0);
+    expect(fakeKv.leases.size).toBe(0);
   });
 
   it('holds the owner lease across the identity read and write', async () => {
@@ -247,16 +239,33 @@ describe('Vault write fence (VAULT_COMPLETE_DELETION on)', () => {
     const res = await call(confirmBody);
     expect(res.status).toBe(200);
     expect(leaseHeldDuringRead).toBe(true);
-    expect(kvState.leases.size).toBe(0);
+    expect(fakeKv.leases.size).toBe(0);
   });
 
   it('fails closed with 503 when the write fence store is unavailable', async () => {
-    kvState.failSet = true;
+    fakeKv.failLease = true;
     const res = await call(confirmBody);
     const j = await res.json();
     expect(res.status).toBe(503);
     expect(j.success).toBe(false);
     expect(db.idRows).toHaveLength(0);
     expect(db.rows).toHaveLength(0);
+  });
+
+  it('a Vault deletion that finished while the request was authenticating is refused with 409 (stale, not 503) and writes nothing', async () => {
+    authHook.onAuth = async () => {
+      authHook.onAuth = undefined;
+      await deleteAllVaultData({
+        storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ data: [], error: null }) }) },
+        from: () => ({ delete: () => ({ eq: async () => ({ count: 0, error: null }) }) }),
+      } as never, 'new@example.com');
+    };
+    const res = await call(confirmBody);
+    const j = await res.json();
+    expect(res.status).toBe(409);
+    expect(j.success).toBe(false);
+    expect(db.idRows).toHaveLength(0);
+    expect(db.rows).toHaveLength(0);
+    expect(fakeKv.leases.size).toBe(0);
   });
 });

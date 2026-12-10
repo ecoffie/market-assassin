@@ -21,7 +21,7 @@
  * 60 seconds — no setup."
  */
 
-import { withVaultMutation } from '@/lib/vault/write-fence';
+import { captureVaultEpoch, extendVaultEpoch, withVaultMutation } from '@/lib/vault/write-fence';
 import { KEYWORD_MAX_COUNT, mergeDerivedKeywords } from '@/lib/keywords/sanitize';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -387,6 +387,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'email and uei required' }, { status: 400 });
   }
 
+  const epoch = await captureVaultEpoch(email);
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) {
     return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
@@ -395,6 +396,7 @@ export async function POST(request: NextRequest) {
   // capabilities), not the coach's own. Every write below keys off userEmail.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
   const userEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
+  const fence = await extendVaultEpoch(epoch, userEmail);
   return withVaultMutation(userEmail, async () => {
     const supabase = getSupabase();
 
@@ -627,5 +629,5 @@ export async function POST(request: NextRequest) {
       keywords_derived: keywordsDerived,
       errors,
     });
-  });
+  }, fence);
 }

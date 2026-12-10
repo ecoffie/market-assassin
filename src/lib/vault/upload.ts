@@ -124,6 +124,11 @@ export interface VaultUploadInput {
    * ASK_MINDY_UPLOAD_EXTS (behind VAULT_ASK_MINDY_UPLOADS).
    */
   allowedExts?: readonly VaultUploadExt[];
+  /**
+   * Deletion epoch captured by the route BEFORE it authenticated the caller and read the body. Without it the
+   * epoch is captured here, which cannot see a deletion that finished earlier in the same request.
+   */
+  epoch?: VaultEpoch;
 }
 
 export interface VaultUploadDeps {
@@ -190,7 +195,7 @@ export async function saveVaultUpload(input: VaultUploadInput, deps: VaultUpload
 
   // Taken before anything slow or authoritative, so a deletion that completes while this request
   // is extracting is detected under the lease (the lease alone cannot see it: it is free again).
-  let epoch: VaultEpoch = await captureVaultEpoch(input.callerEmail);
+  let epoch: VaultEpoch = input.epoch ?? await captureVaultEpoch(input.callerEmail);
 
   // 1) Size + type.
   if (file.size > VAULT_MAX_BYTES || file.buffer.length > VAULT_MAX_BYTES) {

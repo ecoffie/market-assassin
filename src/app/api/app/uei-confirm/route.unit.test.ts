@@ -2,27 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { acquireVaultWriteLease } from '@/lib/vault/write-fence';
 
-const kvState = vi.hoisted(() => ({ leases: new Map<string, string>(), failSet: false }));
-vi.mock('@vercel/kv', () => ({
-  kv: {
-    set: async (key: string, owner: string) => {
-      if (kvState.failSet) throw new Error('kv down');
-      if (kvState.leases.has(key)) return null;
-      kvState.leases.set(key, owner);
-      return 'OK';
-    },
-    eval: async (_lua: string, [key]: string[], [owner]: string[]) =>
-      Number(kvState.leases.get(key) === owner && kvState.leases.delete(key)),
-    get: async () => null,
-    incr: async () => 1,
-  },
-}));
+vi.mock('@vercel/kv', async () => ({ kv: (await import('@/lib/vault/fake-kv.testing')).fakeKv.kv }));
+import { fakeKv } from '@/lib/vault/fake-kv.testing';
+import { deleteAllVaultData } from '@/lib/vault/vault-data';
 
 type Row = Record<string, unknown>;
 const state = vi.hoisted(() => ({
   idRows: [] as Row[],
   onIdentityRead: undefined as (() => Promise<void> | void) | undefined,
   onIdentityWrite: undefined as (() => Promise<void> | void) | undefined,
+  onAuth: undefined as (() => Promise<void>) | undefined,
 }));
 
 function fakeSupabase() {
@@ -78,8 +67,10 @@ function fakeSupabase() {
 }
 
 vi.mock('@/lib/api-auth', () => ({
-  verifyUserOwnsEmail: async (_r: unknown, email: string) =>
-    email ? { authenticated: true, email: String(email).toLowerCase() } : { authenticated: false, error: 'Unauthorized' },
+  verifyUserOwnsEmail: async (_r: unknown, email: string) => {
+    if (state.onAuth) await state.onAuth();
+    return email ? { authenticated: true, email: String(email).toLowerCase() } : { authenticated: false, error: 'Unauthorized' };
+  },
 }));
 vi.mock('@/lib/app/workspace', () => ({
   getAppSupabase: () => fakeSupabase(),
@@ -112,11 +103,12 @@ const confirmPayload = {
 
 beforeEach(() => {
   vi.unstubAllEnvs();
-  kvState.leases.clear();
-  kvState.failSet = false;
+  fakeKv.leases.clear();
+  fakeKv.failLease = false;
   state.idRows = [];
   state.onIdentityRead = undefined;
   state.onIdentityWrite = undefined;
+  state.onAuth = undefined;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -145,7 +137,7 @@ describe('POST /api/app/uei-confirm — Vault write fence (VAULT_COMPLETE_DELETI
     expect(ok.status).toBe(200);
     expect(okJson).toEqual({ success: true, status: 'confirmed' });
     expect(state.idRows).toEqual([expect.objectContaining({ user_email: 'jo@acme.com', uei: 'AAAAAAAAAAA1', uei_source: 'user_entered' })]);
-    expect(kvState.leases.size).toBe(0);
+    expect(fakeKv.leases.size).toBe(0);
   });
 
   it('holds the owner lease across BOTH the identity read and the identity write', async () => {
@@ -166,15 +158,32 @@ describe('POST /api/app/uei-confirm — Vault write fence (VAULT_COMPLETE_DELETI
     expect(res.status).toBe(200);
     expect(heldDuringRead).toBe(true);
     expect(heldDuringWrite).toBe(true);
-    expect(kvState.leases.size).toBe(0);
+    expect(fakeKv.leases.size).toBe(0);
   });
 
   it('fails closed with 503 when the write fence store is unavailable', async () => {
-    kvState.failSet = true;
+    fakeKv.failLease = true;
     const res = await call(confirmPayload);
     const j = await res.json();
     expect(res.status).toBe(503);
     expect(j.success).toBe(false);
     expect(state.idRows).toHaveLength(0);
+  });
+
+  it('refuses with 409 (not 503) when the Vault deletion finished while the request was authenticating: nothing read, nothing created', async () => {
+    const readSpy = vi.fn();
+    state.onIdentityRead = readSpy;
+    state.onAuth = async () => {
+      state.onAuth = undefined;
+      await deleteAllVaultData({
+        storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ data: [], error: null }) }) },
+        from: () => ({ delete: () => ({ eq: async () => ({ count: 0, error: null }) }) }),
+      } as never, 'jo@acme.com');
+    };
+    const res = await call(confirmPayload);
+    expect(res.status).toBe(409);
+    expect(readSpy).not.toHaveBeenCalled();
+    expect(state.idRows).toHaveLength(0);
+    expect(fakeKv.leases.size).toBe(0);
   });
 });

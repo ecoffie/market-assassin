@@ -1,27 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const kvState = vi.hoisted(() => {
-  process.env.ADMIN_PASSWORD = 'pw';
-  return { leases: new Map<string, string>(), epochs: new Map<string, number>() };
-});
-vi.mock('@vercel/kv', () => ({
-  kv: {
-    set: async (key: string, owner: string) => {
-      if (kvState.leases.has(key)) return null;
-      kvState.leases.set(key, owner);
-      return 'OK';
-    },
-    eval: async (_lua: string, [key]: string[], [owner]: string[]) =>
-      Number(kvState.leases.get(key) === owner && kvState.leases.delete(key)),
-    get: async (key: string) => kvState.epochs.get(key) ?? null,
-    incr: async (key: string) => {
-      const next = (kvState.epochs.get(key) ?? 0) + 1;
-      kvState.epochs.set(key, next);
-      return next;
-    },
-  },
-}));
+vi.hoisted(() => { process.env.ADMIN_PASSWORD = 'pw'; });
+vi.mock('@vercel/kv', async () => ({ kv: (await import('@/lib/vault/fake-kv.testing')).fakeKv.kv }));
+import { fakeKv } from '@/lib/vault/fake-kv.testing';
 
 const db = vi.hoisted(() => ({ identityWrites: [] as Record<string, unknown>[], settingsWrites: 0, onSettingsRead: undefined as (() => Promise<void>) | undefined }));
 vi.mock('@supabase/supabase-js', () => ({
@@ -70,8 +52,8 @@ function sweepClient(onFirstDelete?: () => Promise<void>): SupabaseClient {
 }
 
 beforeEach(() => {
-  kvState.leases.clear();
-  kvState.epochs.clear();
+  fakeKv.leases.clear();
+  fakeKv.epochs.clear();
   db.identityWrites.length = 0;
   db.settingsWrites = 0;
   db.onSettingsRead = undefined;
@@ -84,7 +66,7 @@ describe('POST /api/admin/set-user-profile: Vault identity restore is fenced', (
     const res = await POST(restore());
     expect(res.status).toBe(200);
     expect(db.identityWrites).toHaveLength(1);
-    expect(kvState.leases.size).toBe(0);
+    expect(fakeKv.leases.size).toBe(0);
   });
 
   it('refuses with 409 and writes nothing while an account deletion holds the fence', async () => {
@@ -110,7 +92,7 @@ describe('POST /api/admin/set-user-profile: Vault identity restore is fenced', (
     await reachedRead;
 
     await deleteAllVaultData(sweepClient(), OWNER);
-    expect(kvState.leases.size).toBe(0);
+    expect(fakeKv.leases.size).toBe(0);
     release();
 
     const res = await inFlight;
@@ -121,7 +103,7 @@ describe('POST /api/admin/set-user-profile: Vault identity restore is fenced', (
 
   it('flag off: unchanged (no fence involved)', async () => {
     vi.stubEnv('VAULT_COMPLETE_DELETION', '');
-    kvState.leases.set('anything', 'x');
+    fakeKv.leases.set('anything', 'x');
     const res = await POST(restore());
     expect(res.status).toBe(200);
     expect(db.identityWrites).toHaveLength(1);

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { saveVaultUpload, VAULT_MAX_BYTES, VAULT_PANEL_EXTS, resolveVaultWriteOwner } from '@/lib/vault/upload';
 import { vaultCompleteDeletionEnabled } from '@/lib/vault/flags';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
 import { hardDeleteVaultDocument } from '@/lib/vault/document-delete';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 
@@ -41,6 +42,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: `File too large (max ${VAULT_MAX_BYTES / 1024 / 1024}MB)` }, { status: 413 });
   }
 
+  const epoch = await captureVaultEpoch(email);
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) {
     return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
@@ -60,6 +62,7 @@ export async function POST(request: NextRequest) {
       docType: doc_type,
       // Spreadsheets stay behind Ask Mindy's flagged chat upload — not the Vault API.
       allowedExts: VAULT_PANEL_EXTS,
+      epoch,
     },
     { db: supabase, storage: supabase.storage },
   );

@@ -56,8 +56,10 @@ export async function captureVaultEpoch(...ownerEmails: string[]): Promise<Vault
 
 /** Add an owner learned after the request began (e.g. a client workspace) without losing earlier ones. */
 export async function extendVaultEpoch(epoch: VaultEpoch | undefined, ownerEmail: string): Promise<VaultEpoch> {
-  const extra = await captureVaultEpoch(ownerEmail);
-  return { ...extra, ...(epoch ?? {}) };
+  if (!vaultCompleteDeletionEnabled()) return epoch ?? {};
+  const hash = ownerKey(ownerEmail);
+  if (epoch && hash in epoch) return epoch;
+  return { ...(epoch ?? {}), [hash]: await readEpoch(hash) };
 }
 
 /**
@@ -108,8 +110,9 @@ export async function acquireVaultWriteLease(ownerEmail: string, epoch?: VaultEp
     release,
     async invalidateInFlight() {
       try {
-        await kv.incr(`vault:delete-epoch:${hash}`);
-        return true;
+        // A fresh random value, never a counter: a counter that is evicted and restarts could
+        // return to a value an old writer captured. No TTL; production KV must not evict it.
+        return await kv.set(`vault:delete-epoch:${hash}`, randomUUID()) === 'OK';
       } catch {
         console.error('[vault] could not advance the deletion epoch');
         return false;

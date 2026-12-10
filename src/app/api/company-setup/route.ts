@@ -19,7 +19,7 @@ import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 import { ensureFreeSettingsRow } from '@/lib/onboarding/ensure-free-settings-row';
 import { applyLegalName } from '@/lib/vault/legal-name';
-import { acquireVaultWriteLease } from '@/lib/vault/write-fence';
+import { acquireVaultWriteLease, captureVaultEpoch, vaultFenceRefusal } from '@/lib/vault/write-fence';
 
 const ACTIONS: SetupAction[] = ['confirm', 'accept_all', 'skip'];
 
@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
     // requireStrongAuth: the weak-auth sweep measured that the default path trusts ANY
     // staff email with no credential. This route writes a user's own profile, so it takes
     // the strong path rather than the permissive default.
+    const epoch = await captureVaultEpoch(String(body.email || '').trim());
     const auth = await verifyUserOwnsEmail(request, body.email, { requireStrongAuth: true });
     if (!auth.authenticated || !auth.email) {
       return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
@@ -85,15 +86,10 @@ export async function POST(request: NextRequest) {
     // Fence Vault identity reads/writes (applyLegalName -> user_identity_profile) with the
     // shared owner lease before mutating any profile tables, so a concurrent Vault/account
     // delete can never race with setup and leave a Vault row behind.
-    const lease = screen1.company_name ? await acquireVaultWriteLease(email) : null;
+    const lease = screen1.company_name ? await acquireVaultWriteLease(email, epoch) : null;
     if (lease && !lease.ok) {
-      return NextResponse.json({
-        success: false,
-        error: lease.busy
-          ? 'Another Vault operation is in progress. Try again.'
-          : 'Vault writes are temporarily unavailable. Try again.',
-        path: destination.path,
-      }, { status: lease.busy ? 409 : 503 });
+      const refusal = vaultFenceRefusal(lease);
+      return NextResponse.json({ success: false, error: refusal.error, path: destination.path }, { status: refusal.status });
     }
 
     try {

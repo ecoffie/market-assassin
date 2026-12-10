@@ -1,4 +1,4 @@
-import { withVaultMutation } from '@/lib/vault/write-fence';
+import { captureVaultEpoch, extendVaultEpoch, withVaultMutation } from '@/lib/vault/write-fence';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -44,6 +44,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Email is required' }, { status: 400 });
   }
 
+  const epoch = await captureVaultEpoch(email);
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) {
     return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
@@ -55,6 +56,7 @@ export async function PUT(request: NextRequest) {
   // COACH's alerts. This is the coach_mode_header_drop data-corruption class.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
   const writeEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
+  const fence = await extendVaultEpoch(epoch, writeEmail);
   return withVaultMutation(writeEmail, async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const row: Record<string, any> = { user_email: writeEmail, updated_at: new Date().toISOString() };
@@ -140,5 +142,5 @@ export async function PUT(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true, identity: data, legal_name: legalName, alertNaicsSeeded, alertNaicsAdded, alertNaicsTotal });
-  });
+  }, fence);
 }

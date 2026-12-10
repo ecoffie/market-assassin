@@ -22,7 +22,7 @@
  * host appears in the doc text; a missing agency gets a VISIBLE placeholder, not a
  * fabricated one.
  */
-import { withVaultMutation } from '@/lib/vault/write-fence';
+import { captureVaultEpoch, extendVaultEpoch, withVaultMutation } from '@/lib/vault/write-fence';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { resolveLegalNamePatch } from '@/lib/vault/legal-name';
@@ -91,6 +91,7 @@ export async function POST(request: NextRequest) {
   const selections: Selections = body.selections || {};
   if (!email) return NextResponse.json({ success: false, error: 'email is required' }, { status: 400 });
 
+  const epoch = await captureVaultEpoch(email);
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) {
     return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
@@ -100,6 +101,7 @@ export async function POST(request: NextRequest) {
   // userEmail. Also scopes the source-doc read to the same owner.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
   const userEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
+  const fence = await extendVaultEpoch(epoch, userEmail);
   return withVaultMutation(userEmail, async () => {
     const sb = getSupabase();
 
@@ -242,5 +244,5 @@ export async function POST(request: NextRequest) {
       skipped,
       alert_naics_added: alertNaicsAdded,
     });
-  });
+  }, fence);
 }
