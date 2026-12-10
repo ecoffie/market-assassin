@@ -65,13 +65,20 @@ const MONTHS: Record<string, number> = {
   dec: 12, december: 12,
 };
 
-/** "Dec. 4, 2026" / "December 4, 2026" / "Sept. 30, 2031" -> "2026-12-04". */
+/** Days in a calendar month (Gregorian leap years: 2000 and 2020 leap, 2100 not). */
+const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/**
+ * "Dec. 4, 2026" / "December 4, 2026" / "Sept. 30, 2031" -> "2026-12-04". A date that is not on the calendar
+ * ("Feb. 29, 2018", "April 31, 2017") is null (unknown), never clamped to a nearby real day: Postgres rejects it (22008).
+ */
 export function parseDate(s: string): string | null {
   const m = s.match(/\b([A-Z][a-z]{2,8})\.?\s+(\d{1,2}),\s+(\d{4})\b/);
   if (!m) return null;
   const mo = MONTHS[m[1].toLowerCase()];
   const d = Number(m[2]);
-  if (!mo || d < 1 || d > 31) return null;
+  const y = Number(m[3]);
+  if (!mo || d < 1 || y < 1 || d > daysInMonth(y, mo)) return null;
   return `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
@@ -164,6 +171,57 @@ function contractingActivity(text: string): string | null {
   return b ? b[1].trim() : null;
 }
 
+const FULL_DATE = String.raw`([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s*\d{4})`;
+const MONTH_YEAR = String.raw`([A-Z][a-z]{2,8})\.?,?\s+(\d{4})\b`;
+const COMPLETION_LEADS = [
+  String.raw`\b(?:estimated\s+|expected\s+|performance\s+)?completion(?:\s+date)?\s+(?:of|is|will\s+be)\s+`,
+  String.raw`\b(?:expected|scheduled|estimated|anticipated)\s+to\s+(?:begin\s+[^.;]{0,30}?\s+and\s+)?(?:be\s+(?:ultimately\s+)?complete(?:d)?|complete)`
+    + String.raw`(?:\s*,?\s*if\s+[^.;]{0,50}?exercised\s*,?|\s*,[^,.;]{0,60},)?\s+(?:by\s+|in\s+|on\s+|no\s+later\s+than\s+)?`,
+  String.raw`\bwill\s+be\s+completed\s+(?:by\s+|in\s+|on\s+)?`,
+];
+const COMPLETION_FULL = COMPLETION_LEADS.map((l) => new RegExp(l + FULL_DATE, 'i'));
+const COMPLETION_TRAILING = new RegExp(FULL_DATE + String.raw`,?\s+performance\s+completion\s+date`, 'i');
+const COMPLETION_MONTH = [
+  ...COMPLETION_LEADS.map((l) => new RegExp(l + MONTH_YEAR, 'i')),
+  new RegExp(MONTH_YEAR + String.raw`,?\s+performance\s+completion\s+date`, 'i'),
+];
+
+/** Whether the paragraph's stated completion date names a specific day, only a month and year, or is absent. */
+export function completionDatePrecision(text: string): 'day' | 'month' | null {
+  if (!text) return null;
+  for (const re of [...COMPLETION_FULL, COMPLETION_TRAILING]) {
+    const m = text.match(re);
+    if (m && parseDate(m[1].replace(/,\s*(\d{4})$/, ', $1'))) return 'day';
+  }
+  for (const re of COMPLETION_MONTH) {
+    const m = text.match(re);
+    if (m && MONTHS[m[1].toLowerCase()]) return 'month';
+  }
+  return null;
+}
+
+/**
+ * The completion date the paragraph states, ISO. A full date wins ("Sept. 30, 2027"; "with a Dec. 13, 2014, performance
+ * completion date"). A month and year only ("is expected to be completed by September 2027") is the LAST day of that
+ * month: "completed by/in September 2027" means no later than its end. Null when no completion date is stated.
+ */
+export function completionDate(text: string): string | null {
+  for (const re of [...COMPLETION_FULL, COMPLETION_TRAILING]) {
+    const m = text.match(re);
+    const d = m ? parseDate(m[1].replace(/,\s*(\d{4})$/, ', $1')) : null;
+    if (d) return d;
+  }
+  for (const re of COMPLETION_MONTH) {
+    const m = text.match(re);
+    const mo = m ? MONTHS[m[1].toLowerCase()] : undefined;
+    if (!m || !mo) continue;
+    const y = Number(m[2]);
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    return `${y}-${String(mo).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
+  }
+  return null;
+}
+
 export function parseParagraph(raw: string, component: string | null, ordinal: number): AwardParagraph {
   const text = raw.replace(/\s+/g, ' ').trim();
   const base: AwardParagraph = {
@@ -177,8 +235,8 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
 
   const head = text.slice(0, verb.index);
   const rest = text.slice(verb.index);
-  let { list, multiple } = contractorsFrom(head);
-  if (!list.length && multiple) list = listAfterColon(text);
+  const { list: headList, multiple } = contractorsFrom(head);
+  const list = !headList.length && multiple ? listAfterColon(text) : headList;
 
   const nums = contractNumbers(text);
   const closing = text.match(/\(([^()]*)\)\s*\.?\s*$/);
