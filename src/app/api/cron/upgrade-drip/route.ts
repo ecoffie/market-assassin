@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { UPGRADE_DRIP, dripForDay } from '@/lib/mindy/upgrade-drip';
-import { isCampaignExcludedEmail } from '@/lib/mindy/campaign-exclusions';
+import { isCampaignExcludedEmail, privateRegistriesAvailable } from '@/lib/mindy/campaign-exclusions';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 /**
@@ -123,11 +123,14 @@ export async function GET(request: NextRequest) {
   if (!execute) {
     const byDay: Record<number, number> = {};
     for (const q of queue) byDay[q.day] = (byDay[q.day] || 0) + 1;
+    // Registry unavailable: the campaign exclusion drops everyone, so the due count would read 0. Unknown.
+    const registryKnown = privateRegistriesAvailable();
     return NextResponse.json({
       success: true,
       mode: 'preview',
       freeUsers: freeUsers.length,
-      dueThisRun: queue.length,
+      dueThisRun: registryKnown ? queue.length : null,
+      ...(registryKnown ? {} : { partial: true, unknownReason: 'exclusion_registry_unavailable' }),
       byDay,
       wouldSend: slice.length,
       sample: slice.slice(0, 10).map((q) => ({ email: q.email, day: q.day, subject: q.subject })),
@@ -149,12 +152,14 @@ export async function GET(request: NextRequest) {
     await new Promise((r) => setTimeout(r, 120));
   }
 
+  const registryKnown = privateRegistriesAvailable();
   return NextResponse.json({
-    success: true,
+    success: registryKnown, // an outage run sent nothing on purpose; never a clean "success"
     mode: 'execute',
     sent,
     failed: failures.length,
-    dueRemaining: Math.max(0, queue.length - sent),
+    dueRemaining: registryKnown ? Math.max(0, queue.length - sent) : null,
+    ...(registryKnown ? {} : { partial: true, unknownReason: 'exclusion_registry_unavailable' }),
     failures: failures.slice(0, 10),
   });
 }

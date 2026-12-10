@@ -42,6 +42,8 @@ import { INTERNAL_TEAM_EMAILS } from '@/lib/api-auth';
 import { advocateAccountsOrNull } from '@/lib/mindy/advocate-accounts';
 import { proAllowanceDecision } from '@/lib/mcp/pro-allowance';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { shouldSendAlert } from '@/lib/ops-alert-dedup';
+import { getWriteClient } from '@/lib/supabase/server-clients';
 import {
   listPooledOrgsBySubscription, replenishPool, routeSubscriptionGrants, isPoolSchemaMissing, promoPoolCeiling,
   type PooledOrg,
@@ -145,6 +147,8 @@ async function buildTargets(month: string): Promise<{
   poolError: string | null; poolMode: 'active' | 'legacy';
   proSuppressed: { email: string; reason: string; detail: string }[];
   prepaid: PrepaidEntitlement[]; prepaidError: string | null;
+  /** The private registry was unavailable: the advocate segment got NO grants this run (partial, never "healthy"). */
+  advocateRegistryUnavailable: boolean;
 }> {
   const proSuppressed: { email: string; reason: string; detail: string }[] = [];
   const byEmail = new Map<string, Target>();
@@ -206,7 +210,10 @@ async function buildTargets(month: string): Promise<{
     prepaid.push(ent);
     if (dueMonths(ent, month).includes(month) && accessIsLive(ent, accessDate())) consider(ent.userEmail, ent.monthlyCredits, 'prepaid');
   }
-  return { targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, advocateError, poolError, poolMode, proSuppressed, prepaid, prepaidError };
+  return {
+    targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, advocateError,
+    poolError, poolMode, proSuppressed, prepaid, prepaidError, advocateRegistryUnavailable: advocates === null,
+  };
 }
 
 export async function GET(request: NextRequest) {
@@ -224,7 +231,7 @@ export async function GET(request: NextRequest) {
   // granted). On any other day it is the DAILY SELF-HEAL pass: idempotent by the
   // same pro:<email>:<YYYY-MM> key, so it grants only whoever upstream missed.
   const isMonthStart = now.getUTCDate() === 1;
-  const { targets, pools, promoBySub, subError, sponsorError, advocateError, poolError, poolMode, proSuppressed, prepaid, prepaidError } = await buildTargets(month);
+  const { targets, pools, promoBySub, subError, sponsorError, advocateError, poolError, poolMode, proSuppressed, prepaid, prepaidError, advocateRegistryUnavailable } = await buildTargets(month);
   // An account whose billing context could not be established got NO Pro grant this run.
   // That is a deferral (the daily self-heal retries), but it must be loud, never silent.
   const proDeferred = proSuppressed.filter((p) => p.reason === 'payer_unresolved');
@@ -233,6 +240,7 @@ export async function GET(request: NextRequest) {
   if (preview) {
     return NextResponse.json({
       success: true, preview: true, month, audience: targets.length, byGroup, subError, sponsorError, advocateError, poolError, poolMode,
+      ...(advocateRegistryUnavailable ? { partial: true, partialReason: 'advocate_registry_unavailable' } : {}),
       proSuppressed,
       pools: pools.map((p) => ({ orgId: p.orgId, name: p.name, seatLimit: p.seatLimit, monthlyCredits: p.monthlyCredits })),
       rates: { pro: PRO_MONTHLY_CREDITS, team: TEAM_MONTHLY_CREDITS, internal: INTERNAL_MONTHLY_CREDITS },
@@ -318,7 +326,10 @@ export async function GET(request: NextRequest) {
   const tooSmall = targets.length < INTERNAL_TEAM.length;
   // A failed sponsor or advocate registry read is an anomaly for the same reason a failed Stripe read is:
   // it silently drops a whole audience segment from the grant while the run would otherwise report success.
-  const anomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(advocateError) || Boolean(prepaidError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
+  // The advocate registry is split out of the generic anomaly alert: it has its own accurately worded, once-a-day
+  // alert below. It still makes the run incomplete (500, never reported healthy), so `anomaly` includes it.
+  const genuineAnomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(prepaidError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
+  const anomaly = genuineAnomaly || Boolean(advocateError);
 
   const summary = {
     month, audience: targets.length, byGroup, granted, alreadyHad, subError, sponsorError, advocateError,
@@ -365,19 +376,47 @@ export async function GET(request: NextRequest) {
     }
   }
   if (anomaly) {
+    // Registry-unavailable: the advocate segment alone was skipped (everyone else was granted). One dedicated alert a
+    // day, because this cron runs daily and the condition lasts until the env is fixed; the generic ANOMALY alert below
+    // (paying-subscriber wording, no dedupe) would otherwise page on every run. The gate fails OPEN (a read failure
+    // sends), and sendOpsAlert commits the dedupe state only after Slack accepts the post.
+    let registryAlert: { ok: boolean; error?: string } | null = null;
+    if (advocateError) {
+      const registryAlertKey = 'mcp_grant_advocate_registry_unavailable';
+      const registryFingerprint = `${month}:${now.toISOString().slice(0, 10)}`;
+      try {
+        const gate = await shouldSendAlert(getWriteClient(), registryAlertKey, registryFingerprint);
+        if (gate.send) {
+          registryAlert = await sendOpsAlert({
+            subject: 'MCP credit grant incomplete: advocate refills skipped (private account registry unavailable)',
+            html: `<p>The MCP credit grant could not read the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES is missing or malformed), so the advocate segment got no refill this run. Every other segment was granted, and the run is marked incomplete (500) so it retries.</p>`
+              + `<p>Restore the registry configuration, then redeploy. The next run grants the advocates (idempotent per month).</p>`,
+            alertKey: registryAlertKey,
+            dedupe: { key: registryAlertKey, fingerprint: registryFingerprint },
+          });
+        }
+      } catch (e) {
+        registryAlert = { ok: false, error: (e as Error).message };
+      }
+      if (registryAlert && !registryAlert.ok) console.error(`[mcp-grant] REGISTRY ALERT NOT DELIVERED: ${registryAlert.error}`);
+    }
     // Ops alert → Slack (was email; internal health alerts were burying the inbox).
-    const anomalyAlert = await sendOpsAlert({
+    const anomalyAlert = genuineAnomaly ? await sendOpsAlert({
       subject: `MCP credit grant ANOMALY — ${month}`,
       html: `<p>The MCP credit grant ran but looks wrong — check it did not silently skip paying subscribers.</p>`
         + `<pre>${JSON.stringify(summary, null, 2)}</pre>`,
-    }).catch((e) => ({ ok: false, error: (e as Error).message }));
+    }).catch((e) => ({ ok: false, error: (e as Error).message })) : null;
     // Same trap as the heal alert: a Slack rejection RESOLVES with ok:false, it
     // does not throw. The 500 below is the durable signal either way, but a
     // silently-dropped anomaly alert should still be visible in the log.
-    if (!anomalyAlert.ok) console.error(`[mcp-grant] ANOMALY ALERT NOT DELIVERED: ${anomalyAlert.error}`);
+    if (anomalyAlert && !anomalyAlert.ok) console.error(`[mcp-grant] ANOMALY ALERT NOT DELIVERED: ${anomalyAlert.error}`);
     // Non-2xx → the dispatcher records status='error' in cron_job_runs, and the dispatcher-watchdog
     // surfaces it. This is the "we are aware" hook, on top of the mcp_credit_ledger grant rows.
-    return NextResponse.json({ success: false, anomaly: true, ...summary, healAlertDelivered: healAlert?.ok ?? null, healAlertError: healAlert?.error ?? null }, { status: 500 });
+    return NextResponse.json({
+      success: false, anomaly: true,
+      ...(advocateError ? { partial: true, partialReason: 'advocate_registry_unavailable', registryAlertDelivered: registryAlert?.ok ?? null } : {}),
+      ...summary, healAlertDelivered: healAlert?.ok ?? null, healAlertError: healAlert?.error ?? null,
+    }, { status: 500 });
   }
 
   // ── SPONSORED-CREDIT WATCH. Detection runs ALWAYS and is always reported; only the

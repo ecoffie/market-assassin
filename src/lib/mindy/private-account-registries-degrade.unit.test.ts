@@ -33,7 +33,7 @@ describe.each([
   ['missing', undefined, 'missing'],
   ['malformed JSON', '{not json', 'malformed'],
   ['wrong shape', JSON.stringify({ advocates: [] }), 'malformed'],
-  ['invalid email', JSON.stringify({ ...JSON.parse(VALID), advocates: [{ email: 'nope' }] }), 'malformed'],
+  ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: ['c@example.org'], internalCanaries: ['k@example.org'] }), 'malformed'],
 ])('registry %s (production)', (_label, raw, reason) => {
   it('the safe read never throws and reports the reason; operator scripts still throw', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -167,5 +167,77 @@ describe('admin metrics: UNKNOWN on a registry outage, never a fallback number',
     expect(memberUi).toContain("special?.kind === 'unknown'");
     expect(memberUi).toContain('Comp/advocate status unknown');
   });
+  it('the webhook retries (503) ONLY for the registry-unknown case: app path at once, Pro Member path after FHC runs', () => {
+    const src = read('src/app/api/stripe-webhook/route.ts');
+    expect(src).toMatch(/detail === ADVOCATE_REGISTRY_UNAVAILABLE\) \{\s*\n\s*await alertRegistryRetry\('Mindy app', appEmail\);[\s\S]{0,600}processedEvents\.delete\(event\.id\);\s*\n\s*return NextResponse\.json\(\{ received: false, action: 'app_access_retry'/);
+    expect(src).toMatch(/membershipRegistryRetry = true;\s*\n\s*await alertRegistryRetry\('Pro Member \(Mindy Pro\)', email\);/);
+    expect(src).toMatch(/return (?:await )?fhcResponse\(\{ received: true, action: `fhc_access_\$\{plan\.action\}`, plan \}\);/);
+  });
 });
+
+describe('#3093 hardening', () => {
+  it('the zero-alert nudge preview reports UNKNOWN (null + reason), never 0, when the registry is unavailable', () => {
+    const src = read('src/app/api/cron/zero-alert-nudge/route.ts');
+    expect(src).toMatch(/eligibleZeroAlertPrefilled: registryKnown \? queue\.length : null,/);
+    expect(src).toMatch(/eligibleUnknownReason: 'exclusion_registry_unavailable'/);
+  });
+  it('the registry-retry alert is deduplicated per day (shouldSendAlert + dedupe), not sent on every Stripe retry', () => {
+    const src = read('src/app/api/stripe-webhook/route.ts');
+    expect(src).toMatch(/const gate = supabase \? await shouldSendAlert\(supabase, key, fingerprint\)/);
+    expect(src).toMatch(/dedupe: \{ key, fingerprint \},/);
+  });
+});
+
+describe('#3098 review round', () => {
+  it('setup-invite preview and nudge execute report UNKNOWN remaining counts on an outage, never 0', () => {
+    expect(read('src/app/api/cron/setup-invite-batch/route.ts')).toMatch(/needsSetupRemaining: registryKnown \? queue\.length : null,/);
+    expect(read('src/app/api/cron/zero-alert-nudge/route.ts')).toMatch(/remainingAfter: registryKnownAfter \? Math\.max\(0, queue\.length - sent\) : null,/);
+  });
+  it('B1: the registry case does not ALSO fire the undeduplicated check-failed alert on each redelivery', () => {
+    expect(read('src/app/api/stripe-webhook/route.ts')).toMatch(/\n\s*else if \(memPlan\.action === 'kept' && memPlan\.keep === 'check_failed'\) await alertCheckFailed/);
+  });
+  it('B2: the FHC revoke audit row is recorded once per Stripe event (a replay does not duplicate it)', () => {
+    expect(read('src/app/api/stripe-webhook/route.ts')).toMatch(/\.select\('id'\)\.eq\('capability', 'fhc_membership'\)\.eq\('metadata->>event_id', event\.id\)/);
+  });
+  it('B3: every list rule is documented next to the env var', () => {
+    const src = read('src/lib/mindy/private-account-registries.ts');
+    for (const l of ['advocates:', 'compTestimonial:', 'internalCanaries:']) expect(src).toContain(l);
+    expect(src).toMatch(/NON-EMPTY/);
+  });
+});
+
+describe('every campaign-exclusion caller that reports a count says UNKNOWN on an outage', () => {
+  // Any route that filters through isCampaignExcludedEmail and reports a count must check registry availability, or
+  // an outage (which excludes everyone) reads as a confident 0.
+  const CALLERS = [
+    'src/app/api/admin/beta-conversion/route.ts',
+    'src/app/api/cron/bootcamp-lifetime-offer/route.ts',
+    'src/app/api/cron/setup-invite-batch/route.ts',
+    'src/app/api/cron/upgrade-drip/route.ts',
+    'src/app/api/cron/zero-alert-nudge/route.ts',
+  ];
+  it('the list of callers is complete', () => {
+    const found = (function walk(dir: string): string[] {
+      return readdirSync(dir).flatMap((f) => {
+        const p = join(dir, f);
+        if (statSync(p).isDirectory()) return walk(p);
+        return f === 'route.ts' && readFileSync(p, 'utf8').includes('isCampaignExcludedEmail(') ? [p.slice(p.indexOf('src/app/api/'))] : [];
+      });
+    })(join(process.cwd(), 'src', 'app', 'api')).sort();
+    expect(found).toEqual([...CALLERS].sort());
+  });
+  it.each(CALLERS.map((c) => [c]))('%s checks registry availability', (rel) => {
+    expect(read(rel)).toMatch(/privateRegistriesAvailable\(\)/);
+  });
+  it('previews null their counts and execute runs are partial (not success) on an outage', () => {
+    expect(read('src/app/api/cron/upgrade-drip/route.ts')).toMatch(/dueThisRun: registryKnown \? queue\.length : null,/);
+    expect(read('src/app/api/cron/upgrade-drip/route.ts')).toMatch(/success: registryKnown,/);
+    expect(read('src/app/api/cron/bootcamp-lifetime-offer/route.ts')).toMatch(/bootcampLeads: registryKnown \? leads\.size : null,/);
+    expect(read('src/app/api/cron/bootcamp-lifetime-offer/route.ts')).toMatch(/eligibleRemaining: registryKnown \? queue\.length : null,/);
+    expect(read('src/app/api/cron/setup-invite-batch/route.ts')).toMatch(/success: registryKnownAfter,/);
+    expect(read('src/app/api/cron/zero-alert-nudge/route.ts')).toMatch(/success: registryKnownAfter,/);
+  });
+});
+
+// The repo-wide name+phone guard lives in src/lib/privacy/no-person-phone-in-repo.unit.test.ts.
 

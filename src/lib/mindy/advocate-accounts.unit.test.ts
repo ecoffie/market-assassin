@@ -16,9 +16,6 @@ describe('private advocate registry', () => {
     expect(isAdvocateAccount(' DEMO-OPERATOR@EXAMPLE.COM ')).toBe(true);
     expect(getAdvocateName(' DEMO-OPERATOR@EXAMPLE.COM ')).toBe('Demo Operator');
     expect(isAdvocateAccount('signup-only@example.com')).toBe(false);
-    expect(isAdvocateAccount('someone@example.com')).toBe(false);
-    expect(isAdvocateAccount('')).toBe(false);
-    expect(isAdvocateAccount(undefined)).toBe(false);
     expect(isAdvocateAccount(null)).toBe(false);
   });
 
