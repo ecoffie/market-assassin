@@ -62,7 +62,7 @@ const forecast = (id: string, pop_state: string | null): Row => ({
   status: 'active', last_synced_at: FAR, contracting_office: null, incumbent_name: null,
 });
 
-const SET_ASIDE = { ...MIAMI, notice_id: 'aaaa0000000000000000000000000003', title: 'Janitorial services Orlando SDVOSB', set_aside_code: 'SDVOSBC', set_aside_description: 'Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside (FAR 19.14)' };
+const SET_ASIDE = { ...MIAMI, notice_id: 'aaaa0000000000000000000000000003', solicitation_number: 'AAAA0000000000000000000000000003', title: 'Janitorial services Orlando SDVOSB', set_aside_code: 'SDVOSBC', set_aside_description: 'Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside (FAR 19.14)' };
 const VALUED = { ...forecast('f-valued', 'FL'), estimated_value_min: '250000', estimated_value_max: 1000000 };
 const BLANK = { ...forecast('f-blank', 'FL'), estimated_value_min: '', estimated_value_max: 'n/a' };
 
