@@ -63,6 +63,9 @@ export const NO_DATA_DATES =
   + ' "confirm on SAM.gov before relying on it"); never drop that warning. Dates that are facts about the work stay: response deadlines,'
   + ` contract end dates, registration expiry, campaign timing, and caveats such as "${DEFENSE_LAG_LINE}, so a missing recent`
   + ' award does not mean they stopped buying".'
+  + ' ONE EXCEPTION, SAM registration (sam-expiry-as-of-date, 2026-12-10): when you state a SAM registration expiry or'
+  + ' days left, also give the date of Mindy\'s copy of SAM.gov (the tool\'s registration_as_of; "date of Mindy\'s copy'
+  + ' unknown" when it is null) and say a recent renewal may not show yet. That is the only data date you print.'
   + ' CONTACTS (Eric, 2026-11-27, "contacts: show notice date"): each named contact\'s "why they matter" names the source'
   + ' record and THAT record\'s own date, e.g. "primary contact on the office\'s newest notice (W91ZRS27QA001, Oct 28, 2026)",'
   + ' preferring the newest notice, with its citation marker [n]. A record\'s own date is a fact about the record, not data'
