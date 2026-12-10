@@ -13,7 +13,9 @@ A study is only worth publishing if a customer could act on it and every number 
 
 ## Hard limits (never relax)
 
-- Agents never merge, deploy to production, or change production env vars or flags (CLAUDE.md rule 15).
+- Study authors and reviewers never merge, deploy to production, or change production env vars or flags
+  (CLAUDE.md rule 15). Only the release controller merges, and only under CLAUDE.md and the release-train gates
+  (below); the controller needs no study-specific exception.
 - Never `--no-verify`. Never run two pushes at once.
 - No customer data in this public repo: no emails, phones, customer names. Scan before committing.
 - Never request another credential. Never contact customers (CLAUDE.md rule 8).
@@ -79,9 +81,12 @@ Real examples: DoD announcements (`docs/research/dod-announcements/findings.md`)
    One push at a time. Never rewrite `core.hooksPath` (one-off: `git -c core.hooksPath="$PWD/.githooks" push`).
 3. Open a DRAFT PR.
 4. Independent review by Codex Local or agy. Reviewer is never the author.
-5. Max (release controller) merges per `docs/agents/release-trains.md`. Authors do not merge.
+5. The release controller (Max) alone may merge, following the applicable `CLAUDE.md` rules and the release-train gates in
+   `docs/agents/release-trains.md`: an independent review of the exact head commit, a green `verify` on that head, and
+   Eric's explicit approval wherever policy requires it. Study authors and reviewers do not merge.
 6. Before publishing: prove the finding in Mindy (live behaviour or Mindy's own data), set the ledger row to
-   **ready for Eric**, and wait for Eric's approval. Only then **published**.
+   **ready for Eric**, and wait for Eric's approval. Only then **published**. Publication approval is separate from
+   PR merge authority: merging a PR does not publish a study, and Eric's publication approval does not merge a PR.
 
 ## Checklist
 

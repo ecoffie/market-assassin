@@ -410,7 +410,7 @@ Web arm (prompt `incumbent-followon-find-v1`, OpenRouter web plugin), kept/lost 
 - Gemini + web first run: 14 of 22 calls failed with OpenRouter HTTP 402 (`in_flight_budget_exhausted`, concurrency 4), scored
   18% / 11% / 18% with 8/22 answered. Reran at concurrency 1 (table row). Sonnet + web lost 3 calls to the same 402 and was not
   rerun (counted wrong, 19/22), because the account balance was close to its limit.
-- Reading: at n=22 every 95% range spans 0.25-0.3 of AUC, so no ordering of models is supported. The only clear point is that the
+- Reading: at n=22 every 95% range spans 0.29-0.52 of AUC, so no ordering of models is supported. The only clear point is that the
   record-numbers baseline, which was second best on the old set (0.787), fell to 0.18 here, and the old Gemini/Claude gaps shrank
   or reversed. Nothing here shows models "remembering" the old answers: ranges overlap the old values for most systems, but the
   set is too small to rule memory in or out.
@@ -428,7 +428,7 @@ Web arm (prompt `incumbent-followon-find-v1`, OpenRouter web plugin), kept/lost 
 ## Log
 
 - 2026-12-08: Follow-on finder held-out test set built and hand-labelled: 86 unseen parents (none in earlier labels), 47 scorable (27 kept / 20 lost), frozen inputs in `runs/2026-12-08/finder-holdout/`, labels in `scripts/incumbent-eval/labels-holdout.json`. For scoring #3152 and #3160.
-- 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.25-0.3 wide); re-run after DoD posting lag (about March 2027).
+- 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.29-0.52 wide); re-run after DoD posting lag (about March 2027).
 - 2026-12-07: T6 proper on all 82 from BigQuery `awards` (Codex Local, read-only, 9.05 GB): BigQuery and USAspending agree 172/172. End date 90 days out: 83% within 90 days; 180 days: median +32; a year: median +154, 63% start >90 days later.
 
 - 2026-12-07: T6 proper on 43/82 (USAspending mod files): end date 90–180 days out is a good timer (67–79% within 90 days); a year out, 53% of follow-ons start >90 days later. Remaining 39 to come from BigQuery `awards` instead.

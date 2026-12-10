@@ -1,8 +1,10 @@
 {
- "rules": "dedupe first (piid, amount); multiple-award = all_piids > 1 token, ceiling never summed; FY Oct-Sep; visible = n_txn_30d > 0; dollars are announced face value, not obligations",
+ "rules": "dedupe first (piid, amount); multiple-award = all_piids > 1 token, ceiling never summed (row count only); FY Oct-Sep; visible = n_txn_30d > 0; dollars are announced face value, not obligations",
  "rows_with_piid": 41188,
  "unique_rows": 40227,
  "since": "2026-09-01",
+ "match_window_days": 30,
+ "warehouse_snapshot_date": "2026-12-07",
  "since_window": {
   "announced": 911,
   "visible": 63,
@@ -26,9 +28,15 @@
    }
   },
   "multiple_award_not_visible": {
-   "n": 169,
-   "ceiling_usd_not_summed_into_headline": 88361846299
-  }
+   "n": 169
+  },
+  "no_match_within_window_meaning": "no warehouse transaction for the contract number within match_window_days of the announcement date at warehouse_snapshot_date; not proof the award is absent from the public record",
+  "with_transactions_outside_window": 239,
+  "incomplete_follow_up_window": {
+   "announced_after": "2026-11-07",
+   "n": 151
+  },
+  "parsed_amount_under_7_5m": 5
  },
  "by_fiscal_year": [
   {
