@@ -28,6 +28,7 @@ import { normalizeCategory, type ComplianceReq } from '@/lib/proposal/section-al
 import type { VaultContext } from '@/lib/proposal/types';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { dropPlaceholderRecipients } from '@/lib/proposal/loi-fields';
+import { stripCitationMarkers } from '@/lib/proposal/submission-text';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -332,7 +333,9 @@ function tableFromMarkdown(rows: string[]): Table {
 }
 
 function paragraphsFromMarkdown(md: string): (Paragraph | Table)[] {
-  const lines = md.replace(/\r\n/g, '\n').split('\n');
+  // Submission-ready body: citation markers ([1], ¹, [^2], <sup>) point at sources the government
+  // reader never sees. Stripped on export only; the in-app editor is unchanged.
+  const lines = stripCitationMarkers(md).replace(/\r\n/g, '\n').split('\n');
   const out: (Paragraph | Table)[] = [];
   let buffer: string[] = [];
 
@@ -780,7 +783,9 @@ export async function POST(request: NextRequest) {
   const solNumber = (body.loiFields?.solicitationNumber || '').trim();
   const rfpName = solNumber || cleanedRfpName || 'RFP';
 
-  const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  // No "Generated <date>" branding line in the document BODY: the exported file is what the customer
+  // submits to the government, and they had to strip that line by hand. Provenance stays in the file's
+  // properties only (creator 'Mindy' + description on each Document below).
 
   // Section order in the final doc — caller sends the tab order currently shown
   // in the UI so SS/RFI LOI sections export correctly too.
@@ -883,7 +888,6 @@ export async function POST(request: NextRequest) {
     const idiqChildren: (Paragraph | Table)[] = [
       new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Proposal Package (IDIQ / MACC)', bold: true, size: 52 })] }),
       new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: rfpName, size: 28 })] }),
-      new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `Generated ${today} via Mindy`, italics: true, color: '666666' })] }),
     ];
     // Critical requirements up front (deadlines, mandatory plans/certs).
     if (pkg.critical.length) {
@@ -934,7 +938,6 @@ export async function POST(request: NextRequest) {
     const rfpChildren: (Paragraph | Table)[] = [
       new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'RFP Response', bold: true, size: 52 })] }),
       new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: rfpName, size: 28 })] }),
-      new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `Generated ${today} via Mindy`, italics: true, color: '666666' })] }),
       // Tell the user which shape was chosen and why.
       new Paragraph({ spacing: { before: 160, after: 160 }, children: [new TextRun({ text: rfp.weightReason, italics: true, color: '888888' })] }),
     ];
@@ -975,10 +978,6 @@ export async function POST(request: NextRequest) {
     new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [new TextRun({ text: rfpName, size: 28 })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: `Generated ${today} via Mindy`, italics: true, color: '666666' })],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,

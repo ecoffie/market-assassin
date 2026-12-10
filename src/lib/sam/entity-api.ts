@@ -84,7 +84,10 @@ export interface SAMEntity {
   certificationStatus?: CertificationRecord[];
   // Computed fields
   isActive: boolean;
+  /** Counted from the copy's expiry date, so it is only as current as `recordAsOf`. */
   daysUntilExpiration?: number;
+  /** When this copy was taken from SAM.gov (sam_api_cache fetched_at, or now for a fresh call). Absent = unknown. */
+  recordAsOf?: string;
   /** Tri-state like the other has* flags: ABSENT means unknown, `false` means SAM's negative. */
   has8a?: boolean;
   hasSDVOSB?: boolean;
@@ -116,6 +119,8 @@ export interface EntitySearchResult {
   pageSize: number;
   hasMore: boolean;
   fromCache: boolean;
+  /** When this answer was taken from SAM.gov (a cache hit can be up to 30 days old). Null = unknown. */
+  fetchedAt?: string | null;
 }
 
 // SBA Business Type Codes → normalized set-aside labels.
@@ -512,7 +517,9 @@ export async function searchEntities(
   }
 
   const data = result.data;
-  const entities = (data?.entityData || []).map(transformEntity);
+  const fetchedAt = result.fetchedAt ?? null;
+  // Every entity carries the date of the copy it came from, so a consumer can say "as of" (sam-expiry-as-of-date).
+  const entities = (data?.entityData || []).map(transformEntity).map((e) => (fetchedAt ? { ...e, recordAsOf: fetchedAt } : e));
 
   return {
     entities,
@@ -520,7 +527,8 @@ export async function searchEntities(
     page: params.page || 1,
     pageSize: params.size || 25,
     hasMore: entities.length === (params.size || 25),
-    fromCache: result.fromCache
+    fromCache: result.fromCache,
+    fetchedAt,
   };
 }
 
