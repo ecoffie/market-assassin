@@ -1,4 +1,4 @@
-import { acquireVaultWriteLease } from './write-fence';
+import { acquireVaultWriteLease, captureVaultEpoch, extendVaultEpoch, type VaultEpoch } from './write-fence';
 /**
  * Persist a file Mindy GENERATED as a Vault row (doc_class='generated') + the rendered bytes in the
  * private 'vault-assets' bucket. The document engine's renderer (#2107, src/lib/documents) stays pure:
@@ -46,16 +46,19 @@ export interface SaveGeneratedInput {
   sourceDocIds?: string[];
   chatSessionId?: string | null;
   noticeId?: string | null;
+  /** Deletion epoch captured when the request began (before any slow rendering); taken here if omitted. */
+  epoch?: VaultEpoch;
 }
 
 export type SaveGeneratedResult =
   | { ok: true; document: Record<string, unknown>; version: number; ownerEmail: string }
-  | { ok: false; status: 400 | 404 | 409 | 413 | 500 | 503; code: 'invalid' | 'too_large' | 'workspace_unconfirmed' | 'parent_not_found' | 'storage_failed' | 'insert_failed' | 'vault_busy'; message: string };
+  | { ok: false; status: 400 | 404 | 409 | 413 | 500 | 503; code: 'invalid' | 'too_large' | 'workspace_unconfirmed' | 'parent_not_found' | 'storage_failed' | 'insert_failed' | 'vault_busy' | 'vault_deleted'; message: string };
 
 export async function saveGeneratedDocument(
   input: SaveGeneratedInput,
   deps: { db: GeneratedDb; storage: VaultStorage; resolveScope?: (email: string, request: VaultUploadInput['request']) => Promise<ChatActingScope>; now?: () => number },
 ): Promise<SaveGeneratedResult> {
+  const requestEpoch = input.epoch ?? await captureVaultEpoch(input.callerEmail);
   if (input.format !== 'pdf' && input.format !== 'docx' && input.format !== 'xlsx' && input.format !== 'csv') {
     return { ok: false, status: 400, code: 'invalid', message: 'format must be pdf, docx, xlsx, or csv' };
   }
@@ -70,8 +73,11 @@ export async function saveGeneratedDocument(
     return { ok: false, status: 409, code: 'workspace_unconfirmed', message: "The workspace you're working in couldn't be confirmed, so nothing was saved. Refresh and try again." };
   }
 
-  const lease = await acquireVaultWriteLease(owner.ownerEmail);
+  const lease = await acquireVaultWriteLease(owner.ownerEmail, await extendVaultEpoch(requestEpoch, owner.ownerEmail));
   if (!lease.ok) {
+    if (lease.stale) {
+      return { ok: false, status: 409, code: 'vault_deleted', message: 'This Vault was deleted while the document was being created. Nothing was saved.' };
+    }
     return lease.busy
       ? { ok: false, status: 409, code: 'vault_busy', message: 'Another Vault operation is in progress. Nothing was saved. Try again.' }
       : { ok: false, status: 503, code: 'storage_failed', message: 'Vault writes are temporarily unavailable. Nothing was saved.' };

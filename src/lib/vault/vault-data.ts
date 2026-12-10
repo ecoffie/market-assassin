@@ -143,12 +143,14 @@ export async function deleteAllVaultData(
     };
   }
 
+  let result: VaultDeleteResult | undefined;
   try {
     // Complete deletion verifies Storage first, while the same lease blocks file writers.
     const complete = vaultCompleteDeletionEnabled();
     const firstStorage = complete ? await deleteVaultStorage(supabase, email) : null;
     if (firstStorage?.error) {
-      return { tables: [], storage: firstStorage, totalRowsDeleted: 0 };
+      result = { tables: [], storage: firstStorage, totalRowsDeleted: 0 };
+      return result;
     }
 
     const tables = await deleteVaultTables(supabase, email);
@@ -158,10 +160,17 @@ export async function deleteAllVaultData(
       if (rows === null) { totalRowsDeleted = null; break; }
       totalRowsDeleted += rows;
     }
-    const result = { tables, storage, totalRowsDeleted };
+    result = { tables, storage, totalRowsDeleted };
     if (afterSweep) await afterSweep(result);
     return result;
   } finally {
+    // Writers that were authorized before this deletion (or while it ran) are still in flight and
+    // will find the lease free. Advancing the epoch, still under the lease, makes them refuse.
+    const invalidated = await lease.invalidateInFlight() || await lease.invalidateInFlight();
+    if (!invalidated && result) {
+      const note = 'could not invalidate in-flight Vault writes; an upload started before this deletion could still land. Run the deletion again';
+      result.storage.error = result.storage.error ? `${result.storage.error}; ${note}` : note;
+    }
     await lease.release();
   }
 }

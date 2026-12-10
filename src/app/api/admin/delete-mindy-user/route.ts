@@ -153,38 +153,46 @@ export async function POST(request: NextRequest) {
   const supabase = getSupabase();
 
   // Keep the owner fence through account teardown so an upload cannot enter
-  // between the Vault sweep and removal of the account.
-  let response: NextResponse | undefined;
+  // between the Vault sweep and removal of the account. The response is composed after the
+  // fence is released, because releasing it can add an error (in-flight writers not invalidated).
+  type Teardown = {
+    tableDeletes: TableResult[];
+    callLog: Awaited<ReturnType<typeof minimizeCallLogDiagnostics>>;
+    authResult: Awaited<ReturnType<typeof deleteSupabaseAuthUser>>;
+  };
+  let teardown: Teardown | undefined;
   const vaultResult = await deleteAllVaultData(supabase, email, async (vaultResult) => {
     if (vaultResult.storage.error || vaultResult.tables.some(({ error }) => error)) return;
     const tableDeletes = await Promise.all(USER_EMAIL_TABLES.map(t => deleteRows(supabase, t, email)));
     // Tool-call log: kept as the transaction record, diagnostic fields cleared (privacy §7).
     const callLog = await minimizeCallLogDiagnostics(supabase, email);
-    const totalRowsDeleted = sumKnownCounts([vaultResult.totalRowsDeleted, ...tableDeletes.map(({ rows }) => rows)]);
-    const tableErrors = [
-      ...tableDeletes.filter(r => r.error),
-      ...vaultResult.tables.filter(t => t.error).map(t => ({ table: t.table, rows: t.rows, error: t.error })),
-      ...(vaultResult.storage.error ? [{ table: 'vault-assets (storage)', rows: null, error: vaultResult.storage.error }] : []),
-      ...(callLog.error ? [{ table: 'mcp_call_log (minimize)', rows: null, error: callLog.error }] : []),
-    ];
-
     const authResult = await deleteSupabaseAuthUser(supabase, email);
-
-    response = NextResponse.json({
-      mode: 'executed',
-      email,
-      tableDeletes,
-      vaultDeletes: vaultResult.tables,
-      vaultStorageFilesDeleted: vaultResult.storage.files,
-      callLogMinimized: callLog,
-      totalRowsDeleted,
-      tableErrors: tableErrors.length > 0 ? tableErrors : undefined,
-      supabaseAuth: authResult,
-      success: tableErrors.length === 0 && (authResult.deleted || authResult.error === 'No Supabase Auth user with this email'),
-    });
+    teardown = { tableDeletes, callLog, authResult };
   });
   if (vaultResult.blocked) {
     return NextResponse.json({ success: false, error: vaultResult.storage.error }, { status: vaultResult.blocked === 'busy' ? 409 : 503 });
   }
-  return response ?? NextResponse.json({ success: false, vault: vaultResult }, { status: 500 });
+  if (!teardown) return NextResponse.json({ success: false, vault: vaultResult }, { status: 500 });
+
+  const { tableDeletes, callLog, authResult } = teardown as Teardown;
+  const totalRowsDeleted = sumKnownCounts([vaultResult.totalRowsDeleted, ...tableDeletes.map(({ rows }) => rows)]);
+  const tableErrors = [
+    ...tableDeletes.filter(r => r.error),
+    ...vaultResult.tables.filter(t => t.error).map(t => ({ table: t.table, rows: t.rows, error: t.error })),
+    ...(vaultResult.storage.error ? [{ table: 'vault-assets (storage)', rows: null, error: vaultResult.storage.error }] : []),
+    ...(callLog.error ? [{ table: 'mcp_call_log (minimize)', rows: null, error: callLog.error }] : []),
+  ];
+
+  return NextResponse.json({
+    mode: 'executed',
+    email,
+    tableDeletes,
+    vaultDeletes: vaultResult.tables,
+    vaultStorageFilesDeleted: vaultResult.storage.files,
+    callLogMinimized: callLog,
+    totalRowsDeleted,
+    tableErrors: tableErrors.length > 0 ? tableErrors : undefined,
+    supabaseAuth: authResult,
+    success: tableErrors.length === 0 && (authResult.deleted || authResult.error === 'No Supabase Auth user with this email'),
+  });
 }

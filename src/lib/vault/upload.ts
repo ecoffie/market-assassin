@@ -1,4 +1,4 @@
-import { acquireVaultWriteLease } from './write-fence';
+import { acquireVaultWriteLease, captureVaultEpoch, extendVaultEpoch, type VaultEpoch } from './write-fence';
 /**
  * The ONE place a file enters the Vault (user_boilerplate_docs + private bucket
  * 'vault-assets'). Used by the Vault upload route and the Ask Mindy upload route, so
@@ -149,7 +149,7 @@ export type VaultUploadResult =
       status: 400 | 409 | 413 | 415 | 422 | 429 | 500 | 503;
       code:
         | 'too_large' | 'unsupported_type' | 'empty_file' | 'workspace_unconfirmed' | 'rate_limited'
-        | 'unreadable' | 'prohibited_marking' | 'storage_failed' | 'insert_failed' | 'vault_busy';
+        | 'unreadable' | 'prohibited_marking' | 'storage_failed' | 'insert_failed' | 'vault_busy' | 'vault_deleted';
       message: string;
       markingKind?: ProhibitedMarkingKind;
       retryAfterSeconds?: number;
@@ -188,6 +188,10 @@ async function extractText(ext: Ext, buffer: Buffer): Promise<{ text: string; pa
 export async function saveVaultUpload(input: VaultUploadInput, deps: VaultUploadDeps): Promise<VaultUploadResult> {
   const { file } = input;
 
+  // Taken before anything slow or authoritative, so a deletion that completes while this request
+  // is extracting is detected under the lease (the lease alone cannot see it: it is free again).
+  let epoch: VaultEpoch = await captureVaultEpoch(input.callerEmail);
+
   // 1) Size + type.
   if (file.size > VAULT_MAX_BYTES || file.buffer.length > VAULT_MAX_BYTES) {
     return { ok: false, status: 413, code: 'too_large', message: `File too large (max ${VAULT_MAX_BYTES / 1024 / 1024} MB).` };
@@ -223,6 +227,8 @@ export async function saveVaultUpload(input: VaultUploadInput, deps: VaultUpload
     };
   }
 
+  epoch = await extendVaultEpoch(epoch, owner.ownerEmail);
+
   // 3) Extract in memory. A file we cannot read is a file we cannot check for
   //    markings, so it is refused rather than stored unchecked.
   let text = '';
@@ -254,8 +260,11 @@ export async function saveVaultUpload(input: VaultUploadInput, deps: VaultUpload
     };
   }
 
-  const lease = await acquireVaultWriteLease(owner.ownerEmail);
+  const lease = await acquireVaultWriteLease(owner.ownerEmail, epoch);
   if (!lease.ok) {
+    if (lease.stale) {
+      return { ok: false, status: 409, code: 'vault_deleted', message: 'This Vault was deleted while the upload was in progress. Nothing was saved.' };
+    }
     return lease.busy
       ? { ok: false, status: 409, code: 'vault_busy', message: 'Another Vault operation is in progress. Nothing was saved. Try again.' }
       : { ok: false, status: 503, code: 'storage_failed', message: 'Vault writes are temporarily unavailable. Nothing was saved.' };

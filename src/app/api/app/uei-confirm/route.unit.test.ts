@@ -13,6 +13,8 @@ vi.mock('@vercel/kv', () => ({
     },
     eval: async (_lua: string, [key]: string[], [owner]: string[]) =>
       Number(kvState.leases.get(key) === owner && kvState.leases.delete(key)),
+    get: async () => null,
+    incr: async () => 1,
   },
 }));
 

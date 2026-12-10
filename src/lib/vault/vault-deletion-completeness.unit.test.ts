@@ -6,7 +6,7 @@ import { hardDeleteVaultDocument } from './document-delete';
 import { saveGeneratedDocument } from './generated';
 import { saveVaultUpload, type VaultUploadDeps } from './upload';
 
-const kvState = vi.hoisted(() => ({ leases: new Map<string, string>(), failSet: false }));
+const kvState = vi.hoisted(() => ({ leases: new Map<string, string>(), epochs: new Map<string, number>(), failSet: false, failGet: false, failIncr: false }));
 const leases = kvState.leases;
 vi.mock('@vercel/kv', () => ({ kv: {
   set: async (key: string, owner: string) => {
@@ -16,6 +16,16 @@ vi.mock('@vercel/kv', () => ({ kv: {
     return 'OK';
   },
   eval: async (_lua: string, [key]: string[], [owner]: string[]) => Number(leases.get(key) === owner && leases.delete(key)),
+  get: async (key: string) => {
+    if (kvState.failGet) throw new Error('kv down');
+    return kvState.epochs.get(key) ?? null;
+  },
+  incr: async (key: string) => {
+    if (kvState.failIncr) throw new Error('kv down');
+    const next = (kvState.epochs.get(key) ?? 0) + 1;
+    kvState.epochs.set(key, next);
+    return next;
+  },
 } }));
 import { markBackupCopiesForPurge, purgeDueBackupCopies, PURGE_PREFIX, BACKUP_RECOVERY_DAYS } from './vault-backup-purge';
 import { BACKUP_BUCKET } from './vault-file-backup';
@@ -110,7 +120,10 @@ const otherFiles = ['other@x.com/9-secret.pdf', 'owner@x.com.evil/8-trap.pdf', '
 
 beforeEach(() => {
   leases.clear();
+  kvState.epochs.clear();
   kvState.failSet = false;
+  kvState.failGet = false;
+  kvState.failIncr = false;
   vi.unstubAllEnvs();
 });
 afterEach(() => {
@@ -955,6 +968,123 @@ describe('single-document Delete (distinct from Archive)', () => {
       expect(f.calls.removed).toHaveLength(0);
       expect(rows).toHaveLength(3);
     });
+  });
+});
+
+describe('deletion epoch: writers authorized before a deletion cannot land after it (VAULT_COMPLETE_DELETION on)', () => {
+  beforeEach(() => vi.stubEnv('VAULT_COMPLETE_DELETION', 'true'));
+
+  const pausedUpload = (f: ReturnType<typeof fakeStorage>, insert: ReturnType<typeof vi.fn>) => {
+    let authorize!: () => void;
+    const authorized = new Promise<void>((res) => { authorize = res; });
+    let atScope!: () => void;
+    const reachedScope = new Promise<void>((res) => { atScope = res; });
+    const run = saveVaultUpload({
+      callerEmail: OWNER, request: { headers: { get: () => null } },
+      file: { name: 'late.txt', size: 18, buffer: Buffer.from('A sample document.') },
+      docClass: 'company', source: 'vault',
+    }, {
+      db: { from: () => ({ insert }) } as unknown as VaultUploadDeps['db'],
+      storage: f.storage as unknown as VaultUploadDeps['storage'],
+      // The caller was authorized here; the request then sits in extraction while an admin deletes.
+      resolveScope: async () => { atScope(); await authorized; return { kind: 'own', email: OWNER }; },
+      limit: async () => ({ allowed: true }),
+    });
+    return { run, authorize, reachedScope };
+  };
+  const insertSpy = () => vi.fn(() => ({ select: () => ({ maybeSingle: async () => ({ data: { id: 'late-doc' }, error: null }) }) }));
+
+  it('refuses an upload that was authorized before an account deletion finished, and stores nothing', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles });
+    const insert = insertSpy();
+    const upload = pausedUpload(f, insert);
+    await upload.reachedScope;
+
+    // Full admin account teardown (sweep + afterSweep teardown) completes and releases the lease.
+    let teardownRan = false;
+    const res = await deleteAllVaultData(client(f.storage), OWNER, async () => { teardownRan = true; });
+    expect(teardownRan).toBe(true);
+    expect(res.storage.error).toBeUndefined();
+    expect(leases.size).toBe(0);
+
+    upload.authorize();
+    const late = await upload.run;
+    expect(late).toMatchObject({ ok: false, status: 409, code: 'vault_deleted' });
+    expect(insert).not.toHaveBeenCalled();
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual([]);
+    expect(leases.size).toBe(0);
+  });
+
+  it('control: an upload that begins after the deletion finished is a new request and is allowed', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles });
+    await deleteAllVaultData(client(f.storage), OWNER);
+    const insert = insertSpy();
+    const upload = pausedUpload(f, insert);
+    upload.authorize();
+    expect((await upload.run).ok).toBe(true);
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+
+  it('an upload authorized while the deletion is still running is also refused once it ends', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles });
+    const insert = insertSpy();
+    let late: ReturnType<typeof pausedUpload> | undefined;
+    await deleteAllVaultData(client(f.storage), OWNER, async () => {
+      late = pausedUpload(f, insert);
+      await late.reachedScope;
+    });
+    late!.authorize();
+    expect(await late!.run).toMatchObject({ ok: false, status: 409, code: 'vault_deleted' });
+    expect(insert).not.toHaveBeenCalled();
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual([]);
+  });
+
+  it('refuses a generated document rendered before the deletion finished', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles });
+    const { captureVaultEpoch } = await import('./write-fence');
+    const epoch = await captureVaultEpoch(OWNER);
+    await deleteAllVaultData(client(f.storage), OWNER);
+    const insert = insertSpy();
+    const r = await saveGeneratedDocument(
+      { callerEmail: OWNER, request: { headers: { get: () => null } }, format: 'docx', filename: 'Late', bytes: Buffer.from('PK'), docModel: { schema: 'mindy.doc/1' }, epoch },
+      { db: { from: () => ({ insert }) } as never, storage: f.storage as never, resolveScope: async (email) => ({ kind: 'own', email }) },
+    );
+    expect(r).toMatchObject({ ok: false, status: 409, code: 'vault_deleted' });
+    expect(insert).not.toHaveBeenCalled();
+    expect(f.keys(VAULT_STORAGE_BUCKET)).toEqual([]);
+  });
+
+  it('fails closed (503) when the epoch cannot be read, never as "no deletion"', async () => {
+    const f = fakeStorage();
+    const insert = insertSpy();
+    const upload = pausedUpload(f, insert);
+    await upload.reachedScope;
+    kvState.failGet = true;
+    upload.authorize();
+    expect(await upload.run).toMatchObject({ ok: false, status: 503 });
+    expect(insert).not.toHaveBeenCalled();
+    expect(leases.size).toBe(0);
+  });
+
+  it('does not report a clean deletion when in-flight writers could not be invalidated', async () => {
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: ownerFiles });
+    kvState.failIncr = true;
+    const res = await deleteAllVaultData(client(f.storage), OWNER);
+    expect(res.storage.error).toMatch(/could not invalidate in-flight Vault writes/);
+    expect(leases.size).toBe(0);
+  });
+
+  it('flag off: no epoch is read or written', async () => {
+    vi.stubEnv('VAULT_COMPLETE_DELETION', '');
+    kvState.failGet = true;
+    kvState.failIncr = true;
+    const f = fakeStorage({ [VAULT_STORAGE_BUCKET]: [`${OWNER}/1-cap.pdf`] });
+    const res = await deleteAllVaultData(client(f.storage), OWNER);
+    expect(res.storage.error).toBeUndefined();
+    const insert = insertSpy();
+    const upload = pausedUpload(f, insert);
+    upload.authorize();
+    expect((await upload.run).ok).toBe(true);
   });
 });
 
