@@ -92,6 +92,27 @@ describe('get_award_detail announced fallback', () => {
     expect(src.calls).toHaveLength(0);
   });
 
+  it('USAspending unreachable: the response stays degraded and no announcement is checked', async () => {
+    resolve.mockResolvedValue({ state: 'unavailable', reason: 'resolve HTTP 503' });
+    const src = sourceWith([SAP]);
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: src });
+    expect(r._meta.degraded).toBe(true);
+    expect(r.announced_award).toBeUndefined();
+    expect(r._meta.announced_award_check).toBe('not_checked');
+    expect(src.calls).toHaveLength(0);
+  });
+
+  it('only a modification on file: listed as a related action, never shown as the award', async () => {
+    const mod: DodAwardDbRow = { ...SAP, action: 'modification', modification_number: 'P00004', amount_usd: 12500000 };
+    flags.aiHint = true;
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([mod]) });
+    expect(r.announced_award).toBeUndefined();
+    expect(r.related_announced_actions).toHaveLength(1);
+    expect(r.related_announced_actions?.[0]).toMatchObject({ action: 'modification', announced_amount_usd: 12500000 });
+    expect(r._meta.announced_award_check).toBe('found');
+    expect(r._ai_hint?.summary).toContain("not the award's");
+  });
+
   it('not announced either: no block, check says none_found; an unreachable table says unavailable', async () => {
     const none = await getAwardDetail({ piid: 'FA861526C9999' }, { now: NOW, announcedSource: sourceWith([]) });
     expect(none.announced_award).toBeUndefined();

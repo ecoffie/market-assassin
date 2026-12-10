@@ -69,9 +69,12 @@ export interface AnnouncedAward {
 }
 
 export type AnnouncedLookup =
-  | { state: 'found'; awards: AnnouncedAward[] }
-  | { state: 'none_found' }
+  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number }
+  | { state: 'none_found'; location_unknown?: number }
   | { state: 'unavailable'; reason: string };
+
+/** Which location a state filter matches, as in search_past_contracts: place of performance, contractor, or either. */
+export type AnnouncedStateScope = 'pop' | 'recipient' | 'both';
 
 export interface AnnouncedSearchFilters {
   /** Inclusive ISO dates. */
@@ -84,8 +87,10 @@ export interface AnnouncedSearchFilters {
   contractor?: string | null;
   /** Substring of the award text. */
   keyword?: string | null;
-  /** Full US state name: matched against the work location and contractor locations. */
+  /** Full US state name, matched as a whole name ("Virginia" never matches "West Virginia") in the `state_scope` field. */
   state_name?: string | null;
+  /** pop (default): work location only. recipient: contractor locations only. both: either. */
+  state_scope?: AnnouncedStateScope | null;
   /** Contract-number prefix (letters/digits). */
   piid_prefix?: string | null;
   limit?: number;
@@ -211,20 +216,37 @@ export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): Anno
 
 const lower = (s: string | null | undefined) => String(s ?? '').toLowerCase();
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A whole state name in free text: "Virginia" does not match "West Virginia", "Kansas" does not match "Arkansas". */
+export function mentionsState(text: string | null | undefined, stateName: string): boolean {
+  const name = stateName.trim();
+  if (!text || !name) return false;
+  const west = /^virginia$/i.test(name) ? '(?<!west\\s)' : '';
+  return new RegExp(`${west}(?<![a-z])${escapeRe(name).replace(/\s+/g, '\\s+')}(?![a-z])`, 'i').test(text);
+}
+
+type ExactResult = 'pass' | 'fail' | 'location_unknown';
+
 /** Filters a SQL/PostgREST prefilter cannot express exactly; applied the same way on every source. */
-function passesExact(a: AnnouncedAward, f: AnnouncedSearchFilters): boolean {
-  if (f.contractor && !a.contractors.some((c) => lower(c.name).includes(lower(f.contractor)))) return false;
-  if (f.state_name) {
-    const s = lower(f.state_name);
-    const inWork = lower(a.work_locations).includes(s);
-    const inFirm = a.contractors.some((c) => lower(c.location).includes(s));
-    if (!inWork && !inFirm) return false;
-  }
+function passesExact(a: AnnouncedAward, f: AnnouncedSearchFilters): ExactResult {
+  if (f.contractor && !a.contractors.some((c) => lower(c.name).includes(lower(f.contractor)))) return 'fail';
   if (f.piid_prefix) {
     const p = compact(f.piid_prefix);
-    if (!a.contract_numbers.some((n) => compact(n).startsWith(p))) return false;
+    if (!a.contract_numbers.some((n) => compact(n).startsWith(p))) return 'fail';
   }
-  return true;
+  if (f.state_name) {
+    const scope = f.state_scope ?? 'pop';
+    const firmLocations = a.contractors.map((c) => c.location).filter((l): l is string => !!l);
+    const checkWork = scope !== 'recipient';
+    const checkFirm = scope !== 'pop';
+    if (checkWork && mentionsState(a.work_locations, f.state_name)) return 'pass';
+    if (checkFirm && firmLocations.some((l) => mentionsState(l, f.state_name!))) return 'pass';
+    // The field the scope asks about is not stated: unknown, never counted as "not in this state".
+    const known = (checkWork && !!a.work_locations) || (checkFirm && firmLocations.length > 0);
+    return known ? 'fail' : 'location_unknown';
+  }
+  return 'pass';
 }
 
 /** Recognised award rows matching the filters, newest first, at most `limit` (default 25, max 50). */
@@ -235,8 +257,14 @@ export async function searchAnnouncedAwards(source: DodAwardsSource | null, filt
   const fetchLimit = postFilter ? Math.min(limit * 8, 400) : limit;
   try {
     const rows = await source.search({ ...filters, limit }, fetchLimit);
-    const awards = rows.map(toAnnouncedAward).filter((a) => passesExact(a, filters)).slice(0, limit);
-    return awards.length ? { state: 'found', awards } : { state: 'none_found' };
+    let locationUnknown = 0;
+    const awards = rows.map(toAnnouncedAward).filter((a) => {
+      const r = passesExact(a, filters);
+      if (r === 'location_unknown') locationUnknown += 1;
+      return r === 'pass';
+    }).slice(0, limit);
+    const extra = locationUnknown ? { location_unknown: locationUnknown } : {};
+    return awards.length ? { state: 'found', awards, ...extra } : { state: 'none_found', ...extra };
   } catch (err) {
     return { state: 'unavailable', reason: reasonOf(err) };
   }

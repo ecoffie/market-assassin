@@ -107,6 +107,12 @@ export interface PastContractsToolResult {
       count: number | null;
       reason?: string;
       source?: typeof ANNOUNCED_SOURCE_TAG;
+      /** The part of the requested window that was checked: only the days inside the publication delay. */
+      window?: { date_from: string; date_to: string | null };
+      /** The state filter's scope as applied to announced awards (pop = work location, recipient = contractor). */
+      state_scope?: StateScope;
+      /** Rows dropped because the scope's location field is not stated in the announcement (unknown, not "elsewhere"). */
+      location_unknown?: number;
     };
     incomplete_reason?: string;
     result_state?: 'partial';
@@ -157,17 +163,25 @@ export const ANNOUNCED_AWARDS_MAX = 25;
 /**
  * Recent Defense awards for a window inside the publication delay, with the same filters where they can apply.
  * NAICS / PSC are not stated on announced awards: with either filter, nothing is checked (never a zero).
+ * Only the part of the window from `lag_from` (the day the delay starts) is searched: earlier days are published
+ * in USAspending, so an announcement there would duplicate (or contradict) a record the search already answered.
  */
 export async function announcedAwardsForWindow(
-  input: PastContractsToolInput & { state_code?: string; piid_prefix_normalized?: string },
+  input: PastContractsToolInput & { state_code?: string; piid_prefix_normalized?: string; lag_from: string; announced_state_scope?: StateScope },
   source: DodAwardsSource | null,
 ): Promise<{ awards: AnnouncedAward[]; meta: NonNullable<PastContractsToolResult['_meta']['announced_awards']> }> {
   if (input.naics || input.psc) return { awards: [], meta: { state: 'not_checked', count: null, reason: 'naics_or_psc_filter' } };
   const comp = componentPatternsForAgency(input.agency);
   if (comp.kind === 'unmapped') return { awards: [], meta: { state: 'not_checked', count: null, reason: 'agency_not_mapped' } };
+  const from = input.date_from && input.date_from.slice(0, 10) > input.lag_from ? input.date_from.slice(0, 10) : input.lag_from;
+  const to = input.date_to ? input.date_to.slice(0, 10) : null;
+  const window = { date_from: from, date_to: to };
+  const scope: StateScope = input.announced_state_scope ?? 'pop';
+  const scoped = input.state_code ? { state_scope: scope } : {};
   const r = await searchAnnouncedAwards(source, {
-    date_from: input.date_from || null,
-    date_to: input.date_to || null,
+    date_from: from,
+    date_to: to,
+    state_scope: scope,
     component_patterns: comp.kind === 'patterns' ? comp.patterns : null,
     min_amount: typeof input.min_value === 'number' ? input.min_value : null,
     contractor: input.recipient || null,
@@ -176,9 +190,10 @@ export async function announcedAwardsForWindow(
     piid_prefix: input.piid_prefix_normalized || null,
     limit: Math.min(ANNOUNCED_AWARDS_MAX, Math.max(1, input.limit ?? ANNOUNCED_AWARDS_MAX)),
   });
-  if (r.state === 'found') return { awards: r.awards, meta: { state: 'found', count: r.awards.length, source: ANNOUNCED_SOURCE_TAG } };
-  if (r.state === 'unavailable') return { awards: [], meta: { state: 'unavailable', count: null, reason: r.reason } };
-  return { awards: [], meta: { state: 'none_found', count: 0, source: ANNOUNCED_SOURCE_TAG } };
+  if (r.state === 'unavailable') return { awards: [], meta: { state: 'unavailable', count: null, reason: r.reason, window, ...scoped } };
+  const unknown = r.location_unknown ? { location_unknown: r.location_unknown } : {};
+  if (r.state === 'found') return { awards: r.awards, meta: { state: 'found', count: r.awards.length, source: ANNOUNCED_SOURCE_TAG, window, ...scoped, ...unknown } };
+  return { awards: [], meta: { state: 'none_found', count: 0, source: ANNOUNCED_SOURCE_TAG, window, ...scoped, ...unknown } };
 }
 
 export async function searchPastContracts(
@@ -326,12 +341,20 @@ export async function searchPastContracts(
   }
 
   // Inside the Defense publication delay (agency absent or Defense): recent announced awards, kept apart from `awards`.
-  const announced = lag.applies
-    ? await announcedAwardsForWindow(
-      { ...input, state_code: state, piid_prefix_normalized: piidPrefix },
-      opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource(),
-    )
-    : null;
+  // Only when USAspending ANSWERED with nothing: a returned award could reappear as an announcement, and during an
+  // outage a published award cannot be ruled out. The state scope is the one asked for (default pop), not the
+  // auto-widened one, so a place-of-performance query never returns work performed elsewhere.
+  let announced: Awaited<ReturnType<typeof announcedAwardsForWindow>> | null = null;
+  if (lag.applies) {
+    if (res.degraded) announced = { awards: [], meta: { state: 'not_checked', count: null, reason: 'usaspending_unavailable' } };
+    else if (res.awards.length) announced = { awards: [], meta: { state: 'not_checked', count: null, reason: 'usaspending_has_results' } };
+    else {
+      announced = await announcedAwardsForWindow(
+        { ...input, state_code: state, piid_prefix_normalized: effectivePrefix, lag_from: lag.dod_complete_through, announced_state_scope: requestedScope },
+        opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource(),
+      );
+    }
+  }
   if (announced?.meta.state === 'unavailable') console.error('[mcp:search_past_contracts] announced awards unavailable:', announced.meta.reason);
 
   const result: PastContractsToolResult = {

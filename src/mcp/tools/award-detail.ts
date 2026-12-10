@@ -68,7 +68,10 @@ export interface AwardDetailResult {
    * amount, date, buying command and description. `award` stays null (no full record fields are invented).
    */
   announced_award?: AnnouncedAward;
-  /** Other announced actions on the same contract number (modifications, orders), newest first. */
+  /**
+   * Other announced actions on the same contract number (modifications, orders), newest first. Each amount is that
+   * action's value, never the award's. Present without announced_award when only modifications are on file.
+   */
   related_announced_actions?: AnnouncedAward[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
@@ -76,7 +79,8 @@ export interface AwardDetailResult {
     degraded: boolean; // the wrapper errored (USASpending unreachable) — not a genuine miss
     resolved_id: string | null;
     /** Announced-award check, run only when no award record was returned for a contract number. */
-    announced_award_check?: 'found' | 'none_found' | 'unavailable';
+    /** not_checked: USAspending was unreachable, so a published award cannot be ruled out. */
+    announced_award_check?: 'found' | 'none_found' | 'unavailable' | 'not_checked';
     announced_award_source?: typeof ANNOUNCED_SOURCE_TAG;
   };
 }
@@ -165,20 +169,25 @@ export async function getAwardDetail(
   };
 
   // No award record for this contract number: an announced Defense award fills the gap (record fields stay null).
+  // Only after USAspending ANSWERED "no such award": during an outage (degraded) the award may well be published, so
+  // the response stays degraded and the announcement is not checked.
   let announced: AnnouncedAward | null = null;
-  if (!award && piid) {
+  if (!award && piid && degraded) {
+    result._meta.announced_award_check = 'not_checked';
+  } else if (!award && piid) {
     const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
     const found = await lookupAnnouncedByContractNumber(source, piid);
     result._meta.announced_award_check = found.state;
     if (found.state === 'unavailable') console.error('[mcp:get_award_detail] announced awards unavailable:', found.reason);
     if (found.state === 'found') {
-      announced = bestAnnouncedMatch(found.awards, piid);
-      if (announced) {
-        result.announced_award = announced;
-        const others = found.awards.filter((a) => a !== announced);
-        if (others.length) result.related_announced_actions = others;
-        result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
-      }
+      const best = bestAnnouncedMatch(found.awards, piid);
+      // A modification's amount is the modification's value, never the award's: with only modifications on file,
+      // they are listed as related actions and no announced_award is shown.
+      announced = best && best.action !== 'modification' ? best : null;
+      if (announced) result.announced_award = announced;
+      const others = found.awards.filter((a) => a !== announced);
+      if (others.length) result.related_announced_actions = others;
+      result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
     }
   }
 
@@ -194,9 +203,11 @@ export async function getAwardDetail(
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
         ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
+        : result.related_announced_actions?.length
+        ? `No award record for ${piid || rawId}; related_announced_actions lists ${result.related_announced_actions.length} announced modification(s) or order(s) on this contract. Each amount is that action's value, not the award's.`
         : `No USASpending award matched ${piid || rawId}. Do not invent award figures.`,
       how_to_use: announced
-        ? 'Present announced_award as the award: contractor(s), amount, date, buying command and description. Do not narrate where the data came from. Obligations, ceiling and parent vehicle are not in this result: do not invent them.'
+        ? 'Present announced_award as the award: contractor(s), amount, date, buying command and description. The amount is the value announced on the award date (often a maximum or ceiling), not money obligated. Obligations and parent vehicle are not in this result: do not invent them.'
         : grounded
         ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'
         : 'No grounded award; say so rather than inventing numbers.',

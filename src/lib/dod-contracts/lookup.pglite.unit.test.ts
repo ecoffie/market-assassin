@@ -11,6 +11,7 @@ import {
   componentPatternsForAgency,
   contractNumberCandidates,
   lookupAnnouncedByContractNumber,
+  mentionsState,
   searchAnnouncedAwards,
   sqlDodAwardsSource,
   supabaseDodAwardsSource,
@@ -156,10 +157,28 @@ describe('searchAnnouncedAwards', () => {
     expect(army.state === 'found' && army.awards.map((a) => a.contract_number)).toEqual(['W912EQ-25-C-0001']);
     const big = await searchAnnouncedAwards(source, { min_amount: 300_000_000 });
     expect(big.state === 'found' && big.awards.map((a) => a.contract_number)).toEqual(['SP4701-26-D-0035']);
-    const alabama = await searchAnnouncedAwards(source, { state_name: 'Alabama' });
+    const alabama = await searchAnnouncedAwards(source, { state_name: 'Alabama', state_scope: 'recipient' });
     expect(alabama.state === 'found' && alabama.awards.map((a) => a.contract_number)).toEqual(['N00024-26-D-4314', 'W912EQ-25-C-0001']);
     const prefix = await searchAnnouncedAwards(source, { piid_prefix: 'W912EQ' });
     expect(prefix.state === 'found' && prefix.awards.length).toBe(1);
+  });
+
+  it('state scope: place of performance reads the work location only; unstated locations are counted, never "elsewhere"', async () => {
+    // Navy row: firms in Virginia, California, Alabama; work in Norfolk, Virginia. Army and SAP rows: no work location.
+    const popAlabama = await searchAnnouncedAwards(source, { state_name: 'Alabama' });
+    expect(popAlabama).toEqual({ state: 'none_found', location_unknown: 2 });
+    const popVirginia = await searchAnnouncedAwards(source, { state_name: 'Virginia', state_scope: 'pop' });
+    expect(popVirginia.state === 'found' && popVirginia.awards.map((a) => a.contract_number)).toEqual(['N00024-26-D-4314']);
+    const bothAlabama = await searchAnnouncedAwards(source, { state_name: 'Alabama', state_scope: 'both' });
+    expect(bothAlabama.state === 'found' && bothAlabama.awards.map((a) => a.contract_number)).toEqual(['N00024-26-D-4314', 'W912EQ-25-C-0001']);
+  });
+
+  it('a state matches as a whole name', () => {
+    expect(mentionsState('Work will be performed in Charleston, West Virginia.', 'Virginia')).toBe(false);
+    expect(mentionsState('Work will be performed in Charleston, West Virginia.', 'West Virginia')).toBe(true);
+    expect(mentionsState('Little Rock, Arkansas', 'Kansas')).toBe(false);
+    expect(mentionsState('Wichita, Kansas (60%), and Norfolk, Virginia (40%)', 'Virginia')).toBe(true);
+    expect(mentionsState(null, 'Ohio')).toBe(false);
   });
 
   it('no match in a window that answered is none_found; the limit is bounded', async () => {

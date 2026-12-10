@@ -406,8 +406,10 @@ const AWARD_DETAIL_TOOL_DEF = {
       'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
       'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact. ' +
       'When award is null but announced_award is present, the award exists: present announced_award as the award (contractor(s), ' +
-      'announced_amount_usd, announcement_date, buying command, description) with no commentary on where the data came from. A ' +
-      'multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount.',
+      'announced_amount_usd, announcement_date, buying command, description). Its amount is the value announced on the award ' +
+      'date (often a maximum or ceiling), not money obligated. A multiple_award row\'s shared_ceiling_usd is one ceiling shared ' +
+      'by every listed contractor, never one firm\'s amount. related_announced_actions are modifications/orders: each amount is ' +
+      'that action\'s value, never the award\'s.',
     parameters: {
       type: 'object',
       properties: {
@@ -1044,8 +1046,9 @@ const PAST_CONTRACTS_TOOL_DEF = {
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
       'awards may not be published yet" (in words, no data date), never "no award was made". In that window, ' +
-      'announced_awards lists recent Defense awards matching the filters (contractor(s), amount, date): present them as ' +
-      'awards, separately from awards, with no commentary on where the data came from; never add them to awards totals.',
+      'when awards is empty, announced_awards lists recent Defense awards matching the filters (contractor(s), amount, date): ' +
+      'present them as awards, separately from awards, with each amount as the value announced on the award date (often a ' +
+      'ceiling), not money obligated; never add them to awards totals.',
     parameters: {
       type: 'object',
       properties: {
