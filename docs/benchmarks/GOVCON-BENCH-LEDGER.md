@@ -18,6 +18,8 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
   temperature 0. Cost = token counts × listed prices, not a bill; web-plugin fees excluded.
 - Do NOT test Fable (Eric: too expensive). Mindy arm = Haiku 5.5 + Mindy tool output, no web.
 
+Case studies built from these results are tracked in `docs/research/RESEARCH-LEDGER.md`.
+
 ## Tests
 
 | # | Test | Code | Answer key | Prompt version | Status |
@@ -27,7 +29,7 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
 | T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
 | T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | done: 109 scored (72 kept/37 lost), web arm 5/5; post-cutoff pilot 58 verified cases (2026-12-10); memory checks missing for Gemini, Sonnet, MiMo, Muse |
 | T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | done: 9 models + 5 open-weight; Opus 67% issue score vs 43% baseline; memory check done (judgment, not recall) |
-| T6 | Recompete timing (does the end date predict the follow-on start?) | `scripts/incumbent-eval/timing*.mts` | T4 follow-ons + public modification history | — | first cut done (hindsight end date); as-it-stood test running 2026-12-10 |
+| T6 | Recompete timing (does the end date predict the follow-on start?) | `scripts/incumbent-eval/timing*.mts` | T4 follow-ons + public modification history | — | done: first cut (2026-12-06) + proper test on the end date as it stood, all 82 (2026-12-07, BigQuery + USAspending mod files) |
 | — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
 
 Code: T1-T6 on branch `claude/recompete-defense-eval`; T4 post-cutoff, agents, skill and tooling on `claude/t4-postcutoff` (which contains it). Not merged.
@@ -153,10 +155,13 @@ Outputs: `docs/benchmarks/runs/2026-12-06/record-errors-eval/heldout/`.
 
 | What | Where | State |
 |---|---|---|
-| Eval code (T1–T3), ledger, archive | branch `claude/recompete-defense-eval` | pushed, no PR |
-| Mindy record checks | PR #3071 `claude/mindy-record-checks` | draft, MEDIUM |
-| DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | draft, HIGH (migration not applied) |
-| GAO protest collector | PR #2987 | open; needs the real GAO protest feed URL (current one 404s) |
+| Eval code (T1–T6), ledger, archive | branch `claude/recompete-defense-eval` | merged into `claude/t4-postcutoff` (2026-12-10) |
+| T4 post-cutoff, labeller/verifier agents, `benchmark-run` skill, tooling | branch `claude/t4-postcutoff` | draft PR to main (2026-12-10) |
+| Mindy record checks | PR #3071 `claude/mindy-record-checks` | merged |
+| DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | merged; migration not applied |
+| DoD intake parser fix | PR #3167 | merged |
+| Follow-on finder: any winner, not only the incumbent | PR #3112 `claude/kind-lovelace-brbw9s` | merged |
+| GAO protest collector | PR #2987 | merged; not scheduled (needs the real GAO protest feed URL) |
 | GAO data core | #2967 | merged; migration not applied |
 | Fix list for local work | `tasks/mindy-record-error-fixes-2026-12-06.md` | |
 
@@ -316,6 +321,44 @@ Kept: median +1 day (60). Lost: median -30 days (22): a new winner often starts 
 or a split of the work). Caveat: the recorded end date already includes every extension, so it is hindsight. The real
 test is the end date as it stood 6 to 12 months earlier (modification history; next step). Script:
 `scripts/incumbent-eval/timing.mts` (inputs: T4 `labels.json` + `out/*parents.json` + `out/candidates.json`).
+
+**T6 proper (2026-12-07), end date as it stood before the follow-on.** Public USAspending modification files
+(`scripts/incumbent-eval/timing-history.mts`) for 43 of the 82 contracts (the other 39 were still queued at USAspending
+when the download was stopped; the BigQuery `awards` table holds the same per-modification `pop_end_date` and should
+replace the download). As-of date = follow-on start minus the lead time; known end = end date on the last modification
+signed by then.
+
+| Lead time | Median gap (start − known end) | Within 30 days | Within 90 days | Starts >90 days later | Kept median | Lost median |
+|---|---|---|---|---|---|---|
+| 0 (hindsight) | +1 day | 67% | 77% | 9% | +1 | −20.5 |
+| 90 days | +1 day | 53% | 79% | 12% | +1 | +1 |
+| 180 days | +1 day | 44% | 67% | 28% | +31 | +1 |
+| 365 days | +118 days | 28% | 44% | 53% | +154 | +16 |
+
+Read: 3 to 6 months out, the end date on record is a good timer (two thirds within 90 days). A year out it is not:
+half the follow-ons start more than 90 days after the end date then on record, because extensions come later. Kept
+contracts drift most (median +154 days at a year), which fits bridges and extensions granted to an incumbent who then
+keeps the work. Caveat: 43 contracts, not a random half (the ones USAspending built first).
+
+**T6 proper, all 82 (2026-12-07), from BigQuery `awards`.** One read-only query (Codex Local, read-only service
+account, 9.05 GB billed, 2,691 modification rows, 82/82 awards found, run record `bq-run.json`). Warehouse check: on the
+43 contracts that also have a USAspending file, **172/172 as-of end dates agree**, so the warehouse's per-modification
+`pop_end_date` history is verified for this use.
+
+| Lead time | Median gap (start − known end) | Within 30 days | Within 90 days | Starts >90 days later | Starts >90 days earlier | Kept median | Lost median |
+|---|---|---|---|---|---|---|---|
+| 0 (hindsight) | 0 days | 67% | 78% | 9% | 13% | +1 | −29 |
+| 90 days | +1 day | 51% | 83% | 10% | 7% | +1 | −14 |
+| 180 days | +32 days | 38% | 66% | 29% | 5% | +48 | +1 |
+| 365 days | +154 days | 20% | 35% | 63% | 1% | +156.5 | +108 |
+
+Read (82, replaces the 43-contract read): 3 months out, the end date on record is a good timer (83% of follow-ons start
+within 90 days of it). By 6 months it starts to slip (median +32 days, 29% start more than 90 days later), and a year out
+it is a poor timer (median +154 days; 63% start more than 90 days later). The slip is mostly extensions granted later to
+contracts the incumbent then keeps (kept median +156.5 days at a year). For the recompete map: time on the current end
+date inside 90 days, and widen the window (or flag "likely extended") further out. Potential end date history is not in
+the warehouse (fix plan item 5). Scope: FY2015+ transactions; 82 hand-confirmed recompetes, not a random sample. Output:
+`docs/benchmarks/runs/2026-12-07/timing-history/timing-history-bq.json`.
 
 ### T4 post-cutoff (2026-12-07)
 
@@ -511,7 +554,12 @@ Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incu
 - 2026-12-10: T4 post-cutoff v3: the 22 pilot cases verified (14 confirm / 8 reject) → 58 scored, all verified (44/14). Rescored with no new calls: Luna 0.79, Gemini 0.78, Terra 0.75; baseline 0.63. Dashboard updated. Also fixed cut-off labels on the record-errors chart.
 - 2026-12-09: T4 post-cutoff v2: 838 parents labelled (582 by 12 labeller agents + 4 verifiers, 24 of 68 rejected), 66 scored (47/19). Facts: Gemini 4 Neon 0.75, Luna 0.72, Terra 0.70; record-numbers baseline 0.54 (was 0.79). Web arm 35-41% right: ~60% "not found" (post-cutoff awards not in search indexes). $19.77. Labeller/verifier agents, benchmark-run skill and budgeted runner added.
 - 2026-12-10: T4 post-cutoff v2 posted to the dashboard (`#incumbent-postcutoff`, two tables beside the original T4 numbers).
+- 2026-12-08: Follow-on finder held-out test set built and hand-labelled: 86 unseen parents (none in earlier labels), 47 scorable (27 kept / 20 lost), frozen inputs in `runs/2026-12-08/finder-holdout/`, labels in `scripts/incumbent-eval/labels-holdout.json`. For scoring #3152 and #3160.
 - 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.25-0.3 wide); re-run after DoD posting lag (about March 2027).
+- 2026-12-07: T6 proper on all 82 from BigQuery `awards` (Codex Local, read-only, 9.05 GB): BigQuery and USAspending agree 172/172. End date 90 days out: 83% within 90 days; 180 days: median +32; a year: median +154, 63% start >90 days later.
+
+- 2026-12-07: T6 proper on 43/82 (USAspending mod files): end date 90–180 days out is a good timer (67–79% within 90 days); a year out, 53% of follow-ons start >90 days later. Remaining 39 to come from BigQuery `awards` instead.
+
 - 2026-12-07: Open-weight baselines on T4 + T5 (GLM 5.3 best: 0.73 / 59.5%). T4 web finished (Gemini 67%/59% on losses, Terra 54%/24%). Held-out: Mindy (Haiku + Mindy data) 23/34 with 28 false alarms; Terra + web 21/34, 47. Key limit raised to $400; $195 used. Opus not rerun (cost).
 
 - 2026-12-06: T5 memory check (facts withheld): Sonnet 45%, Gemini 44%, Haiku 43.5% vs 43% baseline, so T5 scores are judgment, not recall. T3 held-out built (34 errors / 114 clean): Mindy checks 16/34 with 18 false alarms; Haiku 27/34, Sonnet + web 25/34. Opus + web T4 72% / 89% on losses. OpenRouter key exhausted ($170 of $165); Terra/Gemini web, open-weight baselines and Mindy held-out wait on a top-up.

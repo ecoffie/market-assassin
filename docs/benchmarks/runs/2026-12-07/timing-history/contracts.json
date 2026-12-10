@@ -1,0 +1,333 @@
+{
+ "note": "T6: the 82 parent contracts with a hand-confirmed follow-on start (scripts/incumbent-eval/labels.json). award_id = USAspending generated_unique_award_id.",
+ "contracts": [
+  {
+   "piid": "FA820120C0005",
+   "award_id": "CONT_AWD_FA820120C0005_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HQ072721C0006",
+   "award_id": "CONT_AWD_HQ072721C0006_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "91990019C0051",
+   "award_id": "CONT_AWD_91990019C0051_9100_-NONE-_-NONE-"
+  },
+  {
+   "piid": "91990019C0049",
+   "award_id": "CONT_AWD_91990019C0049_9100_-NONE-_-NONE-"
+  },
+  {
+   "piid": "24322619C0007",
+   "award_id": "CONT_AWD_24322619C0007_2400_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75D30122C14933",
+   "award_id": "CONT_AWD_75D30122C14933_7523_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1630J119C0004",
+   "award_id": "CONT_AWD_1630J119C0004_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "89233119CNA000072",
+   "award_id": "CONT_AWD_89233119CNA000072_8900_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HE125419C1006",
+   "award_id": "CONT_AWD_HE125419C1006_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "91990019C0046",
+   "award_id": "CONT_AWD_91990019C0046_9100_-NONE-_-NONE-"
+  },
+  {
+   "piid": "36C10G20C0004",
+   "award_id": "CONT_AWD_36C10G20C0004_3600_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HHSF223201710133C",
+   "award_id": "CONT_AWD_HHSF223201710133C_7524_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1630J619C0001",
+   "award_id": "CONT_AWD_1630J619C0001_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "W911S720C0003",
+   "award_id": "CONT_AWD_W911S720C0003_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HSCG2317CP1C006",
+   "award_id": "CONT_AWD_HSCG2317CP1C006_7008_-NONE-_-NONE-"
+  },
+  {
+   "piid": "W81XWH18C0337",
+   "award_id": "CONT_AWD_W81XWH18C0337_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "16PBGC20C0011",
+   "award_id": "CONT_AWD_16PBGC20C0011_1665_-NONE-_-NONE-"
+  },
+  {
+   "piid": "N0042118C0010",
+   "award_id": "CONT_AWD_N0042118C0010_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1630J119C0003",
+   "award_id": "CONT_AWD_1630J119C0003_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "FA489019CA004",
+   "award_id": "CONT_AWD_FA489019CA004_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "SPE60320C5002",
+   "award_id": "CONT_AWD_SPE60320C5002_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "FA481417C0002",
+   "award_id": "CONT_AWD_FA481417C0002_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "19AQMM18C0220",
+   "award_id": "CONT_AWD_19AQMM18C0220_1900_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1605JE22C0001",
+   "award_id": "CONT_AWD_1605JE22C0001_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "H9223919C0002",
+   "award_id": "CONT_AWD_H9223919C0002_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1630DC18C0013",
+   "award_id": "CONT_AWD_1630DC18C0013_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "H9821019C0004",
+   "award_id": "CONT_AWD_H9821019C0004_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "FA489019CA005",
+   "award_id": "CONT_AWD_FA489019CA005_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "N4215821CS001",
+   "award_id": "CONT_AWD_N4215821CS001_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75H71119C00001",
+   "award_id": "CONT_AWD_75H71119C00001_7527_-NONE-_-NONE-"
+  },
+  {
+   "piid": "FA300218C0003",
+   "award_id": "CONT_AWD_FA300218C0003_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75N91019C00001",
+   "award_id": "CONT_AWD_75N91019C00001_7529_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1630DC18C0037",
+   "award_id": "CONT_AWD_1630DC18C0037_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HQ042320C0002",
+   "award_id": "CONT_AWD_HQ042320C0002_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1305M319CNFFS0013",
+   "award_id": "CONT_AWD_1305M319CNFFS0013_1330_-NONE-_-NONE-"
+  },
+  {
+   "piid": "80AFRC18C0024",
+   "award_id": "CONT_AWD_80AFRC18C0024_8000_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HDTRA117C0039",
+   "award_id": "CONT_AWD_HDTRA117C0039_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75D30119C05226",
+   "award_id": "CONT_AWD_75D30119C05226_7523_-NONE-_-NONE-"
+  },
+  {
+   "piid": "91990019C0048",
+   "award_id": "CONT_AWD_91990019C0048_9100_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75N96018C00006",
+   "award_id": "CONT_AWD_75N96018C00006_7529_-NONE-_-NONE-"
+  },
+  {
+   "piid": "47QFWA18C0008",
+   "award_id": "CONT_AWD_47QFWA18C0008_4732_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1630J119C0006",
+   "award_id": "CONT_AWD_1630J119C0006_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "70LGLY20CGLB00002",
+   "award_id": "CONT_AWD_70LGLY20CGLB00002_7015_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HHSN261201800001C",
+   "award_id": "CONT_AWD_HHSN261201800001C_7529_-NONE-_-NONE-"
+  },
+  {
+   "piid": "70FA2019C00000001",
+   "award_id": "CONT_AWD_70FA2019C00000001_7022_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1630DC18C0016",
+   "award_id": "CONT_AWD_1630DC18C0016_1605_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75Q80119C00006",
+   "award_id": "CONT_AWD_75Q80119C00006_7528_-NONE-_-NONE-"
+  },
+  {
+   "piid": "70B03C20C00000007",
+   "award_id": "CONT_AWD_70B03C20C00000007_7014_-NONE-_-NONE-"
+  },
+  {
+   "piid": "70CTD018C00000001",
+   "award_id": "CONT_AWD_70CTD018C00000001_7012_-NONE-_-NONE-"
+  },
+  {
+   "piid": "19AQMM18C0012",
+   "award_id": "CONT_AWD_19AQMM18C0012_1900_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HTC71120CC002",
+   "award_id": "CONT_AWD_HTC71120CC002_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HHSM500201700044C",
+   "award_id": "CONT_AWD_HHSM500201700044C_7530_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75N93018C00014",
+   "award_id": "CONT_AWD_75N93018C00014_7529_-NONE-_-NONE-"
+  },
+  {
+   "piid": "2082AA19C00001",
+   "award_id": "CONT_AWD_2082AA19C00001_2044_-NONE-_-NONE-"
+  },
+  {
+   "piid": "91990019C0043",
+   "award_id": "CONT_AWD_91990019C0043_9100_-NONE-_-NONE-"
+  },
+  {
+   "piid": "15M30019CA3700001",
+   "award_id": "CONT_AWD_15M30019CA3700001_1544_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HDEC0821C0040",
+   "award_id": "CONT_AWD_HDEC0821C0040_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HDTRA117C0027",
+   "award_id": "CONT_AWD_HDTRA117C0027_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75N91019C00008",
+   "award_id": "CONT_AWD_75N91019C00008_7529_-NONE-_-NONE-"
+  },
+  {
+   "piid": "36C10G18C0106",
+   "award_id": "CONT_AWD_36C10G18C0106_3600_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75FCMC18C0036",
+   "award_id": "CONT_AWD_75FCMC18C0036_7530_-NONE-_-NONE-"
+  },
+  {
+   "piid": "1231ME18C0005",
+   "award_id": "CONT_AWD_1231ME18C0005_12E3_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75A50119C00079",
+   "award_id": "CONT_AWD_75A50119C00079_7504_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HQ014718C0012",
+   "award_id": "CONT_AWD_HQ014718C0012_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75FCMC18C0055",
+   "award_id": "CONT_AWD_75FCMC18C0055_7530_-NONE-_-NONE-"
+  },
+  {
+   "piid": "SP330018C5001",
+   "award_id": "CONT_AWD_SP330018C5001_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "47QFCA18C0040",
+   "award_id": "CONT_AWD_47QFCA18C0040_4732_-NONE-_-NONE-"
+  },
+  {
+   "piid": "91990019C0045",
+   "award_id": "CONT_AWD_91990019C0045_9100_-NONE-_-NONE-"
+  },
+  {
+   "piid": "28321318C00060088",
+   "award_id": "CONT_AWD_28321318C00060088_2800_-NONE-_-NONE-"
+  },
+  {
+   "piid": "15DDHQ18C00000009",
+   "award_id": "CONT_AWD_15DDHQ18C00000009_1524_-NONE-_-NONE-"
+  },
+  {
+   "piid": "70LGLY18CGLB00003",
+   "award_id": "CONT_AWD_70LGLY18CGLB00003_7015_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75N95019C00023",
+   "award_id": "CONT_AWD_75N95019C00023_7529_-NONE-_-NONE-"
+  },
+  {
+   "piid": "693KA818C00010",
+   "award_id": "CONT_AWD_693KA818C00010_6920_-NONE-_-NONE-"
+  },
+  {
+   "piid": "95332A20C0002",
+   "award_id": "CONT_AWD_95332A20C0002_9577_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HR001118C0152",
+   "award_id": "CONT_AWD_HR001118C0152_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "89243118CSC000013",
+   "award_id": "CONT_AWD_89243118CSC000013_8900_-NONE-_-NONE-"
+  },
+  {
+   "piid": "HR001118C0151",
+   "award_id": "CONT_AWD_HR001118C0151_9700_-NONE-_-NONE-"
+  },
+  {
+   "piid": "70Z02320CM0200600",
+   "award_id": "CONT_AWD_70Z02320CM0200600_7008_-NONE-_-NONE-"
+  },
+  {
+   "piid": "75FCMC20C0001",
+   "award_id": "CONT_AWD_75FCMC20C0001_7530_-NONE-_-NONE-"
+  },
+  {
+   "piid": "693JK419C500009",
+   "award_id": "CONT_AWD_693JK419C500009_6901_-NONE-_-NONE-"
+  },
+  {
+   "piid": "697DCK18C00026",
+   "award_id": "CONT_AWD_697DCK18C00026_6920_-NONE-_-NONE-"
+  },
+  {
+   "piid": "2032H818C00021",
+   "award_id": "CONT_AWD_2032H818C00021_2050_-NONE-_-NONE-"
+  }
+ ]
+}

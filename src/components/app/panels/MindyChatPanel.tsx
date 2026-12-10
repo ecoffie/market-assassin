@@ -256,6 +256,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const [collapsedSections, setCollapsedSections] = useState<Record<HistorySection, boolean>>({ pinned: false, recents: false });
   useEffect(() => { setCollapsedSections(readCollapsedSections()); }, []);
   const [showAllRecents, setShowAllRecents] = useState(false);
+  // History search: filters the loaded conversations by title (the list the route returns, newest 120).
+  const [historyQuery, setHistoryQuery] = useState('');
   // A failed pin/unpin: which row, and what to say (the server's message for pin_limit, else a generic one).
   const [pinError, setPinError] = useState<{ id: string; message: string } | null>(null);
   // Rows whose PATCH is in flight: their pin control is inert until it settles (no pin -> unpin race).
@@ -956,11 +958,15 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 <div className="px-2 py-2 text-xs text-faint">No saved conversations yet.</div>
               </>
             ) : (() => {
-              const pinnedList = sessions.filter(s => !!s.pinned_at)
+              const needle = historyQuery.trim().toLowerCase();
+              const searching = needle.length > 0;
+              const shown = searching ? sessions.filter(s => (s.title || 'Untitled').toLowerCase().includes(needle)) : sessions;
+              const pinnedList = shown.filter(s => !!s.pinned_at)
                 .sort((a, b) => String(b.pinned_at).localeCompare(String(a.pinned_at)));
-              const recentList = sessions.filter(s => !s.pinned_at)
+              const recentList = shown.filter(s => !s.pinned_at)
                 .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-              const visibleRecents = showAllRecents ? recentList : recentList.slice(0, RECENTS_VISIBLE);
+              // A search shows every match: no "Show more" cap and no collapsed section hides one.
+              const visibleRecents = showAllRecents || searching ? recentList : recentList.slice(0, RECENTS_VISIBLE);
               const hiddenRecents = recentList.length - visibleRecents.length;
               const renderRow = (s: HistorySession) => {
                 const isPinned = !!s.pinned_at;
@@ -1045,7 +1051,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 );
               };
               const sectionHeader = (section: HistorySection, label: string) => {
-                const collapsed = collapsedSections[section];
+                const collapsed = !searching && collapsedSections[section];
                 const Chevron = collapsed ? ChevronRight : ChevronDown;
                 return (
                   <button
@@ -1063,10 +1069,22 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               };
               return (
                 <>
+                  <input
+                    type="search"
+                    value={historyQuery}
+                    onChange={(e) => setHistoryQuery(e.target.value)}
+                    placeholder="Search chats"
+                    aria-label="Search chats"
+                    data-testid="chat-history-search"
+                    className="mb-2 w-full rounded-md border border-surface bg-ground-deep px-2 py-1.5 text-xs text-white placeholder:text-faint focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  />
+                  {searching && shown.length === 0 && (
+                    <div data-testid="chat-history-no-match" className="px-2 py-2 text-xs text-faint">No chats match</div>
+                  )}
                   {pinnedList.length > 0 && (
                     <div data-testid="chat-history-pinned">
                       {sectionHeader('pinned', 'Pinned')}
-                      {!collapsedSections.pinned && (
+                      {(searching || !collapsedSections.pinned) && (
                         <div id="chat-history-pinned-list" className="space-y-0.5">{pinnedList.map(renderRow)}</div>
                       )}
                     </div>
@@ -1074,7 +1092,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   {recentList.length > 0 && (
                     <div data-testid="chat-history-recents" className={pinnedList.length > 0 ? 'pt-2' : undefined}>
                       {sectionHeader('recents', 'Recents')}
-                      {!collapsedSections.recents && (
+                      {(searching || !collapsedSections.recents) && (
                         <div id="chat-history-recents-list" className="space-y-0.5">
                           {visibleRecents.map(renderRow)}
                           {hiddenRecents > 0 && (
