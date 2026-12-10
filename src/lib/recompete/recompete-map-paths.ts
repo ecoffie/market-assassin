@@ -11,6 +11,7 @@
 import { applyMapsRecompeteFilters, mapsRecompeteDiscoveryMeta, type MapsRecompeteRequest } from './maps-recompete-discovery';
 import { RECOMPETE_PIN_COLS, toPin } from './map-pin';
 import { fetchFollowOnRows } from './map-follow-ons';
+import { verifiedFollowOnPins } from './unverified-follow-on';
 import { runComputeOnce } from './compute-once-pg';
 import { parentIdOf, workTerms, type ParentScope } from '@/lib/vehicles/parent-scope';
 
@@ -121,10 +122,12 @@ export function buildRecompeteMapBody(req: MapsRecompeteRequest, r: MarketRead, 
   const withCounts = opts.counts !== false;
   const cid = (x: unknown) => String((x as { contract_id?: unknown }).contract_id ?? '');
   const rows = r.pins;
-  // Captured follow-ons expire the LATEST, so the capped expiry-ascending page buries them; merge in any
-  // the page missed, deduped by contract_id (Eric 2026-07-28).
+  // Captured follow-ons used to be force-merged here because they expire the LATEST and the capped
+  // expiry-ascending page buries them (Eric 2026-07-28). ~84% of stored follow-on links are wrong (#3153), so
+  // only VERIFIED ones are merged — none are today (unverified-follow-on.ts). A follow-on row that the page
+  // itself returns is an ordinary pin of that award; the link is not presented.
   const seen = new Set(rows.map(cid));
-  const extraFollowOns = r.followOns.filter((x) => !seen.has(cid(x)));
+  const extraFollowOns = verifiedFollowOnPins(r.followOns).filter((x) => !seen.has(cid(x)));
   const pins = [...rows, ...extraFollowOns].map(toPin);
   const scopeMeta = parentScopeMeta(req.surface.parentScope, req.surface.work);
   return {

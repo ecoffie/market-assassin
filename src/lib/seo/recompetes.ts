@@ -20,6 +20,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { addMonthsIso, federalToday } from '@/lib/dates/federal-day';
 import { getNaics } from '@/lib/codes/lookup';
 import { parseAwardLineage, type AwardKind } from '@/lib/recompete/award-lineage';
+import { cleanNaicsCode } from '@/lib/recompete/unverified-follow-on';
 import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 
 export const RECOMPETE_COLUMNS =
@@ -213,7 +214,7 @@ export function toRecord(r: RawRow): RecompeteRecord {
     awarding_agency: r.awarding_agency ?? null,
     awarding_sub_agency: r.awarding_sub_agency ?? null,
     awarding_office: r.awarding_office ?? null,
-    naics_code: r.naics_code ?? null,
+    naics_code: cleanNaicsCode(r.naics_code) ?? null,
     // USASpending's endpoint returns the NAICS description NULL; derive it from the code we store
     // (same coalesce as src/lib/recompete/query.ts). Never guessed beyond the authoritative map.
     naics_description: r.naics_description ?? (r.naics_code ? getNaics(r.naics_code)?.title ?? null : null),

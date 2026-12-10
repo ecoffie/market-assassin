@@ -49,6 +49,17 @@ delivery without establishing that provenance. If the receiver cannot confirm it
 
 [Resend inbound documentation](https://www.resend.com/features/inbound)
 
+## What the splitter stores (`parser_version` `dod-announcement-v1.1`)
+
+- Email chrome is not stored as award rows: `<style>`/CSS, masthead, "View Online" line, navigation, unsubscribe and
+  the sender footer. `body_text` still keeps the whole email. `counts` and `dod_contract_awards` hold awards only.
+- A paragraph is kept if it sits between the first and last paragraph that has both a dollar amount and award wording,
+  or has award wording anywhere, or has a dollar amount (corrections). An award shape the parser cannot read is still
+  stored as `unparsed`, never dropped.
+- Section headings (ARMY, NAVY, ...) are matched through zero-width/soft-hyphen padding, decoration (`**ARMY**`,
+  `[ARMY]`, `ARMY:`), mixed case, and a heading run into the first paragraph.
+- After a parser change, redeliver a stored email: `replaceAwards` replaces that announcement's rows.
+
 ## Using it
 
 Match on contract number: `select * from dod_contract_awards where contract_numbers && array['N00024-26-C-4312'];`

@@ -10,16 +10,20 @@ const m = vi.hoisted(() => ({
   responses: {} as Record<string, Res[]>,
   calls: [] as Array<{ table: string; ops: string[] }>,
   mget: vi.fn(),
+  // When set, every query goes through the client's configured fetch, which the test leaves hanging.
+  hang: false,
 }));
 
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), cache: <T,>(fn: T) => fn }));
 vi.mock('@vercel/kv', () => ({ kv: { mget: m.mget, sadd: vi.fn(), zincrby: vi.fn() } }));
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({
+  createClient: (_url: string, _key: string, opts?: { global?: { fetch?: typeof fetch } }) => ({
     from: (table: string) => {
       const ops: string[] = [];
       m.calls.push({ table, ops });
-      const settle = () => Promise.resolve(m.responses[table]?.shift() ?? { data: [], error: null, count: 0 });
+      const settle = () => m.hang
+        ? opts!.global!.fetch!(`http://sb.test/rest/v1/${table}`).then(() => ({ data: [], error: null }), (e: Error) => ({ data: null, error: { message: e.message } }))
+        : Promise.resolve(m.responses[table]?.shift() ?? { data: [], error: null, count: 0 });
       const q: Record<string, unknown> = {};
       for (const f of ['select', 'eq', 'ilike', 'like', 'gt', 'not', 'order', 'limit', 'in', 'or']) {
         q[f] = (...a: unknown[]) => { ops.push(`${f}:${a.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join('|')}`); return q; };
@@ -67,6 +71,7 @@ beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   m.responses = {};
   m.calls = [];
+  m.hang = false;
   m.mget.mockReset().mockResolvedValue([]);
 });
 
@@ -235,6 +240,25 @@ describe('getOfficeHubEntries (the /offices hub)', () => {
   it('throws on a read failure (the hub renders unavailable, never "0 offices")', async () => {
     m.responses = { sam_opportunities: [{ data: null, error: { message: 'timeout' } }] };
     await expect(getOfficeHubEntries()).rejects.toThrow(/office sitemap/);
+  });
+
+  it('aborts a hung PostgREST request at the per-request timeout and throws', async () => {
+    m.hang = true;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_i, init) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('aborted by timeout')))));
+    const t0 = Date.now();
+    await expect(getOfficeHubEntries({ requestTimeoutMs: 30 })).rejects.toThrow(/office sitemap: notices page 0: aborted/);
+    expect(Date.now() - t0).toBeLessThan(2_000);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    fetchSpy.mockRestore();
+  });
+
+  it('aborts the whole drain at the overall deadline even when every request is fast', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_i, init) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('deadline')))));
+    m.hang = true;
+    await expect(getOfficeHubEntries({ requestTimeoutMs: 60_000, deadlineMs: 30 })).rejects.toThrow(/deadline/);
+    fetchSpy.mockRestore();
   });
 
   it('groups by service, largest group first, names sorted inside', () => {

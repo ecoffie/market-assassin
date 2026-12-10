@@ -15,6 +15,8 @@
  * `--live` curls whichever host is currently serving (default getmindy.ai). That
  * is NOT proof this commit is live. After the intended release is Ready, re-run
  * with `--expect-sha` so the serving VERCEL_GIT_COMMIT_SHA must match.
+ * The stamp is read from /opportunity-map. getmindy.ai/ is the marketing
+ * homepage and does not include the comment.
  *
  * HMAC /api/app/me: missing TWO_FACTOR_SECRET / ADMIN_PASSWORD → NOT TESTED.
  * A configured secret that gets HTTP 401 → FAIL (broken auth path, not a skip).
@@ -227,13 +229,21 @@ async function fetchText(path) {
   }
 }
 
+// The stamp is the HTML comment after ACCOUNT_MENU_JS's </script>.
+// getmindy.ai/ rewrites to the marketing homepage (/home). PublicHeader keeps
+// the account script and drops everything after the first </script>, so that
+// comment is never on /. Probing / times out with "last stamp (none)" on every
+// production deploy since the homepage cutover. /opportunity-map injects
+// ACCOUNT_MENU_JS whole and sends cache-control: no-store.
+const STAMP_PROBE_PATH = '/opportunity-map';
+
 async function waitForExpectedSha() {
   if (!EXPECT_SHA) return;
   const deadline = NO_WAIT ? Date.now() : Date.now() + 90_000;
   let last = '';
   for (;;) {
     try {
-      const { status, body } = await fetchText('/');
+      const { status, body } = await fetchText(STAMP_PROBE_PATH);
       last = parseBuildStamp(body);
       if (status === 200 && last) {
         if (shaStatus({ expectSha: EXPECT_SHA, servedSha: last }) === 'pass') return;
@@ -253,7 +263,7 @@ async function waitForExpectedSha() {
   record(
     'deployed SHA matches the intended release (waited for Ready)',
     'fail',
-    `timed out waiting for --expect-sha ${EXPECT_SHA}; last stamp ${last || '(none)'}`,
+    `timed out waiting for --expect-sha ${EXPECT_SHA} on ${STAMP_PROBE_PATH}; last stamp ${last || '(none)'}`,
   );
 }
 
