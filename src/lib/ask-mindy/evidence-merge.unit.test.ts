@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mergeStateEvidence } from './evidence-merge';
 import type { MarketReportResult } from '@/mcp/tools/market-report';
 import { renderMarketReportHtml } from '@/lib/market/market-report-html';
@@ -40,6 +40,9 @@ describe('mergeStateEvidence', () => {
 });
 
 describe('mergeStateEvidence — section statuses reconcile across every state (#3179 Codex P2)', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T00:00:00.000Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
   type Status = { name: string; status: string; required: boolean; reason?: string };
   const withForecasts = (state: string, forecasts: Array<{ forecast_id: string; title: string }>, status: Status) => {
     const e = ev(state, [], []) as unknown as {
