@@ -33,6 +33,7 @@ import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertPr
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { shouldSendAlert } from '@/lib/ops-alert-dedup';
 import { alertRevocationIncomplete } from '@/lib/billing/revocation-incomplete-alert';
+import { recordDeferredCancellation, resolveDeferredCancellation, type DeferredStoreKv } from '@/lib/billing/deferred-cancellations';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { ADVOCATE_REGISTRY_UNAVAILABLE, advocateStatus } from '@/lib/mindy/advocate-accounts';
@@ -1178,31 +1179,36 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       // The alert is the only signal a person gets (Stripe will not redeliver a 200): log loudly if it reached nobody.
       if (!delivery?.ok) console.error('[stripe-webhook] ops alert NOT delivered (access kept, needs review):', email, delivery);
     };
-    // Persist each deferral before consulting the daily alert gate. A replay updates neither the first record nor its TTL.
+    // A deferral (503 because the registry is unknown) must outlive Stripe's ~3 day retry window: persist one record per
+    // event, and remove it only when a later delivery completes the decision (deferred-cancellations.ts).
+    const deferredStores = { kv: kv as unknown as DeferredStoreKv, sb: supabase };
+    const deferredMode = event.livemode ? 'live' : 'test';
+    const deferCancellation = async (kind: string, email: string) => {
+      const out = await recordDeferredCancellation(
+        { mode: deferredMode, eventId: event.id, subscriptionId: subscription.id, kind, eventCreated: event.created, email },
+        deferredStores,
+      );
+      if (!out.durable) console.error('[stripe-webhook] deferred cancellation record was not persisted:', event.id, out.errors);
+      return out;
+    };
+    const settleDeferred = () => resolveDeferredCancellation(deferredMode, event.id, deferredStores);
+    // Persist each deferral before consulting the daily alert gate. A deferral that no store accepted is never covered by
+    // the day's gate: it alerts under its own per-event fingerprint, so a late arrival is reported even after the daily
+    // alert went out.
     const alertRegistryRetry = async (kind: string, email: string) => {
-      const mode = event.livemode ? 'live' : 'test';
-      let persisted = false;
-      try {
-        await kv.set(`stripe:deferred-cancellation:${mode}:${event.id}`, {
-          eventId: event.id,
-          subscriptionId: subscription.id,
-          kind,
-          eventCreated: event.created,
-        }, { nx: true });
-        persisted = true;
-      } catch {
-        // Stripe still receives a retryable response. Log the event ID so operators can find it if the store is down.
-        console.error('[stripe-webhook] deferred cancellation record was not persisted:', event.id);
-      }
-
-      const key = event.livemode ? 'stripe_webhook_registry_unavailable_retry' : 'stripe_webhook_registry_unavailable_retry_test';
-      const fingerprint = new Date().toISOString().slice(0, 10);
+      const out = await deferCancellation(kind, email);
+      const persisted = out.durable;
+      const baseKey = event.livemode ? 'stripe_webhook_registry_unavailable_retry' : 'stripe_webhook_registry_unavailable_retry_test';
+      const key = persisted ? baseKey : `${baseKey}_unpersisted`;
+      const fingerprint = persisted ? new Date().toISOString().slice(0, 10) : event.id;
       try {
         const gate = supabase ? await shouldSendAlert(supabase, key, fingerprint) : { send: true };
         if (!gate.send) return;
         const delivery = await sendOpsAlert({
-          subject: `${kind} subscription end is waiting on the private account registry (Stripe is retrying)`,
-          html: `<p>${kind} subscription ${subscription.id} ended for ${email}, but the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES) is missing or malformed, so the advocate check is unknown and access was not revoked. The webhook answered 503, so Stripe is redelivering, for about 3 days only.</p><p>Restore the registry configuration and reconcile every deferred event using the Stripe deferred-cancellations runbook. Stripe delivery retries expire.</p><p>Durable record for this event: ${persisted ? 'available' : 'write failed, inspect webhook errors'}.</p><p>Event: ${event.id}</p>`,
+          subject: persisted
+            ? `${kind} subscription end is waiting on the private account registry (Stripe is retrying)`
+            : `${kind} subscription end is waiting on the private account registry and NO durable record could be written`,
+          html: `<p>${kind} subscription ${subscription.id} ended for ${email}, but the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES) is missing or malformed, so the advocate check is unknown and access was not revoked. The webhook answered 503, so Stripe is redelivering, for about 3 days only.</p><p>Restore the registry configuration and reconcile every deferred event using the Stripe deferred-cancellations runbook. Stripe delivery retries expire.</p><p>Durable record for this event: ${persisted ? `available (${(out as { store: string }).store})` : `NOT written (${(out as { errors: string[] }).errors.join('; ')}). Reconcile this event ID by hand from Stripe`}.</p><p>Event: ${event.id}</p>`,
           alertKey: key,
           dedupe: { key, fingerprint },
         });
@@ -1248,6 +1254,16 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
         processedEvents.delete(event.id);
         return NextResponse.json({ received: false, action: 'app_access_retry', reason: 'advocate_registry_unavailable' }, { status: 503 });
       }
+      if (result.revokeFailed) {
+        // A Pro/Team revocation WRITE failed (not a lookup): never a 2xx, or Stripe stops retrying with access still on.
+        // Every write is idempotent; forget the event id so this warm instance does not swallow the retry.
+        processedEvents.delete(event.id);
+        await alertRevocationIncomplete({
+          sb: supabase, capability: 'mindy_app', subscriptionId: subscription.id, email: appEmail, eventId: event.id,
+          eventCreated: event.created, kvFailed: false, profileFailed: false, detail: result.detail,
+        });
+        return NextResponse.json({ received: false, action: 'revocation_incomplete', result }, { status: 500 });
+      }
       if (result.action === 'kept' && result.keep === 'check_failed') await alertCheckFailed('Mindy app', appEmail, result.detail);
       if (result.revokedPro || result.revokedTeam) {
         await recordAccessGrant({
@@ -1263,6 +1279,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
           metadata: { event_id: event.id, result },
         }).catch((e: unknown) => console.error('[stripe-webhook] revoke audit failed (non-fatal):', e));
       }
+      await settleDeferred();
       return NextResponse.json({ received: true, action: `app_access_${result.action}`, result });
     }
 
@@ -1408,8 +1425,25 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     // Set when the Pro Member part could not be decided (registry unknown): the FHC part still runs, then the response
     // is a 503 so Stripe redelivers (both parts are idempotent).
     let membershipRegistryRetry = false;
-    const fhcResponse = (body: Record<string, unknown>) => {
-      if (!membershipRegistryRetry) return NextResponse.json(body);
+    // The Pro revocation write itself failed (not a lookup): the independent FHC work still ran, but the event must not
+    // be acknowledged or Stripe stops retrying while the cancelled membership keeps Pro.
+    let membershipRevokeError: string | null = null;
+    const fhcResponse = async (body: Record<string, unknown>) => {
+      if (membershipRevokeError !== null) {
+        processedEvents.delete(event.id);
+        await alertRevocationIncomplete({
+          sb: supabase, capability: 'membership_pro', subscriptionId: subscription.id, email, eventId: event.id,
+          eventCreated: event.created, kvFailed: false, profileFailed: false, detail: membershipRevokeError,
+        });
+        return NextResponse.json(
+          { ...body, received: false, action: 'revocation_incomplete', fhcAction: body.action, retry: 'membership_pro', reason: 'membership_revoke_failed' },
+          { status: 500 },
+        );
+      }
+      if (!membershipRegistryRetry) {
+        await settleDeferred();
+        return NextResponse.json(body);
+      }
       processedEvents.delete(event.id);
       return NextResponse.json({ ...body, received: false, retry: 'membership_pro', reason: 'advocate_registry_unavailable' }, { status: 503 });
     };
@@ -1450,10 +1484,14 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       else if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
       if (memPlan.action === 'revoke') {
         const { applyMemberGrant } = await import('@/lib/admin/member-grants');
-        const r = await applyMemberGrant({
+        const r: { success: boolean; error?: string } = await applyMemberGrant({
           targetEmail: email, actorEmail: MEMBERSHIP_GRANT_ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false,
           note: `$99 Pro Member plan ${subscription.id} ${subscription.status}`,
-        });
+        }).catch((e: unknown) => ({ success: false, error: e instanceof Error ? e.message : String(e) }));
+        if (!r.success) {
+          membershipRevokeError = r.error || 'membership Pro revoke failed';
+          console.error('[stripe-webhook] membership Pro revoke failed — asking Stripe to retry:', membershipRevokeError);
+        }
         await recordAccessGrant({
           email, capability: 'briefings', action: 'revoke', source: 'stripe_webhook', tier: 'briefings',
           actor: MEMBERSHIP_GRANT_ACTOR, reason: `${event.type} — $99 Pro Member plan ${subscription.id} ${subscription.status}`,
@@ -1480,7 +1518,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     console.log(`[stripe-webhook] FHC subscription ${subscription.id} ended for ${email}:`, plan);
     if (plan.action !== 'revoke') {
       if (plan.action === 'kept' && plan.keep === 'check_failed') await alertCheckFailed('FHC', email, plan.detail);
-      return fhcResponse({ received: true, action: `fhc_access_${plan.action}`, plan });
+      return await fhcResponse({ received: true, action: `fhc_access_${plan.action}`, plan });
     }
 
     // KV first, so the audit row records what KV actually did. Only the keys whose access was revoked: a kept
@@ -1557,7 +1595,7 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       return NextResponse.json({ received: false, action: 'revocation_incomplete', revoked: plan.revoke, kvFailed: !wroteKv, profileFailed }, { status: 500 });
     }
 
-    return fhcResponse({
+    return await fhcResponse({
       received: true,
       action: 'revoked',
       email,

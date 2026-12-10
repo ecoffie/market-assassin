@@ -184,7 +184,7 @@ describe('admin metrics: UNKNOWN on a registry outage, never a fallback number',
     const src = read('src/app/api/stripe-webhook/route.ts');
     expect(src).toMatch(/detail === ADVOCATE_REGISTRY_UNAVAILABLE\) \{\s*\n\s*await alertRegistryRetry\('Mindy app', appEmail\);[\s\S]{0,600}processedEvents\.delete\(event\.id\);\s*\n\s*return NextResponse\.json\(\{ received: false, action: 'app_access_retry'/);
     expect(src).toMatch(/membershipRegistryRetry = true;\s*\n\s*await alertRegistryRetry\('Pro Member \(Mindy Pro\)', email\);/);
-    expect(src).toMatch(/return fhcResponse\(\{ received: true, action: `fhc_access_\$\{plan\.action\}`, plan \}\);/);
+    expect(src).toMatch(/return (?:await )?fhcResponse\(\{ received: true, action: `fhc_access_\$\{plan\.action\}`, plan \}\);/);
   });
 });
 
