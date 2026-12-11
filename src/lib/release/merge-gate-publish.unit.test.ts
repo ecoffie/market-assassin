@@ -11,11 +11,11 @@ const APP = { id: 999001, slug: 'mindy-orbital' };
 const ACTIONS = { id: 15368, slug: 'github-actions' };
 
 function run(over: Partial<GateCheckRun> & { id: number; name: string }): GateCheckRun {
-  return { status: 'completed', conclusion: 'success', started_at: '2026-12-01T00:00:00Z', head_sha: HEAD, app: APP, ...over };
+  return { status: 'completed', conclusion: 'success', started_at: '2024-12-01T00:00:00Z', head_sha: HEAD, app: APP, ...over };
 }
 const verify = run({ id: 1, name: 'verify', app: ACTIONS });
-const approved = run({ id: 10, name: OWNER_APPROVAL_CHECK, started_at: '2026-12-01T01:00:00Z' });
-const declined = run({ id: 11, name: OWNER_APPROVAL_CHECK, conclusion: 'failure', started_at: '2026-12-01T02:00:00Z' });
+const approved = run({ id: 10, name: OWNER_APPROVAL_CHECK, started_at: '2024-12-01T01:00:00Z' });
+const declined = run({ id: 11, name: OWNER_APPROVAL_CHECK, conclusion: 'failure', started_at: '2024-12-01T02:00:00Z' });
 
 /** A HIGH path, so a pass needs the owner approval. */
 const HIGH_FILE = { filename: 'src/lib/mcp/packages.ts', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' };
@@ -25,7 +25,7 @@ const CODEX_PASS: PullReview = {
   login: DEFAULT_CODEX_LOGIN,
   state: 'COMMENTED',
   commitId: null,
-  submittedAt: '2026-12-01T00:30:00Z',
+  submittedAt: '2024-12-01T00:30:00Z',
   body: `Codex verdict: PASS ${HEAD}\nCodex verdict: PASS ${NEXT}`,
   userType: 'Bot',
   appSlug: 'chatgpt-codex-connector',
@@ -41,7 +41,7 @@ function harness(over: { runs: () => GateCheckRun[]; pull?: () => GatePull; revi
     postCheck: async (body) => { posted.push(body); },
     appId: String(APP.id),
     appSlug: APP.slug,
-    now: () => new Date('2026-12-01T03:00:00Z'),
+    now: () => new Date('2024-12-01T03:00:00Z'),
   };
   return { deps, posted };
 }
