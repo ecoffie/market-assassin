@@ -1,0 +1,3999 @@
+{
+  "model": {
+    "id": "meta/muse-glimmer-30b (high)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "meta/muse-glimmer-30b",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.3,
+    "price_out_per_m": 1.2,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "high"
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "gao-protest-v1",
+  "fingerprint": "20aad25c7a7775ab",
+  "summary": {
+    "model": "meta/muse-glimmer-30b (high)",
+    "variant": "facts",
+    "cases": 300,
+    "answered": 293,
+    "coverage": 0.9766666666666667,
+    "base_rate": 0.3333333333333333,
+    "brier": 0.2007496666666669,
+    "brier_base": 0.22222222222222224,
+    "brier_skill": 0.09662649999999895,
+    "auc": 0.740725,
+    "auc_ci95": [
+      0.6782275132275132,
+      0.8000606183067286
+    ],
+    "accuracy": 0.4633333333333333,
+    "accuracy_ci95": [
+      0.41,
+      0.5166666666666667
+    ],
+    "majority_accuracy": 0.3333333333333333,
+    "macro_f1": 0.44485603303278465,
+    "by_period": {
+      "2011": {
+        "cases": 2,
+        "auc": null,
+        "accuracy": 0.5
+      },
+      "2013": {
+        "cases": 3,
+        "auc": null,
+        "accuracy": 1
+      },
+      "2014": {
+        "cases": 35,
+        "auc": 0.74,
+        "accuracy": 0.4857142857142857
+      },
+      "2015": {
+        "cases": 18,
+        "auc": 0.7272727272727273,
+        "accuracy": 0.6111111111111112
+      },
+      "2016": {
+        "cases": 31,
+        "auc": 0.8632478632478633,
+        "accuracy": 0.5161290322580645
+      },
+      "2017": {
+        "cases": 30,
+        "auc": 0.684,
+        "accuracy": 0.6
+      },
+      "2018": {
+        "cases": 37,
+        "auc": 0.7863636363636364,
+        "accuracy": 0.5405405405405406
+      },
+      "2019": {
+        "cases": 23,
+        "auc": 0.6746031746031746,
+        "accuracy": 0.34782608695652173
+      },
+      "2020": {
+        "cases": 28,
+        "auc": 0.76875,
+        "accuracy": 0.42857142857142855
+      },
+      "2021": {
+        "cases": 24,
+        "auc": 0.5703703703703704,
+        "accuracy": 0.2916666666666667
+      },
+      "2022": {
+        "cases": 16,
+        "auc": 0.7916666666666666,
+        "accuracy": 0.5625
+      },
+      "2023": {
+        "cases": 21,
+        "auc": 0.6833333333333333,
+        "accuracy": 0.3333333333333333
+      },
+      "2024": {
+        "cases": 17,
+        "auc": 0.7928571428571428,
+        "accuracy": 0.4117647058823529
+      },
+      "2025": {
+        "cases": 15,
+        "auc": 0.9285714285714286,
+        "accuracy": 0.2
+      }
+    },
+    "cost_usd_total": 0.6064197000000005,
+    "ms_p50": 18076,
+    "fingerprint": "20aad25c7a7775ab"
+  },
+  "rows": [
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s technical evaluations and price/technical tradeoff are documented, consistent with the solicitation’s evaluation scheme, and are within the agency’s discretion, so GAO will find the protest lacks merit."
+      },
+      "ms": 34517,
+      "cost_usd": 0.0026262,
+      "ok": true
+    },
+    {
+      "id": "9debda5a215fbff45b62f850f5619a05",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably evaluated past performance in accordance with the RFP’s relevancy matrix and cumulative-dollar thresholds, the best-value tradeoff favoring CS3’s higher past performance rating over CPT’s lower price was reasonable, and CS3 was eligible for award with an adequate SAM registration."
+      },
+      "ms": 19998,
+      "cost_usd": 0.0017619,
+      "ok": true
+    },
+    {
+      "id": "5a9c5879dae4593985590790848a6bb2",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO finds the task order is within the scope of the underlying multiple-award IDIQ contract and the protester fails to show by clear and convincing evidence that DOL selected the vehicle in bad faith."
+      },
+      "ms": 21381,
+      "cost_usd": 0.0016653,
+      "ok": true
+    },
+    {
+      "id": "3389a18967420f5865957f0d0eba4ec8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO finds VA had a rational basis for the reprocurement and complied with applicable FAR requirements for cancellation and re-solicitation."
+      },
+      "ms": 17955,
+      "cost_usd": 0.0012725999999999998,
+      "ok": true
+    },
+    {
+      "id": "daf4033644537079383310b6114a384c",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.02,
+        "outcome": "denied",
+        "reason": "The RFP contained no incumbent-affiliation requirement and under LPTA the agency properly awarded to the lowest-priced technically acceptable offeror."
+      },
+      "ms": 9535,
+      "cost_usd": 0.0009867,
+      "ok": true
+    },
+    {
+      "id": "fed36a6783953f94e7db147b96ac81aa",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds agency properly rejected proposal because the 8(a) joint venture was not expressly certified by SBA for participation in the 8(a) Program at the time of proposal submission as required by FAR 52.219-18(a)."
+      },
+      "ms": 48335,
+      "cost_usd": 0.0031938,
+      "ok": true
+    },
+    {
+      "id": "265d05fd7fb27fb85f14a3eaef17f447",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO generally defers to an agency’s reasonable past performance evaluation and conclusory disagreement is unlikely to show unreasonableness."
+      },
+      "ms": 9564,
+      "cost_usd": 0.0007305,
+      "ok": true
+    },
+    {
+      "id": "b74d2697c2f0d801b1338756fe3351c5",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "GAO is likely to find the agency misapplied the solicitation’s price realism standard and improperly used an arbitrary average-minus-25-percent cutoff to reject a low firm-fixed-price quotation in a FAR Part 13 simplified acquisition."
+      },
+      "ms": 36445,
+      "cost_usd": 0.0025442999999999998,
+      "ok": true
+    },
+    {
+      "id": "f7c0151e8885850be9d906928aa7d0db",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.78,
+        "outcome": "sustained",
+        "reason": "The agency’s staffing plan evaluation was unreasonable and inconsistent because it relied on an undisclosed internal government staffing estimate as an unstated benchmark and contradicted its own prior findings, undermining the technical ratings and best-value tradeoff."
+      },
+      "ms": 19865,
+      "cost_usd": 0.001614,
+      "ok": true
+    },
+    {
+      "id": "807c5d990bc35eec007711a3ece5baa4",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.78,
+        "outcome": "sustained",
+        "reason": "GAO likely finds the agency unreasonably found iGov compliant with the mandatory auto-tracking/auto-acquire threshold requirement when iGov’s proposal acknowledged the base terminal would need modification to provide that capability."
+      },
+      "ms": 16715,
+      "cost_usd": 0.0024099,
+      "ok": true
+    },
+    {
+      "id": "b8b628a2b03793e8db0364695e2b806d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "The protest is dismissed for lack of an interested party; Trademasters has not shown it holds the required FSS 03FAC contract and thus lacks a reasonable prospect of receiving award under the RFQ."
+      },
+      "ms": 37658,
+      "cost_usd": 0.0023873999999999996,
+      "ok": true
+    },
+    {
+      "id": "a974f02050c5ff1b9a915da71e6a0eec",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO sustains the protest on the improper ambiguous firm-fixed-price level-of-effort term under FAR 16.207 while finding the proposed C4IM support work is within the ITES-3S IDIQ scope."
+      },
+      "ms": 27466,
+      "cost_usd": 0.001932,
+      "ok": true
+    },
+    {
+      "id": "4045824f1420789ee4228194cc463036",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction over the task order awarded to Zolon because it is below the $10 million jurisdictional threshold for civilian agency task order protests, and the effective termination of AMAR’s prior order is untimely or not a proper bid protest."
+      },
+      "ms": 25041,
+      "cost_usd": 0.0016797000000000001,
+      "ok": true
+    },
+    {
+      "id": "add4cea86f5e9a7278231f7118461ae5",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably interpreted the prime/subcontractor provision to require the prime to hold a Schedule contract for each offered IaaS service, so crediting only Knight Point’s own cloud system was proper."
+      },
+      "ms": 10469,
+      "cost_usd": 0.0018978,
+      "ok": true
+    },
+    {
+      "id": "d23fc88bef387650c9711335c883ff57",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s best-value tradeoff between OST’s higher technical score and higher price reasonable and adequately documented under FAR subpart 8.4."
+      },
+      "ms": 17472,
+      "cost_usd": 0.0024291,
+      "ok": true
+    },
+    {
+      "id": "9250025ab8e7deb6f26e8b893e973bc0",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "GAO is likely to find the agency improperly accepted BCS’s alternative pressure washer without adequately verifying it was on BCS’s FSS contract and was equal or comparable to the Landa 1.106-002.0 specifications required by the RFQ."
+      },
+      "ms": 25616,
+      "cost_usd": 0.0019452,
+      "ok": true
+    },
+    {
+      "id": "757c00254f01feaa8bfe56e748cbbc61",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "The protest was filed 12 calendar days after the March 26 debriefing, exceeding GAO’s 10-day debriefing protest timeliness rule under 4 C.F.R. §21.2(a)(2)."
+      },
+      "ms": 32900,
+      "cost_usd": 0.002415,
+      "ok": true
+    },
+    {
+      "id": "a8a7fd9990b9219676bc65f9a18f112d",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency reasonably found Data Matrix’s proposal ineligible because it failed mandatory program manager qualification and other requirements rendering technical subfactors unacceptable, and had no duty to conduct discussions for an ineligible proposal."
+      },
+      "ms": 24786,
+      "cost_usd": 0.0020643,
+      "ok": true
+    },
+    {
+      "id": "ea79d0792be90e89fd26a7cb9a307076",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.72,
+        "outcome": "sustained",
+        "reason": "The agency did not establish a rational nexus between the 20 g/10cm2/24hr fluid handling requirement and its actual clinical need and market research showed no capable sources."
+      },
+      "ms": 29365,
+      "cost_usd": 0.0022332,
+      "ok": true
+    },
+    {
+      "id": "1c76e287af89f446d141c92d34a0e596",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO finds the RFQ evaluation factors and stated relative importance are sufficiently specific to permit meaningful proposal preparation and evaluation."
+      },
+      "ms": 24433,
+      "cost_usd": 0.0015753,
+      "ok": true
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s human resource management and past performance ratings, cost realism adjustments and best-value tradeoff are reasonably documented and consistent with the RFP’s tradeoff scheme."
+      },
+      "ms": 26129,
+      "cost_usd": 0.0019893,
+      "ok": true
+    },
+    {
+      "id": "532c5724103436738f973de00a9a5f9c",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency’s pass/fail technical acceptability determination is reasonable on the record presented and the protester has not shown the awardee’s quotation failed to meet the FID specifications or that any evaluation error was prejudicial."
+      },
+      "ms": 25998,
+      "cost_usd": 0.002103,
+      "ok": true
+    },
+    {
+      "id": "387ee8b67506489c7c0b99664e4933fd",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "GAO dismisses the protest as outside its jurisdiction because an alleged violation of 38 U.S.C. §§ 8127-8128, the VA SDVOSB preference statute, is not a procurement law or regulation reviewable under 31 U.S.C. § 3551."
+      },
+      "ms": 23783,
+      "cost_usd": 0.0017199000000000001,
+      "ok": true
+    },
+    {
+      "id": "31b47e7206c296a7777a2da8a9ff85ad",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "GAO lacks bid protest jurisdiction over the agency’s decision not to exercise BPA options and performance evaluations, which are contract administration matters not a procurement action."
+      },
+      "ms": 9769,
+      "cost_usd": 0.0009269999999999999,
+      "ok": true
+    },
+    {
+      "id": "6cd895693f3f3e96cb5647a844dff271",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.88,
+        "outcome": "sustained",
+        "reason": "GAO finds the Randolph-Sheppard Act priority was improperly included because the solicitation is for food service attendant support where the FSO retains operational control of the galleys, not for operation of a cafeteria to which the RSA applies."
+      },
+      "ms": 25898,
+      "cost_usd": 0.0021353999999999995,
+      "ok": true
+    },
+    {
+      "id": "1d522703fcf15d0336953d05382e25bc",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds DLA’s market research reasonably supported the conclusion that there was no reasonable expectation of offers from two or more small businesses capable of supplying fuel manufactured by small business refineries at fair market prices, and the partial SDVOSB set-aside for VA deliveries was statutorily based, so the decision not to set aside the remainder and to seek a nonmanufacturer waiver only for the set-aside CLINs was unobjectionable."
+      },
+      "ms": 30817,
+      "cost_usd": 0.0023780999999999997,
+      "ok": true
+    },
+    {
+      "id": "57c86392925cd49e110dcba817855355",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "The agency improperly evaluated the joint venture’s experience by crediting the mentor member’s incumbent experience without adequately accounting for the protégé’s lack of relevant experience and the solicitation’s instruction that joint venture entity experience is more relevant than individual member experience."
+      },
+      "ms": 19580,
+      "cost_usd": 0.0028562999999999996,
+      "ok": true
+    },
+    {
+      "id": "f455a6f6a4c2bba6f303a8e218e47223",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds ASM has not shown an actual, apparent or unmitigated organizational conflict of interest that renders Booz Allen ineligible, and the agency reasonably concluded any prior involvement was not an OCI or was adequately mitigated."
+      },
+      "ms": 24886,
+      "cost_usd": 0.0017574,
+      "ok": true
+    },
+    {
+      "id": "71bb0768ce195b6bbf550dd016256f15",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency reasonably exercised discretion in structuring fixed-price and payment terms for commercial services and the protester did not demonstrate the terms are unreasonable or unduly restrictive of competition."
+      },
+      "ms": 22068,
+      "cost_usd": 0.001689,
+      "ok": true
+    },
+    {
+      "id": "61bf9917100696b5f8eab62ff66111b9",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s best value tradeoff reasonable and the protester provides no credible evidence that the submission server improperly rejected its quotation."
+      },
+      "ms": 22306,
+      "cost_usd": 0.0013896,
+      "ok": true
+    },
+    {
+      "id": "86a847ab17e6eb8fa35ccac269c938ec",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "Allosense never submitted a timely responsive quotation to the designated contracting office so it lacks standing as an interested party and the agency reasonably determined a competitive procurement was appropriate and an SBIR Phase III sole-source award was not practicable."
+      },
+      "ms": 30552,
+      "cost_usd": 0.002442,
+      "ok": true
+    },
+    {
+      "id": "ffe242b362ef12c8db19b64fe7669041",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably verified CVP’s technical narratives against the self-scoring worksheet and properly determined the proposal fell below the 4,200-point minimum for technical acceptability, so elimination from the competition was consistent with the solicitation."
+      },
+      "ms": 36137,
+      "cost_usd": 0.0023679,
+      "ok": true
+    },
+    {
+      "id": "4ef7222baa6c0e434c27fbff6f8fccc8",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "The sole-source and bundling challenges were known no later than the September 30 solicitation/presolicitation notice, so the January 9 filing is untimely under 4 C.F.R. §21.2(a)(2); Rotair also lacks interested-party standing as an Army-debarred non-approved source for the parts."
+      },
+      "ms": 43635,
+      "cost_usd": 0.0028629,
+      "ok": true
+    },
+    {
+      "id": "12ba58de6fb17c0f51eac37e46323f32",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency’s finding that A&T’s proposal did not provide an adequate, non-restating technical approach for testing MDM configuration changes on representative devices is a reasonable interpretation of the LPTA criteria and the proposal as submitted."
+      },
+      "ms": 29269,
+      "cost_usd": 0.001893,
+      "ok": true
+    },
+    {
+      "id": "95e9e1479412781eaacdde604b593620",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "The agency improperly permitted correction of a non-apparent, non-clerical pricing error; Talion had the actual subcontractor quotation before bid submission and cannot prove by clear and convincing evidence a clerical mistake, so the correction was improper."
+      },
+      "ms": 50311,
+      "cost_usd": 0.0027504,
+      "ok": true
+    },
+    {
+      "id": "1fe46bebf3de5a6569a15664ea7d0281",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.78,
+        "outcome": "sustained",
+        "reason": "GAO found the solicitation’s tiered application of the Buy American Act to small-business tiers is inconsistent with the SBA nonmanufacturer rule waiver, which permits a small-business nonmanufacturer to supply products without regard to place of manufacture, so the Trade Agreements Act must govern the small-business tiers as well."
+      },
+      "ms": 62061,
+      "cost_usd": 0.00372,
+      "ok": true
+    },
+    {
+      "id": "93b1dbc78a7c365eda19bbe3fc74dded",
+      "truth": "denied",
+      "period": "2016",
+      "answer": null,
+      "ms": 36972,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "50f218cef37b3c610edec9403bd47402",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO likely finds no substantiated impermissible conflict and the selection of the lower-priced offeror with equal outstanding non-price ratings is reasonable under a best-value tradeoff where non-price factors are more important than price."
+      },
+      "ms": 7106,
+      "cost_usd": 0.0010869,
+      "ok": true
+    },
+    {
+      "id": "8cdfba28f5cfdd13152765dd151d11f5",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency’s technical ratings and best-value tradeoff are reasonable and consistent with the RFP, and any alleged failure to credit proposal content is adequately explained by the discussion requirements and the evaluators’ documented findings."
+      },
+      "ms": 12110,
+      "cost_usd": 0.0023115,
+      "ok": true
+    },
+    {
+      "id": "c616ca3739ceac099916c49c0d35180f",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s exceptionally low price risk assessment and repeated discussions were reasonable under the RFP’s express authority and were not misleading, and the price evaluation was not disparately applied to SAIC."
+      },
+      "ms": 19510,
+      "cost_usd": 0.0030927,
+      "ok": true
+    },
+    {
+      "id": "e77e5980b048601365ca11f871e010c3",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "dismissed",
+        "reason": "GAO dismisses the protest because the protester has not shown a protestable contract or task order award was made and the challenge to alleged trip orders is untimely or outside GAO’s jurisdiction."
+      },
+      "ms": 38467,
+      "cost_usd": 0.0020751,
+      "ok": true
+    },
+    {
+      "id": "fb303047230537a8a84370611ebe3d5b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably determined the awardee technically acceptable under the LPTA scheme and the protester lacks prejudice because its own final proposal remained non-compliant with the mandatory active SAM registration requirement despite repeated discussions."
+      },
+      "ms": 41822,
+      "cost_usd": 0.002811,
+      "ok": true
+    },
+    {
+      "id": "cfef46729382e048bda64c213e2e312a",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s proposal evaluation and source selection decision reasonable and consistent with the task order request criteria."
+      },
+      "ms": 27008,
+      "cost_usd": 0.0015687,
+      "ok": true
+    },
+    {
+      "id": "6f3d3d9225d1ee651cd53373a6ca45ec",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "VA has no duty to individually notify an incumbent of a solicitation and SAM.gov notification failures are not agency action, so the protester is not an interested party and cannot show prejudice."
+      },
+      "ms": 17157,
+      "cost_usd": 0.0010038,
+      "ok": true
+    },
+    {
+      "id": "ea540a66e8032cfb52fcf008138b8ffe",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the protester did not demonstrate a material misrepresentation of key personnel availability or an unreasonable, inconsistent evaluation under the solicitation’s best-value criteria."
+      },
+      "ms": 19900,
+      "cost_usd": 0.0014229000000000002,
+      "ok": true
+    },
+    {
+      "id": "5f1f1b5aa925c4f7ce8536db0b59a9b8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.78,
+        "outcome": "sustained",
+        "reason": "GAO likely finds the Air Force improperly used prototype OTA authority to procure commercial COVID-19 testing supplies rather than for prototype development."
+      },
+      "ms": 12731,
+      "cost_usd": 0.0017279999999999997,
+      "ok": true
+    },
+    {
+      "id": "d79f71819ef4d0132a56d7832f86edda",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO finds no credible evidence that IntePros knowingly misrepresented the proposed program manager’s availability at proposal submission and treats the post-award resignation/employment change as an insufficient basis for a material misrepresentation finding."
+      },
+      "ms": 33070,
+      "cost_usd": 0.0022578,
+      "ok": true
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO finds the FBO posting did not provide adequate constructive notice so the protest is timely, but the agency’s past performance evaluation is reasonable and the documented best-value tradeoff between a one-level confidence difference and a 24.84% price premium is not unreasonable."
+      },
+      "ms": 66712,
+      "cost_usd": 0.0039585,
+      "ok": true
+    },
+    {
+      "id": "5892c158713f0445dc3c0c8d702ceae8",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "GAO is likely to find the agency unreasonably rated APLS acceptable under the small business participation factor and accepted its cost/price proposal despite material internal inconsistencies between the small business commitment, technical/management proposal, and cost/price proposal."
+      },
+      "ms": 35142,
+      "cost_usd": 0.0025236,
+      "ok": true
+    },
+    {
+      "id": "57121c7bc1eb791f6a45d13f159a7adb",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO finds the engineering technician assistant services sought under the TORP fall within the class of work described in the underlying IDIQ contract and denies the out-of-scope challenge on the merits."
+      },
+      "ms": 31374,
+      "cost_usd": 0.0018116999999999999,
+      "ok": true
+    },
+    {
+      "id": "b68f0b1af6d3432542efb6cde6fbab9f",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction over WMATA because the Washington Metropolitan Area Transit Authority is not a federal agency subject to 31 U.S.C. 3551."
+      },
+      "ms": 9679,
+      "cost_usd": 0.0007881,
+      "ok": true
+    },
+    {
+      "id": "e523d7dd8851d10cdacae8c2e2622ce8",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The agency reasonably concluded the offeror was the T&M Guard joint venture based on the proposal’s certifications and joint venture agreement, and the solicitation expressly required a joint venture offeror to have an active SAM registration at proposal submission, which was absent."
+      },
+      "ms": 9427,
+      "cost_usd": 0.0018917999999999997,
+      "ok": true
+    },
+    {
+      "id": "60961abc644a45701c7f589e0da2aadc",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.78,
+        "outcome": "sustained",
+        "reason": "The SSA’s undocumented and inconsistent independent removal of strengths and weaknesses from the SSEB’s evaluation rendered the technical assessment unreasonable and unequal, precluding a rational best-value tradeoff."
+      },
+      "ms": 48769,
+      "cost_usd": 0.0029262,
+      "ok": true
+    },
+    {
+      "id": "9d8323eb8f59ee61b5a7e98f7ed1d852",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO is likely to find the agency’s documented failures to meet solicitation requirements for four management plan elements support the unacceptable rating and the resulting ineligibility determination."
+      },
+      "ms": 39376,
+      "cost_usd": 0.0021647999999999997,
+      "ok": true
+    },
+    {
+      "id": "3efc7728883f99b54b3d8cf02011dbb1",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO is likely to find the agency’s determination that KMS failed to address the material OpenStack requirement reasonable and that exclusion from the competitive range based on an unacceptable technical approach rating and unacceptable performance risk was proper."
+      },
+      "ms": 34064,
+      "cost_usd": 0.0019083,
+      "ok": true
+    },
+    {
+      "id": "e4a9d28b247ff08edd2ce2ad91d1a7d5",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.72,
+        "outcome": "sustained",
+        "reason": "Agency unreasonably evaluated PTSI’s key personnel as only marginally weak despite the solicitation’s mandatory TS/SCI clearance with full scope polygraph at award requirement for the program manager and improperly mitigated personnel weaknesses with strengths in other subfactors."
+      },
+      "ms": 38787,
+      "cost_usd": 0.0025238999999999995,
+      "ok": true
+    },
+    {
+      "id": "be76a3f789d204952b20cb21e5f380dd",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.02,
+        "outcome": "dismissed",
+        "reason": "GAO will find it lacks jurisdiction to review FedBid’s private account suspension and the agency’s use of FedBid’s terms is not an improper agency exclusion of the protester."
+      },
+      "ms": 23961,
+      "cost_usd": 0.0012675,
+      "ok": true
+    },
+    {
+      "id": "100f5c6c4cff741058d1c3626e0e3b33",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical, past performance and best-value tradeoff evaluations reasonable and adequately documented under FAR 16.505 and the OASIS task order solicitation."
+      },
+      "ms": 15033,
+      "cost_usd": 0.0009702,
+      "ok": true
+    },
+    {
+      "id": "cb25adbaa0b81de1e5cfef47a16a2e9e",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO is likely to find the agency unreasonably credited Triple Canopy with Centerra’s incumbent past performance that was not proposed as a reference and was only asserted after agency prompting in discussions, rendering the past performance evaluation and resulting source selection unreasonable."
+      },
+      "ms": 16177,
+      "cost_usd": 0.0027893999999999996,
+      "ok": true
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO will find the agency’s technical and past performance evaluations reasonable and the alleged OCI adequately mitigated under the solicitation’s independence criteria, consistent with its prior denial in Q2 Administrators."
+      },
+      "ms": 9666,
+      "cost_usd": 0.0015189000000000001,
+      "ok": true
+    },
+    {
+      "id": "dc3f996141a6a590d783ffe0d1156f10",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO finds the agency’s source selection decision relied on a material factual misstatement that all four of THOR’s references were highly relevant when reference 4 was only rated relevant, tainting the best-value tradeoff."
+      },
+      "ms": 10998,
+      "cost_usd": 0.0019611,
+      "ok": true
+    },
+    {
+      "id": "5d3d4f36c47d29666cd4e3210fe39696",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s market research reasonably supports the unrestricted determination and the protester does not identify a specific ambiguous or unduly restrictive RFP provision."
+      },
+      "ms": 17167,
+      "cost_usd": 0.0016413,
+      "ok": true
+    },
+    {
+      "id": "5a64694234a68b8701ae8f2213938969",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s technical, past performance and price evaluations and the best-value tradeoff leading to award to ASRC were reasonable and consistent with the RFP."
+      },
+      "ms": 11892,
+      "cost_usd": 0.0010635,
+      "ok": true
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the substantial confidence past performance assessment of the low-priced offeror reasonable and the price-ordered evaluation/award scheme consistent with the disclosed RFP, with any excess reference submission harmless and no prejudice shown."
+      },
+      "ms": 26350,
+      "cost_usd": 0.0023477999999999997,
+      "ok": true
+    },
+    {
+      "id": "c3674aa9c9f877a0ca78117841d8b869",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s technical ratings, cost realism adjustments and best-value tradeoff reasonable and the protester has not shown discussions regarding costs were misleading."
+      },
+      "ms": 20591,
+      "cost_usd": 0.0018066,
+      "ok": true
+    },
+    {
+      "id": "f11a8b132e41b61e8cba5645eb7d1060",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO will defer to the agency's classified-based responsibility determination that a C force protection risk rating renders APL non-responsible for national security reasons, which is within the contracting officer's broad discretion."
+      },
+      "ms": 23397,
+      "cost_usd": 0.0017495999999999998,
+      "ok": true
+    },
+    {
+      "id": "6e29b5cbcc6859ae115ff454018c2eef",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "An offeror is responsible for obtaining and complying with solicitation amendments properly issued, and the agency properly posted Amendment 2 with the revised pricing spreadsheet that other offerors used."
+      },
+      "ms": 7387,
+      "cost_usd": 0.0012519,
+      "ok": true
+    },
+    {
+      "id": "938603590883bd6cde7ddc19d1f10151",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s evaluation of McGoldrick’s organization and technical approach, including the remaining weaknesses and significant weakness, reasonable and consistent with the RFP, and the source selection authority’s decision not to advance the proposal to phase 2 is supported."
+      },
+      "ms": 14520,
+      "cost_usd": 0.0014664,
+      "ok": true
+    },
+    {
+      "id": "9c240d56e9efa4bb9b0e787e9fb3727a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably considered the disclosed conflict information and reasonably interpreted the Section 508 requirement to permit an acceptable rating contingent on post-award remediation of identified PAT deficiencies."
+      },
+      "ms": 41697,
+      "cost_usd": 0.0032688,
+      "ok": true
+    },
+    {
+      "id": "0ad9b3f1458fc2d4fe12333af070006e",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the 8(a) program is discretionary and prior 8(a) set-asides do not obligate the Army to continue using 8(a) or obtain SBA concurrence to procure the Yellow Ribbon event with a large business."
+      },
+      "ms": 17653,
+      "cost_usd": 0.0024384000000000003,
+      "ok": true
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "The SSA impermissibly re-evaluated GID’s proposal by disregarding an SSEB-assigned weakness and adding an un-evaluated strength, and unreasonably discounted Patricio’s SSEB-assessed strengths in the best-value tradeoff."
+      },
+      "ms": 10874,
+      "cost_usd": 0.0019635,
+      "ok": true
+    },
+    {
+      "id": "6845930b96c452ef2e001975e560b80c",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.72,
+        "outcome": "sustained",
+        "reason": "GAO finds VA improperly awarded to an offeror that was not a VA-verified SDVOSB as required by the solicitation and 38 U.S.C. §8127, and the agency’s rule-of-two/set-aside determination was not supported, rendering the award improper."
+      },
+      "ms": 21903,
+      "cost_usd": 0.0015204,
+      "ok": true
+    },
+    {
+      "id": "6de075b02d2e1d81aed4da0d557ebd98",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "The agency improperly relied on RedJack’s discussion responses and staffing analysis that were not incorporated into its final proposal revision in evaluating labor hours as resolved, contrary to the RFP instruction that only the submitted proposal would be considered."
+      },
+      "ms": 31837,
+      "cost_usd": 0.0023979,
+      "ok": true
+    },
+    {
+      "id": "1a6569f48448616574f7a0864b5c3d00",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency reasonably interpreted the solicitation and DSS guidance to require the CAGE code under which the FSS contract is held to also hold the required secret facility clearance, and BDO did not demonstrate CAGE 32ZC7 has an active FCL."
+      },
+      "ms": 17121,
+      "cost_usd": 0.0027189,
+      "ok": true
+    },
+    {
+      "id": "6540d9fdb145a5628064336c7f3c76f0",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the Coast Guard’s decision to permit continued performance under the small business set-aside is reasonable and consistent with FAR size-status and termination discretion."
+      },
+      "ms": 22749,
+      "cost_usd": 0.0013137000000000001,
+      "ok": true
+    },
+    {
+      "id": "f22f8f7305bab99eeae21682b72c76df",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The RFP unambiguously required fully-burdened ceiling labor rates for every labor category and contract period and expressly warned that any omission renders the offer ineligible, and the agency reasonably found Business Integra’s blank and $0.00 entries to be a material non-conformity."
+      },
+      "ms": 20482,
+      "cost_usd": 0.0015033,
+      "ok": true
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "The agency unreasonably accepted CORE DC’s letter of intent and a third-party master lease as valid proof of right-to-use under the site validity and suitability element despite the solicitation expressly limiting acceptable evidence to deeds, leases, bills of sale, options to lease, options to buy, contingency leases or contingency deeds, constituting unequal treatment and improper evaluation."
+      },
+      "ms": 26038,
+      "cost_usd": 0.0021369,
+      "ok": true
+    },
+    {
+      "id": "ce0b0745b5bc92966f9353a7cc8efbe4",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s technical and past performance evaluations and best-value source selection reasonably based on Inserso’s higher technical approach rating under a non-price significantly more important scheme."
+      },
+      "ms": 21399,
+      "cost_usd": 0.0017343,
+      "ok": true
+    },
+    {
+      "id": "49097218d6fef5a7ece289aeaca7923e",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO typically defers to an agency’s discretionary responsibility determination and its decision whether to seek BAFOs, and the protester has not shown the non-responsibility finding was unreasonable or prejudicial."
+      },
+      "ms": 16829,
+      "cost_usd": 0.0012069,
+      "ok": true
+    },
+    {
+      "id": "2caccb2ff27baa7785fa89caa6166bef",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO will likely find the Department’s small-business set-aside determination reasonable because the record shows adequate market research supporting a reasonable expectation of at least two responsible small-business offers at fair market prices."
+      },
+      "ms": 19940,
+      "cost_usd": 0.001407,
+      "ok": true
+    },
+    {
+      "id": "1f53d698423304584bf2186c89ba7620",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "Both offerors received identical blue/excellent technical and low-risk past performance ratings and the agency’s selection of the lower-priced proposal as best value was reasonable and consistent with the solicitation’s significantly greater than price weighting for non-price factors."
+      },
+      "ms": 13060,
+      "cost_usd": 0.0017484,
+      "ok": true
+    },
+    {
+      "id": "89a1cacaee58c942189f6385bbe89a3f",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": null,
+      "ms": 37909,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "The agency unreasonably evaluated Metris’ revised quotation as technically acceptable despite its 45-page submission exceeding the solicitation’s 20-page technical limit that the agency said it would not consider, making the evaluation of Metris’ required ZARs and other materials unreasonable."
+      },
+      "ms": 63812,
+      "cost_usd": 0.0035271,
+      "ok": true
+    },
+    {
+      "id": "b18746dc39d3cb758342b53c72157ae5",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The agency reasonably found ThermoAir’s quotation failed to provide the required technical literature to show compliance and the protester did not cure the identified deficiencies during discussions."
+      },
+      "ms": 10538,
+      "cost_usd": 0.0017772,
+      "ok": true
+    },
+    {
+      "id": "318cc961025f9a74f299a3d9a0fc3c82",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The solicitation made oral presentations and a competitive range/discussions permissive, price realism was discretionary for this fixed-price procurement, and the agency’s tradeoff and FAR 52.222-46 compensation evaluation were reasonable."
+      },
+      "ms": 59096,
+      "cost_usd": 0.0031917,
+      "ok": true
+    },
+    {
+      "id": "c72d2470890761782088a908ece02f27",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO would find the agency reasonably enforced the solicitation’s requirement that Attachment J.6 be signed by a warranted contracting officer and that verifiable documentation be submitted, and CTEC’s clarification response was nonresponsive to the agency’s limited request."
+      },
+      "ms": 25660,
+      "cost_usd": 0.0021785999999999997,
+      "ok": true
+    },
+    {
+      "id": "4b0df5622e5e0f9dbe232975c5cf8aba",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency reasonably relied on the ISFD and security-office inquiries to find that the CAGE code and facility information submitted in Engility’s DD Form 254 did not demonstrate the required Top Secret facility clearance at the time of proposal, and it was not required to consider post-submission clarification or to wait for merger/novation processing under the solicitation’s no-sponsorship/no-wait provisions."
+      },
+      "ms": 57991,
+      "cost_usd": 0.0034806,
+      "ok": true
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.9,
+        "outcome": "sustained",
+        "reason": "Agency conducted price negotiations with CACI alone and lacked contemporaneous documentation of a best-value selection before discussions, while evaluation continued after discussions began, constituting unequal discussions."
+      },
+      "ms": 39945,
+      "cost_usd": 0.0023907,
+      "ok": true
+    },
+    {
+      "id": "28ff7d778109b28486a5990ac7e80376",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The Navy verified SFR’s SAM registration as active immediately before award and the protester does not show the registration was inactive at the time of award, so the agency’s reliance on SAM is reasonable."
+      },
+      "ms": 46706,
+      "cost_usd": 0.0026085,
+      "ok": true
+    },
+    {
+      "id": "f449cbb6de2223f339bab9bfb8bc6836",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.9,
+        "outcome": "sustained",
+        "reason": "GAO finds the agency unreasonably equated Aegis and Global as essentially equal by ignoring differing technical subfactor ratings and strengths/weaknesses and failed to perform a required best-value tradeoff where non-price factors were significantly more important than price, with additional past performance evaluation concerns."
+      },
+      "ms": 24241,
+      "cost_usd": 0.0017006999999999999,
+      "ok": true
+    },
+    {
+      "id": "e1a76d3379ac9f1693f7aa06b817c977",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably enforced the clearly stated administrative requirements and the exclusion for non-compliant DD Form 254 format and missing DITCO instruction response was proper."
+      },
+      "ms": 17158,
+      "cost_usd": 0.0026316,
+      "ok": true
+    },
+    {
+      "id": "67a3176b000a21e5fabf5278816bb6b5",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO finds the agency properly applied the lowest-price-technically-acceptable scheme and calculated total evaluated prices in accordance with the solicitation, and was not required to conduct discussions with higher-priced offerors."
+      },
+      "ms": 49763,
+      "cost_usd": 0.0032357999999999996,
+      "ok": true
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO likely finds the SSA reasonably determined the two proposals were equal under the past performance and technical capability factors that were significantly more important than price, and that selecting the lower-priced offeror on that basis was a permissible best-value tradeoff, with no showing of unequal discussions or evaluation error."
+      },
+      "ms": 22837,
+      "cost_usd": 0.0017337000000000001,
+      "ok": true
+    },
+    {
+      "id": "a8289dd67d33d8dcc4999edca37792f2",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "A protest of solicitation terms filed after task order award is untimely under 4 C.F.R. § 21.2(a)(1) and the passage-of-time/pandemic argument does not state a valid basis for relief."
+      },
+      "ms": 9408,
+      "cost_usd": 0.0013274999999999997,
+      "ok": true
+    },
+    {
+      "id": "2a18f03fba4c47083ee7b22cf03dc9de",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the bid nonresponsive for failing to provide the Buy American cost documentation required by the IFB, and sealed-bid nonresponsiveness cannot be cured by post-opening clarification."
+      },
+      "ms": 52322,
+      "cost_usd": 0.0033201,
+      "ok": true
+    },
+    {
+      "id": "45b95f0d0154af808ed18d420ce15b8f",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "GAO lacks bid protest jurisdiction to review an agency’s decision to reject an unsolicited proposal and the protester has no entitlement to discussions or to a sole-source award."
+      },
+      "ms": 32638,
+      "cost_usd": 0.0018968999999999998,
+      "ok": true
+    },
+    {
+      "id": "84bb27e45129b0230e862a45013662b3",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO is likely to find the agency’s technical ratings reasonable and the best-value selection of SAS consistent with the stated evaluation scheme, so the protest on misevaluation and source selection is denied."
+      },
+      "ms": 29145,
+      "cost_usd": 0.0016959,
+      "ok": true
+    },
+    {
+      "id": "fac7a420ffb6552f1af9ac1bd781af81",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency made the DFARS-required D&F for LPTA and GAO defers to the reasonable determination that the support services requirements are clearly defined, and an invitation for alternate proposals does not make an LPTA evaluation scheme improper."
+      },
+      "ms": 33538,
+      "cost_usd": 0.0020529000000000003,
+      "ok": true
+    },
+    {
+      "id": "6ea91de5919bb0788cfb281c437f5b8d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "The agency’s technical superiority findings rely in part on unstated/extra-proposal information such as the DSS rating and on distinctions within the same good adjectival rating, making the best-value tradeoff unreasonable."
+      },
+      "ms": 29754,
+      "cost_usd": 0.0020589000000000002,
+      "ok": true
+    },
+    {
+      "id": "7f8c8ca9d9586615b70dac163d2b990b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s present-value price evaluation reasonable and adequately documented by the final present value analyses and supplemental cost-benefit confirmation, with no showing of unequal treatment or failure to apply solicitation-required cost adjustments."
+      },
+      "ms": 24632,
+      "cost_usd": 0.0023844,
+      "ok": true
+    },
+    {
+      "id": "b4f210e69eee7b26a339596b4a1a0eb4",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s aggregate price reasonableness review, including outlier substantiation and verification of delivered prices, was consistent with the solicitation’s lowest-priced technically acceptable criteria and the record does not show a material waiver benefiting the awardee."
+      },
+      "ms": 18145,
+      "cost_usd": 0.0025896,
+      "ok": true
+    },
+    {
+      "id": "c014f9952e7fcbd3a0f258b0a49492e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The solicitation required only price reasonableness, completeness and fairness with no price realism evaluation, and the agency’s affirmative responsibility determination under FAR part 13 and the Service Contract Act is entitled to deference absent a showing of unreasonableness."
+      },
+      "ms": 11149,
+      "cost_usd": 0.0016121999999999998,
+      "ok": true
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency’s past performance assessment and best-value tradeoff are reasonable and consistent with the solicitation, with both offerors receiving the same substantial confidence rating and the agency documenting qualitative differences favoring Gear’s more extensive, higher-value Afghanistan experience."
+      },
+      "ms": 17389,
+      "cost_usd": 0.0026903999999999995,
+      "ok": true
+    },
+    {
+      "id": "cdf737e75134f320a010258772575a21",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "GAO finds a FAR 8.405-3 BPA solicitation may properly be limited to FSS contract holders and synopsis/presolicitation notice is not required for FSS-based acquisitions, so the competition restriction and notice arguments are not sustained."
+      },
+      "ms": 17251,
+      "cost_usd": 0.0015906,
+      "ok": true
+    },
+    {
+      "id": "f6eb1f871412d1dfe5fc2c3ba8bdca82",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO likely defers to the agency’s reasonable technical judgments where MetroStar received a Satisfactory overall technical rating and a higher evaluated price than the Very Good-rated awardees, with no persuasive showing of unequal or unreasonable evaluation or a flawed best-value tradeoff."
+      },
+      "ms": 20826,
+      "cost_usd": 0.0023750999999999998,
+      "ok": true
+    },
+    {
+      "id": "acfb46831b9691e9fbca5088d4cb999f",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency reasonably evaluated Parsons as marginal technically with weaknesses including a significant weakness while SRC received a good rating with strengths, and the best-value tradeoff favoring higher technical merit over lower cost is consistent with the RFP."
+      },
+      "ms": 8990,
+      "cost_usd": 0.0014295,
+      "ok": true
+    },
+    {
+      "id": "6e13802a990d76e87c6de053aa0dbb80",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "The agency impermissibly engaged in discussions with Manus by allowing it to supplement its proposal with additional samples to verify equality of all offered items while rejecting Marathon’s late submission of mandatory references, constituting unequal discussions/treatment."
+      },
+      "ms": 41190,
+      "cost_usd": 0.0032297999999999997,
+      "ok": true
+    },
+    {
+      "id": "53d998dd258d0f2136b07f77a36c36c1",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "GAO found the agency unreasonably required verification of an adequate accounting system for Shivoy’s CTA member beyond what the solicitation required for phase 1 go/no-go acceptability."
+      },
+      "ms": 18165,
+      "cost_usd": 0.002487,
+      "ok": true
+    },
+    {
+      "id": "4e65248e265e833084091e4945128a28",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably determined RUSH’s bid was responsive and there was no material deviation warranting rejection, so the protest is denied on the merits."
+      },
+      "ms": 15004,
+      "cost_usd": 0.0013299,
+      "ok": true
+    },
+    {
+      "id": "5f8ecc77d3ebcf4c18299e1aeeac98ec",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The evaluation notice identified a specific labor-hours deficiency and the agency was not required to disclose its internal calculation methodology, and SCT failed to cure the deficiency in its final proposal revision, while the OCI allegation is unsupported on the record."
+      },
+      "ms": 8128,
+      "cost_usd": 0.0014823,
+      "ok": true
+    },
+    {
+      "id": "486ba862ba100804b5d773dad46479af",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency had discretionary authority under FAR subpart 8.4 to set aside an FSS order for WOSBs and its market research provided a reasonable basis to expect at least two WOSB quotations at a fair price, so the set-aside is not arbitrary."
+      },
+      "ms": 41118,
+      "cost_usd": 0.0032091,
+      "ok": true
+    },
+    {
+      "id": "86cfaa551e04e5bd75a77788d35e8771",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "The agency’s post-award reevaluation applied a price calculation for uncommon escalators that was not set forth in the RFP and deviated from the evaluation methodology offerors were required to follow, constituting an improper change in evaluation criteria."
+      },
+      "ms": 17148,
+      "cost_usd": 0.0024828,
+      "ok": true
+    },
+    {
+      "id": "69d970653820a1fba622f751008c2f0b",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO denies the protest; a past performance questionnaire is not required for a FAR Part 12/13 simplified acquisition and the agency’s evaluation of price and technical acceptability is reasonable, and there is no showing the awardee’s $59,897 price was unreasonably low or prejudicial."
+      },
+      "ms": 28459,
+      "cost_usd": 0.0021276,
+      "ok": true
+    },
+    {
+      "id": "fe4a15a9674524fbe8b1e9be907279e5",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The CSO and the awarded BOAs expressly authorize iterative prototyping and post-award design refinement with separate prototype projects, so the prototype task order to Peraton is within scope and the unmitigable OCI allegation is unsupported."
+      },
+      "ms": 16383,
+      "cost_usd": 0.0015440999999999999,
+      "ok": true
+    },
+    {
+      "id": "d1e416347e2980cb6ff1d7a6830f4212",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s evaluation reasonable, the price and debriefing challenges lack merit, and the page-limit objection is untimely or not prejudicial, so no protest ground is sustained."
+      },
+      "ms": 23482,
+      "cost_usd": 0.0015726,
+      "ok": true
+    },
+    {
+      "id": "4093b7534bd38609d80bf208a6695974",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the solicitation unambiguously required task order course prices not to exceed the IDIQ ceiling prices and that the agency reasonably enforced that requirement and was not required to conduct discussions where the RFP stated award would be made without discussions."
+      },
+      "ms": 24644,
+      "cost_usd": 0.0035570999999999992,
+      "ok": true
+    },
+    {
+      "id": "18cf57575cd95785013c32aea8989fbc",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably determined that Logistical Support LLC is the approved source listed in the RFP with facility CAGE 55064 and that CAGE 1HFE7 is the same facility’s administrative CAGE, so the qualification/approved-source requirement was satisfied and the best-value tradeoff was reasonable."
+      },
+      "ms": 41079,
+      "cost_usd": 0.0031359,
+      "ok": true
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.72,
+        "outcome": "sustained",
+        "reason": "The record shows OGS received consistently higher technical ratings, including Major Benefits where HHB received only Minor Benefits or Meets the Standard, under a technical factor significantly more important than price, making the SSA’s 20% price-based tradeoff unreasonable."
+      },
+      "ms": 14794,
+      "cost_usd": 0.0013100999999999998,
+      "ok": true
+    },
+    {
+      "id": "73251632705c106c0f7a3dc3780d27bd",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s RFI market research and subsequent evaluation of Raytheon’s capability statements provide a reasonable basis for the only-one-source determination under FAR 6.302-1."
+      },
+      "ms": 32585,
+      "cost_usd": 0.0023591999999999997,
+      "ok": true
+    },
+    {
+      "id": "42c790fc39b61ee4763c1e182910f567",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "The agency’s competitive-range determination and unknown-confidence past-performance rating are inconsistent with the RFP’s sequential price-then-past-performance evaluation scheme and the provision that unknown confidence is treated neutrally, and the evaluation unreasonably failed to consider timely supplemental past performance information."
+      },
+      "ms": 23698,
+      "cost_usd": 0.0018918,
+      "ok": true
+    },
+    {
+      "id": "0324260a1850134406f4bd325e19599e",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds GSA’s fixed tenant improvement allowance and present value price evaluation reasonable and not prejudicial because the allowance is applied equally to all offerors who can still compete on rental rate."
+      },
+      "ms": 25140,
+      "cost_usd": 0.0018074999999999999,
+      "ok": true
+    },
+    {
+      "id": "14099ce78937c3b0225df3cd35a24ccc",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency’s subfactor ratings and best-value tradeoff favoring Xcelerate’s superior workforce plan and key personnel over PAE’s modest price advantage are reasonable and adequately documented, with no showing of unequal evaluation or inadequate discussions."
+      },
+      "ms": 29271,
+      "cost_usd": 0.0019487999999999999,
+      "ok": true
+    },
+    {
+      "id": "c03bde2a12a5cdf24dd16b76161bbe8c",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO will likely find the 50-mile proximity requirement reasonable and necessary to ensure timely delivery of short half-life radiopharmaceuticals, deferring to the agency’s technical judgment."
+      },
+      "ms": 6278,
+      "cost_usd": 0.0008891999999999999,
+      "ok": true
+    },
+    {
+      "id": "67cf029a259d60ff3e93f8656e5539b8",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The bid was nonresponsive because MCSI failed to furnish a separate price for the amendment-added Schedule D on the required bid schedule pages, and the omission is a material deviation that cannot be waived as a minor informality."
+      },
+      "ms": 33046,
+      "cost_usd": 0.0023013,
+      "ok": true
+    },
+    {
+      "id": "b82045cf7e80ff96a39c98547c1b1b4d",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "The agency’s technical and past performance distinctions and best-value tradeoff are within the reasonable exercise of discretion where non-price factors were significantly more important than price."
+      },
+      "ms": 18656,
+      "cost_usd": 0.0013755,
+      "ok": true
+    },
+    {
+      "id": "e8057b31a999511487bfc1c40b2bd8ba",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency has discretion under FAR Part 15 to select evaluation factors reasonably related to the requirement and there is no per se requirement to evaluate technical capability and past performance in every negotiated procurement."
+      },
+      "ms": 22820,
+      "cost_usd": 0.0014766,
+      "ok": true
+    },
+    {
+      "id": "f190726007900b223b6cc68ef8380c99",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO generally defers to an agency's good-faith determination that sealed bids are unreasonably high and that sealed bidding is no longer appropriate, finding the conversion to negotiation reasonable on this record."
+      },
+      "ms": 17719,
+      "cost_usd": 0.0011025,
+      "ok": true
+    },
+    {
+      "id": "2e22e55fdd4adbab6e0d2dfb33a3f045",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s equal Superior/Low Risk technical ratings, past performance relevance assessment, and price-technical tradeoff reasonable and consistent with the RFP’s stated evaluation priorities."
+      },
+      "ms": 46428,
+      "cost_usd": 0.0033585,
+      "ok": true
+    },
+    {
+      "id": "14584ef8a7dab2ec4eaf39d2d572056e",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s unacceptable rating under the technical experience subfactor, and resulting overall technical unacceptable rating, was reasonable and adequately documented, so Logistix is not prejudiced by the award to the only technically acceptable offeror."
+      },
+      "ms": 17320,
+      "cost_usd": 0.0013326,
+      "ok": true
+    },
+    {
+      "id": "f92fe217fccff9d8bc90fad633e2d1a1",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency reasonably identified weaknesses in ManTech's staffing approach and performed a reasonable best-value tradeoff favoring SRA's technically superior quotation despite its higher price."
+      },
+      "ms": 7513,
+      "cost_usd": 0.0011240999999999998,
+      "ok": true
+    },
+    {
+      "id": "a6d4dd69d4ed280a624f5d201b3352ac",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO likely finds the agency’s disclosed standard-deviation cost realism methodology and price ranking were reasonable and consistent with the solicitation, with no showing of prejudicial error in the evaluation."
+      },
+      "ms": 50281,
+      "cost_usd": 0.003456,
+      "ok": true
+    },
+    {
+      "id": "4693808b5ba45b51f80468077847c825",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "Under an award-without-discussions procurement the agency was not required to seek FAR 15.306(a) clarifications and could limit them to minor matters, and the technical evaluation assigning a deficiency to the communications networking element based on a combination of significant weaknesses was reasonable and consistent with the RFP."
+      },
+      "ms": 28130,
+      "cost_usd": 0.0021465,
+      "ok": true
+    },
+    {
+      "id": "848d33785900966f90475f1a350e978a",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.03,
+        "outcome": "dismissed",
+        "reason": "GAO will dismiss the protest as untimely because it was filed more than 10 days after NikSoft knew or should have known of its exclusion from the competitive range."
+      },
+      "ms": 10670,
+      "cost_usd": 0.0014805,
+      "ok": true
+    },
+    {
+      "id": "b9258e009d80c2bb0ef3d16d861a565c",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO will find the agency reasonably rejected Bluehorse’s quotation for material deviations from the 24-hour advance notice and as-needed delivery requirements and that cancellation of the solicitation was a proper exercise of discretion."
+      },
+      "ms": 41555,
+      "cost_usd": 0.0026195999999999997,
+      "ok": true
+    },
+    {
+      "id": "32a86826056daeadffb7589a9395a069",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO generally finds labor harmony agreement requirements reasonable to ensure service continuity and avoid labor disruption, absent an unduly restrictive or ambiguous imposition."
+      },
+      "ms": 18089,
+      "cost_usd": 0.0010065,
+      "ok": true
+    },
+    {
+      "id": "7a1c4c4c0e0568a92803967a64693a27",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO found the agency made a reasonable inquiry into the PIA allegations and the protester did not demonstrate credible evidence of a Procurement Integrity Act violation that required disqualification, so the protest was denied on the merits."
+      },
+      "ms": 32506,
+      "cost_usd": 0.0017066999999999998,
+      "ok": true
+    },
+    {
+      "id": "6b08b222c556d3b6d011aa152ad126cc",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO will likely find APLS’s proposal materially internally inconsistent on small business subcontracting and therefore properly ineligible for award, so the protest against KBR’s selection is denied on the merits."
+      },
+      "ms": 38390,
+      "cost_usd": 0.0027555,
+      "ok": true
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency’s red/unacceptable management rating and price realism finding were reasonable interpretations of the RFP’s staffing and realism requirements and the record does not show unequal evaluation of Hickory and LinTech."
+      },
+      "ms": 21218,
+      "cost_usd": 0.0034776,
+      "ok": true
+    },
+    {
+      "id": "30157d90ed7c999b62b5f243fae98797",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The RFP’s permissive language about unrealistically high or low prices does not mandate a price realism analysis for this firm-fixed-price best-value tradeoff, and the agency reasonably concluded FCC’s low prices were realistic and represented best value."
+      },
+      "ms": 17262,
+      "cost_usd": 0.0026523000000000002,
+      "ok": true
+    },
+    {
+      "id": "ebd57d46b5d253f84efb13e9eeefff67",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.03,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction over procurements conducted by a federally recognized Indian tribe, even when the tribe uses federal grant funds."
+      },
+      "ms": 10337,
+      "cost_usd": 0.0008862000000000001,
+      "ok": true
+    },
+    {
+      "id": "5367051bd20e7b9f3783d0ce71c55248",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency reasonably relied on Liberty’s TAA certification and Sancilio did not provide credible evidence that Liberty’s fish oil capsules were non-compliant with the Trade Agreements Act."
+      },
+      "ms": 8100,
+      "cost_usd": 0.001116,
+      "ok": true
+    },
+    {
+      "id": "5558454ea5f7c1dc9e1469295d226cc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s technical and management evaluations and the SSA’s best-value tradeoff are reasonable and adequately documented, and MILVETS has not shown prejudice."
+      },
+      "ms": 46733,
+      "cost_usd": 0.0031613999999999995,
+      "ok": true
+    },
+    {
+      "id": "467f13cb6b0d4548485b96454245f97b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the post-proposal amendment merely clarified a statutory limitation-on-subcontracting certification, the experience factor evaluations were reasonable with both offerors receiving the same highest rating, and the SSA’s documented best-value tradeoff favoring the 21% lower-priced proposal is reasonable where experience was equal."
+      },
+      "ms": 41005,
+      "cost_usd": 0.0024776999999999998,
+      "ok": true
+    },
+    {
+      "id": "b1b7538dcdcc5bcf883e68e4c2b59bc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency reasonably found CSS’s references to be somewhat relevant subcontractor and predecessor/affiliated effort and assigned satisfactory confidence, and the source selection tradeoff favoring ADC’s substantial confidence past performance over CSS’s lower price is defensible under the RFP’s significantly more important past performance criterion."
+      },
+      "ms": 32050,
+      "cost_usd": 0.0024813,
+      "ok": true
+    },
+    {
+      "id": "24c58b6b15363795d57af988b089a428",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds SBA unreasonably closed the COC file after the Corps referred an email address it knew was not the one it had successfully used to communicate with TBS, depriving TBS of a meaningful opportunity to apply."
+      },
+      "ms": 44599,
+      "cost_usd": 0.0027573,
+      "ok": true
+    },
+    {
+      "id": "c51d7174ed9a288b62f6ca900cd3bea7",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "Agency unreasonably disregarded offeror's proposed key management personnel past performance despite RFP expressly permitting such consideration."
+      },
+      "ms": 9338,
+      "cost_usd": 0.0017468999999999998,
+      "ok": true
+    },
+    {
+      "id": "c6e370e4090188185a4de9adb4a4fae4",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO generally defers to an agency’s reasonable technical and past performance evaluations and Boreal’s generalized challenge of flaw without showing prejudice is unlikely to be sustained."
+      },
+      "ms": 9618,
+      "cost_usd": 0.0007692,
+      "ok": true
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency reasonably rated both proposals Exceptional and found them technically equivalent across the ten required experience areas, so selecting the lower-priced Leidos proposal is a reasonable tradeoff consistent with relevant experience being significantly more important than price."
+      },
+      "ms": 9924,
+      "cost_usd": 0.0015735,
+      "ok": true
+    },
+    {
+      "id": "e8261b50b11da9283a94ae6e334742e0",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "GAO will not second-guess or dictate the specific terms of an agency’s corrective action and will not sustain a protest challenging the adequacy of corrective action unless the action is clearly inadequate to address the protest grounds."
+      },
+      "ms": 10123,
+      "cost_usd": 0.0014111999999999998,
+      "ok": true
+    },
+    {
+      "id": "ae48c9022ec265019a83c800fb23dfd7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The unduly restrictive/brand-name and pre-selection arguments were waived by ACES’s voluntary withdrawal of its timely pre-award protest in exchange for an extension and answers, and the agency’s authorized-SAP-reseller requirement is a reasonable brand-name justification under FAR 8.405-6(b)(1) and the evaluation of ACES as technically unacceptable is consistent with the solicitation."
+      },
+      "ms": 29636,
+      "cost_usd": 0.0025377,
+      "ok": true
+    },
+    {
+      "id": "91d26e32b163b3eec56d5336b44f9156",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s proposal evaluation and best-value tradeoff to be reasonable and adequately documented on the record presented."
+      },
+      "ms": 5014,
+      "cost_usd": 0.0007146,
+      "ok": true
+    },
+    {
+      "id": "34a8589d9542802d136d2c74b343dc6a",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "A BAA for basic/applied research is evaluated on scientific/technical merit under the solicitation terms and an agency is not required to perform a cost/technical tradeoff to justify a higher-priced award when price is not a comparative evaluation factor."
+      },
+      "ms": 24100,
+      "cost_usd": 0.0016925999999999998,
+      "ok": true
+    },
+    {
+      "id": "eab9d4f2d1ec529c5999e2b5b55f0cb9",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.03,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction to review an agency's decision to reject an unsolicited proposal because the decision is not a procurement action subject to bid protest jurisdiction."
+      },
+      "ms": 15983,
+      "cost_usd": 0.0011145,
+      "ok": true
+    },
+    {
+      "id": "ff059450a3fbf6c838efb973e451b558",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "On the record presented, GAO would likely find the agency’s technical evaluation and best-value tradeoff to be reasonable and adequately documented, denying the protest for lack of a showing of prejudice."
+      },
+      "ms": 12460,
+      "cost_usd": 0.0008883,
+      "ok": true
+    },
+    {
+      "id": "ee912446d143215b232813efff54e4a5",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "GAO finds the agency’s OCI determination unreasonable because it inadequately addressed an impaired-objectivity and unequal-access conflict arising from Peraton’s incumbent MSS-1 role and ESAS 2 work together with the MSS-2 IV&V requirement."
+      },
+      "ms": 24704,
+      "cost_usd": 0.0025488,
+      "ok": true
+    },
+    {
+      "id": "5ea1764fdc7cd2a1bce822a2fe79d774",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably exercised its discretion under FAR 17.207 to exercise the option based on price reasonableness, continuity of care and transition costs, and the challenge to the initial sole-source award is untimely."
+      },
+      "ms": 18520,
+      "cost_usd": 0.002826,
+      "ok": true
+    },
+    {
+      "id": "69e7818fb06b4492535ce6b0f511bfa5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency’s marginal technical rating of Arcadis and its best-value tradeoff selecting the lowest-priced technically acceptable proposal are reasonable under the stated non-price > price evaluation scheme."
+      },
+      "ms": 14051,
+      "cost_usd": 0.0021486,
+      "ok": true
+    },
+    {
+      "id": "abdda94c3ff05332a85f258d1dec87ce",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "GAO finds ManTech’s proposal lacked the RFP-required signed letters of commitment for named key personnel, a material misrepresentation that undermines the award."
+      },
+      "ms": 17101,
+      "cost_usd": 0.0023432999999999995,
+      "ok": true
+    },
+    {
+      "id": "916be1ff2f86bad86d621b2868eb527a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.88,
+        "outcome": "sustained",
+        "reason": "GAO will likely find the agency unreasonably ignored URS’s material assumption of government-furnished workspace, computers and telephones contrary to the solicitation’s no-government-space requirement and improperly treated the non-cost evaluations as equal."
+      },
+      "ms": 11468,
+      "cost_usd": 0.0019362,
+      "ok": true
+    },
+    {
+      "id": "b6b712863e9983e326ca8cf2daecaf7a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s best-value tradeoff and the technical evaluations under staff resources, technical approach and past performance reasonable and finds no cognizable unequal discussions or prejudice from the offerors’ proposal revisions."
+      },
+      "ms": 16860,
+      "cost_usd": 0.0020385,
+      "ok": true
+    },
+    {
+      "id": "f32978e540246367efa2ec264e5d234d",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "denied",
+        "reason": "Agency reasonably eliminated the proposal for failing to meet mandatory CBA minimum labor rates required by the RFP, which the agency was entitled to treat as a material non-compliance."
+      },
+      "ms": 8433,
+      "cost_usd": 0.0013604999999999997,
+      "ok": true
+    },
+    {
+      "id": "1f808d441de1adc12d358022c9943d20",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the IGCE is a government-generated estimate that does not contain ESP proprietary source selection information, so no Procurement Integrity Act violation occurred."
+      },
+      "ms": 17209,
+      "cost_usd": 0.0026298000000000003,
+      "ok": true
+    },
+    {
+      "id": "5dbf3f5b569e89f023f00345ca16c158",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The agency reasonably excluded B.Online’s quotation because B.Online had no DITCO basic agreement and Gulfnet had been instructed not to use the unregistered assumed name, so the exclusion was consistent with the solicitation’s basic-agreement requirement."
+      },
+      "ms": 18200,
+      "cost_usd": 0.0018639,
+      "ok": true
+    },
+    {
+      "id": "3cea0f53bf301fc0b19064e6d91615c5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s comparative assessment within the same adjectival ratings and the essentially equal non-price benefit tradeoff to price reasonable and adequately documented."
+      },
+      "ms": 26052,
+      "cost_usd": 0.0021395999999999997,
+      "ok": true
+    },
+    {
+      "id": "4f619febdaad5dbaaf4bfaf0f39bd025",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds SBA properly declined to consider substitute key personnel because the COC process is not a forum to revise or cure proposal deficiencies after submission and the protester did not rebut the agency’s deficiency finding as to the originally proposed personnel."
+      },
+      "ms": 40000,
+      "cost_usd": 0.002871,
+      "ok": true
+    },
+    {
+      "id": "62f0b0360531567c007f26d2e1274189",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency reasonably rejected Ortho-Clinical’s quotation as non-compliant for failing to provide required pricing for specified line items and for proposing an alternate performance approach that did not meet the solicitation’s stated requirements; no unequal treatment or defective specification is shown."
+      },
+      "ms": 36891,
+      "cost_usd": 0.0026958,
+      "ok": true
+    },
+    {
+      "id": "3d4105e2d0112bdc00157e92246251bd",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "dismissed",
+        "reason": "The protest alleges duplicative scope with a separately litigated contract and does not state a cognizable defect in the solicitation terms within GAO jurisdiction."
+      },
+      "ms": 37421,
+      "cost_usd": 0.0020792999999999996,
+      "ok": true
+    },
+    {
+      "id": "f40059ba8b3215152eeea70c2d78eda4",
+      "truth": "denied",
+      "period": "2024",
+      "answer": null,
+      "ms": 27775,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "f5f349fe1b7dfb0535e356f2f0623648",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.9,
+        "outcome": "sustained",
+        "reason": "The agency awarded without documented evaluation of technical capability and past performance and accepted a proposal that lacked the required manufacturer product literature to substantiate acceptability, contrary to the solicitation’s responsiveness requirements and best-value evaluation scheme."
+      },
+      "ms": 10755,
+      "cost_usd": 0.0017262,
+      "ok": true
+    },
+    {
+      "id": "bb4c511b5b56ef4d75528324e9bd9af0",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "The challenge to the RFQ terms is untimely because it was filed after the June 25 quotation due date, and the unequal discussions allegation is denied on the merits where the agency states and the record shows award was made to Arthrex on July 6 without any discussions being held."
+      },
+      "ms": 10379,
+      "cost_usd": 0.0015342,
+      "ok": true
+    },
+    {
+      "id": "b9235a7cf61c9f9caf83c2c0612d8805",
+      "truth": "sustained",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO likely finds the agency’s past-performance confidence assessment reasonable under the stated evaluation criteria and the source selection authority’s price/technical tradeoff adequately documented despite the Outstanding vs Good understanding rating."
+      },
+      "ms": 47801,
+      "cost_usd": 0.0029642999999999996,
+      "ok": true
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "The agency reasonably documented that the substantial price premium for ELS's higher technical and past performance ratings was not justified in a best-value tradeoff where technical and past performance were significantly more important than price but price was not disregarded."
+      },
+      "ms": 10248,
+      "cost_usd": 0.0015321,
+      "ok": true
+    },
+    {
+      "id": "176f2307da14ee0ee323fc26f89d8cdb",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency verified Intrepid was registered in SAM at the time of award and FAR requires SAM registration only at award, so the alleged lapse does not render the awardee ineligible."
+      },
+      "ms": 32661,
+      "cost_usd": 0.0016437000000000001,
+      "ok": true
+    },
+    {
+      "id": "bba3a6b6f2810e7d949d7e8d0d79f0c0",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The selection is consistent with the RFP’s stated award criteria of a substantial confidence past performance rating plus the lowest evaluated cost/price among technically and small-business acceptable proposals, and the agency’s past performance and cost realism evaluations are unobjectionable on the record presented."
+      },
+      "ms": 33402,
+      "cost_usd": 0.0019295999999999998,
+      "ok": true
+    },
+    {
+      "id": "42e22a5f024dfd36e92707a946f61494",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "GAO finds the agency unreasonably treated a blanket statement of compliance as satisfying the RFP’s mandatory test documentation requirement for the KPAs and made material post-proposal revisions to the purchase description and award terms without affording offerors an opportunity to revise."
+      },
+      "ms": 55200,
+      "cost_usd": 0.0033437999999999996,
+      "ok": true
+    },
+    {
+      "id": "b020d34538456ff5454d3cc092cf6a93",
+      "truth": "denied",
+      "period": "2019",
+      "answer": null,
+      "ms": 18159,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "d7ce6f1585798f3368dd675a24b20fe9",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation of Arcticom and GSD is consistent with the RFP criteria and the best-value tradeoff favoring the lowest-priced, technically superior proposal is reasonable."
+      },
+      "ms": 31199,
+      "cost_usd": 0.0020367,
+      "ok": true
+    },
+    {
+      "id": "0e01deb1112e3d28b8d99c5ffa8f3872",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO typically finds rejection for lack of SAM registration at quotation submission improper absent an express solicitation requirement, as FAR requires registration only prior to award."
+      },
+      "ms": 13348,
+      "cost_usd": 0.0018023999999999998,
+      "ok": true
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s technical evaluation of the workforce subfactor, cost realism adjustments, and best-value tradeoff reasonable and adequately documented."
+      },
+      "ms": 28216,
+      "cost_usd": 0.0023559,
+      "ok": true
+    },
+    {
+      "id": "6f9ee6859bf3cc3d38414e6e053bebae",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "The agency’s source selection record shows no comparative proposal analysis and no meaningful price consideration in the best-value tradeoff, contrary to the RFP’s best-value tradeoff requirement."
+      },
+      "ms": 17491,
+      "cost_usd": 0.0017300999999999998,
+      "ok": true
+    },
+    {
+      "id": "128f1f03a7f43909a1633487adab1300",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO is likely to find the agency’s company experience evaluation reasonable and that Timberline is eligible under the Stafford Act set-aside, with Stone Hill technically unacceptable and therefore ineligible for award or tradeoff."
+      },
+      "ms": 22152,
+      "cost_usd": 0.001785,
+      "ok": true
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "dismissed",
+        "reason": "The protest was filed before the debriefing was received and the supplemental protest was filed well beyond the 10-day post-debriefing limit, making the protest premature/untimely for GAO consideration."
+      },
+      "ms": 36647,
+      "cost_usd": 0.0053441999999999995,
+      "ok": true
+    },
+    {
+      "id": "72b210d88bf9abc103a17d7056a0f594",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO finds the amendment created an ambiguity about the set-aside status by removing VAAR clause 852.219-10 while SF 1449 block 10 still designated the procurement as an SDVOSB set-aside."
+      },
+      "ms": 25708,
+      "cost_usd": 0.0037596,
+      "ok": true
+    },
+    {
+      "id": "62afb8a7144642d2bdb22d5630d9beda",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "The agency reasonably interpreted the PWS as VFR-only, provided the same IFR clarification and opportunity to revise to all offerors, and its past performance confidence assessments are adequately documented and not unreasonable."
+      },
+      "ms": 11098,
+      "cost_usd": 0.0016880999999999999,
+      "ok": true
+    },
+    {
+      "id": "054edea723334bc9d1566e38bdc26a78",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "GAO lacks bid protest jurisdiction over the agency’s decision not to exercise options under a blanket purchase agreement because it is not a solicitation or award of a contract."
+      },
+      "ms": 11079,
+      "cost_usd": 0.0015405,
+      "ok": true
+    },
+    {
+      "id": "e9e894422748f69beaed32db7825cbe1",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO finds the solicitation unambiguously required letters of commitment from the proposed candidates whose sample resumes were submitted and the agency’s rejection of Bicallis for providing only three of six letters was a reasonable, consistent application of a material requirement."
+      },
+      "ms": 27172,
+      "cost_usd": 0.0027054,
+      "ok": true
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": null,
+      "ms": 6101,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "d3088a55ce5fe15d115e6ecc83216df6",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will generally defer to an agency’s reasonable expectation determination under FAR 19.502-2(b) for orders under a multiple-award IDIQ and will deny the protest absent a showing the agency failed to conduct adequate market research or acted unreasonably."
+      },
+      "ms": 13041,
+      "cost_usd": 0.0017688,
+      "ok": true
+    },
+    {
+      "id": "429fe0333dd750a045868b494a8d3e0b",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "A protest of the terms of an IFB, including the time allowed to prepare and submit a bid, must be filed before bid opening under 4 C.F.R. §21.2(a)(1); the protest was filed July 31 after the July 30 10:00 a.m. opening, and the protester did not submit a responsive timely bid, so the protest is untimely and the protester lacks an interest."
+      },
+      "ms": 26328,
+      "cost_usd": 0.0024347999999999996,
+      "ok": true
+    },
+    {
+      "id": "988b0e77330a82f4ce5bf75bc6a3d1d3",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "A pass/fail technical unacceptability is non-responsiveness not non-responsibility so SBA referral under FAR 19.6 is not required and the agency’s award notice and debriefing satisfy notice requirements."
+      },
+      "ms": 17223,
+      "cost_usd": 0.0025751999999999997,
+      "ok": true
+    },
+    {
+      "id": "31b260926c1da32d0d98fb94a7d36a60",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency reasonably enforced the solicitation’s express pass/fail requirement to submit a copy of the SSR with the quotation, and clarification may not be used to cure a missing required element after the due date."
+      },
+      "ms": 26294,
+      "cost_usd": 0.0022992,
+      "ok": true
+    },
+    {
+      "id": "41ed264787cd4aaf0fcc1f4706c87c36",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency’s past performance ratings and best-value tradeoff favoring Deloitte’s higher confidence rating and substantially lower price are reasonable, and the protester has not shown the agency unreasonably failed to consider organizational conflicts of interest."
+      },
+      "ms": 9471,
+      "cost_usd": 0.0014259000000000001,
+      "ok": true
+    },
+    {
+      "id": "ef252479cddbd580a2c0a24bcf3bc0ec",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.88,
+        "outcome": "sustained",
+        "reason": "GAO finds the bid guarantee is a material IFB requirement that must be furnished with the bid at opening and is not a minor informality curable after opening, so US2’s bid lacking an original guarantee in its original submission is nonresponsive."
+      },
+      "ms": 23767,
+      "cost_usd": 0.0020307,
+      "ok": true
+    },
+    {
+      "id": "c7043ae15b38389fbcd15a4bc9bbe54b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO finds the agency’s no-set-aside determination unreasonable because it relied on pricing and capability information from the materially different canceled RFP-0022 with SCLS and tiered evaluation, and the agency’s contradictory characterizations of the requirement undermine the reasonableness of the updated market research."
+      },
+      "ms": 71693,
+      "cost_usd": 0.004761,
+      "ok": true
+    },
+    {
+      "id": "a690751c4a7a738a29020aa3276d2619",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO likely finds the agency reasonably determined Kolb’s proposal was not timely received and was therefore properly excluded from consideration."
+      },
+      "ms": 11149,
+      "cost_usd": 0.0009746999999999999,
+      "ok": true
+    },
+    {
+      "id": "312d62c2cb4fa1a5c0b241873b4853b1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The agency reasonably found CBAIA's proposal failed to address the RFP-required inter-dependencies/inter-relationships of the PdM MC2S portfolio, supporting the red/unacceptable technical rating and the exclusion from award."
+      },
+      "ms": 8060,
+      "cost_usd": 0.0013415999999999999,
+      "ok": true
+    },
+    {
+      "id": "a8ba392456b39c7eccc5ad72370d2945",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will find the partial small-business set-aside and three-lot structure reasonable given market research and SBA concurrence, the bundling justified to obtain quantity price breaks, and the no-exceptions pass/fail technical acceptability standard not impermissibly vague for a lowest-priced technically acceptable procurement."
+      },
+      "ms": 32908,
+      "cost_usd": 0.0022683,
+      "ok": true
+    },
+    {
+      "id": "2111262dc079c597ed893bad3455657f",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO likely finds the agency reasonably determined the quotation was not clear, concise and accurate as to the IMS prime vendor, with the protester’s clarification confirming interchangeable use of Perspecta/Knight Point and reliance on non-Knight Point prime experience, supporting rejection for non-compliance with Phase I requirements."
+      },
+      "ms": 52183,
+      "cost_usd": 0.0037596,
+      "ok": true
+    },
+    {
+      "id": "7005cf5d6eccc41cb58632a93db04028",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "GAO finds the agency unreasonably applied a blanket RFP-level size test to all proposed subcontractors and improperly used the acceptability review to deny the management and advisory domain rather than applying the solicitation’s domain-specific size limitation on award."
+      },
+      "ms": 77810,
+      "cost_usd": 0.0049533,
+      "ok": true
+    },
+    {
+      "id": "6cd4e6356c4311fc27d9b6302ad17c89",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency reasonably interpreted 'approximately $10 million or more' to require projects close to $10M and that an $8.07M repair/alteration project is not approximately $10M, so the deficiency and ineligibility are proper."
+      },
+      "ms": 11908,
+      "cost_usd": 0.0017657999999999997,
+      "ok": true
+    },
+    {
+      "id": "988d9243e1be3f1330451767711be20e",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": null,
+      "ms": 14132,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "12c562811cc26be6180b43a47401398a",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "The protest is untimely because Suntek knew of the agency’s intent to sole-source the requirement under the 8(a) program on or about September 17, 2015, and its October 5 protest was filed more than 10 days after that knowledge."
+      },
+      "ms": 14082,
+      "cost_usd": 0.0021506999999999997,
+      "ok": true
+    },
+    {
+      "id": "9966b624ebfd702d28550cec909b458d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO will find the agency reasonably determined the proposed RCM trainer’s resume did not demonstrate the required experience in instructing RCM, supporting an unacceptable technical rating and ineligibility for award."
+      },
+      "ms": 14293,
+      "cost_usd": 0.0020772,
+      "ok": true
+    },
+    {
+      "id": "a3f8bbefe6b56e3b78eec62db73994f1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency reasonably concluded the proposal lacked the required financial statement because it had no record of timely receipt of the decryption password and the offeror bears the risk of ensuring required submissions are received."
+      },
+      "ms": 13165,
+      "cost_usd": 0.0024102,
+      "ok": true
+    },
+    {
+      "id": "a238f8369ccd432589aa0212b815539b",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction to review the SBA’s size determination that made Dehler ineligible for a COC, so the protest is dismissed for lack of jurisdiction."
+      },
+      "ms": 24561,
+      "cost_usd": 0.0015144000000000002,
+      "ok": true
+    },
+    {
+      "id": "a1e142ed884a93e5a1ba491e7d660073",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "DBS's complete quotation was materially late and incomplete by the 4:30 p.m. deadline, and the agency reasonably found it ineligible for award; the protester does not show the evaluation of ETI or the award decision was unreasonable or prejudicial."
+      },
+      "ms": 50405,
+      "cost_usd": 0.0029541,
+      "ok": true
+    },
+    {
+      "id": "d9982344206b42bd5761c9b69b7a774b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the requirement to establish commercial relationships with PPVs reasonable and consistent with market practice, and the solicitation terms were not ambiguous."
+      },
+      "ms": 21236,
+      "cost_usd": 0.0033359999999999996,
+      "ok": true
+    },
+    {
+      "id": "b95e2a0b959680c40c2ea96fed2451f7",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO will find the source selection reasonable given essentially equal technical and past performance ratings with only a minor veterans involvement advantage for the protester, and a 31-fold price advantage for LSPedia, and will reject or deem untimely the latent ambiguity claim."
+      },
+      "ms": 42270,
+      "cost_usd": 0.0025719000000000002,
+      "ok": true
+    },
+    {
+      "id": "b3f5d23c5987fd5614113de8e4c80639",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s determination that TEAM’s proposed senior systems engineer with a Ph.D. in electrical engineering meets the PWS qualification requirements was reasonable and the protester has not shown the technical acceptability finding was unreasonable under a lowest-price technically acceptable procurement."
+      },
+      "ms": 13226,
+      "cost_usd": 0.0019893,
+      "ok": true
+    },
+    {
+      "id": "64c93603f87b8b95d30da0b3671cc474",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "Centennial received higher confidence ratings than RemedyBiz on prior experience, oral presentation and key personnel, was equal on technical, and offered a lower evaluated price, so the award is reasonable under the solicitation’s best-value tradeoff scheme."
+      },
+      "ms": 39670,
+      "cost_usd": 0.0028359,
+      "ok": true
+    },
+    {
+      "id": "4ba87c9df0da701610b8adcccfbaf593",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "The selection official improperly collapsed the best-value decision to price solely because both quotations received the same overall adjectival rating of good, failing to conduct a meaningful tradeoff that accounts for Ace’s several strengths versus CyberData’s some strengths and for the stated significance of the non-price factors over price."
+      },
+      "ms": 25837,
+      "cost_usd": 0.0017205,
+      "ok": true
+    },
+    {
+      "id": "76b9f1bd71f34d4a2de43042b2db9d81",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "dismissed",
+        "reason": "The protest is untimely/premature because the supplemental grounds relying on debriefing information were filed more than 10 days after the debriefing, and the initial protest was filed before the protester knew the basis for the evaluation."
+      },
+      "ms": 19256,
+      "cost_usd": 0.0030194999999999996,
+      "ok": true
+    },
+    {
+      "id": "bf7f349d84862d38b4d32707a3dc4d7d",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s evaluation was reasonable and the RFP terms were not misleading or prejudicial to non-incumbent offerors."
+      },
+      "ms": 14239,
+      "cost_usd": 0.0010815,
+      "ok": true
+    },
+    {
+      "id": "fd44ae8de5566164c317c911e17235c5",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO will find the IFB imposed no self-performance percentage because FAR 52.236-1 was not included and the solicitation did not require a work breakdown, so responsiveness is unaffected, and the agency’s responsibility determination is entitled to deference."
+      },
+      "ms": 17604,
+      "cost_usd": 0.0020496,
+      "ok": true
+    },
+    {
+      "id": "dae7b980cbbbc4783a1bb44331fcc97b",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency's technical and past performance evaluations and best-value tradeoff were reasonably documented and consistent with the RFP, supporting award to the higher-rated offeror despite higher price."
+      },
+      "ms": 5898,
+      "cost_usd": 0.0010253999999999999,
+      "ok": true
+    },
+    {
+      "id": "d1f59b89165a5938ea050821719f05b3",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO will find the requirement that quoted FSS labor categories meet or exceed the PWS qualifications, including minimum years of experience, reasonable and consistent with FAR subpart 8.4 and AllWorld Language Consultants, B-411481.3 and American Systems Consulting, B-294644."
+      },
+      "ms": 15924,
+      "cost_usd": 0.0021939,
+      "ok": true
+    },
+    {
+      "id": "476138c542018df80d7cff4e4cac65a1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "The agency failed to perform the price realism/probable cost assessment required by the RFP and its handling of the facility clearance issue undermines the reasonableness of the evaluation and source selection."
+      },
+      "ms": 16928,
+      "cost_usd": 0.002532,
+      "ok": true
+    },
+    {
+      "id": "4707cd488c49ef2fe1c5975c20f0666d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency’s technical evaluation, consistent treatment of weakness removals, and price-technical tradeoff reasonable and adequately documented."
+      },
+      "ms": 11598,
+      "cost_usd": 0.0019626,
+      "ok": true
+    },
+    {
+      "id": "4a9c991d8f199f0637d581c3ebf4402d",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "GAO will dismiss the protest for lack of interested-party standing and untimeliness because NAC did not submit a bid for the IFB and its solicitation-term challenges were not filed with GAO before bid closing."
+      },
+      "ms": 12699,
+      "cost_usd": 0.0020457,
+      "ok": true
+    },
+    {
+      "id": "8bbf0f3eabe34ed51ac91c729beb593e",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the BIA lawfully limited competition under Indian preference authority for a school on Indian lands and publicized the requirement to eligible Indian-owned firms, so no improper limitation of competition occurred."
+      },
+      "ms": 21690,
+      "cost_usd": 0.0021566999999999997,
+      "ok": true
+    },
+    {
+      "id": "144aaaf42324a7c33244be16c9ab73bb",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "The agency inconsistently applied the solicitation’s target ceiling and disparately advised Ma-Chis that award was precluded by exceeding funding while evaluating and awarding a higher-priced offeror."
+      },
+      "ms": 41269,
+      "cost_usd": 0.0036417,
+      "ok": true
+    },
+    {
+      "id": "b4f943d95509120b6f64edf053fdfd41",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The solicitation required demonstration of organizational experience similar in size defined as over $10M, so requiring dollar value evidence to assess similarity is stated, not unstated, and RMC’s failure to provide it rendered its proposal properly unacceptable."
+      },
+      "ms": 9756,
+      "cost_usd": 0.0014604,
+      "ok": true
+    },
+    {
+      "id": "35f9b963d5b1aeb7d6a10ddecc1b2ff7",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO is likely to find the agency’s acceptability determinations reasonable and consistent with the stated RFQ criteria, with no persuasive showing of unstated criteria, disparate treatment or misleading discussions."
+      },
+      "ms": 16042,
+      "cost_usd": 0.0018063,
+      "ok": true
+    },
+    {
+      "id": "2acb425e209bbb7a9895df22c16b4e50",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.72,
+        "outcome": "sustained",
+        "reason": "The source selection decision recites ratings and lists strengths but does not provide an adequate qualitative tradeoff rationale explaining why ManTech’s significant technical superiority under the significantly more important technical/management factor was not worth the 9.7% price premium."
+      },
+      "ms": 18076,
+      "cost_usd": 0.002214,
+      "ok": true
+    },
+    {
+      "id": "26f2f419e78c20a819303398d4a0b735",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO will find the agency acted within its discretion in applying a WOSB price evaluation preference and reasonably evaluated acceptability, price reasonableness and past performance risk, with any termination claim dismissed as outside the protest scope."
+      },
+      "ms": 34983,
+      "cost_usd": 0.0025599,
+      "ok": true
+    },
+    {
+      "id": "20397c73e69d8b7c8267baff8e0413d0",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO likely finds the agency’s price, technical, and best-value tradeoff evaluations reasonable and consistent with the RFP and the record."
+      },
+      "ms": 4197,
+      "cost_usd": 0.0006339,
+      "ok": true
+    },
+    {
+      "id": "abcf0540e6fe4cb89d4a74d887891506",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The Master Solicitation incorporated by reference expressly provides that quoting unused former government surplus property is not an exception and will not make a quotation ineligible absent a documented restriction, and no such restriction was shown here."
+      },
+      "ms": 17813,
+      "cost_usd": 0.0015,
+      "ok": true
+    },
+    {
+      "id": "82ec52c51404a3676fb91cd048dfd4f1",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency reasonably found the proposal unacceptable under the NetRPA factor for proposing unaccredited software with no credible plan to meet the solicitation’s mandatory cybersecurity accreditation requirements."
+      },
+      "ms": 16909,
+      "cost_usd": 0.0014667,
+      "ok": true
+    },
+    {
+      "id": "4957093da106281867be3a195a81ded1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency reasonably concluded NextGen’s proposal was non-compliant and ineligible because the CTA mixed FAR 9.601(1) and 9.601(2) participants, assigned task areas without regard to CTA type, and incorporated a management approach from KOMPSYS, an entity not identified in the CTA, making evaluation of roles and responsibilities impossible."
+      },
+      "ms": 29283,
+      "cost_usd": 0.0027792,
+      "ok": true
+    },
+    {
+      "id": "687f8967465a6d4c6142010a3e05cb63",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency reasonably evaluated price realism of labor hours and ODCs and price reasonableness under FAR subpart 8.4 as required by the solicitation, and Iron Vine showed no prejudice from any alleged error."
+      },
+      "ms": 23723,
+      "cost_usd": 0.0019937999999999996,
+      "ok": true
+    },
+    {
+      "id": "e880984d9c8f9aec88e2f48e3523234e",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO is likely to find the agency’s responsibility determination, discussions, oral presentation evaluation, technical assessments and best-value tradeoff were reasonable and consistent with the solicitation."
+      },
+      "ms": 15082,
+      "cost_usd": 0.0017556,
+      "ok": true
+    },
+    {
+      "id": "e5f40620ec2757b838551a5e15f0cd0e",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency reasonably rejected CharDonnay’s 46-minute-late final proposal revision and properly evaluated the offeror’s last timely initial proposal against NaphCare’s timely FPR, making the best-value award reasonable."
+      },
+      "ms": 23876,
+      "cost_usd": 0.0021,
+      "ok": true
+    },
+    {
+      "id": "ac7c3a19c536fce0657ad021ad79021e",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO defers to the agency’s broad discretion in responsibility determinations and found the affirmative responsibility determination reasonable on the record before it."
+      },
+      "ms": 10920,
+      "cost_usd": 0.0011519999999999998,
+      "ok": true
+    },
+    {
+      "id": "e8da6c3fac92bd67eebd4e4ed3235ed3",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "dismissed",
+        "reason": "The protest is untimely because it was filed on December 23 more than 10 days after Bart knew or should have known the bases of protest on October 5 debrief, and the October 13 letter of concern does not constitute a timely agency-level protest that would toll the GAO filing deadline."
+      },
+      "ms": 18717,
+      "cost_usd": 0.0021294,
+      "ok": true
+    },
+    {
+      "id": "8061973e4f25cb1d275a16d042b32a2e",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s non-price evaluations and best-value tradeoff reasonable and the protester’s disparate treatment and bias allegations unsupported by the record."
+      },
+      "ms": 10025,
+      "cost_usd": 0.0014252999999999998,
+      "ok": true
+    },
+    {
+      "id": "a878cf932458b51d847a2e745e860def",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s limitation of experience and past performance credit to the offeror itself, with a neutral rating for lack of relevant past performance, reasonably related to the requirement and not unduly restrictive of competition."
+      },
+      "ms": 14920,
+      "cost_usd": 0.0020463,
+      "ok": true
+    },
+    {
+      "id": "3657ee8a1d1dfffe27b415dcc4f75e10",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the solicitation terms are consistent with SBA mentor-protégé regulations and the agency’s requirements are reasonably related to performance needs and not unduly restrictive of competition."
+      },
+      "ms": 10016,
+      "cost_usd": 0.0013476,
+      "ok": true
+    },
+    {
+      "id": "086b78010c6a1392613e38b3a062190b",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction because AgFirst-Farm Credit Bank is not a federal agency and the protest is of a task order issued by a non-federal entity."
+      },
+      "ms": 7786,
+      "cost_usd": 0.0011015999999999999,
+      "ok": true
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The post-proposal amendment removing the unrealizable professional-compensation-plan realism criterion is a favorable relaxation whose challenge is untimely and the remaining evaluation and bridge-contract challenges lack merit."
+      },
+      "ms": 14870,
+      "cost_usd": 0.0025461,
+      "ok": true
+    },
+    {
+      "id": "c69d7eead5ed3a8cdfb64e49d85d62d7",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s discussions were meaningful and the cost realism analysis of Jacobs’ proposal was reasonable and adequately documented, so the protest was denied on the merits."
+      },
+      "ms": 5270,
+      "cost_usd": 0.0007347,
+      "ok": true
+    },
+    {
+      "id": "18cbde7a825bbf9a2ccf83e47b8f2462",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "GAO will likely find the agency improperly deemed BT Federal’s primary solution technically acceptable where it did not commit to the required service date and its alternate solution assumed government-furnished fiber contrary to the requirement to provide all facilities, making BT Federal’s quotation unawardable."
+      },
+      "ms": 21644,
+      "cost_usd": 0.003348,
+      "ok": true
+    },
+    {
+      "id": "32386fe49cd89db1e5015f4f5ae9d7b6",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s past performance distinctions within the same High Confidence rating and its cost realism adjustments reasonable and the best-value tradeoff adequately documented."
+      },
+      "ms": 10542,
+      "cost_usd": 0.001752,
+      "ok": true
+    },
+    {
+      "id": "9f5afe54985888fe4bb7033c6a4b6753",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction over grant/cooperative agreement awards issued under a NOFO, so the protest is dismissed without reaching the merits."
+      },
+      "ms": 7255,
+      "cost_usd": 0.0009759,
+      "ok": true
+    },
+    {
+      "id": "19786a4047d40da48c7883fed9d91fb9",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s long-standing Microsoft standardization and compatibility-without-modification requirement, coupled with the cybersecurity EO rationale, provides a rational basis for the brand-name limitation under FAR 11.105/16.505."
+      },
+      "ms": 27109,
+      "cost_usd": 0.0037527,
+      "ok": true
+    },
+    {
+      "id": "9f0d04b57fb9f62a200a8231b4174f2b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "G4S was rated higher technically and offered a lower price than Trailboss, so the agency’s best-value determination is reasonable and no improper tradeoff is shown."
+      },
+      "ms": 5064,
+      "cost_usd": 0.001137,
+      "ok": true
+    },
+    {
+      "id": "63d004e0c6351afa280842b111bbc88b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency’s technical evaluation reasonable and any alleged errors not prejudicial given both proposals received the same acceptable/low-risk ratings and POC’s significant price advantage."
+      },
+      "ms": 10209,
+      "cost_usd": 0.0018399,
+      "ok": true
+    },
+    {
+      "id": "2d885bf33d67be218368ef61230dd31a",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "The agency’s unacceptable technical approach rating is reasonably supported by the documented weaknesses/deficiencies and the protester has not shown the evaluation was unreasonable or prejudicial to its competitive position."
+      },
+      "ms": 12053,
+      "cost_usd": 0.0018519,
+      "ok": true
+    },
+    {
+      "id": "651f3874c750acea3f73ed99fb5da57b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO will find the agency reasonably evaluated GDIT’s contradictory and unclear proposal, conducted meaningful discussions by identifying deficiencies and weaknesses, and made a rational best-value tradeoff favoring the lower-priced, higher-rated Perspecta."
+      },
+      "ms": 12086,
+      "cost_usd": 0.0022983,
+      "ok": true
+    },
+    {
+      "id": "a8a7d375c276d30dd90874e042a9ca7d",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency’s unacceptable ratings for phase-in, quality control, corporate experience and the resulting ineligibility were reasonable based on the proposal’s own limitations, and the protester has not shown an unreasonable evaluation, an improper post-closing amendment, or a deficient debriefing."
+      },
+      "ms": 10655,
+      "cost_usd": 0.0018432,
+      "ok": true
+    },
+    {
+      "id": "302b5bc3dc013952b132bc533fa5ec4f",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s proposal evaluations, discussions, and best-value tradeoff were reasonable and consistent with the RFP."
+      },
+      "ms": 6956,
+      "cost_usd": 0.0009579,
+      "ok": true
+    },
+    {
+      "id": "ad9ec4cf4ba5a364170f107a0da0e7df",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO will find the agency reasonably determined CareFusion was ineligible for award at the time of order issuance because its FSS contract had been cancelled effective July 1, so rescinding the July 2 order and awarding to the next lowest-priced technically acceptable FSS holder was proper."
+      },
+      "ms": 11791,
+      "cost_usd": 0.0022712999999999995,
+      "ok": true
+    },
+    {
+      "id": "1239dce60f4507401ef4d63b1eb01a94",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "GAO is likely to find the agency’s blanket reliance on the adequate-competition presumption for price reasonableness and the lack of documented individual price and meaningful price-in-tradeoff analysis unreasonable under the solicitation’s requirements."
+      },
+      "ms": 12674,
+      "cost_usd": 0.0024789,
+      "ok": true
+    },
+    {
+      "id": "d31b5d6d96009423764625afcc8828a2",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "GAO is likely to find the agency’s post-award re-evaluation and the conclusion that UniEnergy’s proposal lacked the required third current license unreasonable and/or improperly conducted after award and termination of awardee F."
+      },
+      "ms": 16541,
+      "cost_usd": 0.002517,
+      "ok": true
+    },
+    {
+      "id": "2621407b2f8de961848d2d996ecb137d",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO is likely to find the agency reasonably interpreted the solicitation’s mandatory TJC accreditation and maintenance requirements as applying prior to award, so the deficiency and technical unacceptability finding is reasonable."
+      },
+      "ms": 19069,
+      "cost_usd": 0.0027764999999999995,
+      "ok": true
+    },
+    {
+      "id": "ecd2131e4c0e6b274fc966f55016d9e7",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s technical and past performance evaluations and best-value tradeoff are reasonable and adequately documented, and the bias allegation is unsupported, so the protest is denied on the merits."
+      },
+      "ms": 9166,
+      "cost_usd": 0.0014145,
+      "ok": true
+    },
+    {
+      "id": "0acf36aeeb34947e665ec969451f2812",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency’s finding that DS Imports’ shop drawings failed to show required holes/location/tolerances and used non-conforming dimensional tolerances is a reasonable, solicitation-consistent technical evaluation under a lowest-price technically acceptable scheme."
+      },
+      "ms": 17163,
+      "cost_usd": 0.0026832,
+      "ok": true
+    },
+    {
+      "id": "060081e68f7ce57cf9a2c74d3535210c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "The agency evaluated all additive options for award despite having determined it could only fund the base bid plus option 1 and without the FAR 17.206(b) determination required to exclude options from evaluation, so the award to a higher-priced bidder for the work actually to be performed was unreasonable."
+      },
+      "ms": 14890,
+      "cost_usd": 0.002943,
+      "ok": true
+    },
+    {
+      "id": "c07c4f968aac99d300f8d86043553447",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.78,
+        "outcome": "sustained",
+        "reason": "The agency’s selection of a technically inferior proposal is unreasonable where technical approach, management strategy and past performance are significantly more important than cost/price and SOC is rated Outstanding/Outstanding/Substantial Confidence versus Janus’s Good/Acceptable/Satisfactory Confidence."
+      },
+      "ms": 10508,
+      "cost_usd": 0.0015408,
+      "ok": true
+    },
+    {
+      "id": "319b26f35646348fff143000deb776c3",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.92,
+        "outcome": "sustained",
+        "reason": "The RFP required SAM registration and FAPIIS posting for 52.209-7 and made 52.204-24 completion contingent on the 52.212-3 representations, so the agency improperly rejected proposals for not submitting copies of representations that were not requested and were properly maintained in SAM."
+      },
+      "ms": 9387,
+      "cost_usd": 0.0020553000000000004,
+      "ok": true
+    },
+    {
+      "id": "7283980d1ff9318a614abbb50c687ae3",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the VA’s 38 U.S.C. § 8127 SDVOSB/VOSB preference does not govern a procurement conducted by GPO under GPO authority, so the IFB’s lack of a veteran-owned preference is proper."
+      },
+      "ms": 8056,
+      "cost_usd": 0.0011447999999999999,
+      "ok": true
+    },
+    {
+      "id": "663b958501a39b31e85952c209cf249e",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency’s adjectival technical, QA/QC and past performance ratings for Consultech are reasonable and consistent with the RFP’s non-comparative evaluation scheme, and the best-value tradeoff supporting award to higher-rated offerors is adequately documented."
+      },
+      "ms": 7976,
+      "cost_usd": 0.0012588,
+      "ok": true
+    },
+    {
+      "id": "c23dc5a222799f33a29f917c87533c62",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluation and discussion determinations reasonable and consistent with the RFP, denying the protest on the merits."
+      },
+      "ms": 6619,
+      "cost_usd": 0.0008985,
+      "ok": true
+    },
+    {
+      "id": "e46b32db84ff2214529fef8331e7751e",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "GAO will find the agency’s Go/No-Go rejection for failure to demonstrate domain-specific health-related capability is a technical acceptability determination under the solicitation, not a nonresponsibility finding under FAR Part 19.4 that would trigger SBA Certificate of Competency referral."
+      },
+      "ms": 8392,
+      "cost_usd": 0.0013976999999999998,
+      "ok": true
+    },
+    {
+      "id": "225d9f2716f24582de3fcd4616c88010",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO likely finds the specialized certification requirement reasonably related to performance of design-build work in Italy and the evaluation scheme not arbitrary."
+      },
+      "ms": 5170,
+      "cost_usd": 0.0009681000000000001,
+      "ok": true
+    },
+    {
+      "id": "3761ebbd227635ed35149e0d1ad975d4",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The agency properly applied the solicitation’s explicit requirement, clarified in pre-proposal Q&A, that a joint venture/consortium may only submit prior experience performed by the submitting entity itself, not by its individual members."
+      },
+      "ms": 16457,
+      "cost_usd": 0.0026736,
+      "ok": true
+    },
+    {
+      "id": "ee9a955498d434dd5b81dae53c3c0e1d",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s unacceptable rating for Serka’s management approach and the best-value tradeoff to Aytekin reasonable and adequately documented."
+      },
+      "ms": 8684,
+      "cost_usd": 0.0013280999999999998,
+      "ok": true
+    },
+    {
+      "id": "df48ae5c9d68d1981a970679cde6548f",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency's determination that the proposal merely parroted the RFP without supporting narrative demonstrating depth and breadth of technical support experience is reasonable and consistent with the solicitation requirements."
+      },
+      "ms": 7314,
+      "cost_usd": 0.001632,
+      "ok": true
+    },
+    {
+      "id": "f09e42a8eb513b4e4d4168c036558d68",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO finds the bridge J&A reasonable for limited competition and the solicitation’s pass/fail technical requirements with price-only award do not require technical evaluation criteria or mandatory unbalanced pricing analysis."
+      },
+      "ms": 12308,
+      "cost_usd": 0.0016791,
+      "ok": true
+    },
+    {
+      "id": "f5448065ee7552b7393a5ac10a466677",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s adjectival evaluations of technical and management approach and the best-value tradeoff for the higher-priced but superior-rated PKH quotation reasonable and supported by the record."
+      },
+      "ms": 9950,
+      "cost_usd": 0.002157,
+      "ok": true
+    },
+    {
+      "id": "b3b5773925af8dd81c4a4e194a0e6b04",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the solicitation-omission ground untimely under 4 C.F.R. §21.2(a)(1) and that the agency is bound by the IFB as issued, which contained no geographic restriction, so the SBA’s eligibility determination that Eklutna met the solicitation’s criteria is conclusive and the protester shows no prejudice."
+      },
+      "ms": 36452,
+      "cost_usd": 0.0049137,
+      "ok": true
+    },
+    {
+      "id": "3c0aa6b4ca2ace5a9e1b3178556f14e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "SBA is the sole arbiter of 8(a) eligibility and the agency properly followed the SBA’s binding determination of ineligibility before award, which the agency cannot override."
+      },
+      "ms": 18774,
+      "cost_usd": 0.0026043,
+      "ok": true
+    },
+    {
+      "id": "32b781baec9d674ac66d64ffe98e3e92",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the Transportation Act audit clause is statutorily authorized and within agency discretion and the alleged impaired objectivity OCI is not shown."
+      },
+      "ms": 10775,
+      "cost_usd": 0.0018984,
+      "ok": true
+    },
+    {
+      "id": "1f2af44b6fbfce2fdcbdf4ffe74569ef",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "Award was made after the 60-day bid acceptance period had expired and without a valid, pre-expiration extension from the bidders; the agency’s post-expiration request for and acceptance of an extension from the next-low bidder was unreasonable and the proper remedy was cancellation and resolicitation."
+      },
+      "ms": 36122,
+      "cost_usd": 0.0038631,
+      "ok": true
+    },
+    {
+      "id": "1026aa3cc2f954838caec0c6b53cdd16",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "The protester bears the risk of email transmission failure and the quotation was not shown to have been received at the initial point of entry one working day prior to the due date or to have been under Government control before the deadline, so the agency reasonably treated the submission as late and not for consideration."
+      },
+      "ms": 16692,
+      "cost_usd": 0.0029051999999999997,
+      "ok": true
+    },
+    {
+      "id": "96e13ae356fb3d5bd0d9e678c65d158b",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency’s substantial confidence past performance rating for OK2 and its documented responsibility determination are reasonable and adequately supported, and the protester has not shown the evaluation was arbitrary or that OK2 is non-responsible."
+      },
+      "ms": 10234,
+      "cost_usd": 0.0016119,
+      "ok": true
+    },
+    {
+      "id": "f4ce55640e542191227c950d07a2c319",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "The agency reasonably eliminated RGS for failing the solicitation’s minimum experience requirement because REP 2 was supported by an unsigned, unverifiable contractual document and an unverifiable period of performance, and the solicitation required signed verifiable documents and barred resubmission."
+      },
+      "ms": 6159,
+      "cost_usd": 0.0010398,
+      "ok": true
+    },
+    {
+      "id": "f48095b98198a0ec33422b1ba0c4d67e",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "With identical non-price ratings of Acceptable/Satisfactory Moderate/Acceptable, the agency’s best-value tradeoff award to the substantially lower-priced Odle proposal is reasonable."
+      },
+      "ms": 8603,
+      "cost_usd": 0.0012567000000000001,
+      "ok": true
+    },
+    {
+      "id": "83cc85ead7d32ec1a9eac6426fd010bf",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds the agency improperly accepted and awarded a materially different, untested bed that is not the scheduled model number, contrary to the RFQ’s explicit requirement that all quoted items be on the awardee’s GSA schedule."
+      },
+      "ms": 25410,
+      "cost_usd": 0.0026498999999999997,
+      "ok": true
+    },
+    {
+      "id": "a3c01e2819c175fb0e2a4023b645ee78",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s competitive range determination and evaluation were reasonable and consistent, and VMD has not demonstrated unequal treatment or an unreasonable exclusion."
+      },
+      "ms": 7017,
+      "cost_usd": 0.0009417,
+      "ok": true
+    },
+    {
+      "id": "236ca919d94bf08cdebca5e6db2a5553",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO found the Army’s technical/management, past performance, small business and cost/price evaluations reasonable and the seven best-value tradeoff decisions adequately documented, so the protests were denied on the merits."
+      },
+      "ms": 16906,
+      "cost_usd": 0.0027227999999999996,
+      "ok": true
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "VA did not assess compatibility of proposed costs with proposal scope and effort as required by the solicitation, performing only a price reasonableness/competitiveness review and leaving no documented realism analysis."
+      },
+      "ms": 16010,
+      "cost_usd": 0.0017724,
+      "ok": true
+    },
+    {
+      "id": "acfce9b24b85b747145881cdf9957f96",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation and best-value tradeoff are reasonable on this record, and Jacobs has not shown discussions were inadequate or that the premium for InDyne’s higher staffing and financial system ratings was unreasonable given the solicitation’s emphasis on non-cost factors."
+      },
+      "ms": 16400,
+      "cost_usd": 0.0015815999999999998,
+      "ok": true
+    },
+    {
+      "id": "dc6e29a47ea96de9059f716cc60df47a",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO defers to the agency’s documented, reasonable competitive-range determination that the protester’s proposal contained significant technical weaknesses."
+      },
+      "ms": 11333,
+      "cost_usd": 0.0010428,
+      "ok": true
+    },
+    {
+      "id": "04029e99f1280feb42b487f92aa6470a",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction to review FedBid’s private account suspension, which is not an agency action and the agency did not exclude the protester."
+      },
+      "ms": 11238,
+      "cost_usd": 0.0016211999999999997,
+      "ok": true
+    },
+    {
+      "id": "efaec39fc9f1346e0ee4613449989dc9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency’s technical evaluations reasonable and consistent, the most probable cost adjustments adequately documented, and the best-value tradeoff for the higher-priced IDS proposal sufficiently supported."
+      },
+      "ms": 9877,
+      "cost_usd": 0.001818,
+      "ok": true
+    },
+    {
+      "id": "2272af4354942d4dbb094e3e7ccf8cb4",
+      "truth": "denied",
+      "period": "2025",
+      "answer": null,
+      "ms": 5872,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "57c26cbb075d93a5389e8c0f0ae2943b",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s past performance assessment reasonable and consistent with the RFQ’s criteria and exercise of discretion in weighing relevance, quality and confidence."
+      },
+      "ms": 17253,
+      "cost_usd": 0.0027974999999999996,
+      "ok": true
+    },
+    {
+      "id": "491dd6500fa56055ab0e068bf6a31d55",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.92,
+        "outcome": "sustained",
+        "reason": "The agency improperly added six salient characteristics after receipt of quotations and evaluated technical acceptability against unstated criteria in a brand name or equal FSS procurement."
+      },
+      "ms": 10868,
+      "cost_usd": 0.0017328,
+      "ok": true
+    },
+    {
+      "id": "3015868cdc537e54d94f235c34211f1c",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO finds VA performed adequate market research and reasonably concluded there was no reasonable expectation of offers from at least two SDVOSBs, so the unrestricted RFQ did not violate the VBA set-aside requirements."
+      },
+      "ms": 14257,
+      "cost_usd": 0.0018674999999999998,
+      "ok": true
+    },
+    {
+      "id": "b4991a92ba546efc473900959dcfdbd5",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.03,
+        "outcome": "dismissed",
+        "reason": "GAO lacks jurisdiction over a protest of an other transaction agreement award because OTAs are not procurement contracts under CICA and 31 U.S.C. §3551."
+      },
+      "ms": 11691,
+      "cost_usd": 0.0011664,
+      "ok": true
+    },
+    {
+      "id": "4da4abf744cf44a3690563240389a045",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Under the DoD 2021-O0008 deviation compliance with the limitations on subcontracting is measured by the end of the base and option periods and a bidder’s certification is sufficient for responsiveness in sealed bidding, and the record shows no unreasonable affirmative responsibility determination."
+      },
+      "ms": 14227,
+      "cost_usd": 0.0017219999999999998,
+      "ok": true
+    },
+    {
+      "id": "8cd5ae568b8167ac6a3e4e39d8d4dfa5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s technical evaluation and best-value tradeoff reasonable and that interchanges were permissible under the solicitation, so the protest is denied."
+      },
+      "ms": 12081,
+      "cost_usd": 0.0017312999999999996,
+      "ok": true
+    },
+    {
+      "id": "bcd469c342692f3096c00f996d9cd668",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO likely finds the brand-name specification is reasonable and not unduly restrictive where BLM shows a legitimate need for the specified herbicide formulations for efficacy and environmental compliance."
+      },
+      "ms": 10346,
+      "cost_usd": 0.0013388999999999999,
+      "ok": true
+    },
+    {
+      "id": "b1d2f9455327d2538d2622a2aaa37565",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found the agency reasonably determined L3Harris’s proposal demonstrated compliance with the material solicitation requirement and the acceptability rating was consistent with the RFP evaluation scheme."
+      },
+      "ms": 8323,
+      "cost_usd": 0.0012045,
+      "ok": true
+    },
+    {
+      "id": "f798b6f104e8d96d7407e161de54825f",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO likely finds no requirement for price realism on a T&M order, the non-price evaluation and OCI consideration were reasonable, and the best-value tradeoff favoring the lower-priced technically equal quotation is defensible."
+      },
+      "ms": 12995,
+      "cost_usd": 0.0018099000000000001,
+      "ok": true
+    },
+    {
+      "id": "28deeeefb7e2d243a0395da2067e8ff6",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the contract award limitation is a reasonable exercise of agency discretion to promote competition and avoid excessive workload concentration and NGS is not prejudiced because an award of Jurisdiction 8 would not exceed the 26 percent cap."
+      },
+      "ms": 12652,
+      "cost_usd": 0.002022,
+      "ok": true
+    },
+    {
+      "id": "c03029202babf164ee089f4df9abc961",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s industry day, RFI and SME evaluation reasonably supported a finding that only one small business, CEPEDA, was capable of performing at a fair market price, so there was no reasonable expectation of two or more small business offers under the Rule of Two."
+      },
+      "ms": 25914,
+      "cost_usd": 0.0037671,
+      "ok": true
+    },
+    {
+      "id": "3b783bf3d9f0ab138fd0fd2f3235032b",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO finds the solicitation required FSS coverage and TAA compliance only for the test strip pharmaceutical agents, not for the free glucometers, and the agency reasonably relied on Abbott’s representations regarding meter TAA compliance, while the formulary clinical/cost-effectiveness determination is not reviewable."
+      },
+      "ms": 12180,
+      "cost_usd": 0.0023078999999999994,
+      "ok": true
+    },
+    {
+      "id": "443027a0b8bd0178cef5bcf4e3d5a875",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO typically defers to an agency’s reasonable technical evaluation under an FSS purchase order and a bare claim of unreasonableness is insufficient to overcome that deference."
+      },
+      "ms": 5340,
+      "cost_usd": 0.0007221,
+      "ok": true
+    },
+    {
+      "id": "ea1b46eaa192fe8b558b803fe052fbea",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.72,
+        "outcome": "sustained",
+        "reason": "The agency unreasonably credited MVL with technical approach strengths for a voluntary conceptual design after expressly telling offerors no detailed design was required, producing an unequal and misleading evaluation that drove the source selection."
+      },
+      "ms": 22963,
+      "cost_usd": 0.0031886999999999996,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T01:20:34.922Z"
+}

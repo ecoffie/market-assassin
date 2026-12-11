@@ -167,4 +167,81 @@ describe('TrialRepeatGuard', () => {
     expect(ev.defaultPrevented).toBe(false);
     expect(trialNav.go).not.toHaveBeenCalled();
   });
+
+  it('records the trial on /app?trial=started (Pro + add-on return page)', async () => {
+    await mountAt('/app?trial=started');
+    expect(Number(window.localStorage.getItem(TRIAL_STARTED_KEY))).toBeGreaterThan(0);
+  });
+
+  it('intercepts a repeat Pro + add-on POST form submission and sends to account setup', async () => {
+    window.localStorage.setItem(TRIAL_STARTED_KEY, String(Date.now() - 60_000));
+    await mountAt('/pricing');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/api/checkout/pro-credits?addon=mid&billing=monthly';
+    document.body.append(form);
+    const ev = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(ev);
+    form.remove();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(trialNav.go).toHaveBeenCalledWith(TRIAL_AGAIN_URL);
+  });
+
+  it('lets a first-time Pro + add-on POST form submission through', async () => {
+    await mountAt('/pricing');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/api/checkout/pro-credits?addon=mid&billing=monthly';
+    document.body.append(form);
+    const ev = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(ev);
+    form.remove();
+    expect(ev.defaultPrevented).toBe(false);
+    expect(trialNav.go).not.toHaveBeenCalled();
+  });
+
+  it('allows a server-confirmed FREE member to submit the Pro + add-on POST form after a recorded trial', async () => {
+    signedInWithRecordedTrial(200, { email: 'free@example.com', plan: 'free', proFeatures: false, trialCheckoutEligible: true });
+    await mountAt('/pricing');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/api/checkout/pro-credits?addon=mid&billing=monthly';
+    const submitSpy = vi.spyOn(form, 'submit').mockImplementation(() => {});
+    document.body.append(form);
+    const ev = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(ev);
+    await settle();
+    form.remove();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(trialNav.go).not.toHaveBeenCalled();
+  });
+
+  it('sends a signed-in paid/ineligible member submitting the add-on form to Billing, and unreadable eligibility to account setup', async () => {
+    signedInWithRecordedTrial(200, { email: 'paid@example.com', plan: 'free', proFeatures: false, trialCheckoutEligible: false });
+    await mountAt('/pricing');
+    const paidForm = document.createElement('form');
+    paidForm.method = 'POST';
+    paidForm.action = '/api/checkout/pro-credits?addon=mid&billing=monthly';
+    const paidSubmit = vi.spyOn(paidForm, 'submit').mockImplementation(() => {});
+    document.body.append(paidForm);
+    paidForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    paidForm.remove();
+    expect(paidSubmit).not.toHaveBeenCalled();
+    expect(trialNav.go).toHaveBeenCalledWith(TRIAL_BILLING_URL);
+
+    vi.mocked(trialNav.go).mockClear();
+    signedInWithRecordedTrial(200, { email: 'x@example.com', plan: 'free', proFeatures: false, trialCheckoutEligible: null });
+    const unknownForm = document.createElement('form');
+    unknownForm.method = 'POST';
+    unknownForm.action = '/api/checkout/pro-credits?addon=mid&billing=monthly';
+    const unknownSubmit = vi.spyOn(unknownForm, 'submit').mockImplementation(() => {});
+    document.body.append(unknownForm);
+    unknownForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    unknownForm.remove();
+    expect(unknownSubmit).not.toHaveBeenCalled();
+    expect(trialNav.go).toHaveBeenCalledWith(TRIAL_AGAIN_URL);
+  });
 });

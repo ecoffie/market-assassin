@@ -1,0 +1,232 @@
+{
+  "model": {
+    "id": "google/gemini-4-neon",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "google/gemini-4-neon",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 3,
+    "price_out_per_m": 15,
+    "price_source": "OpenRouter, 2026-12-06"
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "64a79745e79d84d1",
+  "summary": {
+    "system": "google/gemini-4-neon",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 22,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.688034188034188,
+    "auc_lo": 0.4117647058823529,
+    "auc_hi": 0.90625,
+    "brier": 0.21333636363636366,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": 0.11748034188034173,
+    "accuracy": 0.6818181818181818,
+    "cost_usd": 0.4460309999999999,
+    "p50_s": 16.45,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "Incumbent retention is favored because nationwide SNAP retailer investigations require specialized field infrastructure and institutional knowledge, and the prior full-and-open competition attracted only three offers, indicating limited competition.",
+      "ms": 10469,
+      "cost_usd": 0.012903,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.93,
+      "reason": "As a specialized Job Corps National Training Contractor that faced zero competing bids under full and open competition, IUOE's unique national union training infrastructure and apprenticeship pipeline make it overwhelmingly likely to retain the follow-on contract.",
+      "ms": 8946,
+      "cost_usd": 0.01047,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.92,
+      "reason": "NORC was the sole bidder on the prior full-and-open competition and holds immense incumbent advantages in panel continuity and institutional knowledge for the decades-running National Longitudinal Surveys.",
+      "ms": 10015,
+      "cost_usd": 0.011052,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.38,
+      "reason": "Job Corps center operations have standardized requirements and low switching costs for DOL, and the combination of intense competition (11 prior offers) and small-business size-standard or set-aside shift risk significantly lowers the incumbent's retention odds.",
+      "ms": 24685,
+      "cost_usd": 0.027315,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.53,
+      "reason": "Education & Training Resources holds modest incumbency advantages from operating the center through full option extensions, but Job Corps center operations face intense full-and-open competition among established peers and relatively low switching costs due to government-owned facilities and staff carryover.",
+      "ms": 17596,
+      "cost_usd": 0.017232,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.58,
+      "reason": "Operating a residential Job Corps Center gives Serrato meaningful site-specific and transition advantages, but healthy prior competition (4 offers) and potential small-business or HUBZone set-aside shifts over a nearly six-year period keep turnover risk substantial.",
+      "ms": 15826,
+      "cost_usd": 0.022731,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Although completing a nearly six-year run suggests satisfactory operational continuity at the Dayton Job Corps Center, DOL Job Corps center recompetes are highly contested—evidenced by nine prior offers—and carry significant risk of turnover or small-business size-standard graduation on a $66M contract.",
+      "ms": 19530,
+      "cost_usd": 0.028698,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.38,
+      "reason": "While Education & Training Resources benefits from incumbent operational familiarity at the Hubert H. Humphrey Job Corps Center, the intense competition shown by 8 offers on the prior small-business set-aside, historically high turnover in DOL Job Corps recompetes, and potential size-standard graduation risk for a multi-center operator make retention less likely than average.",
+      "ms": 20505,
+      "cost_usd": 0.027771,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.38,
+      "reason": "Competitive VA janitorial set-asides have low switching costs and high price sensitivity, and the $12M annual run rate plus SBA two-year joint venture limits create size-standard and eligibility hurdles despite the incumbent's local Puerto Rico hospital experience.",
+      "ms": 37806,
+      "cost_usd": 0.027714,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "Ernst & Young benefits from substantial switching costs and deep operational integration with GSA's SAM.gov entity validation processes over a 7.5-year tenure, though strong full-and-open competition from major credit and data providers (seven prior offers) keeps the recompete meaningfully contested.",
+      "ms": 20926,
+      "cost_usd": 0.016788,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.72,
+      "reason": "The incumbent benefits from high switching costs associated with managing specialized refrigerated warehousing and government-owned medical and pharmaceutical inventory over a seven-year tenure in a niche market with limited competition, though GSA FEDSIM's rigorous full-and-open competition keeps some turnover risk.",
+      "ms": 13784,
+      "cost_usd": 0.018387,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.82,
+      "reason": "Life Science Logistics holds a strong incumbent advantage due to the high switching costs and operational risks of transitioning specialized refrigerated pharmaceutical warehousing, reinforced by the thin competitive field of only two prior bidders.",
+      "ms": 12627,
+      "cost_usd": 0.016866,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "While Verily benefits from established wastewater testing logistics and incumbent familiarity on this $42.3M CDC program, the highly competitive full-and-open lab testing market with nine prior bidders and relatively short incumbency keep retention odds only modestly above even.",
+      "ms": 16388,
+      "cost_usd": 0.02442,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Truveta benefits from strong incumbency and high switching costs tied to its specialized clinical data platform for CDC surveillance, though the five-offer initial competition and Total Small Business Set-Aside status create meaningful competitive and size-eligibility risks.",
+      "ms": 14762,
+      "cost_usd": 0.020967,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.83,
+      "reason": "The incumbent was the sole bidder on the prior small business set-aside award and is explicitly named in the requirement description, indicating strong entrenchment for specialized onsite Clinical Center health information management services.",
+      "ms": 8847,
+      "cost_usd": 0.011289,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "Although UNOS was the sole bidder in 2019 and brings decades of entrenched operational expertise, statutory and HRSA-led OPTN modernization efforts explicitly break up its single-contract monopoly into multi-vendor awards while using extended performance periods through late 2026 to transition work to new competitors.",
+      "ms": 26500,
+      "cost_usd": 0.038517,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "Strong incumbent retention headwinds from potential 8(a) program graduation over a six-year period of performance, high prior competition with 14 offers, and the commoditized, price-sensitive nature of nationwide warehousing labor services.",
+      "ms": 16450,
+      "cost_usd": 0.025134,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.52,
+      "reason": "While NNSA site familiarity and exercised options through a six-year period support incumbent continuity, security guard services under a WOSB set-aside that drew nine offers are highly price-competitive with low switching costs as guard personnel typically transition between contractors.",
+      "ms": 26726,
+      "cost_usd": 0.013404,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.63,
+      "reason": "Incumbent retention is favored by specialized DOE headquarters security support work, modest prior competition (three offers), and Olgoonik's Alaska Native Corporation structure allowing corporate-family 8(a) continuity despite competitive recompete risk.",
+      "ms": 14803,
+      "cost_usd": 0.017775,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.92,
+      "reason": "Natural gas distribution services at a military installation involve heavy physical infrastructure lock-in and natural monopoly dynamics, strongly confirmed by the incumbent being the sole bidder under full and open competition on this long-term, high-value DLA Energy contract.",
+      "ms": 12564,
+      "cost_usd": 0.017094,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "UnitedHealthcare benefits from a 10-year incumbent tenure, low prior competition with only two offers, and employee-transition friction in benefits administration, though full-and-open competition from rival vision networks creates moderate recompete risk.",
+      "ms": 23808,
+      "cost_usd": 0.013605,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.58,
+      "reason": "The highly specialized therapeutic medical physicist niche and thin initial competition of only two offers favor incumbent retention for continuity of care, though this advantage is tempered by the incumbent's joint venture structure facing SBA two-year bidding limits and typical turnover in Army medical staffing recompetes.",
+      "ms": 19513,
+      "cost_usd": 0.025899,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-07T07:46:43.051Z"
+}

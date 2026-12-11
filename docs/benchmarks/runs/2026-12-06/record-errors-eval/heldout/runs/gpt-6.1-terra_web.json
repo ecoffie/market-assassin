@@ -1,0 +1,2948 @@
+{
+  "system": {
+    "id": "gpt-6.1-terra + web",
+    "kind": "raw",
+    "model": {
+      "id": "gpt-6.1-terra + web",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-6.1-terra",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 1,
+      "price_out_per_m": 5,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "low"
+        },
+        "plugins": [
+          {
+            "id": "web",
+            "max_results": 5
+          }
+        ]
+      }
+    }
+  },
+  "prompt_version": "record-errors-v1",
+  "fingerprint": "b97c46aa29fdaa4c",
+  "summary": {
+    "system": "gpt-6.1-terra + web",
+    "positives": 34,
+    "negatives": 114,
+    "caught": 21,
+    "right_part": 21,
+    "missed": 13,
+    "false_alarms": 47,
+    "no_answer": 0,
+    "recall": 0.6176470588235294,
+    "false_alarm_rate": 0.41228070175438597,
+    "cost_usd_total": 0.6871610000000002,
+    "ms_p50": 4836,
+    "fingerprint": "b97c46aa29fdaa4c"
+  },
+  "rows": [
+    {
+      "id": "CONT_AWD_1202RZ26K5243_12C2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4301,
+      "cost_usd": 0.004452,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1202SC26M0588_12C2_1202SC25T2402_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4631,
+      "cost_usd": 0.004215,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1202SC26M0844_12C2_1202SC21T2443_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3925,
+      "cost_usd": 0.003914,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1202SC26M1500_12C2_12024B20T2515_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": null,
+            "evidence": "The number of offers is missing, not zero; [prosal.com](https://app.prosal.com/awards/CONT_AWD_1202SC26M1500_12C2_12024B20T2515_12C2) also displays it as unavailable."
+          },
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": "Total Small Business (reported; requires verification)",
+            "evidence": "The record has a null set-aside, but [govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-12024b20t2515-1202sc26m1500) reports Total Small Business, while [prosal.com](https://app.prosal.com/awards/CONT_AWD_1202SC26M1500_12C2_12024B20T2515_12C2) displays no value."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "offers:number_of_offers",
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 7692,
+      "cost_usd": 0.005952,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1426C0996_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4843,
+      "cost_usd": 0.00433,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12FPC126F0114_12D0_12FPC325D0004_12D0",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "In the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_12FPC126F0114_12D0_12FPC325D0004_12D0), “Category Business” and “Special Designations” are grouping labels rather than business categories."
+          },
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "[USAspending](https://www.usaspending.gov/award/CONT_AWD_12FPC126F0114_12D0_12FPC325D0004_12D0) leaves the order’s set-aside blank, while [GovTribe](https://govtribe.com/award/federal-contract-award/delivery-order-12fpc325d0004-12fpc126f0114) reports total small business; the discrepancy requires verification and may reflect the parent vehicle’s set-aside."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories",
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 7318,
+      "cost_usd": 0.005909,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1305M326P0279_1330_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6410,
+      "cost_usd": 0.005123,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140A2326F0132_1450_140A2322D0005_1450",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5461,
+      "cost_usd": 0.005094,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140L0226F0025_1422_140L0626D0009_1422",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; retain the other listed categories.",
+            "evidence": "These appear to be section headings rather than recipient business classifications in the [app.prosal.com](https://app.prosal.com/awards/CONT_AWD_140L0226F0025_1422_140L0626D0009_1422) display."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5413,
+      "cost_usd": 0.005017,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140L4326F0001_1422_GS07F0033V_4730",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 326112 is a real code for plastics packaging film and sheet manufacturing, but it appears mismatched to the described road soil-nailing work; the appropriate code cannot be established from the record alone ([govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-gs07f0033v-140l4326f0001))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 4408,
+      "cost_usd": 0.004448,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P2026F0241_1443_12363N26A4041_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5671,
+      "cost_usd": 0.004728,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B20426P00000003_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4011,
+      "cost_usd": 0.00404,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B50526F00000008_1540_15BFA024A00000006_1540",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5895,
+      "cost_usd": 0.004627,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B50926F00000022_1540_47PA0419D0007_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "221210 (Natural Gas Distribution), subject to confirmation",
+            "evidence": "The award describes natural gas service and uses gas-services PSC S111, whereas NAICS 221118 describes electric power generation; the recipient's reported primary NAICS is 221210 ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_15B50926F00000022_1540_47PA0419D0007_4740), [highergov.com](https://www.highergov.com/awardee/atmos-energy-corp-10008499/))."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Corporate Entity Not Tax Exempt; Not Designated a Small Business; U.S.-Owned Business",
+            "evidence": "“Category Business” and “Special Designations” appear to be grouping headings rather than recipient business classifications in the [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_15B50926F00000022_1540_47PA0419D0007_4740) record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6774,
+      "cost_usd": 0.005649,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B61426P00000016_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The award-matched justification lists PSC Q201, while the award record lists Q999; the discrepancy does not establish which classification is correct ([sam.directory](https://sam.directory/opportunities/fci-terminal-island-outpatient-november-15b61426p00000016), [govtribe.com](https://govtribe.com/award/federal-contract-award/purchase-order-15b61426p00000016))."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date, final_end_date",
+            "correct": null,
+            "evidence": "The justification states a November 1–30, 2025 performance period, whereas the award record reports a September 30, 2026 end date; a later change could explain the difference ([sam.directory](https://sam.directory/opportunities/fci-terminal-island-outpatient-november-15b61426p00000016), [govtribe.com](https://govtribe.com/award/federal-contract-award/purchase-order-15b61426p00000016))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc",
+          "dates:current_end_date, final_end_date"
+        ]
+      },
+      "ms": 8634,
+      "cost_usd": 0.006297,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B61826F00000006_1540_15BFA024D00000031_1540",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "[USAspending](https://www.usaspending.gov/award/CONT_AWD_15B61826F00000006_1540_15BFA024D00000031_1540) reports no set-aside, while [HigherGov](https://www.highergov.com/contract/15BFA024D00000031-15B61826F00000006/) identifies an 8(a) sole-source set-aside; the discrepancy requires verification."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 7218,
+      "cost_usd": 0.005932,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B61926F00000104_1540_15BFA024D00000001_1540",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3702,
+      "cost_usd": 0.004007,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BFTD26P00000038_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3939,
+      "cost_usd": 0.004533,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15JC1V26P00000317_1501_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4267,
+      "cost_usd": 0.003736,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15JENR26P00000019_1501_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4069,
+      "cost_usd": 0.004196,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15M10626FA47NSB04_1544_15M10624AA47NS02B_1544",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date",
+            "correct": "2026-12-16",
+            "evidence": "[USAspending.gov](https://www.usaspending.gov/award/CONT_AWD_15M10626FA47NSB04_1544_15M10624AA47NS02B_1544) and a [source checked November 23, 2026](https://awards.publicdato.com/award/15M10624AA47NS02B/15M10626FA47NSB04) report December 16, 2026; a later modification could explain the difference."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "final_end_date",
+            "correct": "2026-12-16",
+            "evidence": "[USAspending.gov](https://www.usaspending.gov/award/CONT_AWD_15M10626FA47NSB04_1544_15M10624AA47NS02B_1544) and a [source checked November 23, 2026](https://awards.publicdato.com/award/15M10624AA47NS02B/15M10626FA47NSB04) report December 16, 2026 as the potential end date; a later modification could explain the difference."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:current_end_date",
+          "dates:final_end_date"
+        ]
+      },
+      "ms": 6577,
+      "cost_usd": 0.005639,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM26F0481_1900_SAQMMA13D0110_1900",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "start_date",
+            "correct": null,
+            "evidence": "The order’s start date of April 8, 2026 is after its parent vehicle’s reported ordering-period end date of December 31, 2025; the records do not establish which date or linkage, if any, is wrong ([usaspending.gov](https://www.usaspending.gov/award/CONT_IDV_SAQMMA13D0110_1900))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:start_date"
+        ]
+      },
+      "ms": 5933,
+      "cost_usd": 0.005153,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM26F1221_1900_NNG15SC82B_8000",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The description says desktop hardware, but PSC 7B22 describes servers; the item details needed to determine the correct PSC are not provided ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_19AQMM26F1221_1900_NNG15SC82B_8000))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 4080,
+      "cost_usd": 0.004324,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM26P0209_1900_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "The reported NAICS 513199 covers All Other Publishers, but the award describes electronic prescribing software; this is a possible mismatch requiring review, not a confirmed correction ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_19AQMM26P0209_1900_-NONE-_-NONE-), [govtribe.com](https://govtribe.com/award/federal-contract-award/purchase-order-19aqmm26p0209))."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; retain the actual business designations.",
+            "evidence": "These two entries are category headings rather than business designations ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_19AQMM26P0209_1900_-NONE-_-NONE-))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6442,
+      "cost_usd": 0.005412,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19FR6326F0316_1900_19FR6326D0016_1900",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "“MISCELLANEOUS FOREIGN AWARDEES” is a generic reporting label, not an identifiable contractor name; the same label and UEI appear on [another Embassy Paris award](https://besagov.com/contracts/19FR6326P0440)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 5205,
+      "cost_usd": 0.003879,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19FR6326F0373_1900_19FR6326D0020_1900",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "MISCELLANEOUS FOREIGN AWARDEES is a generic reporting identity shared across many awards, so it does not identify the actual contractor for this award; the contractor’s name is unknown from the sources checked ([getwab.com](https://www.getwab.com/library/vendors/miscellaneous-foreign-awardees-cage-35kc0))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 4300,
+      "cost_usd": 0.004413,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_28321326FAC071012_2800_28321321AC0740014_2800",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3254,
+      "cost_usd": 0.003749,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_28321326FAC071018_2800_28321321AC0740032_2800",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_state",
+            "correct": "PR (verify the address as of the award date)",
+            "evidence": "[fed-sub.com](https://www.fed-sub.com/companies/906191e3-a9f5-4206-9054-137075143dc1) and [govtribe.com](https://govtribe.com/vendors/marta-e-madera-8t0d2) list the matching recipient and UEI in Guayama, Puerto Rico, although those listings do not establish the address on the award date."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_state"
+        ]
+      },
+      "ms": 5364,
+      "cost_usd": 0.004668,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_28321326FAC071022_2800_28321321AC0740034_2800",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3473,
+      "cost_usd": 0.003766,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36A79726F0180_3600_SPE2D117D0023_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5109,
+      "cost_usd": 0.004833,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36A79726N0642_3600_VA797H17D0024_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3058,
+      "cost_usd": 0.003757,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C10G26N0071_3600_36C10X25D0018_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4197,
+      "cost_usd": 0.004284,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24126P0121_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The PSC Z1DA describes maintenance of hospitals and infirmaries, which does not match the stated work, “BULK OXYGEN SUPPLY”; the correct PSC cannot be determined from the record alone ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_36C24126P0121_3600_-NONE-_-NONE-))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 3688,
+      "cost_usd": 0.004243,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24426C0017_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are category labels, not substantive business classifications; the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_36C24426C0017_3600_-NONE-_-NONE-) also lists the three substantive classifications."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6656,
+      "cost_usd": 0.005361,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24426N0493_3600_36C24426D0048_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3686,
+      "cost_usd": 0.003392,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24526P0406_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5393,
+      "cost_usd": 0.0046,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24726K0009_3600_36C24723D0025_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are category headings rather than recipient business classifications in the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_36C24726K0009_3600_36C24723D0025_3600)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5765,
+      "cost_usd": 0.004811,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24726N0879_3600_36F79719D0135_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "Possibly J065, subject to confirmation of the equipment covered",
+            "evidence": "The record describes ScriptPro equipment maintenance, while a separate ScriptPro maintenance notice for Montgomery uses J065 for medical equipment rather than J066 for instruments and laboratory equipment; the notice alone does not establish the correct code for this award ([matchawards.com](https://matchawards.com/department_of_veterans_affairs/posts/114242263941864449))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 7130,
+      "cost_usd": 0.005168,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25026F0145_3600_47QSWA18D0013_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 334512 describes environmental control manufacturing, not the security network recorder described in the order; the appropriate code cannot be established from the description alone, and the parent schedule uses the same code ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_36C25026F0145_3600_47QSWA18D0013_4732), [govchime.com](https://www.govchime.com/market-intelligence/awards/CONT_IDV_47QSWA18D0013_4732_-NONE-_-NONE-))."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\" from the category values.",
+            "evidence": "These are section headings in the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_36C25026F0145_3600_47QSWA18D0013_4732), not recipient business categories."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6823,
+      "cost_usd": 0.005051,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25026N0218_3600_36C25025D0044_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3392,
+      "cost_usd": 0.003667,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25026N0575_3600_36C25026D0024_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "USAspending displays “Category Business” and “Special Designations” as headings rather than business classifications for the recipient. [usaspending.gov](https://www.usaspending.gov/award/CONT_IDV_36C25026D0024_3600)"
+          },
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": "No set-aside used",
+            "evidence": "GovChime reports that no set-aside was used for this delivery order. [govchime.com](https://www.govchime.com/market-intelligence/awards/CONT_AWD_36C25026N0575_3600_36C25026D0024_3600)"
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories",
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 6240,
+      "cost_usd": 0.005289,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526F0047_3600_36F79725D0108_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4717,
+      "cost_usd": 0.004575,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526N0101_3600_36C10G21A0003_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 541511 describes custom computer programming, which does not appear to match the stated medical coding services; the appropriate NAICS cannot be established from the record alone ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_36C25526N0101_3600_36C10G21A0003_3600))."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; retain the listed business types.",
+            "evidence": "The USAspending record presents \"Category Business\" and \"Special Designations\" as headings rather than recipient business types ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_36C25526N0101_3600_36C10G21A0003_3600))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5978,
+      "cost_usd": 0.00528,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526N0118_3600_36C25526D0024_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are category headings, not recipient business types; the other entries are reported for SOFIE CO. by [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_36C25526N0118_3600_36C25526D0024_3600)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6123,
+      "cost_usd": 0.005232,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526N0460_3600_36C25524A0050_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; they are grouping labels, not business categories.",
+            "evidence": "[Prosal](https://app.prosal.com/awards/CONT_AWD_36C25526N0460_3600_36C25524A0050_3600) presents these labels alongside the recipient’s business classifications."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5730,
+      "cost_usd": 0.005172,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25626N0294_3600_36C25624D0028_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3532,
+      "cost_usd": 0.00396,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25726C0086_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city, pop_state",
+            "correct": null,
+            "evidence": "USAspending reports Seattle, Washington, but the [GovTribe opportunity summary](https://govtribe.com/opportunity/federal-contract-opportunity/q301-new-equipment-ncounter-pro-36c25726c0086) describes performance at the VA North Texas Health Care System in Dallas; the correct location needs verification."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\" from the business-category values.",
+            "evidence": "These appear to be category headings rather than business classifications in the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_36C25726C0086_3600_-NONE-_-NONE-)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "place_of_performance:pop_city, pop_state",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5544,
+      "cost_usd": 0.004952,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25726N0429_3600_36C25726A0031_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6578,
+      "cost_usd": 0.004589,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C78626N50048_3600_36C78625D50185_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "COLUMBIA",
+            "evidence": "The award description identifies Fort Jackson National Cemetery, whose statement of work places it in Columbia, South Carolina; another listing for this award also reports Columbia. [govtribe.com](https://govtribe.com/file/government-file/qse36c78625q50066-attachment-a-statement-of-work-revised-dot-pdf-3) [bidcatch.co](https://bidcatch.co/awards/complete-grounds-maintenance-at-fort-jackson-national-cemete-20498cd8e03a33e2)"
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "SC",
+            "evidence": "Fort Jackson National Cemetery is in South Carolina, and another listing for this award reports Columbia, SC as the place of performance. [govtribe.com](https://govtribe.com/file/government-file/qse36c78625q50066-attachment-a-statement-of-work-revised-dot-pdf-3) [bidcatch.co](https://bidcatch.co/awards/complete-grounds-maintenance-at-fort-jackson-national-cemete-20498cd8e03a33e2)"
+          },
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": "Service-Disabled Veteran-Owned Small Business",
+            "evidence": "The award listing reports a Service-Disabled Veteran-Owned Small Business set-aside rather than a missing value. [govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-36c78625d50185-36c78626n50048)"
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_city",
+          "place_of_performance:pop_state",
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 7130,
+      "cost_usd": 0.006409,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C78626N50426_3600_36C78626D50010_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6326,
+      "cost_usd": 0.005122,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47PE5526F0119_4740_47PM0525D0008_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "office",
+            "correct": "PBS PROJECT DELIVERY CENTRAL - BRANCH E",
+            "evidence": "The [USAspending award record](https://www.usaspending.gov/award/CONT_AWD_47PE5526F0119_4740_47PM0525D0008_4740) lists a different awarding office; this discrepancy concerns the office, not the NAICS or PSC."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:office"
+        ]
+      },
+      "ms": 6830,
+      "cost_usd": 0.005743,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47PH5426F0170_4740_47PD0320A0001_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are category headings, not recipient business classifications; the other entries describe the recipient ([app.prosal.com](https://app.prosal.com/awards/CONT_AWD_47PH5426F0170_4740_47PD0320A0001_4740))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5883,
+      "cost_usd": 0.005307,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA26F0UGV_4732_47QMCA25D000A_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4207,
+      "cost_usd": 0.004011,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA26F17CZ_4732_47QMCA23D000G_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are grouping labels, not recipient business categories, in the [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_47QMCA26F17CZ_4732_47QMCA23D000G_4732) record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5330,
+      "cost_usd": 0.005095,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA26F1G4D_4732_47QMCA23D000G_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2760,
+      "cost_usd": 0.003987,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCE26FB431_4732_GS33F0039X_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3176,
+      "cost_usd": 0.003994,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_693JJ326C000011_6925_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3624,
+      "cost_usd": 0.00389,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_693JJ326F00021N_6925_693JJ324D000009_6925",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are grouping labels, not business classifications, in the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_693JJ326F00021N_6925_693JJ324D000009_6925)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5160,
+      "cost_usd": 0.004645,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_693JJ426F00063N_6953_693JJ426A000006_6953",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC H384 denotes inspection services, while the description says the call is for uniform and equipment purchases and does not mention inspection; the appropriate PSC cannot be determined from the description alone ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_693JJ426F00063N_6953_693JJ426A000006_6953/))."
+          },
+          {
+            "field": "competition",
+            "wrong_field": "solicitation_procedures",
+            "correct": null,
+            "evidence": "The source lists the solicitation procedure as subject to multiple-award fair opportunity, but describes the parent BPA as a single award; this apparent inconsistency warrants verification ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_693JJ426F00063N_6953_693JJ426A000006_6953/))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "competition:solicitation_procedures"
+        ]
+      },
+      "ms": 6287,
+      "cost_usd": 0.005571,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70CMSW26FR0000081_7012_70B03C23D00000006_7014",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3107,
+      "cost_usd": 0.003885,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70US0926F3OTH2838_7009_HTC71123DC025_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are grouping labels, not recipient business designations, in the [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_70US0926F3OTH2838_7009_HTC71123DC025_9700/) recipient details."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 7172,
+      "cost_usd": 0.005634,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70Z03426PHONO0124_7008_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "Y1AA is for construction of office buildings, while the award is described as bathroom upgrades and its modification as a bathroom renovation; the appropriate PSC depends on the facility and scope. [acornbids.com](https://app.acornbids.com/contractors/awards/CONT_AWD_70Z03426PHONO0124_7008_-NONE-_-NONE-)"
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 4962,
+      "cost_usd": 0.004661,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70Z04126FTRAY0002_7008_70Z08424DDL930003_7008",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3323,
+      "cost_usd": 0.00384,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71026P00078_7527_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4520,
+      "cost_usd": 0.004383,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71126F27003_7527_75H71126A00001_7527",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3221,
+      "cost_usd": 0.003907,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71126F27060_7527_75H71122A00161_7527",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4443,
+      "cost_usd": 0.004415,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71126F27079_7527_75H71122A00161_7527",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3030,
+      "cost_usd": 0.003913,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75N98026P00162_7529_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "Bethesda, according to the notice; final award location unconfirmed",
+            "evidence": "The [USAspending record](https://www.usaspending.gov/award/CONT_AWD_75N98026P00162_7529_-NONE-_-NONE-) reports Warsaw, but the [matching notice for 26-001683](https://matchawards.com/national_institutes_of_health/posts/116013625943378989) identifies Bethesda as the place of performance."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "MD, according to the notice; final award location unconfirmed",
+            "evidence": "The [USAspending record](https://www.usaspending.gov/award/CONT_AWD_75N98026P00162_7529_-NONE-_-NONE-) reports Indiana, but the [matching notice](https://matchawards.com/national_institutes_of_health/posts/116013625943378989) identifies Maryland as the place of performance."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "place_of_performance:pop_city",
+          "place_of_performance:pop_state"
+        ]
+      },
+      "ms": 6584,
+      "cost_usd": 0.005225,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80NSSC26P0743_8000_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "The related [SAM.gov presolicitation](https://sam.gov/workspace/contract/opp/2a1c054c8db84299a938cb848f0618e6/view) lists an original total small-business set-aside, but the award-stage set-aside could have changed."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": null,
+            "evidence": "[sweetspot.so](https://www.sweetspot.so/markets/federal/contractors/saunders-contracting-services-inc-j1jdd62dtqn9/) identifies A.I.M. Technical Consultants Inc. as Saunders's parent, although it does not establish the parent at award time."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside",
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 6686,
+      "cost_usd": 0.005416,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_86614126F00009_8600_86614124A00005_8600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; retain the actual business classifications.",
+            "evidence": "These two entries are category headings rather than business classifications in the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_86614126F00009_8600_86614124A00005_8600)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 4379,
+      "cost_usd": 0.004533,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_91990026C0028_9100_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC AF11 describes basic research, but [IES](https://ies.ed.gov/use-work/awards/ama-co-support-context-aware-classroom-co-support-component-students-peers-and-adult-support) describes the project as development and prototyping; the appropriate replacement code was not verified."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 4673,
+      "cost_usd": 0.004203,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_95170026K0006_9568_95170022A0349_9568",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3733,
+      "cost_usd": 0.004117,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA251726FG003_9700_N0024424D0005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC 7F20 describes hardware and perpetual-license software, which appears inconsistent with the stated mobile service; comparable Spiral 4 cellular-service orders use DG11, though the correct code for this order is not established ([govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-n0024424d0005-n7027226fat01))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 4455,
+      "cost_usd": 0.00436,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA283526F0036_9700_FA283523D0003_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "[USAspending](https://www.usaspending.gov/award/CONT_AWD_FA283526F0036_9700_FA283523D0003_9700) shows no set-aside, while [GovTribe](https://govtribe.com/award/federal-contract-award/delivery-order-fa283523d0003-fa283526f0036) reports Total Small Business; the discrepancy requires verification."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 5282,
+      "cost_usd": 0.005001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA309926FG025_9700_FA805522A3003_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The listed PSC describes digital network products, which does not match the stated purchase of laptops; a separate laptop-and-docking-station award uses PSC 7E21, but the correct code for this award cannot be confirmed from the description alone ([govtribe.com](https://govtribe.com/award/federal-contract-award/bpa-call-fa805522a3003-fa301026f0032))."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": "HP, INC.",
+            "evidence": "A separate award identifies HP, Inc. as the parent company of HPI Federal LLC with the same UEI ([sarhaye.com](https://sarhaye.com/awards/FA301626F0231_9700_FA805522A3003_9700/hpi-federal-llc))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 5335,
+      "cost_usd": 0.004931,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA527026FB028_9700_FA527021D0005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC S205 describes trash and garbage collection, which does not match the order’s stated corrosion-control work; the appropriate replacement cannot be determined from the description alone ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_FA527026FB028_9700_FA527021D0005_9700/))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 4706,
+      "cost_usd": 0.004282,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA813426FB078_9700_FA813426DB004_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are grouping labels, not business categories, in the [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_FA813426FB078_9700_FA813426DB004_9700) record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6537,
+      "cost_usd": 0.005291,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA813626F0055_9700_47QTCA21A002A_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are grouping labels, not business classifications; the other entries are the reported classifications in the [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_FA813626F0055_9700_47QTCA21A002A_4732) record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6612,
+      "cost_usd": 0.005483,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA813626P0020_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4836,
+      "cost_usd": 0.004462,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA821726FB145_9700_FA821724D0002_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6537,
+      "cost_usd": 0.005031,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA860926CB005_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” is a category heading, not a specific business classification; the [govtribe.com](https://govtribe.com/vendors/hadron-industries-inc-dot-67nm8) listing identifies specific classifications instead."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Special Designations” is a category heading, not a specific designation; the [govtribe.com](https://govtribe.com/vendors/hadron-industries-inc-dot-67nm8) listing identifies specific certifications and classifications instead."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5046,
+      "cost_usd": 0.00493,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA862626FB011_9700_FA862626DB002_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date",
+            "correct": null,
+            "evidence": "The sources conflict: [GovTribe](https://govtribe.com/vendors/practical-aeronautics-incorporated-5k1s0) reports the delivery order completing February 12, 2027, while [FedSub](https://www.fed-sub.com/companies/cdb13bc3-e713-41e9-b66f-29e255ea8445) reports a period ending February 12, 2031, so the authoritative order record should be checked."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\" as specific business-category values.",
+            "evidence": "These two entries are generic grouping labels rather than specific recipient business classifications."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:current_end_date",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 7071,
+      "cost_usd": 0.005382,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA877126F0031_9700_FA877123D0001_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3371,
+      "cost_usd": 0.00391,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_H9227726PE010_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4630,
+      "cost_usd": 0.004327,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_HT942526FE008_9700_W81XWH22A0001_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2900,
+      "cost_usd": 0.003763,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0001426C1114_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": "University of Kansas",
+            "evidence": "[GovEagle](https://www.goveagle.com/federal-markets/contractors/university-of-kansas-center-for-research-inc-ssujb3gsh8a5) identifies the University of Kansas as the recipient’s parent on its most recent prime contract action, although that does not establish what was reported for this specific award."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 6685,
+      "cost_usd": 0.005505,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0010426FCU0W_9700_N0010425GCU01_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3332,
+      "cost_usd": 0.004011,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0010426FVV0R_9700_N0010421GVV01_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3283,
+      "cost_usd": 0.003735,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0010426PFB31_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 335999 covers miscellaneous electrical equipment manufacturing, which appears inconsistent with the described socket-head cap screw; a separate VACCO award with the same description uses NAICS 332722 for screw manufacturing, but that does not establish the correct code for this award ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0010426PFB31_9700_-NONE-_-NONE-), [govtribe.com](https://govtribe.com/award/federal-contract-award/purchase-order-n0010426pfe13))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 6249,
+      "cost_usd": 0.005083,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0016426PL012_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3813,
+      "cost_usd": 0.003786,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0017426P1064_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "[USAspending](https://www.usaspending.gov/award/CONT_AWD_N0017426P1064_9700_-NONE-_-NONE-) displays “Category Business” and “Special Designations” as grouping labels, not recipient business classifications."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5064,
+      "cost_usd": 0.004754,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0018926PW023_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3832,
+      "cost_usd": 0.003501,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0038326FP40L_9700_N0038326GP401_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3958,
+      "cost_usd": 0.004168,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N3220526F2008_9700_N3220525D4036_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date",
+            "correct": "2026-09-26",
+            "evidence": "[USAspending](https://www.usaspending.gov/award/CONT_AWD_N3220526F2008_9700_N3220525D4036_9700) reports a current end date of September 26, 2026."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "final_end_date",
+            "correct": "2026-09-26",
+            "evidence": "[USAspending](https://www.usaspending.gov/award/CONT_AWD_N3220526F2008_9700_N3220525D4036_9700) reports a potential end date of September 26, 2026."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:current_end_date",
+          "dates:final_end_date"
+        ]
+      },
+      "ms": 6117,
+      "cost_usd": 0.004959,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N6660426FK206_9700_N6660423DK200_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4744,
+      "cost_usd": 0.004394,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D426F1250_9700_SPE2DH25D0013_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3356,
+      "cost_usd": 0.003965,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D626F04N7_9700_SPE2DE24D0014_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3344,
+      "cost_usd": 0.003962,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D626F17JG_9700_SPE2DE25DA010_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The record describes a wrist plating system, but PSC 6640 is for laboratory equipment and supplies; the appropriate replacement code cannot be confirmed from the record alone ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_SPE2D626F17JG_9700_SPE2DE25DA010_9700))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 4782,
+      "cost_usd": 0.004506,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F04HB_9700_SPE2DX22D0020_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5055,
+      "cost_usd": 0.004956,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F09NE_9700_SPE2DX22D0029_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3524,
+      "cost_usd": 0.004224,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F0H33_9700_SPE2DX22D0089_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": null,
+            "evidence": "A related award identifies the same recipient and UEI but names Cencora, Inc. as its parent; verify the parent for this award’s reporting date, since ownership can change ([awards.publicdato.com](https://awards.publicdato.com/award/SPE2DX22D0129/SPE2D826F0DPT))."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are category headings rather than specific business classifications or designations."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:parent_recipient",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 7194,
+      "cost_usd": 0.005969,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F0Y02_9700_SPE2DX22D0089_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3671,
+      "cost_usd": 0.004451,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F12LB_9700_SPE2DX22D0020_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3120,
+      "cost_usd": 0.00403,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826FA0FQ_9700_SPE2DX22D0049_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are generic headings, not substantive business categories; a [publicdato.com](https://awards.publicdato.com/award/SPE2DX22D0129/SPE2D826F0DPT) record for the same recipient identifies the corporate and business-size categories."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 7084,
+      "cost_usd": 0.005746,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826FA0JL_9700_SPE2DX22D0049_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2896,
+      "cost_usd": 0.004023,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826FA0LH_9700_SPE2DX22D0049_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4165,
+      "cost_usd": 0.004341,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2DR26F7XLN_9700_SPE2DR25D7061_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3556,
+      "cost_usd": 0.004107,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2DR26F9S26_9700_SPE2DR25D3103_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3504,
+      "cost_usd": 0.004186,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026F030H_9700_SPE30026DA067_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3884,
+      "cost_usd": 0.003829,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FX7H0_9700_SPE30022DA001_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 311812 means Commercial Bakeries, which does not match the described frozen beef; however, the appropriate NAICS cannot be determined from the order description alone, and a similar beef order under the same parent vehicle also reports 311812 ([prosal.com](https://app.prosal.com/awards/CONT_AWD_SPE30026F1C6L_9700_SPE30022DA001_9700))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 4695,
+      "cost_usd": 0.004471,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYCUE_9700_SPE30022DA000_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 311812 describes commercial bakeries, while the order description appears to be for chicken breast; verify the classification against the parent contract, since comparable chicken orders also use 311812 ([govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-spe30022da000-spe30026fycvl))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 5186,
+      "cost_usd": 0.004876,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYF4A_9700_SPE30023D4111_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 311812 describes commercial bakeries, which does not match the described frozen beef order; the recipient's reported primary NAICS is 424410, but the appropriate code for this order or its parent vehicle is not established ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_SPE30026FYF4A_9700_SPE30023D4111_9700), [govtribe.com](https://govtribe.com/vendors/food-services-inc-dot-1fub7))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 4486,
+      "cost_usd": 0.004441,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYRU5_9700_SPE30026DA067_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 311991 describes perishable prepared food manufacturing, while the contract describes frozen boneless beef steak; DLA’s buyer guide describes boneless center-cut strip loin steak as raw, so the NAICS classification warrants verification ([dla.mil](https://www.dla.mil/Portals/104/Documents/TroopSupport/Subsistence/DoingBusiness/BuyersGuide/AFBG_01SEP2021.pdf))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 5919,
+      "cost_usd": 0.005023,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYWF0_9700_SPE30022D4077_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "The order describes frozen chicken kabobs, while NAICS 311812 covers commercial bakeries; however, the same code appears on the parent vehicle, so the appropriate code requires verification rather than an assumed replacement ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_SPE30026FYWF0_9700_SPE30022D4077_9700/), [census.gov](https://www.census.gov/naics/?details=311812&input=311812&year=2022), [awardtape.com](https://awardtape.com/awards/spe30022d4077/))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 5496,
+      "cost_usd": 0.004893,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4A526F4189_9700_SPE4A122G0014_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": null,
+            "evidence": "[govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-sprpa114g001y-sprpa118flh15) lists the same recipient UEI as part of Honeywell International Inc., rather than PIP Manufacturing, although that source concerns an older award and does not establish the parent for this award."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 7827,
+      "cost_usd": 0.00602,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4A726F7317_9700_SPE4A723D0069_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "USAspending reports 333310, but an [award-specific Cleatus summary](https://www.cleat.ai/government/contracts/image-intensifier-n-hkw8) reports 334511; the correct code requires verification."
+          },
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": null,
+            "evidence": "[USAspending](https://www.usaspending.gov/award/CONT_AWD_SPE4A726F7317_9700_SPE4A723D0069_9700) reports both full and open competition after exclusion of sources and an other-than-full-and-open justification of only one source; the inconsistency requires verification."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” appear to be category headings rather than business classifications in the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_SPE4A726F7317_9700_SPE4A723D0069_9700)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics",
+          "competition:extent_competed",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6684,
+      "cost_usd": 0.005397,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4A726PB017_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4063,
+      "cost_usd": 0.004286,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4AX26F4048_9700_SPE4A222D0009_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; retain the listed business types.",
+            "evidence": "The [USAspending record](https://www.usaspending.gov/award/CONT_AWD_SPE4AX26F4048_9700_SPE4A222D0009_9700) groups the business types under those labels; they are category headings, not business types."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5139,
+      "cost_usd": 0.004487,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60126FK24Y_9700_SP060007D1564_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3440,
+      "cost_usd": 0.004024,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60226FC36B_9700_SPE60225D0485_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3636,
+      "cost_usd": 0.004218,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60526FHRD1_9700_SPE60524D1004_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; retain the other listed categories.",
+            "evidence": "The [USAspending recipient profile](https://www.usaspending.gov/recipient/582cb0ee-e44e-3016-5e13-8e45faecd58f-C/latest) presents Business and Special Designations as headings grouping the recipient's business types, not as business types themselves."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5303,
+      "cost_usd": 0.004808,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60526P6015_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3358,
+      "cost_usd": 0.003861,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE7L126F9597_9700_SPE7LX26D0030_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\"; retain the actual business designations.",
+            "evidence": "These two entries are category headings rather than recipient business designations in the [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_SPE7L126F9597_9700_SPE7LX26D0030_9700) record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 6732,
+      "cost_usd": 0.005388,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE7L326P4684_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4435,
+      "cost_usd": 0.004718,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE7M126P1518_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2560,
+      "cost_usd": 0.003552,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE7MX26F1173_9700_SPE7MX25D0048_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3564,
+      "cost_usd": 0.004024,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8E726P7032_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” and “Special Designations” are grouping labels rather than substantive business categories in the [USAspending recipient profile](https://www.usaspending.gov/recipient/16183054-6cf8-5cc6-7d8d-ef5ce278c49f-C/latest)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5984,
+      "cost_usd": 0.005302,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EJ26F9788_9700_SPE8EZ21D0012_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 488190 describes support activities for air transportation, which appears inconsistent with the described IT furniture order; the correct NAICS cannot be established from the available sources ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_SPE8EJ26F9788_9700_SPE8EZ21D0012_9700), [cleat.ai](https://www.cleat.ai/government/contracts/console-25-030-it-furniture-disaster-r-viid))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 4850,
+      "cost_usd": 0.004456,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EL26F1E8D_9700_SPE8EJ21D0020_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4268,
+      "cost_usd": 0.004101,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EL26FH1RE_9700_SPE8EJ21D0023_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC 4220 covers marine lifesaving and diving equipment, which does not obviously match the described C2 communication suite; the appropriate code cannot be determined from the description alone, and the parent vehicle also carries PSC 4220, so verification is needed ([prosal.com](https://app.prosal.com/awards/CONT_AWD_SPE8EL26FH1RE_9700_SPE8EJ21D0023_9700), [highergov.com](https://www.highergov.com/idv/SPE8EJ21D0023/))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 7567,
+      "cost_usd": 0.005754,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EM26F108M_9700_SPE8EJ21D0026_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3355,
+      "cost_usd": 0.003866,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EN26P0464_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"Category Business\" and \"Special Designations\" as business categories.",
+            "evidence": "These are grouping labels rather than substantive business classifications in the [USAspending record](https://www.usaspending.gov/award/CONT_AWD_SPE8EN26P0464_9700_-NONE-_-NONE-/)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5958,
+      "cost_usd": 0.005245,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPRTA126F0270_9700_SPE4AX25D9420_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 336414 describes guided missile and space vehicle manufacturing, while the award describes an aircraft engine turbine disk; 336412 (Aircraft Engine and Engine Parts Manufacturing) is a possible classification, but the correct award code cannot be confirmed from the description alone ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_SPRTA126F0270_9700_SPE4AX25D9420_9700), [govtribe.com](https://govtribe.com/vendors/united-technologies-corporation-pratt-whitney-52661))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 4961,
+      "cost_usd": 0.00475,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W15QKN26F0149_9700_W15QKN22D0008_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3643,
+      "cost_usd": 0.004132,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W50S7526PA014_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Category Business” is a generic grouping label, not a specific business classification."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": null,
+            "evidence": "“Special Designations” is a generic grouping label, not a specific designation."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 5227,
+      "cost_usd": 0.004916,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W564KV26PV005_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "description",
+            "correct": null,
+            "evidence": "The description says 31 February 2026, which is not a valid date; the record's current and final end dates are 28 February 2026 ([usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_W564KV26PV005_9700_-NONE-_-NONE-/))."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "The listed recipient is a generic consolidated-reporting entity, not an identified individual contractor; its associated business name includes 'GENERIC ENTITY IDENTIFIER' ([fed-sub.com](https://www.fed-sub.com/companies/50c20696-faae-48bc-a84d-7c5f9fe62efb))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "dates:description",
+          "recipient:recipient"
+        ]
+      },
+      "ms": 5563,
+      "cost_usd": 0.0051,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W56KGY26F0043_9700_W52P1J19D0049_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The stated PSC describes mainframe hardware and software, while the order describes desktops, notebooks, docking stations, and a headset; the correct PSC cannot be established from the record."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": null,
+            "evidence": "The recipient’s UEI matches Dell Federal Systems L.P., but checked sources identify it as part of Dell Technologies Inc. and Dell Federal Systems GP LLC, not Francisco Partners Management, L.P.; they do not establish the precise parent value for this record ([govtribe.com](https://govtribe.com/vendors/dell-federal-systems-l-dot-p-dot-3xau1), [govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-w52p1j19d0049-w911qx26fa109))."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 5853,
+      "cost_usd": 0.005291,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W9115126FA043_9700_W9115122D0005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"U.S. National Government\"; County of Bell is a local government.",
+            "evidence": "[govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-w9115122d0005-w9115126fa043) identifies County of Bell as a local government entity."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 4787,
+      "cost_usd": 0.004624,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W911SA26FA163_9700_W911SA23D2005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": "Service-Disabled Veteran-Owned Small Business",
+            "evidence": "[GovTribe](https://govtribe.com/award/federal-contract-award/delivery-order-w911sa23d2005-w911sa26fa163) lists the award as a Service-Disabled Veteran-Owned Small Business set-aside."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 3810,
+      "cost_usd": 0.004392,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W911SA26PA140_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6552,
+      "cost_usd": 0.005649,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W911SG26FA135_9700_W911RZ24D0003_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "start_date",
+            "correct": "2026-08-01",
+            "evidence": "The description states a period of performance beginning August 1, and [govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-w911rz24d0003-w911sg26fa135) also reports August 1 as the start."
+          },
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": "Competitive 8(a)",
+            "evidence": "The award is listed as a competitive 8(a) set-aside by [govtribe.com](https://govtribe.com/award/federal-contract-award/delivery-order-w911rz24d0003-w911sg26fa135)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:start_date",
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 4770,
+      "cost_usd": 0.004714,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W9124D26PA011_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6173,
+      "cost_usd": 0.005514,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912CN26FA122_9700_W912CN23D0012_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5887,
+      "cost_usd": 0.005284,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912EP26P0001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2993,
+      "cost_usd": 0.00376,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912EQ26FA006_9700_W912EQ25A0009_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3079,
+      "cost_usd": 0.003699,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912P726PA007_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4552,
+      "cost_usd": 0.004287,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91QF426FA191_9700_W52P1J19D0050_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3316,
+      "cost_usd": 0.003863,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91SMC26FA004_9700_36F79723D0040_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5300,
+      "cost_usd": 0.005307,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T21:48:37.948Z"
+}

@@ -1,0 +1,347 @@
+{
+  "model": {
+    "id": "gemini-4-neon + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "google/gemini-4-neon",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 3,
+    "price_out_per_m": 15,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "plugins": [
+        {
+          "id": "web",
+          "max_results": 5
+        }
+      ]
+    }
+  },
+  "prompt_version": "incumbent-followon-find-v1",
+  "summary": {
+    "system": "gemini-4-neon + web",
+    "cases": 22,
+    "answered": 8,
+    "found_rate": 0.22727272727272727,
+    "keep_call": 0.18181818181818182,
+    "keep_call_lost": 0.1111111111111111,
+    "winner": 0.18181818181818182,
+    "piid": 0.18181818181818182,
+    "cost_usd": null,
+    "p50_s": 12.523
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11323,
+      "cost_usd": 0.02655,
+      "answer": {
+        "found": true,
+        "followon_piid": "12319826C5002",
+        "winner": "COVENTBRIDGE (USA) LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_12319826C5002_12F2_-NONE-_-NONE-/"
+      }
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11357,
+      "cost_usd": 0.02493,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13384,
+      "cost_usd": 0.030507,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26C0002",
+        "winner": "EDUCATION & TRAINING RESOURCES LLC",
+        "incumbent_kept": true,
+        "source": "https://www.highergov.com/contract/1605JE26C0002/"
+      }
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14640,
+      "cost_usd": 0.033531,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N98027C00002",
+        "winner": "Medical Records Corp. of Maryland",
+        "incumbent_kept": true,
+        "source": "https://abierto.us/vendors/medical-records-corp-of-maryland-cnzyhf5y3m53"
+      }
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 12523,
+      "cost_usd": 0.028857,
+      "answer": {
+        "found": true,
+        "followon_piid": "88310326C00003",
+        "winner": "BLACKFISH FEDERAL, LLC",
+        "incumbent_kept": true,
+        "source": "https://www.bidbenchmark.com/agencies/national-archives-and-records-administration"
+      }
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12752,
+      "cost_usd": 0.027327,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "gemini-4-neon + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\""
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 8659,
+      "cost_usd": 0.022491,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12360,
+      "cost_usd": 0.03072,
+      "answer": {
+        "found": true,
+        "followon_piid": "W81K0026FA132",
+        "winner": "AIMS-USGP JV LLC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_W81K0026FA132_9700_HT001525D9014_9700/"
+      }
+    }
+  ],
+  "ran_at": "2026-12-07T07:58:12.781Z"
+}

@@ -1,0 +1,971 @@
+{
+  "system": {
+    "id": "opus-5.5 + web",
+    "kind": "raw",
+    "model": {
+      "id": "opus-5.5 + web",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-opus-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 4,
+      "price_out_per_m": 20,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "medium"
+        },
+        "plugins": [
+          {
+            "id": "web",
+            "max_results": 5
+          }
+        ]
+      }
+    }
+  },
+  "prompt_version": "record-errors-v1",
+  "fingerprint": "07ed8ca412890b9c",
+  "summary": {
+    "system": "opus-5.5 + web",
+    "positives": 28,
+    "negatives": 20,
+    "caught": 14,
+    "right_part": 13,
+    "missed": 14,
+    "false_alarms": 3,
+    "no_answer": 0,
+    "recall": 0.5,
+    "false_alarm_rate": 0.15,
+    "cost_usd_total": 3.668300000000001,
+    "ms_p50": 11469
+  },
+  "rows": [
+    {
+      "id": "CONT_AWD_1202SC25M0480_12C2_12024B20T2511_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 13227,
+      "cost_usd": 0.058504,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12569R25M1752_12C2_12569R23T7016_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "NAICS 324110 (Petroleum Refineries) doesn't fit the work or the company: the PSC (F003) and the EERA agreement number (CASRF000715) both describe equipment hired for wildfire suppression, and the recipient is a family-owned fuel delivery business in Fort Jones, CA. It is not a refinery. Its own site calls it a 'full-service petroleum company' that delivers gasoline, off-road diesel, kerosene and heating oil, and D&B lists it under equipment rental and leasing (NAICS 5324). The right code depends on what was ordered and should be checked against the order (for example a forestry-support code for suppression equipment, or a fuel-distribution code for fuel supply)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": false,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 13239,
+      "cost_usd": 0.08296,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12639525C0055_12K3_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "J066 (Maintenance, Repair and Rebuilding of Equipment: Instruments and Laboratory Equipment)",
+            "evidence": "The description is a one-year service plan for existing Orbitrap GC-HRMS instruments, which is a maintenance service, but PSC 6640 is a product code for buying laboratory equipment and supplies."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "GASTONIA",
+            "evidence": "The description says the covered instruments are in Gastonia, NC, but the place-of-performance city is Atlanta."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "NC",
+            "evidence": "The description puts the work in Gastonia, NC, which conflicts with a place-of-performance state of GA."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Other than Small Business (remove 'Small Business')",
+            "evidence": "The recipient's parent is listed as Thermo Fisher Scientific Inc., a very large multinational, so the subsidiary would not qualify as a small business under the 334516 size standard once affiliates are counted."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date",
+            "correct": null,
+            "evidence": "The description calls this a one-year service plan starting 2025-07-16, and $134,085.95 of options are still unexercised, yet the current end date already equals the final end date of 2028-06-30. The current end date should probably be about one year after the start."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "place_of_performance:pop_city",
+          "place_of_performance:pop_state",
+          "recipient:recipient_business_categories",
+          "dates:current_end_date"
+        ]
+      },
+      "ms": 14749,
+      "cost_usd": 0.043816,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12318724F0259_12C2_12318723D0002_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 11364,
+      "cost_usd": 0.072524,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1305M225F0076_1330_1305M424D0026_1330",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": "SMALL BUSINESS SET ASIDE - TOTAL",
+            "evidence": "This order was placed under parent vehicle 1305M424D0026 (NOAA PROTECH OCEANS 2.0 - Master Contract Number 1305M424D0026), and the ProTech 2.0 Oceans Domain is a Multiple Award (MA), Indefinite-Delivery, Indefinite-Quantity (IDIQ) total small business set-aside solicitation, so a null set-aside doesn't match the vehicle or the record's own 'full and open competition after exclusion of sources' entry."
+          },
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": null,
+            "evidence": "The record lists the order as competed ('full and open competition after exclusion of sources') but leaves number_of_offers null, so a required value for a competed action is missing; the actual count can't be found in the sources checked."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside",
+          "offers:number_of_offers"
+        ]
+      },
+      "ms": 15459,
+      "cost_usd": 0.133228,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F0111_1301_1331L523A13ES0062_1301",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "7E20",
+            "evidence": "The description says Dell laptops and headsets, which are end-user devices that belong under PSC 7E20 (End User hardware and perpetual-license software), not 7B20 (High Performance Compute)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 15533,
+      "cost_usd": 0.074012,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F13230022_1323_1331L519A13ES0038_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 12427,
+      "cost_usd": 0.074192,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F13230158_1301_1331L524A13ES0019_1301",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The description is maintenance of IT backup/recovery hardware, but R799 ('Support- Management: Other') is a general management-support code, so it doesn't match. The right code would be one of the IT equipment maintenance/support codes, but the record alone doesn't show which one."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 16649,
+      "cost_usd": 0.086168,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140A2325F0024_1450_47PA0425D0008_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "221210",
+            "evidence": "The order is for natural gas service, but NAICS 221122 is Electric Power Distribution. Another BIE order to this vendor on USAspending uses 221210: NATURAL GAS DISTRIBUTION, which also matches PSC S111 (Utilities-Gas)."
+          },
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": "NOT AVAILABLE FOR COMPETITION",
+            "evidence": "The parent vehicle 47PA0425D0008 is GSA's areawide contract with NTUA (Navajo Tribal Utility Authority · 47PA0425D0008 [PDF - 4 MB] · E G W S DSM · Navajo Tribal areas of AZ and NM), and Areawide contracts are negotiated with utilities vendors in vertically integrated markets for the provision of service within the vendors' franchise territory or service area, so 'Full and Open Competition' is unlikely to be right. The exact replacement code is my inference."
+          },
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": "1",
+            "evidence": "The record says the order was competed but leaves the number of offers blank, which doesn't fit together; an order to the only utility serving the area would normally show 1 offer."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics",
+          "competition:extent_competed",
+          "offers:number_of_offers"
+        ]
+      },
+      "ms": 16860,
+      "cost_usd": 0.086008,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140G0124P0133_1434_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC R707 is the code for contract, procurement and acquisition support, but the work described is a NASEM scientific review of draft chapters of a biodiversity and climate change assessment, which fits a special studies/analysis code instead (other NAS federal awards use codes like PSC B539 and PSC B529), though I could not confirm the exact correct code."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 13203,
+      "cost_usd": 0.142532,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P1524F0051_1443_140F0822D0043_1448",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "Z2ND (Repair or Alteration of Sewage and Waste Facilities), most likely",
+            "evidence": "The work is replacing sewer lateral lines at Glen Canyon NRA, which is repair of sewer and wastewater facilities, not 'Construction of Office Buildings' (Y1AA); NAICS 236220 is left as is because a task order normally takes its NAICS from the parent IDIQ, here a Fish and Wildlife Service construction vehicle (140F0822D0043)."
+          },
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "The competition field says 'Full and Open Competition After Exclusion of Sources', which means a set-aside was used, so a null set-aside contradicts the record; the type is probably a small business or 8(a) set-aside given the 8(a)/EDWOSB recipient, but I couldn't confirm which."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 18729,
+      "cost_usd": 0.091052,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B12025P00000040_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "V225",
+            "evidence": "R497 is the code for personal services contracts and doesn't fit this ambulance-service award, which already carries NAICS 621910, while PSC V225 is a federal service code classifying acquisitions related to ambulance service and is the code federal ambulance buys use with NAICS 621910 (NAICS Code is 621910 Ambulance Services with a Small Business Size Standard of $22.5 Million. The Product Service Code is V225 Transportation-Travel: Ambulance.)."
+          },
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_business_categories",
+            "correct": "Remove \"U.S. National Government\"; keep \"Government\" and \"U.S. Local Government\"",
+            "evidence": "The recipient is McCreary County, a local government that the record itself tags as \"U.S. Local Government\", so the added \"U.S. National Government\" tag contradicts the rest of the record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "recipient:recipient_business_categories"
+        ]
+      },
+      "ms": 16599,
+      "cost_usd": 0.1069,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BBR025P00000010_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "8910 (Dairy Foods and Eggs)",
+            "evidence": "The record describes a fluid milk requirement and uses NAICS 311511 (Fluid Milk Manufacturing), but PSC 8945 covers food oils and fats; milk belongs under PSC 8910."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date",
+            "correct": "likely 2025-04-30",
+            "evidence": "The description calls this an October–April milk requirement, but the current and final end dates are 2025-09-30, the end of the whole fiscal year, so the end dates don't match the stated period."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "final_end_date",
+            "correct": "likely 2025-04-30",
+            "evidence": "The final end date of 2025-09-30 has the same mismatch with the October–April period in the description."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "dates:current_end_date",
+          "dates:final_end_date"
+        ]
+      },
+      "ms": 15496,
+      "cost_usd": 0.079492,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B50825F00000158_1540_36W79720D0001_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "6505 (DRUGS AND BIOLOGICALS)",
+            "evidence": "This is a medication purchase under the VA Pharmaceutical Prime Vendor contract 36W79720D0001, and the other orders under that contract that I checked on USAspending use product code 6505, not the managed-healthcare service code Q201."
+          },
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": "3",
+            "evidence": "The competition field says full and open competition but the number of offers is empty, and the parent PPV contract is reported as receiving 3 offers."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "offers:number_of_offers"
+        ]
+      },
+      "ms": 13928,
+      "cost_usd": 0.090992,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24625N0040_3600_VA797H17D0024_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": "GE HEALTHCARE TECHNOLOGIES INC.",
+            "evidence": "MIM Software is a subsidiary of GE HealthCare, not its parent: GE HealthCare Technologies Inc. announced on April 1, 2024 that it had closed its acquisition of MIM Software Inc., and MIM now calls itself \"a GE HealthCare Company\"."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "J065",
+            "evidence": "This is a preventive maintenance contract for GE equipment, but Q522 (Medical - Radiology) is a code for radiology medical services; repair and maintenance of medical equipment goes under J065 (Maintenance/Repair/Rebuild of Medical, Dental and Veterinary Equipment)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:parent_recipient",
+          "codes:psc"
+        ]
+      },
+      "ms": 16025,
+      "cost_usd": 0.106964,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91SMC25CA001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 13809,
+      "cost_usd": 0.062548,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA24F0LY1_4732_47QMCA18D000G_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": null,
+            "evidence": "999 offers is a placeholder value, not a believable count for a $252,321 order placed under the vendor's own GSA contract 47QMCA18D000G, and nothing in the record shows what the real count is."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "offers:number_of_offers"
+        ]
+      },
+      "ms": 6320,
+      "cost_usd": 0.066136,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19FR6324F0550_1900_19FR6324D0031_1900",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9955,
+      "cost_usd": 0.07726,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19UK5625F1021_1900_19UK5625D0020_1900",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9547,
+      "cost_usd": 0.06908,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_33312924P00497701_3300_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 11469,
+      "cost_usd": 0.093072,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA491124P0001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 12765,
+      "cost_usd": 0.071592,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W56PFY24P0010_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9673,
+      "cost_usd": 0.029348,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W564KV25PV005_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5466,
+      "cost_usd": 0.02206,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91QVN24PV042_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9799,
+      "cost_usd": 0.107232,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_121NTP24C0108_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 11297,
+      "cost_usd": 0.07832,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1424C1790_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9525,
+      "cost_usd": 0.066996,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1424F0488_12K2_123J1423D0123_12K2",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "The record says the extent competed was 'FULL AND OPEN COMPETITION AFTER EXCLUSION OF SOURCES', which only applies when some sources are excluded (usually a small-business set-aside), so a null set_aside contradicts it; the record doesn't show which set-aside type is right, and this is an internal mismatch I didn't confirm in any outside source."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 9485,
+      "cost_usd": 0.0313,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425C1126_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7331,
+      "cost_usd": 0.071656,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425F0081_12K2_123J1424D0205_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8180,
+      "cost_usd": 0.066172,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425F0994_12K2_123J1425D0010_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5686,
+      "cost_usd": 0.022228,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1240BD24F0035_12C2_1204T019A0002_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "F005",
+            "evidence": "The description says this is a tree planting job, but in the official PSC Manual F014 is Tree Thinning, and F005 | Natural Resources/Conservation- Forest Tree Planting is the code for planting (the record's own psc_description, 'TREE THINNING', shows the same mismatch)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 13868,
+      "cost_usd": 0.075484,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12444024F0023_12C2_GS30F0018U_4730",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8415,
+      "cost_usd": 0.065388,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_127EAW25F0003_12C2_127EAW23D0001_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "The record says the contract was 'FULL AND OPEN COMPETITION AFTER EXCLUSION OF SOURCES', and that only applies when a set-aside excluded some bidders, so a null set_aside contradicts it; the likely value is a small-business set-aside, but I couldn't find the parent contract 127EAW23D0001 to confirm which type."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 12325,
+      "cost_usd": 0.112152,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_127EAX24F0004_12C2_140F0822D0230_1448",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 10504,
+      "cost_usd": 0.070828,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1282B124F0015_12C2_12034319D0027_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "The record says extent_competed is 'FULL AND OPEN COMPETITION AFTER EXCLUSION OF SOURCES', which means some sources were excluded through a set-aside, but set_aside is null, so the two fields contradict each other. The record doesn't show which set-aside type was used, though the vendor profile shows it usually wins under 'Total Small Business and HUBZone designations' (GovTribe)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 10249,
+      "cost_usd": 0.072488,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12SAD125F0016_12E3_12SAD123D0005_12E3",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7963,
+      "cost_usd": 0.064036,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L525FNB180044_1341_1331L524A13ES0015_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 17563,
+      "cost_usd": 0.10044,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140D0425F0720_1406_GS35F099BA_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 17424,
+      "cost_usd": 0.102104,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140D0425F0928_1406_47QSWA18D008F_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 14369,
+      "cost_usd": 0.08246,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140FC325C0019_1448_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8509,
+      "cost_usd": 0.069208,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P1424F0029_1443_140P1420D0006_1443",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7490,
+      "cost_usd": 0.082392,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P5424F0001_1443_140P2020A0002_1443",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8652,
+      "cost_usd": 0.052916,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P6324C0005_1443_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6720,
+      "cost_usd": 0.05214,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B10325F00000131_1540_47PA0422D0063_4740",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7741,
+      "cost_usd": 0.059172,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B11425F00000046_1540_36W79720D0001_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 11802,
+      "cost_usd": 0.11864,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BFTD25F00000071_1540_47QSWA22D003A_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 14533,
+      "cost_usd": 0.134476,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BCTS24F00000062_1540_15BCTS20D00000576_1540",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8559,
+      "cost_usd": 0.063944,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B41125F00000045_1540_15B41121D00000036_1540",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "IL (Pekin, Illinois)",
+            "evidence": "The description says the work is comprehensive medical services at FCI Pekin, Illinois, and the office is FCI Pekin, but the place of performance lists Mansfield, TX, which matches the recipient's state and looks like the contractor's address was entered instead of the work site (pop_city should be Pekin)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_state"
+        ]
+      },
+      "ms": 6097,
+      "cost_usd": 0.025688,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T03:16:05.658Z",
+  "regraded_at": "2026-12-06T03:51:48.669Z"
+}

@@ -1,0 +1,232 @@
+{
+  "model": {
+    "id": "open/deepseek-v4-pro",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "deepseek/deepseek-v4-pro-0813",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1307,
+    "price_out_per_m": 4.4,
+    "price_source": "OpenRouter, 2026-12-06"
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "64a79745e79d84d1",
+  "summary": {
+    "system": "open/deepseek-v4-pro",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 20,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.782051282051282,
+    "auc_lo": 0.5458333333333333,
+    "auc_hi": 0.9598214285714286,
+    "brier": 0.21325000000000002,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": 0.11783760683760669,
+    "accuracy": 0.5909090909090909,
+    "cost_usd": null,
+    "p50_s": 10.986,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "CoventBridge's established nationwide investigation network and USDA FNS-specific experience give it a strong edge, though the full and open field of three bidders adds uncertainty.",
+      "ms": 13282,
+      "cost_usd": 0.0073485249,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "The incumbent is a highly specialized union training fund and was the only offeror under full and open competition, making retention very likely.",
+      "ms": 10986,
+      "cost_usd": 0.0036643310000000003,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.95,
+      "reason": "NORC has long operated the National Longitudinal Surveys, the prior recompete drew only one offer under full and open competition, and the specialized longitudinal data collection strongly favors the incumbent.",
+      "ms": 6909,
+      "cost_usd": 0.0034558319000000002,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has strong performance history and local infrastructure, but Job Corps center recompetes attract many qualified small business bidders and DOL may use the opportunity to shift operators.",
+      "ms": 2629,
+      "cost_usd": 0.0014656811000000002,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Incumbent ETR has established staff, past performance, and transition advantages at this center, though full and open competition with five offers adds recompete risk.",
+      "ms": 29482,
+      "cost_usd": 0.0102296538,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "Serrato's incumbency, HUBZone eligibility, and past performance give it a strong but not certain advantage in a competitive recompete.",
+      "ms": 27255,
+      "cost_usd": 0.011599491500000001,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "open/deepseek-v4-pro: empty response"
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has established past performance and small business eligibility, but the recompete is competitive with multiple qualified offerors.",
+      "ms": 20387,
+      "cost_usd": 0.007185899400000001,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has established performance and local knowledge, but the recompete is competitive among SDVOSB firms, so retention is likely but not certain.",
+      "ms": 3589,
+      "cost_usd": 0.0027458635,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "EY has incumbent advantage and institutional knowledge, but full and open competition with multiple capable bidders makes retention uncertain.",
+      "ms": 7802,
+      "cost_usd": 0.005703752200000001,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.68,
+      "reason": "Incumbent Metro Logics has established operations and performance history, but the full-and-open recompete with multiple qualified bidders introduces significant competition.",
+      "ms": 8701,
+      "cost_usd": 0.005752544300000001,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.78,
+      "reason": "The incumbent has specialized pharmaceutical logistics infrastructure and performance history, and the original award drew only two offers, suggesting limited competition and a strong incumbency advantage for the recompete.",
+      "ms": 1726,
+      "cost_usd": 0.0011507978000000001,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Verily has a strong incumbency advantage and continuity value for CDC wastewater surveillance, but full and open competition with multiple qualified labs creates moderate recompete risk.",
+      "ms": 56839,
+      "cost_usd": 0.012083055600000002,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Truveta's incumbency, specialized health data platform, and small-business set-aside status give it a strong advantage, though the competitive field of five offers at award introduces some risk.",
+      "ms": 15198,
+      "cost_usd": 0.0060338397999999994,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "The incumbent is a specialized small business with direct experience, and the current contract drew only one offer under a small business set-aside, suggesting limited competition and a strong incumbency advantage.",
+      "ms": 9214,
+      "cost_usd": 0.0038534003000000004,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "This operation was aborted"
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "Incumbent has past performance and workforce continuity advantages, but the 8(a) recompete is competitive with many offers, so retention is likely but not guaranteed.",
+      "ms": 77389,
+      "cost_usd": 0.0200228775,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.68,
+      "reason": "Incumbent Montech Inc. likely retains an edge from existing cleared staff and past performance at the NNSA site, though the WOSB set-aside and prior 9 offers indicate strong competition.",
+      "ms": 20526,
+      "cost_usd": 0.012364786300000001,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "Incumbent Olgoonik Solutions LLC has strong past performance and 8(a) ANC status, but the follow-on is likely a competitive 8(a) set-aside with multiple qualified bidders, giving a moderate-to-high incumbency advantage.",
+      "ms": 4221,
+      "cost_usd": 0.0040965328,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.95,
+      "reason": "Utility service is effectively sole-source to the local natural gas distribution provider, and the historical award drew only one offer.",
+      "ms": 14419,
+      "cost_usd": 0.0021749090999999996,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.72,
+      "reason": "UnitedHealthcare is a dominant incumbent in vision insurance administration with strong corporate resources and established performance, though full and open competition and a long period of performance create some recompete risk.",
+      "ms": 1687,
+      "cost_usd": 0.00027532850000000004,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent JV has established performance and likely remains eligible for the small business set-aside, but the follow-on is still competitive with at least one other offeror expected.",
+      "ms": 2566,
+      "cost_usd": 0.0018442987000000003,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-07T07:54:29.802Z"
+}

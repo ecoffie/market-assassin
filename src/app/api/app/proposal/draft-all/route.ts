@@ -22,12 +22,13 @@ import type { SectionType } from '@/lib/proposal/types';
 import type { ComplianceReq } from '@/lib/proposal/section-alignment';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { GROQ_LARGE_MODEL, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;  // Tier 1: situation-aware sections run longer (up to ~5K words each)
 
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 interface RequestBody {
   text?: string;

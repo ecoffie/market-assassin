@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { getMIApiHeaders } from '@/components/app/authHeaders';
 import SubscriptionsCard from '@/components/billing/SubscriptionsCard';
+import ProCreditAddons from '@/components/billing/ProCreditAddons';
 import NoRefundNote from '@/components/NoRefundNote';
 import { McpNav, MCP_URL } from '@/app/mcp/catalog-ui';
 import {
@@ -76,6 +77,7 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
   const sections = useMemo(() => (embedded ? SECTIONS.filter((s) => s.id !== 'settings') : SECTIONS), [embedded]);
   const [authState, setAuthState] = useState<'loading' | 'in' | 'out'>('loading');
   const [email, setEmail] = useState<string | null>(null);
+  const [mePlan, setMePlan] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('usage');
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -282,6 +284,10 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
           void refreshKeys(j.email);
           void refreshBilling();
           void refreshCrm();
+          fetch('/api/app/me', { headers: getMIApiHeaders(), credentials: 'same-origin' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => { if (typeof d?.plan === 'string') setMePlan(d.plan); })
+            .catch(() => {});
         } else {
           setAuthState('out');
         }
@@ -396,6 +402,10 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
         </div>
         <Link href="/mcp/pricing" className="rounded-lg bg-emerald-500 px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-emerald-400">Top up credits</Link>
       </div>
+
+      {/* Pro credit add-ons: shown only to Pro members (free users would be buying a standalone
+          plan, and pooled Team members cannot spend personal add-on credits). */}
+      {mePlan === 'pro' && <ProCreditAddons email={email} />}
 
       {/* Auto-recharge — full controls */}
       <div className="rounded-xl border border-white/[0.07] bg-surface p-4">

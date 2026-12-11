@@ -404,7 +404,14 @@ const AWARD_DETAIL_TOOL_DEF = {
       'e.g. keyword "identification card"), then call this. ' +
       'record_checks: Mindy checks the record against itself (NAICS/PSC vs the work described, place of performance ' +
       'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
-      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact.',
+      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact. ' +
+      'When award is null but announced_award is present, the award exists (announced by DoD; not yet in the federal award ' +
+      'record): present announced_award as the award (contractor(s), announced_amount_usd, announcement_date, buying command, ' +
+      'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +
+      'A multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount. ' +
+      'When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
+      'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
+      'never the award\'s; never present them as the parent award.',
     parameters: {
       type: 'object',
       properties: {
@@ -1040,7 +1047,12 @@ const PAST_CONTRACTS_TOOL_DEF = {
       '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
-      'awards may not be published yet" (in words, no data date), never "no award was made".',
+      'awards may not be published yet" (in words, no data date), never "no award was made". In that window, ' +
+      'when awards is empty, announced_awards lists recent Defense awards matching the filters (announced by DoD; not yet ' +
+      'in the federal award record — contractor(s), amount, date): present them as awards, separately from awards, never ' +
+      'add them to awards totals, with each amount as the value announced on the award date (often a ceiling), not money ' +
+      'obligated. On parse_status: "partial" rows, state which fields are not stated; when _meta.announced_awards.complete=false, ' +
+      'the fetch cap was reached so more matching announced awards may exist.',
     parameters: {
       type: 'object',
       properties: {
@@ -1457,7 +1469,10 @@ const MARKET_DEPTH_TOOL_DEF = {
         state: { type: 'string', description: '2-letter state to scope the market geographically.' },
         set_aside: { type: 'string', description: "Normalized label: '8(a)','HUBZone','SDVOSB','WOSB','EDWOSB','Small Business'." },
         include_emerging: { type: 'boolean', description: 'Include emerging (registered, not-yet-performed) firms in the count (default true).' },
-        limit: { type: 'number', description: 'Max businesses to return in the list.' },
+        limit: {
+          type: 'number',
+          description: 'Max businesses to return in the list (1 to 15, default 15). Does not shrink the evaluated market sample.',
+        },
       },
       required: ['naics'],
     },
@@ -1716,7 +1731,9 @@ const FEDERAL_CONTACTS_TOOL_DEF = {
       'an agency/command name OR a 6-char DoDAAC (+ optional office / role / free-text search). The agency\'s OSBP ' +
       'small-business contact is prepended as the front door. _meta.anchor: "dodaac"/"agency-dodaac" = office-precise; ' +
       '"department" = broad civilian preview (may mix offices). Overseas offices are filtered out. grounded=false = no ' +
-      'matching contacts (never an invented POC); email a contact only if it has a real address.',
+      'matching contacts (never an invented POC); email a contact only if it has a real address. Rows with ' +
+      'buyer_type="mo_contractor" / role_category_label="M&O contractor procurement" are contractor-operated facility ' +
+      '(e.g. DOE national lab) purchasing offices, not federal contracting officers — label them as contractor-operated.',
     parameters: {
       type: 'object',
       properties: {

@@ -17,6 +17,7 @@ import Stripe from 'stripe';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { listCustomerSubscriptions, MANAGEABLE_SUB_STATUSES, resolvePreferredLinkedCustomer } from '@/lib/stripe/resolve-customer';
 import { getLinkedEmails } from '@/lib/mindy/linked-emails';
+import { appTierItem, primaryItem, subscriptionTotalCents } from '@/lib/billing/subscription-items';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -94,9 +95,13 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const item = sub.items.data[0];
+    // Pro + credit add-on (2026-11-23): read the Pro/Team item for plan metadata and sum every
+    // item for the recurring total, matching describeSubscription().
+    const item = primaryItem(sub);
     const price = item?.price;
-    const amount = typeof price?.unit_amount === 'number' ? price.unit_amount / 100 : null;
+    const totalCents = subscriptionTotalCents(sub);
+    const amount = typeof totalCents === 'number' ? totalCents / 100 : null;
+    const hasExtraItems = (sub.items?.data?.length ?? 0) > 1 && appTierItem(sub) !== null;
 
     // price.product is a string id here (not expanded — see the 4-level cap
     // above). Resolve the product name with one extra retrieve; fall back to
@@ -131,7 +136,7 @@ export async function GET(request: NextRequest) {
       subscription: {
         id: sub.id,
         status: sub.status,
-        planName: productName || price?.nickname || 'Subscription',
+        planName: (productName || price?.nickname || 'Subscription') + (hasExtraItems ? ' + extra credits' : ''),
         amount,
         currency: (price?.currency || 'usd').toUpperCase(),
         interval: price?.recurring?.interval || null, // 'month' | 'year'

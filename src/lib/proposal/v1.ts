@@ -17,9 +17,10 @@ import { loadBidderProfile, loadVaultContext, formatProfileForPrompt, formatVaul
 import { getSectionMeta } from './sections';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { isCapStatementSection, type SectionType, type DraftResult } from './types';
+import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 const MAX_INPUT_CHARS = 40000;
 
 export async function generateV1Draft(opts: {
@@ -109,7 +110,7 @@ Rules:
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.4,
-      max_tokens: 2200,
+      ...groqChatParams(GROQ_MODEL, 2200),
     }),
   });
 

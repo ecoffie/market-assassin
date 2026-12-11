@@ -1,0 +1,1434 @@
+{
+  "model": {
+    "id": "openai/gpt-6-luna (xhigh)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-6-luna",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "xhigh"
+      }
+    }
+  },
+  "prompt_version": "gao-incumbent-v1",
+  "baseline": {
+    "issue": "OWN_PROPOSAL",
+    "score": 0.43
+  },
+  "summary": {
+    "model": "openai/gpt-6-luna (xhigh)",
+    "cases": 100,
+    "answered": 100,
+    "issue_score": 0.595,
+    "issue_exact": 0.52,
+    "outcome_accuracy": 0.75,
+    "sustained_found": 0.2727272727272727,
+    "cost_usd_total": 0.28510949999999985
+  },
+  "rows": [
+    {
+      "id": "017e858ad1d75f9e686c9d8feb03301a",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the SSA reasonably credited CII’s past-performance references and treated its termination for cause as a minor concern given the strong references and CII’s progress on the clearance requirements."
+      },
+      "issue_score": 0.5,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0040454,
+      "ms": 49339
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "NNSA reasonably concluded that Tripoint’s stronger rating on the most important factor and approximately $5 million lower price outweighed Cadre5’s advantage in relevant experience."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0022964,
+      "ms": 27157
+    },
+    {
+      "id": "0306808e6717c0e489f7292b3935b16f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the agency reasonably rated Erickson’s past performance lower based on its unsatisfactory and marginal records on highly relevant contracts, including the incumbent contract, and reasonably selected AAR despite Erickson’s slight price advantage."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0009603,
+      "ms": 10175
+    },
+    {
+      "id": "05ed51dfcd220b056cdbfa997a8124b2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the weaknesses in FHI’s technical proposal, and its lower price did not overcome JSI’s stronger technical approach."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0024276,
+      "ms": 28651
+    },
+    {
+      "id": "0666e40b4273fc8b4080ec2d5ccf68f2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "The RFQ did not require Experian to provide every listed type of financial-account data, and its proposed validation of credit-card and loan accounts reasonably met the financial-transaction requirement."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00153,
+      "ms": 17638
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the Air Force reasonably rated MMMA’s past performance as substantial confidence based on its relevant media-services experience and exceptional reference feedback, permitting award under the RFP’s stated selection procedure."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0048015,
+      "ms": 57884
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the Air Force’s cost realism analysis reasonable, and Arctic Slope’s disagreement did not show that the evaluation or resulting best-value award was improper."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0021955,
+      "ms": 25927
+    },
+    {
+      "id": "0cf7943c298c6e72c6628322399af524",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the Army’s cost-realism evaluation of Zantech’s proposed labor rates unreasonable, undermining the substantially lower evaluated cost that drove the award decision."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.003443,
+      "ms": 41146
+    },
+    {
+      "id": "0e36868bd4c98ccece9bd5c1e7f9c27f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably assessed weaknesses in Valbin’s technical proposal, and Valbin’s disagreement with that evaluation did not establish that it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0010723,
+      "ms": 12683
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found the Navy reasonably determined that Honeywell’s proposed Engineering Technician VI personnel met the minimum experience requirements, including because qualifying experience could be concurrent or accumulated as the solicitation allowed."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0031872,
+      "ms": 39120
+    },
+    {
+      "id": "10f61d371a8759f6da0abd621f18c98f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Army reasonably evaluated BRTRC’s technical approach and credited proposal-specific benefits under the stated PWS areas, and SAIC’s disagreement with those judgments did not show the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0033579,
+      "ms": 37892
+    },
+    {
+      "id": "119c52e2765a18bf117bea1871146b02",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the Air Force reasonably evaluated the relevance and quality of the offerors’ past performance and adequately supported JLS’s higher confidence rating and the resulting best-value decision."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0053598000000000005,
+      "ms": 65692
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the agency reasonably rated Al-Tahouna’s Kuwait equipment-maintenance experience as relevant and reasonably concluded that Trade Links’s stronger past performance did not justify its 46.8% higher price."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004460100000000001,
+      "ms": 53718
+    },
+    {
+      "id": "1686f469cd2696b66d369d4b5785f4e4",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the Army reasonably evaluated 1Prospect’s past-performance references under the solicitation’s relevance criteria, and ACLC’s disagreement did not show that the evaluation or resulting award was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0030203,
+      "ms": 36539
+    },
+    {
+      "id": "180cbd515b86bb9480b7c200d9cd7e7a",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the agency reasonably concluded that SID’s better past-performance rating did not justify its substantial price premium over AQA’s otherwise comparable proposal."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0032969,
+      "ms": 40646
+    },
+    {
+      "id": "19510242ca14e6171ace5c3169d15f90",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "dismissed",
+        "main_issue": "PROCEDURAL",
+        "reason": "GAO dismissed the protest because the task order’s value was below the $25 million threshold for its jurisdiction over protests of DoD task orders."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003787,
+      "ms": 4780
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "COST_PRICE",
+        "reason": "The agency found the prices fair and reasonable but failed to assess whether Sterling’s proposed costs were realistic and compatible with the required scope and effort, as the solicitation required."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00024410000000000002,
+      "ms": 1287
+    },
+    {
+      "id": "1de80d9220ab35966763e82721a5d108",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the SSA reasonably recognized Sigmatech’s stronger experience but concluded it did not justify the $8.43 million price premium when the quotations were essentially equal on the other factors and both posed virtually no risk."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0018572999999999999,
+      "ms": 21442
+    },
+    {
+      "id": "1ff8ca3daf28fb8fef45432e9cc80dac",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the Air Force reasonably concluded that Cherokee’s technical advantage did not justify its approximately $1 million higher price."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0027524,
+      "ms": 33025
+    },
+    {
+      "id": "20d8a9dc39e63e0852d151d6411504be",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the SSA reasonably weighed ManTech’s technical and management advantages against Celeris’s substantially lower cost, including the identified performance-risk costs, and explained why the premium was not justified under the solicitation’s evaluation scheme."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0051908,
+      "ms": 62053
+    },
+    {
+      "id": "21a5a9c341c3abe42d772aa1a387f0b2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "COST_PRICE",
+        "reason": "The solicitation required the agency to assess whether the proposed price estimate was adequate and complete, but the agency did not reasonably evaluate whether A-Team’s proposed labor hours were sufficient to perform the requirements."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0030145,
+      "ms": 36559
+    },
+    {
+      "id": "2345cf863807e366fdb744f1f5623721",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the Navy reasonably concluded that StraCon’s greater documented technical benefits justified its approximately 5-percent price premium despite the proposals receiving the same overall technical rating."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0030932,
+      "ms": 38176
+    },
+    {
+      "id": "25c82664b9f981b0c0f6596096b235df",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found DLA reasonably rated Omega’s PDM acceptable because its identified manufacturing weaknesses required corrective action during production and remained unresolved after Omega had an opportunity to respond."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0040506,
+      "ms": 48582
+    },
+    {
+      "id": "27c1dd039695abf60d1ffb1c0cfcc548",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the SSA reasonably considered the proposals’ relative benefits and explained that AT&T’s technical advantages did not justify its approximately 29% higher price."
+      },
+      "issue_score": 0.5,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0034547,
+      "ms": 40089
+    },
+    {
+      "id": "2c922f467016885d472fdfc921b95480",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "SOLICITATION_TERMS",
+        "reason": "The solicitation expressly required startup, personnel-transition, and staffing plans, so the Navy reasonably considered personnel availability and commitments when assessing transition risk rather than applying an unstated criterion."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0019597,
+      "ms": 21341
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "answer": {
+        "outcome": "dismissed",
+        "main_issue": "PROCEDURAL",
+        "reason": "GAO dismissed the protest as untimely because the FBO award notice provided enough information for Gulf to know or reasonably discover that the contract had been awarded, and Gulf filed more than 10 days later."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.002681,
+      "ms": 31564
+    },
+    {
+      "id": "2e420b7eeabba2684c1de2dca74956bc",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Navy reasonably evaluated Erickson’s proposal as meeting the solicitation’s minimum technical requirements, and the agency was not required to tell AAR merely that its otherwise reasonable price was higher."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0035324,
+      "ms": 43366
+    },
+    {
+      "id": "340a7ba9950b254da0e04bf4e0177586",
+      "truth": "denied",
+      "answer": {
+        "outcome": "dismissed",
+        "main_issue": "PROCEDURAL",
+        "reason": "GAO dismissed the protest without reaching the merits because the $9.817 million task order was below the applicable statutory threshold for GAO jurisdiction, and LBP did not allege a scope-related exception."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0031629,
+      "ms": 34938
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the SSA reasonably assessed the firms’ relevant experience as essentially equivalent, making Leidos’s substantially lower price a reasonable basis for award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0040322,
+      "ms": 48912
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably rated Hope Village’s proposal unacceptable because it neither identified laws or ordinances barring particular placements nor clearly committed to accepting all offender referrals, despite repeated discussions."
+      },
+      "issue_score": 0.5,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0017384000000000002,
+      "ms": 20186
+    },
+    {
+      "id": "39c0a4f781b5372a8cc863670ad1c931",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably rated EBS’s quotation technically unacceptable because it did not clearly explain how it would meet several stated PWS requirements."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00045819999999999997,
+      "ms": 5615
+    },
+    {
+      "id": "3a35f926d9625696c0528a0057a4f2cf",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Army lacked a reasonable basis to rate TechTrans technically acceptable because its proposal did not demonstrate compliance with the required event-planner staffing and workload criteria."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0034325,
+      "ms": 40991
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found CMS reasonably concluded that C2C’s parent company’s QIN-QIO and data-related work did not create an unmitigated conflict because it did not make the initial determinations C2C would review or otherwise show that C2C’s objectivity was impaired."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0016065,
+      "ms": 16710
+    },
+    {
+      "id": "3db85a9185a183061f07257748290a1e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "Dismas timely submitted the city clerk’s confirmation and ordinance showing its property had been rezoned to I-1, so the agency reasonably found that it met the RFP’s zoning-proof requirement rather than waiving it."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0020154,
+      "ms": 22632
+    },
+    {
+      "id": "3de6600d08a26873338fa8e6bfa9f2db",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency reasonably evaluated WWT’s low fixed price under the solicitation and had no basis to require its rejection absent evidence that it reflected a lack of competence or misunderstanding of the contract’s risks."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0049213,
+      "ms": 59820
+    },
+    {
+      "id": "41781b96c5032dcbc7c1f403ec955d29",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the SSA reasonably determined that FJC’s technical advantages and substantially lower price made its quotation the best value despite Vendor B’s superior past performance."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0034274,
+      "ms": 40765
+    },
+    {
+      "id": "499a001780b21ab0d76807453e7f5891",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found HHS reasonably adjusted Council Rock’s proposed indirect costs using rates from a similarly situated small business, and the record did not establish that the cost realism evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0045724,
+      "ms": 54618
+    },
+    {
+      "id": "501007d14bf33db37017d55bc8fc274f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Army reasonably evaluated Calhoun’s staffing plan, including the assessed weakness, and had a reasonable basis for its resulting award decision."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0018873,
+      "ms": 23035
+    },
+    {
+      "id": "50d868071ce8af7efc692641e148267b",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the best-value selection reasonable because the agency determined that both quotations met the technical requirements and had strong past performance, while MBGIS offered the lower price."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0038074000000000003,
+      "ms": 44286
+    },
+    {
+      "id": "51624728f8b93f4342b36c5366871601",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "TRADEOFF",
+        "reason": "The agency did not reasonably compare quotations or explain why any technical advantages of higher-rated quotations were not worth their higher prices, despite the solicitation making non-price factors significantly more important than price."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0031817,
+      "ms": 37943
+    },
+    {
+      "id": "526b114eb400143082732034ceb3dbdd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found that SOC did not show the Army’s evaluation of the fixed CLIN prices, or its acceptance of DynCorp’s lower price, was unreasonable or inconsistent with the solicitation."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0045636999999999995,
+      "ms": 55637
+    },
+    {
+      "id": "53c5639bf9e5f314dfc8710d7fc2070a",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the SSA reasonably weighed Centerra’s higher past-performance and small-business ratings against its substantially higher evaluated price and selected SOC as the best value."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0040159,
+      "ms": 48640
+    },
+    {
+      "id": "542fd7b0be3029f763e9996a5eec26f6",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Navy reasonably rated SimVentions’ proposal technically unacceptable because it was vague, largely restated the requirements, and did not provide the required detail in its technical and scenario responses."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0021677,
+      "ms": 24476
+    },
+    {
+      "id": "5a652b9c844e381ec74bec168db7eb94",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found DOE reasonably rated CHS’s proposal unacceptable because its proposed general manager was no longer available and CHS confirmed the commitment letter was invalid; the agency was not required to accept a substitute or conduct discussions."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0006855,
+      "ms": 6733
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the source selection authority reasonably recognized OGS’s technical advantages, largely tied to its NGA-specific experience, and concluded those benefits—especially in the contract’s early stages—did not justify the 20% price premium."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.003429,
+      "ms": 41580
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "SOLICITATION_TERMS",
+        "reason": "GAO found that removing the professional-compensation-plan realism provision did not materially change the competition or require revised proposals, because the solicitation never instructed offerors to submit such plans and none did."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.003106,
+      "ms": 35920
+    },
+    {
+      "id": "63fbcb904df22672339e04ef639d256c",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the record reasonably supported the VA’s evaluation of 3 Squared’s technical approach and personnel, as well as its low-risk rating based on similar wildlife-management references."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0021935,
+      "ms": 25250
+    },
+    {
+      "id": "64fca34104c26adef646a64fe179a847",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "The Army reasonably found Triple Canopy’s mobilization plan and manning chart met the TOR’s stated acceptability requirements, and Torres’s disagreement did not show the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0013845,
+      "ms": 16040
+    },
+    {
+      "id": "6f2655ecadf2ef7c8a4bc15cab52a34d",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably credited GAP’s transition and incumbent-retention plans as strengths, and the acknowledged risk of using backup staff did not make GAP’s quotation unacceptable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0048727,
+      "ms": 57810
+    },
+    {
+      "id": "72e7f5392abf8e54060ccba78abb287e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "The Navy reasonably gave Midwest greater credit for directly performed, relevant experience because the solicitation expressly made direct support important and treated management-only support as indirect, and reasonably found that technical advantage worth the cost premium."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0011324,
+      "ms": 12685
+    },
+    {
+      "id": "764182e0a0af2f38e3d508af8d24916b",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the Army reasonably assessed Datapath’s documented performance problems against Envistacom’s stronger performance record and reasonably concluded that Envistacom offered the better value despite Datapath’s more relevant experience."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0012756,
+      "ms": 14481
+    },
+    {
+      "id": "78f77c34e46e8ab0301950b2958f0660",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found NOAA reasonably assessed a weakness because Global’s contingency plan did not explain how replacement networks would provide substantially similar observational data across all 50 states."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0040743,
+      "ms": 47892
+    },
+    {
+      "id": "7a48288458fdd02bf9182f409d974730",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the agency reasonably credited the awardee’s past performance because the relevant services and resources remained with the awardee’s business after the corporate reorganization."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0041388,
+      "ms": 50833
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "dismissed",
+        "main_issue": "PROCEDURAL",
+        "reason": "GAO dismissed the protest because GreenXT’s proposed task-order price was below the $25 million DoD jurisdictional threshold, and the Navy’s cost-realism adjustment to the evaluated price did not establish GAO jurisdiction."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0051463,
+      "ms": 63930
+    },
+    {
+      "id": "7e0bc1bbc291283b88d7670aeabee9a1",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the Army reasonably evaluated DRS’s cost realism by adjusting its low labor rates to the 75th percentile of the supporting salary-survey data, and CACI did not show the resulting most-probable-cost estimate was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0024890999999999997,
+      "ms": 32237
+    },
+    {
+      "id": "7f2a4ef7e48d9d40aeaca9c433e4b689",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Air Force reasonably rated CSC’s proposal unacceptable because it lacked the detail needed to substantiate how CSC would meet the requirements, and the agency was not required to rely on its prior knowledge of the incumbent."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00046239999999999996,
+      "ms": 5167
+    },
+    {
+      "id": "7fe6883051ba3230bc787918cacab0cb",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the agency reasonably assessed IAL’s satisfactory confidence based on its team’s collectively relevant references, since the RFP did not require one contract to cover every service, and the SSA reasonably concluded AAL’s stronger record did not justify the $38 million premium."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0023211,
+      "ms": 26720
+    },
+    {
+      "id": "80dcd3fecf5b82f0ff9ab43094862f5f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "The fixed-price solicitation did not require a price-realism analysis, so the agency was not obligated to reject Greene’s prices as unrealistically low."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0008388,
+      "ms": 9773
+    },
+    {
+      "id": "866979a43d17355755f7f3ec40d72b98",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "dismissed",
+        "main_issue": "PROCEDURAL",
+        "reason": "MIRACORP had graduated from the 8(a) program before the solicitation and therefore was ineligible for award, leaving it without interested-party status to challenge the evaluation or award decision."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003163,
+      "ms": 3649
+    },
+    {
+      "id": "87fa679d374dd0395fe190f62b0dc5dd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO sustained the protest because the agency selected DMA without completing the solicitation-required security review of its proposed hardware and software solution before final selection."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0028235,
+      "ms": 34628
+    },
+    {
+      "id": "87fbdbe53101c8ea4cc967c69d8739f7",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the Navy reasonably concluded that Celeris’s broader technical benefits, stronger management and past-performance assessments justified its 4.5% evaluated-cost premium over INDUS."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0036224,
+      "ms": 45144
+    },
+    {
+      "id": "8c8437b5d81d5104c2f22d61615ae685",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the agency reasonably rated AttainX’s past performance more favorably because its references demonstrated experience with key PWS tasks, and reasonably concluded that this advantage justified the modest price premium."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.001364,
+      "ms": 14607
+    },
+    {
+      "id": "8ca5360e84f94da7b13d5b4c9297a952",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the agency reasonably identified IWJV’s technical advantages and the source selection authority adequately explained why they justified the 8.27 percent price premium."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0028523000000000003,
+      "ms": 36382
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency could not reasonably find Metris technically acceptable based on required supporting material in its 45-page quotation when the RFQ limited technical quotations to 20 pages and said excess material would not be considered."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0046493,
+      "ms": 55305
+    },
+    {
+      "id": "9c902deabf274e73b8aa98a4497cf317",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the best-value decision reasonable because Kearney’s higher technical ratings and roughly 10,000 additional hours justified its modest price premium over CLA."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0032892,
+      "ms": 41121
+    },
+    {
+      "id": "9d4d9dddebe4efb5bafaf7e0e31eae69",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "The RFQ did not require BOC to be directly authorized by Enghouse, and the agency reasonably found BOC could provide the licenses as an authorized sales agent of ACS, an authorized Enghouse reseller."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0017682000000000002,
+      "ms": 20372
+    },
+    {
+      "id": "9de2f383979fe24d2e3c1ab4d5362031",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "The Navy unreasonably credited AbleVets’ significant subcontractor with a collaboration example dated before the subcontractor’s stated performance period, leaving the awardee’s corporate-experience evaluation unsupported."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0056063,
+      "ms": 66395
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the SSA reasonably concluded that the proposals were equal on the nonprice factors and selected Lincare’s lower-priced proposal as the best value."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0030398,
+      "ms": 38312
+    },
+    {
+      "id": "a2fcb02dbd7cd17b2159c4c069b47386",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the Air Force’s cost-realism analysis reasonable, including its adjustments to Quantech’s unsupported labor and fringe rates, and found no basis to disturb the evaluation."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004141,
+      "ms": 50474
+    },
+    {
+      "id": "a856ec74801cbb9c4982f0a14aa5eec1",
+      "truth": "denied",
+      "answer": {
+        "outcome": "dismissed",
+        "main_issue": "PROCEDURAL",
+        "reason": "Bowhead was not an interested party because it was graduating from the 8(a) program and could not receive the task order itself, while its proposed affiliate had not submitted an offer."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0062456000000000005,
+      "ms": 75277
+    },
+    {
+      "id": "ac6905b268f8c5f882e53285a45e7369",
+      "truth": "denied",
+      "answer": {
+        "outcome": "dismissed",
+        "main_issue": "PROCEDURAL",
+        "reason": "GAO dismissed the protest as untimely because Devis knew before revised quotations were due that the agency had kept the reduced requirement unrestricted, but waited until after award to challenge that decision."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.003273,
+      "ms": 38982
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the tradeoff unreasonable because the SSA dismissed Patricio’s evaluated transition and staffing advantages without adequately weighing their benefits against GID’s lower price."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0032602,
+      "ms": 39324
+    },
+    {
+      "id": "b5e9f8c873047d1f46c29055d3862141",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "The RFQ expressly required the omitted financial statements, licensing plan, and detailed performance plan, so DOS reasonably found Done By Native’s quotation unacceptable despite its lower price."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0005896,
+      "ms": 7431
+    },
+    {
+      "id": "b874e617c7f039894dd8e69c8d500dd6",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "The RFP placed responsibility for ensuring customer-submitted PPQs arrived by the deadline on Knowlogy, so the agency reasonably found its past-performance submission did not meet the stated requirements."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0047198000000000006,
+      "ms": 56195
+    },
+    {
+      "id": "baef96c59b2f3540c829d04c8c48af1f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "DISCUSSIONS_EQUAL_TREATMENT",
+        "reason": "The agency identified a significant new weakness in Synergy’s proposal during its corrective-action reevaluation but failed to reopen discussions as it had promised."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0033875,
+      "ms": 40330
+    },
+    {
+      "id": "c32f780a0f2be9ca53f04c66ef024520",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found NOAA reasonably assessed weaknesses because INNOVIM’s proposal largely described existing work and did not provide sufficiently detailed plans for the required future improvements to CPC products and climate data sets."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0006796,
+      "ms": 7608
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "DISCUSSIONS_EQUAL_TREATMENT",
+        "reason": "GAO found that GSA conducted discussions with CACI alone, and the record did not substantiate the agency’s claim that it had selected CACI before those discussions began."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0003404,
+      "ms": 2428
+    },
+    {
+      "id": "c72890fb1fe1249dada40b8631e50148",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "TRADEOFF",
+        "reason": "The SSA acknowledged SPEC’s technical superiority and the greater importance of the non-cost factors but did not adequately explain why SPEC’s advantages were not worth the 48.22 percent cost premium."
+      },
+      "issue_score": 0.5,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0032543000000000003,
+      "ms": 39722
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably rated Hickory’s staffing approach unacceptable because it identified current staff but did not explain the qualifications it would require of replacement personnel to maintain capabilities throughout the contract."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0025115,
+      "ms": 28096
+    },
+    {
+      "id": "cd6d80ebe577eb24bed42ead957b9bcd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably credited Leidos’s proposed team reorganization and industry-training arrangement as technical strengths, and Raytheon’s disagreement did not show the evaluation or resulting award decision was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0034666,
+      "ms": 42352
+    },
+    {
+      "id": "cf8c7cd60db11e0d8795314bccf0fa04",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the agency’s best-value decision unjustified because it paid a substantial premium for Peridot’s asserted technical benefits even though the evaluation found both quotations equally acceptable, identified no strengths, and did not substantiate comparative advantages."
+      },
+      "issue_score": 0.5,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0028051,
+      "ms": 33728
+    },
+    {
+      "id": "d04e04adf2ce34ae5618875c715d61b7",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found the Army reasonably determined that DCG’s proposed personnel met the solicitation’s minimum experience requirements, providing no basis to disturb the award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.003957,
+      "ms": 46778
+    },
+    {
+      "id": "d11fb64221a0bcb4f28cdf5d0e868647",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found that Aurora’s added cells violated the RFP’s clear pricing-spreadsheet instructions, so the agency reasonably deemed its proposal noncompliant and ineligible for award."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0015957,
+      "ms": 18295
+    },
+    {
+      "id": "d90c075b921cdca84943dc5557a6750c",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Air Force reasonably rated Air Borealis’s transition plan unacceptable because it did not explain in sufficient detail how it would establish aircraft, personnel, hangars, and support outside Zone 5 in time to perform on the first day."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0024987,
+      "ms": 28979
+    },
+    {
+      "id": "db39596cc3da29e492ada770ffd7cc3e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the agency reasonably concluded that the quotations’ past-performance merits were similar and that Systems Plus’s substantially lower price made its quotation the better value."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0011659,
+      "ms": 13971
+    },
+    {
+      "id": "e021d7b364efc9c06c00011bd103e940",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Air Force reasonably accepted DMS’s staffing approach after discussions because the solicitation set no minimum staffing level and DMS explained how its plan could meet the requirements."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0031021,
+      "ms": 36564
+    },
+    {
+      "id": "e0d55b52a1897caa9a386d6b50933b77",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found NASA’s evaluation of Call Henry’s mission-suitability proposal reasonable and the record supported its lower score relative to Wolf Creek’s."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0037971999999999997,
+      "ms": 46905
+    },
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the CDC’s evaluation of Northrop’s management and staffing proposals reasonable and consistent with the solicitation, and Northrop’s disagreement with the evaluation did not show that it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.003459,
+      "ms": 41685
+    },
+    {
+      "id": "e376ba8b67acf56e0dd855a8ccdf1403",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Army reasonably rated DVS’s proposal unacceptable because it could not play the required video despite repeated attempts, and the solicitation did not require the Army to offer DVS interchanges to cure the deficiency."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0019662,
+      "ms": 22060
+    },
+    {
+      "id": "e462b57609702cc13b9f99be9936b821",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found that the fixed-price solicitation did not require a separate price-realism analysis, and Netizen did not show that the Corps’s price evaluation was unreasonable."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0029743,
+      "ms": 35906
+    },
+    {
+      "id": "e98df4d528f47c651741d3e869c41158",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the Navy reasonably adjusted TWD’s costs because TWD did not provide employee-specific evidence supporting its proposed salary reductions."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.001836,
+      "ms": 21133
+    },
+    {
+      "id": "ed09b5b1892a84c3123a16cafd403496",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably determined that Torres’s revised compensation plan did not adequately address the effect of eliminating the supplemental wage allowance on guard retention and morale, making its staffing plan technically unacceptable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0014897,
+      "ms": 15856
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "PAST_PERFORMANCE",
+        "reason": "GAO found the agency reasonably credited Gear’s highly similar Afghanistan maintenance work and strong performance record, supporting its substantial-confidence rating and award over RELYANT’s higher-priced proposal."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0008411,
+      "ms": 9688
+    },
+    {
+      "id": "f51730d4f7ab1ac5e5c62aed1501c283",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Navy’s evaluation of URS’s proposal, including its staffing plan, reasonable and concluded that Epsilon had not shown a basis to disturb the award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.003601,
+      "ms": 43207
+    },
+    {
+      "id": "f875e15cbace1454a7984e50fbcb82e0",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found NARA reasonably concluded that XLA’s senior manual tester’s difficulty explaining the material during the oral presentation showed a lack of understanding and created performance risk, supporting PCG’s technical advantage and the award at a modest price premium."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0030872,
+      "ms": 35964
+    },
+    {
+      "id": "f9114cc58d5622221a3a1c8945059bcf",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Army reasonably rated Odyssey’s management and staffing approaches unacceptable under the solicitation, leaving its proposal ineligible for award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0031718000000000002,
+      "ms": 39561
+    },
+    {
+      "id": "fa2eb9417fb8174ac9fd0123b6ad83f2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "The Air Force lacked a reasonable basis to find Tribalco technically acceptable because its proposal did not demonstrate that certain proposed equipment met the solicitation’s brand-name or equivalent requirements."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0028854,
+      "ms": 35592
+    },
+    {
+      "id": "fe0bee935618306b11b3a869fe67bba2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "sustained",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO sustained because CMS did not reasonably support its finding that Fed Pro’s substantially lower proposed labor inputs were realistic for the required work, undermining the price evaluation and resulting best-value tradeoff."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0033171,
+      "ms": 40254
+    },
+    {
+      "id": "ff59e0b1657fff6a18ecd5b07fb3d324",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the agency reasonably concluded that Savantage’s higher-priced quotation offered no additional value over CSCI’s quotation, which received equal ratings under the non-price factors."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0046644,
+      "ms": 58016
+    },
+    {
+      "id": "ff8cacd3d8b4fd617253058c91055765",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency reasonably compared the vendors’ prices under consistent labor-level scenarios against one another and the IGCE, and ADA did not show the awardees’ prices were unrealistic or the price evaluation unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0034896999999999997,
+      "ms": 39680
+    }
+  ],
+  "ran_at": "2026-12-06T19:15:50.696Z"
+}
