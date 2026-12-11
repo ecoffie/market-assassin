@@ -126,9 +126,13 @@ export interface UnderstandCustomerResult {
     cited_findings: CitedFinding[];
     /**
      * Claims NOT returned because they carry no GAO / IG citation (legacy file, uncited interpretations, legacy GovInfo
-     * titles). null = UNKNOWN: the agency research call failed, so nothing could be checked (never reported as 0).
+     * titles). null = UNKNOWN: a reader failed and no unsourced claims were observed as withheld (never reported as 0).
      */
     withheld_unsourced: number | null;
+    /** True when withheld_unsourced is a lower bound ("at least N") because a reader failed and unread records may exist. */
+    withheld_unsourced_lower_bound?: boolean;
+    /** True when the legacy GovInfo (agency_intelligence) query failed, so unread legacy records could not be checked. */
+    legacy_read_failed?: boolean;
     priorities: string[];
     gao_reports: string[];
     spending_patterns: string[];
@@ -393,9 +397,42 @@ export async function understandCustomer(
         /* keep agencyName */
       }
       const key = normalizeAgencyKey(researchKey) || researchKey;
-      const intel =
-        (await getUnifiedAgencyIntelligence(researchKey)) ||
-        (key !== researchKey ? await getUnifiedAgencyIntelligence(key) : null);
+      let intel = await getUnifiedAgencyIntelligence(researchKey);
+      const primaryHasCited = intel ? citedAgencyFindings(intel).cited_findings.length > 0 : false;
+      // #3049 item 4: a truthy failure object (sourcedReadFailed) from the primary lookup must not short-circuit
+      // the normalized-name fallback, which may return cited findings. Keep sourcedReadFailed if fallback also has none.
+      if (key !== researchKey && (!intel || (intel.sourcedReadFailed && !primaryHasCited))) {
+        try {
+          const fallback = await getUnifiedAgencyIntelligence(key);
+          if (!intel) {
+            intel = fallback;
+          } else if (fallback) {
+            const fallbackHasCited = citedAgencyFindings(fallback).cited_findings.length > 0;
+            if (fallbackHasCited) {
+              intel = {
+                ...fallback,
+                priorities: fallback.priorities.length ? fallback.priorities : intel.priorities,
+                legacyReadFailed: fallback.legacyReadFailed || intel.legacyReadFailed,
+              };
+            } else {
+              intel = {
+                ...intel,
+                priorities: intel.priorities.length ? intel.priorities : fallback.priorities,
+                painPoints: intel.painPoints.length ? intel.painPoints : fallback.painPoints,
+                painPointCitations: intel.painPointCitations?.length ? intel.painPointCitations : fallback.painPointCitations,
+                gaoReports: intel.gaoReports.length ? intel.gaoReports : fallback.gaoReports,
+                spendingPatterns: intel.spendingPatterns.length ? intel.spendingPatterns : fallback.spendingPatterns,
+                sources: [...new Set([...intel.sources, ...fallback.sources])],
+                historicalGaoWithheld: ((intel.historicalGaoWithheld ?? 0) + (fallback.historicalGaoWithheld ?? 0)) || undefined,
+                sourcedReadFailed: true,
+                legacyReadFailed: intel.legacyReadFailed || fallback.legacyReadFailed,
+              };
+            }
+          }
+        } catch (fallbackErr) {
+          console.error('[understand_customer] fallback agency research failed:', fallbackErr);
+        }
+      }
       // Stale legacy GAO is withheld upstream; say so, so an empty gao_reports is never
       // read as "GAO has found nothing about this buyer".
       const withheldGao = intel?.historicalGaoWithheld ?? 0;
@@ -405,9 +442,31 @@ export async function understandCustomer(
           'establish that GAO has no current findings.'
         : '';
       const findings = intel ? citedAgencyFindings(intel) : { pain_points: [], cited_findings: [], withheld_unsourced: 0 };
-      const withheldUnsourcedNote = findings.withheld_unsourced
-        ? ` ${findings.withheld_unsourced} unsourced claim(s) withheld (no GAO or Inspector General citation); do not state them as the buyer's pain points.`
-        : '';
+      const legacyReadFailed = Boolean(intel?.legacyReadFailed);
+      if (legacyReadFailed) degraded = true;
+      const withheldIncomplete = Boolean(intel?.sourcedReadFailed) || legacyReadFailed;
+      // #3049 item 2: whenever the cited-findings or legacy GovInfo read failed, never report withheld_unsourced as
+      // an exact count (or 0): unknown (null) when 0 were observed, or an explicit lower bound ("at least N") when > 0.
+      const disclosedWithheld = withheldIncomplete
+        ? (findings.withheld_unsourced > 0 ? findings.withheld_unsourced : null)
+        : findings.withheld_unsourced;
+      const withheldLowerBound = withheldIncomplete && disclosedWithheld !== null;
+      const failureReasons = [
+        intel?.sourcedReadFailed ? 'cited-findings read failed' : null,
+        legacyReadFailed ? 'legacy GovInfo read failed' : null,
+      ].filter(Boolean).join(' and ');
+      const withheldUnsourcedNote = disclosedWithheld
+        ? withheldLowerBound
+          ? ` At least ${disclosedWithheld} unsourced claim(s) withheld (no GAO or Inspector General citation; ${failureReasons}, so unread records may exist); do not state them as the buyer's pain points.`
+          : ` ${disclosedWithheld} unsourced claim(s) withheld (no GAO or Inspector General citation); do not state them as the buyer's pain points.`
+        : legacyReadFailed
+          ? ' Legacy GovInfo read failed, so the count of withheld unsourced claims is unknown (not zero).'
+          : '';
+      const withheldMeta = {
+        withheld_unsourced: disclosedWithheld,
+        ...(withheldLowerBound ? { withheld_unsourced_lower_bound: true } : {}),
+        ...(legacyReadFailed ? { legacy_read_failed: true } : {}),
+      };
       if (intel?.sourcedReadFailed && !findings.cited_findings.length) {
         // The cited-findings read FAILED: no finding is unknown, never "none on file". Priorities still show.
         degraded = true;
@@ -416,8 +475,7 @@ export async function understandCustomer(
           agency_name: intel.agencyName || researchKey || agencyName,
           pain_points: [],
           cited_findings: [],
-          // The failed read leaves the uncited count UNKNOWN unless fallback claims were actually withheld.
-          withheld_unsourced: findings.withheld_unsourced > 0 ? findings.withheld_unsourced : null,
+          ...withheldMeta,
           priorities: (intel.priorities || []).slice(0, 8),
           gao_reports: [],
           spending_patterns: (intel.spendingPatterns || []).slice(0, 5),
@@ -430,7 +488,7 @@ export async function understandCustomer(
           agency_name: intel.agencyName || researchKey || agencyName,
           pain_points: findings.pain_points.slice(0, 8),
           cited_findings: findings.cited_findings.slice(0, 8),
-          withheld_unsourced: findings.withheld_unsourced,
+          ...withheldMeta,
           priorities: (intel.priorities || []).slice(0, 8),
           // Legacy GovInfo titles carry no report link; they are counted in withheld_unsourced instead.
           gao_reports: [],
@@ -447,7 +505,7 @@ export async function understandCustomer(
           agency_name: researchKey || agencyName,
           pain_points: [],
           cited_findings: [],
-          withheld_unsourced: findings.withheld_unsourced,
+          ...withheldMeta,
           priorities: [],
           gao_reports: [],
           spending_patterns: [],

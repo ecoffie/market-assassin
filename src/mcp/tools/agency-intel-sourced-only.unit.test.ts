@@ -21,14 +21,16 @@ vi.mock('@/lib/agency-hierarchy/unified-search', () => ({
     relatedContractors: [], matchType: 'exact', matchScore: 100, sources: ['directory'],
   })),
 }));
+const defaultSourcedImpl = async () => {
+  if (state.throwSourced) throw new Error('reader down');
+  return state.bundle;
+};
+
 vi.mock('@/lib/strategic-intel/sourced-pain-points', async (orig) => {
   const actual = await orig<typeof import('@/lib/strategic-intel/sourced-pain-points')>();
   return {
     ...actual,
-    getAgencySourcedIntelligence: vi.fn(async () => {
-      if (state.throwSourced) throw new Error('reader down');
-      return state.bundle;
-    }),
+    getAgencySourcedIntelligence: vi.fn(defaultSourcedImpl),
   };
 });
 vi.mock('@/lib/usaspending/agency-spending-detail', () => ({
@@ -62,7 +64,13 @@ const bundleOf = (painPoints: unknown[], failed = false) => ({
   },
 });
 
-beforeEach(() => { state.resolvedPainPoints = []; state.bundle = null; state.throwSourced = false; });
+beforeEach(async () => {
+  state.resolvedPainPoints = [];
+  state.bundle = null;
+  state.throwSourced = false;
+  const { getAgencySourcedIntelligence } = await import('@/lib/strategic-intel/sourced-pain-points');
+  vi.mocked(getAgencySourcedIntelligence).mockImplementation(defaultSourcedImpl as never);
+});
 
 describe('only cited GAO / IG findings are returned', () => {
   it('legacy file strings never replace cited findings in painPoints', async () => {
@@ -154,5 +162,59 @@ describe('a failed reader is unavailable, never legacy text', () => {
     const r = await getAgencyIntel({ agency: 'USCG' });
     expect(r.agency!.painPointCitations).toHaveLength(1);
     expect(r._meta.sourced_pain_points).toBe(1);
+  });
+
+  // #3049 item 1 + item 6: outage with NO static claims must report withheld_unsourced_pain_points = null, never 0.
+  it('reader fails (sourcedReadFailed) with NO static claims → withheld_unsourced_pain_points is null (unknown, never 0)', async () => {
+    state.resolvedPainPoints = [];
+    state.bundle = bundleOf([], true);
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r._meta.degraded).toBe(true);
+    expect(r._meta.sourced_pain_points).toBeNull();
+    expect(r._meta.withheld_unsourced_pain_points).toBeNull();
+  });
+
+  it('reader throws with NO static claims → withheld_unsourced_pain_points is null (unknown, never 0)', async () => {
+    state.resolvedPainPoints = [];
+    state.throwSourced = true;
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r._meta.degraded).toBe(true);
+    expect(r._meta.sourced_pain_points).toBeNull();
+    expect(r._meta.withheld_unsourced_pain_points).toBeNull();
+  });
+
+  it('reader fails WITH static claims → withheld count is marked as a lower bound ("at least") and allowlisted on ChatGPT', async () => {
+    state.resolvedPainPoints = ['Aging fleet needs $2B modernization (Source: GAO)'];
+    state.bundle = bundleOf([legacy], true);
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r._meta.withheld_unsourced_pain_points).toBe(1);
+    expect(r._meta.withheld_unsourced_lower_bound).toBe(true);
+    expect(r.agency!.provenanceNote).toMatch(/at least 1 unsourced claim\(s\) withheld/i);
+    const { CHATGPT_META_ALLOW } = await import('@/lib/mcp/chatgpt-profile');
+    expect(CHATGPT_META_ALLOW.has('withheld_unsourced_lower_bound')).toBe(true);
+  });
+
+  // #3049 item 3: de-duplicated union of bundle legacy rows and resolved.painPoints (never drop differing resolved claims).
+  it('counts the de-duplicated union when resolved.painPoints contains a legacy claim differing from the bundle legacy rows', async () => {
+    state.resolvedPainPoints = [
+      'Aging fleet needs $2B modernization (Source: GAO)',
+      'Outdated sonar hardware across coastal cutters (Source: GAO)',
+    ];
+    state.bundle = bundleOf([cited, legacy]);
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r._meta.sourced_pain_points).toBe(1);
+    expect(r._meta.withheld_unsourced_pain_points).toBe(2);
+    expect(r._meta.withheld_unsourced_lower_bound).toBeUndefined();
+  });
+
+  it('deduplicates dollar-sanitized bundle legacy claims against raw resolved.painPoints while keeping distinct claims', async () => {
+    const sanitizedLegacy = { ...legacy, pain_point: 'Aging fleet needs modernization' };
+    state.resolvedPainPoints = [
+      'Aging fleet needs $2B modernization (Source: GAO)',
+      'Separate legacy acquisition bottleneck',
+    ];
+    state.bundle = bundleOf([cited, sanitizedLegacy]);
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r._meta.withheld_unsourced_pain_points).toBe(2);
   });
 });
