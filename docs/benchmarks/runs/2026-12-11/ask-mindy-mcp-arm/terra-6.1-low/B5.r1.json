@@ -1,0 +1,16 @@
+{
+ "id": "B5",
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "terra-6.1-low",
+ "model": "openai/gpt-6.1-terra",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# LARKSPUR FIELD SERVICES LLC\n### Capability Statement | Facilities Support for Army Buyers\n\n**Synthetic test company \u2014 not a real business**\n\nLarkspur Field Services LLC provides facilities maintenance, grounds care, and minor construction and renovation services. Based in Fayetteville, North Carolina, the company reports 42 employees and offers 24-hour emergency response within 60 miles of Fayetteville.\n\n## Core Capabilities\n\n- Facilities operations and maintenance: HVAC, electrical, and plumbing\n- Grounds maintenance and snow removal\n- Minor construction and renovation projects under $2 million\n\n## Relevant Past Performance\n\n| Project | Period | Value |\n|---|---:|---:|\n| County government facilities maintenance | 2021\u20132024 | $1.2 million |\n| Regional hospital HVAC replacement | 2023 | $640,000 |\n| Base grounds maintenance, as a subcontractor to a prime | 2022\u20132023 | $310,000 |\n\n*Past performance examples are synthetic.*\n\n## Differentiators\n\n- 24-hour emergency response within 60 miles of Fayetteville\n- OSHA 30-certified supervisors\n- Experience listed across government facilities, healthcare HVAC, and base grounds maintenance\n\n## Company Data\n\n- **Founded:** 2017\n- **Headquarters:** Fayetteville, North Carolina\n- **Employees:** 42\n- **Company-reported status:** Service-Disabled Veteran-Owned Small Business (SDVOSB)\n- **Bonding capacity:** $3 million single / $8 million aggregate\n- **NAICS:** 561210 \u2014 Facilities Support Services; 238220 \u2014 Plumbing, Heating and Air-Conditioning Contractors; 561730 \u2014 Landscaping Services\n\n**Contact:** info@larkspur.example.com\n\n*All company information is provided for this synthetic example; socioeconomic status and bonding capacity have not been independently verified.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19589,
+ "output_tokens": 411,
+ "cost_usd": 0.0033793,
+ "seconds": 6,
+ "error": null
+}

@@ -64,6 +64,10 @@ const MO_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
   'sandia.gov': 'Sandia National Laboratories',
   'pnnl.gov': 'Pacific Northwest National Laboratory',
   'jlab.org': 'Thomas Jefferson National Accelerator Facility',
+  // Jefferson Lab's legacy domain (CEBAF), still on directory rows (#3182 probe 2026-12-11).
+  'cebaf.gov': 'Thomas Jefferson National Accelerator Facility',
+  // Naval Nuclear Laboratory (KAPL / Bettis), operated by Fluor Marine Propulsion (#3182).
+  'unnpp.gov': 'Naval Nuclear Laboratory',
   'pppl.gov': 'Princeton Plasma Physics Laboratory',
   'ameslab.gov': 'Ames National Laboratory',
   'kcnsc.doe.gov': 'Kansas City National Security Campus',
@@ -78,7 +82,22 @@ const MO_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
 const SHARED_SITE_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
   'srs.gov': 'Savannah River Site',
   'hanford.gov': 'Hanford Site',
+  // Pantex Plant: operated by CNS, while the federal NNSA Production Office uses npo.doe.gov (#3182).
+  'pantex.doe.gov': 'Pantex Plant',
+  // Strategic Petroleum Reserve: DOE's project office and Fluor Federal Petroleum Operations share the domain (#3182).
+  'spr.doe.gov': 'Strategic Petroleum Reserve',
 };
+
+/**
+ * Free-mail providers: an address there cannot establish federal (or contractor) affiliation, so it is `unknown`
+ * (#3182: a yahoo.com row was labelled federal_government). Classified per row with the shared site domains (SQL
+ * Partition 2), never in the confirmed-federal Partition 1.
+ */
+const FREE_MAIL_DOMAINS: readonly string[] = [
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com',
+  'aol.com', 'icloud.com', 'me.com', 'mac.com', 'comcast.net', 'verizon.net', 'att.net', 'sbcglobal.net',
+  'protonmail.com', 'proton.me',
+];
 
 const MO_DOMAIN_ENTRIES = Object.entries(MO_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
 const SHARED_DOMAIN_ENTRIES = Object.entries(SHARED_SITE_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
@@ -89,10 +108,13 @@ export const UNAMBIGUOUS_MO_DOMAINS: readonly string[] = Object.keys(MO_FACILITY
 /** Shared DOE site domains served by both federal field offices and site M&O contractors (disjoint SQL Partition 2). */
 export const SHARED_SITE_DOMAINS: readonly string[] = Object.keys(SHARED_SITE_FACILITY_BY_DOMAIN);
 
-/** All M&O + shared site domains (excluded from SQL Partition 1). */
+/** Domains classified row by row (SQL Partition 2): shared DOE site domains plus free-mail providers. */
+const PER_ROW_DOMAINS: readonly string[] = [...SHARED_SITE_DOMAINS, ...FREE_MAIL_DOMAINS];
+
+/** All M&O + per-row (shared site, free-mail) domains (excluded from SQL Partition 1). */
 export const MO_AND_SHARED_DOMAINS: readonly string[] = [
   ...UNAMBIGUOUS_MO_DOMAINS,
-  ...SHARED_SITE_DOMAINS,
+  ...PER_ROW_DOMAINS,
 ];
 
 const DOE_AGENCY_RE = /\b(?:doe|energy|nnsa|nuclear security|ferc)\b/i;
@@ -113,7 +135,7 @@ export function unambiguousMoDomainOrExpr(): string {
 
 /** PostgREST `.or()` predicate matching ONLY shared DOE site domains (@srs.gov, @hanford.gov) (Partition 2). */
 export function sharedSiteDomainOrExpr(): string {
-  return SHARED_SITE_DOMAINS
+  return PER_ROW_DOMAINS
     .flatMap((d) => [`contact_email.ilike.%@${d}`, `contact_email.ilike.%.${d}`])
     .join(',');
 }
@@ -143,11 +165,11 @@ export function nonUnambiguousMoDomainOrExpr(): string {
 
 /** Explicit M&O contractor operator cues for shared site domains (employer-specific, not generic job titles). */
 const SHARED_DOMAIN_MO_RE =
-  /\b(?:savannah river nuclear solutions|srns|savannah river mission completion|srmc|savannah river national lab(?:oratory)?|srnl|battelle|hanford mission integration|hmis|central plateau cleanup|cpcco|washington river protection|wrps|bechtel|m&o|management\s+and\s+operating)\b/i;
+  /\b(?:savannah river nuclear solutions|srns|savannah river mission completion|srmc|savannah river national lab(?:oratory)?|srnl|battelle|hanford mission integration|hmis|central plateau cleanup|cpcco|washington river protection|wrps|bechtel|m&o|management\s+and\s+operating|consolidated nuclear security|cns|fluor federal petroleum operations|ffpo)\b/i;
 
 /** Explicit federal DOE field-office employer cues for shared site domains (employer-specific, not generic titles like "Contract Specialist"). */
 const SHARED_DOMAIN_FEDERAL_RE =
-  /\b(?:savannah river operations office|richland operations office|office of river protection|office of environmental management|doe-sr|doe-rl|osdbu|osbp|office of small and disadvantaged business)\b/i;
+  /\b(?:savannah river operations office|richland operations office|office of river protection|office of environmental management|doe-sr|doe-rl|osdbu|osbp|office of small and disadvantaged business|nnsa production office|npo|spr project management office|strategic petroleum reserve project management office|sprpmo)\b/i;
 
 export function extractEmailDomain(email: string | null | undefined): string | null {
   const s = String(email ?? '').trim().toLowerCase();
@@ -180,6 +202,11 @@ export function classifyDoeBuyerAffiliation(
 ): BuyerAffiliationResult {
   const host = extractEmailDomain(email);
   if (!host) return { buyerType: 'federal_government' };
+
+  // A free-mail address says nothing about who employs the person (#3182).
+  if (FREE_MAIL_DOMAINS.includes(host)) {
+    return { buyerType: 'unknown', domain: host, note: 'Personal free-mail address: it cannot establish federal or contractor affiliation.' };
+  }
 
   for (const [domain, facility] of MO_DOMAIN_ENTRIES) {
     if (host === domain || host.endsWith(`.${domain}`)) {

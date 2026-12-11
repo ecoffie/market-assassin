@@ -67,6 +67,11 @@ describe('archive loader and lookup agree on contract-number spelling', () => {
     // Lines the archive glued together are not contract numbers.
     expect(otherContractNumbers('Sample LLC (W912LM-16-D-000122192-1214Hamline Construction, Inc.)')).toEqual([]);
     expect(otherContractNumbers('Sample Inc., Huntsville, Alabama (W56HZV-15-D-ER16URS Federal Services Inc.)')).toEqual([]);
+    // Source typos with an extra character: unhyphenated, a digit where the instrument letter goes (Reviewer A on #3205).
+    for (const typo of ['N00016724D0016', 'N00042119D0060', 'N00042123F0890', 'N00003022C2001', 'N32201518D0055', 'N689361919D0010', 'N32205165C3501'])
+      expect(otherContractNumbers(`Sample Corp., Sample City, Virginia, is awarded a $9,000,000 contract (${typo}).`), typo).toEqual([]);
+    // A hyphenated number with a digit there is a real agreement or other transaction, and stays.
+    expect(otherContractNumbers('agreement (HR0011-16-3-00004) and other transaction FA8723-26-9-B0003')).toEqual(['HR0011-16-3-00004', 'FA8723-26-9-B0003']);
   });
 });
 

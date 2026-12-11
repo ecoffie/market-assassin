@@ -8,6 +8,7 @@
  */
 import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
+import { recompeteTiming, FOLLOW_ON_TIMING_RULE, type RecompeteTiming } from '@/lib/recompete/recompete-timing';
 import {
   resolveVehicleOrderingEnds,
   rollupOrdersByVehicle,
@@ -69,6 +70,11 @@ export type WithCompetition = {
   period_of_performance_current_end_record?: string | null;
   /** usaspending_award = place city/state filled from the award's own record because the stored row had none. */
   place_of_performance_source?: 'stored' | 'usaspending_award' | null;
+  /**
+   * When the follow-on is likely to start, from period_of_performance_current_end and today (recompete-timing.ts,
+   * T6 benchmark on 82 hand-confirmed recompetes). A window beyond 90 days, never a solicitation date. null = no end date.
+   */
+  follow_on_timing?: RecompeteTiming | null;
 };
 
 export { setAsideLabelFromRecord } from '@/lib/opportunities/competition-facts';
@@ -260,7 +266,8 @@ export const EXPIRING_PRESENTATION = {
   field_labels: { period_of_performance_current_end: CURRENT_END_LABEL },
   current_end_note: CURRENT_END_NOTE,
   host_rules: [
-    `END DATE: show period_of_performance_current_end as "${CURRENT_END_LABEL} <date>" and add once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one — no field here establishes it.`,
+    `END DATE: show period_of_performance_current_end as "${CURRENT_END_LABEL} <date>" and add once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one — no field here establishes it. follow_on_timing (below) is a measured window for when the follow-on starts, not a solicitation date.`,
+    FOLLOW_ON_TIMING_RULE,
   ],
 } as const;
 
@@ -568,7 +575,11 @@ export async function expiringContracts(
     extrasBudget--;
     return true;
   });
-  const contractsOut = withExtrasBudget(withCompetition);
+  // Follow-on timing is display logic on the end date and today (no stored follow-on link, no fetch).
+  const contractsOut = withExtrasBudget(withCompetition).map((c) => ({
+    ...c,
+    follow_on_timing: recompeteTiming(c.period_of_performance_current_end ?? null, now.getTime()),
+  }));
   const boundedOrdersOut = withExtrasBudget(ordersOut);
   const boundedUnresolved = withExtrasBudget(unresolved);
   const keptOrderIds = new Set(boundedOrdersOut.map((o) => o.contract_id));

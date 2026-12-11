@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "sonnet-5.5-medium",
+ "model": "anthropic/claude-sonnet-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# Larkspur Field Services LLC\n**Capability Statement | Facilities Support for Army Installations**\n\n*Drafted only from the file you attached. Items in [brackets] are missing from it.*\n\n---\n\n## Headline\n**Service-disabled veteran-owned facilities operations, maintenance, and minor construction. Based in Fayetteville, NC, near Fort Liberty.**\n\nLarkspur keeps buildings, mechanical systems, and grounds running. We handle HVAC, electrical, and plumbing work, grounds care and snow removal, and renovation projects under $2 million.\n\n## Core Capabilities\n- **Facilities operations and maintenance:** HVAC, electrical, and plumbing systems, including planned maintenance and service calls.\n- **Grounds maintenance and snow removal:** recurring grounds care and seasonal snow and ice response.\n- **Minor construction and renovation:** projects under $2 million, including mechanical replacement.\n\n## Past Performance\n| Project | Customer type | Period | Value | Role |\n|---|---|---|---|---|\n| Facilities maintenance | County government | 2021\u20132024 | $1.2M | [Prime/sub \u2013 confirm] |\n| Hospital HVAC replacement | Regional hospital | 2023 | $640K | [Prime/sub \u2013 confirm] |\n| Base grounds maintenance | Military installation (through a prime contractor) | 2022\u20132023 | $310K | Subcontractor |\n\n## Differentiators\n- **24-hour emergency response** within 60 miles of Fayetteville.\n- **OSHA 30-certified supervisors** on site.\n- **Bonding capacity:** $3M single / $8M aggregate, enough for projects in our minor-construction range.\n- A 42-person team, in business since 2017.\n\n## Company Data\n- **Business status:** Service-Disabled Veteran-Owned Small Business (SDVOSB), as stated by the company\n- **NAICS:** 561210 Facilities Support Services \u00b7 238220 Plumbing, Heating and Air-Conditioning Contractors \u00b7 561730 Landscaping Services\n- **UEI / CAGE:** [add]\n- **Contact:** info@larkspur.example.com \u00b7 [name, title, phone]\n\n---\n\n## Notes before you send this\n1. **Don't claim prior Army or federal prime work.** Your only military-installation experience is $310K as a subcontractor. I described it that way. Say \"subcontractor\" wherever you cite it.\n2. **SDVOSB is self-reported.** Confirm your SAM.gov registration shows it as active, and add your UEI and CAGE. Army buyers check both.\n3. **Add an installation-specific line.** Name the installations you can reach from Fayetteville. The 60-mile emergency-response radius is your strongest local hook.\n4. **Fill in the role on the county and hospital jobs.** The file doesn't say whether you were prime or sub.\n5. **Add a reference.** One named customer contact for the county job would strengthen the past-performance section.\n\nIf you want, I can search for open, expiring, and forecasted Army facilities work in North Carolina that fits these three capabilities. I can also tailor this statement to a specific solicitation.",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 38004,
+ "output_tokens": 1408,
+ "cost_usd": 0.090088,
+ "seconds": 11,
+ "error": null
+}

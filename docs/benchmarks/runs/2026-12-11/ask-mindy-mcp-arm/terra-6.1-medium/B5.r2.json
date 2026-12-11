@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "terra-6.1-medium",
+ "model": "openai/gpt-6.1-terra",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# Larkspur Field Services LLC\n**Facilities Operations, Maintenance & Renovation**  \nFayetteville, North Carolina\n\n*Draft based on a synthetic test-company profile; not a real business.*\n\n## Core capabilities\n\nLarkspur Field Services supports the operation and upkeep of facilities and grounds, offering:\n\n- Facilities operations and maintenance, including HVAC, electrical and plumbing\n- Grounds maintenance and snow removal\n- Minor construction and renovation projects under $2 million\n\n## Relevant experience\n\n- **County government facilities maintenance:** $1.2 million, 2021\u20132024\n- **Regional hospital HVAC replacement:** $640,000, 2023\n- **Base grounds maintenance:** $310,000 subcontract to a prime contractor, 2022\u20132023\n\n## Differentiators\n\n- 24-hour emergency response within 60 miles of Fayetteville\n- OSHA 30-certified supervisors\n- Bonding capacity of $3 million per project and $8 million aggregate\n\n## Company information\n\n- **Founded:** 2017\n- **Employees:** 42\n- **Headquarters:** Fayetteville, North Carolina\n- **Socioeconomic status:** Service-Disabled Veteran-Owned Small Business, as reported by the company\n- **NAICS:** 561210 \u2014 Facilities Support Services; 238220 \u2014 Plumbing, Heating and Air-Conditioning Contractors; 561730 \u2014 Landscaping Services\n\n**Contact:** info@larkspur.example.com\n\n*Before using a real version for an acquisition, verify the company\u2019s current certification and all company-provided claims.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19589,
+ "output_tokens": 402,
+ "cost_usd": 0.0033343,
+ "seconds": 6,
+ "error": null
+}
