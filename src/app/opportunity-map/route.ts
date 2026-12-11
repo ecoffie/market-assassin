@@ -6077,7 +6077,7 @@ const SAVE_JS = `<script>
       return;
     }
     var aid=_anonKey(); if(!aid)return;
-    fetch('/api/app/shortlist?anonId='+encodeURIComponent(aid))
+    fetch('/api/app/shortlist',{headers:{'x-mindy-anon-id':aid}})
       .then(function(r){return r.json();}).then(function(d){
         if(!d||!d.success)return;  // a failed read is UNKNOWN, not empty
         // The API returns CANONICAL sam_opportunities.notice_id values. The Map
