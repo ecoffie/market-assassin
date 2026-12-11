@@ -370,8 +370,34 @@ Cases (finder replayed 2026-12-11 on public USAspending, main after #3216): held
 **Pass mark, set before any run:** on the 16 held-out undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.
 Also reported: still-unknown count, how often a "lost" names the labelled winner, exact follow-on PIID.
 Runner: `scripts/incumbent-eval/run-followon-web-fallback.mts --set holdout|109 --budget-usd N [--model "sonnet-5.5 + web"] [--dry]`
-(OpenRouter key usage read before every call; it refuses to run without a readable spend check). Result: pending a run with
-the benchmark key.
+(OpenRouter key usage read before every call; it refuses to run without a readable spend check).
+
+**Result (run by the benchmarks session at `ef2eac26` with the benchmark key, 2026-12-11): FAIL on the registered mark.** No re-scoring.
+
+| Run | Undecided | Right | Wrong | Still unknown | Wrong "kept" | Decisive right | "Lost" names labelled winner | Spend |
+|---|---|---|---|---|---|---|---|---|
+| Development (109), Sonnet 5.5 + web | 31 | 16 | 1 | 14 | 0 | 94% | 6 of 8 | $1.35 |
+| **Held-out, Sonnet 5.5 + web** | 16 | 10 | 1 | 5 | **1** | 91% | 4 of 4 | $1.25 |
+| Held-out, Haiku 5.5 + web (stopped at the $3 cap, 12 of 16) | 12 run | 5 | 0 | 7 | 0 | — | — | $3.33 |
+
+- Held-out fails on "no wrong kept": `N6274217C3580` is labelled LOST, and the web step said kept (follow-on `N6274222C3590`, JJLL LLC, source war.gov
+  contract announcement 2022-09-29). The decisive-right rate (91%) clears 80%.
+- Development's one wrong call: `36C24519C0074` is labelled KEPT, and the web step said lost to Taylor Made Transportation Services (`36C24525C0001`,
+  source federalcompass).
+- The Haiku run is incomplete (it stopped before `N6274217C3580`), so it can't be scored against the mark. It cost more per case than
+  Sonnet; the web-plugin fees are the likely cause (unchecked).
+- v2 candidates, tuned on the 109 set only: (a) check whether the `N6274217C3580` label is right; a wrong label is a recorded
+  correction, not a pass. (b) Require that a "kept" call show the incumbent's name or UEI on the follow-on award in the source.
+- Label check (public USAspending, read-only), done after the result and changing nothing in the score: **both labels stand.**
+  - `N6274222C3590`, the award the web step named, is "POSC III **BRIDGE**": 2022-10-01 to 2023-03-31, $8.2M, NOT COMPETED, one
+    source (FAR 6.302-1), to the incumbent. The recompete, POSC IV (`N6274222C3507`), went to Amentum 2022-01-28 to 2027-03-31. LOST
+    is right.
+  - `36C24525C0001` (Taylor Made, the development miss) ran 2024-12-01 to 2025-02-11 with **$0 obligated**. The labelled follow-on
+    `36C24526C0002` is the incumbent's (2025-10-01 to 2027-09-30, $5.1M). KEPT is right.
+- Both wrong calls fail the same way: **a short interim award (a sole-source bridge, or a $0 stopgap) taken as the follow-on.**
+  The v2 lead, to tune on the 109 set only and then re-run held-out as a new attempt: verify the named award on public
+  USAspending before accepting a decision. It must exist; it must not be a bridge ("BRIDGE" in the description, or ≤ 12 months
+  and not competed); and it must not have $0 obligated. (b) above also applies.
 
 ### Open-weight baselines on T4 and T5 (2026-12-07)
 
