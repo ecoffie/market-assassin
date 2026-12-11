@@ -17,6 +17,7 @@ import { searchGrantsByNAICS, scoreGrant, GrantOpportunity, GRANT_RELEVANCE_THRE
 import { expandNAICSCodes } from '@/lib/utils/naics-expansion';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
 import Anthropic from '@anthropic-ai/sdk';
+import { CLAUDE_QUALITY_MODEL, claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
 import { getCapabilityVector } from '@/lib/alerts/capability-vector';
 import { fetchHiddenMatchPool, findHiddenMatches, type HiddenMatch } from '@/lib/alerts/hidden-match';
 import {
@@ -1519,8 +1520,8 @@ async function generateActionTips(
     }));
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 500,
+      model: CLAUDE_QUALITY_MODEL,
+      ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 500),
       messages: [{
         role: 'user',
         content: `Based on these federal opportunities, provide 2-3 brief, actionable tips for a ${userBusinessType || 'small business'} contractor:
@@ -1532,9 +1533,9 @@ Return ONLY a JSON array of strings, each tip under 100 characters:
       }],
     });
     // Cost attribution (#2970): this direct Claude call logged nothing.
-    void recordLlmUsage({ tool: 'daily_alerts', job: 'summary', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
+    void recordLlmUsage({ tool: 'daily_alerts', job: 'summary', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : '';
+    const text = claudeResponseText(message.content);
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
       const tips = JSON.parse(jsonMatch[0]);
