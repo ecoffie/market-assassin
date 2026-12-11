@@ -34,7 +34,8 @@ export function buildExactAwardPlan(targets, lookups) {
 
   const rows = targets.map(({ contract_id, award_id }) => {
     const result = evidence.get(contract_id);
-    if (!/^CONT_(?:AWD|IDV)_[A-Z0-9_-]+$/i.test(contract_id) || !/^[A-Z0-9-]+$/i.test(award_id) || result?.award_id !== award_id) {
+    if (typeof contract_id !== 'string' || typeof award_id !== 'string'
+        || !/^CONT_(?:AWD|IDV)_[A-Z0-9_-]+$/i.test(contract_id) || !/^[A-Z0-9-]+$/i.test(award_id) || result?.award_id !== award_id) {
       throw new Error('Stored award identity does not match its evidence');
     }
     const base = { contract_id, award_id, status: result.status };
@@ -109,7 +110,7 @@ export async function applyExactAwardPlan(db, plan, backup) {
   }
 }
 
-function loadPrivatePlan(directory) {
+export function loadPrivatePlan(directory) {
   if (!directory || !isAbsolute(directory)) throw new Error('Supply an absolute --plan-dir');
   const dir = realpathSync(directory);
   const repoRoots = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], { cwd: ROOT, encoding: 'utf8' })
@@ -133,7 +134,7 @@ function loadPrivatePlan(directory) {
   return { dir, plan };
 }
 
-function requireMergedScript() {
+export function requireMergedScript() {
   const git = (args) => execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] });
   git(['fetch', 'origin', 'main']);
   const main = git(['ls-remote', 'origin', 'refs/heads/main']).toString().split(/\s+/)[0];
@@ -142,7 +143,7 @@ function requireMergedScript() {
   }
 }
 
-function writePrivateBackup(dir, plan) {
+export function writePrivateBackup(dir, plan) {
   const file = join(dir, `before-${Date.now()}-${plan.hash.slice(0, 12)}.json`);
   const fd = openSync(file, 'wx', 0o600);
   try {
