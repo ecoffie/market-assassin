@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseChatStream, askChat } from './chat-client';
+import { parseChatStream, askChat, isProviderQuotaFailure, PROVIDER_QUOTA_ERROR } from './chat-client';
 
 const sse = (events: unknown[]) => events.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n');
 
@@ -15,6 +15,15 @@ describe('parseChatStream', () => {
     expect(t.evidence).toEqual([expect.objectContaining({ tool: 'get_expiring_contracts', result_excerpt: 'abc', truncated: true })]);
     expect(t.usage).toHaveLength(1);
     expect(parseChatStream(sse([{ type: 'error', message: 'boom' }])).streamError).toBe('boom');
+  });
+  it('a turn_failed event marks the turn failed even though the apology arrives as tokens', () => {
+    const quota = parseChatStream(sse([{ type: 'turn_failed', reason: 'provider_quota' }, { type: 'token', content: 'I could not finish this research.' }]));
+    expect(quota.streamError).toBe(PROVIDER_QUOTA_ERROR);
+    expect(isProviderQuotaFailure(quota.streamError)).toBe(true);
+    const other = parseChatStream(sse([{ type: 'turn_failed', reason: 'provider_error' }]));
+    expect(other.streamError).toBe('turn failed: provider_error');
+    expect(isProviderQuotaFailure(other.streamError)).toBe(false);
+    expect(isProviderQuotaFailure(null)).toBe(false);
   });
 });
 

@@ -12,6 +12,7 @@
 import { gradeCompetition, type CompetitionPrompt } from './competition-grade';
 import { gradeRow, evidenceText, type BenchmarkPrompt } from './benchmark-run';
 import type { ToolEvidence } from './grade';
+import { isProviderQuotaFailure } from './chat-client';
 
 export type RegressionSet = 'competition' | 'baseline';
 
@@ -126,6 +127,8 @@ export interface BatchOutcome {
   skipped?: 'recent_run';
   /** The run was abandoned: its first noEvidenceProbe turns all arrived without tool evidence. */
   cannot_grade?: boolean;
+  /** The run was abandoned: the model provider refused for billing (credit exhausted). Nothing more runs until credit is added. */
+  provider_quota?: boolean;
 }
 
 /**
@@ -189,6 +192,12 @@ export async function runBatch(opts: {
     const history = parent ? [{ role: 'user' as const, content: parent.prompt }, { role: 'assistant' as const, content: parent.answer }] : [];
     const t0 = opts.now();
     const a = await opts.ask(p, history, parent?.sessionId ?? null, { timeLeftMs }).catch((e): AskResult => ({ answer: '', evidence: [], engine: 'standard', error: `request: ${e instanceof Error ? e.message : String(e)}`, ms: opts.now() - t0, sessionId: null }));
+    // Credit exhausted: every remaining turn would fail in ~150 ms the same way (782 such turns on 2026-12-04/05).
+    // Abandon the run without saving this result, so the next run starts clean once credit is back.
+    if (isProviderQuotaFailure(a.error)) {
+      await opts.store.abandonRun(run.run_id, new Date(opts.now()).toISOString());
+      return { run_id: run.run_id, ran, remaining: remaining(opts.prompts, graded).length, completed: false, provider_quota: true };
+    }
     slowest = timed ? Math.max(slowest, opts.now() - t0) : opts.now() - t0;
     timed = true;
     const r = gradeTurn(p, a, run.run_id, { profileTrade: opts.profileTrade, requireEvidence: opts.requireEvidence });
