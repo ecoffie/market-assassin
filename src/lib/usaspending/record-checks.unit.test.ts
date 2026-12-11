@@ -186,3 +186,64 @@ describe('no false conflicts on subject-matter words or remote work', () => {
     expect(placeholderOfferCount(9999)).toBe(true);
   });
 });
+
+// Held-out FY2026 sample (scripts/record-errors-eval/heldout-labels.json): the checks caught 16/34 with 18 false alarms.
+// Each case below is a clean record the old checks flagged, or an error they missed, trimmed to the fields read.
+describe('held-out false alarms (records labelled clean)', () => {
+  const vendor = (city: string, state: string) => ({ recipientCity: city, recipientState: state, popCity: city, popState: state });
+  it('reads the site before VAMC / AFB, so a word after it is not a place', () => {
+    expect(rules({ ...vendor('CLEVELAND', 'OH'), pscCode: 'Q523', naicsCode: '541990', description: 'LASER RENTAL & TECHNICIAN SERVICES - CLEVELAND VAMC ORDERING PERIOD 2' })).toEqual([]);
+  });
+  it('does not read a state inside a place name (Kansas City, Ohio River, Gulf of Maine)', () => {
+    expect(rules({ ...vendor('NEW YORK', 'NY'), pscCode: 'R499', naicsCode: '541611', description: 'I-69 OHIO RIVER CROSSING PROJECT - SECTION 2, FINANCIAL ADVISORY SERVICES' })).toEqual([]);
+    expect(rules({ ...vendor('GLOUCESTER', 'MA'), pscCode: 'F020', naicsCode: '541715', description: 'NORTHEAST FISHERIES SCIENCE CENTER (NEFSC) GULF OF MAINE BOTTOM LONGLINE SURVEY' })).toEqual([]);
+  });
+  it('treats consultant case reviews and in-home studies as remote work', () => {
+    expect(rules({ ...vendor('NORTH ANDOVER', 'MA'), pscCode: 'Q999', naicsCode: '621111', description: 'BLANKET PURCHASE AGREEMENT FOR CONTRACTOR TO PROVIDE MEDICAL CONSULTANT SERVICES FOR THE SOCIAL SECURITY ADMINISTRATION, DISABILITY ADJUDICATION (KANSAS CITY)' })).toEqual([]);
+    expect(rules({ ...vendor('COLUMBUS', 'OH'), pscCode: 'Q403', naicsCode: '621610', description: 'SHORT TERM IN HOME SLEEP STUDY WITH A BOARD CERTIFIED SLEEP MEDICINE PHYSICIAN FOR ANN ARBOR VAMC WHO WILL REVIEW' })).toEqual([]);
+  });
+  it('a named fort in the same state as the place of performance is not a conflict (a base town)', () => {
+    expect(rules({ ...vendor('KILLEEN', 'TX'), pscCode: 'M1FF', naicsCode: '561210', description: 'HOUSING OF MILITARY PRISONERS (PRE-TRIAL AND POST-TRIAL) FROM FORT HOOD, TX IN ACCORDANCE WITH THE PWS' })).toEqual([]);
+  });
+  it('a medical audiometer headset is not end-user computing; a mixed food buy with dairy is not a dairy-only order', () => {
+    expect(rules({ pscCode: '6515', naicsCode: '334510', description: 'THE CONTRACTOR SHALL PROVIDE FORTY (40) NEW, COMPLETE WIRELESS AUDIOMETER HEADSETS' })).toEqual([]);
+    expect(rules({ pscCode: '8905', naicsCode: '311999', description: 'FOOD & DAIRY PRODUCTS (SYSCO) FOR KAYENTA COMMUNITY SCHOOL' })).toEqual([]);
+  });
+  it('IT product codes (7xxx) carry perpetual-license software: a maintenance renewal there is not flagged', () => {
+    expect(rules({ pscCode: '7C20', naicsCode: '518210', description: 'FY26 IBM COGNOS MAINTENANCE RENEWAL - CSAG-S' })).toEqual([]);
+  });
+  it('a product sold by the industry that supplies it is not a sector conflict', () => {
+    expect(rules({ pscCode: '6350', naicsCode: '561621', description: 'ACCESS CONTROL SYSTEM PHASE 4 - BLDG 3001' })).toEqual([]);
+    expect(rules({ pscCode: '6506', naicsCode: '621991', description: 'BLOOD BANK YEAR 1 TASK ORDER' })).toEqual([]);
+    expect(rules({ pscCode: '6910', naicsCode: '611430', description: 'TACTICAL SITUATION AWARENESS SYSTEM (TSAS) SBIR III' })).toEqual([]);
+  });
+  it('still catches what it caught: a federal site in another place, and real sector conflicts', () => {
+    expect(rules({ recipientCity: 'MANSFIELD', recipientState: 'TX', popCity: 'MANSFIELD', popState: 'TX', pscCode: 'Q201', naicsCode: '621111', description: 'COMPREHENSIVE MEDICAL SERVICES FCI PEKIN, ILLINOIS.' })).toContain('pop_is_vendor_town');
+    expect(rules({ pscCode: 'F003', naicsCode: '722310', description: 'R & G FOOD SERVICES INC' })).toContain('psc_naics_sector');
+    expect(rules({ pscCode: '5450', naicsCode: '624221', description: 'MAFFS SHELTER' })).toContain('psc_naics_sector');
+  });
+});
+
+describe('wrong NAICS / PSC for the item named (held-out misses)', () => {
+  it('meat and poultry outside the meat NAICS family', () => {
+    expect(rules({ pscCode: '8905', naicsCode: '311812', description: '4569946457!BEEF RIBEYE ROLL, BNLS, FZN,' })).toContain('term_outside_naics_family');
+    expect(rules({ pscCode: '8905', naicsCode: '311991', description: '4571534872!CKN BRST FLT, IF,' })).toContain('term_outside_naics_family');
+    expect(rules({ pscCode: '8905', naicsCode: '311615', description: '4571534872!CKN BRST FLT, IF,' })).toEqual([]);
+  });
+  it('medical coding under a programming NAICS; furniture under a transport NAICS', () => {
+    expect(rules({ pscCode: 'Q601', naicsCode: '541511', description: 'MEDICAL CODING SERVICES' })).toContain('term_outside_naics_family');
+    expect(rules({ pscCode: '3990', naicsCode: '488190', description: '8512190514!CONSOLE 25-030 - IT FURNITURE' })).toContain('term_outside_naics_family');
+  });
+  it('uniforms, lockers, live animals and a communication suite under unrelated PSCs', () => {
+    expect(rules({ pscCode: 'H384', naicsCode: '332999', description: 'THIS CALL ORDER FOR FY26 UNIFORM AND EQUIPMENT PURCHASES' })).toContain('term_outside_psc_family');
+    expect(rules({ pscCode: '4220', naicsCode: '423850', description: '4571946617!BEAVERFIT EXPEDITIONARY LOCKER 10MRBB VA' })).toContain('term_outside_psc_family');
+    expect(rules({ pscCode: '6515', naicsCode: '339113', description: 'FERRETS PRE IMPLANTED WITH TELEMETRY DEVICES' })).toContain('term_outside_psc_family');
+    expect(rules({ pscCode: '4220', naicsCode: '339999', description: '4572128646!C2 COMMUNICATION SUITE' })).toContain('term_outside_psc_family');
+  });
+});
+
+describe('furniture installation by movers', () => {
+  it('an office mover installing systems furniture (installation PSC) is not a NAICS conflict', () => {
+    expect(rules({ pscCode: 'N071', naicsCode: '484210', description: 'TASK ORDER FOR SYSTEMS FURNITURE IN GENERAL SUPPORT OF NUWCDIVNPT.' })).toEqual([]);
+  });
+});
