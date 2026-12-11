@@ -156,6 +156,23 @@ Reading it honestly:
   description words.
 Scorer: `score-checks-by-rule.mts --sets fresh-v3,heldout,t3,fresh [--checks <old file>]`.
 
+#### Sized option (not built): a part-number / item-name reference for wrong codes with no telltale word (2026-12-11)
+
+Read-only sizing, public data only. Pending review; this is not a build.
+- **NSN in the description.** An NSN's first four digits are its FSC, so a quoted NSN would prove the right product code.
+  Measured on the 1,000-record fresh v3 draw: 577 records are product-coded but only **3** descriptions carry an NSN-shaped
+  number, and none disagree with the PSC. Across the 301 labelled records (held-out, fresh, fresh v3): 1, no mismatch. DLA orders
+  mostly quote a DLA item number (e.g. `4572451377!BEEF …`), not an NSN. **Not worth building.**
+- **H6 Federal Item Name Directory** (DLA; item names → INC → FSC). It is public, as non-restricted data in DLA's PUB LOG
+  downloads, with no subscription or CAC, and is also searchable online. It is the vetted noun→FSC map the catalog check lacked.
+  Ceiling on the fresh v3 misses: H6 covers products only, so it could reach at most 2 of the 6 missed records (Cisco switch spares
+  under 6350; a radio tester under 4220). The other four are service or NAICS errors (M365 support under R607, ambulance under
+  622110/Q201, a hydro survey under C211, welding equipment under NAICS 334419), which H6 can't see. **Expected gain: small**
+  (about 1 in 3 misses at best, before false alarms from free-text noun matching).
+- **Recommendation:** don't build the H6 ingest for this alone. Most of the missed class is services and NAICS. A better next step
+  is a NAICS↔PSC co-occurrence table built from our own award history (the pair seen together across millions of awards vs. a
+  pair almost never seen), which covers both product and service codes. Size that before building.
+
 ### T4 Incumbent retention — design (2026-12-06)
 
 - Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,
