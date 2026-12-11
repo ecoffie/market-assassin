@@ -302,11 +302,11 @@ describe('#3182 leftovers after #3202', () => {
     const parts = { fed: nonMoAndSharedDomainOrExpr(), shared: sharedSiteDomainOrExpr(), mo: unambiguousMoDomainOrExpr() };
     const inPart = (email: string | null, expr: string) => splitTopLevel(expr).some((p) => evalAtom({ contact_email: email }, p));
     const emails = [null, 'co@netl.doe.gov', 'co@npo.doe.gov', 'x@cebaf.gov', 'x@unnpp.gov', 'x@pantex.doe.gov', 'x@spr.doe.gov', 'x@srs.gov',
-      'x@yahoo.com', 'x@gmail.com', 'buyer@ornl.gov', 'a@sub.lanl.gov', 'x@wapa.gov'];
+      'x@yahoo.com', 'x@gmail.com', 'buyer@ornl.gov', 'a@sub.lanl.gov', 'x@wapa.gov']; // secret-scan: allow (placeholder addresses testing the free-mail rule)
     for (const e of emails) {
       const hits = (Object.keys(parts) as Array<keyof typeof parts>).filter((k) => inPart(e, parts[k]));
       expect(hits, String(e)).toHaveLength(1);
     }
-    expect(inPart('x@cebaf.gov', parts.mo) && inPart('x@yahoo.com', parts.shared) && inPart('x@spr.doe.gov', parts.shared)).toBe(true);
+    expect(inPart('x@cebaf.gov', parts.mo) && inPart('x@yahoo.com', parts.shared) && inPart('x@spr.doe.gov', parts.shared)).toBe(true); // secret-scan: allow (placeholder addresses)
   });
 });
