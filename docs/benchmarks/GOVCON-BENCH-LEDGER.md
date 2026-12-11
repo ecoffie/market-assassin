@@ -357,6 +357,22 @@ GPT-4o mini 20% (8 models; MiMo stalled and was stopped, not scored). Every mode
 proposal" bar and calls nearly every case "denied" (outcome 77-85%, the denied share is 85%). So the facts scores
 above (Opus 67%) are judgment, not recall. Runs: `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/runs-memory/`.
 
+### Follow-on finder unknowns: web-search second step, design + pass mark (2026-12-11)
+
+B2 step 6. `src/lib/recompete/followon-web-fallback.ts` asks a web-search model (T4 web-arm prompt, same version) about
+parents the finder left undecided (`unknown`, or `incomplete` when the candidate pool could not be read). It refuses a
+finder `kept`/`lost`, so it never overwrites a finder decision. It isn't wired into any sync, cron, MCP tool or page, and
+a test fails if anything under `src/` imports it. A model answer becomes a decision only when grounded: every decisive call
+needs a source URL; `kept` needs a named follow-on award (not the parent) and no contradicting winner; `lost` needs a named
+winner that is not the incumbent. Anything else stays unknown.
+Cases (finder replayed 2026-12-11 on public USAspending, main after #3216): held-out 47 → 15 unknown + 1 incomplete =
+**16 undecided (7 labelled LOST)**; development 109 → 29 + 2 = **31 (10 LOST)**.
+**Pass mark, set before any run:** on the 16 held-out undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.
+Also reported: still-unknown count, how often a "lost" names the labelled winner, exact follow-on PIID.
+Runner: `scripts/incumbent-eval/run-followon-web-fallback.mts --set holdout|109 --budget-usd N [--model "sonnet-5.5 + web"] [--dry]`
+(OpenRouter key usage read before every call; it refuses to run without a readable spend check). Result: pending a run with
+the benchmark key.
+
 ### Open-weight baselines on T4 and T5 (2026-12-07)
 
 Models in `scripts/incumbent-eval/models-open.json` (OpenRouter). Unanswered counts as wrong.
