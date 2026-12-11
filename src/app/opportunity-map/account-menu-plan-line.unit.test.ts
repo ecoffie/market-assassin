@@ -87,6 +87,47 @@ describe('account menu header shows the plan', () => {
     expect(r.line()?.textContent).toBe('Team plan');
   });
 
+  it('Team seat member with a personal Pro trial: "Team plan", never "Team trial"', async () => {
+    const r = await mount({ plan: 'team', proFeatures: true }, {
+      success: true,
+      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Pro', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
+    });
+    await r.open();
+    expect(r.subsCalls()).toBe(1);
+    expect(r.line()?.textContent).toBe('Team plan');
+  });
+
+  it('Team owner on a Team trial: "Team trial · ends <date>" from the Team subscription', async () => {
+    const r = await mount({ plan: 'team', proFeatures: true }, {
+      success: true,
+      subscriptions: [
+        { kind: 'app', status: 'trialing', planName: 'Mindy Pro', trialEnd: '2031-01-10T15:00:00Z', currentPeriodEnd: '2031-01-10T15:00:00Z' },
+        { kind: 'app', status: 'trialing', planName: 'Mindy Team', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' },
+      ],
+    });
+    await r.open();
+    expect(r.line()?.textContent).toBe('Team trial · ends Mar 20, 2031');
+  });
+
+  it('Enterprise with a personal Pro trial: "Enterprise plan", never asks Stripe', async () => {
+    const r = await mount({ plan: 'enterprise', proFeatures: true }, {
+      success: true,
+      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Pro', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
+    });
+    await r.open();
+    expect(r.subsCalls()).toBe(0);
+    expect(r.line()?.textContent).toBe('Enterprise plan');
+  });
+
+  it('Pro with only a Team-tier trialing subscription: stays "Pro plan"', async () => {
+    const r = await mount({ plan: 'pro', proFeatures: true }, {
+      success: true,
+      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Team', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
+    });
+    await r.open();
+    expect(r.line()?.textContent).toBe('Pro plan');
+  });
+
   it('unknown plan (null): no line, never a guessed plan', async () => {
     const r = await mount({ plan: null, proFeatures: null });
     expect(r.line()?.textContent || '').toBe('');
