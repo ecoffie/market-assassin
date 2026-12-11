@@ -147,6 +147,7 @@ import { loadCompanyProfile } from '@/lib/ask-mindy/company-profile';
 import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from '@/lib/ask-mindy/intelligence-gate';
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
+import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -1921,13 +1922,20 @@ export async function POST(request: NextRequest) {
                 const convo = plannerMessages
                   .filter((m) => m.role === 'user' || m.role === 'assistant')
                   .map((m) => ({ role: m.role, content: m.content }));
-                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model);
+                // Benchmark staging config (preview only): an explicit Claude effort means thinking is on, and forced
+                // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
+                const stagingClaudeEffort = staging?.config.claudeEffort;
+                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
                   messages: convo, tools: anthropicTools,
                   tool_choice: forced ? (forcedToolName ? { type: 'tool', name: forcedToolName } : { type: 'any' }) : { type: 'auto' },
                 };
                 if (/haiku-4-5|sonnet-4-|opus-4-[0-5]|claude-3/i.test(t.model)) cbody.temperature = 0;
+                if (stagingClaudeEffort) {
+                  cbody.output_config = { effort: stagingClaudeEffort };
+                  cbody.max_tokens = plannerMaxTokens + CLAUDE_THINKING_HEADROOM; // thinking counts against max_tokens
+                }
                 const cr = await fetch('https://api.anthropic.com/v1/messages', {
                   method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs),
                   headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -2996,7 +3004,7 @@ export async function POST(request: NextRequest) {
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked
         // against the private-data approved list. Provider error text goes to recordProviderEvent
         // only; the customer sees a fixed message from customer-errors.ts.
-        const answerChain = resolveAnswerChain(modelEnv, { primaryModel: staging?.config.answerPrimary ?? chatModel })
+        const answerChain = resolveAnswerChain(modelEnv, { primaryModel: staging?.config.answerPrimary ?? chatModel, primaryProvider: staging?.config.answerProvider })
           .filter((t) => {
             if (providerApprovedForPrivate(t.provider)) return true;
             void recordProviderEvent({ kind: 'answer_failure', provider: t.provider, model: t.model, detail: 'answer model skipped: provider not on the approved list for private data', userEmail: auth.email! });
@@ -3060,7 +3068,14 @@ export async function POST(request: NextRequest) {
           answerAbort = ctrl;
           const connectTimer = setTimeout(() => ctrl.abort(new ChatTimeoutError('answer_connect', deadlines.answerConnectMs)), deadlines.answerConnectMs);
           try {
-            r = await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
+            r = t.provider === 'anthropic'
+              // Preview benchmark only (a staging config is the only way into the chain with 'anthropic').
+              ? await streamAnthropicAnswer(
+                new Anthropic({ apiKey: answerKey(modelEnv, t) || '' }),
+                anthropicAnswerParams(t.model, fit.messages, { maxTokens: MAX_TOKENS, effort: staging?.config.claudeEffort }),
+                ctrl.signal,
+              )
+              : await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
           } catch (e) {
             detail = String((e as Error)?.message || e).slice(0, 300);
           } finally {

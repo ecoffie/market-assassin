@@ -43,10 +43,11 @@ import { createHash } from 'node:crypto';
  * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
  * fallbacks). null when it requests none: the preview's own env then decides, which the harness cannot see.
  */
-export function requestedModels(cfg: { env?: Record<string, string | undefined>; answerPrimary?: string }): string[] | null {
+export function requestedModels(cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; answerProvider?: string; claudeEffort?: string }): string[] | null {
   const out: string[] = [];
   if (cfg.env?.CHAT_OPENAI_MODEL) out.push(`openai:${cfg.env.CHAT_OPENAI_MODEL}`);
-  if (cfg.answerPrimary) out.push(`answer-primary:${cfg.answerPrimary}`);
+  if (cfg.env?.CHAT_CLAUDE_ENABLED === 'true' && cfg.env.CHAT_CLAUDE_MODEL) out.push(`planner:anthropic:${cfg.env.CHAT_CLAUDE_MODEL}${cfg.claudeEffort ? `@${cfg.claudeEffort}` : ''}`);
+  if (cfg.answerPrimary) out.push(`answer-primary:${cfg.answerProvider ? `${cfg.answerProvider}:` : ''}${cfg.answerPrimary}${cfg.answerProvider === 'anthropic' && cfg.claudeEffort ? `@${cfg.claudeEffort}` : ''}`);
   for (const t of (cfg.env?.CHAT_ANSWER_FALLBACKS ?? '').split(',').map((x) => x.trim()).filter(Boolean)) out.push(`fallback:${t}`);
   return out.length ? out : null;
 }

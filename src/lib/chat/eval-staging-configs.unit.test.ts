@@ -36,3 +36,29 @@ describe('eval staging configs', () => {
     expect(stagingModelConfig('luna-high', true)).toBeNull();
   });
 });
+
+describe('benchmark staging configs: Claude arms (preview only)', () => {
+  const claude: Array<[string, string, string]> = [
+    ['opus-5.5-medium', 'claude-opus-5-5', 'medium'],
+    ['opus-5.5-high', 'claude-opus-5-5', 'high'],
+    ['sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'],
+    ['haiku-5.5-medium', 'claude-haiku-5-5', 'medium'],
+  ];
+  it.each(claude)('%s plans and answers on %s at %s effort, with the eval fallback', (name, model, effort) => {
+    expect(STAGING_MODEL_CONFIGS[name]).toEqual({
+      env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: 'openai:gpt-4o-mini' },
+      answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort,
+    });
+  });
+  it('terra-medium is terra-low at medium answer effort', () => {
+    expect(STAGING_MODEL_CONFIGS['terra-medium']).toEqual({ ...STAGING_MODEL_CONFIGS['terra-low'], answerReasoningEffort: 'medium' });
+  });
+  it('only a staging config can put Claude in the answer chain', async () => {
+    const { resolveAnswerChain } = await import('./planner-config');
+    const env = { OPENAI_API_KEY: 'k', ANTHROPIC_API_KEY: 'a', CHAT_ANSWER_FALLBACKS: 'anthropic:claude-opus-5-5' };
+    expect(resolveAnswerChain(env, { primaryModel: 'gpt-4o' })).toEqual([{ provider: 'openai', model: 'gpt-4o' }]);
+    expect(resolveAnswerChain({ ...env, CHAT_ANSWER_FALLBACKS: 'openai:gpt-4o-mini' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' }))
+      .toEqual([{ provider: 'anthropic', model: 'claude-opus-5-5' }, { provider: 'openai', model: 'gpt-4o-mini' }]);
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' })).toEqual([{ provider: 'openai', model: 'gpt-4o-mini' }]);
+  });
+});

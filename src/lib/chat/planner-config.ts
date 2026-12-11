@@ -118,7 +118,8 @@ export function anthropicSupportsForcedToolChoice(model: string): boolean {
  * provider:model, providers openai|groq) replaces the default fallbacks when set; set it to
  * the literal 'none' for no fallback. Groq runs only when listed explicitly.
  */
-export type AnswerProvider = 'openai' | 'groq';
+/** 'anthropic' is reachable ONLY as a staging config's answer primary (preview benchmark); CHAT_ANSWER_FALLBACKS accepts openai|groq. */
+export type AnswerProvider = 'openai' | 'groq' | 'anthropic';
 export interface AnswerTarget { provider: AnswerProvider; model: string }
 
 /** A3: the answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
@@ -148,13 +149,14 @@ export function defaultsOnRetiringModels(): RetiringDefault[] {
 export const ANSWER_ENDPOINTS: Record<AnswerProvider, string> = {
   openai: 'https://api.openai.com/v1/chat/completions',
   groq: 'https://api.groq.com/openai/v1/chat/completions',
+  anthropic: 'https://api.anthropic.com/v1/messages', // called through the SDK (anthropic-answer.ts), listed for completeness
 };
 
 export function answerKey(env: Env, t: AnswerTarget): string | undefined {
-  return t.provider === 'openai' ? env.OPENAI_API_KEY : env.GROQ_API_KEY;
+  return t.provider === 'openai' ? env.OPENAI_API_KEY : t.provider === 'anthropic' ? env.ANTHROPIC_API_KEY : env.GROQ_API_KEY;
 }
 
-export function resolveAnswerChain(env: Env, opts: { primaryModel: string }): AnswerTarget[] {
+export function resolveAnswerChain(env: Env, opts: { primaryModel: string; primaryProvider?: AnswerProvider }): AnswerTarget[] {
   const raw = env.CHAT_ANSWER_FALLBACKS;
   const fallbacks: AnswerTarget[] = raw === 'none'
     ? []
@@ -165,7 +167,7 @@ export function resolveAnswerChain(env: Env, opts: { primaryModel: string }): An
       }).filter((t): t is AnswerTarget => !!t && (t.provider === 'openai' || t.provider === 'groq') && !!t.model)
       : [DEFAULT_ANSWER_FALLBACK];
   const seen = new Set<string>();
-  return [{ provider: 'openai' as const, model: opts.primaryModel }, ...fallbacks].filter((t) => {
+  return [{ provider: opts.primaryProvider ?? 'openai', model: opts.primaryModel }, ...fallbacks].filter((t) => {
     const k = `${t.provider}:${t.model}`;
     if (seen.has(k)) return false;
     seen.add(k);
