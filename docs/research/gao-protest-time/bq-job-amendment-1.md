@@ -54,3 +54,9 @@ NODE_USE_ENV_PROXY=1 npx tsx scripts/gao-protest-time/score.mts --pass b
 - The query reads 8 columns of the transaction-grain `awards` table (about 65M rows), referencing the table twice. A comparable T6
   query over that table scanned 9.05 GB (GovCon-Bench ledger, 2026-12-07).
 - Expected: **about 5-20 GB, roughly $0.03-0.13 on demand**. The dry run gives the real figure.
+
+## Result (2026-12-11)
+
+Run by the Claude Local executor: dry run 8,024,666,455 bytes (about 8.0 GB); real run 110 rows. Outputs are committed at
+`5df40947`, and the write-up is in `findings.md` under "Second registered pass". To reproduce pass b from the branch, run
+`score.mts --pass b`: it reads `identified-v2b.json` and `history-v2b.json`.

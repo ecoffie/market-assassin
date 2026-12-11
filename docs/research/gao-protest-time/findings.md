@@ -2,6 +2,45 @@
 
 Status: **pilot (measuring)**. Not publishable: too few cases can be decided.
 
+## Second registered pass: amendment 1, BigQuery solicitation link (2026-12-11)
+
+**The target of 50 decidable cases is still not met: 38 in total (first pass 36 + second pass 2).** The rule was registered
+before any query ([`protocol-v2-amendment-1.md`](protocol-v2-amendment-1.md), `1795c948`). Results:
+[`score-v2b.json`](score-v2b.json) (`by_pass` keeps the passes apart), [`cases-v2b.csv`](cases-v2b.csv),
+[`identified-v2b.json`](identified-v2b.json), [`history-v2b.json`](history-v2b.json),
+[`bq-solicitation-link.csv`](bq-solicitation-link.csv).
+
+The query was read-only (SELECT only, no SAM calls). Eric's Claude Local executor ran it on 2026-12-11: the dry run reported
+8,024,666,455 bytes (about 8.0 GB), and the run returned 110 rows. Pass b was then reproduced from the branch by the Data Core
+session: `cases-v2b.csv` came out byte-identical and `score-v2b.json` identical apart from `built_at`.
+
+- **Scope:** the 55 protests the first pass could not identify.
+  - 8 name no solicitation, so they are out of reach.
+  - 47 were queried.
+- **Linkage was the binding limit.**
+  - Only **8 of the 47** solicitation numbers matched an award's `solicitation_identifier` in the warehouse.
+  - **39** returned "solicitation not found in the warehouse". That is not evidence that no award exists: the field may be
+    blank or formatted differently, or the awards may predate the warehouse's 2015-10-01 start.
+  - Of the 8 linked: **4 incumbents identified**, **2 ambiguous**, and 2 with no live award to the protester in those offices.
+- **Outcomes of the 4:**
+  - **1 YES** (`DEAC5210NA29739`: an extension modification, 7 months).
+  - **1 NO** (`HHSN272201600042C`).
+  - **2 UNDECIDABLE**: no extension in the history, but the bridge-award search hit its 100-result cap. Under the registered
+    rule a NO can't be concluded, so they stay undecidable. The cap is not changed after seeing these results.
+- **Combined, first and second registered pass** (fixed 100):
+  - **22 YES / 16 NO** decidable, 3 not at risk, 59 undecidable.
+  - Undecidable reasons: 49 no incumbent identified, 7 ambiguous, 3 bridge search failed.
+  - Rate: 22 of 38 (58%). The first-pass result (21 of 36) stands as the original; this is a second pass, not a revision.
+- **Process note:** the first run of pass b came back all UNDECIDABLE. `history.mts` read `--max-wait-min` as NaN when the flag
+  was absent, so the downloads were never collected. That was fixed in `63403d42`, and the rerun completed all 45 histories.
+  Each pass now has its own history file (`history-v2.json`, `history-v2b.json`).
+
+**Reading:** the second pass adds little. The constraint is the warehouse's solicitation link, not the decision rules. Reaching
+50 would need a different identification source:
+- the solicitation's SAM.gov award notice, which names the awardee and the contract number (needs the SAM key, so a local job);
+- or a wider population with a new hand check.
+Either is a third registered step, not a change to these two.
+
 ## v2 result (2026-12-11, registered protocol; supersedes the pilot figures below)
 
 **Status: still measuring. The target of 50 decidable cases was not met (36).** Rules were registered before collection in

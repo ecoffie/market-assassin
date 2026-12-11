@@ -5,7 +5,8 @@
  *
  *   NODE_USE_ENV_PROXY=1 npx tsx scripts/gao-protest-time/history.mts [--max-wait-min 90]
  *
- * Writes docs/research/gao-protest-time/history-v2.json: { [generated_id]: { complete, reason, actions[] } }.
+ * Writes docs/research/gao-protest-time/history-<pass>.json (history-v2.json, or history-v2b.json with --pass b, seeded from
+ * history-v2.json so first-pass histories are reused): { [generated_id]: { complete, reason, actions[] } }.
  * A job that fails, times out or yields no TransactionHistory file is `complete: false` (never an empty history).
  */
 import { execFileSync } from 'node:child_process';
@@ -65,8 +66,10 @@ async function get(url: string): Promise<any> {
 async function main() {
   const ident = JSON.parse(readFileSync(join(STUDY, `identified-${SUF}.json`), 'utf8')).rows as any[];
   const awards = [...new Map(ident.filter((r) => r.award?.generated_id).map((r) => [r.award.generated_id, r.award])).values()];
-  const outPath = join(STUDY, 'history-v2.json');
-  const out: Record<string, any> = existsSync(outPath) ? JSON.parse(readFileSync(outPath, 'utf8')) : {};
+  // Each pass owns its history file, so a pass is reproducible from the branch as committed.
+  const outPath = join(STUDY, `history-${SUF}.json`);
+  const seed = join(STUDY, 'history-v2.json');
+  const out: Record<string, any> = existsSync(outPath) ? JSON.parse(readFileSync(outPath, 'utf8')) : SUF !== 'v2' && existsSync(seed) ? JSON.parse(readFileSync(seed, 'utf8')) : {};
   const jobs: Array<{ gid: string; file: string; zip: string }> = [];
   for (const a of awards) {
     const gid = a.generated_id as string;

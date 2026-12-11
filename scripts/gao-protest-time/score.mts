@@ -1,6 +1,6 @@
 /**
  * Study 5 v2 step 3: apply the registered decision rules (decide.ts) to every protest and write the results.
- * Reads identified-v2.json + history-v2.json; runs the bridge-award search on public USAspending (cached).
+ * Reads identified-<pass>.json + history-<pass>.json (v2, or v2b with --pass b); runs the bridge-award search on public USAspending (cached).
  *
  *   NODE_USE_ENV_PROXY=1 npx tsx scripts/gao-protest-time/score.mts
  *
@@ -50,7 +50,7 @@ async function findBridge(row: any, e0: string, windowEnd: string): Promise<{ ok
 
 async function main() {
   const ident = JSON.parse(readFileSync(join(STUDY, `identified-${SUF}.json`), 'utf8')).rows as any[];
-  const hist = JSON.parse(readFileSync(join(STUDY, 'history-v2.json'), 'utf8')) as Record<string, any>;
+  const hist = JSON.parse(readFileSync(join(STUDY, `history-${SUF}.json`), 'utf8')) as Record<string, any>;
   const rows: any[] = [];
   for (const r of ident) {
     let d: Decision & { bridge_note?: string };
