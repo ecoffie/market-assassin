@@ -47,10 +47,12 @@ describe('Ask Mindy model defaults are single named constants', () => {
 
 describe('defaults on retiring models (open decisions, not changed here)', () => {
   it('lists A1, A2 and A3 today, each with its shutdown date', () => {
+    const shutdown = RETIRING_MODELS['gpt-4o'].shutdown;
+    expect(RETIRING_MODELS['gpt-4o-mini'].shutdown).toBe(shutdown);
     expect(defaultsOnRetiringModels()).toEqual([
-      { row: 'A1', name: 'DEFAULT_CHAT_MODEL', model: 'gpt-4o', shutdown: '2027-01-14' },
-      { row: 'A2', name: 'DEFAULT_DOWNGRADE_MODEL', model: 'gpt-4o-mini', shutdown: '2027-01-14' },
-      { row: 'A3', name: 'DEFAULT_ANSWER_FALLBACK', model: 'gpt-4o-mini', shutdown: '2027-01-14' },
+      { row: 'A1', name: 'DEFAULT_CHAT_MODEL', model: 'gpt-4o', shutdown },
+      { row: 'A2', name: 'DEFAULT_DOWNGRADE_MODEL', model: 'gpt-4o-mini', shutdown },
+      { row: 'A3', name: 'DEFAULT_ANSWER_FALLBACK', model: 'gpt-4o-mini', shutdown },
     ]);
   });
   it('a model with no announced shutdown is not listed', () => {
