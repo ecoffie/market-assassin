@@ -3,7 +3,7 @@
  * "Model + Mindy MCP connector" arm of the Claude + MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md).
  * Each system answers the B-prompts with ONLY the Mindy MCP tools (https://mcp.getmindy.ai/mcp), the server's own
  * instructions as the system prompt, and the attached synthetic file pasted in the user turn, like a chat host would.
- * Usage: NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/run.mts scripts/eval/mcp-arm/systems.json <outDir> [--only B1,B4] [--systems id1,id2] [--budget 60] [--run N] [--arm natural|depth|harness]
+ * Usage: NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/run.mts scripts/eval/mcp-arm/systems.json <outDir> [--only B1,B4] [--systems id1,id2] [--budget 60] [--run N] [--arm natural|depth|harness] [--prompts <file>]
  * Writes <outDir>/<system>/<prompt>.r<N>.json in the baseline transcript shape (+ usage, cost, timing). For the depth
  * and harness arms the folder is <system>+<arm>.
  *
@@ -48,8 +48,13 @@ const ACCOUNT_TOOLS = new Set(['get_company_profile', 'save_past_performance', '
 type Sys = { id: string; model: string; price_in_per_m?: number; price_out_per_m?: number; base_url?: string; host?: string; extra_body?: Record<string, unknown> };
 const bearer = (env: string | undefined) => `Bearer ${env ?? 'proxy-injected'}`; // in a cloud session the proxy injects the real key
 const systems: Sys[] = JSON.parse(readFileSync(systemsPath, 'utf8')).systems.filter((s: Sys) => !pick || pick.includes(s.id));
-const prompts = JSON.parse(readFileSync(join(FIX, 'prompts.json'), 'utf8')).prompts
-  .filter((p: any) => /^B\d+$/.test(p.id) && (!only || only.includes(p.id)));
+/** Prompts: the B-prompt fixture, or with --prompts a file holding `held_out_questions` (the frozen set) or `prompts`. */
+function loadPrompts(path: string | undefined, fixtureDir: string): any[] {
+  if (!path) return JSON.parse(readFileSync(join(fixtureDir, 'prompts.json'), 'utf8')).prompts.filter((p: any) => /^B\d+$/.test(p.id));
+  const j = JSON.parse(readFileSync(path, 'utf8'));
+  return j.held_out_questions ?? j.prompts ?? [];
+}
+const prompts = loadPrompts(arg('prompts'), FIX).filter((p: any) => !only || only.includes(p.id));
 const files: Record<string, string> = { 'files/larkspur-capability-statement.txt': readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8') };
 
 let spent = 0;
@@ -83,7 +88,7 @@ async function chat(sys: Sys, messages: any[], tools: any[]) {
     const direct = !!sys.base_url; // a local model, or a provider's own OpenAI-compatible endpoint
     const r = await fetch(direct ? `${sys.base_url!.replace(/\/$/, '')}/chat/completions` : OR, {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: direct ? 'Bearer local' : bearer(process.env.OPENROUTER_API_KEY) },
-      body: JSON.stringify({ model: sys.model, messages, tools, temperature: sys.extra_body?.reasoning ? undefined : 0, max_tokens: 12000, ...(direct ? {} : { usage: { include: true } }), ...(sys.extra_body ?? {}) }),
+      body: JSON.stringify({ model: sys.model, messages, tools, temperature: sys.extra_body?.reasoning || sys.extra_body?.reasoning_effort ? undefined : 0, max_tokens: 12000, ...(direct ? {} : { usage: { include: true } }), ...(sys.extra_body ?? {}) }),
       signal: AbortSignal.timeout(900_000), // local models on a laptop can be slow on long tool results
     });
     const j: any = await r.json().catch(() => ({}));
@@ -92,6 +97,9 @@ async function chat(sys: Sys, messages: any[], tools: any[]) {
     await new Promise((res) => setTimeout(res, 5000 * (attempt + 1)));
   }
 }
+
+/** Some hosts (Bedrock's OpenAI-compatible endpoint) return the model's reasoning inline; it is not part of the answer. */
+const stripReasoning = (text: string) => text.replace(/<reasoning>[\s\S]*?<\/reasoning>/g, '').trim();
 
 async function runOne(sys: Sys, p: any) {
   const sysDir = arm === 'natural' ? sys.id : `${sys.id}+${arm}`;
@@ -128,7 +136,7 @@ async function runOne(sys: Sys, p: any) {
       const m = j.choices[0].message;
       messages.push({ role: 'assistant', content: m.content ?? '', ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}), ...(m.reasoning_details ? { reasoning_details: m.reasoning_details } : {}) });
       if (!m.tool_calls?.length) {
-        answer = m.content ?? '';
+        answer = stripReasoning(m.content ?? '');
         if (arm !== 'harness') break;
         // Harness: Mindy checks the evidence in code before accepting the answer.
         const st = evidenceStatus(reqs.requirements, toolCalls);

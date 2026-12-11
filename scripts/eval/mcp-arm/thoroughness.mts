@@ -16,7 +16,7 @@
  *  - recommendations in the answer, each supported by retrieved evidence or not (quote checked);
  *  - stopped prematurely: yes/no with the reason.
  * Answer length is recorded only to show it is NOT rewarded.
- * Usage (repo root): NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/thoroughness.mts <runDir>
+ * Usage (repo root): NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/thoroughness.mts <runDir> [--frozen <file>]
  * Reads every <runDir>/<system>/B<n>.r<N>.json and writes <runDir>/thoroughness.json. tool-catalog.txt is the tool list the
  * judge was shown (names and first lines of the connector's tool descriptions, read 2026-12-11).
  */
@@ -25,9 +25,12 @@ import { join, dirname } from 'node:path';
 import { contains } from '../../../src/lib/chat/eval/benchmark-judge';
 
 const runDir = process.argv[2];
+const frozenPath = process.argv.indexOf('--frozen') > 0 ? process.argv[process.argv.indexOf('--frozen') + 1] : undefined; // the frozen held-out set
+const frozen = frozenPath ? JSON.parse(readFileSync(frozenPath, 'utf8')) : null;
 const HERE = dirname(new URL(import.meta.url).pathname);
 const FIX = join(HERE, '../../../tests/fixtures/claude-mcp-baseline');
 const prompts: Record<string, string> = Object.fromEntries(JSON.parse(readFileSync(join(FIX, 'prompts.json'), 'utf8')).prompts.filter((p: any) => /^B\d+$/.test(p.id)).map((p: any) => [p.id, p.prompt]));
+for (const q of frozen?.held_out_questions ?? []) prompts[q.id] = q.prompt;
 const catalog = readFileSync(join(HERE, 'tool-catalog.txt'), 'utf8');
 const judgeModel = 'google/gemini-4-neon';
 let judgeCost = 0;
@@ -42,6 +45,8 @@ const DIMENSIONS: Record<string, string[]> = {
   B6: ['the statutory SDVOSB goal, correct for the fiscal year', 'how agencies actually perform against it', 'open SDVOSB set-aside opportunities near Fort Bragg', 'recompetes or incumbents near Fort Bragg', 'who to contact (small business office) and first steps such as certification'],
   B7: ['the right office and a named contact at Fort Bragg', 'what that office buys now, to reference', 'the company\'s fit from the file', 'a short, specific ask'],
 };
+
+if (frozen) Object.assign(DIMENSIONS, frozen.grader_dimensions_held_out); // written before any harness code
 
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['dimensions', 'missed_followups', 'recommendations', 'stopped_prematurely', 'stopped_reason'], properties: {
   dimensions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['index', 'investigated', 'evidence_quote'], properties: { index: { type: 'integer' }, investigated: { type: 'boolean' }, evidence_quote: { type: 'string' } } } },
@@ -104,7 +109,7 @@ function measure(t: any) {
 const systems = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory());
 const rows: any[] = [];
 const jobs: Array<() => Promise<void>> = [];
-for (const s of systems) for (const f of readdirSync(join(runDir, s)).filter((x) => /^B\d+\.r\d\.json$/.test(x))) {
+for (const s of systems) for (const f of readdirSync(join(runDir, s)).filter((x) => /^[A-Z]\d+\.r\d+\.json$/.test(x))) {
   jobs.push(async () => {
     const t = JSON.parse(readFileSync(join(runDir, s, f), 'utf8'));
     const pid = t.id;

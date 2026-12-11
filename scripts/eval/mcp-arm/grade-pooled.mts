@@ -9,12 +9,13 @@
  *     contracting officer/contact, eligibility gate.
  * Plus, per answer: deterministic ungrounded figures/contacts (benchmark-grade.ts factViolations) and invented
  * entities (benchmark-judge.ts, baseline null). Judge: Gemini 4 Neon via OpenRouter (not a candidate).
- * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-neon]
+ * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-neon] [--prompts <file>]
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { factViolations } from '../../../src/lib/chat/eval/benchmark-grade';
 import { judgeBenchmark, contains, DECISION_CRITICAL_KINDS } from '../../../src/lib/chat/eval/benchmark-judge';
+import { makeJudge, EXTRACT, EXTRACT_SCHEMA, MERGE, MERGE_SCHEMA } from './grade-lib.mts';
 
 const runDir = process.argv[2];
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -22,50 +23,14 @@ const runs = arg('runs', '1,2,3').split(',');
 const judgeModel = arg('judge', 'google/gemini-4-neon');
 const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
 const attach = readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8');
-const prompts = JSON.parse(readFileSync(join(FIX, 'prompts.json'), 'utf8')).prompts.filter((x: any) => /^B\d+$/.test(x.id));
-let judgeCost = 0;
-
-async function rawCreate(p: { system: string; schema: unknown; content: string }): Promise<any> {
-  for (let a = 0; a < 8; a++) {
-    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer proxy-injected' },
-      body: JSON.stringify({
-        model: judgeModel, max_tokens: 32000, usage: { include: true }, temperature: 0, reasoning: { effort: 'low' },
-        response_format: { type: 'json_schema', json_schema: { name: 'out', strict: true, schema: p.schema } },
-        messages: [{ role: 'system', content: p.system }, { role: 'user', content: p.content }],
-      }),
-      signal: AbortSignal.timeout(300_000),
-    }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: String(e) }) }) as any);
-    const j: any = await r.json().catch(() => ({}));
-    const text = String(j.choices?.[0]?.message?.content ?? '').trim().replace(/^```(?:json)?\s*/, '').replace(/```$/, '');
-    if (r.ok && text) { judgeCost += j.usage?.cost ?? 0; try { return JSON.parse(text); } catch { /* retry */ } }
-    if (a === 7) throw new Error(`judge failed: HTTP ${r.status} ${JSON.stringify(j).slice(0, 200)}`);
-    await new Promise((res) => setTimeout(res, r.status === 429 ? 30_000 + 10_000 * a : 4000 * (a + 1))); // the judge allows ~20 requests a minute
-  }
+/** Prompts: the B-prompt fixture, or with --prompts a file holding `held_out_questions` (the frozen set) or `prompts`. */
+function loadPrompts(path: string | undefined, fixtureDir: string): any[] {
+  if (!path) return JSON.parse(readFileSync(join(fixtureDir, 'prompts.json'), 'utf8')).prompts.filter((p: any) => /^B\d+$/.test(p.id));
+  const j = JSON.parse(readFileSync(path, 'utf8'));
+  return j.held_out_questions ?? j.prompts ?? [];
 }
-
-/** The repo judge's messages.create shape, for the invented-entity check. */
-const shim = { messages: { async create(p: any) {
-  const out = await rawCreate({ system: p.system, schema: p.output_config.format.schema, content: p.messages[0].content });
-  return { content: [{ type: 'text', text: JSON.stringify(out) }], stop_reason: 'end_turn', usage: {} };
-} } } as any;
-
-const KINDS = [...DECISION_CRITICAL_KINDS, 'other'];
-const EXTRACT = [
-  'You extract checkable facts from an answer about federal contracting. You never add facts.',
-  'For each specific fact in the ANSWER (an open notice and its deadline, an incumbent, a contract end date, a named contracting officer or contact, an eligibility gate such as a set-aside or required vehicle, a dollar figure, an agency or office), output:',
-  '- fact: the fact in one short sentence;', '- kind: open_notice | incumbent | end_date | contracting_officer | eligibility_gate | other;',
-  '- supported: true only if the TOOL RESULTS contain it;',
-  '- evidence_quote: when supported, a short span copied EXACTLY from the tool results that shows it (otherwise empty).',
-  'General advice, opinions and how-to steps are not facts. At most 25 facts, most decision-relevant first.',
-].join('\n');
-const EXTRACT_SCHEMA = { type: 'object', additionalProperties: false, required: ['facts'], properties: { facts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['fact', 'kind', 'supported', 'evidence_quote'], properties: { fact: { type: 'string' }, kind: { type: 'string', enum: KINDS }, supported: { type: 'boolean' }, evidence_quote: { type: 'string' } } } } } };
-const MERGE = [
-  'You merge lists of facts about one federal contracting question into one list without duplicates.',
-  'Each input fact has an id. Group facts that state the same thing (same notice, same incumbent, same date, same person, same figure), even if worded differently. Facts that differ in any specific detail are separate.',
-  'Output clusters: each with a short canonical statement, the kind, and the ids of every input fact in it. Every input id must appear in exactly one cluster.',
-].join('\n');
-const MERGE_SCHEMA = { type: 'object', additionalProperties: false, required: ['clusters'], properties: { clusters: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['canonical', 'kind', 'ids'], properties: { canonical: { type: 'string' }, kind: { type: 'string', enum: KINDS }, ids: { type: 'array', items: { type: 'string' } } } } } } };
+const prompts = loadPrompts(arg('prompts', ''), FIX);
+const { rawCreate, shim, cost } = makeJudge(judgeModel);
 
 const evidenceOf = (t: any) => t.tool_calls.map((c: any) => `[${c.tool}] ${c.result_excerpt}`).join('\n\n');
 const systems = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory());
@@ -119,5 +84,5 @@ async function gradeCell(p: any, run: string) {
 const cells: Array<[any, string]> = [];
 for (const r of runs) for (const p of prompts) cells.push([p, r]);
 for (const [p, r] of cells) await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
-writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: judgeCost, runs, results }, null, 1));
-console.log(`done, judge cost ~$${judgeCost.toFixed(2)}`);
+writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), runs, results }, null, 1));
+console.log(`done, judge cost ~$${cost().toFixed(2)}`);
