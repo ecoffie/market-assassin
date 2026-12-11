@@ -119,3 +119,22 @@ describe('chat route wiring (source assertions)', () => {
   });
 });
 
+
+describe('resolveAnswerReasoningEffort (CHAT_ANSWER_REASONING_EFFORT)', () => {
+  it('unset = undefined, sent as none (production default unchanged)', async () => {
+    const { resolveAnswerReasoningEffort, openAiChatParams } = await import('./planner-config');
+    expect(resolveAnswerReasoningEffort({})).toBeUndefined();
+    expect(openAiChatParams('gpt-6.1-terra', { temperature: 0.3, maxTokens: 10, reasoningEffort: resolveAnswerReasoningEffort({}) })).toMatchObject({ reasoning_effort: 'none' });
+  });
+  it('accepts none, low and medium (trimmed, any case); anything else is ignored', async () => {
+    const { resolveAnswerReasoningEffort } = await import('./planner-config');
+    expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: 'low' })).toBe('low');
+    expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: ' Medium ' })).toBe('medium');
+    expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: 'none' })).toBe('none');
+    for (const v of ['high', 'turbo', '', 'minimal']) expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: v })).toBeUndefined();
+  });
+  it('a non-reasoning model ignores it', async () => {
+    const { openAiChatParams } = await import('./planner-config');
+    expect(openAiChatParams('gpt-4o', { temperature: 0.3, maxTokens: 10, reasoningEffort: 'low' })).toEqual({ temperature: 0.3, max_tokens: 10 });
+  });
+});

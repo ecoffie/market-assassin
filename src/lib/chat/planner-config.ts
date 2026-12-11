@@ -189,11 +189,27 @@ export function isReasoningFamily(model: string): boolean {
 export type ReasoningEffort = 'none' | 'low' | 'medium';
 
 /**
- * `reasoningEffort` defaults to 'none' (every production call). Only the ANSWER step may pass another value, and only
- * through a preview staging config (#2970): the answer call sends no tools, so the gpt-6-luna function-calling limit
- * above does not apply to it. The planner always sends 'none'.
+ * `reasoningEffort` defaults to 'none'. Only the ANSWER step may pass another value: from a preview staging config
+ * (#2970), or in any environment from CHAT_ANSWER_REASONING_EFFORT (resolveAnswerReasoningEffort below). The answer
+ * call sends no tools, so the gpt-6-luna function-calling limit above does not apply to it. The planner always sends
+ * 'none'.
  */
 export function openAiChatParams(model: string, opts: { temperature: number; maxTokens: number; reasoningEffort?: ReasoningEffort }): Record<string, unknown> {
   if (isReasoningFamily(model)) return { max_completion_tokens: opts.maxTokens, reasoning_effort: opts.reasoningEffort ?? 'none' };
   return { temperature: opts.temperature, max_tokens: opts.maxTokens };
+}
+
+const REASONING_EFFORTS: ReadonlySet<string> = new Set<ReasoningEffort>(['none', 'low', 'medium']);
+
+/**
+ * Answer-step reasoning effort from CHAT_ANSWER_REASONING_EFFORT ('none' | 'low' | 'medium'). Unset or any other value
+ * returns undefined, which openAiChatParams sends as 'none' (today's behaviour). It applies only when the answer model
+ * is a reasoning model (gpt-5/gpt-6/o-series); other models ignore it. The benchmarks found effort matters as much as
+ * the model (GPT-6.1 Terra with reasoning off answered wrongly instead of declining on 77% of its misses; at low effort
+ * 42%), so a switch to a reasoning model is a settings change only: CHAT_OPENAI_MODEL plus this. Setting it is a
+ * production env change (Eric's approval).
+ */
+export function resolveAnswerReasoningEffort(env: Env): ReasoningEffort | undefined {
+  const v = env.CHAT_ANSWER_REASONING_EFFORT?.trim().toLowerCase();
+  return v && REASONING_EFFORTS.has(v) ? (v as ReasoningEffort) : undefined;
 }
