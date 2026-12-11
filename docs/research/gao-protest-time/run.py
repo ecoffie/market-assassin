@@ -178,11 +178,20 @@ def extension(top, filing):
            'post_filing_mods': '', 'evidence_type': '', 'option_exercised_post_filing': ''}
     det = call('GET', f'awards/{gid}/')
     pop = det.get('period_of_performance') or {}
+    # Unknown is never zero: a failed or capped transaction fetch is an incomplete history, so it can show an
+    # extension that is there but can never prove there was none.
+    gaps = []
+    if det.get('_error'):
+        gaps.append(f"award detail fetch failed ({det['_error']})")
     txs, page = [], 1
     while True:
         d = call('POST', 'transactions/', {'award_id': gid, 'limit': 100, 'page': page, 'sort': 'action_date', 'order': 'asc'})
-        txs += d.get('results', [])
-        if not d.get('page_metadata', {}).get('hasNext') or page >= 10: break
+        if d.get('_error') or 'results' not in d:
+            gaps.append(f"transactions page {page} fetch failed ({d.get('_error', 'no results field')})"); break
+        txs += d['results']
+        if not d.get('page_metadata', {}).get('hasNext'): break
+        if page >= 10:
+            gaps.append('transaction history longer than 10 pages, not fully read'); break
         page += 1
     out['source_urls'] = f'https://www.usaspending.gov/award/{gid}'
     end = iso(pop.get('end_date'))
@@ -203,6 +212,8 @@ def extension(top, filing):
         ev += [f"{t['action_date']} mod {t['modification_number']} [{t.get('action_type_description')}]: {(t['description'] or '')[:140]}" for t in strict[:3]]
         if not ms:
             ev.append('months added not stated in mod text')
+    elif gaps:
+        ev.append('incomplete record, extension cannot be ruled in or out: ' + '; '.join(gaps))
     elif not post or (end and end <= filing + dt.timedelta(days=30)):
         out['extended'] = 'no'
         ev.append('no modification after filing date' if not post else f'current PoP end {end} is not after filing date + 30 days')
@@ -212,7 +223,11 @@ def extension(top, filing):
         ev.append('option exercised post-filing: ' + '; '.join(f"{t['action_date']} mod {t['modification_number']}" for t in opt[:2]))
     # bridge-style new award to same recipient after filing
     if out['extended'] != 'yes':
-        res, _ = search_after(top, filing)
+        res, err = search_after(top, filing)
+        if err and out['extended'] == 'no':
+            # the bridge-award check failed, so "no extension" is not proven
+            out['extended'] = 'unknown'
+            ev.append(f'bridge-award search failed ({err}), so a bridge award cannot be ruled out')
         for r in res:
             if BRIDGE_AWARD.search(r['Description'] or '') and r['Award ID'] != top['Award ID']:
                 out['extended'] = 'yes'; out['evidence_type'] = 'bridge_award'
