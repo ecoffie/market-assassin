@@ -14,6 +14,7 @@
 import { recordLlmUsage } from './usage-cost';
 import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
 import { groqChatParams } from './groq-models';
+import { isReasoningFamily, openAiChatParams } from '@/lib/chat/planner-config';
 import { CALL_LLM_SLOTS, jobSlots, resolveSlot, type CallLlmSlotId } from './model-table';
 
 // Per-JOB chains (Eric: Claude's limits hit fast + it's pricey — use it ONLY for
@@ -164,7 +165,12 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
       body: JSON.stringify({
         model: cfg.model,
         messages: [{ role: 'system', content: opts.system }, { role: 'user', content: opts.user }],
-        ...(p === 'groq70b' || p === 'groq8b' ? groqChatParams(cfg.model, max) : { max_tokens: max }), temperature: temp,
+        // A GPT-5/6/o-series model on the openai slot takes the reasoning-family shape (max_completion_tokens +
+        // reasoning_effort 'none', no temperature): sent max_tokens + temperature it returns a 400 and the chain fell
+        // through to Groq without saying so. Every other model keeps max_tokens + temperature, unchanged.
+        ...(p === 'openai' && isReasoningFamily(cfg.model)
+          ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max })
+          : { ...(p === 'groq70b' || p === 'groq8b' ? groqChatParams(cfg.model, max) : { max_tokens: max }), temperature: temp }),
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
       }),
     });
