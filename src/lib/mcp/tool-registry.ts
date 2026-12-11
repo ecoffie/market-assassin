@@ -1759,13 +1759,15 @@ const AGENCY_SPENDING_DETAIL_TOOL_DEF = {
       '"Who inside this department buys, and can a small business win here." Complements get_agency_intel with the ' +
       'sub-agency (component) spending breakdown + the set-aside distribution (Small Business / 8(a) / SDVOSB / WOSB / ' +
       'HUBZone shares + overall small-business share) — the small-business easy-entry read. Live USASpending contract ' +
-      'obligations (award types A/B/C/D) for a fiscal year. Pass an agency name/abbreviation. grounded=false = no ' +
-      'toptier agency matched (do NOT invent figures); degraded=true = USASpending errored (not $0). Contract ' +
-      'obligations only, NOT total agency budget.',
+      'obligations (award types A/B/C/D) for a fiscal year. Pass a toptier agency, military service, or USASpending ' +
+      'awarding sub-agency (e.g. "U.S. Coast Guard", "FEMA", "FAA", "NIH"). grounded=false = no matching toptier or ' +
+      'awarding sub-agency (sub_agency_structure="sub_agency_not_supported" names the parent when USASpending does not ' +
+      'report the component separately — do NOT invent figures); degraded=true = USASpending errored (not $0). ' +
+      'Contract obligations only, NOT total agency budget.',
     parameters: {
       type: 'object',
       properties: {
-        agency: { type: 'string', description: 'Agency name or abbreviation, e.g. "Department of Defense", "VA", "NASA".' },
+        agency: { type: 'string', description: 'Agency, military service, or sub-agency name/abbreviation, e.g. "Department of Defense", "VA", "U.S. Coast Guard", "NASA".' },
         fiscal_year: { type: 'number', description: 'Fiscal year (defaults to the latest complete FY).' },
       },
       required: ['agency'],

@@ -9,7 +9,7 @@
  * small_business_share is SET-ASIDE-CODE share. recipient_small_business_share is
  * who won. Neither is the SBA 23% goaling figure.
  */
-import { getAgencySpendingDetail, setAsideIncompleteReason, VA_VOSB_BUCKET, type SubAgencySlice, type SetAsideSlice, type SubAgencyStructure } from '@/lib/usaspending/agency-spending-detail';
+import { getAgencySpendingDetail, setAsideIncompleteReason, VA_VOSB_BUCKET, type NestedSpending, type SubAgencySlice, type SetAsideSlice, type SubAgencyStructure } from '@/lib/usaspending/agency-spending-detail';
 import { mcpFlags } from '@/lib/mcp/flags';
 import type { CommandSpendingStatus, RequestedIdentity, SpendingScope } from '@/lib/gov-contacts/agency-identity';
 
@@ -38,7 +38,7 @@ export interface AgencySpendingDetailToolResult {
   recipient_small_business_amount: number | null;
   recipient_small_business_share: number | null;
   requested_identity: RequestedIdentity;
-  spending: { scope: SpendingScope; scope_name: string | null; total: number | null };
+  spending: NestedSpending;
   command_spending: { status: CommandSpendingStatus };
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
@@ -63,11 +63,24 @@ function usd(n: number): string {
  * (VA files every contract award under one sub-agency named "Department of Veterans Affairs"), so it is said
  * plainly — not shown as an empty table, and office rows are never passed off as sub-agencies.
  */
-export function subAgencyNote(res: { agency: string | null; sub_agency_structure: SubAgencyStructure }): string | null {
+export function subAgencyNote(res: {
+  agency: string | null;
+  fiscal_year?: number;
+  sub_agency_structure: SubAgencyStructure;
+  spending?: NestedSpending;
+  requested_identity?: RequestedIdentity;
+}): string | null {
   const a = res.agency || 'This agency';
+  const parent = res.spending?.parent_agency || res.requested_identity?.parent || null;
   switch (res.sub_agency_structure) {
     case 'single_self_named':
       return `${a} records all of its contract awards under a single sub-agency (${a}) in USASpending, so there is no sub-agency breakdown; its spending splits by contracting office instead.`;
+    case 'sub_agency_scoped':
+      return `${a} is a sub-agency${parent ? ` under ${parent}` : ''} in USASpending; all figures above are scoped to ${a}, and spending below this level splits by contracting office.`;
+    case 'sub_agency_not_supported': {
+      const fy = res.fiscal_year ? ` for FY${res.fiscal_year}` : '';
+      return `${a} is not reported as a separate awarding sub-agency${parent ? ` under ${parent}` : ''} in USASpending${fy}. Only toptier departments and USASpending awarding sub-agencies are supported here${parent ? ` — query "${parent}" for parent-department spending, or filter awards by contracting office` : ''}.`;
+    }
     case 'unavailable':
       return 'The sub-agency breakdown could not be retrieved from USASpending just now (unknown, not none).';
     case 'none':
@@ -145,19 +158,25 @@ export async function getAgencySpendingDetailTool(input: AgencySpendingDetailToo
     const topSub = res.sub_agencies?.[0];
     // Every bucket is a disjoint set of codes (none is a rollup), so all compete for "biggest lane".
     const topSetAside = [...res.set_aside_breakdown].sort((a, b) => (b.amount ?? -Infinity) - (a.amount ?? -Infinity))[0];
+    const parentName = res.spending.parent_agency || res.requested_identity.parent;
+    const isSubtier = res.spending.scope_tier === 'subtier';
     result._ai_hint = {
       summary: res.degraded
         ? 'USASpending errored on the total — treat as temporarily unavailable, not $0.'
         : res.spending.scope === 'PARENT_SERVICE'
         ? `${res.agency} identity is established. Command-level spending is NOT_ESTABLISHED. Parent-service (${res.spending.scope_name}) obligated ${typeof res.spending.total === 'number' ? usd(res.spending.total) : 'an unmeasured total'} — do not attribute that to ${res.agency}.`
+        : res.sub_agency_structure === 'sub_agency_not_supported'
+        ? `${res.agency} is recognized${parentName ? ` under ${parentName}` : ''}, but USASpending does not report it as a separate awarding sub-agency for FY${res.fiscal_year}. Only toptier departments and USASpending awarding sub-agencies are supported${parentName ? ` — query "${parentName}" for parent-department spending (do not attribute parent totals to ${res.agency})` : ''}. Do NOT invent figures.`
+        : !requestedDollars && res.sub_agency_structure === 'sub_agency_scoped'
+        ? `${res.agency} (sub-agency${parentName ? ` under ${parentName}` : ''}) had no positive net contract obligations reported in USASpending for FY${res.fiscal_year}.`
         : !requestedDollars
-        ? `No toptier agency matched "${input.agency}" (or spend is not established). Do NOT invent figures.`
-        : `${res.agency} FY${res.fiscal_year}: ${usd(res.total_obligated!)} in contract obligations (toptier_code ${res.toptier_code} is the USASpending parent). Set-aside share ${res.set_aside_share}% · small-business recipients ${res.recipient_small_business_share}%. Neither is the SBA 23% goaling figure.${topSub ? ` Top component: ${topSub.name} (${topSub.pct_of_total}%).` : ''}${topSetAside && (topSetAside.amount ?? 0) > 0 ? ` Biggest set-aside lane: ${topSetAside.label} (${usd(topSetAside.amount as number)}).` : ''}`,
+        ? `No toptier or awarding sub-agency matched "${input.agency}" (or spend is not established). Do NOT invent figures.`
+        : `${res.agency}${isSubtier ? ` (sub-agency${parentName ? ` under ${parentName}` : ''}, toptier_code ${res.toptier_code})` : ''} FY${res.fiscal_year}: ${usd(res.total_obligated!)} in contract obligations${isSubtier ? '' : ` (toptier_code ${res.toptier_code} is the USASpending parent)`}. Set-aside share ${res.set_aside_share}% · small-business recipients ${res.recipient_small_business_share}%. Neither is the SBA 23% goaling figure.${topSub ? ` Top component: ${topSub.name} (${topSub.pct_of_total}%).` : ''}${topSetAside && (topSetAside.amount ?? 0) > 0 ? ` Biggest set-aside lane: ${topSetAside.label} (${usd(topSetAside.amount as number)}).` : ''}`,
       how_to_use:
-        'Use spending.scope. REQUESTED dollars are this entity. PARENT_SERVICE dollars are the military department, not the SYSCOM. Set-aside share ≠ recipient small-business share ≠ 23% statutory goal.',
+        'Use spending.scope and spending.scope_tier. REQUESTED dollars are this entity (toptier department or subtier sub-agency). PARENT_SERVICE dollars are the military department, not the SYSCOM. Set-aside share ≠ recipient small-business share ≠ 23% statutory goal.',
       key_caveats: [
         'Contract obligations only (award types A/B/C/D) for the fiscal year — NOT total agency budget.',
-        'toptier_code 097 on a Navy row is DoD, the USASpending parent of the Navy subtier — not a claim these dollars are all of DoD.',
+        'toptier_code on a sub-agency row (e.g. 097 for Navy under DoD, 070 for U.S. Coast Guard under DHS) is the USASpending parent department — not a claim these dollars are all of the parent.',
         'set_aside_share sums set-aside competition codes. recipient_small_business_share uses recipient_type_names=small_business. SBA goaling uses a third eligible-dollar base.',
       ],
     };

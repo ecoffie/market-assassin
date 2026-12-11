@@ -1520,10 +1520,13 @@ server.registerTool(
       '"Who inside this department buys, and can a small business win here." Complements get_agency_intel with the ' +
       'sub-agency (component) spending breakdown + the set-aside distribution (Small Business / 8(a) / SDVOSB / WOSB / ' +
       'HUBZone shares + overall small-business share) — the small-business easy-entry read. Live USASpending contract ' +
-      'obligations (award types A/B/C/D) for a fiscal year. grounded=false = no toptier agency matched; degraded=true = ' +
-      'USASpending errored (not $0). Contract obligations only, NOT total agency budget.',
+      'obligations (award types A/B/C/D) for a fiscal year. Supports toptier departments, military services, and ' +
+      'USASpending awarding sub-agencies (e.g. "U.S. Coast Guard", "FEMA", "FAA", "NIH"). grounded=false = no matching ' +
+      'toptier or awarding sub-agency (sub_agency_structure="sub_agency_not_supported" names the parent when USASpending ' +
+      'does not report the component separately); degraded=true = USASpending errored (not $0). Contract obligations ' +
+      'only, NOT total agency budget.',
     inputSchema: {
-      agency: z.string().describe('Agency name or abbreviation, e.g. "Department of Defense", "VA", "NASA".'),
+      agency: z.string().describe('Agency, military service, or sub-agency name/abbreviation, e.g. "Department of Defense", "VA", "U.S. Coast Guard", "NASA".'),
       fiscal_year: z.number().int().optional().describe('Fiscal year (defaults to the latest complete FY).'),
     },
   },
