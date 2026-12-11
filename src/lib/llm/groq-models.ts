@@ -8,6 +8,8 @@
  * from coming back.
  */
 
+import { allowedOrDefault } from './model-makers';
+
 /** Replacement for the retired llama-3.1-8b-instant: short, cheap classification and query generation. */
 export const GROQ_FAST_MODEL = 'openai/gpt-oss-20b';
 
@@ -43,5 +45,7 @@ export function groqChatParams(model: string, maxTokens: number): { max_tokens: 
 export function groqModelFromEnv(value: string | undefined, fallback: string): string {
   const v = value?.trim();
   if (!v) return fallback;
-  return RETIRED_GROQ_MODELS.includes(v) ? fallback : v;
+  if (RETIRED_GROQ_MODELS.includes(v)) return fallback;
+  // Allowed makers only (model-makers.ts): a Chinese-origin or unrecognized model on Groq is refused, fail closed.
+  return allowedOrDefault(v, fallback, 'Groq model override');
 }

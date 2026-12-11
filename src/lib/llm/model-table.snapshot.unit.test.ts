@@ -27,23 +27,23 @@ const ALL_KEYS: Env = { GROQ_API_KEY: 'k', OPENAI_API_KEY: 'k', ANTHROPIC_API_KE
 
 const OVERRIDES: Env = {
   ...ALL_KEYS,
-  LLM_CLAUDE_MODEL: 'env-claude',
-  PROPOSAL_GROQ_MODEL: 'env-groq',
-  LLM_OPENAI_MODEL: 'env-openai',
-  LLM_GROK_MODEL: 'env-grok',
-  BRIEFING_DAILY_PRIMARY_MODEL: 'env-daily-primary',
-  BRIEFING_DAILY_GROQ_MODEL: 'env-daily-groq',
-  BRIEFING_DAILY_FALLBACK_MODEL: 'env-daily-fallback',
-  BRIEFING_WEEKLY_PRIMARY_MODEL: 'env-weekly-primary',
-  BRIEFING_WEEKLY_GROQ_MODEL: 'env-weekly-groq',
-  BRIEFING_WEEKLY_FALLBACK_MODEL: 'env-weekly-fallback',
-  BRIEFING_PURSUIT_PRIMARY_MODEL: 'env-pursuit-primary',
-  BRIEFING_PURSUIT_FALLBACK_MODEL: 'env-pursuit-fallback',
-  CHAT_OPENAI_MODEL: 'env-chat',
+  LLM_CLAUDE_MODEL: 'claude-env',
+  PROPOSAL_GROQ_MODEL: 'llama-env-groq',
+  LLM_OPENAI_MODEL: 'gpt-env-openai',
+  LLM_GROK_MODEL: 'grok-env',
+  BRIEFING_DAILY_PRIMARY_MODEL: 'gpt-env-daily-primary',
+  BRIEFING_DAILY_GROQ_MODEL: 'llama-env-daily-groq',
+  BRIEFING_DAILY_FALLBACK_MODEL: 'claude-env-daily-fallback',
+  BRIEFING_WEEKLY_PRIMARY_MODEL: 'gpt-env-weekly-primary',
+  BRIEFING_WEEKLY_GROQ_MODEL: 'llama-env-weekly-groq',
+  BRIEFING_WEEKLY_FALLBACK_MODEL: 'claude-env-weekly-fallback',
+  BRIEFING_PURSUIT_PRIMARY_MODEL: 'claude-env-pursuit-primary',
+  BRIEFING_PURSUIT_FALLBACK_MODEL: 'gpt-env-pursuit-fallback',
+  CHAT_OPENAI_MODEL: 'gpt-env-chat',
   CHAT_CLAUDE_ENABLED: 'true',
-  CHAT_CLAUDE_MODEL: 'env-chat-claude',
+  CHAT_CLAUDE_MODEL: 'claude-env-chat-claude',
   CHAT_PLANNER_FALLBACKS: 'openai:gpt-6-luna,openai:not-compatible',
-  CHAT_ANSWER_FALLBACKS: 'groq:env-answer-groq',
+  CHAT_ANSWER_FALLBACKS: 'groq:llama-env-answer-groq',
   CHAT_BUDGET_DOWNGRADE: 'true',
 };
 
@@ -173,36 +173,36 @@ describe('callLLM: resolved chain per job', () => {
     expect(out).toMatchInlineSnapshot(`
       {
         "drafting": [
-          "anthropic env-claude {"max_tokens":2000}",
-          "openai env-openai {"max_tokens":2000,"temperature":0.3}",
-          "groq env-groq {"max_tokens":2000,"temperature":0.3}",
-          "grok env-grok {"max_tokens":2000,"temperature":0.3}",
+          "anthropic claude-env {"max_tokens":2000}",
+          "openai gpt-env-openai {"max_tokens":2000,"temperature":0.3}",
+          "groq llama-env-groq {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-env {"max_tokens":2000,"temperature":0.3}",
         ],
         "extraction": [
-          "openai env-openai {"max_tokens":2000,"temperature":0.3}",
-          "groq env-groq {"max_tokens":2000,"temperature":0.3}",
-          "grok env-grok {"max_tokens":2000,"temperature":0.3}",
+          "openai gpt-env-openai {"max_tokens":2000,"temperature":0.3}",
+          "groq llama-env-groq {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-env {"max_tokens":2000,"temperature":0.3}",
         ],
         "reasoning": [
-          "openai env-openai {"max_tokens":2000,"temperature":0.3}",
-          "anthropic env-claude {"max_tokens":2000}",
-          "groq env-groq {"max_tokens":2000,"temperature":0.3}",
+          "openai gpt-env-openai {"max_tokens":2000,"temperature":0.3}",
+          "anthropic claude-env {"max_tokens":2000}",
+          "groq llama-env-groq {"max_tokens":2000,"temperature":0.3}",
         ],
         "referee": [
-          "anthropic env-claude {"max_tokens":2000}",
-          "openai env-openai {"max_tokens":2000,"temperature":0.3}",
-          "groq env-groq {"max_tokens":2000,"temperature":0.3}",
+          "anthropic claude-env {"max_tokens":2000}",
+          "openai gpt-env-openai {"max_tokens":2000,"temperature":0.3}",
+          "groq llama-env-groq {"max_tokens":2000,"temperature":0.3}",
         ],
       }
     `);
   });
 
   it('per-call openaiModel wins over LLM_OPENAI_MODEL', async () => {
-    expect(await callLlmChain(OVERRIDES, { job: 'reasoning', openaiModel: 'call-openai' })).toMatchInlineSnapshot(`
+    expect(await callLlmChain(OVERRIDES, { job: 'reasoning', openaiModel: 'gpt-call-openai' })).toMatchInlineSnapshot(`
       [
-        "openai call-openai {"max_tokens":2000,"temperature":0.3}",
-        "anthropic env-claude {"max_tokens":2000}",
-        "groq env-groq {"max_tokens":2000,"temperature":0.3}",
+        "openai gpt-call-openai {"max_tokens":2000,"temperature":0.3}",
+        "anthropic claude-env {"max_tokens":2000}",
+        "groq llama-env-groq {"max_tokens":2000,"temperature":0.3}",
       ]
     `);
   });
@@ -299,11 +299,11 @@ describe('Ask Mindy: planner and answer chains', () => {
     expect(await askMindyChains(OVERRIDES, false)).toMatchInlineSnapshot(`
       {
         "answer": [
-          "openai:env-chat",
-          "groq:env-answer-groq",
+          "openai:gpt-env-chat",
+          "groq:llama-env-answer-groq",
         ],
         "planner": [
-          "anthropic:env-chat-claude",
+          "anthropic:claude-env-chat-claude",
           "openai:gpt-6-luna",
         ],
       }
@@ -313,11 +313,11 @@ describe('Ask Mindy: planner and answer chains', () => {
     expect(await askMindyChains(OVERRIDES, true)).toMatchInlineSnapshot(`
       {
         "answer": [
-          "openai:env-openai",
-          "groq:env-answer-groq",
+          "openai:gpt-env-openai",
+          "groq:llama-env-answer-groq",
         ],
         "planner": [
-          "openai:env-openai",
+          "openai:gpt-env-openai",
           "openai:gpt-6-luna",
         ],
       }

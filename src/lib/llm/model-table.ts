@@ -14,6 +14,7 @@
  * set and non-empty; `groq: true` means the Groq rule instead (groqModelFromEnv: a retired Groq ID is ignored).
  */
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqModelFromEnv } from './groq-models';
+import { allowedOrDefault } from './model-makers';
 
 export type ModelProvider = 'openai' | 'anthropic' | 'groq' | 'grok';
 
@@ -53,7 +54,8 @@ type Env = Record<string, string | undefined>;
 export function resolveSlot(slot: ModelSlot, env: Env = process.env): string {
   const raw = slot.env ? env[slot.env] : undefined;
   if (slot.groq) return groqModelFromEnv(raw, slot.default);
-  return raw || slot.default;
+  // Allowed makers only (model-makers.ts): a refused override is logged and the default is used (fail closed).
+  return raw ? allowedOrDefault(raw, slot.default, slot.env ?? slot.id) : slot.default;
 }
 
 // ── callLLM (src/lib/llm/call-llm.ts) ──────────────────────────────────────────────────────────────────────────────
