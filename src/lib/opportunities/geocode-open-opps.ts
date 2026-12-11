@@ -53,7 +53,7 @@ export type GeocodeDecision = {
  */
 export function isJunkCity(city: string | null | undefined): boolean {
   const c = String(city ?? '').trim();
-  return c === '' || !/[A-Za-z]/.test(c) || /^(?:n\/?a|none|null|unknown|tbd)$/i.test(c);
+  return c === '' || !/\p{L}/u.test(c) || /^(?:n\/?a|none|null|unknown|tbd)$/i.test(c);
 }
 
 /** Strip junk cities so they can never reach the city-name lookup. */

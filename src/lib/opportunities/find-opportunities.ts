@@ -41,6 +41,8 @@ import {
 } from '@/lib/opportunities/open-relevance';
 import { canonicalListingKey } from './canonical-listing';
 import { isJunkCity } from './geocode-open-opps';
+import { DOMESTIC_COUNTRY_SPELLINGS } from '@/lib/discovery/apply';
+import { jsRegex, phraseRegex } from '@/lib/discovery/matcher';
 // Canonical Mindy Discovery (2026-09-22, Phase B): MCP is the first production consumer.
 // Meaning + eligibility come from the plan; this file owns only MCP surface policy + presentation.
 import {
@@ -545,13 +547,10 @@ export function locLabel(city: string | null | undefined, state: string | null |
   return s || c || null;
 }
 
-const PLACEHOLDER_SOL_RE = /^(?:n\/?a|none|null|tbd|unknown|0+|-+)$/i;
-
 /**
  * Collapse same-solicitation Open-now siblings to one listing (same canonical key as Opportunity Map and
  * lookup_solicitation), keeping the latest notice by posted_date -> updated_at -> response_deadline.
- * Placeholder/too-short solicitation strings ("N/A", "NONE", "0", "X") fall back to notice_id so unrelated
- * notices never collapse together.
+ * Placeholder solicitation strings ("N/A", "NONE", "0", etc.) fall back to notice_id inside canonicalListingKey.
  */
 export function collapseOpenSiblings<T extends Record<string, unknown>>(rows: T[]): T[] {
   const isNewer = (candidate: T, current: T): boolean => {
@@ -564,11 +563,9 @@ export function collapseOpenSiblings<T extends Record<string, unknown>>(rows: T[
   };
   const byKey = new Map<string, T>();
   for (const r of rows) {
-    const rawSol = String(r.solicitation_number ?? '').trim();
-    const usableSol = rawSol.length >= 4 && !PLACEHOLDER_SOL_RE.test(rawSol) ? rawSol : null;
     const key = canonicalListingKey({
       notice_id: (r.notice_id as string | null | undefined) ?? null,
-      solicitation_number: usableSol,
+      solicitation_number: (r.solicitation_number as string | null | undefined) ?? null,
     });
     if (!key) continue;
     const cur = byKey.get(key);
@@ -926,8 +923,8 @@ export type OpenMatchLocation = 'codes' | 'title' | 'description' | 'statement_o
 export const OPEN_LOCATION_TIER: Record<OpenMatchLocation, number> = { codes: 0, title: 0, description: 1, statement_of_work: 2 };
 
 function phraseHitIn(text: string, phrase: string): boolean {
-  const escaped = phrase.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-  return !!escaped && new RegExp(`\\b${escaped}\\b`, 'i').test(text);
+  const trimmed = phrase.trim();
+  return !!trimmed && jsRegex(phraseRegex(trimmed)).test(text);
 }
 
 export function openMatchLocation(
@@ -1108,17 +1105,43 @@ async function queryOpenNow(
         .limit(fetchCap);
       if (!base.error) baseRows = (base.data || []) as Array<Record<string, unknown>>;
     }
-    const inScopeRows = inRegion(unionRows(baseRows, (data || []) as Array<Record<string, unknown>>, 'notice_id'), 'pop_state', p, 'pop_country');
+    const primaryRows = (data || []) as Array<Record<string, unknown>>;
+    const rawRows = unionRows(baseRows, primaryRows, 'notice_id');
+    // On capped searches (> fetchCap matching notices), an original notice can land inside the
+    // deadline window while its qualifying amendment sits past the cap. Pull qualifying siblings
+    // for in-window solicitations before collapsing so the latest notice always wins.
+    const primaryCapped = primaryRows.length >= fetchCap && (count == null || count > primaryRows.length);
+    const baseCapped = !!baseRows && baseRows.length >= fetchCap;
+    let expandedRows = rawRows;
+    if (primaryCapped || baseCapped) {
+      const sols = Array.from(new Set(
+        rawRows
+          .map((r) => String(r.solicitation_number ?? '').trim())
+          .filter((s) => s.length > 0 && canonicalListingKey({ solicitation_number: s }).startsWith('sol:')),
+      ));
+      if (sols.length > 0) {
+        const extra: Array<Record<string, unknown>> = [];
+        for (let i = 0; i < sols.length; i += 150) {
+          const batch = sols.slice(i, i + 150);
+          const { data: sibs, error: sibErr } = await inStage(
+            applyOpenPlan(client.from(source).select(COLS), p.plan),
+          ).in('solicitation_number', batch);
+          if (!sibErr && Array.isArray(sibs)) extra.push(...(sibs as Array<Record<string, unknown>>));
+        }
+        if (extra.length > 0) expandedRows = unionRows(rawRows, extra, 'notice_id');
+      }
+    }
+    const inScopeRows = inRegion(expandedRows, 'pop_state', p, 'pop_country');
     const rows = collapseOpenSiblings(inScopeRows);
-    const siblingsCollapsed = inScopeRows.length - rows.length;
     if (!rows.length) {
       const e = emptyHorizon(source, OPEN_HANDOFFS, consumed, unsupported, asOf, stage ? `No matching open ${STAGE_GROUP_LABEL[stage]} notices under these filters.` : 'No matching open solicitations under these filters.', unmapped);
       return stageInfo ? { ...e, stage: { ...stageInfo, returned_by_signal: { structured_notice_type: 0, title_keyword: 0 } } } : e;
     }
 
-    // Stage 5 ranking: MCP evidence tier (surface labelling) → canonical breadth → score → deadline.
+    // Stage 5 ranking: MCP evidence tier (surface labelling) → canonical breadth → score → retained deadline.
     const scores = new Map(rankRecords(p.plan, rows, ['title', 'description', 'department']).map((s) => [s.row, s]));
     const anchor = p.company?.anchor ?? null;
+    const deadlineKey = (r: Record<string, unknown>) => String(r.response_deadline ?? '').trim() || '\uffff';
     const ranked = rows
       .map((r, i) => {
         const label = labelOpenRow(r, p.plan, cap, anchor);
@@ -1129,6 +1152,7 @@ async function queryOpenNow(
         || (a.loc ? OPEN_LOCATION_TIER[a.loc] : 0) - (b.loc ? OPEN_LOCATION_TIER[b.loc] : 0)
         || (b.s?.breadth ?? 0) - (a.s?.breadth ?? 0)
         || (b.s?.score ?? 0) - (a.s?.score ?? 0)
+        || deadlineKey(a.row).localeCompare(deadlineKey(b.row))
         || a.i - b.i);
     const evidence_counts: EvidenceCounts = openEvidenceCounts(ranked);
     if (p.company) evidence_counts.COMPANY_REGISTERED_CODE = ranked.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
@@ -1139,10 +1163,20 @@ async function queryOpenNow(
     // covers at least every row shown (a floor), never fewer than the split it heads.
     // When the union holds rows the anchored window did not return, the true total is unknown: flag it as a floor
     // so it is rendered "N+", never as an exact number (Codex on #3084).
-    const anchoredIds = new Set(((data || []) as Array<Record<string, unknown>>).map((r) => String(r.notice_id)));
+    const anchoredIds = new Set(primaryRows.map((r) => String(r.notice_id)));
     const unionExceedsAnchored = !!p.basePlan && rows.some((r) => !anchoredIds.has(String(r.notice_id)));
-    const fullWindowCollapsed = !p.basePlan && count != null && inScopeRows.length >= count && siblingsCollapsed > 0;
-    const openMatched = count == null ? null : p.basePlan ? Math.max(count, rows.length) : fullWindowCollapsed ? rows.length : count;
+    const fullAnchoredWindow = count != null && primaryRows.length >= count;
+    const fullWindowComplete = fullAnchoredWindow && (!p.basePlan || (!unionExceedsAnchored && !baseCapped));
+    const openMatched = count == null
+      ? null
+      : fullWindowComplete
+        ? rows.length
+        : p.basePlan
+          ? Math.max(count, rows.length)
+          : count;
+    if (fullWindowComplete) {
+      unmapped = rows.filter((r) => r.map_lat == null).length;
+    }
     const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
     const sliced = ranked.slice(offset, offset + limit);
     const phrase = p.searchText || 'this work';
@@ -1152,10 +1186,13 @@ async function queryOpenNow(
       const eligibility = eligibilityFor(p.company, 'notice', r);
       const popState = isJunkCity(r.pop_state as string) ? '' : String(r.pop_state).trim();
       const popCity = isJunkCity(r.pop_city as string) ? '' : String(r.pop_city).trim();
-      const officeState = isJunkCity(office?.state) ? '' : String(office?.state).trim();
-      const officeCity = isJunkCity(office?.city) ? '' : String(office?.city).trim();
-      const st = popState || officeState;
-      const city = popCity || (!popState || popState.toUpperCase() === officeState.toUpperCase() ? officeCity : '');
+      const popCountry = isJunkCity(r.pop_country as string) ? '' : String(r.pop_country).trim();
+      const foreignCountry = !!popCountry && !DOMESTIC_COUNTRY_SPELLINGS.some((s) => s === popCountry.toUpperCase());
+      const hasKnownPop = !!(popState || popCity || foreignCountry);
+      const officeState = hasKnownPop || isJunkCity(office?.state) ? '' : String(office?.state).trim();
+      const officeCity = hasKnownPop || isJunkCity(office?.city) ? '' : String(office?.city).trim();
+      const st = popState || (foreignCountry ? popCountry : officeState);
+      const city = popCity || officeCity;
       const early = respondEarlyFor(r.notice_type);
       return {
         horizon: 'open_now',
