@@ -29,11 +29,24 @@ const guardFacts = (email: string) => ({
 
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
+describe('registry checksum (#3093 item 1)', () => {
+  it('matching counts are accepted', () => {
+    prod(JSON.stringify({ ...JSON.parse(VALID), counts: { advocates: 1, compTestimonial: 1, internalCanaries: 1 } }));
+    expect(readPrivateAccountRegistries()).toMatchObject({ ok: true });
+  });
+});
+
 describe.each([
   ['missing', undefined, 'missing'],
   ['malformed JSON', '{not json', 'malformed'],
   ['wrong shape', JSON.stringify({ advocates: [] }), 'malformed'],
   ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: ['c@example.org'], internalCanaries: ['k@example.org'] }), 'malformed'],
+  ['counts mismatch (truncated paste)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 5, compTestimonial: 1, internalCanaries: 1 } }), 'malformed'],
+  ['counts unexpected extra key', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 1, compTestimonial: 1, internalCanaries: 1, canaries: 3 } }), 'malformed'],
+  ['duplicate advocate (case/whitespace variant)', JSON.stringify({ advocates: [{ email: 'a@example.org' }, { email: ' A@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 2, compTestimonial: 1, internalCanaries: 1 } }), 'malformed'],
+  ['duplicate compTestimonial (case/whitespace variant)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org', ' COMP@example.org'], internalCanaries: ['canary@example.org'], counts: { advocates: 1, compTestimonial: 2, internalCanaries: 1 } }), 'malformed'],
+  ['duplicate canary (case/whitespace variant)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org', ' CANARY@example.org'], counts: { advocates: 1, compTestimonial: 1, internalCanaries: 2 } }), 'malformed'],
+  ['counts not an object', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'], counts: 3 }), 'malformed'],
 ])('registry %s (production)', (_label, raw, reason) => {
   it('the safe read never throws and reports the reason; operator scripts still throw', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

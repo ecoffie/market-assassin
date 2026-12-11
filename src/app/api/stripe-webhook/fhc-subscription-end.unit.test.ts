@@ -649,6 +649,22 @@ describe('a failed Pro revocation is never acknowledged (Reviewer B #3080 item 1
     expect(h.membershipRevokes).toEqual([expect.objectContaining({ targetEmail: 'member@example.com', tier: 'pro', action: 'revoke' })]);
   });
 
+  it('Pro Member: a revoke that keeps failing stays retryable on EVERY redelivery until the entitlement is removed', async () => {
+    memberGrant();
+    h.memberGrantFails = true;
+    const cancellation = event('evt_member_keeps_failing', 'customer.subscription.deleted', 'canceled');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = await post(cancellation);
+      expect(r.status).toBe(500);
+      expect(h.membershipRevokes).toEqual([]);
+    }
+    h.memberGrantFails = false;
+    expect((await post(cancellation)).status).toBe(200);
+    expect(h.membershipRevokes).toHaveLength(1);
+    // Once removed, a further delivery is the ordinary idempotent one.
+    expect((await post(cancellation)).status).toBe(200);
+  });
+
   it('Pro Member: a revoke that THROWS is also non-2xx (it used to be swallowed as a kept check)', async () => {
     memberGrant();
     const { applyMemberGrant } = await import('@/lib/admin/member-grants');
