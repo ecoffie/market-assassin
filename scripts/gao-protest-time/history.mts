@@ -14,6 +14,9 @@ import { join, resolve } from 'node:path';
 import type { Action } from './decide';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
+// --pass b = protocol v2 amendment 1 (second registered pass): reads identified-v2b.json, writes *-v2b outputs.
+const PASS = process.argv.includes('--pass') ? process.argv[process.argv.indexOf('--pass') + 1] : '';
+const SUF = PASS === 'b' ? 'v2b' : 'v2';
 const STUDY = join(ROOT, 'docs', 'research', 'gao-protest-time');
 const DL = join(STUDY, 'cache-v2', 'downloads');
 mkdirSync(DL, { recursive: true });
@@ -57,7 +60,7 @@ async function get(url: string): Promise<any> {
 }
 
 async function main() {
-  const ident = JSON.parse(readFileSync(join(STUDY, 'identified-v2.json'), 'utf8')).rows as any[];
+  const ident = JSON.parse(readFileSync(join(STUDY, `identified-${SUF}.json`), 'utf8')).rows as any[];
   const awards = [...new Map(ident.filter((r) => r.award?.generated_id).map((r) => [r.award.generated_id, r.award])).values()];
   const outPath = join(STUDY, 'history-v2.json');
   const out: Record<string, any> = existsSync(outPath) ? JSON.parse(readFileSync(outPath, 'utf8')) : {};

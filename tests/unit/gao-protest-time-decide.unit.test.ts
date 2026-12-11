@@ -65,3 +65,26 @@ describe('study 5 v2 text helpers', () => {
     expect(statedFilingDate('Subsequently, Devis filed this protest with our office.')).toBeNull();
   });
 });
+
+describe('study 5 amendment 1: identification rule 3 (solicitation link)', async () => {
+  const { applyRule3 } = await import('../../scripts/gao-protest-time/identify-bq.mts');
+  const row = (o: Record<string, string>) => ({ case_id: 'B-1', f: '2023-03-01', followon_offices: 'N00164', followon_awards: '1', award_id: '', piid: '', recipient_name: '', awarding_office_code: 'N00164', pop_start: '', pop_end: '', ...o });
+  it('no follow-on award under the solicitation -> none, never a guess', () => {
+    expect(applyRule3([row({ followon_awards: '' })])).toMatchObject({ rule: 'none', reason: 'solicitation not found in the warehouse' });
+  });
+  it('linked, one live award to the protester -> identified', () => {
+    const r = applyRule3([row({ award_id: 'CONT_AWD_N0016418C0001_9700_-NONE-_-NONE-', piid: 'N0016418C0001', recipient_name: 'ELS INC', pop_start: '2018-03-01', pop_end: '2023-05-31' })]);
+    expect(r).toMatchObject({ rule: 'bq', award: { piid: 'N0016418C0001', type: 'contract' } });
+  });
+  it('linked, but the award ended long before F -> none', () => {
+    expect(applyRule3([row({ award_id: 'X', piid: 'X', pop_start: '2015-01-01', pop_end: '2020-01-01' })]).rule).toBe('none');
+  });
+  it('two different live awards ending within 30 days -> ambiguous', () => {
+    const r = applyRule3([row({ award_id: 'A', piid: 'A', pop_start: '2018-01-01', pop_end: '2023-05-31' }), row({ award_id: 'B', piid: 'B', pop_start: '2019-01-01', pop_end: '2023-06-15' })]);
+    expect(r.rule).toBe('ambiguous');
+  });
+  it('picks the award ending soonest on or after F', () => {
+    const r = applyRule3([row({ award_id: 'A', piid: 'A', pop_start: '2018-01-01', pop_end: '2024-09-30' }), row({ award_id: 'B', piid: 'B', pop_start: '2019-01-01', pop_end: '2023-05-31' })]);
+    expect(r.award.piid).toBe('B');
+  });
+});

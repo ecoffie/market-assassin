@@ -13,6 +13,9 @@ import { cachedPost, nameMatches } from './usaspending';
 import { DAY, decide, type Bridge, type Decision } from './decide';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
+// --pass b = protocol v2 amendment 1 (second registered pass): reads identified-v2b.json, writes *-v2b outputs.
+const PASS = process.argv.includes('--pass') ? process.argv[process.argv.indexOf('--pass') + 1] : '';
+const SUF = PASS === 'b' ? 'v2b' : 'v2';
 const STUDY = join(ROOT, 'docs', 'research', 'gao-protest-time');
 const norm = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const t = (s: string) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
@@ -46,7 +49,7 @@ async function findBridge(row: any, e0: string, windowEnd: string): Promise<{ ok
 }
 
 async function main() {
-  const ident = JSON.parse(readFileSync(join(STUDY, 'identified-v2.json'), 'utf8')).rows as any[];
+  const ident = JSON.parse(readFileSync(join(STUDY, `identified-${SUF}.json`), 'utf8')).rows as any[];
   const hist = JSON.parse(readFileSync(join(STUDY, 'history-v2.json'), 'utf8')) as Record<string, any>;
   const rows: any[] = [];
   for (const r of ident) {
@@ -69,7 +72,7 @@ async function main() {
   const lines = [head.join(',')];
   for (const r of rows) lines.push([r.b_number, r.gao_outcome, r.protester, r.D, r.F, r.F_source, r.rule, r.award?.piid ?? '', r.e0 ?? '', r.windowEnd, r.result, r.types.join('|'), r.optionOnly, r.monthsAdded ?? '', r.reason, r.bridge_note ?? '',
     r.award?.generated_id ? `https://www.usaspending.gov/award/${r.award.generated_id}` : ''].map(q).join(','));
-  writeFileSync(join(STUDY, 'cases-v2.csv'), lines.join('\n') + '\n');
+  writeFileSync(join(STUDY, `cases-${SUF}.csv`), lines.join('\n') + '\n');
 
   const by = (f: (x: any) => boolean) => rows.filter(f).length;
   const yes = rows.filter((x) => x.result === 'YES'), no = rows.filter((x) => x.result === 'NO');
@@ -78,8 +81,8 @@ async function main() {
   const undecReasons: Record<string, number> = {};
   for (const x of rows.filter((x) => x.result === 'UNDECIDABLE')) { const k = x.reason.replace(/:.*$/, '').replace(/ \d.*$/, ''); undecReasons[k] = (undecReasons[k] ?? 0) + 1; }
   const score = {
-    protocol: 'docs/research/gao-protest-time/protocol-v2.md', built_at: new Date().toISOString(), population: rows.length,
-    identified: { office: by((x) => x.rule === 'office'), pilot: by((x) => x.rule === 'pilot'), ambiguous: by((x) => x.rule === 'ambiguous'), none: by((x) => x.rule === 'none') },
+    protocol: PASS === 'b' ? 'protocol-v2.md + protocol-v2-amendment-1.md (second registered pass)' : 'docs/research/gao-protest-time/protocol-v2.md', built_at: new Date().toISOString(), population: rows.length,
+    identified: { office: by((x) => x.rule === 'office'), pilot: by((x) => x.rule === 'pilot'), bq_solicitation_link: by((x) => x.rule === 'bq'), ambiguous: by((x) => x.rule === 'ambiguous'), none: by((x) => x.rule === 'none') },
     results: { YES: yes.length, NO: no.length, NOT_AT_RISK: by((x) => x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.result === 'UNDECIDABLE') },
     decidable: yes.length + no.length, target_met: yes.length + no.length >= 50,
     rate_any_extension: yes.length + no.length ? yes.length / (yes.length + no.length) : null,
@@ -88,8 +91,10 @@ async function main() {
     months_added: { n: yes.filter((x) => x.monthsAdded != null).length, median: med(yes.map((x) => x.monthsAdded).filter((x) => x != null)), min: Math.min(...yes.map((x) => x.monthsAdded ?? Infinity)), max: Math.max(...yes.map((x) => x.monthsAdded ?? -Infinity)) },
     by_gao_outcome: Object.fromEntries(['denied', 'sustained', 'dismissed'].map((o) => [o, { YES: by((x) => x.gao_outcome === o && x.result === 'YES'), NO: by((x) => x.gao_outcome === o && x.result === 'NO'), NOT_AT_RISK: by((x) => x.gao_outcome === o && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.gao_outcome === o && x.result === 'UNDECIDABLE') }])),
     undecidable_reasons: undecReasons,
+    // Second registered pass reported on its own: never blended into the first pass's result.
+    by_pass: PASS === 'b' ? Object.fromEntries(['v2', 'v2b'].map((ps) => [ps, { cases: by((x) => x.pass === ps), YES: by((x) => x.pass === ps && x.result === 'YES'), NO: by((x) => x.pass === ps && x.result === 'NO'), NOT_AT_RISK: by((x) => x.pass === ps && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.pass === ps && x.result === 'UNDECIDABLE') }])) : undefined,
   };
-  writeFileSync(join(STUDY, 'score-v2.json'), JSON.stringify(score, null, 1) + '\n');
+  writeFileSync(join(STUDY, `score-${SUF}.json`), JSON.stringify(score, null, 1) + '\n');
   console.log(`\n${JSON.stringify(score, null, 1)}`);
 }
 await main();
