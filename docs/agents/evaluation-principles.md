@@ -6,6 +6,36 @@ Mindy has two complementary systems:
 - **Agent Harness:** controls how Mindy researches, gathers evidence, reasons and completes customer work.
 - **Evaluation Harness:** proves whether Mindy does that work accurately, thoroughly and consistently. It is the existing `npm run eval` harness (`src/lib/evals/`) plus the GovCon-Bench runners (`docs/benchmarks/GOVCON-BENCH-LEDGER.md`), not a new framework.
 
+## Overall goal: the proven harness pattern
+
+Eric, 2026-12-11: "we want to implement this as our overall goal." The target is the eval harness pattern now standard in production AI teams. Mindy already has most of it; the goal is to finish it in the existing harness, not to design a new one.
+
+**The four-part working harness (the minimum):**
+
+| Part | What it means | Mindy today | Still to build |
+| --- | --- | --- | --- |
+| 1. Golden set | Real past cases with answers verified by humans or against source records. Every human-caught mistake becomes a case; hard cases are never deleted | Regression set R1–R10, competition set, regression-300, Claude + MCP baseline prompts, frozen harness held-out set; `retired` keeps cases | Golden-case format with expected facts, source records and failure conditions; cases from the consulting library; production failures added automatically |
+| 2. Deterministic checks first | Code runs before any AI judge: schema, exact match, calculations, allowlists, source-record existence, valid JSON | Figure grounding, answer gates, result states, quote-in-evidence checks, tool-argument validity in the benchmark runner | Eligibility, vehicle membership, agency attribution and duplicate checks against records; a critical code failure fails the case outright |
+| 3. LLM judge from a different family | A separate model grades judgment calls with binary pass/fail assertions | Cross-family judge enforced in `benchmark-judge.ts`; Gemini judged T7 | Second judge on a sample, disagreements recorded; judge model and rubric version in every run record |
+| 4. Human calibration | Experts spot-check the judge; high-impact actions keep a human gate; dismissed findings are stored | Release rules keep Eric's gate on HIGH changes | Calibration set, review packets and an override store with reasons |
+
+**Manifest and replay:**
+- **Cases:** a bounded manifest locked before any model is chosen. The harness writes it before runs; the harness experiment froze its own.
+- **Golden:** the expected answer or trace pinned per case. Partly met, through baselines and trajectory cases.
+- **Rubric:** separate axes, never one blended number. `axes` exists; strategic and recommendation axes are still to add.
+- **Replay:** every candidate runs against the frozen manifest with the same seed, tools and conditions. Met for search and recompete; missing for Ask Mindy.
+- **Regression:** every score drop is traced to the prompt, model or config change. The fingerprint exists; the regression-origin label is still to add.
+
+**Trajectory grading:** right first tool, correct arguments, recovery from errors, staying within the allowed actions, plus Mindy's evidence and thoroughness checks.
+- **Met:** trajectory cases and the T7 thoroughness review.
+- **Missing:** both inside `npm run eval`, with the earliest-failure label.
+
+**Also part of the goal:**
+- binary assertions;
+- a living golden set;
+- cost and time to first token in every report (met);
+- a CI gate that blocks any regression on a blocker scenario (met for deterministic suites; model suites block at release).
+
 Each principle below states the standard, where it is already met, and the gap still open. Close a gap in the existing harness; do not start a parallel one.
 
 ## 1. Golden sets grounded in real customer work
