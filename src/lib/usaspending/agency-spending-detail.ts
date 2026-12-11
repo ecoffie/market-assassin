@@ -319,7 +319,7 @@ export function matchAwardingSubAgency(
   displayName: string,
   parentName: string,
   rows: Array<{ name?: string | null; amount?: number | null }>,
-): { name: string; amount: number } | null {
+): { name: string; amount: number | null } | null {
   const target = displayName.trim();
   if (!target) return null;
   const targetLower = target.toLowerCase();
@@ -333,7 +333,7 @@ export function matchAwardingSubAgency(
       if (name.toLowerCase() === parentLower || identityEstablishedEqual(name, parentName)) return false;
       return true;
     })
-    .map((r) => ({ name: String(r.name).trim(), amount: Number(r.amount) || 0 }));
+    .map((r) => ({ name: String(r.name).trim(), amount: typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : null }));
 
   const exact = candidates.filter((c) => c.name.toLowerCase() === targetLower);
   if (exact.length === 1) return exact[0];
