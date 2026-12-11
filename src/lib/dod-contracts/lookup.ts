@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { completionDate as statedCompletionDate, completionDatePrecision, contractNumbers } from './parse';
+import { completionDate as statedCompletionDate, completionDatePrecision, contractNumbers, hyphenatedContractNumber } from './parse';
 
 /** One award row as stored (Supabase returns numerics as numbers, PGlite as strings, dates as strings or Date). */
 export interface DodAwardDbRow {
@@ -128,8 +128,13 @@ export function contractNumberCandidates(input: string): string[] {
   if (!squashed) return [];
   const out = new Set<string>();
   for (const id of contractNumbers(squashed)) { out.add(id); out.add(compact(id)); }
+  // Shapes contractNumbers skips (all-letter or digit-leading office codes): the hyphenated form the archive loader stores.
+  const hyphenated = hyphenatedContractNumber(squashed);
+  if (hyphenated) out.add(hyphenated);
   const c = compact(squashed);
   if (c.length >= 6) out.add(c);
+  // As typed, for any other stored spelling.
+  if (squashed.length >= 6) out.add(squashed);
   return [...out];
 }
 
