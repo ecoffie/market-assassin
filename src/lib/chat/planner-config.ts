@@ -13,6 +13,8 @@
  *     alone strains it), so it is no longer used for the tool round.
  *   - Every planner failure and every fallback is recorded (tool_errors + ops alert).
  */
+import { ASK_MINDY_SLOTS, resolveSlot } from '@/lib/llm/model-table';
+
 export type PlannerProvider = 'openai' | 'anthropic';
 
 export interface PlannerTarget {
@@ -62,20 +64,20 @@ export function budgetDowngradeActive(env: Env, overBudget: boolean): boolean {
 }
 
 /**
- * Code defaults for Ask Mindy's OpenAI models, used when the env var is unset (it is unset in Production, so these
+ * Code defaults for Ask Mindy's OpenAI models (values in src/lib/llm/model-table.ts, ASK_MINDY_SLOTS), used when the env var is unset (it is unset in Production, so these
  * are what runs). ONE constant each: the planner chain and the chat route both resolve through resolveChatModel, so a
  * default can never be changed in one place and left on the old model in another.
  * Retirement: see RETIRING_MODELS / defaultsOnRetiringModels below. Choosing replacements is Eric's decision
  * (tasks/gpt-4o-retirement-dependencies-2026-11-15.md rows A1–A4); this file only names them.
  */
 /** A1: planner + answer primary for normal users (env CHAT_OPENAI_MODEL). */
-export const DEFAULT_CHAT_MODEL = 'gpt-4o';
+export const DEFAULT_CHAT_MODEL: string = ASK_MINDY_SLOTS.chat.default;
 /** A2: planner + answer primary for an over-budget user with CHAT_BUDGET_DOWNGRADE=true (env LLM_OPENAI_MODEL). */
-export const DEFAULT_DOWNGRADE_MODEL = 'gpt-4o-mini';
+export const DEFAULT_DOWNGRADE_MODEL: string = ASK_MINDY_SLOTS.downgrade.default;
 
 /** The OpenAI planner/answer primary model for a turn. */
 export function resolveChatModel(env: Env, downgrade: boolean): string {
-  return downgrade ? env.LLM_OPENAI_MODEL || DEFAULT_DOWNGRADE_MODEL : env.CHAT_OPENAI_MODEL || DEFAULT_CHAT_MODEL;
+  return resolveSlot(downgrade ? ASK_MINDY_SLOTS.downgrade : ASK_MINDY_SLOTS.chat, env);
 }
 
 export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): PlannerTarget[] {
@@ -83,7 +85,7 @@ export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): Pl
   const openaiPrimary: PlannerTarget = { provider: 'openai', model: resolveChatModel(env, downgrade) };
   const chain: PlannerTarget[] = [];
   const claudeEnabled = env.CHAT_CLAUDE_ENABLED === 'true' && !!env.ANTHROPIC_API_KEY && !downgrade;
-  if (claudeEnabled) chain.push({ provider: 'anthropic', model: env.CHAT_CLAUDE_MODEL || 'claude-sonnet-5' });
+  if (claudeEnabled) chain.push({ provider: 'anthropic', model: resolveSlot(ASK_MINDY_SLOTS.claudePlanner, env) });
   chain.push(openaiPrimary);
   for (const t of parseTargets(env.CHAT_PLANNER_FALLBACKS)) chain.push(t);
 
@@ -123,7 +125,7 @@ export type AnswerProvider = 'openai' | 'groq' | 'anthropic';
 export interface AnswerTarget { provider: AnswerProvider; model: string }
 
 /** A3: the answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
-export const DEFAULT_ANSWER_FALLBACK: AnswerTarget = { provider: 'openai', model: 'gpt-4o-mini' };
+export const DEFAULT_ANSWER_FALLBACK: AnswerTarget = { provider: 'openai', model: ASK_MINDY_SLOTS.answerFallback.default };
 
 /**
  * OpenAI models with an announced shutdown (OpenAI deprecations page; tasks/gpt-4o-retirement-dependencies-2026-11-15.md).
