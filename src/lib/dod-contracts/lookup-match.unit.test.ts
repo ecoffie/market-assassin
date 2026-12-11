@@ -102,21 +102,22 @@ describe('bestAnnouncedMatch: an order or modification is never the announced aw
 });
 
 describe('completion dates are derived from the stored paragraph when none is stored', () => {
+  // Rows as stored by dod-announcement-v1.1 (already in the table): month-only and trailing dates were not stored.
   const idiq = (tail: string, number: string) => `Acme Systems Inc., Norfolk, Virginia, has been awarded a $50,000,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for engineering support. ${tail} The Naval Facilities Engineering Systems Command, Washington, D.C., is the contracting activity (${number}).`;
 
   it('month-only phrasings give "Month YYYY" (the stored column is null)', () => {
-    const a = rowFromText(idiq('Work will be performed in Norfolk, Virginia, and is expected to be completed by December 2034.', 'N40080-27-D-1008'));
+    const a = rowFromText(idiq('Work will be performed in Norfolk, Virginia, and is expected to be completed by December 2034.', 'N40080-27-D-1008'), { completion_date: null });
     expect(a.completion_date).toBeNull();
     expect(toAnnouncedAward(a).completion_date).toBe('December 2034');
-    const b = rowFromText(idiq('The estimated completion date is December 2031.', 'N00421-27-D-1001'));
+    const b = rowFromText(idiq('The estimated completion date is December 2031.', 'N00421-27-D-1001'), { completion_date: null });
     expect(b.completion_date).toBeNull();
     expect(toAnnouncedAward(b).completion_date).toBe('December 2031');
   });
   it('a trailing full date gives ISO', () => {
-    const r = rowFromText(idiq('Work will be performed in Norfolk, Virginia, with a Dec. 22, 2028, performance completion date.', 'N40080-27-D-1009'));
+    const r = rowFromText(idiq('Work will be performed in Norfolk, Virginia, with a Dec. 22, 2028, performance completion date.', 'N40080-27-D-1009'), { completion_date: null });
     expect(r.completion_date).toBeNull();
     expect(toAnnouncedAward(r).completion_date).toBe('2028-12-22');
-    const month = rowFromText(idiq('Work will be performed in Norfolk, Virginia, with an Oct. 2018 performance completion date.', 'N40080-18-D-1010'));
+    const month = rowFromText(idiq('Work will be performed in Norfolk, Virginia, with an Oct. 2018 performance completion date.', 'N40080-18-D-1010'), { completion_date: null });
     expect(toAnnouncedAward(month).completion_date).toBe('October 2018');
   });
   it('a stored date still wins its format; nothing stated is null', () => {
@@ -128,7 +129,7 @@ describe('completion dates are derived from the stored paragraph when none is st
     for (const phrase of ['and is expected to be completed by Feb. 29, 2018.', 'with a April 31, 2017, performance completion date.', 'The performance completion date is Feb. 29, 2100.']) {
       expect(toAnnouncedAward(rowFromText(idiq(`Work will be performed in Norfolk, Virginia, ${phrase}`, 'N40080-18-D-1013'))).completion_date, phrase).toBeNull();
     }
-    expect(toAnnouncedAward(rowFromText(idiq('The performance completion date is Feb. 29, 2020.', 'N40080-20-D-1014'))).completion_date).toBe('2020-02-29');
+    expect(toAnnouncedAward(rowFromText(idiq('The performance completion date is Feb. 29, 2020.', 'N40080-20-D-1014'), { completion_date: null })).completion_date).toBe('2020-02-29');
   });
 });
 
