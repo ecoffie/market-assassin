@@ -172,6 +172,11 @@ Read-only sizing, public data only. Pending review; this is not a build.
 - **Recommendation:** don't build the H6 ingest for this alone. Most of the missed class is services and NAICS. A better next step
   is a NAICS↔PSC co-occurrence table built from our own award history (the pair seen together across millions of awards vs. a
   pair almost never seen), which covers both product and service codes. Size that before building.
+- **Parked sizing for that table (not run):** `scripts/record-errors-eval/cooccur/pair-counts.sql` (read-only BigQuery,
+  award grain, FY2021–25 so the FY2026 eval sets stay unseen) exports pair counts. `cooccur/score-rare-pairs.mts` then scores a
+  rare-pair rule offline on held-out, fresh and fresh v3 at 12 thresholds, beside the current checks. An unseen PSC is unknown,
+  never an alarm. Pick the threshold on held-out + fresh, and report fresh v3 at it as the unseen score. Waiting for an
+  executor with BigQuery; low priority behind B2.
 
 ### T4 Incumbent retention — design (2026-12-06)
 
