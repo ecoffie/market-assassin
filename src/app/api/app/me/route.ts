@@ -151,7 +151,10 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(
     // proFeatures = the SAME verdict the server's requirePro gate uses (Pro, Team, trial, staff), so
     // the map's __proGate lock never disagrees with the endpoint it fronts. null = unknown.
-    { email, name: profile.name, picture: profile.picture, plan, credits, proFeatures, trialCheckoutEligible },
+    // trialEndsAt: the per-user (no-card) trial end from resolveAccessTriState, for the menu's plan
+    // line. null otherwise; a Stripe card trial's end is read from /api/app/billing/subscriptions.
+    { email, name: profile.name, picture: profile.picture, plan, credits, proFeatures, trialCheckoutEligible,
+      trialEndsAt: accessTri.source === 'trial' ? accessTri.trialEndsAt : null },
     { headers: { 'cache-control': 'no-store' } }
   );
 }
