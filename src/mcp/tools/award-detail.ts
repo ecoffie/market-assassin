@@ -15,6 +15,7 @@
  */
 import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
 import { mcpFlags } from '@/lib/mcp/flags';
+import type { ResultState } from '@/lib/mcp/result-contract';
 import type { RecordChecks } from '@/lib/usaspending/record-checks';
 import {
   computeAwardStatus,
@@ -83,6 +84,13 @@ export interface AwardDetailResult {
     /** not_checked: USAspending was unreachable, so a published award cannot be ruled out. */
     announced_award_check?: 'found' | 'none_found' | 'unavailable' | 'not_checked';
     announced_award_source?: typeof ANNOUNCED_SOURCE_TAG;
+    /**
+     * Set when no award record came back but the announced-award check decides what the result means (the shared
+     * contract would otherwise read grounded=false as a verified zero): results = an announced award is returned;
+     * partial = only announced modifications or orders referencing this contract; unavailable = the check failed.
+     */
+    result_state?: Extract<ResultState, 'results' | 'partial' | 'unavailable'>;
+    incomplete_reason?: string;
   };
 }
 
@@ -189,6 +197,17 @@ export async function getAwardDetail(
       const others = found.awards.filter((a) => a !== announced);
       if (others.length) result.related_announced_actions = others;
       result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
+    }
+    // grounded stays false (no award record was fetched), so say what the result is: never a verified zero when an
+    // announced award or related actions are returned, or when the announcement check could not run.
+    if (announced) {
+      result._meta.result_state = 'results';
+    } else if (result.related_announced_actions?.length) {
+      result._meta.result_state = 'partial';
+      result._meta.incomplete_reason = 'No award record or announced award for this contract number; only announced modifications or orders referencing it were found.';
+    } else if (found.state === 'unavailable') {
+      result._meta.result_state = 'unavailable';
+      result._meta.incomplete_reason = 'No award record was found, but the announced Defense awards could not be checked.';
     }
   }
 
