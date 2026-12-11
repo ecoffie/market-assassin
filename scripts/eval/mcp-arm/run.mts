@@ -23,6 +23,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mjs';
+import { requirementsForV2, promptRequirementsV2, statusV2, continuationV2, finalStepV2, claimFixV2 } from './harness-v2.mjs';
 import { factViolations } from '../../../src/lib/chat/eval/benchmark-grade';
 
 const [systemsPath, outDir] = process.argv.slice(2);
@@ -31,7 +32,7 @@ const only = arg('only')?.split(',');
 const pick = arg('systems')?.split(',');
 const budget = Number(arg('budget') ?? 60);
 const runNo = arg('run') ?? '1';
-const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness';
+const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness' | 'harness2';
 const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
 const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
@@ -110,12 +111,14 @@ async function runOne(sys: Sys, p: any) {
   const tools = mcp.tools.map((t) => ({ type: 'function', function: { name: t.name, description: (t.description ?? '').slice(0, 1024), parameters: t.inputSchema ?? { type: 'object', properties: {} } } }));
   const att = (p.attachments ?? []).map((a: string) => `\n\n--- Attached file: ${a.split('/').pop()} ---\n${files[a]}`).join('');
   const reqs = requirementsFor(p.prompt);
+  const reqs2 = requirementsForV2(p.prompt); // harness2 only (harness-v2.mts)
   const harnessLog: any[] = [];
   let continuations = 0, finalised = false;
   const messages: any[] = [
     { role: 'system', content: `You are answering a federal contracting question for a user, using the Mindy connector tools.\n\nMindy connector instructions:\n${mcp.instructions}`
       + (arm !== 'natural' ? `\n\nResearch method:\n${DEPTH_METHOD}` : '')
-      + (arm === 'harness' ? `\n\nMindy's minimum evidence requirements for this question (you may add dimensions, but these cannot be dropped):\n${reqs.requirements.map((r) => `- ${r.need}`).join('\n')}` : '') },
+      + (arm === 'harness' ? `\n\nMindy's minimum evidence requirements for this question (you may add dimensions, but these cannot be dropped):\n${reqs.requirements.map((r) => `- ${r.need}`).join('\n')}` : '')
+      + (arm === 'harness2' ? `\n\n${promptRequirementsV2(reqs2.requirements)}` : '') },
     { role: 'user', content: p.prompt + att },
   ];
   const toolCalls: any[] = [];
@@ -137,6 +140,19 @@ async function runOne(sys: Sys, p: any) {
       messages.push({ role: 'assistant', content: m.content ?? '', ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}), ...(m.reasoning_details ? { reasoning_details: m.reasoning_details } : {}) });
       if (!m.tool_calls?.length) {
         answer = stripReasoning(m.content ?? '');
+        if (arm === 'harness2') {
+          // Version 2: continue only for an uninvestigated CORE requirement, and always carry the draft forward.
+          const st = statusV2(reqs2.requirements, toolCalls);
+          const more = continuations < MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
+          harnessLog.push({ round: rounds, statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
+          if (more) { continuations++; messages.push({ role: 'user', content: more }); continue; }
+          const allConfirmed = st.every((x) => x.status === 'confirmed');
+          if (!finalised && (continuations > 0 || !allConfirmed)) { finalised = true; messages.push({ role: 'user', content: finalStepV2(st, answer) }); continue; }
+          const v = factViolations({ answer, evidence: toolCalls.map((c) => c.result_excerpt).join('\n'), attachments: (p.attachments ?? []).map((a: string) => files[a]).join('\n') });
+          harnessLog.push({ claim_check: v.slice(0, 20) });
+          if (v.length && !harnessLog.some((h) => h.rewrite)) { harnessLog.push({ rewrite: true }); messages.push({ role: 'user', content: claimFixV2(v) }); continue; }
+          break;
+        }
         if (arm !== 'harness') break;
         // Harness: Mindy checks the evidence in code before accepting the answer.
         const st = evidenceStatus(reqs.requirements, toolCalls);
@@ -172,7 +188,7 @@ async function runOne(sys: Sys, p: any) {
   } catch (e: any) { error = e.message; }
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({
-    id: p.id, run: Number(runNo), arm, question_type: reqs.type, harness: harnessLog, prompt_set_version: 1, run_date: new Date().toISOString().slice(0, 10), system: sysDir, model: sys.model,
+    id: p.id, run: Number(runNo), arm, question_type: arm === 'harness2' ? reqs2.type : reqs.type, harness: harnessLog, prompt_set_version: 1, run_date: new Date().toISOString().slice(0, 10), system: sysDir, model: sys.model,
     connector: MCP, answer, tool_calls: toolCalls, rounds, served_by: [...providers], arg_parse_errors: argParseErrors, tool_errors: toolCalls.filter((t) => t.tool_error).length,
     input_tokens: inTok, output_tokens: outTok, cost_usd: costKnown ? cost : null, host: sys.host ?? (sys.base_url ? 'local' : 'openrouter'),
     seconds: Math.round((Date.now() - t0) / 1000), error,
