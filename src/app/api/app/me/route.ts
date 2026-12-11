@@ -153,8 +153,13 @@ export async function GET(request: NextRequest) {
     // the map's __proGate lock never disagrees with the endpoint it fronts. null = unknown.
     // trialEndsAt: the per-user (no-card) trial end from resolveAccessTriState, for the menu's plan
     // line. null otherwise; a Stripe card trial's end is read from /api/app/billing/subscriptions.
+    // A pooled Team seat or a team/enterprise plan outranks a leftover Pro trial: invited members
+    // have no user_profiles.access_team, so the trial row alone would label a paying member "trial".
     { email, name: profile.name, picture: profile.picture, plan, credits, proFeatures, trialCheckoutEligible,
-      trialEndsAt: accessTri.source === 'trial' ? accessTri.trialEndsAt : null },
+      trialEndsAt:
+        accessTri.source === 'trial' && teamSeat !== true && plan !== 'team' && plan !== 'enterprise'
+          ? accessTri.trialEndsAt
+          : null },
     { headers: { 'cache-control': 'no-store' } }
   );
 }
