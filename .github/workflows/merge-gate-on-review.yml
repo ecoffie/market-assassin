@@ -6,7 +6,7 @@ name: merge-gate-on-review
 
 on:
   pull_request_review:
-    types: [submitted, dismissed]
+    types: [submitted, edited, dismissed]
 
 permissions:
   actions: write

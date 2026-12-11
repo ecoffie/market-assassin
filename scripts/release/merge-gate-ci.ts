@@ -9,8 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { installationToken } from '../../src/lib/orbital/github-app';
 import { readCodexThread } from '../../src/lib/release/codex-thread';
-import { MERGE_GATE_CHECK, OWNER_APPROVAL_CHECK, actionsCheckRuns, evaluateMergeGate, type OwnerCheck } from '../../src/lib/release/merge-gate';
-import { newestVerify } from '../../src/lib/release/train';
+import { evaluateAndPublish, type GateCheckRun, type GatePull } from '../../src/lib/release/merge-gate-publish';
 import type { ChangedFile } from '../../src/lib/release/risk-tier';
 
 const REPO = process.env.GITHUB_REPOSITORY || 'ecoffie/market-assassin';
@@ -61,8 +60,8 @@ async function filesOf(token: string, pr: number): Promise<ChangedFile[]> {
   return out;
 }
 
-async function checkRunsOf(token: string, sha: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null; output?: { summary?: string | null } }>> {
-  const out: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null; output?: { summary?: string | null } }> = [];
+async function checkRunsOf(token: string, sha: string): Promise<GateCheckRun[]> {
+  const out: GateCheckRun[] = [];
   for (let page = 1; page <= 10; page++) {
     const batch = await gh<{ check_runs: typeof out }>(token, 'GET', `repos/${REPO}/commits/${sha}/check-runs?per_page=100&page=${page}`);
     out.push(...batch.check_runs);
@@ -94,47 +93,24 @@ async function main(): Promise<number> {
   }
   if (!target) { console.log('no open pull request on this event; nothing to check'); return 0; }
 
-  const pull = await gh<{ state: string; merged: boolean; head: { sha: string }; labels: Array<{ name: string }> }>(token, 'GET', `repos/${REPO}/pulls/${target.pr}`);
-  if (pull.merged || pull.state !== 'open') { console.log(`#${target.pr} is not open; not posting merge-gate`); return 0; }
-  const headSha = pull.head.sha;
-  const [files, reviews, runs] = await Promise.all([
-    filesOf(token, target.pr),
-    reviewsOf(token, target.pr),
-    checkRunsOf(token, headSha),
-  ]);
-  const ownerRun = runs.filter((r) => r.name === OWNER_APPROVAL_CHECK).sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
-  const owner: OwnerCheck | null = ownerRun ? { name: ownerRun.name, sha: ownerRun.head_sha, conclusion: ownerRun.conclusion, status: ownerRun.status, appId: ownerRun.app?.id ?? null, appSlug: ownerRun.app?.slug ?? null } : null;
-  const actionsRuns = actionsCheckRuns(runs);
-  const result = evaluateMergeGate({
-    files,
-    labels: pull.labels.map((l) => l.name),
-    headSha,
-    verify: newestVerify(actionsRuns),
-    owner,
-    appId: process.env.GH_APP_ID || null,
-    appSlug: process.env.GH_APP_SLUG || null,
-    reviews,
-    codexLogin: null,
+  const appId = process.env.GH_APP_ID || null;
+  const appSlug = process.env.GH_APP_SLUG || null;
+  const outcome = await evaluateAndPublish(target.pr, {
+    getPull: (pr) => gh<GatePull>(token, 'GET', `repos/${REPO}/pulls/${pr}`),
+    files: (pr) => filesOf(token, pr),
+    reviews: (pr) => reviewsOf(token, pr),
+    checkRuns: (sha) => checkRunsOf(token, sha),
+    postCheck: async (body) => { await gh(token, 'POST', `repos/${REPO}/check-runs`, body); },
+    appId,
+    appSlug,
   });
-  const conclusion = result.pass ? 'success' : 'failure';
-  const appId = process.env.GH_APP_ID || '';
-  const appSlug = process.env.GH_APP_SLUG || '';
-  const existing = runs.filter((r) => r.name === MERGE_GATE_CHECK && ((appId && String(r.app?.id) === appId) || (appSlug && r.app?.slug === appSlug))).sort((a, b) => b.id - a.id)[0];
-  const code = result.pass ? 0 : 1;
-  if (existing && existing.conclusion === conclusion && (existing.output?.summary ?? '') === result.summary) {
-    console.log(`merge-gate already ${conclusion} on ${headSha.slice(0, 9)}; not posting again`);
-    return code;
+  if (outcome.kind === 'not_open') { console.log(`#${target.pr} is not open; not posting merge-gate`); return 0; }
+  if (outcome.kind === 'unchanged') {
+    console.log(`merge-gate already ${outcome.conclusion} on ${outcome.headSha.slice(0, 9)}; not posting again`);
+    return outcome.code;
   }
-  await gh(token, 'POST', `repos/${REPO}/check-runs`, {
-    name: MERGE_GATE_CHECK,
-    head_sha: headSha,
-    status: 'completed',
-    conclusion,
-    completed_at: new Date().toISOString(),
-    output: { title: result.pass ? `merge-gate passed (${result.tier})` : `merge-gate failed (${result.tier})`, summary: result.summary },
-  });
-  console.log(`merge-gate ${conclusion} on ${headSha} (#${target.pr}): ${result.summary}`);
-  return code;
+  console.log(`merge-gate ${outcome.conclusion} on ${outcome.headSha} (#${target.pr}): ${outcome.summary}`);
+  return outcome.code;
 }
 
 main().then((code) => process.exit(code)).catch((e) => { console.error((e as Error).message); process.exit(1); });
