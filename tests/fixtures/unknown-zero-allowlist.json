@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 524,
+  "count": 523,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
@@ -2535,11 +2535,6 @@
     {
       "file": "src/app/api/webhooks/stripe/route.ts",
       "pattern": "const grant = briefingGrantForPurchase(charge.description, Number(charge.amount) - Number(charge.amount_refunded || 0));",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/agency-spending-detail.ts",
-      "pattern": ": `${res.agency} FY${res.fiscal_year}: ${usd(res.total_obligated!)} in contract obligations (toptier_code ${res.toptier_code} is the USASpending parent). Set-aside share ${res.set_aside_share}% · small-business recipients ${res.recipient_small_business_share}%. Neither is the SBA 23% goaling figure.${topSub ? ` Top component: ${topSub.name} (${topSub.pct_of_total}%).` : ''}${topSetAside && (topSetAside.amount ?? 0) > 0 ? ` Biggest set-aside lane: ${topSetAside.label} (${usd(topSetAside.amount as number)}).` : ''}`,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {

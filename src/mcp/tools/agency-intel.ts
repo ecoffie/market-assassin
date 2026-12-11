@@ -123,6 +123,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
   const fiscalYear = Number.isInteger(input.fiscal_year) ? Number(input.fiscal_year) : undefined;
 
   const grain = resolveIdentitySpendingGrain(agencyQuery);
+  let resolvedCommandSpending: CommandSpendingStatus = grain.established ? grain.commandSpending : 'NOT_APPLICABLE';
   let resolved: UnifiedAgencyResult | null = null;
   let spending: AgencyIntelSpending | null = null;
   let degraded = false;
@@ -194,7 +195,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       const hasCited = (b: (typeof bundles)[number]) => b.painPoints.some((p) => isCitedFinding({ provenance: p.provenance, source_url: p.source_url, text: p.pain_point }));
       // Prefer the name whose bundle carries a CITED finding: a short-name bundle with only legacy claims must not win
       // over a full-name bundle with cited ones. Otherwise the first non-empty, else the full-name bundle.
-      let bundle = bundles.find(hasCited)
+      const bundle = bundles.find(hasCited)
         ?? bundles.find((b) => b.painPoints.length || b.priorities.length)
         ?? await getAgencySourcedIntelligence(resolved.name);
       if (bundles.some((b) => b.meta.sourcedReadFailed) && !hasCited(bundle)) { findingsUnavailable = true; degraded = true; }
@@ -246,6 +247,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
     try {
       const detail = await getAgencySpendingDetail({ agency: agencyQuery, fiscalYear });
       if (detail.degraded) degraded = true;
+      if (detail.command_spending?.status) resolvedCommandSpending = detail.command_spending.status;
       const parentService = detail.spending.scope === 'PARENT_SERVICE';
       spending = {
         scope: detail.spending.scope,
@@ -316,7 +318,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
   const result: AgencyIntelResult = {
     queried: { agency: agencyQuery, ...(fiscalYear ? { fiscal_year: fiscalYear } : {}) },
     requested_identity: grain.established ? grain.identity : { command: null, service: null, parent: null },
-    command_spending: { status: grain.established ? grain.commandSpending : 'NOT_APPLICABLE' },
+    command_spending: { status: resolvedCommandSpending },
     agency: resolved
       ? {
           name: resolved.name,
@@ -354,7 +356,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
     result._ai_hint = {
       summary: degraded && !resolved
         ? 'Agency lookup degraded; no grounded identity.'
-        : grain.commandSpending === 'NOT_ESTABLISHED' && grounded
+        : resolvedCommandSpending === 'NOT_ESTABLISHED' && grounded
           ? `${resolved?.name} identity is established. Command-level spending is NOT_ESTABLISHED.`
           : findingsUnavailable
             ? 'Cited GAO / Inspector General findings are UNAVAILABLE for this call (the reader failed), not none: say they could not be checked, and state no pain point.'
