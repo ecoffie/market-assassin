@@ -6,6 +6,7 @@
  * Does NOT change map viewport APIs. Cross-class dedupe is intentionally absent.
  */
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
+import { recompeteTiming, compactRecompeteTiming, FOLLOW_ON_TIMING_FIND_RULE } from '@/lib/recompete/recompete-timing';
 import { forecastLinkFields } from '@/lib/forecasts/forecast-link';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { forecastSyncClock } from '@/lib/forecasts/query';
@@ -420,6 +421,7 @@ export const HOST_RULES_FIND_FIRST_VALUE = [
   'BODY-ONLY: an Open now item with match_location "description" or "statement_of_work" mentions the words only in the notice body, not in its title or codes. Never present it as core demand for what they sell or count it as a fit without reading the notice; title and code matches come first.',
   `CURRENT END: a Coming back item's current_end (relevant_date_label "current_end") is when the current period of performance ends — show it as "${CURRENT_END_LABEL} <date>" and say once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one; capture_start_date is a suggested start, not a re-bid date either.`,
   'HOLDER_SIGNAL: a Coming back row labelled HOLDER_SIGNAL matched only on the incumbent\'s NAME (the company name contains the search words). It is NOT a direct match and NOT demand for this work — never count it with DIRECT_MATCH. At most say the holder\'s name suggests related work worth checking; the contract itself (see naics_code / psc_code) may be something else entirely.',
+  FOLLOW_ON_TIMING_FIND_RULE,
   SET_ASIDE_PLAIN_MEANING,
 ] as const;
 
@@ -1480,6 +1482,8 @@ async function queryComingBack(
       incumbent_name: (r.incumbent_name as string) || null,
       incumbent_uei: (r.incumbent_uei as string) || null,
       current_end: (r.period_of_performance_current_end as string) || null,
+      // Follow-on timing from the end date and today (recompete-timing.ts, T6 benchmark); notes are in host_rules once.
+      follow_on_timing: compactRecompeteTiming(recompeteTiming((r.period_of_performance_current_end as string) || null, Date.now())),
       potential_total_value: a.potential_total_value,
       ceiling_basis: a.ceiling_basis,
       total_obligation: r.total_obligation ?? null,
