@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MODEL_TABLE, CALL_LLM_SLOTS, ASK_MINDY_SLOTS, jobSlots, resolveSlot, type ModelSlot } from './model-table';
+import { MODEL_TABLE, CALL_LLM_SLOTS, CALL_SITE_SLOTS, ASK_MINDY_SLOTS, resolveSlot, type ModelSlot } from './model-table';
 import { groqChatParams } from './groq-models';
 import { openAiChatParams } from '@/lib/chat/planner-config';
 
@@ -13,11 +13,12 @@ describe('model table', () => {
     expect(new Set(jobs).size).toBe(jobs.length);
   });
 
-  it('lists the jobs the three modules read', () => {
+  it('lists the jobs the modules and call sites read', () => {
     expect(MODEL_TABLE.map((j) => j.job)).toEqual([
       'llm.extraction', 'llm.drafting', 'llm.referee', 'llm.reasoning',
       'briefing.daily', 'briefing.weekly', 'briefing.pursuit',
       'ask-mindy.planner', 'ask-mindy.answer',
+      'llm.reasoning.vault-doc-parse', 'llm.reasoning.proposal-bid-gates', 'llm.reasoning.bid-no-bid', 'proposal.chat',
     ]);
   });
 
@@ -44,10 +45,12 @@ describe('model table', () => {
     }
   });
 
-  it('callLLM jobs use only callLLM slots', () => {
+  it('callLLM jobs use callLLM slots (a per-call opt-up may replace the openai primary)', () => {
     const ids = new Set(Object.keys(CALL_LLM_SLOTS));
+    const optUps = new Set(Object.values(CALL_SITE_SLOTS).filter((s) => s.provider === 'openai').map((s) => s.id));
     for (const j of MODEL_TABLE.filter((x) => x.surface === 'callLLM')) {
-      for (const s of jobSlots(j.job)) expect(ids.has(s.id)).toBe(true);
+      expect(ids.has(j.primary.id) || optUps.has(j.primary.id)).toBe(true);
+      for (const s of j.fallbacks) expect(ids.has(s.id)).toBe(true);
     }
   });
 
