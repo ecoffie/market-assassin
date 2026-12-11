@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "mistral-small",
+ "model": "mistralai/mistral-small-2603",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Here’s a concise, professional introduction email you can send to the Small Business Office at Fort Bragg:\n\n---\n\n**Subject:** Introduction from Larkspur Field Services LLC – SDVOSB Facilities & Maintenance Provider\n\n**Dear Fort Bragg Small Business Office Team,**\n\nI hope this email finds you well. I’m reaching out on behalf of **Larkspur Field Services LLC**, a **Service-Disabled Veteran-Owned Small Business (SDVOSB)** based in Fayetteville, North Carolina. We specialize in **facilities operations and maintenance (HVAC, electrical, plumbing), grounds maintenance, and minor construction**—with a strong focus on supporting mission-critical infrastructure.\n\nGiven our proximity to Fort Bragg and our expertise in **24-hour emergency response** and **OSHA-certified teams**, we believe our capabilities align well with the needs of your installation. Our bonding capacity ($3M single / $8M aggregate) and past performance in similar environments—including county facilities, healthcare campuses, and subcontracting roles on military installations—demonstrate our readiness to deliver reliable, high-quality services.\n\nI’ve attached our **capability statement** for your review. We’d welcome the opportunity to discuss how Larkspur Field Services can support Fort Bragg’s mission, whether through direct contracts, subcontracting opportunities, or emergency response support. Please let us know if you’d be available for a brief call or meeting in the coming weeks.\n\nThank you for your time and consideration. I look forward to the possibility of working together.\n\n**Best regards,**\n[Your Full Name]\n[Your Title]\nLarkspur Field Services LLC\n📧 [Your Email] | 📞 [Your Phone Number]\n🌐 [Your Website, if applicable]\n\n---",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 26103,
+ "output_tokens": 663,
+ "cost_usd": 0.00083781,
+ "seconds": 5,
+ "error": null
+}

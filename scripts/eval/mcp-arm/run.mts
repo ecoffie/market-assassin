@@ -3,16 +3,27 @@
  * "Model + Mindy MCP connector" arm of the Claude + MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md).
  * Each system answers the B-prompts with ONLY the Mindy MCP tools (https://mcp.getmindy.ai/mcp), the server's own
  * instructions as the system prompt, and the attached synthetic file pasted in the user turn, like a chat host would.
- * Usage: NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/run.mts scripts/eval/mcp-arm/systems.json <outDir> [--only B1,B4] [--systems id1,id2] [--budget 60] [--run N]
- * Writes <outDir>/<system>/<prompt>.r<N>.json in the baseline transcript shape (+ usage, cost, timing).
+ * Usage: NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/run.mts scripts/eval/mcp-arm/systems.json <outDir> [--only B1,B4] [--systems id1,id2] [--budget 60] [--run N] [--arm natural|depth|harness]
+ * Writes <outDir>/<system>/<prompt>.r<N>.json in the baseline transcript shape (+ usage, cost, timing). For the depth
+ * and harness arms the folder is <system>+<arm>.
  *
  * Local models (Ollama, LM Studio, MLX on your own machine): give a system `base_url` (an OpenAI-compatible
  * chat-completions endpoint, e.g. http://localhost:11434/v1) and no prices. Its cost is recorded as null (unknown,
  * never $0). Outside the cloud sessions' proxy, set MINDY_MCP_API_KEY (a TEST account's Mindy key) for the Mindy tools,
  * and OPENROUTER_API_KEY only if any system still uses OpenRouter. See systems-local.json.
+ * A provider's own OpenAI-compatible endpoint (e.g. Amazon Bedrock) is a `base_url` too: give prices so the cost is
+ * computed from token counts, and `host` to label it. The placeholder key is replaced by the session proxy.
+ *
+ * Arms (harness pilot, Eric 2026-12-11; logic in harness-pilot.mts; evaluation only, no product code):
+ *   natural  the model with the connector instructions only (the T7 runs);
+ *   depth    + a consultant research method in the prompt;
+ *   harness  + Mindy's minimum evidence requirements for the question type, checked in code before an answer is
+ *            accepted (at most 2 continuations, never for a confirmed zero), a status section, one claim-check rewrite.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mts';
+import { factViolations } from '../../../src/lib/chat/eval/benchmark-grade';
 
 const [systemsPath, outDir] = process.argv.slice(2);
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -20,16 +31,20 @@ const only = arg('only')?.split(',');
 const pick = arg('systems')?.split(',');
 const budget = Number(arg('budget') ?? 60);
 const runNo = arg('run') ?? '1';
+const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness';
 const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
 const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
-const MAX_ROUNDS = 14, RESULT_CHARS = 24000;
+// The T7 natural runs used 14 rounds; the pilot's depth and harness arms used 20. No Luna, Haiku or Opus answer in any
+// arm went past 7 rounds, so the limit did not shape the pilot comparison.
+const MAX_ROUNDS = arm === 'natural' ? 14 : 20, RESULT_CHARS = 24000;
+const MAX_CONTINUATIONS = 2;
 // Tools that read or write the benchmark account's own saved data (company record, vault-grounded drafts, credit
 // balance, market watches). They are never offered to the models: their results are account data, not benchmark
 // input, and several of them write. Added 2026-12-11 after a model called get_company_profile during T7.
 const ACCOUNT_TOOLS = new Set(['get_company_profile', 'save_past_performance', 'draft_proposal', 'draft_proposal_section', 'get_balance', 'list_market_schedules', 'schedule_market_search', 'update_market_schedule', 'delete_market_schedule']);
 
-type Sys = { id: string; model: string; price_in_per_m?: number; price_out_per_m?: number; base_url?: string; extra_body?: Record<string, unknown> };
+type Sys = { id: string; model: string; price_in_per_m?: number; price_out_per_m?: number; base_url?: string; host?: string; extra_body?: Record<string, unknown> };
 const bearer = (env: string | undefined) => `Bearer ${env ?? 'proxy-injected'}`; // in a cloud session the proxy injects the real key
 const systems: Sys[] = JSON.parse(readFileSync(systemsPath, 'utf8')).systems.filter((s: Sys) => !pick || pick.includes(s.id));
 const prompts = JSON.parse(readFileSync(join(FIX, 'prompts.json'), 'utf8')).prompts
@@ -64,10 +79,10 @@ function parseRpc(text: string): any {
 
 async function chat(sys: Sys, messages: any[], tools: any[]) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const local = !!sys.base_url;
-    const r = await fetch(local ? `${sys.base_url!.replace(/\/$/, '')}/chat/completions` : OR, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: local ? 'Bearer local' : bearer(process.env.OPENROUTER_API_KEY) },
-      body: JSON.stringify({ model: sys.model, messages, tools, temperature: sys.extra_body?.reasoning ? undefined : 0, max_tokens: 12000, ...(local ? {} : { usage: { include: true } }), ...(sys.extra_body ?? {}) }),
+    const direct = !!sys.base_url; // a local model, or a provider's own OpenAI-compatible endpoint
+    const r = await fetch(direct ? `${sys.base_url!.replace(/\/$/, '')}/chat/completions` : OR, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: direct ? 'Bearer local' : bearer(process.env.OPENROUTER_API_KEY) },
+      body: JSON.stringify({ model: sys.model, messages, tools, temperature: sys.extra_body?.reasoning ? undefined : 0, max_tokens: 12000, ...(direct ? {} : { usage: { include: true } }), ...(sys.extra_body ?? {}) }),
       signal: AbortSignal.timeout(900_000), // local models on a laptop can be slow on long tool results
     });
     const j: any = await r.json().catch(() => ({}));
@@ -78,17 +93,25 @@ async function chat(sys: Sys, messages: any[], tools: any[]) {
 }
 
 async function runOne(sys: Sys, p: any) {
-  const file = `${outDir}/${sys.id}/${p.id}.r${runNo}.json`;
+  const sysDir = arm === 'natural' ? sys.id : `${sys.id}+${arm}`;
+  const file = `${outDir}/${sysDir}/${p.id}.r${runNo}.json`;
   if (existsSync(file)) return;
-  if (spent >= budget) { console.log(`budget reached, skip ${sys.id} ${p.id}`); return; }
+  if (spent >= budget) { console.log(`budget reached, skip ${sysDir} ${p.id}`); return; }
   const mcp = await mcpSession();
   const tools = mcp.tools.map((t) => ({ type: 'function', function: { name: t.name, description: (t.description ?? '').slice(0, 1024), parameters: t.inputSchema ?? { type: 'object', properties: {} } } }));
   const att = (p.attachments ?? []).map((a: string) => `\n\n--- Attached file: ${a.split('/').pop()} ---\n${files[a]}`).join('');
+  const reqs = requirementsFor(p.prompt);
+  const harnessLog: any[] = [];
+  let continuations = 0, finalised = false;
   const messages: any[] = [
-    { role: 'system', content: `You are answering a federal contracting question for a user, using the Mindy connector tools.\n\nMindy connector instructions:\n${mcp.instructions}` },
+    { role: 'system', content: `You are answering a federal contracting question for a user, using the Mindy connector tools.\n\nMindy connector instructions:\n${mcp.instructions}`
+      + (arm !== 'natural' ? `\n\nResearch method:\n${DEPTH_METHOD}` : '')
+      + (arm === 'harness' ? `\n\nMindy's minimum evidence requirements for this question (you may add dimensions, but these cannot be dropped):\n${reqs.requirements.map((r) => `- ${r.need}`).join('\n')}` : '') },
     { role: 'user', content: p.prompt + att },
   ];
   const toolCalls: any[] = [];
+  const providers = new Set<string>(); // the host OpenRouter actually used for each call (pinning check)
+  let argParseErrors = 0;
   let costKnown = true, cost = 0, inTok = 0, outTok = 0, answer = '', rounds = 0, error: string | null = null;
   const t0 = Date.now();
   try {
@@ -100,19 +123,39 @@ async function runOne(sys: Sys, p: any) {
       const c = typeof u.cost === 'number' ? u.cost
         : sys.price_in_per_m != null && sys.price_out_per_m != null ? ((u.prompt_tokens ?? 0) * sys.price_in_per_m + (u.completion_tokens ?? 0) * sys.price_out_per_m) / 1e6 : null;
       if (c === null) costKnown = false; else { cost += c; spent += c; }
+      if (j.provider) providers.add(String(j.provider));
       const m = j.choices[0].message;
       messages.push({ role: 'assistant', content: m.content ?? '', ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}), ...(m.reasoning_details ? { reasoning_details: m.reasoning_details } : {}) });
-      if (!m.tool_calls?.length) { answer = m.content ?? ''; break; }
+      if (!m.tool_calls?.length) {
+        answer = m.content ?? '';
+        if (arm !== 'harness') break;
+        // Harness: Mindy checks the evidence in code before accepting the answer.
+        const st = evidenceStatus(reqs.requirements, toolCalls);
+        const more = continuations < MAX_CONTINUATIONS ? continuation(st) : null;
+        harnessLog.push({ round: rounds, statuses: st.map((x) => ({ id: x.id, status: x.status })), continued: !!more });
+        if (more) { continuations++; messages.push({ role: 'user', content: more }); continue; }
+        if (!finalised) { finalised = true; messages.push({ role: 'user', content: `${statusSection(st)}\n\nNow write the final answer.` }); continue; }
+        // One claim check: figures, dates and contacts the tool evidence does not contain.
+        const v = factViolations({ answer, evidence: toolCalls.map((c) => c.result_excerpt).join('\n'), attachments: (p.attachments ?? []).map((a: string) => files[a]).join('\n') });
+        harnessLog.push({ claim_check: v.slice(0, 20) });
+        if (v.length && !harnessLog.some((h) => h.rewrite)) {
+          harnessLog.push({ rewrite: true });
+          messages.push({ role: 'user', content: `Mindy claim check: these figures, dates or contacts are not in the tool evidence: ${v.slice(0, 12).join('; ')}. Remove them or replace them with values from the tool results, keep everything else, and return the full corrected answer.` });
+          continue;
+        }
+        break;
+      }
       for (const tc of m.tool_calls) {
         let args: any = {};
-        try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* bad JSON from model */ }
+        let argError = false;
+        try { args = JSON.parse(tc.function.arguments || '{}'); } catch { argError = true; argParseErrors++; } // malformed tool arguments from the model
         let text: string;
         if (ACCOUNT_TOOLS.has(tc.function.name)) text = 'ERROR: this tool is not available in the benchmark'; // never forwarded, even if a model names it
         else try {
           const res = await mcp.call('tools/call', { name: tc.function.name, arguments: args });
           text = res.error ? `ERROR: ${JSON.stringify(res.error)}` : (res.result?.content ?? []).map((x: any) => x.text ?? '').join('\n');
         } catch (e: any) { text = `ERROR: ${e.message}`; }
-        toolCalls.push({ tool: tc.function.name, args, result_excerpt: text.slice(0, RESULT_CHARS) });
+        toolCalls.push({ tool: tc.function.name, args, ...(argError ? { args_parse_error: true } : {}), tool_error: text.startsWith('ERROR'), result_excerpt: text.slice(0, RESULT_CHARS) });
         messages.push({ role: 'tool', tool_call_id: tc.id, content: text.slice(0, RESULT_CHARS) });
       }
     }
@@ -120,11 +163,12 @@ async function runOne(sys: Sys, p: any) {
   } catch (e: any) { error = e.message; }
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({
-    id: p.id, run: Number(runNo), prompt_set_version: 1, run_date: new Date().toISOString().slice(0, 10), system: sys.id, model: sys.model,
-    connector: MCP, answer, tool_calls: toolCalls, rounds, input_tokens: inTok, output_tokens: outTok, cost_usd: costKnown ? cost : null, host: sys.base_url ? 'local' : 'openrouter',
+    id: p.id, run: Number(runNo), arm, question_type: reqs.type, harness: harnessLog, prompt_set_version: 1, run_date: new Date().toISOString().slice(0, 10), system: sysDir, model: sys.model,
+    connector: MCP, answer, tool_calls: toolCalls, rounds, served_by: [...providers], arg_parse_errors: argParseErrors, tool_errors: toolCalls.filter((t) => t.tool_error).length,
+    input_tokens: inTok, output_tokens: outTok, cost_usd: costKnown ? cost : null, host: sys.host ?? (sys.base_url ? 'local' : 'openrouter'),
     seconds: Math.round((Date.now() - t0) / 1000), error,
   }, null, 1));
-  console.log(`${sys.id} ${p.id}: ${error ? 'ERROR ' + error.slice(0, 120) : 'ok'} tools=${toolCalls.length} ${costKnown ? `$${cost.toFixed(3)}` : 'cost unknown (local)'} ${Math.round((Date.now() - t0) / 1000)}s (spent $${spent.toFixed(2)})`);
+  console.log(`${sysDir} ${p.id}: ${error ? 'ERROR ' + error.slice(0, 120) : 'ok'} tools=${toolCalls.length} ${costKnown ? `$${cost.toFixed(3)}` : 'cost unknown (local)'} ${Math.round((Date.now() - t0) / 1000)}s (spent $${spent.toFixed(2)})`);
 }
 
 // Systems in parallel, prompts in order within a system.

@@ -1,0 +1,40 @@
+{
+ "id": "B6",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**SDVOSB Federal‑contracting share**\n\n| Item | What the data say |\n|------|-------------------|\n| **Statutory goal** | 5 % of federal contracting dollars must go to Service‑Disabled Veteran‑Owned Small Businesses (SDVOSBs) beginning FY 2025 (the law raised the goal from 3 % for FY 2024). |\n| **Actual share (USASpending set‑aside data)** | — No reliable, publicly‑available figure could be derived for FY 2026. The Mind Mindy data set did not return any SDVOSB‑specific set‑aside‑code obligations, so a concrete share cannot be reported at this time. |\n| **Why the share is missing** | The underlying USASpending records for set‑aside codes do not contain enough SDVOSB‑specific dollar information for FY 2026, so the calculation falls back to “not established.” |\n\n### Where to start\n\n1. **Identify agencies that actively use SDVOSB set‑aside contracts**  \n   * Look for procurement offices that have a history of awarding SDVOSB set‑aside work (e.g., Army, Navy, Air Force, and DOD components). Even though a precise dollar share isn’t available, these agencies regularly issue SDVOSB‑eligible solicitations.  \n\n2. **Register and maintain your SDVOSB status in SAM**  \n   * Ensure your SAM profile is up‑to‑date, with the SDVOSB certification flagged. This makes you appear in the eligibility filters that contracting officers use when posting set‑aside notices.  \n\n3. **Monitor “Open Now” and “Coming Soon” opportunities**  \n   * Use the Opportunity Map (or a watch list) to watch for SDVOSB‑eligible solicitations in your geography (North Carolina area) and in the agencies above. Open‑now notices give you immediate chances to bid; coming‑soon forecasts reveal where the pipeline is heading.  \n\n**Next step you could take** – Would you like a quick view of current SDVOSB‑eligible solicitations (open now) and upcoming forecasts for the agencies that frequently award to SDVOSBs? Let me know and I can pull that market‑hunt for you.",
+ "tool_calls": [
+  {
+   "tool": "get_sba_goaling_share",
+   "args": {
+    "agency": "All",
+    "fiscal_year": null
+   },
+   "tool_error": false,
+   "result_excerpt": "MCP error -32602: Input validation error: Invalid arguments for tool get_sba_goaling_share: Invalid input: expected number, received null at fiscal_year"
+  },
+  {
+   "tool": "get_sba_goaling_share",
+   "args": {
+    "agency": "All"
+   },
+   "tool_error": false,
+   "result_excerpt": "{\"agency\":null,\"fiscal_year\":2026,\"total_obligated\":null,\"spending_scope\":\"NOT_ESTABLISHED\",\"recipient_small_business_share\":null,\"goals\":null,\"_meta\":{\"grounded\":false,\"degraded\":false,\"fiscal_year\":2026,\"small_business_setaside_share\":null,\"recipient_small_business_share\":null,\"meets_small_business_goal\":null,\"basis\":\"SET-ASIDE INDICATOR: set-aside-CODE obligations (USASpending) vs. statutory government-wide goals — a FLOOR on true small-business achievement, NOT the official SBA Scorecard (small firms also win full-and-open dollars this does not count). The Small Business (prime) row is the COMBINED set-aside-code share (every set-aside program summed). recipient_small_business_share is a separate, broader read of who won (small-business recipients, set-aside or not). Neither share is the 23% goaling figure (different eligible-dollar base). toptier_code 097 on a Navy row is the DoD parent, not a claim the dollars are all of DoD.\",\"goal_source\":\"15 U.S.C. 644(g). The SDVOSB goal is 3% through FY2024 and 5% from FY2025 (Pub. L. 118-31, FY2024 NDAA, §863).\",\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 74670 remaining · this call used 10 credits."
+  }
+ ],
+ "rounds": 2,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 57923,
+ "output_tokens": 607,
+ "cost_usd": 0.009052649999999999,
+ "seconds": 11,
+ "error": null
+}

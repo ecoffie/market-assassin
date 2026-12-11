@@ -1,0 +1,33 @@
+{
+ "id": "B1",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "I wasn’t able to generate a market report for the phrase you provided (“facilities support services HVAC grounds maintenance”).  The system couldn’t establish a clear market scope for that keyword, so no data could be compiled.\n\n**What to do next**  \n- Choose a more specific keyword or phrase that directly describes the target market (e.g., “facility‑maintenance services for government buildings,” “hospital HVAC replacement contracts,” or “state‑wide landscaping services”).  \n- Or provide an explicit NAICS code (or group of codes) that you want the report to cover, such as **561210** (Facilities Support Services), **238220** (Plumbing, Heating & Air‑Conditioning Contractors), or **561730** (Landscaping Services).\n\nOnce we have a refined keyword or a concrete NAICS, I can generate a full market report that includes total market size, top buying agencies, competitive landscape, upcoming forecasts, and more. Let me know how you’d like to refine the search!",
+ "tool_calls": [
+  {
+   "tool": "generate_market_report",
+   "args": {
+    "keyword": "facilities support services HVAC grounds maintenance",
+    "state": "NC",
+    "client_name": "Larkspur Field Services LLC"
+   },
+   "tool_error": false,
+   "result_excerpt": "{\"subject\":\"facilities support services HVAC grounds maintenance\",\"generated_for\":\"Larkspur Field Services LLC\",\"summary\":{\"subject\":\"facilities support services HVAC grounds maintenance\",\"axis\":\"keyword\",\"size_tiers\":null,\"undercount_note\":null,\"total_market\":null,\"naics_count\":null,\"top_psc\":null,\"buying_agencies\":null,\"top_contractors\":null,\"recompetes\":null,\"forecasts\":0,\"contacts\":0,\"recompetes_total\":null,\"forecasts_total\":0,\"forecasts_duplicates_removed\":0,\"total_market_basis\":null},\"basis\":null,\"reconciliation\":null,\"sections\":{\"market_size\":null,\"top_agencies\":[],\"top_agencies_total\":null,\"competition\":{\"contractors\":[],\"count\":null},\"recompetes\":{\"contracts\":[],\"count\":null,\"sources\":[]},\"forecasts\":{\"forecasts\":[],\"count\":0},\"contacts\":null,\"agency_detail\":null,\"set_aside_gap\":null},\"deliverable\":{\"html\":\"\",\"url\":null,\"report_id\":null,\"expires_at\":null},\"_meta\":{\"grounded\":false,\"degraded\":false,\"sections_grounded\":0,\"sections_total\":7,\"saved\":false,\"deliverable_withheld\":true,\"publication_state\":\"insufficient_evidence\",\"billing_outcome\":\"billable_no_result\",\"section_status\":[{\"name\":\"market_measurement\",\"status\":\"empty\",\"required\":true},{\"name\":\"top_agencies\",\"status\":\"not_measured\",\"required\":false,\"reason\":\"Not measured — no market scope available to query for this section.\"},{\"name\":\"competition\",\"status\":\"not_measured\",\"required\":false,\"reason\":\"Not measured — no market scope available to query for this section.\"},{\"name\":\"recompetes\",\"status\":\"withheld_no_subject\",\"required\":false,\"reason\":\"Not attempted — no defensible market boundary to search within, so this is not a count of zero.\"},{\"name\":\"forecasts\",\"status\":\"empty\",\"required\":false},{\"name\":\"agency_detail\",\"status\":\"empty\",\"required\":false},{\"name\":\"sba_goaling\",\"status\":\"empty\",\"required\":false}],\"sections_failed\":[],\"sections_not_measured\":[\"top_agencies\",\"competition\",\"recompetes\"],\"deliverable_withheld_reason\":\"No market total could be established for \\\"facilities support services HVAC grounds maintenance\\\", so there is no subject to report on. Refine the keyword, or supply an explicit NAICS/PSC scope.\",\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 76065 remaining · this call used 100 credits."
+  }
+ ],
+ "rounds": 1,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 39311,
+ "output_tokens": 332,
+ "cost_usd": 0.00609585,
+ "seconds": 8,
+ "error": null
+}

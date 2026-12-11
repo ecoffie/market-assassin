@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Experienced SDVOSB Ready to Support Fort Bragg Facilities – Larkspur Field Services  \n\nDear Small‑Business Office,\n\nI hope you are well. My name is **[Your Name]**, Business Development Manager for **Larkspur Field Services, LLC**.  We are a **Service‑Disabled Veteran‑Owned Small Business (SDVOSB)** headquartered in Fayetteville, NC, and we specialize in the kind of facilities support that helps Army installations run smoothly.\n\n**Why Larkspur?**  \n\n| Core Capability | Recent Experience (Synthetic) | Value to Fort Bragg |\n|-----------------|------------------------------|---------------------|\n| **HVAC, electrical, plumbing** (NAICS 238220) | Regional hospital HVAC replacement – $640K (2023) | Rapid, reliable climate‑control upgrades for mission‑critical spaces |\n| **Grounds maintenance & snow removal** (NAICS 561730) | Subcontractor on base grounds maintenance – $310K (2022‑23) | 24‑hour emergency response within 60 mi of Fayetteville |\n| **Minor construction/renovation** (NAICS 561210) | County government facilities maintenance – $1.2 M (2021‑24) | Cost‑effective, on‑time renovation projects under $2 M |\n\nOur team of 42 professionals includes **OSHA‑30 certified supervisors** and we maintain **$3 M single‑limit / $8 M aggregate bonding**—a proven foundation for the safety and financial assurances required on military installations.\n\nWe would welcome the opportunity to discuss how Larkspur can support Fort Bragg’s upcoming facilities projects, from preventive maintenance to small‑scale construction.  Please let us know a convenient time for a brief call or an on‑site meeting.\n\nThank you for considering Larkspur Field Services as a trusted partner to the Army community.\n\nRespectfully,  \n\n[Your Full Name]  \nBusiness Development Manager  \nLarkspur Field Services, LLC  \ninfo@larkspur.example.com  \n(555) 123‑4567 (optional)  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 463,
+ "cost_usd": 0.0031788,
+ "seconds": 2,
+ "error": null
+}

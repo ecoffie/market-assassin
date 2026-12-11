@@ -1,0 +1,89 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "nemotron-3-super",
+ "model": "nvidia/nemotron-3-super-120b-a12b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "\n\n**Subject:** Introduction of Larkspur Field Services LLC – SDVOSB Facilities Support  \n\n**To:** Small Business Office, Fort Bragg  \n\n---\n\nDear Small Business Office at Fort Bragg,\n\nI hope this message finds you well. My name is **[Your Name]**, Owner/Operator of Larkspur Field Services LLC, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) headquartered in Fayetteville, North Carolina.  \n\nWe specialize in:  \n- Facilities operations and maintenance (HVAC, electrical, plumbing)  \n- Grounds maintenance and snow removal  \n- Minor construction and renovation under $2 million  \n\nOur past performance includes facilities‑maintenance contracts for county government, HVAC replacement for a regional hospital, and subcontractor work on base grounds maintenance. We differentiate ourselves with a 24‑hour emergency response within 60 mi of Fayetteville and OSHA 30‑certified supervisors.  \n\nWe are eager to support Fort Bragg’s facility‑and‑grounds‑maintenance requirements and would welcome the opportunity to discuss how our capabilities align with your current and upcoming needs.  \n\nPlease find our capability statement attached for your review. I am available at your convenience for a brief conversation or meeting.  \n\nThank you for your time and consideration.  \n\nRespectfully,  \n\n**[Your Name]**  \nOwner/Operator  \nLarkspur Field Services LLC  \ninfo@larkspur.example.com  \n\n---  \n*Attachment: Larkspur Field Services LLC Capability Statement (as provided).*",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77545 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "US Army Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77535 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg Garrison"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77530 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "Fort Bragg",
+    "limit": 5
+   },
+   "result_excerpt": "{\"contacts\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"anchor\":\"department\",\"count\":0,\"emailable_count\":0,\"total\":0,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77515 remaining · this call used 15 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "US Army Fort Bragg",
+    "limit": 5
+   },
+   "result_excerpt": "{\"contacts\":[{\"contact_fullname\":\"SFC Kim, Eric\",\"contact_title\":\"Secondary Contact\",\"contact_email\":\"eric.k.kim.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Secondary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"AQ HQ RCO-HI\",\"dodaac\":\"W912CN\",\"office_code\":\"W912CN\",\"notice_solicitation_number\":\"W912CN27QA018\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Andrew Owens\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"andrew.m.owens16.civ@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"ACC-RI\",\"dodaac\":\"W519TC\",\"office_code\":\"W519TC\",\"notice_solicitation_number\":\"W519TC-27-Q-A697\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Deborah Belak\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"deborah.belak.civ@army.mil\",\"contact_phone\":\"5706157579\",\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"ACC-APG CONT CT TYAD OFC\",\"dodaac\":\"W51AA1\",\"office_code\":\"W51AA1\",\"notice_solicitation_number\":\"W51AA127QA004\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"SSG Jessica Nowlin\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"jessica.r.nowlin.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"AQ HQ RCO-HI\",\"dodaac\":\"W912CN\",\"office_code\":\"W912CN\",\"notice_solicitation_number\":\"W912CN27QA018\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Darryl Lesueur\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"darryl.r.lesueur.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"USA HCA\",\"dodaac\":\"W81K04\",\"office_code\":\"W81K04\",\"notice_solicitation_number\":\"W81K0427QA002\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"anchor\":\"agency-dodaac\",\"count\":5,\"emailable_count\":5,\"total\":6880,\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 77485 remaining · this call used 15 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "Fort Bragg",
+    "role": "small business",
+    "limit": 5
+   },
+   "result_excerpt": "{\"contacts\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"anchor\":\"department\",\"count\":0,\"emailable_count\":0,\"total\":0,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77470 remaining · this call used 15 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "Fort Bragg",
+    "search": "SBLO",
+    "limit": 5
+   },
+   "result_excerpt": "{\"contacts\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"anchor\":\"department\",\"count\":0,\"emailable_count\":0,\"total\":0,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77455 remaining · this call used 15 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "US Army",
+    "role": "small business",
+    "limit": 5
+   },
+   "result_excerpt": "{\"contacts\":[{\"contact_fullname\":\"SFC Kim, Eric\",\"contact_title\":\"Secondary Contact\",\"contact_email\":\"eric.k.kim.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Secondary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"AQ HQ RCO-HI\",\"dodaac\":\"W912CN\",\"office_code\":\"W912CN\",\"notice_solicitation_number\":\"W912CN27QA018\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Andrew Owens\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"andrew.m.owens16.civ@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"ACC-RI\",\"dodaac\":\"W519TC\",\"office_code\":\"W519TC\",\"notice_solicitation_number\":\"W519TC-27-Q-A697\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Deborah Belak\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"deborah.belak.civ@army.mil\",\"contact_phone\":\"5706157579\",\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"ACC-APG CONT CT TYAD OFC\",\"dodaac\":\"W51AA1\",\"office_code\":\"W51AA1\",\"notice_solicitation_number\":\"W51AA127QA004\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"SSG Jessica Nowlin\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"jessica.r.nowlin.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"AQ HQ RCO-HI\",\"dodaac\":\"W912CN\",\"office_code\":\"W912CN\",\"notice_solicitation_number\":\"W912CN27QA018\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Darryl Lesueur\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"darryl.r.lesueur.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"USA HCA\",\"dodaac\":\"W81K04\",\"office_code\":\"W81K04\",\"notice_solicitation_number\":\"W81K0427QA002\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"anchor\":\"agency-dodaac\",\"count\":5,\"emailable_count\":5,\"total\":6880,\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 77440 remaining · this call used 15 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "US Army Installation Management Command"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77435 remaining · this call used 5 credits."
+  }
+ ],
+ "rounds": 9,
+ "input_tokens": 306364,
+ "output_tokens": 1964,
+ "cost_usd": 0.023762899999999993,
+ "seconds": 28,
+ "error": null
+}

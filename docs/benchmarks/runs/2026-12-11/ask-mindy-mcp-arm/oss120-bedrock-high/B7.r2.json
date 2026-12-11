@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Subject: Introduction – Larkspur Field Services (SDVOSB) – Facilities & Maintenance Support for Fort Bragg  \n\nDear Small Business Office Team,  \n\nI hope this message finds you well. My name is [Your Name], Business Development Manager for **Larkspur Field Services, LLC**, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) headquartered in Fayetteville, NC. We specialize in delivering reliable facilities operations and maintenance services to government installations and would welcome the opportunity to support Fort Bragg’s mission‑critical needs.  \n\n**Core capabilities**  \n- **Facilities operations & maintenance** – HVAC, electrical, plumbing (NAICS 238220)  \n- **Grounds maintenance & snow removal** (NAICS 561730)  \n- **Minor construction & renovation** projects up to $2 M (NAICS 561210)  \n\nOur team of 42 skilled professionals includes OSHA‑30‑certified supervisors and maintains a 24‑hour emergency response capability within a 60‑mile radius of Fayetteville, ensuring rapid support for any urgent repairs.  \n\n**Recent performance highlights**  \n- County government facilities maintenance (2021‑2024) – $1.2 M  \n- Regional hospital HVAC replacement (2023) – $640 K  \n- Subcontractor on base grounds‑maintenance contract (2022‑2023) – $310 K  \n\nWe hold a $3 M single‑project and $8 M aggregate bonding capacity, positioning us to meet the financial requirements of Army installations.  \n\nI would appreciate the chance to discuss how Larkspur Field Services can become a trusted vendor for Fort Bragg’s facilities and grounds programs. Please feel free to contact me at [Phone] or info@larkspur.example.com.  \n\nThank you for your consideration.  \n\nRespectfully,  \n\n[Your Name]  \nBusiness Development Manager  \nLarkspur Field Services, LLC  \ninfo@larkspur.example.com  \n(555) 123‑4567  \nService‑Disabled Veteran‑Owned Small Business (SDVOSB)  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 1205,
+ "cost_usd": 0.003624,
+ "seconds": 11,
+ "error": null
+}

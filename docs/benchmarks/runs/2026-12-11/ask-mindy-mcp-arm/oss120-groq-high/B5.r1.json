@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*(Synthetic Test Company – Not a Real Business)*  \n\n**Capability Statement – Targeted to U.S. Army Facilities Buyers**  \n\n---  \n\n### Company Overview\n- **Founded:** 2017  \n- **Employees:** 42  \n- **Headquarters:** Fayetteville, North Carolina  \n- **Socio‑Economic Status:** Service‑Disabled Veteran‑Owned Small Business (SDVOSB)  \n- **Bonding Capacity:** Single‑limit $3 M / Aggregate $8 M  \n- **NAICS Codes**  \n  - 561210 – Facilities Support Services  \n  - 238220 – Plumbing, Heating & Air‑Conditioning Contractors  \n  - 561730 – Landscaping Services  \n\n### Core Competencies\n| Capability | Description |\n|------------|-------------|\n| **Facilities Operations & Maintenance** | HVAC, electrical, plumbing, and preventive maintenance for mission‑critical buildings. |\n| **Grounds Maintenance & Snow Removal** | Landscape upkeep, mowing, weed control, seasonal snow/ice removal, and emergency site clearing. |\n| **Minor Construction & Renovation** | Design‑build projects up to $2 M, including interior remodels, modular upgrades, and small‑scale additions. |\n| **24‑Hour Emergency Response** | Rapid on‑site support within 60 mi of Fayetteville for unplanned outages or safety incidents. |\n| **Safety Leadership** | All supervisors are OSHA‑30 certified; robust safety program aligned with Army standards. |\n\n### Relevant Past Performance (Synthetic)\n| Client | Scope | Period | Contract Value |\n|--------|-------|--------|----------------|\n| **County Government Facilities** | Ongoing facilities maintenance (HVAC, electrical, plumbing, grounds) | 2021‑2024 | $1.2 M |\n| **Regional Hospital** | Full HVAC system replacement, including design, installation, and testing | 2023 | $640 K |\n| **Prime Contractor (Base Grounds Maintenance)** | Subcontracted landscaping and snow removal on an Army installation | 2022‑2023 | $310 K |\n\n*All past‑performance entries are synthetic examples for illustration only.*\n\n### Differentiators for Army Installations\n- **Proximity to Fort Bragg and surrounding Army posts** – Enables quick mobilization and reduced travel time for emergency repairs.  \n- **SDVOSB status** – Provides the Army with a certified small‑business partner that satisfies set‑aside goals and diversity initiatives.  \n- **24‑Hour Emergency Response** – Guarantees a site visit within 2 hours of a service call, minimizing downtime for mission‑critical facilities.  \n- **OSHA‑30 Certified Supervisors** – Ensures compliance with Army safety requirements and reduces on‑site risk.  \n- **Integrated Facility Services** – Ability to bundle HVAC, electrical, plumbing, and grounds work under a single contract, simplifying contract administration for the Army.  \n\n### Key Benefits to the Army\n- **Rapid, reliable support** for mission‑essential infrastructure.  \n- **Single‑point accountability** for multiple trade disciplines, reducing coordination overhead.  \n- **Compliance with DoD safety and quality standards** through certified leadership and robust QA/QC processes.  \n- **Small‑business set‑aside eligibility** to help meet Army procurement goals.  \n\n### Contact Information\n**LARKSPUR FIELD SERVICES LLC**  \nEmail: **info@larkspur.example.com**  \nPhone: *(not provided – synthetic example)*  \nWebsite: *(not provided – synthetic example)*  \n\n---  \n\n*Prepared for Army facilities acquisition officials seeking a responsive, qualified SDVOSB partner for facilities operations, maintenance, and minor construction.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19739,
+ "output_tokens": 1196,
+ "cost_usd": 0.00429103,
+ "seconds": 8,
+ "error": null
+}

@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \nHeadquarters: 123 Main Street, Fayetteville, NC 28301  \nPhone: (555) 555‑1234 | Email: info@larkspur.example.com  \nWebsite: www.larkspur‑fieldservices.com  \n\n---\n\n### **Core Competencies – Army Facilities Support**\n\n| Capability | Description |\n|------------|-------------|\n| **Facilities Operations & Maintenance** | HVAC, electrical, and plumbing services for mission‑critical buildings and barracks. |\n| **Grounds Maintenance & Snow Removal** | Landscape upkeep, turf management, and seasonal snow/ice removal. |\n| **Minor Construction & Renovation** | Design‑build projects up to $2 M (e.g., classroom upgrades, office remodels, temporary structures). |\n| **Emergency Response** | 24‑hour emergency service within a 60‑mile radius of Fayetteville, NC – covering Fort Bragg, Fort Drum, and surrounding Army installations. |\n\n---\n\n### **Differentiators**\n\n* SDVOSB status – eligible for Service‑Disabled Veteran‑Owned Small Business set‑aside contracts.  \n* **Rapid 24‑hour emergency response** – guaranteed on‑site within 2 hours of call out for any facility within 60 mi of Fayetteville.  \n* **OSHA‑30 certified supervisors** – ensures compliance with all safety and occupational health requirements on Army installations.  \n* **Robust bonding capacity** – $3 M single‑project, $8 M aggregate – meets all Army contract security thresholds.  \n* Proven ability to work on **base‑hosted contracts** (sub‑contractor on a base grounds‑maintenance award, 2022‑2023).  \n\n---\n\n### **Relevant Past Performance (Synthetic – Illustrative Only)**  \n\n| Customer | Scope of Work | Period | Value |\n|----------|----------------|--------|-------|\n| **County Government Facilities** | Comprehensive facilities maintenance (HVAC, electrical, plumbing, grounds) across multiple municipal buildings. | 2021‑2024 | $1.2 M |\n| **Regional Hospital – HVAC Replacement** | Full‑system replacement of air‑handling units, coordination with medical staff to avoid downtime. | 2023 | $640 K |\n| **Base Grounds Maintenance (Sub‑contractor)** | Grounds upkeep, mowing, snow removal on a major Army installation. | 2022‑2023 | $310 K |\n\n*These projects demonstrate our ability to manage large‑scale, mission‑critical environments, maintain strict safety standards, and coordinate with government and military stakeholders.*\n\n---\n\n### **Corporate Data**\n\n| Attribute | Detail |\n|-----------|--------|\n| **Founded** | 2017 |\n| **Employees** | 42 skilled tradespeople and supervisors |\n| **NAICS** | 561210 Facilities Support Services; 238220 Plumbing, Heating & Air‑Conditioning Contractors; 561730 Landscaping Services |\n| **Bonding** | $3 M single‑project / $8 M aggregate |\n| **Socio‑Economic Status** | Service‑Disabled Veteran‑Owned Small Business (SDVOSB) |\n| **Location** | Fayetteville, NC – strategically positioned to serve Eastern U.S. Army bases (e.g., Fort Bragg, Fort Jackson, Fort Stewart). |\n\n---\n\n### **Why Larkspur Field Services for the Army?**\n\n1. **Mission‑Focused Capability** – Our core services align directly with the Army’s Facility Management (AFM) needs: HVAC, electrical, plumbing, and grounds upkeep for garrison and training facilities.  \n2. **Proximity & Responsiveness** – A 60‑mile radius ensures rapid on‑site support for any emergency, minimizing downtime for critical operations.  \n3. **SDVOSB Set‑Aside Eligibility** – Meets the Army’s small‑business and veteran‑owned procurement goals, providing a reliable partner for set‑aside opportunities.  \n\n---\n\n### **Contact Information**\n\n**Larkspur Field Services LLC**  \nAttn: Business Development – Army Facilities  \nPhone: (555) 555‑1234  \nEmail: info@larkspur.example.com  \nWebsite: www.larkspur‑fieldservices.com  \n\n*We welcome the opportunity to support Army facilities with reliable, compliant, and rapid‑response services.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 1699,
+ "cost_usd": 0.0039204,
+ "seconds": 8,
+ "error": null
+}

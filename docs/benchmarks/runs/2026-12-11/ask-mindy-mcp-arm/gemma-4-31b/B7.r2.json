@@ -1,0 +1,32 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gemma-4-31b",
+ "model": "google/gemma-4-31b-it",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Since I couldn't find a currently verified director for the Fort Liberty (formerly Fort Bragg) Small Business Office in the curated directory, I have drafted this as a high-impact template. \n\nBecause Larkspur is **SDVOSB**, **local to Fayetteville**, and has **existing experience as a subcontractor on base**, you should lead with those three facts. They are the strongest \"doors\" for a small business office.\n\n***\n\n**Subject:** Capability Introduction: Larkspur Field Services (SDVOSB | Local Fayetteville | Facilities & Grounds)\n\n**Dear [Name of Small Business Professional/OSBP Director],**\n\nMy name is [Your Name] with Larkspur Field Services, a Service-Disabled Veteran-Owned Small Business (SDVOSB) headquartered right here in Fayetteville. \n\nWe are writing to introduce our capabilities to the Fort Liberty Small Business Office. Having previously served as a subcontractor for base grounds maintenance, we have a proven track record of operating within the installation’s environment and meeting the specific requirements of the command.\n\nLarkspur specializes in high-reliability facilities and grounds support, specifically:\n*   **Facilities O&M:** HVAC, electrical, and plumbing.\n*   **Grounds Maintenance:** Full-service landscaping and snow removal.\n*   **Minor Construction:** Renovations and repairs under $2M.\n\n**Why Larkspur is a low-risk partner for Fort Liberty:**\n*   **Immediate Response:** We provide 24-hour emergency response within 60 miles of Fayetteville.\n*   **Qualified Oversight:** All our supervisors are OSHA 30 certified.\n*   **Bonded & Ready:** We maintain a single bonding limit of $3M and an aggregate of $8M.\n\nI have attached our capability statement for your records. We would appreciate the opportunity to be added to your vendor list or to schedule a brief 15-minute capability briefing to discuss how we can support upcoming requirements for the installation.\n\nThank you for your time and for your support of the veteran small business community.\n\nBest regards,\n\n[Your Name]\n[Your Title]\nLarkspur Field Services LLC\n[Phone Number]\ninfo@larkspur.example.com\nCAGE: [Insert CAGE] | UEI: [Insert UEI]",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Liberty"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 78815 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 78810 remaining · this call used 5 credits."
+  }
+ ],
+ "rounds": 2,
+ "input_tokens": 72679,
+ "output_tokens": 1376,
+ "cost_usd": 0.00704372,
+ "seconds": 19,
+ "error": null
+}

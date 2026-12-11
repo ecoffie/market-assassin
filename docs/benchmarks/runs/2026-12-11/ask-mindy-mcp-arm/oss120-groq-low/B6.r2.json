@@ -1,0 +1,22 @@
+{
+ "id": "B6",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**What share SDVOSBs are supposed to get**\n\n- By law, **Service‑Disabled Veteran‑Owned Small Businesses (SDVOSBs) are targeted for 3 percent of all federal contracting dollars**. That is the statutory goal set in the Small Business Act (23 U.S.C. §  644(g)) and reinforced in recent appropriations bills.\n\n**Where to start**\n\n1. **Register and certify** – Make sure your SDVOSB is fully registered in SAM and that the SDVOSB certification is current. If you haven’t done the certification yet, the SBA’s [Veteran‑Owned Business Certification Portal (Vets.gov)](https://www.sba.gov/federal-contracting/contracting-guide/contracting-101/small-business-programs/sdvob) is the place to start.\n\n2. **Connect with the Small‑Business Liaison Office (SBLO) for the agencies you want to sell to** – Each federal agency (and many of its sub‑agencies) has a dedicated SBLO who can tell you about upcoming SDVOSB‑set‑aside opportunities, forecasted spend, and agency‑specific “doorways.” A quick way to get the contact is to ask for the SBLO for the agency of interest (e.g., DoD, VA, GSA).  \n\n3. **Look at agency forecasts and “coming‑soon” opportunities** – The Mindy platform surfaces three horizons of work:\n   - **Open Now** – live SAM solicitations you can bid on today.  \n   - **Coming Back** – contracts that are likely to recompete (you can start relationship‑building now).  \n   - **Coming Soon** – agency forecasts that flag future spend (great for early‑in‑the‑process outreach).  \n\n   Start by pulling the **“Coming Soon”** forecast for agencies that historically award SDVOSB work (e.g., Department of Defense, Department of Veterans Affairs, GSA). Forecasts show the estimated dollar value, the NAICS code, and whether an SDVOSB set‑aside is expected.\n\n4. **Target the “prime‑contractor” route** – Many SDVOSBs win work as subcontractors on larger prime contracts that have SDVOSB set‑aside goals. Use the **“find capable contractors”** tool to discover primes that already have SDVOSB‑set‑aside awards in your market. Those primes are often looking for qualified SDVOSB partners.\n\n5. **Attend agency‑specific outreach events** – Federal events such as **Industry Days, Source‑Sought webinars, and SBA‑run “Veteran Business Outreach” sessions** are where agencies announce upcoming SDVOSB opportunities and where you can meet SBLOs and contracting officers.  \n\n6. **Build a capability statement that speaks the buyer’s language** – After you have a few target agencies/forecasts, craft a one‑page capability statement that:\n   - Highlights your SDVOSB status right at the top.  \n   - Matches the **buyer‑vocabulary** (keywords that appear in winning contracts for the relevant NAICS).  \n   - Shows past performance that aligns with the forecasted work (even subcontracting experience counts).  \n\n   The statement should be concise (1 page), include your CAGE/UEI, and list the **set‑aside programs you are eligible for** (SDVOSB, 8(a), HUBZone, etc.).\n\n7. **Set up a market watch** – Once you have a handful of agencies/forecasts, you can ask Mindy to **schedule a daily or weekly watch** on those filters. That way you’ll get email alerts as soon as a new SDVOSB‑set‑aside solicitation posts.\n\n---\n\n**Next concrete step:**  \n\n*Pick one agency you’d like to pursue (e.g., Department of Defense, VA, or GSA) and let me know. I’ll pull the latest “Coming Soon” forecast for that agency, show the estimated SDVOSB spend, and give you the SBLO contact information to start the conversation.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19491,
+ "output_tokens": 976,
+ "cost_usd": 0.00401203,
+ "seconds": 2,
+ "error": null
+}
