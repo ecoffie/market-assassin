@@ -423,6 +423,17 @@ export function describeResearchError(err: unknown): { class: string; status: nu
   };
 }
 
+/**
+ * Why a research turn failed, for machines (eval runners), never shown to a customer. `provider_quota`: the model
+ * provider refused for billing (the account's credit ran out). Every later turn fails the same way within ~150 ms
+ * until someone adds credit, so a runner must stop rather than spend its whole prompt list on it (2026-12-04/05:
+ * 782 turns failed that way). Anything else is `provider_error`.
+ */
+export type ResearchFailureReason = 'provider_quota' | 'provider_error';
+export function researchFailureReason(failure: { class: string; status: number | null }): ResearchFailureReason {
+  return failure.class === 'credit_balance_too_low' || failure.class === 'billing_error' || failure.status === 402 ? 'provider_quota' : 'provider_error';
+}
+
 /** Did the customer ask for a report or assessment (a written deliverable), in their own words? */
 export function wantsReport(customerWords: string): boolean {
   return isDocumentCreationRequest(customerWords) || /\b(report|assessment|write[- ]?up|dossier|profile document)\b/i.test(customerWords || '');

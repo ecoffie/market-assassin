@@ -16,7 +16,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { askChat, type ChatTurn } from '../../src/lib/chat/eval/chat-client';
+import { askChat, isProviderQuotaFailure, type ChatTurn } from '../../src/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '../../src/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '../../src/lib/chat/eval/competition-grade';
 import { loadBenchmarkPrompts, gradeRow, judgeRow, evidenceText } from '../../src/lib/chat/eval/benchmark-run';
@@ -109,6 +109,8 @@ async function ask(config: string, message: string, sessionId: string, extra: { 
     host: origin.origin, email: email!, token: token!, message, sessionId, history: extra.history, surface: extra.surface, timeoutMs: 240_000,
     extraHeaders: { [STAGING_CONFIG_HEADER]: config, ...(bypass ? { 'x-vercel-protection-bypass': bypass } : {}) },
   });
+  // Credit exhausted: every later turn fails the same way, so stop before the next item.
+  if (isProviderQuotaFailure(turn.error)) stopped ??= `model provider credit exhausted (at ${config})`;
   const u = turnUsage(turn.usage);
   spent += u.cost_usd;
   // Every turn that RUNS counts (a follow-up's ungraded parent too): one unmeasured turn blanks the published spend.
@@ -127,6 +129,7 @@ async function runConfig(config: string): Promise<EvalItem[]> {
   const items: EvalItem[] = [];
   // An unmeasured turn makes the budget unenforceable: stop before the next paid call (like the shared spendTracker).
   const over = () => {
+    if (stopped) return true;
     if (unmeasuredTurns > 0) { stopped = `cost unmeasured on ${unmeasuredTurns} turn(s): budget cannot be enforced (before ${config})`; return true; }
     if (spent >= budget) { stopped = `budget $${budget} reached ($${spent.toFixed(4)} estimated) before ${config}`; return true; }
     return false;
