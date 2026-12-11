@@ -431,7 +431,8 @@ answers (`--redecide`, no spend), both v1 wrong calls become unknown. Tuned on t
   `140D0423C0082` → kept, both with the labelled follow-on. The model said it could not find an answer on 11 of the 16 (recent
   awards are often not indexed yet, as in T4); v2 held back 3 more. Two decisive calls are far too few to show the step is
   reliable; it shows only that it did not mislead on this set. Spend: the key meter read $0.00, because usage lags the calls; the
-  real spend is unknown, not $0 (the runner now polls for up to 90 s and reports `null` when usage hasn't moved).
+  real spend was not measured: the key was shared with other runs at the same time, so it is recorded as **about $1.25, estimated from
+  the per-call rate, not measured** (the runner now polls for up to 90 s and reports `null` when usage hasn't moved).
 - **Re-decide mismatch, explained and fixed:** the benchmarks session's free re-decide at `1d326df1` gave 12/0/19 (109) and
   6/0/10 (held-out), against 14/0/17 and 9/0/7 here. Cause: their award-lookup cache was filled at `7c20ee8d` (contracts only),
   and it replayed stale "not found" results for IDVs (2 on 109, 3 on held-out). The cache is now versioned with the lookup and
