@@ -14,6 +14,7 @@ const EXEMPT: Record<string, string> = {
   'src/app/api/cron/check-provider-health/route.ts': 'GET /models health probes (unbilled)',
   'src/lib/ops/credential-health.ts': 'GET /models credential probe (unbilled)',
   'src/lib/chat/planner-config.ts': 'endpoint URL constants only; the chat route makes and logs the calls',
+  'src/lib/chat/anthropic-answer.ts': 'streams usage in its final SSE frame; the chat route logs it with the answer (recordAnswerUsage)',
   'src/lib/ask-mindy/research-mode.ts': 'returns loop usage; the chat route logs research_mode / research_mode_failed',
   'src/lib/ask-mindy/analyst.ts': 'returns usage; the chat route logs intelligence_gate_analyst',
   'src/lib/ask-mindy/evaluator.ts': 'returns usage; the chat route logs intelligence_gate_evaluator',
