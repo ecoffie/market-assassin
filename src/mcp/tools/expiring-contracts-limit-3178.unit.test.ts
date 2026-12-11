@@ -293,4 +293,102 @@ describe('#3178 get_expiring_contracts honors limit and competition order', () =
       else process.env.MCP_ENABLE_AI_HINT = prev;
     }
   });
+  describe('intent filter never skips a matching page row (Reviewer A item 1)', () => {
+    type Kind = 'standalone' | 'order' | 'unresolved';
+    const spec: Array<[string, Kind, boolean]> = [
+      ['S0', 'standalone', true], ['S1', 'standalone', false], ['O2', 'order', true], ['U3', 'unresolved', false], ['S4', 'standalone', true],
+      ['S5', 'standalone', true], ['O6', 'order', true], ['S7', 'standalone', false], ['U8', 'unresolved', false], ['S9', 'standalone', true],
+      ['S10', 'standalone', true], ['O11', 'order', false], ['S12', 'standalone', true], ['O13', 'order', true], ['S14', 'standalone', true],
+    ];
+    const db = spec.map(([id, kind], i) => {
+      const end = `2027-05-${String(i + 1).padStart(2, '0')}`;
+      if (kind === 'standalone') return standaloneRow(id, end);
+      return {
+        ...standaloneRow(id, end),
+        award_kind: 'order_under_vehicle',
+        parent_vehicle_piid: kind === 'order' ? `VEH-${id}` : null,
+        parent_vehicle_id: kind === 'order' ? `CONT_IDV_${id}` : null,
+      };
+    });
+    const matches = new Set(spec.filter(([, , m]) => m).map(([id]) => id));
+    // Unresolved orders carry no competition facts, so the intent filter never removes them: they are listed regardless.
+    const expectedEverywhere = new Set([...matches, ...spec.filter(([, k]) => k === 'unresolved').map(([id]) => id)]);
+    const POOLED = ['S9', 'S10', 'S12', 'S14'];
+
+    const installDb = () => queryMock.mockImplementation(async (q: { upperExclusive?: boolean; offset?: number; limit?: number; competitionPool?: unknown }) => {
+      if (q.upperExclusive) return { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW };
+      const offset = q.offset ?? 0;
+      const limit = q.limit ?? 50;
+      const page = db.slice(offset, offset + limit);
+      const withPool = offset === 0 && !!q.competitionPool;
+      const pooled = withPool ? db.filter((r) => POOLED.includes(r.contract_id) && !page.includes(r)) : [];
+      return {
+        contracts: [...page, ...pooled].map((r) => ({ ...r })),
+        total: db.length,
+        count: db.length,
+        page_returned: page.length,
+        page_consumed: page.length,
+        duplicates_collapsed: 0,
+        degraded: false,
+        window: WINDOW,
+        ...(withPool ? { pool: { ranked: db.length, top_ids: [...POOLED, ...db.map((r) => r.contract_id)], truncated: false, degraded: false } } : {}),
+      };
+    });
+    const deps = {
+      vehicleLookup: async () => null,
+      competition: {
+        lookup: async (id: string): Promise<AwardCompetitionFields | null> => {
+          const bare = id.replace(/^CONT_IDV_/, '');
+          return matches.has(bare)
+            ? { extent_competed: 'C', extent_competed_description: 'NOT COMPETED', number_of_offers_received: '1' }
+            : { extent_competed: 'A', extent_competed_description: 'FULL AND OPEN COMPETITION', number_of_offers_received: '4' };
+        },
+      },
+    } as never;
+    const idsOf = (r: Awaited<ReturnType<typeof expiringContracts>>) => [
+      ...r.contracts.map((c) => c.contract_id),
+      ...r.expiring_orders_in_window.map((o) => o.contract_id),
+      ...r.unresolved_orders.map((o) => o.contract_id),
+    ];
+
+    async function walk(args: { competition?: 'not_competed'; max_offers?: number }) {
+      const pages: string[][] = [];
+      let offset = 0;
+      for (let guard = 0; guard < 10; guard++) {
+        const r = await expiringContracts({ naics: '561720', limit: 5, offset, ...args }, deps);
+        const ids = idsOf(r);
+        expect(ids.length).toBeLessThanOrEqual(5);
+        pages.push(ids);
+        const next = r._meta.page?.next_offset;
+        if (next == null) break;
+        offset = next;
+      }
+      return pages;
+    }
+
+    it('max_offers=1: page 1 keeps every matching DB page row (orders and unresolved included) and the pooled extras only fill leftover budget', async () => {
+      installDb();
+      const pages = await walk({ max_offers: 1 });
+      expect(pages).toHaveLength(3);
+      for (const id of ['S0', 'O2', 'U3', 'S4']) expect(pages[0]).toContain(id);
+      expect(pages[0]).toHaveLength(5);
+      expect(new Set(pages.flat())).toEqual(expectedEverywhere);
+    });
+
+    it('competition=not_competed: every matching row appears across successive pages', async () => {
+      installDb();
+      const pages = await walk({ competition: 'not_competed' });
+      expect(new Set(pages.flat())).toEqual(expectedEverywhere);
+      for (const id of ['S0', 'O2', 'U3', 'S4']) expect(pages[0]).toContain(id);
+    });
+
+    it('a smaller limit still keeps every matching page row (limit=4 page = S0,S1,O2,U3) and cursor advances over exactly that page', async () => {
+      installDb();
+      const r = await expiringContracts({ naics: '561720', limit: 4, max_offers: 1 }, deps);
+      const ids = idsOf(r);
+      for (const id of ['S0', 'O2', 'U3']) expect(ids).toContain(id);
+      expect(ids).toHaveLength(4);
+      expect(r._meta.page).toMatchObject({ offset: 0, limit: 4, next_offset: 4, has_more: true });
+    });
+  });
 });

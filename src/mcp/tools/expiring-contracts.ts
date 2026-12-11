@@ -555,11 +555,22 @@ export async function expiringContracts(
     withCompetition = orderCompetedFirst(withCompetition);
     ordersOut = orderCompetedFirst(ordersOut);
   }
-  const contractsOut = withCompetition.slice(0, pageLimit);
-  const ordersBudget = Math.max(0, pageLimit - contractsOut.length);
-  const boundedOrdersOut = ordersOut.slice(0, ordersBudget);
-  const unresolvedBudget = Math.max(0, ordersBudget - boundedOrdersOut.length);
-  const boundedUnresolved = unresolved.slice(0, unresolvedBudget);
+  // The cursor advances past EVERY DB page row (page_consumed), so a page row that survives the intent filter is
+  // never cut here: the budget trims only the pooled extras (rows that joined page 1 from the full-set ranking).
+  // Page rows number <= page_returned <= pageLimit, so they always fit; extras take whatever budget is left.
+  const pageRowCount = res.page_returned ?? pageLimit;
+  const pageRowIds = new Set(activeRows.slice(0, pageRowCount).map((c) => c.contract_id));
+  const isPageRow = (c: { contract_id: string }) => pageRowIds.has(c.contract_id);
+  let extrasBudget = Math.max(0, pageLimit - withCompetition.filter(isPageRow).length - ordersOut.filter(isPageRow).length - unresolved.filter(isPageRow).length);
+  const withExtrasBudget = <T extends { contract_id: string }>(list: T[]): T[] => list.filter((c) => {
+    if (isPageRow(c)) return true;
+    if (extrasBudget <= 0) return false;
+    extrasBudget--;
+    return true;
+  });
+  const contractsOut = withExtrasBudget(withCompetition);
+  const boundedOrdersOut = withExtrasBudget(ordersOut);
+  const boundedUnresolved = withExtrasBudget(unresolved);
   const keptOrderIds = new Set(boundedOrdersOut.map((o) => o.contract_id));
   const boundedVehicles = vehicles
     .map((v) => {
