@@ -30,7 +30,7 @@ npx tsx scripts/gao-protest-time/identify-bq.mts
 ```
 
 ```bash
-NODE_USE_ENV_PROXY=1 npx tsx scripts/gao-protest-time/history.mts --pass b
+NODE_USE_ENV_PROXY=1 npx tsx scripts/gao-protest-time/history.mts --pass b --max-wait-min 90
 ```
 
 ```bash
