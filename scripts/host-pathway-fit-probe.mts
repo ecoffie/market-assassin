@@ -49,7 +49,7 @@ async function main() {
   ].join('\n');
 
   const resp = await client.messages.create({
-    model: 'claude-sonnet-4-5',
+    model: 'claude-sonnet-5-5',
     max_tokens: 2500,
     system,
     messages: [

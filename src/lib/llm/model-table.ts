@@ -11,8 +11,10 @@
  * Changing a default here is a model decision (Eric's), not a refactor.
  *
  * Env overrides keep their names and semantics. A slot's `env` names the variable that replaces `default` when it is
- * set and non-empty; `groq: true` means the Groq rule instead (groqModelFromEnv: a retired Groq ID is ignored).
+ * set and non-empty; `groq: true` means the Groq rule instead (groqModelFromEnv: a retired Groq ID is ignored), and an
+ * Anthropic slot ignores an override that names a retired Claude model (claudeModelFromEnv).
  */
+import { CLAUDE_FAST_MODEL, CLAUDE_PREMIUM_MODEL, CLAUDE_QUALITY_MODEL, claudeModelFromEnv } from './claude-models';
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqModelFromEnv } from './groq-models';
 
 export type ModelProvider = 'openai' | 'anthropic' | 'groq' | 'grok';
@@ -53,6 +55,7 @@ type Env = Record<string, string | undefined>;
 export function resolveSlot(slot: ModelSlot, env: Env = process.env): string {
   const raw = slot.env ? env[slot.env] : undefined;
   if (slot.groq) return groqModelFromEnv(raw, slot.default);
+  if (slot.provider === 'anthropic') return claudeModelFromEnv(raw, slot.default);
   return raw || slot.default;
 }
 
@@ -75,6 +78,7 @@ const L = CALL_LLM_SLOTS;
 // ── Briefings (src/lib/briefings/delivery/llm-router.ts) ────────────────────────────────────────────────────────────
 // Env is read once, when llm-router.ts loads. The pursuit env names are historical: the OpenAI slot reads
 // BRIEFING_PURSUIT_FALLBACK_MODEL and Anthropic reads BRIEFING_PURSUIT_PRIMARY_MODEL (Claude was moved behind OpenAI).
+// The Claude fallbacks were Haiku 3.5 / Sonnet 4 / Opus 4 until those retired; claude-models.ts names the successors.
 
 const briefingOpenAi = (env: string): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: 'gpt-4o-mini', reasoningEffort: null });
 const briefingGroq = (env?: string): ModelSlot => ({ id: 'groq', provider: 'groq', ...(env ? { env, groq: true as const } : {}), default: GROQ_LARGE_MODEL, reasoningEffort: 'low' });
@@ -102,17 +106,17 @@ export const MODEL_TABLE: readonly ModelJob[] = [
   {
     job: 'briefing.daily', surface: 'briefings',
     primary: briefingOpenAi('BRIEFING_DAILY_PRIMARY_MODEL'),
-    fallbacks: [briefingGroq('BRIEFING_DAILY_GROQ_MODEL'), briefingClaude('BRIEFING_DAILY_FALLBACK_MODEL', 'claude-3-5-haiku-latest')],
+    fallbacks: [briefingGroq('BRIEFING_DAILY_GROQ_MODEL'), briefingClaude('BRIEFING_DAILY_FALLBACK_MODEL', CLAUDE_FAST_MODEL)],
   },
   {
     job: 'briefing.weekly', surface: 'briefings',
     primary: briefingOpenAi('BRIEFING_WEEKLY_PRIMARY_MODEL'),
-    fallbacks: [briefingGroq('BRIEFING_WEEKLY_GROQ_MODEL'), briefingClaude('BRIEFING_WEEKLY_FALLBACK_MODEL', 'claude-sonnet-4-20250514')],
+    fallbacks: [briefingGroq('BRIEFING_WEEKLY_GROQ_MODEL'), briefingClaude('BRIEFING_WEEKLY_FALLBACK_MODEL', CLAUDE_QUALITY_MODEL)],
   },
   {
     job: 'briefing.pursuit', surface: 'briefings',
     primary: briefingOpenAi('BRIEFING_PURSUIT_FALLBACK_MODEL'),
-    fallbacks: [briefingGroq(), briefingClaude('BRIEFING_PURSUIT_PRIMARY_MODEL', 'claude-opus-4-20250514')],
+    fallbacks: [briefingGroq(), briefingClaude('BRIEFING_PURSUIT_PRIMARY_MODEL', CLAUDE_PREMIUM_MODEL)],
   },
   {
     job: 'ask-mindy.planner', surface: 'ask-mindy', primary: ASK_MINDY_SLOTS.chat, fallbacks: [],

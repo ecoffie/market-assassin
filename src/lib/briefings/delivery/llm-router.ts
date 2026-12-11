@@ -1,5 +1,6 @@
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { groqChatParams } from '@/lib/llm/groq-models';
+import { claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
 import { jobSlots, resolveSlot } from '@/lib/llm/model-table';
 
 export type BriefingTask = 'daily' | 'weekly' | 'pursuit';
@@ -70,7 +71,8 @@ async function generateWithAnthropic(
     },
     body: JSON.stringify({
       model,
-      max_tokens: maxTokens,
+      // Claude 5.x thinks by default: low effort plus headroom so thinking cannot eat the briefing budget.
+      ...claudeShortCallParams(model, maxTokens),
       messages: [{ role: 'user', content: prompt }],
     }),
   });
@@ -84,7 +86,7 @@ async function generateWithAnthropic(
     usage?: { input_tokens?: number; output_tokens?: number };
   };
 
-  const text = data.content?.find((item) => item.type === 'text')?.text;
+  const text = claudeResponseText(data.content);
   if (!text) {
     throw new Error('Anthropic returned no text content');
   }

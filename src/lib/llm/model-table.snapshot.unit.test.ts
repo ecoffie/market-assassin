@@ -262,7 +262,7 @@ describe('briefings: resolved chain per task', () => {
   it('Anthropic reached through BRIEFING_ANTHROPIC_API_KEY alone', async () => {
     expect(await briefingChain({ BRIEFING_ANTHROPIC_API_KEY: 'k' }, 'weekly')).toMatchInlineSnapshot(`
       [
-        "anthropic claude-sonnet-4-20250514 {"max_tokens":500}",
+        "anthropic claude-sonnet-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
       ]
     `);
   });

@@ -9,6 +9,7 @@
 
 import { UNSUBSCRIBE_URL_PLACEHOLDER } from '@/lib/email/unsubscribe';
 import Anthropic from '@anthropic-ai/sdk';
+import { CLAUDE_QUALITY_MODEL, claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
 import { SAMOpportunity } from '@/lib/briefings/pipelines/sam-gov';
 import agencySatData from '@/data/agency-sat-friendliness.json';
 import { generateTrackingPixel, generateTrackedLink } from '@/lib/engagement';
@@ -652,14 +653,14 @@ Return JSON:
 Return ONLY valid JSON.`;
 
       const message = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 2000,
+        model: CLAUDE_QUALITY_MODEL,
+        ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 2000),
         messages: [{ role: 'user', content: prompt }],
       });
       // Cost attribution (#2970): this direct Claude call logged nothing.
-      void recordLlmUsage({ tool: 'briefing_email', job: 'sam_green', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
+      void recordLlmUsage({ tool: 'briefing_email', job: 'sam_green', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-      const text = message.content[0].type === 'text' ? message.content[0].text : '';
+      const text = claudeResponseText(message.content);
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const data = JSON.parse(jsonMatch[0]);
