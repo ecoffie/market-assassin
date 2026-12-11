@@ -10,7 +10,7 @@
  * `answerPrimary` deliberately names a model that does not exist, so the provider returns a
  * real error and the route's REAL fallback path is exercised end to end.
  */
-import type { ReasoningEffort } from './planner-config';
+import { DEFAULT_ANSWER_FALLBACK, type ReasoningEffort } from './planner-config';
 import type { ClaudeEffort } from './anthropic-answer';
 
 export const STAGING_CONFIG_HEADER = 'x-ask-mindy-staging-config';
@@ -45,7 +45,7 @@ export interface StagingModelConfig {
 }
 
 /** The eval answer fallback: the code default, so a fallback-answered item is visible (trace_usage.answer.fallback). */
-const EVAL_FALLBACK = 'openai:gpt-4o-mini';
+const EVAL_FALLBACK = `${DEFAULT_ANSWER_FALLBACK.provider}:${DEFAULT_ANSWER_FALLBACK.model}`;
 
 function claudeArm(name: string, model: string, effort: ClaudeEffort): Record<string, StagingModelConfig> {
   return { [name]: { env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort } };

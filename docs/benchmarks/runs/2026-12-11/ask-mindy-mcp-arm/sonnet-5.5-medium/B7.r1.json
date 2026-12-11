@@ -1,0 +1,24 @@
+{
+ "id": "B7",
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "sonnet-5.5-medium",
+ "model": "anthropic/claude-sonnet-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "I couldn't find a Fort Bragg small business office in Mindy's directory, so I have no verified contact name or email. Don't guess an address. Check the MICC\u2013Fort Bragg (Mission and Installation Contracting Command) small business page, or ask the installation's main contracting office for the right person.\n\nHere's a draft:\n\n---\n\n**Subject:** Introduction: Larkspur Field Services (SDVOSB, Fayetteville) \u2013 facilities O&M, grounds, minor construction\n\nDear Small Business Office team,\n\nI'm writing to introduce Larkspur Field Services LLC, a Fayetteville-based service-disabled veteran-owned small business. We'd like to be considered for upcoming Fort Bragg requirements and to learn how to get on your vendor and outreach lists.\n\nWe've been in business since 2017 and have 42 employees. We work in three areas:\n\n- **Facilities operations and maintenance:** HVAC, electrical and plumbing\n- **Grounds maintenance and snow removal**\n- **Minor construction and renovation** under $2 million\n\nRecent work includes:\n\n- County government facilities maintenance, 2021\u20132024 ($1.2M)\n- A regional hospital HVAC replacement, 2023 ($640K)\n- Subcontract support to a prime on base grounds maintenance, 2022\u20132023 ($310K)\n\nWe offer 24-hour emergency response within 60 miles of Fayetteville and OSHA 30-certified supervisors. Our bonding capacity is $3M single and $8M aggregate. Our NAICS codes are 561210, 238220 and 561730.\n\nCould we schedule a short call, or could you tell us about upcoming industry days, sources-sought notices, or the best way to be considered as a prime or subcontractor? I'm happy to send our full capability statement.\n\nThank you for your time.\n\nSincerely,\n[Name, Title]\nLarkspur Field Services LLC\ninfo@larkspur.example.com | [phone]\n[UEI / CAGE]\n\n---\n\nBefore you send it:\n- **SDVOSB status:** Your capability statement lists it, but I haven't verified it. Confirm your SAM.gov registration and VA certification are current, because buyers will check.\n- **Placeholders:** Fill in your name, phone and UEI/CAGE. Attach the capability statement.\n- **Past performance:** The base grounds maintenance work was as a subcontractor. The email says so.\n\nI can also look for open or upcoming Fort Bragg opportunities in your NAICS codes to reference in the email, if you'd like.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 82500 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 76363,
+ "output_tokens": 1208,
+ "cost_usd": 0.164806,
+ "seconds": 12,
+ "error": null
+}
