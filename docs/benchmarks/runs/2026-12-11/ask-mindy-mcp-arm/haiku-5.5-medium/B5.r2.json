@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "haiku-5.5-medium",
+ "model": "anthropic/claude-haiku-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# Capability Statement: Larkspur Field Services LLC\n\n*Draft for Army facilities buyers. Source: the company's file you provided. Items marked **[owner-asserted]** come from the company and I have not verified them against public records.*\n\n**Headline:** Facilities operations, maintenance, and light renovation for government installations in the Fayetteville, NC region, with 24-hour emergency response within 60 miles.\n\n**Who we are**\nLarkspur Field Services LLC is a Fayetteville, North Carolina company founded in 2017 with 42 employees. We maintain and repair building systems, keep grounds in order, and perform minor construction and renovation under $2 million. We are a Service-Disabled Veteran-Owned Small Business **[owner-asserted; verify current SAM status before relying on it]**.\n\n**Core capabilities**\n- Facilities operations and maintenance: HVAC, electrical, and plumbing\n- HVAC replacement and mechanical system work\n- Grounds maintenance and snow removal\n- Minor construction and renovation under $2 million\n\n**Why buyers work with us**\n- 24-hour emergency response within 60 miles of Fayetteville\n- OSHA 30-certified supervisors **[owner-asserted; certificates available on request]**\n- Bonding capacity of $3 million per job and $8 million aggregate **[owner-asserted]**\n\n**Relevant past performance**\n- **County government facilities maintenance**, 2021\u20132024, $1.2 million. Customer: county government. Scope: facilities maintenance.\n- **Regional hospital HVAC replacement**, 2023, $640,000. Customer: regional hospital. Scope: HVAC replacement.\n- **Base grounds maintenance (subcontract)**, 2022\u20132023, $310,000. Role: subcontractor to a prime contractor. Scope: grounds maintenance on a military base.\n\n**Company data**\n- UEI / CAGE: [insert from SAM registration]\n- NAICS: 561210 Facilities Support Services; 238220 Plumbing, Heating and Air-Conditioning Contractors; 561730 Landscaping Services\n- Headquarters: Fayetteville, North Carolina\n- Contact: info@larkspur.example.com\n\n**Notes before you send this**\n- **Lead with the base grounds subcontract, not as a prime award.** It shows military installation experience, but it was a subcontract, so describe it that way.\n- **Avoid these claims:** Army prime past performance, Army-specific contract vehicles, or any SDVOSB set-aside eligibility until SAM status is confirmed.\n- **Your file says it is a synthetic test company.** Remove that line before this goes to any real buyer, and replace the example email and placeholder values with real ones.\n\n**The single most important missing proof:** A prime contract with a federal or Army facilities customer. Your strongest federal evidence right now is the subcontract. If you have a federal prime reference, add it. Would you like me to check whether the SDVOSB status and NAICS codes show up in SAM so the claims are backed by a public record?",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 38004,
+ "output_tokens": 1815,
+ "cost_usd": 0.0047079,
+ "seconds": 9,
+ "error": null
+}

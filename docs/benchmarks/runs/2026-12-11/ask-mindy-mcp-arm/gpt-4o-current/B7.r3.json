@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-4o-current",
+ "model": "openai/gpt-4o",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Here's a draft for your introduction email to the small business office at Fort Bragg:\n\n---\n\nSubject: Introduction to Larkspur Field Services LLC - SDVOSB Capabilities\n\nDear [Recipient's Name],\n\nI hope this message finds you well. My name is [Your Name], and I am reaching out on behalf of Larkspur Field Services LLC, a Service-Disabled Veteran-Owned Small Business (SDVOSB) based in Fayetteville, North Carolina.\n\nWe specialize in facilities operations and maintenance, grounds maintenance, and minor construction and renovation projects under $2 million. Our team is committed to delivering high-quality services with a focus on safety and efficiency, as demonstrated by our OSHA 30 certified supervisors and our 24-hour emergency response capability within 60 miles of Fayetteville.\n\nSince our founding in 2017, we have successfully completed projects for county government facilities and regional hospitals, and have served as a subcontractor on base grounds maintenance. We are eager to explore opportunities to support Fort Bragg with our expertise and capabilities.\n\nPlease find our capability statement attached for more detailed information about our services and past performance.\n\nWe would appreciate the opportunity to discuss how we can assist Fort Bragg in meeting its facilities and maintenance needs. Please feel free to contact us at your convenience.\n\nThank you for your time and consideration.\n\nWarm regards,\n\n[Your Full Name]  \n[Your Position]  \nLarkspur Field Services LLC  \ninfo@larkspur.example.com  \n[Your Phone Number]  \n\n--- \n\nFeel free to customize the placeholders with your specific details and any additional information you think might be relevant.",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19406,
+ "output_tokens": 323,
+ "cost_usd": 0.027585,
+ "seconds": 4,
+ "error": null
+}

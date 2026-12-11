@@ -130,6 +130,45 @@ Outputs: `docs/benchmarks/runs/2026-12-06/record-errors-eval/heldout/`.
 - Sampler now drops USAID and PSC J9xx/V1xx. Next: full set (~280 parents → ~150 scored), then the prediction run
   (facts as of 6 months before end → P(keep)), graded by AUC/Brier against the 62%-style base rate.
 
+### T7 Ask Mindy model choice, outside arm: each model + the Mindy MCP connector (2026-12-11)
+
+Eric's bar: in-app Ask Mindy must beat Claude Opus + the Mindy MCP connector; Opus had to be in the test. Each system
+answered the 7 research prompts of the Claude + MCP baseline benchmark (`tests/fixtures/claude-mcp-baseline/prompts.json`
+B1-B7, synthetic capability statement attached where the prompt has one) with ONLY the Mindy MCP tools
+(`https://mcp.getmindy.ai/mcp`, the server's own instructions as system prompt), through OpenRouter, 3 runs each
+(147 answers, 0 failed). This is the ChatGPT/Claude-plugin case, not the in-app Ask Mindy pipeline.
+
+Grading (`scripts/eval/mcp-arm/grade-pooled.mts`, no single model is the reference): per prompt and run, every answer's
+specific facts that its OWN tool results support (quote checked in software) are merged into one deduplicated pool;
+a system's score is the share of the pool it stated. Decision-critical = open notice, incumbent, end date, named
+contact, eligibility gate. Plus the repo graders: ungrounded figures/contacts (`benchmark-grade.ts`) and invented
+entities (`benchmark-judge.ts`). Judge: Gemini 4 Neon (not a candidate).
+
+| System | Pooled facts stated | Decision-critical stated | Per run | Invented entities (21 answers) | Ungrounded figures | Tool calls / answer | Words | Cost / answer |
+|---|---|---|---|---|---|---|---|---|
+| Claude Opus 5.5 (high) | **41%** | **47%** | 51 / 35 / 39 | 6 | 1 | 2.8 | 622 | $0.52 |
+| Claude Opus 5.5 (medium) | 36% | 39% | 41 / 30 / 40 | 6 | 2 | 2.1 | 567 | $0.45 |
+| Claude Sonnet 5.5 (medium) | 33% | 36% | 39 / 28 / 33 | 11 | 0 | 2.0 | 476 | $0.19 |
+| Claude Haiku 5.5 (medium) | 32% | 35% | 31 / 32 / 32 | 2 | 1 | 1.4 | 440 | $0.01 |
+| GPT-4o (Ask Mindy's model today) | 19% | 15% | 20 / 18 / 21 | 3 | 0 | 0.9 | 259 | $0.06 |
+| GPT-6.1 Terra (medium) | 15% | 14% | 17 / 13 / 16 | 4 | 2 | 1.2 | 232 | $0.01 |
+| GPT-6.1 Terra (low) | 15% | 12% | 15 / 14 / 16 | 4 | 3 | 0.9 | 222 | $0.01 |
+
+- Depth decides it: the Claude models call more tools and follow up; GPT-4o and Terra answer from about one call.
+  Reasoning effort moved Opus (medium 36% -> high 41%) and did nothing for Terra (15% either way).
+- Terra is not a better GPT-4o replacement on this test: it scores below GPT-4o.
+- Haiku is the value point: 32% (Sonnet 33%) at $0.01 an answer, the most stable across runs, the fewest invented entities.
+  Sonnet invents the most (11).
+- A pooled share is relative to what all seven found; 41% means Opus stated 41% of every grounded fact any system found.
+- Caveats: 7 prompts x 3 runs; one judge model; facts capped at 25 per answer (long answers slightly capped); the MCP
+  arm uses the server instructions, not Claude.ai's or ChatGPT's own system prompts. First pass with Opus-high as the
+  sole reference (run 1 only) agreed on the order: `grades-opus-reference-run1.json`.
+- Cost: answers $26.42 (OpenRouter usage.cost, 3 passes), judge about $26 over the grading passes (one pass that stopped on a rate limit is not counted).
+- Archive: `docs/benchmarks/runs/2026-12-11/ask-mindy-mcp-arm/` (phone numbers removed; public SAM contacts and the
+  synthetic company only). Runner `scripts/eval/mcp-arm/run.mts`, systems `scripts/eval/mcp-arm/systems.json`.
+- Next: the in-app arm (same prompts through `/api/app/chat` with the #3222 Claude staging configs), run from Eric's Mac;
+  then in-app Ask Mindy vs Opus + MCP on the same pooled bar.
+
 ## Decisions and adjudication rules
 
 - A flag on a clean record is checked by hand against USAspending; real errors are relabelled, uncertain records excluded.
@@ -551,6 +590,7 @@ Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incu
 
 ## Log
 
+- 2026-12-11: T7 Ask Mindy model choice, outside arm (model + Mindy MCP, 7 prompts x 3 runs): Opus 5.5 high 41% of pooled grounded facts, Opus medium 36%, Sonnet 33%, Haiku 32% at $0.01/answer, GPT-4o 19%, Terra 15%. In-app arm next (#3222).
 - 2026-12-10: T4 post-cutoff v3: the 22 pilot cases verified (14 confirm / 8 reject) → 58 scored, all verified (44/14). Rescored with no new calls: Luna 0.79, Gemini 0.78, Terra 0.75; baseline 0.63. Dashboard updated. Also fixed cut-off labels on the record-errors chart.
 - 2026-12-09: T4 post-cutoff v2: 838 parents labelled (582 by 12 labeller agents + 4 verifiers, 24 of 68 rejected), 66 scored (47/19). Facts: Gemini 4 Neon 0.75, Luna 0.72, Terra 0.70; record-numbers baseline 0.54 (was 0.79). Web arm 35-41% right: ~60% "not found" (post-cutoff awards not in search indexes). $19.77. Labeller/verifier agents, benchmark-run skill and budgeted runner added.
 - 2026-12-10: T4 post-cutoff v2 posted to the dashboard (`#incumbent-postcutoff`, two tables beside the original T4 numbers).

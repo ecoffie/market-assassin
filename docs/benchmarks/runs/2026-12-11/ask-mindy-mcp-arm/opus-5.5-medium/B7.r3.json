@@ -1,0 +1,32 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "opus-5.5-medium",
+ "model": "anthropic/claude-opus-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "I wrote the email below, but I couldn't find a contact for it. Mindy's small business office directory has no entry for Fort Bragg or for the Army's Mission and Installation Contracting Command, the Army office that usually handles a base's contracts. So the recipient name and address are left as placeholders. You'll need to get them from the Fort Bragg contracting office's official page, or from your nearest APEX Accelerator (a free government contracting help center).\n\n---\n\n**Subject:** Introduction \u2013 Larkspur Field Services, SDVOSB Facilities and Grounds Contractor in Fayetteville\n\nDear [Small Business Specialist Name],\n\nI'm writing to introduce Larkspur Field Services LLC. We're a service-disabled veteran-owned small business with our headquarters in Fayetteville, just outside Fort Bragg. Since 2017, our 42-person team has provided:\n\n- **Facilities operations and maintenance:** HVAC, electrical and plumbing\n- **Grounds maintenance and snow removal**\n- **Minor construction and renovation** under $2 million\n\nOur recent work includes a three-year facilities maintenance contract for a county government ($1.2M), an HVAC replacement at a regional hospital ($640K), and grounds maintenance on a military installation as a subcontractor ($310K). Our supervisors hold OSHA 30 certifications. We offer 24-hour emergency response within 60 miles of Fayetteville, and our bonding is $3M per project and $8M in total.\n\nI'd welcome 15 minutes to learn about Fort Bragg's upcoming facilities, grounds and minor construction needs, and how small businesses like ours can best support the installation. I've attached our capability statement for your reference.\n\nThank you for your time and for your work supporting small businesses.\n\nRespectfully,\n[Name]\n[Title], Larkspur Field Services LLC\n[Phone] | info@larkspur.example.com\nUEI: [UEI] | CAGE: [CAGE]\n\n---\n\n**Before you send:**\n- **SDVOSB status:** Your capability statement describes the company as SDVOSB, but I haven't checked that in SAM.gov. Make sure your SBA veteran certification is current before you put the label in a subject line. The specialist will likely look it up.\n- **Fill in your UEI and CAGE codes.** These are the ID numbers from your SAM.gov registration, and small business offices often check them first.\n- **The $310K grounds job:** If your prime contractor is OK with it, naming the installation would make that past performance much more convincing.\n\nDo you want me to look for open or upcoming facilities and grounds work at Fort Bragg? Mentioning a specific opportunity in the email would make it stronger.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80995 remaining \u00b7 this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Mission and Installation Contracting Command"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80990 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 2,
+ "input_tokens": 114979,
+ "output_tokens": 1325,
+ "cost_usd": 0.48641600000000007,
+ "seconds": 18,
+ "error": null
+}
