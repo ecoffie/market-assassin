@@ -13,17 +13,59 @@ function ilikeMatch(val: string, pattern: string): boolean {
   return re.test(val);
 }
 
+function splitTopLevel(expr: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of expr) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function evalAtom(row: Record<string, unknown>, atom: string): boolean {
+  const s = atom.trim();
+  if (s.startsWith('and(') && s.endsWith(')')) return splitTopLevel(s.slice(4, -1)).every((p) => evalAtom(row, p));
+  if (s.startsWith('or(') && s.endsWith(')')) return splitTopLevel(s.slice(3, -1)).some((p) => evalAtom(row, p));
+  const mNull = /^([^.]+)\.is\.null$/i.exec(s);
+  if (mNull) return row[mNull[1]] == null;
+  const mNotIlike = /^([^.]+)\.not\.ilike\.(.+)$/i.exec(s);
+  if (mNotIlike) {
+    const v = row[mNotIlike[1]];
+    return v != null && !ilikeMatch(String(v), mNotIlike[2]);
+  }
+  const mIlike = /^([^.]+)\.ilike\.(.+)$/i.exec(s);
+  if (mIlike) {
+    const v = row[mIlike[1]];
+    return v != null && ilikeMatch(String(v), mIlike[2]);
+  }
+  return true;
+}
+
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => {
     const chain = (): Record<string, unknown> => {
-      const notIlike: Array<{ col: string; pat: string }> = [];
+      const filters: Array<(r: Record<string, unknown>) => boolean> = [];
       let sliceRange: [number, number] | null = null;
       const b: Record<string, unknown> = {};
-      for (const m of ['from', 'select', 'eq', 'or', 'ilike', 'order', 'neq', 'is', 'in', 'limit']) {
+      for (const m of ['from', 'select', 'eq', 'ilike', 'order', 'neq', 'is', 'in', 'limit']) {
         b[m] = () => b;
       }
       b.not = (col: string, op: string, val: string) => {
-        if (op === 'ilike') notIlike.push({ col, pat: val });
+        if (op === 'ilike') filters.push((r) => r[col] != null && !ilikeMatch(String(r[col]), val));
+        return b;
+      };
+      b.or = (expr: string) => {
+        const parts = splitTopLevel(expr);
+        filters.push((r) => parts.some((p) => evalAtom(r, p)));
         return b;
       };
       b.range = (from: number, to: number) => {
@@ -31,7 +73,7 @@ vi.mock('@supabase/supabase-js', () => ({
         return b;
       };
       b.then = (resolve: (v: unknown) => unknown) => {
-        let rows = queryRows.data.filter((r) => notIlike.every(({ col, pat }) => !ilikeMatch(String(r[col] ?? ''), pat)));
+        let rows = queryRows.data.filter((r) => filters.every((fn) => fn(r)));
         const count = queryRows.count || rows.length;
         if (sliceRange) rows = rows.slice(sliceRange[0], sliceRange[1] + 1);
         return resolve({ data: rows, count, error: null });
@@ -89,7 +131,7 @@ beforeEach(() => {
 const mkRow = (
   id: string,
   name: string,
-  email: string,
+  email: string | null,
   title = 'Contracting Officer',
   posted = '2026-12-08',
   extra: Record<string, unknown> = {},
@@ -172,33 +214,38 @@ describe('#3182 DOE M&O contractor procurement contacts', () => {
       classifyDoeBuyerAffiliation('buyer@hanford.gov', { office: 'Hanford Mission Integration Solutions', contact_title: 'Procurement Specialist' }),
     ).toMatchObject({ buyerType: 'mo_contractor', label: 'M&O contractor procurement' });
 
+    // Generic job titles ("Contract Specialist") without an employer-specific office/sub-tier stay unknown (never guessed federal)
+    const genericTitle = classifyDoeBuyerAffiliation('jane.doe@srs.gov', { office: 'DOE Office', contact_title: 'Contract Specialist' });
+    expect(genericTitle.buyerType).toBe('unknown');
+    expect(genericTitle.note).toMatch(/Shared DOE site domain/i);
+
     // Inconclusive bare shared-domain contact with no federal or contractor corroboration -> unknown (never fabricated)
     const unverified = classifyDoeBuyerAffiliation('jane.doe@srs.gov', { office: 'DOE Office', contact_title: 'Primary Contact' });
     expect(unverified.buyerType).toBe('unknown');
     expect(unverified.note).toMatch(/Shared DOE site domain/i);
   });
 
-  it('surfaces federal DOE staff beyond the initial limit*4 recency cutoff via supplemental federal query', async () => {
+  it('surfaces federal DOE staff (including confirmed shared-site and null-email officers) beyond the initial limit*4 recency cutoff', async () => {
     // 25 newer M&O lab rows exceed limit*4 (5*4 = 20), pushing federal DOE COs past the initial range(0, 19) slice.
     const newerMo = Array.from({ length: 25 }, (_, i) =>
       mkRow(`MO${i}`, `ORNL Buyer ${i}`, `ornl-buyer-${i}@ornl.gov`, 'Primary Contact', '2026-12-09'),
     );
     const olderFed = [
       mkRow('FED1', 'NETL Officer', 'co1@netl.doe.gov', 'Contracting Officer', '2026-11-15'),
-      mkRow('FED2', 'WAPA Officer', 'co2@wapa.gov', 'Contracting Officer', '2026-11-10'),
-      mkRow('FED3', 'SEPA Officer', 'co3@sepa.doe.gov', 'Contracting Officer', '2026-11-05'),
+      mkRow('FED2', 'Savannah River Federal Officer', 'federal.staff1@srs.gov', 'Contracting Officer', '2026-11-12', { office: 'Savannah River Operations Office' }),
+      mkRow('FED3', 'DOE Phone-Only Officer', null, 'Contracting Officer', '2026-11-10'),
     ];
     queryRows.data = [...newerMo, ...olderFed];
     queryRows.count = queryRows.data.length;
 
     const res = await queryFederalContacts({ agency: 'Department of Energy', limit: 5 });
-    const emails = res.contacts.map((c) => c.contact_email);
-    // OSDBU + all 3 federal DOE COs (fetched past row 20) must occupy slots 0..3 ahead of M&O lab buyers!
-    expect(emails.slice(0, 4)).toEqual([
-      'smallbusiness@hq.doe.gov',
-      'co1@netl.doe.gov',
-      'co2@wapa.gov',
-      'co3@sepa.doe.gov',
+    const names = res.contacts.map((c) => c.contact_fullname);
+    // OSDBU + all 3 federal DOE officers (including shared-site federal + phone-only null-email) must precede M&O lab buyers!
+    expect(names.slice(0, 4)).toEqual([
+      'DOE OSDBU Director',
+      'NETL Officer',
+      'Savannah River Federal Officer',
+      'DOE Phone-Only Officer',
     ]);
     expect(res.contacts[4].buyer_type).toBe('mo_contractor');
   });

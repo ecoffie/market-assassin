@@ -83,13 +83,16 @@ const SHARED_SITE_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
 const MO_DOMAIN_ENTRIES = Object.entries(MO_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
 const SHARED_DOMAIN_ENTRIES = Object.entries(SHARED_SITE_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
 
-/** Unambiguous DOE / NNSA M&O contractor lab domains (disjoint SQL partition for DOE paging). */
+/** Unambiguous DOE / NNSA M&O contractor lab domains (disjoint SQL Partition 3). */
 export const UNAMBIGUOUS_MO_DOMAINS: readonly string[] = Object.keys(MO_FACILITY_BY_DOMAIN);
 
-/** Domains excluded during a supplemental federal-first query to prevent M&O lab starvation. */
+/** Shared DOE site domains served by both federal field offices and site M&O contractors (disjoint SQL Partition 2). */
+export const SHARED_SITE_DOMAINS: readonly string[] = Object.keys(SHARED_SITE_FACILITY_BY_DOMAIN);
+
+/** All M&O + shared site domains (excluded from SQL Partition 1). */
 export const MO_AND_SHARED_DOMAINS: readonly string[] = [
   ...UNAMBIGUOUS_MO_DOMAINS,
-  ...Object.keys(SHARED_SITE_FACILITY_BY_DOMAIN),
+  ...SHARED_SITE_DOMAINS,
 ];
 
 const DOE_AGENCY_RE = /\b(?:doe|energy|nnsa|nuclear security|ferc)\b/i;
@@ -101,16 +104,35 @@ export function isDoeContactQuery(agency?: string | null, search?: string | null
   return DOE_AGENCY_RE.test(agency || '') || DOE_SEARCH_RE.test(search || '');
 }
 
-/** PostgREST `.or()` predicate matching ONLY unambiguous M&O contractor lab email domains (Partition B). */
+/** PostgREST `.or()` predicate matching ONLY unambiguous M&O contractor lab email domains (Partition 3). */
 export function unambiguousMoDomainOrExpr(): string {
   return UNAMBIGUOUS_MO_DOMAINS
     .flatMap((d) => [`contact_email.ilike.%@${d}`, `contact_email.ilike.%.${d}`])
     .join(',');
 }
 
+/** PostgREST `.or()` predicate matching ONLY shared DOE site domains (@srs.gov, @hanford.gov) (Partition 2). */
+export function sharedSiteDomainOrExpr(): string {
+  return SHARED_SITE_DOMAINS
+    .flatMap((d) => [`contact_email.ilike.%@${d}`, `contact_email.ilike.%.${d}`])
+    .join(',');
+}
+
 /**
- * PostgREST `.or()` predicate matching the exact complement of `unambiguousMoDomainOrExpr()`
- * (Partition A: null emails + all non-M&O domains, including federal DOE and shared site domains).
+ * PostgREST `.or()` predicate matching null emails + all domains outside MO_AND_SHARED_DOMAINS (Partition 1:
+ * confirmed non-M&O / non-shared federal staff, exact disjoint complement of Partition 2 + Partition 3).
+ */
+export function nonMoAndSharedDomainOrExpr(): string {
+  const notAll = MO_AND_SHARED_DOMAINS
+    .flatMap((d) => [`contact_email.not.ilike.%@${d}`, `contact_email.not.ilike.%.${d}`])
+    .join(',');
+  return `contact_email.is.null,and(${notAll})`;
+}
+
+/**
+ * PostgREST `.or()` predicate matching null emails + all domains outside UNAMBIGUOUS_MO_DOMAINS
+ * (used by MCP supplemental federal fetch so null-email officers and confirmed federal shared-site
+ * officers on @srs.gov / @hanford.gov are both preserved and then ranked by classifyDoeBuyerAffiliation).
  */
 export function nonUnambiguousMoDomainOrExpr(): string {
   const notAll = UNAMBIGUOUS_MO_DOMAINS
@@ -119,13 +141,13 @@ export function nonUnambiguousMoDomainOrExpr(): string {
   return `contact_email.is.null,and(${notAll})`;
 }
 
-/** Explicit M&O contractor operator or subcontracting-office cues for shared site domains. */
+/** Explicit M&O contractor operator cues for shared site domains (employer-specific, not generic job titles). */
 const SHARED_DOMAIN_MO_RE =
-  /\b(?:savannah river nuclear solutions|srns|savannah river mission completion|srmc|savannah river national lab(?:oratory)?|srnl|battelle|hanford mission integration|hmis|central plateau cleanup|cpcco|washington river protection|wrps|bechtel|m&o|management\s+and\s+operating|subcontract\w*|procurement specialist|supply chain|purchasing|buyer)\b/i;
+  /\b(?:savannah river nuclear solutions|srns|savannah river mission completion|srmc|savannah river national lab(?:oratory)?|srnl|battelle|hanford mission integration|hmis|central plateau cleanup|cpcco|washington river protection|wrps|bechtel|m&o|management\s+and\s+operating)\b/i;
 
-/** Explicit federal DOE field-office or warranted federal acquisition role cues for shared site domains. */
+/** Explicit federal DOE field-office employer cues for shared site domains (employer-specific, not generic titles like "Contract Specialist"). */
 const SHARED_DOMAIN_FEDERAL_RE =
-  /\b(?:savannah river operations office|richland operations office|office of river protection|office of environmental management|doe-sr|doe-rl|contracting officer|contract specialist|small business program|osdbu|osbp)\b/i;
+  /\b(?:savannah river operations office|richland operations office|office of river protection|office of environmental management|doe-sr|doe-rl|osdbu|osbp|office of small and disadvantaged business)\b/i;
 
 export function extractEmailDomain(email: string | null | undefined): string | null {
   const s = String(email ?? '').trim().toLowerCase();
@@ -221,16 +243,10 @@ export function buyerTypePriority(buyerType: DoeBuyerType | undefined): number {
 }
 
 /**
- * Append PostgREST `.not('contact_email', 'ilike', ...)` predicates excluding M&O and shared-site
- * domains, used for supplemental federal-first fetches when recent M&O lab rows crowd the top slice.
+ * Append a null-safe PostgREST `.or()` predicate excluding only unambiguous M&O lab domains,
+ * keeping null-email federal officers and confirmed shared-site federal officers recoverable.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function applyExcludeMoDomains<T extends { not: (col: string, op: string, val: string) => any }>(query: T): T {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let q: any = query;
-  for (const domain of MO_AND_SHARED_DOMAINS) {
-    q = q.not('contact_email', 'ilike', `%@${domain}`);
-    q = q.not('contact_email', 'ilike', `%.${domain}`);
-  }
-  return q as T;
+export function applyExcludeMoDomains<T extends { or: (expr: string) => any }>(query: T): T {
+  return query.or(nonUnambiguousMoDomainOrExpr()) as T;
 }

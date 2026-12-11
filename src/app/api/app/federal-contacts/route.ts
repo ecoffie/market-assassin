@@ -28,7 +28,8 @@ import {
   buyerTypePriority,
   classifyDoeBuyerAffiliation,
   isDoeContactQuery,
-  nonUnambiguousMoDomainOrExpr,
+  nonMoAndSharedDomainOrExpr,
+  sharedSiteDomainOrExpr,
   unambiguousMoDomainOrExpr,
   type DoeBuyerType,
 } from '@/lib/gov-contacts/mo-contractor';
@@ -315,7 +316,7 @@ export async function GET(request: NextRequest) {
     const rosterCodes = await dodaacCodesForAgency(facetAgency);
     let rosterQuery = sb
       .from('federal_contacts')
-      .select('contact_fullname, contact_email, contact_phone, contact_title, role_category, solicitation_number, office, department_ind_agency')
+      .select('contact_fullname, contact_email, contact_phone, contact_title, role_category, solicitation_number, office, sub_tier, department_ind_agency')
       .limit(8000);
     if (rosterCodes.length > 0 && dodaacPrefixOrExpr(rosterCodes)) {
       // DoD: need the DoDAAC in the solicitation number to decode the office.
@@ -354,6 +355,7 @@ export async function GET(request: NextRequest) {
       const affiliation = classifyDoeBuyerAffiliation(r.contact_email, {
         contact_title: r.contact_title,
         office: r.office,
+        sub_tier: r.sub_tier,
         solicitation_number: r.solicitation_number,
       });
       const list = byOffice.get(office) || [];
@@ -448,7 +450,7 @@ export async function GET(request: NextRequest) {
 
   const dodaacCodes = !validDodaac && agency ? await dodaacCodesForAgency(agency) : [];
   const orExpr = dodaacPrefixOrExpr(dodaacCodes);
-  const buildMainQuery = (opts: { partition?: 'non_mo' | 'mo'; head?: boolean } = {}) => {
+  const buildMainQuery = (opts: { partition?: 'fed' | 'shared' | 'mo'; head?: boolean } = {}) => {
     let q = governmentBuyersOnly(placeholderNameFilter(sb
       .from('federal_contacts')
       .select(
@@ -491,31 +493,34 @@ export async function GET(request: NextRequest) {
     }
     if (office && !validDodaac) q = q.ilike('office', `%${office}%`);
     if (role) q = q.eq('role_category', role);
-    if (opts.partition === 'non_mo') q = q.or(nonUnambiguousMoDomainOrExpr());
+    if (opts.partition === 'fed') q = q.or(nonMoAndSharedDomainOrExpr());
+    else if (opts.partition === 'shared') q = q.or(sharedSiteDomainOrExpr());
     else if (opts.partition === 'mo') q = q.or(unambiguousMoDomainOrExpr());
     return q;
   };
   const fetchLimit = subAgency ? Math.min(limit * 8, 1000) : limit;
 
-  // #3182: For DOE/national-lab queries, page over TWO exact disjoint SQL partitions —
-  // Partition A (federal DOE + shared-site + null-email) followed by Partition B (unambiguous
-  // M&O lab domains), each ordered by (posted_date DESC, id ASC). This keeps every page
-  // contiguous, complete, and duplicate-free across offsets while surfacing federal DOE staff
-  // ahead of M&O lab buyers. Non-DOE agencies stay on the single posted_date query untouched.
+  // #3182: For DOE/national-lab queries, count THREE exact disjoint SQL partitions FIRST
+  // (Partition 1: non-M&O/non-shared federal incl. null email; Partition 2: shared DOE site
+  // domains @srs.gov/@hanford.gov, ordered federal -> unknown -> mo_contractor; Partition 3:
+  // unambiguous M&O lab domains). Counting first avoids PostgREST 416/PGRST103 out-of-range
+  // errors when an offset starts inside a later partition and ensures every page is complete,
+  // duplicate-free, and federal-first. Non-DOE agencies stay on the single posted_date query.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let data: any[] | null = null;
   let error: { message?: string } | null = null;
   let count: number | null = null;
 
   if (isDoeContactQuery(agency, search) && !validDodaac) {
-    const fedRes = await buildMainQuery({ partition: 'non_mo' })
-      .order('posted_date', { ascending: false, nullsFirst: false })
-      .order('id', { ascending: true })
-      .range(offset, offset + fetchLimit - 1);
-    if (fedRes.error) {
-      error = fedRes.error;
-    } else if (fedRes.count === null) {
-      // Unknown partition size: never treat null count as 0 — fall back to the plain single query.
+    const [fedHead, sharedHead, moHead] = await Promise.all([
+      buildMainQuery({ partition: 'fed', head: true }),
+      buildMainQuery({ partition: 'shared', head: true }),
+      buildMainQuery({ partition: 'mo', head: true }),
+    ]);
+    if (fedHead.error || sharedHead.error || moHead.error) {
+      error = fedHead.error || sharedHead.error || moHead.error;
+    } else if (fedHead.count === null || sharedHead.count === null || moHead.count === null) {
+      // Unknown partition size: never treat null count as 0 — fall back to plain query (keeping count null if unknown).
       const plain = await buildMainQuery()
         .order('posted_date', { ascending: false, nullsFirst: false })
         .order('id', { ascending: true })
@@ -524,26 +529,88 @@ export async function GET(request: NextRequest) {
       error = plain.error;
       count = plain.count;
     } else {
-      const fedRows = fedRes.data || [];
-      const fedCount = fedRes.count;
-      const remaining = Math.max(0, fetchLimit - fedRows.length);
-      if (remaining > 0) {
-        const moOffset = Math.max(0, offset - fedCount);
+      const fedCount = fedHead.count;
+      const sharedCount = sharedHead.count;
+      const moCount = moHead.count;
+      count = fedCount + sharedCount + moCount;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const merged: any[] = [];
+      let remaining = fetchLimit;
+
+      // Partition 1: confirmed non-M&O / non-shared federal staff (including null-email officers)
+      if (remaining > 0 && offset < fedCount) {
+        const end = Math.min(offset + remaining - 1, fedCount - 1);
+        const fedRes = await buildMainQuery({ partition: 'fed' })
+          .order('posted_date', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true })
+          .range(offset, end);
+        if (fedRes.error) {
+          error = fedRes.error;
+        } else if (fedRes.data) {
+          merged.push(...fedRes.data);
+          remaining = Math.max(0, fetchLimit - merged.length);
+        }
+      }
+
+      // Partition 2: shared DOE site domains (@srs.gov, @hanford.gov) — small slice ordered
+      // federal -> unknown -> mo_contractor before paging so SRNS/contractor rows never displace
+      // confirmed federal staff and paging stays duplicate-free across offsets.
+      const sharedOffset = Math.max(0, offset - fedCount);
+      if (!error && remaining > 0 && sharedOffset < sharedCount) {
+        const SHARED_ORDER_CAP = 500;
+        if (sharedCount <= SHARED_ORDER_CAP) {
+          const shRes = await buildMainQuery({ partition: 'shared' })
+            .order('posted_date', { ascending: false, nullsFirst: false })
+            .order('id', { ascending: true })
+            .range(0, sharedCount - 1);
+          if (shRes.error) {
+            error = shRes.error;
+          } else if (shRes.data) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const orderedShared = [...shRes.data].sort((a: any, b: any) => {
+              const pa = buyerTypePriority(classifyDoeBuyerAffiliation(a.contact_email, {
+                contact_title: a.contact_title, office: a.office, sub_tier: a.sub_tier, solicitation_number: a.solicitation_number,
+              }).buyerType);
+              const pb = buyerTypePriority(classifyDoeBuyerAffiliation(b.contact_email, {
+                contact_title: b.contact_title, office: b.office, sub_tier: b.sub_tier, solicitation_number: b.solicitation_number,
+              }).buyerType);
+              return pa - pb;
+            });
+            merged.push(...orderedShared.slice(sharedOffset, sharedOffset + remaining));
+            remaining = Math.max(0, fetchLimit - merged.length);
+          }
+        } else {
+          const end = Math.min(sharedOffset + remaining - 1, sharedCount - 1);
+          const shRes = await buildMainQuery({ partition: 'shared' })
+            .order('posted_date', { ascending: false, nullsFirst: false })
+            .order('id', { ascending: true })
+            .range(sharedOffset, end);
+          if (shRes.error) {
+            error = shRes.error;
+          } else if (shRes.data) {
+            merged.push(...shRes.data);
+            remaining = Math.max(0, fetchLimit - merged.length);
+          }
+        }
+      }
+
+      // Partition 3: unambiguous M&O lab domains (@ornl.gov, @lanl.gov, @bnl.gov, ...)
+      const moOffset = Math.max(0, offset - fedCount - sharedCount);
+      if (!error && remaining > 0 && moOffset < moCount) {
+        const end = Math.min(moOffset + remaining - 1, moCount - 1);
         const moRes = await buildMainQuery({ partition: 'mo' })
           .order('posted_date', { ascending: false, nullsFirst: false })
           .order('id', { ascending: true })
-          .range(moOffset, moOffset + remaining - 1);
+          .range(moOffset, end);
         if (moRes.error) {
           error = moRes.error;
-        } else {
-          data = [...fedRows, ...(moRes.data || [])];
-          count = moRes.count !== null ? fedCount + moRes.count : null;
+        } else if (moRes.data) {
+          merged.push(...moRes.data);
         }
-      } else {
-        const moHead = await buildMainQuery({ partition: 'mo', head: true });
-        data = fedRows;
-        count = !moHead.error && moHead.count !== null ? fedCount + moHead.count : null;
       }
+
+      if (!error) data = merged;
     }
   } else {
     const plain = await buildMainQuery()
