@@ -123,6 +123,39 @@ and guard services whose site is named only in the awarding office. 6 of the 60 
 errors in the pool (~90 of ~113) are still unflagged.
 Scorers: `score-checks-by-rule.mts --sets heldout,t3,fresh [--checks <old file>]` (per rule).
 
+### T3 third draw: record checks v3, independent labels (2026-12-11)
+
+v3 fixes v2's three fresh false alarms: "MCC" read as a prison prefix with no prison context; a truck body spec ("4X2", GVWR,
+chassis) under a 23xx vehicle code read as maintenance; "Texas cores" read as a place. Those records are now seen, so v3 is
+scored on a NEW draw: `mine.mts --fy 2026 --seed record-errors-fresh-v3 --per-month 120 --detail 1000`, with 100
+already-labelled records dropped (held-out, T3, fresh), leaving 900. Pool (`fresh-pool.mts --pool fresh-v3-pool.json --tag
+record-errors-fresh-v3 --name fresh-v3`): every record main's or v3's checks flag (6, the same 6 for both) plus a seeded 60 of
+894 unflagged. Labelled blind by an independent subagent that never saw the checks, the flag key or earlier labels, and
+not adjusted by the rule author: 10 errors, 54 clean, 2 excluded. Labels: `scripts/record-errors-eval/fresh-v3-labels.json`.
+A reviewer should audit them.
+
+| Checks | Seen sets: held-out · T3 · fresh (caught / alarms) | **Fresh v3 (64 scored): caught / alarms** | Weighted recall over 900 |
+|---|---|---|---|
+| v1 (`edca66e0`) | 16/34 · 18/114 — 25/28 · 0/20 — 15/27 · 5/51 | **3/10 · 0/54** | ~3% of ~96 |
+| main = v2 (#3221) | 28/34 · 0/114 — 25/28 · 0/20 — 20/27 · 3/51 | **4/10 · 2/54** | ~4% of ~96 |
+| v3 (this PR) | 28/34 · 0/114 — 25/28 · 0/20 — 20/27 · 0/51 (tuned) | **4/10 · 2/54** | ~4% of ~96 |
+
+Reading it honestly:
+- On unseen data v3 is identical to main: none of the three fixed patterns occur in this draw. v3 removes three known false
+  alarms and changes nothing else.
+- The 2 alarms are DLA subsistence beef (ribeye, strip loin) coded NAICS 311991 (perishable prepared food). The labeller marked
+  them a defensible neighbour; earlier sets counted DLA vehicle-default food codes as errors. If a reviewer counts them as
+  errors, main and v3 read 6/12 with 0 alarms. The disagreement is left to the audit, not resolved by the rule author.
+- Recall is the real gap. 6 of 58 scored random unflagged records were errors (~92 of 894), so the checks catch about 1 in 25
+  errors in a fresh draw. Every miss is a wrong code with no telltale word: welding equipment under NAICS 334419, Microsoft 365
+  support under PSC R607, ambulance service under 622110/Q201, Cisco switch spares under 6350, a radio tester under 4220
+  (vehicle default), and a river hydro survey under C211, recorded at the vendor's Houston office.
+- Negative result: a catalog check (item noun outside the PSC's catalog vocabulary) was tried for that class and dropped. On the
+  held-out set it caught 0 and raised 4 false alarms (gasoline under 9130, transparent armor under 2541, a toluene tube under
+  6665, a first-article test) for 2 fresh catches. Catching it needs a real reference (NSN→FSC, or a vetted noun→code map), not
+  description words.
+Scorer: `score-checks-by-rule.mts --sets fresh-v3,heldout,t3,fresh [--checks <old file>]`.
+
 ### T4 Incumbent retention — design (2026-12-06)
 
 - Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,
