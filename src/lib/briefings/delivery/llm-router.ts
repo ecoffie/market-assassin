@@ -1,5 +1,6 @@
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
-import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
+import { groqChatParams } from '@/lib/llm/groq-models';
+import { jobSlots, resolveSlot } from '@/lib/llm/model-table';
 
 export type BriefingTask = 'daily' | 'weekly' | 'pursuit';
 export type LlmProvider = 'groq' | 'anthropic' | 'openai';
@@ -10,74 +11,25 @@ interface RouteCandidate {
 }
 
 /**
- * LLM Route Configuration
+ * LLM route per briefing task: primary, then fallbacks. The models, env overrides and order live in
+ * src/lib/llm/model-table.ts (jobs briefing.daily / briefing.weekly / briefing.pursuit).
  *
- * Priority order for high-volume briefings:
- * 1. Groq (Llama 3.1 70B) - ~10-50x faster than Claude, free tier available
- * 2. Claude Haiku - Fast and reliable fallback
- * 3. OpenAI GPT - Additional fallback
+ * Why this order (all three tasks): OpenAI gpt-4o-mini leads. Daily briefings are HIGH-VOLUME (230 templates/day)
+ * and Groq's free tier is capped at 100K tokens/day (paid tier is CLOSED), so leading with Groq failed ~daily. Groq
+ * is the next fallback when it has quota left that day; Claude is last because it needs funded credits (Haiku for
+ * daily, Sonnet for weekly, Opus for pursuit). Pursuit briefs are currently disabled (memory pursuit_briefs_cut).
  *
- * For premium briefings (pursuit), Claude Opus is used for highest quality.
+ * Env is read once, when this module loads.
  */
 const TASK_ROUTES: Record<BriefingTask, RouteCandidate[]> = {
-  daily: [
-    // PRIMARY: gpt-4o-mini. Daily briefings are HIGH-VOLUME (230 templates/day)
-    // and Groq's free 70B is capped at 100K tokens/day (paid tier is CLOSED), so
-    // leading with Groq fails ~daily and wastes a call before fallback. Per the
-    // LLM strategy, gpt-4o-mini is the cost-sensitive primary (no daily cap,
-    // ~$0.15/$0.60 per 1M, near-Claude on this task). See memory llm_provider_strategy.
-    {
-      provider: 'openai',
-      model: process.env.BRIEFING_DAILY_PRIMARY_MODEL || 'gpt-4o-mini',
-    },
-    // Fallback 1: Groq 70B — fast + free WHEN it has quota left that day.
-    {
-      provider: 'groq',
-      model: groqModelFromEnv(process.env.BRIEFING_DAILY_GROQ_MODEL, GROQ_LARGE_MODEL),
-    },
-    // Fallback 2: Claude Haiku — only if both above fail (needs funded credits).
-    {
-      provider: 'anthropic',
-      model: process.env.BRIEFING_DAILY_FALLBACK_MODEL || 'claude-3-5-haiku-latest',
-    },
-  ],
-  weekly: [
-    // PRIMARY: gpt-4o-mini (same reasoning as daily — Groq's daily cap makes it
-    // an unreliable primary; lead with the uncapped, cheap model).
-    {
-      provider: 'openai',
-      model: process.env.BRIEFING_WEEKLY_PRIMARY_MODEL || 'gpt-4o-mini',
-    },
-    // Fallback 1: Groq 70B when it has quota.
-    {
-      provider: 'groq',
-      model: groqModelFromEnv(process.env.BRIEFING_WEEKLY_GROQ_MODEL, GROQ_LARGE_MODEL),
-    },
-    // Fallback 2: Claude Sonnet (higher quality, needs funded credits).
-    {
-      provider: 'anthropic',
-      model: process.env.BRIEFING_WEEKLY_FALLBACK_MODEL || 'claude-sonnet-4-20250514',
-    },
-  ],
-  pursuit: [
-    // Pursuit briefs are low-volume/high-value, so Claude quality is justified —
-    // BUT only when credits are funded. Lead with the always-available providers
-    // so a dead-credit Anthropic doesn't fail every call; Claude Opus is the
-    // quality fallback. (Pursuit briefs are currently disabled — memory pursuit_briefs_cut.)
-    {
-      provider: 'openai',
-      model: process.env.BRIEFING_PURSUIT_FALLBACK_MODEL || 'gpt-4o-mini',
-    },
-    {
-      provider: 'groq',
-      model: GROQ_LARGE_MODEL,
-    },
-    {
-      provider: 'anthropic',
-      model: process.env.BRIEFING_PURSUIT_PRIMARY_MODEL || 'claude-opus-4-20250514',
-    },
-  ],
+  daily: routeFor('daily'),
+  weekly: routeFor('weekly'),
+  pursuit: routeFor('pursuit'),
 };
+
+function routeFor(task: BriefingTask): RouteCandidate[] {
+  return jobSlots(`briefing.${task}`).map((slot) => ({ provider: slot.provider as LlmProvider, model: resolveSlot(slot) }));
+}
 
 function getAnthropicApiKey() {
   return process.env.BRIEFING_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY;

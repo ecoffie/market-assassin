@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "terra-6.1-medium",
+ "model": "openai/gpt-6.1-terra",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject: Introduction \u2014 Larkspur Field Services LLC**\n\nDear Small Business Office,\n\nI\u2019m writing to introduce Larkspur Field Services LLC, a Fayetteville-based service-disabled veteran-owned small business. We provide facilities maintenance, grounds maintenance, and minor construction and renovation services.\n\nWe would welcome the opportunity to learn about Fort Bragg\u2019s upcoming needs and how best to connect with the appropriate contracting offices. Our capability statement is attached for your review.\n\nThank you for your time.\n\nBest regards,  \nLarkspur Field Services LLC  \ninfo@larkspur.example.com\n\n*Draft based on the supplied synthetic company profile.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19589,
+ "output_tokens": 251,
+ "cost_usd": 0.0022373,
+ "seconds": 6,
+ "error": null
+}

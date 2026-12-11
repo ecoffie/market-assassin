@@ -17,8 +17,10 @@ import {
   type SpendingScope,
 } from '@/lib/gov-contacts/agency-identity';
 import {
+  extractDocumentNumber,
   formatPainPointForDisplay,
   getAgencySourcedIntelligence,
+  sanitizeLegacyClaimText,
   toCitation,
   type ClaimProvenance,
 } from '@/lib/strategic-intel/sourced-pain-points';
@@ -111,11 +113,27 @@ export interface AgencyIntelResult {
     /** Cited findings returned. null = UNKNOWN: the cited-findings read failed this call (never reported as 0). */
     sourced_pain_points: number | null;
     legacy_pain_points: number;
-    /** Claims NOT returned because they carry no GAO / IG citation (legacy static file + unsourced interpretations). */
-    withheld_unsourced_pain_points: number;
+    /**
+     * Claims NOT returned because they carry no GAO / IG citation (legacy static file + unsourced interpretations).
+     * null = UNKNOWN: the cited-findings read failed and no static/legacy claims were observed as withheld (never 0).
+     */
+    withheld_unsourced_pain_points: number | null;
+    /** True when withheld_unsourced_pain_points is a lower bound ("at least N") because the cited-findings read failed. */
+    withheld_unsourced_lower_bound?: boolean;
     legislation_status: LegislativeEvidence['status'] | 'not_applicable';
     legislative_measures: number;
   };
+}
+
+function claimFingerprint(text: string): string {
+  const sanitized = sanitizeLegacyClaimText(text) || text;
+  return sanitized
+    .toLowerCase()
+    .replace(/\(\s*source:\s*[^)]+\)/gi, '')
+    .replace(/\[[^\]]+\]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .slice(0, 120);
 }
 
 export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyIntelResult> {
@@ -180,7 +198,8 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
   let legacyCount = 0;
   let painPointCitations: AgencyIntelCitation[] = [];
   let priorityCitations: AgencyIntelCitation[] = [];
-  let withheldUnsourced = 0;
+  let withheldUnsourced: number | null = 0;
+  let withheldLowerBound = false;
   // Never seeded from resolved.painPoints: that is the legacy static file, not a cited finding.
   let painPoints: string[] = [];
   let priorities: string[] = resolved?.priorities ?? [];
@@ -204,18 +223,44 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       // Only cited findings are returned: the shared rule (src/lib/agency-intelligence/cited-findings.ts), the same
       // one understand_customer uses.
       const cited = bundle.painPoints.filter((p) => isCitedFinding({ provenance: p.provenance, source_url: p.source_url, text: p.pain_point }));
+      const uncitedBundle = bundle.painPoints.filter((p) => !isCitedFinding({ provenance: p.provenance, source_url: p.source_url, text: p.pain_point }));
       const citedRows = cited
         .map((p) => ({ citation: toCitation(p), display: formatPainPointForDisplay(p) }))
         .filter((r) => r.citation.claim.length > 0 && r.display.trim().length > 0);
-      const legacyStrings = (resolved.painPoints ?? []).filter((s) => s.trim().length > 0).length;
-      // The resolved agency's legacy strings count as withheld whenever the chosen bundle carries no legacy rows of its
-      // own (a bundle holding only cited findings must not hide that legacy claims were suppressed).
-      const bundleHasLegacy = bundle.painPoints.some((p) => p.provenance === 'LEGACY_MANUAL');
-      withheldUnsourced = (bundle.painPoints.length - cited.length) + (bundleHasLegacy ? 0 : legacyStrings);
+      // De-duplicated union of uncited bundle claims and resolved.painPoints (#3049 item 3):
+      // never drop a resolved-agency legacy claim that differs from the bundle's legacy rows, and never double-count duplicates.
+      const citedKeys = new Set(cited.map((p) => claimFingerprint(p.pain_point)).filter(Boolean));
+      const citedDocs = new Set(
+        cited
+          .map((p) => (p.document_number ?? extractDocumentNumber(p.pain_point))?.toUpperCase())
+          .filter((d): d is string => !!d),
+      );
+      const seenUncitedKeys = new Set(uncitedBundle.map((p) => claimFingerprint(p.pain_point)).filter(Boolean));
+      let extraResolvedLegacy = 0;
+      for (const raw of resolved.painPoints ?? []) {
+        if (!raw || !raw.trim()) continue;
+        const doc = extractDocumentNumber(raw)?.toUpperCase();
+        if (doc && citedDocs.has(doc)) continue;
+        const key = claimFingerprint(raw);
+        if (!key || citedKeys.has(key) || seenUncitedKeys.has(key)) continue;
+        seenUncitedKeys.add(key);
+        extraResolvedLegacy += 1;
+      }
+      const observedWithheld = uncitedBundle.length + extraResolvedLegacy;
       sourcedCount = citedRows.length;
       legacyCount = bundle.meta.legacyCount;
       hasSourced = citedRows.length > 0;
       if (bundle.meta.sourcedReadFailed) { degraded = true; findingsUnavailable = true; }
+      // #3049 item 1: when the cited-findings read failed and no static/legacy claims were observed, the withheld
+      // count is UNKNOWN (null), never 0. When static/legacy claims were observed during a failed read, report them
+      // as a lower bound ("at least N") so additional unread uncited rows are not implied absent.
+      if (findingsUnavailable) {
+        withheldUnsourced = observedWithheld > 0 ? observedWithheld : null;
+        withheldLowerBound = observedWithheld > 0;
+      } else {
+        withheldUnsourced = observedWithheld;
+        withheldLowerBound = false;
+      }
       painPointCitations = citedRows.map((r) => r.citation);
       priorityCitations = priorityBundle.priorities.map(toCitation).filter((c) => c.claim.length > 0);
       painPoints = citedRows.map((r) => r.display);
@@ -227,7 +272,11 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       ).filter((s) => s.trim().length > 0);
       priorityBasis = priorityBundle.meta.priorityBasis;
       const priorityLabel = priorityBasis ? ` Priorities shown: ${priorityBasis}.` : '';
-      const withheldLabel = withheldUnsourced ? ` ${withheldUnsourced} unsourced claim(s) withheld (no GAO or Inspector General citation).` : '';
+      const withheldLabel = withheldUnsourced
+        ? withheldLowerBound
+          ? ` At least ${withheldUnsourced} unsourced claim(s) withheld (no GAO or Inspector General citation; cited-findings read failed).`
+          : ` ${withheldUnsourced} unsourced claim(s) withheld (no GAO or Inspector General citation).`
+        : '';
       provenanceNote = findingsUnavailable
         ? `The cited-findings reader failed, so GAO / Inspector General findings are unavailable for this call (not none).${withheldLabel}${priorityLabel}`
         : hasSourced
@@ -236,12 +285,23 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
     } catch (err) {
       degraded = true;
       findingsUnavailable = true;
-      // The resolved agency's legacy strings are KNOWN and suppressed (never served): count them as withheld.
-      withheldUnsourced = (resolved.painPoints ?? []).filter((s) => s.trim().length > 0).length;
+      // Known resolved legacy strings are suppressed (never served): count distinct claims as a lower bound.
+      // When there are NO static claims, the withheld count is UNKNOWN (null), never 0 (#3049 item 1).
+      const distinctLegacy = new Set(
+        (resolved.painPoints ?? [])
+          .filter((s) => s.trim().length > 0)
+          .map((s) => claimFingerprint(s))
+          .filter(Boolean),
+      ).size;
+      withheldUnsourced = distinctLegacy > 0 ? distinctLegacy : null;
+      withheldLowerBound = distinctLegacy > 0;
       console.error('[mcp:get_agency_intel] sourced intel failed:', err);
       painPoints = [];
       painPointCitations = [];
-      provenanceNote = 'The cited-findings reader failed, so GAO / Inspector General findings are unavailable for this call (not none).';
+      const withheldLabel = withheldUnsourced
+        ? ` At least ${withheldUnsourced} unsourced claim(s) withheld (no GAO or Inspector General citation; cited-findings read failed).`
+        : '';
+      provenanceNote = `The cited-findings reader failed, so GAO / Inspector General findings are unavailable for this call (not none).${withheldLabel}`;
     }
 
     try {
@@ -265,6 +325,9 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       degraded = true;
       console.error('[mcp:get_agency_intel] spending fetch failed:', err);
     }
+  } else if (degraded) {
+    findingsUnavailable = true;
+    withheldUnsourced = null;
   }
 
   // Legislation: the department's held NDAA record. A component (Navy) is answered at
@@ -347,6 +410,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       sourced_pain_points: findingsUnavailable ? null : sourcedCount,
       legacy_pain_points: legacyCount,
       withheld_unsourced_pain_points: withheldUnsourced,
+      ...(withheldLowerBound ? { withheld_unsourced_lower_bound: true } : {}),
       legislation_status: legislation.status,
       legislative_measures: legislativeMeasures,
     },

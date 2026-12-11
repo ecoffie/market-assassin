@@ -8,6 +8,7 @@
  * lazily after sign-in, so it never touches any other page's bundle.
  */
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { ownerApprove } from './owner-approve';
 
 type Fetcher = () => Promise<unknown>;
 
@@ -48,7 +49,7 @@ export default function OrbitalPage() {
     let cancelled = false;
     import('./orbital-scene.js').then(async (m) => {
       if (cancelled || !rootRef.current) return;
-      stop = await m.mountOrbital(rootRef.current, fetcher);
+      stop = await m.mountOrbital(rootRef.current, fetcher, { approve: ownerApprove });
       if (cancelled && stop) stop();
     });
     return () => { cancelled = true; if (stop) stop(); };

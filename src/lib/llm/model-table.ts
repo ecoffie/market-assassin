@@ -1,0 +1,137 @@
+/**
+ * Every default model choice for the server-side LLM jobs, in one typed table.
+ *
+ * Before this table the defaults were string literals spread over call-llm.ts (callLLM jobs), llm-router.ts
+ * (briefings) and planner-config.ts (Ask Mindy). Changing a model, for example for the gpt-4o / gpt-4o-mini shutdown
+ * on 2027-01-14 (tasks/gpt-4o-retirement-dependencies-2026-11-15.md), meant finding each one. Now each job lists its
+ * primary and fallbacks here, and the three modules build their chains from it.
+ *
+ * Data only: this file chooses nothing new. Every value is the one the code used before the table existed, and
+ * model-table.snapshot.unit.test.ts (recorded before the move) proves the resolved chains are byte-identical.
+ * Changing a default here is a model decision (Eric's), not a refactor.
+ *
+ * Env overrides keep their names and semantics. A slot's `env` names the variable that replaces `default` when it is
+ * set and non-empty; `groq: true` means the Groq rule instead (groqModelFromEnv: a retired Groq ID is ignored).
+ */
+import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqModelFromEnv } from './groq-models';
+
+export type ModelProvider = 'openai' | 'anthropic' | 'groq' | 'grok';
+
+/**
+ * The `reasoning_effort` the caller sends to this slot when its model is a reasoning model, or null when the caller
+ * never sends one. Descriptive: the request builders (groqChatParams, openAiChatParams) decide; the table records it
+ * so a reader sees, per job, what a reasoning-model replacement would be asked for.
+ */
+export type SlotReasoningEffort = 'none' | 'low' | null;
+
+export interface ModelSlot {
+  /** Stable name for the slot (callLLM uses it as its provider id). */
+  id: string;
+  provider: ModelProvider;
+  /** The model used when the env override is unset. */
+  default: string;
+  /** Env var that replaces `default` when set. Absent = no override. */
+  env?: string;
+  /** Resolve the env override with groqModelFromEnv (retired Groq IDs are ignored). */
+  groq?: true;
+  reasoningEffort: SlotReasoningEffort;
+}
+
+export interface ModelJob {
+  job: string;
+  /** Which module builds the chain from this entry. */
+  surface: 'callLLM' | 'briefings' | 'ask-mindy';
+  primary: ModelSlot;
+  fallbacks: readonly ModelSlot[];
+  /** Env-driven behaviour this entry cannot express as slots (overrides, gates). */
+  notes?: string;
+}
+
+type Env = Record<string, string | undefined>;
+
+/** The model a slot resolves to under `env` (defaults to process.env, read at call time). */
+export function resolveSlot(slot: ModelSlot, env: Env = process.env): string {
+  const raw = slot.env ? env[slot.env] : undefined;
+  if (slot.groq) return groqModelFromEnv(raw, slot.default);
+  return raw || slot.default;
+}
+
+// ── callLLM (src/lib/llm/call-llm.ts) ──────────────────────────────────────────────────────────────────────────────
+// One model per provider, shared by every job; the job picks the order. LLM_CHAIN (comma list of slot ids) replaces
+// the order for non-sensitive calls; a per-call `openaiModel` replaces the openai slot's model.
+
+export const CALL_LLM_SLOTS = {
+  openai: { id: 'openai', provider: 'openai', env: 'LLM_OPENAI_MODEL', default: 'gpt-4o-mini', reasoningEffort: null },
+  claude: { id: 'claude', provider: 'anthropic', env: 'LLM_CLAUDE_MODEL', default: 'claude-haiku-4-5-20251001', reasoningEffort: null },
+  groq70b: { id: 'groq70b', provider: 'groq', env: 'PROPOSAL_GROQ_MODEL', groq: true, default: GROQ_LARGE_MODEL, reasoningEffort: 'low' },
+  groq8b: { id: 'groq8b', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' },
+  grok: { id: 'grok', provider: 'grok', env: 'LLM_GROK_MODEL', default: 'grok-3', reasoningEffort: null },
+} as const satisfies Record<string, ModelSlot>;
+
+export type CallLlmSlotId = keyof typeof CALL_LLM_SLOTS;
+
+const L = CALL_LLM_SLOTS;
+
+// ── Briefings (src/lib/briefings/delivery/llm-router.ts) ────────────────────────────────────────────────────────────
+// Env is read once, when llm-router.ts loads. The pursuit env names are historical: the OpenAI slot reads
+// BRIEFING_PURSUIT_FALLBACK_MODEL and Anthropic reads BRIEFING_PURSUIT_PRIMARY_MODEL (Claude was moved behind OpenAI).
+
+const briefingOpenAi = (env: string): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: 'gpt-4o-mini', reasoningEffort: null });
+const briefingGroq = (env?: string): ModelSlot => ({ id: 'groq', provider: 'groq', ...(env ? { env, groq: true as const } : {}), default: GROQ_LARGE_MODEL, reasoningEffort: 'low' });
+const briefingClaude = (env: string, model: string): ModelSlot => ({ id: 'anthropic', provider: 'anthropic', env, default: model, reasoningEffort: null });
+
+// ── Ask Mindy (src/lib/chat/planner-config.ts) ──────────────────────────────────────────────────────────────────────
+// Rows A1–A3 of tasks/gpt-4o-retirement-dependencies-2026-11-15.md. Planner and answer share the primary.
+
+export const ASK_MINDY_SLOTS = {
+  /** A1: planner + answer primary (normal users). */
+  chat: { id: 'chat', provider: 'openai', env: 'CHAT_OPENAI_MODEL', default: 'gpt-4o', reasoningEffort: 'none' },
+  /** A2: planner + answer primary for an over-budget user when CHAT_BUDGET_DOWNGRADE=true. */
+  downgrade: { id: 'downgrade', provider: 'openai', env: 'LLM_OPENAI_MODEL', default: 'gpt-4o-mini', reasoningEffort: 'none' },
+  /** Planner ahead of the OpenAI primary, only when CHAT_CLAUDE_ENABLED=true (and not downgraded). */
+  claudePlanner: { id: 'claudePlanner', provider: 'anthropic', env: 'CHAT_CLAUDE_MODEL', default: 'claude-sonnet-5', reasoningEffort: null },
+  /** A3: answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
+  answerFallback: { id: 'answerFallback', provider: 'openai', default: 'gpt-4o-mini', reasoningEffort: 'none' },
+} as const satisfies Record<string, ModelSlot>;
+
+export const MODEL_TABLE: readonly ModelJob[] = [
+  { job: 'llm.extraction', surface: 'callLLM', primary: L.openai, fallbacks: [L.groq70b, L.grok], notes: 'Bulk; never Claude. Also the chain when no job is given.' },
+  { job: 'llm.drafting', surface: 'callLLM', primary: L.claude, fallbacks: [L.openai, L.groq70b, L.grok] },
+  { job: 'llm.referee', surface: 'callLLM', primary: L.claude, fallbacks: [L.openai, L.groq70b] },
+  { job: 'llm.reasoning', surface: 'callLLM', primary: L.openai, fallbacks: [L.claude, L.groq70b] },
+  {
+    job: 'briefing.daily', surface: 'briefings',
+    primary: briefingOpenAi('BRIEFING_DAILY_PRIMARY_MODEL'),
+    fallbacks: [briefingGroq('BRIEFING_DAILY_GROQ_MODEL'), briefingClaude('BRIEFING_DAILY_FALLBACK_MODEL', 'claude-3-5-haiku-latest')],
+  },
+  {
+    job: 'briefing.weekly', surface: 'briefings',
+    primary: briefingOpenAi('BRIEFING_WEEKLY_PRIMARY_MODEL'),
+    fallbacks: [briefingGroq('BRIEFING_WEEKLY_GROQ_MODEL'), briefingClaude('BRIEFING_WEEKLY_FALLBACK_MODEL', 'claude-sonnet-4-20250514')],
+  },
+  {
+    job: 'briefing.pursuit', surface: 'briefings',
+    primary: briefingOpenAi('BRIEFING_PURSUIT_FALLBACK_MODEL'),
+    fallbacks: [briefingGroq(), briefingClaude('BRIEFING_PURSUIT_PRIMARY_MODEL', 'claude-opus-4-20250514')],
+  },
+  {
+    job: 'ask-mindy.planner', surface: 'ask-mindy', primary: ASK_MINDY_SLOTS.chat, fallbacks: [],
+    notes: 'claudePlanner leads when CHAT_CLAUDE_ENABLED=true; downgrade replaces the primary when over budget with CHAT_BUDGET_DOWNGRADE=true; CHAT_PLANNER_FALLBACKS adds tool-compatible fallbacks.',
+  },
+  {
+    job: 'ask-mindy.answer', surface: 'ask-mindy', primary: ASK_MINDY_SLOTS.chat, fallbacks: [ASK_MINDY_SLOTS.answerFallback],
+    notes: 'Primary follows the planner primary (downgrade included). CHAT_ANSWER_FALLBACKS replaces the fallbacks; "none" = no fallback.',
+  },
+];
+
+export function modelJob(job: string): ModelJob {
+  const entry = MODEL_TABLE.find((j) => j.job === job);
+  if (!entry) throw new Error(`model-table: unknown job ${job}`);
+  return entry;
+}
+
+/** Primary then fallbacks. */
+export function jobSlots(job: string): ModelSlot[] {
+  const entry = modelJob(job);
+  return [entry.primary, ...entry.fallbacks];
+}

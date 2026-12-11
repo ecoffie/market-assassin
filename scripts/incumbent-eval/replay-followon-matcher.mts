@@ -120,7 +120,12 @@ async function main() {
   const variants: Array<{ name: string; matcher: typeof import('../../src/lib/recompete/followon-match').matchFollowOn | undefined }> = [];
   const loadMatcher = async (file: string) => (await import(pathToFileURL(file).href)).matchFollowOn;
   const oldFile = resolve(OUT, `followon-match.${baselineRef}.ts`);
-  writeFileSync(oldFile, execFileSync('git', ['show', `${baselineRef}:src/lib/recompete/followon-match.ts`], { encoding: 'utf8', cwd: resolve(HERE, '../..') }));
+  // The copy lives in out/, so its relative imports (./place-terms, ...) are pointed back at src/lib/recompete. Exact when
+  // those siblings are unchanged since the baseline ref (always true for --baseline-ref HEAD).
+  const recompeteDir = resolve(HERE, '../../src/lib/recompete');
+  const oldSource = execFileSync('git', ['show', `${baselineRef}:src/lib/recompete/followon-match.ts`], { encoding: 'utf8', cwd: resolve(HERE, '../..') })
+    .replace(/(from\s+['"])\.\/([^'"]+)(['"])/g, (_m, a, rel, b) => `${a}${recompeteDir}/${rel}${b}`);
+  writeFileSync(oldFile, oldSource);
   variants.push({ name: `old (${baselineRef})`, matcher: await loadMatcher(oldFile) });
   variants.push({ name: 'new (working tree)', matcher: undefined });
   for (const spec of argsOf('matcher')) { const [name, path] = spec.split('='); variants.push({ name, matcher: await loadMatcher(resolve(path)) }); }
@@ -181,7 +186,8 @@ async function main() {
   const resultsPath = argOf('write-results');
   if (resultsPath) {
     const byOld = new Map(results[oldName].map((r) => [r.piid, r]));
-    const compact = (r: CaseResult) => ({ outcome: r.outcome, found: r.found });
+    // exact_piid: the named follow-on is the labelled one; winner_ok: the named winner is the labelled winner (losses).
+    const compact = (r: CaseResult) => ({ outcome: r.outcome, found: r.found, exact_piid: r.exact_piid, winner_ok: r.winner_ok });
     mkdirSync(dirname(resolve(resultsPath)), { recursive: true });
     writeFileSync(resolve(resultsPath), JSON.stringify({
       meta: { baseline_ref: baselineRef, labels: argOf('labels') ?? 'followon-labels-109.json', source: 'public USAspending API v2, replayed through findFollowOnAnyWinner (same pool, same three-page guard)' },

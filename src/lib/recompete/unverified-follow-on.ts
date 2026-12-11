@@ -20,13 +20,23 @@
 
 /** The two cohorts whose stored links are unverified. A source is verified only by being added to
  *  VERIFIED_FOLLOW_ON_SOURCES after a ground-truth check, never by omission from this list. */
-export const UNVERIFIED_FOLLOW_ON_SOURCES = ['usaspending_followon', 'usaspending-sync'] as const;
+export const UNVERIFIED_FOLLOW_ON_SOURCES = ['usaspending_followon', 'usaspending-sync', 'usaspending_followon_v2'] as const;
 
 /** No stored follow-on link has passed verification. Code default, not a flag. */
 export const VERIFIED_FOLLOW_ON_SOURCES: readonly string[] = [];
 
-/** The data_source of rows the follow-on finder captured: the row exists only as a link target. */
+/** The data_source of rows the LEGACY follow-on finder captured (the ~84%-wrong cohort): a row that exists only as a link target. */
 export const CAPTURED_FOLLOW_ON_SOURCE = 'usaspending_followon';
+
+/**
+ * The data_source the fixed any-winner finder (find-followon-any.ts, #3164 / #3216) stamps on its links, so they can be
+ * measured and, after Eric's approval (step 3), verified apart from the legacy cohort. Unverified until then.
+ */
+export const CAPTURED_FOLLOW_ON_SOURCE_V2 = 'usaspending_followon_v2';
+
+/** Every source whose rows exist only as captured follow-on link targets. */
+export const CAPTURED_FOLLOW_ON_SOURCES: readonly string[] = [CAPTURED_FOLLOW_ON_SOURCE, CAPTURED_FOLLOW_ON_SOURCE_V2];
+const isCapturedSource = (v: unknown): boolean => typeof v === 'string' && CAPTURED_FOLLOW_ON_SOURCES.includes(v);
 
 /** Columns that carry a stored link. Removed from any customer-facing row. */
 export const FOLLOW_ON_LINK_FIELDS = ['predecessor_piid', 'followon_captured_at'] as const;
@@ -39,7 +49,7 @@ const blank = (v: unknown): boolean => v === null || v === undefined || (typeof 
 export function hasStoredFollowOnLink(row: object | null | undefined): boolean {
   if (!row) return false;
   const r = row as Loose;
-  return !blank(r.predecessor_piid) || !blank(r.followon_captured_at) || r.data_source === CAPTURED_FOLLOW_ON_SOURCE;
+  return !blank(r.predecessor_piid) || !blank(r.followon_captured_at) || isCapturedSource(r.data_source);
 }
 
 /** True when a stored link exists and its source has not been verified. A missing link is not "unverified". */
@@ -56,7 +66,11 @@ export function isUnverifiedFollowOnLink(row: object | null | undefined): boolea
  * qualify only if that source has been verified. None has, so the result is empty.
  */
 export function verifiedFollowOnPins<T extends object>(rows: readonly T[]): T[] {
-  return VERIFIED_FOLLOW_ON_SOURCES.includes(CAPTURED_FOLLOW_ON_SOURCE) ? [...rows] : [];
+  // Per row: a row without its source column came from the map's follow-on fetch, which reads the legacy source.
+  return rows.filter((row) => {
+    const src = (row as Loose).data_source;
+    return VERIFIED_FOLLOW_ON_SOURCES.includes(typeof src === 'string' && src ? src : CAPTURED_FOLLOW_ON_SOURCE);
+  });
 }
 
 /** The follow-on finder once stored String(object) as the NAICS: the literal "[object Object]" (#3154). */
@@ -77,12 +91,12 @@ export function cleanNaicsCode<T>(v: T): T | null {
 export function withholdUnverifiedFollowOn<T extends object>(row: T): T {
   const r = row as Loose;
   const naicsBad = isCorruptNaics(r.naics_code);
-  const linked = FOLLOW_ON_LINK_FIELDS.some((f) => !blank(r[f])) || r.data_source === CAPTURED_FOLLOW_ON_SOURCE;
+  const linked = FOLLOW_ON_LINK_FIELDS.some((f) => !blank(r[f])) || isCapturedSource(r.data_source);
   if (!naicsBad && !linked) return row;
   const out: Loose = { ...r };
   if (linked) {
     for (const f of FOLLOW_ON_LINK_FIELDS) delete out[f];
-    if (out.data_source === CAPTURED_FOLLOW_ON_SOURCE) out.data_source = null;
+    if (isCapturedSource(out.data_source)) out.data_source = null;
   }
   if (naicsBad) out.naics_code = null;
   return out as T;

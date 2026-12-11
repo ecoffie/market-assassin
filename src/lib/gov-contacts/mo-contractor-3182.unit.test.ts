@@ -104,7 +104,7 @@ vi.mock('@/lib/utils/command-info', () => ({
 }));
 
 import { queryFederalContacts } from './contact-roster';
-import { classifyDoeBuyerAffiliation } from './mo-contractor';
+import { classifyDoeBuyerAffiliation, nonMoAndSharedDomainOrExpr, sharedSiteDomainOrExpr, unambiguousMoDomainOrExpr } from './mo-contractor';
 import { searchFederalContacts } from '@/mcp/tools/federal-contacts';
 
 const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -264,5 +264,49 @@ describe('#3182 DOE M&O contractor procurement contacts', () => {
     expect(r.contacts.find((c) => c.contact_email === 'buyer@ornl.gov')?.role_category_label).toBe('M&O contractor procurement');
     expect(r.contacts.find((c) => c.contact_email === 'buyer@srs.gov')?.role_category_label).toBe('M&O contractor procurement');
     expect(r.contacts.find((c) => c.contact_email === 'co@netl.doe.gov')?.role_category_label).toBe('Contracting Officer');
+  });
+});
+
+// #3182 attempt 2 (self-check probe 2026-12-11, search_federal_contacts(agency="Department of Energy"), 200 rows):
+// contractor-operated domains and a free-mail address were still labelled federal_government.
+describe('#3182 leftovers after #3202', () => {
+  it('Jefferson Lab legacy (cebaf.gov) and Naval Nuclear Laboratory (unnpp.gov) are M&O contractor domains', () => {
+    expect(classifyDoeBuyerAffiliation('x@cebaf.gov').buyerType).toBe('mo_contractor');
+    expect(classifyDoeBuyerAffiliation('x@unnpp.gov').buyerType).toBe('mo_contractor');
+  });
+
+  it('Pantex and the Strategic Petroleum Reserve domains are shared: unknown without a cue, federal with a federal-office cue, M&O with the operator', () => {
+    expect(classifyDoeBuyerAffiliation('x@pantex.doe.gov').buyerType).toBe('unknown');
+    expect(classifyDoeBuyerAffiliation('x@spr.doe.gov').buyerType).toBe('unknown');
+    expect(classifyDoeBuyerAffiliation('x@pantex.doe.gov', { office: 'NNSA Production Office' }).buyerType).toBe('federal_government');
+    expect(classifyDoeBuyerAffiliation('x@spr.doe.gov', { office: 'SPR Project Management Office' }).buyerType).toBe('federal_government');
+    expect(classifyDoeBuyerAffiliation('x@pantex.doe.gov', { office: 'Consolidated Nuclear Security, LLC' }).buyerType).toBe('mo_contractor');
+    expect(classifyDoeBuyerAffiliation('x@spr.doe.gov', { contact_title: 'Fluor Federal Petroleum Operations buyer' }).buyerType).toBe('mo_contractor');
+  });
+
+  it('a free-mail address cannot establish federal affiliation: unknown', () => {
+    for (const d of ['yahoo.com', 'gmail.com', 'hotmail.com', 'outlook.com', 'aol.com']) {
+      const r = classifyDoeBuyerAffiliation(`someone@${d}`);
+      expect(r.buyerType, d).toBe('unknown');
+      expect(r.note, d).toMatch(/free-mail|personal/i);
+    }
+  });
+
+  it('federal DOE domains are unchanged', () => {
+    for (const d of ['netl.doe.gov', 'wapa.gov', 'nnsa.doe.gov', 'hq.doe.gov', 'npo.doe.gov', 'osti.gov']) {
+      expect(classifyDoeBuyerAffiliation(`co@${d}`).buyerType, d).toBe('federal_government');
+    }
+  });
+
+  it('the three SQL partitions stay disjoint and cover every row (null emails, federal, shared/free-mail, M&O)', () => {
+    const parts = { fed: nonMoAndSharedDomainOrExpr(), shared: sharedSiteDomainOrExpr(), mo: unambiguousMoDomainOrExpr() };
+    const inPart = (email: string | null, expr: string) => splitTopLevel(expr).some((p) => evalAtom({ contact_email: email }, p));
+    const emails = [null, 'co@netl.doe.gov', 'co@npo.doe.gov', 'x@cebaf.gov', 'x@unnpp.gov', 'x@pantex.doe.gov', 'x@spr.doe.gov', 'x@srs.gov',
+      'x@yahoo.com', 'x@gmail.com', 'buyer@ornl.gov', 'a@sub.lanl.gov', 'x@wapa.gov']; // secret-scan: allow (placeholder addresses testing the free-mail rule)
+    for (const e of emails) {
+      const hits = (Object.keys(parts) as Array<keyof typeof parts>).filter((k) => inPart(e, parts[k]));
+      expect(hits, String(e)).toHaveLength(1);
+    }
+    expect(inPart('x@cebaf.gov', parts.mo) && inPart('x@yahoo.com', parts.shared) && inPart('x@spr.doe.gov', parts.shared)).toBe(true); // secret-scan: allow (placeholder addresses)
   });
 });

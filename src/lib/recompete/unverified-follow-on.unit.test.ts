@@ -66,7 +66,8 @@ const dump = (v: unknown) => JSON.stringify(v);
 
 describe('the shared guard', () => {
   it('both cohorts are unverified; a missing link says nothing and is not "unverified"', () => {
-    expect([...UNVERIFIED_FOLLOW_ON_SOURCES]).toEqual(['usaspending_followon', 'usaspending-sync']);
+    // The fixed finder's own source (step 1) is unverified too, until Eric's step 3.
+    expect([...UNVERIFIED_FOLLOW_ON_SOURCES]).toEqual(['usaspending_followon', 'usaspending-sync', 'usaspending_followon_v2']);
     for (const s of SOURCES) {
       expect(hasStoredFollowOnLink(linked(s as 'usaspending_followon'))).toBe(true);
       expect(isUnverifiedFollowOnLink(linked(s as 'usaspending_followon'))).toBe(true);
@@ -83,7 +84,8 @@ describe('the shared guard', () => {
       const out = withholdUnverifiedFollowOn(row) as Row;
       for (const f of FOLLOW_ON_LINK_FIELDS) expect(f in out).toBe(false);
       expect(out.naics_code).toBeNull();
-      expect(out.data_source).toBe(s === 'usaspending_followon' ? null : 'usaspending-sync');
+      // A captured follow-on's provenance label (legacy or v2) is withheld; the general sync's label is not a link.
+      expect(out.data_source).toBe(s === 'usaspending-sync' ? 'usaspending-sync' : null);
       expect(out.period_of_performance_current_end).toBe('2027-05-01');
       expect(out.incumbent_name).toBe('LINKED WINNER INC');
       expect(row.predecessor_piid).toBe('PRED0001'); // never mutates the stored row

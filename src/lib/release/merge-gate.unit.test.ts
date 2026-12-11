@@ -1,0 +1,416 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, codexApproved, codexTimestamps, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
+
+/** Exact summary comment body from market-assassin#1616 comment 7312548077. */
+const NATIVE_SHA = 'e3603c18dc74ef302b879800bf4cc0601f2cffb4';
+const NATIVE_SUMMARY = `<!-- codex-pull-request-review-summary -->
+<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${NATIVE_SHA}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}} -->
+
+<details>
+<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>
+
+This comment shows the latest Codex review activity on this pull request.
+
+| Review | Status | Commit | Review trigger |
+| --- | --- | --- | --- |
+| 📝 **Code Review** | ✅ **Completed** <relative-time datetime="2024-12-01T13:24:52.331444Z">2024-12-01T13:24:52.331444Z</relative-time> | \`e3603c1\` | Manual request |
+
+
+
+<details> <summary>ℹ️ About Codex in GitHub</summary>
+<br/>
+
+[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you
+- Open a pull request for review
+- Mark a draft as ready
+- Comment "@codex review" or "@codex security review".
+
+Codex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.
+
+</details>
+
+</details>`;
+const NATIVE_RECEIPT = `<!-- codex-review-receipt:v1 -->
+
+Codex Review: Didn't find any major issues. Keep it up!
+
+**Reviewed commit:** \`e3603c18dc\`
+
+<details> <summary>ℹ️ About Codex in GitHub</summary>
+<br/>
+
+[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you
+- Open a pull request for review
+- Mark a draft as ready
+- Comment "@codex review".
+
+If Codex has suggestions, it will comment; otherwise it will react with 👍.
+
+
+
+
+Codex can also answer questions or update the PR. Try commenting "@codex address that feedback".
+
+</details>`;
+
+const HEAD = 'a'.repeat(40);
+const OLD = 'b'.repeat(40);
+const APP = { appId: '999001', appSlug: 'mindy-orbital' };
+
+function owner(over: Partial<OwnerCheck> = {}): OwnerCheck {
+  return { name: 'orbital/owner-approval', sha: HEAD, conclusion: 'success', status: 'completed', appId: APP.appId, appSlug: APP.appSlug, ...over };
+}
+function review(over: Partial<PullReview> = {}): PullReview {
+  return { login: 'max', state: 'APPROVED', commitId: HEAD, submittedAt: '2024-12-01T00:00:00Z', userType: 'User', ...over };
+}
+function codex(over: Partial<PullReview> = {}): PullReview {
+  return {
+    login: DEFAULT_CODEX_LOGIN,
+    state: 'COMMENTED',
+    commitId: HEAD,
+    submittedAt: '2024-12-01T00:00:00Z',
+    body: `Codex verdict: PASS ${HEAD}`,
+    userType: 'Bot',
+    appSlug: 'chatgpt-codex-connector',
+    ...over,
+  };
+}
+function gate(over: Partial<MergeGateInput> = {}) {
+  return evaluateMergeGate({
+    files: ['docs/a.md'],
+    headSha: HEAD,
+    verify: 'success',
+    owner: null,
+    reviews: [],
+    ...APP,
+    codexLogin: DEFAULT_CODEX_LOGIN,
+    ...over,
+  });
+}
+
+describe('which app a check must come from', () => {
+  const actions = { id: 2, name: 'merge-gate', status: 'completed', conclusion: 'success' as const, started_at: '2024-12-01T00:00:00Z', app: { id: GITHUB_ACTIONS_APP_ID, slug: GITHUB_ACTIONS_SLUG } };
+  const app = { ...actions, id: 1, app: { id: 999001, slug: 'mindy-orbital' } };
+  const otherVerify = { id: 3, name: 'verify', status: 'completed', conclusion: 'success' as const, started_at: '2024-12-01T00:00:00Z', app: { id: 1, slug: 'someone-else' } };
+  const actionsVerify = { ...otherVerify, id: 4, app: { id: GITHUB_ACTIONS_APP_ID, slug: GITHUB_ACTIONS_SLUG } };
+
+  it('an Actions merge-gate success is missing, and verify from any other app is missing', () => {
+    expect(appCheckRuns([actions], APP)).toEqual([]);
+    expect(appCheckRuns([app, actions], APP)).toEqual([app]);
+    expect(actionsCheckRuns([otherVerify])).toEqual([]);
+    expect(actionsCheckRuns([otherVerify, actionsVerify])).toEqual([actionsVerify]);
+  });
+});
+
+describe('merge-gate', () => {
+  it('LOW passes on green verify with no owner check and no Codex review', () => {
+    expect(gate().pass).toBe(true);
+  });
+
+  it('fails when verify is missing, and when changes were requested on this head', () => {
+    expect(gate({ verify: 'pending' }).pass).toBe(false);
+    expect(gate({ verify: 'pending' }).summary).toMatch(/verify is pending/);
+    const blocked = gate({ reviews: [review({ state: 'CHANGES_REQUESTED', login: 'max' })] });
+    expect(blocked.pass).toBe(false);
+    expect(blocked.summary).toMatch(/changes requested by max/);
+  });
+
+  it('a changes-requested review on an older SHA does not block, and a later approval on this SHA clears it', () => {
+    expect(gate({ reviews: [review({ state: 'CHANGES_REQUESTED', commitId: OLD })] }).pass).toBe(true);
+    expect(gate({
+      reviews: [
+        review({ state: 'CHANGES_REQUESTED', submittedAt: '2024-12-01T00:00:00Z' }),
+        review({ state: 'APPROVED', submittedAt: '2024-12-01T01:00:00Z' }),
+      ],
+    }).pass).toBe(true);
+  });
+
+  it('HIGH fails closed without owner approval, and a check on a stale SHA does not count', () => {
+    const high = ['src/lib/api-auth.ts'];
+    expect(gate({ files: high, owner: null }).summary).toMatch(/no orbital\/owner-approval/);
+    expect(gate({ files: high, owner: owner({ sha: OLD }) }).summary).toMatch(/not a{9}/);
+    expect(gate({ files: high, owner: owner() }).summary).toMatch(/no chatgpt-codex-connector\[bot\] verdict/);
+  });
+
+  it('HIGH passes only with owner approval from the configured app and a Codex verdict on this head', () => {
+    const ok = gate({
+      files: ['supabase/migrations/x.sql'],
+      owner: owner(),
+      reviews: [codex()],
+    });
+    expect(ok.pass).toBe(true);
+    expect(ok.tier).toBe('HIGH');
+  });
+
+  it('a same-named check from Actions or from another app is not owner approval', () => {
+    const files = ['src/app/admin/orbital/page.tsx'];
+    const reviews = [codex()];
+    expect(gate({ files, reviews, owner: owner({ appSlug: GITHUB_ACTIONS_SLUG, appId: GITHUB_ACTIONS_APP_ID }) }).summary).toMatch(/not the configured GitHub App/);
+    expect(gate({ files, reviews, owner: owner({ appSlug: 'someone-else', appId: '42' }) }).summary).toMatch(/someone-else/);
+    expect(gate({ files, reviews, owner: owner(), appId: null, appSlug: null }).summary).toMatch(/GH_APP_ID/);
+  });
+
+  it('an empty login uses the Codex bot, and a human approval is not that verdict', () => {
+    const files = ['package.json'];
+    expect(gate({ files, owner: owner(), reviews: [review({ login: 'ecoffie', body: 'Codex review: PASS', userType: 'User' })], codexLogin: '' }).pass).toBe(false);
+    expect(gate({ files, owner: owner(), reviews: [codex()], codexLogin: '' }).pass).toBe(true);
+  });
+
+  it('Eric-only needs owner approval and does not need Codex', () => {
+    const missing = gate({ files: ['docs/a.md'], labels: ['eric-only'] });
+    expect(missing.tier).toBe('ERIC_ONLY');
+    expect(missing.summary).toMatch(/no orbital\/owner-approval/);
+    expect(missing.summary).not.toMatch(/codex/i);
+    expect(gate({ files: ['docs/strategy/MINDY-OPERATING-THESIS.md'], owner: owner() }).pass).toBe(true);
+  });
+});
+
+describe('Codex verdict', () => {
+  const pass = (over: Partial<PullReview> = {}) => codexApproved([codex(over)], null, HEAD);
+
+  it('rejects an ecoffie-authored Codex review: PASS, including a forged verdict line', () => {
+    const ecoffie = codex({ login: 'ecoffie', userType: 'User', appSlug: null, body: `Codex review: PASS\nCodex verdict: PASS ${HEAD}` });
+    expect(codexApproved([ecoffie], null, HEAD).ok).toBe(false);
+    expect(codexApproved([ecoffie], 'ecoffie', HEAD).ok).toBe(false);
+  });
+
+  it('rejects a bot PASS on an older SHA', () => {
+    expect(codexApproved([codex({ commitId: OLD, body: `Codex verdict: PASS ${OLD}` })], null, HEAD).ok).toBe(false);
+  });
+
+  it('accepts a bot PASS on the head, including PASS WITH NITS', () => {
+    expect(pass().ok).toBe(true);
+    expect(pass({ body: `Codex verdict: PASS WITH NITS ${HEAD}` }).ok).toBe(true);
+    expect(pass({ commitId: null, body: `Codex verdict: PASS ${HEAD}` }).ok).toBe(true);
+  });
+
+  it('rejects a bot PASS followed by a later bot FAIL, or by an unresolved P0', () => {
+    const fail = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: `Codex verdict: FAIL ${HEAD}` }),
+    ], null, HEAD);
+    expect(fail.ok).toBe(false);
+    expect(fail.reason).toMatch(/FAIL/);
+    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP0: still open` }).ok).toBe(false);
+    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1: resolved in the diff` }).ok).toBe(false);
+  });
+
+  it('rejects a non-bot account that uses the bot login text', () => {
+    expect(pass({ userType: 'User' }).ok).toBe(false);
+    expect(pass({ appSlug: 'someone-else' }).ok).toBe(false);
+  });
+
+  it('rejects an edited FAIL turned into PASS', () => {
+    const forged = codex({
+      body: `Codex verdict: PASS ${HEAD}`,
+      submittedAt: '2024-12-01T00:00:00Z',
+      lastEditedAt: '2024-12-01T02:00:00Z',
+      editorLogin: 'ecoffie',
+      editorType: 'User',
+    });
+    expect(codexApproved([forged], null, HEAD).ok).toBe(false);
+    expect(codexTimestamps('2024-12-01T00:00:00Z', '2024-12-01T02:00:00Z')).toEqual({ submittedAt: '2024-12-01T00:00:00Z', lastEditedAt: '2024-12-01T02:00:00Z' });
+  });
+
+  it('accepts an unedited PASS', () => {
+    expect(pass({ lastEditedAt: null, editorLogin: null, editorType: null }).ok).toBe(true);
+    expect(codexTimestamps('2024-12-01T00:00:00Z', '2024-12-01T00:00:00Z').lastEditedAt).toBeNull();
+  });
+
+  it('rejects a PASS edited by a non-bot, and accepts one edited by the bot', () => {
+    expect(pass({ lastEditedAt: '2024-12-01T02:00:00Z', editorLogin: 'ecoffie', editorType: 'User' }).ok).toBe(false);
+    expect(pass({ lastEditedAt: '2024-12-01T02:00:00Z', editorLogin: null, editorType: null }).ok).toBe(false);
+    expect(pass({ lastEditedAt: '2024-12-01T02:00:00Z', editorLogin: DEFAULT_CODEX_LOGIN, editorType: 'Bot' }).ok).toBe(true);
+  });
+
+  it('a later bot P0 or P1 without a verdict line cancels an earlier PASS', () => {
+    const later = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P1 badge still open', commitId: HEAD }),
+    ], null, HEAD);
+    expect(later.ok).toBe(false);
+    expect(later.reason).toMatch(/P0 or P1/);
+    expect(codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P2: a nit', commitId: HEAD }),
+    ], null, HEAD).ok).toBe(true);
+    expect(codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P1 on an older commit', commitId: OLD }),
+    ], null, HEAD).ok).toBe(true);
+    expect(codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z', body: 'P1 not resolved', commitId: HEAD }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z' }),
+    ], null, HEAD).ok).toBe(false);
+    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1 unresolved` }).ok).toBe(false);
+  });
+
+  it('untrusted evidence at the same instant as the PASS does not leave the PASS standing', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({
+        submittedAt: '2024-12-01T00:00:00Z',
+        body: `Codex verdict: FAIL ${HEAD}`,
+        lastEditedAt: '2024-12-01T02:00:00Z',
+        editorLogin: 'ecoffie',
+        editorType: 'User',
+      }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
+  it('a human-edited FAIL after a PASS does not leave the PASS standing', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({
+        submittedAt: '2024-12-01T01:00:00Z',
+        body: `Codex verdict: FAIL ${HEAD}`,
+        lastEditedAt: '2024-12-01T02:00:00Z',
+        editorLogin: 'ecoffie',
+        editorType: 'User',
+      }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
+  it('a FAIL review with unreadable edit metadata after a PASS does not leave the PASS standing', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z', commitId: null }),
+      codex({
+        submittedAt: '2024-12-01T01:00:00Z',
+        commitId: HEAD,
+        body: `Codex verdict: FAIL ${HEAD}`,
+        editUnchecked: true,
+      }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
+  it('a P1 comment edited by a human before the PASS still blocks', () => {
+    const result = codexApproved([
+      codex({
+        submittedAt: '2024-12-01T00:00:00Z',
+        body: 'P1: open finding',
+        commitId: HEAD,
+        threadResolved: false,
+        lastEditedAt: '2024-12-01T00:30:00Z',
+        editorLogin: 'ecoffie',
+        editorType: 'User',
+      }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z' }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
+  it('a pre-PASS P1 review whose edit history was unreadable (editUnchecked) still blocks', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z', body: 'P1: open finding', commitId: HEAD, threadResolved: false, editUnchecked: true }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z' }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+    const nullThread = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z', body: 'P0: open finding', commitId: HEAD, threadResolved: null, editUnchecked: true }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z' }),
+    ], null, HEAD);
+    expect(nullThread.ok).toBe(false);
+  });
+
+  it('a lowercase FAIL verdict line after a PASS overrides the PASS', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: `Codex verdict: fail ${HEAD}` }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/FAIL/);
+    expect(pass({ body: `Codex verdict: pass ${HEAD}` }).ok).toBe(true);
+  });
+
+  it('an unresolved [P1] titled Preserve resolved tenant permissions blocks', () => {
+    const titled = codex({ body: '[P1] Preserve resolved tenant permissions', submittedAt: '2024-12-01T01:00:00Z', threadResolved: false });
+    expect(codexApproved([codex(), titled], null, HEAD).ok).toBe(false);
+    expect(codexApproved([codex(), { ...titled, threadResolved: null }], null, HEAD).ok).toBe(false);
+    expect(codexApproved([codex(), { ...titled, threadResolved: true }], null, HEAD).ok).toBe(true);
+  });
+
+  it('refuses any reviewer login other than the Codex bot', () => {
+    expect(pass().ok).toBe(true);
+    expect(codexApproved([codex()], 'github-actions[bot]', HEAD).ok).toBe(false);
+  });
+});
+
+describe('native Codex summary from #1616', () => {
+  const summary = (body: string, over: Partial<PullReview> = {}): PullReview => ({
+    login: DEFAULT_CODEX_LOGIN,
+    state: 'COMMENTED',
+    commitId: null,
+    submittedAt: '2024-12-01T13:23:42Z',
+    body,
+    userType: 'Bot',
+    appSlug: 'chatgpt-codex-connector',
+    lastEditedAt: '2024-12-01T13:24:53Z',
+    editorLogin: 'chatgpt-codex-connector',
+    editorType: 'Bot',
+    ...over,
+  });
+
+  it('accepts the exact summary on its SHA, including the bot editing Running to Completed', () => {
+    const result = codexApproved([summary(NATIVE_SUMMARY)], null, NATIVE_SHA);
+    expect(result.ok).toBe(true);
+    expect(result.reason).toMatch(/PASS/);
+    expect(result.reason).not.toMatch(/NITS/);
+  });
+
+  it('does not pass on a different SHA, a running review, unresolved findings, a bad JSON, or a non-bot edit', () => {
+    const other = 'f'.repeat(40);
+    expect(codexApproved([summary(NATIVE_SUMMARY)], null, other).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"status":"completed"', '"status":"running"'))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"has_unresolved_findings":false', '"has_unresolved_findings":true'))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"has_any_findings":false', '"has_any_findings":true'))], null, NATIVE_SHA).reason).toMatch(/PASS WITH NITS/);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('{"code_review":', '{'))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"has_unresolved_findings":false,', ''))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY, { editorLogin: 'ecoffie', editorType: 'User' })], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_RECEIPT)], null, NATIVE_SHA).ok).toBe(false);
+    const fake = `codex-review-state:v1 {"code_review":{"commit_sha":"${NATIVE_SHA}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}}`;
+    const realRunning = NATIVE_SUMMARY.replace('"status":"completed"', '"status":"running"');
+    expect(codexApproved([summary(`${fake}\n${realRunning}`)], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(`${NATIVE_SUMMARY}\n${NATIVE_SUMMARY}`)], null, NATIVE_SHA).ok).toBe(false);
+  });
+
+  it('a resolved P1 thread does not block, and an unresolved or unread thread does', () => {
+    const pass = summary(NATIVE_SUMMARY);
+    const p1 = (threadResolved: boolean | null): PullReview => ({
+      ...summary('P1: open'),
+      commitId: NATIVE_SHA,
+      submittedAt: '2024-12-01T13:23:00Z',
+      lastEditedAt: null,
+      editorLogin: null,
+      editorType: null,
+      threadResolved,
+    });
+    expect(codexApproved([p1(true), pass], null, NATIVE_SHA).ok).toBe(true);
+    expect(codexApproved([p1(false), pass], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([p1(null), pass], null, NATIVE_SHA).ok).toBe(false);
+  });
+});
+
+describe('main ruleset', () => {
+  const ruleset = JSON.parse(readFileSync(join(__dirname, '../../../docs/ops/main-ruleset.json'), 'utf8'));
+  it('requires verify and merge-gate, dismisses stale reviews, and lists no bypass actor', () => {
+    expect(ruleset.bypass_actors).toEqual([]);
+    expect(ruleset.enforcement).toBe('disabled');
+    const checks = ruleset.rules.find((r: { type: string }) => r.type === 'required_status_checks');
+    expect(checks.parameters.strict_required_status_checks_policy).toBe(false);
+    expect(checks.parameters.required_status_checks).toEqual([
+      { context: 'verify', integration_id: 15368 },
+      { context: 'merge-gate', integration_id: 0 },
+    ]);
+    const gate = checks.parameters.required_status_checks.find((c: { context: string }) => c.context === 'merge-gate');
+    expect(gate.integration_id).not.toBe(15368);
+    const pr = ruleset.rules.find((r: { type: string }) => r.type === 'pull_request');
+    expect(pr.parameters.dismiss_stale_reviews_on_push).toBe(true);
+    expect(pr.parameters.required_review_thread_resolution).toBe(false);
+    expect(ruleset.rules.map((r: { type: string }) => r.type)).toEqual(expect.arrayContaining(['deletion', 'non_fast_forward', 'pull_request']));
+  });
+});

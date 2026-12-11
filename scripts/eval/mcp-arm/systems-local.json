@@ -1,0 +1,10 @@
+{
+  "note": "Open-weight models on your own machine through Ollama (http://localhost:11434/v1), sized for a 48 GB Apple-silicon Mac. Non-Chinese makers only (Eric 2026-12-11: government contracting, no Chinese models). The `model` values are Ollama tags: run `ollama list` and correct any tag before the run. No prices: local cost is recorded as unknown, never $0.",
+  "systems": [
+    { "id": "local-gpt-oss-20b", "model": "gpt-oss:20b", "base_url": "http://localhost:11434/v1", "extra_body": { "reasoning_effort": "high" } },
+    { "id": "local-gemma-4-31b", "model": "gemma4:31b", "base_url": "http://localhost:11434/v1" },
+    { "id": "local-gemma-4-26b-a4b", "model": "gemma4:26b-a4b", "base_url": "http://localhost:11434/v1" },
+    { "id": "local-nemotron-3-nano-30b", "model": "nemotron3-nano:30b", "base_url": "http://localhost:11434/v1" },
+    { "id": "local-mistral-small", "model": "mistral-small", "base_url": "http://localhost:11434/v1" }
+  ]
+}

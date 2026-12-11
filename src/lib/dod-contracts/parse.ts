@@ -146,6 +146,10 @@ export function otherContractNumbers(text: string): string[] {
   for (const m of String(text ?? '').matchAll(ANY_PIID)) {
     const id = hyphenatedContractNumber(m[0]);
     if (!id || known.has(squash(id)) || out.includes(id)) continue;
+    // Printed without hyphens and with a digit where the instrument letter goes ("N00016724D0016" for N00167-24-D-0016):
+    // a source typo with an extra character, which the fixed 6-2-1 split would turn into a number that does not exist.
+    // Real non-FAR instruments with a digit there (agreements, other transactions) are printed hyphenated and are kept.
+    if (!m[0].includes('-') && /\d/.test(id.split('-')[2])) continue;
     // A long serial carries at most two letters (B0008, WS004, 0001U); "ER16URS" is a number glued to the next firm's name.
     const serial = id.split('-')[3];
     if (serial.length > 4 && (serial.match(/[A-Z]/g) ?? []).length > 2) continue;
