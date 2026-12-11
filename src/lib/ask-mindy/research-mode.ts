@@ -444,6 +444,16 @@ export function progressLine(label: string): string {
   return `Checking ${label.replace(/\s*\([^)]*\)\s*$/, '').toLowerCase()}.`;
 }
 
+/** What the customer reads when the research model failed (a provider error other than billing). */
+export const RESEARCH_FAILED_MESSAGE = 'I could not finish this research because a service did not respond. Please try again in a moment.';
+
+/**
+ * What the customer reads when the provider refused for billing (researchFailureReason === 'provider_quota'). The old
+ * text ("a service did not respond ... try again in a moment") was wrong for this case: every retry fails the same way
+ * until credit is added (2026-12-04/05). No billing detail is shown to the customer; ops are alerted instead.
+ */
+export const RESEARCH_UNAVAILABLE_MESSAGE = 'Research mode is unavailable right now because of a problem on our side, so I could not run this research. We have been alerted. Please try again later.';
+
 /** What the customer reads when research could not produce an answer in time. */
 export const RESEARCH_NO_ANSWER = 'This research is taking longer than I can wait, so I stopped before writing a recommendation. That says nothing about the market or the company. Please ask again, or narrow the question.';
 

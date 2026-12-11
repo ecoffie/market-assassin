@@ -150,7 +150,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
-  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
+  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
 import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
@@ -1761,12 +1761,20 @@ export async function POST(request: NextRequest) {
                 rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
               }
               // Machine-readable cause for eval runners (the chat UI ignores this event; the customer reads the text below).
-              send({ type: 'turn_failed', reason: researchFailureReason(failure) });
+              const failureReason = researchFailureReason(failure);
+              send({ type: 'turn_failed', reason: failureReason });
+              // tool_errors row + rate-limited ops alert (2026-12-04/05: 782 credit failures were found days later).
+              void recordProviderEvent({
+                kind: failureReason === 'provider_quota' ? 'research_quota' : 'research_failure',
+                provider: 'anthropic', model, status: failure.status,
+                detail: `${failure.class}: ${failure.message}`,
+                userEmail: auth.email!,
+              });
               Object.assign(rmTrace, {
                 stop: 'error', calls: callLog,
                 error: { class: failure.class, status: failure.status, message: failure.message, ...(failure.progress ? { steps: failure.progress.steps, call_count: failure.progress.calls } : {}) },
               });
-              await finish('I could not finish this research because a service did not respond. Please try again in a moment.', {}, rmSources);
+              await finish(failureReason === 'provider_quota' ? RESEARCH_UNAVAILABLE_MESSAGE : RESEARCH_FAILED_MESSAGE, {}, rmSources);
             }
             return;
           }
