@@ -1,4 +1,5 @@
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export type BriefingTask = 'daily' | 'weekly' | 'pursuit';
 export type LlmProvider = 'groq' | 'anthropic' | 'openai';
@@ -32,7 +33,7 @@ const TASK_ROUTES: Record<BriefingTask, RouteCandidate[]> = {
     // Fallback 1: Groq 70B — fast + free WHEN it has quota left that day.
     {
       provider: 'groq',
-      model: process.env.BRIEFING_DAILY_GROQ_MODEL || 'llama-3.3-70b-versatile',
+      model: groqModelFromEnv(process.env.BRIEFING_DAILY_GROQ_MODEL, GROQ_LARGE_MODEL),
     },
     // Fallback 2: Claude Haiku — only if both above fail (needs funded credits).
     {
@@ -50,7 +51,7 @@ const TASK_ROUTES: Record<BriefingTask, RouteCandidate[]> = {
     // Fallback 1: Groq 70B when it has quota.
     {
       provider: 'groq',
-      model: process.env.BRIEFING_WEEKLY_GROQ_MODEL || 'llama-3.3-70b-versatile',
+      model: groqModelFromEnv(process.env.BRIEFING_WEEKLY_GROQ_MODEL, GROQ_LARGE_MODEL),
     },
     // Fallback 2: Claude Sonnet (higher quality, needs funded credits).
     {
@@ -69,7 +70,7 @@ const TASK_ROUTES: Record<BriefingTask, RouteCandidate[]> = {
     },
     {
       provider: 'groq',
-      model: 'llama-3.3-70b-versatile',
+      model: GROQ_LARGE_MODEL,
     },
     {
       provider: 'anthropic',
@@ -178,7 +179,7 @@ async function generateWithGroq(
         { role: 'user', content: `${userPrompt}\n\nRespond with valid JSON only.` },
       ],
       temperature: 0.7,
-      max_tokens: maxTokens,
+      ...groqChatParams(model, maxTokens),
       response_format: { type: 'json_object' },
     }),
     signal: AbortSignal.timeout(30000), // 30s timeout (Groq is fast)

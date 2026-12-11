@@ -27,6 +27,7 @@ import { authorizePursuitRead } from '@/lib/proposal/pursuit-access';
 import { loadSolicitationFactsBlock, type FactsDb } from '@/lib/chat/selected-notice';
 import { resolveChatActingScope, vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile, VaultContext } from '@/lib/proposal/types';
+import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqChatParams, isGptOss } from '@/lib/llm/groq-models';
 
 // RAG-as-standard: Manual Drive answers are informed by Mindy's real proposal
 // corpus (winning technical/pricing/past-perf volumes, templates, cap
@@ -38,7 +39,7 @@ const PROPOSAL_DOC_TYPES = ['technical_volume', 'pricing_volume', 'past_performa
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const GROQ_MODEL = 'llama-3.1-8b-instant';
+const GROQ_MODEL = GROQ_FAST_MODEL;
 const TEMPERATURE = 0.4;        // a touch more deterministic for proposal copy
 const MAX_TOKENS = 4000;        // ~3,000 words — was 1400 (~1,000), which truncated
                                 // requirement breakdowns + drafted sections. gpt-4o-mini
@@ -289,7 +290,8 @@ export async function POST(request: NextRequest) {
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           // include_usage → provider emits a final usage-only chunk so streaming
           // cost attribution isn't logged at $0. Parser already tolerates the frame.
-          body: JSON.stringify({ model, messages, temperature: TEMPERATURE, max_tokens: MAX_TOKENS, stream: true, stream_options: { include_usage: true } }),
+          // Groq's gpt-oss reasons first: groqChatParams adds low effort + reasoning headroom (groq-models.ts).
+          body: JSON.stringify({ model, messages, temperature: TEMPERATURE, ...(isGptOss(model) ? groqChatParams(model, MAX_TOKENS) : { max_tokens: MAX_TOKENS }), stream: true, stream_options: { include_usage: true } }),
         });
         let groqRes: Response | null = null;
         // Track which provider/model actually served the direct-fetch stream for
@@ -308,8 +310,8 @@ export async function POST(request: NextRequest) {
           usedProvider = 'groq';
           usedModel = GROQ_MODEL;
           if (groqRes.status === 429) {
-            groqRes = await streamFrom('https://api.groq.com/openai/v1/chat/completions', groqKey, 'llama-3.3-70b-versatile');
-            usedModel = 'llama-3.3-70b-versatile';
+            groqRes = await streamFrom('https://api.groq.com/openai/v1/chat/completions', groqKey, GROQ_LARGE_MODEL);
+            usedModel = GROQ_LARGE_MODEL;
           }
         }
         if (!groqRes.ok || !groqRes.body) {

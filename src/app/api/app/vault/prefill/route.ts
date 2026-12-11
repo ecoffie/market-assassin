@@ -38,9 +38,10 @@ import { humanize } from '@/lib/proposal/humanize';
 import { safeParseJSON } from '@/lib/utils/safe-parse-json';
 import { fetchUSASpendingAwardsByUei } from '@/lib/usaspending/awards-by-uei';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -174,7 +175,7 @@ Draft an initial capability profile that accurately reflects the NAICS MIX above
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.4,
-        max_tokens: 1500,
+        ...groqChatParams(GROQ_MODEL, 1500),
         response_format: { type: 'json_object' },
       }),
     });

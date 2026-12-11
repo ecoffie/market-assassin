@@ -7,9 +7,10 @@
 
 import { SearchResult, WebSignal, WebIntelUserProfile, SignalType, Urgency } from './types';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { GROQ_FAST_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.1-8b-instant';
+const GROQ_MODEL = GROQ_FAST_MODEL;
 
 const MAX_SIGNALS = 15; // Cap per spec
 const MIN_RELEVANCE_SCORE = 30; // Filter out low-relevance items
@@ -82,7 +83,7 @@ async function processBatch(
           },
         ],
         temperature: 0.3, // Lower temperature for more consistent extraction
-        max_tokens: 2000,
+        ...groqChatParams(GROQ_MODEL, 2000),
       }),
       signal: AbortSignal.timeout(60000),
     });

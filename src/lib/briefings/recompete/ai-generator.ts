@@ -16,6 +16,7 @@ import {
 import { getAgencyAcronym, formatContractValue } from './data-aggregator';
 import { fiscalYearTimePeriod } from '@/lib/utils/fiscal-year';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { GROQ_FAST_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -68,10 +69,10 @@ Return ONLY the displacement angle text, nothing else.`;
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'llama-3.1-8b-instant',
+        model: GROQ_FAST_MODEL,
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.7,
-        max_tokens: 100,
+        ...groqChatParams(GROQ_FAST_MODEL, 100),
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -86,7 +87,7 @@ Return ONLY the displacement angle text, nothing else.`;
       tool: 'briefing_recompete',
       userEmail: null,
       provider: 'groq',
-      model: data.model || 'llama-3.1-8b-instant',
+      model: data.model || GROQ_FAST_MODEL,
       usage: data.usage,
     });
     return data.choices[0]?.message?.content?.trim() || getDefaultDisplacementAngle(contract);
