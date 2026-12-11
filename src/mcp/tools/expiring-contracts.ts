@@ -450,19 +450,25 @@ export async function expiringContracts(
       ? queryExpiringContracts({ ...baseFilters, monthsWindow: NEAR_TERM_DEFAULT_MONTHS, upperExclusive: true, limit: 1, now })
       : Promise.resolve(null),
   ]);
+  // #3178: Honor `limit` across ALL record types without displacing first-page DB rows
+  // (so next_offset always advances over the exact records returned, never skipping any).
+  // When no intent filter is active and competitionPool appended extra rows past pageLimit,
+  // keep the requested DB page slice (<= pageLimit) and run competition lookups on those rows.
+  const pageSliceOnly = !hasIntent && res.contracts.length > pageLimit;
+  const activeRows = pageSliceOnly
+    ? res.contracts.slice(0, Math.min(res.page_returned ?? pageLimit, pageLimit))
+    : res.contracts;
+
   // B2 — orders under a vehicle are rolled up, not listed as recompetes. The parent's ordering
   // end is looked up (shared award-detail fetch, cached); failures stay UNKNOWN.
-  const parentIds = res.contracts
+  const parentIds = activeRows
     .filter((c) => c.award_kind === 'order_under_vehicle' && c.parent_vehicle_id)
     .map((c) => c.parent_vehicle_id as string);
   const orderingEnds = parentIds.length
     ? await resolveVehicleOrderingEnds(parentIds, { lookup: deps.vehicleLookup })
     : new Map();
-  const { standalone, vehicles, unresolved } = rollupOrdersByVehicle(res.contracts, orderingEnds);
+  const { standalone, vehicles, unresolved } = rollupOrdersByVehicle(activeRows, orderingEnds);
 
-  const grounded = standalone.length > 0 || vehicles.length > 0 || unresolved.length > 0;
-  // #3045 item 1: an EMPTY list page with no exact count from Supabase is UNKNOWN, never a verified zero.
-  const listCountUnknown = !grounded && !res.degraded && res.count == null;
   // Near-term records left out by default: the RAW count; null = unknown (count failed or not returned, or a
   // competition intent applies that the count query cannot apply). undefined = no near-term default this call.
   const nearTermExcluded: number | null | undefined = nearTerm
@@ -470,7 +476,7 @@ export async function expiringContracts(
     : undefined;
   const orderVehicle = new Map<string, VehicleRollup>();
   for (const v of vehicles) for (const o of v.orders) orderVehicle.set(o.contract_id, v);
-  const expiringOrders: ExpiringOrderInWindow[] = res.contracts
+  const expiringOrders: ExpiringOrderInWindow[] = activeRows
     .filter((c) => orderVehicle.has(c.contract_id))
     .map((c) => {
       const v = orderVehicle.get(c.contract_id)!;
@@ -493,8 +499,9 @@ export async function expiringContracts(
     const opt = typeof deps.competition === 'object' ? deps.competition : {};
     const candidates = [...standalone, ...expiringOrders].map((c) => c.contract_id).filter(Boolean) as string[];
     // Which rows get the capped lookup: ordered by what the answer ranks on, not end date alone (Agent 4 D1c).
-    // Search depth: the top of the full-set ranking when the pool ran; otherwise the returned rows, ordered the same way.
-    poolOk = !!res.pool && !res.pool.degraded && res.pool.top_ids.length > 0;
+    // Search depth: the top of the full-set ranking when the pool ran and its rows fit in the page (or under an
+    // intent filter); otherwise the returned page rows, ordered the same way so every page row is eligible for lookup.
+    poolOk = !pageSliceOnly && !!res.pool && !res.pool.degraded && res.pool.top_ids.length > 0;
     const present = new Set(candidates);
     const toCheck = poolOk
       ? res.pool!.top_ids.filter((id) => present.has(id)).slice(0, COMPETITION_LOOKUP_CAP)
@@ -542,24 +549,38 @@ export async function expiringContracts(
     }
   }
   // #3178: order pursuable (competed and unknown/not-established) rows ahead of not_competed unless the caller
-  // explicitly asked for not_competed, then honor `limit` across contracts[], orders[], unresolved[], and vehicles[].
+  // explicitly asked for not_competed, then apply ONE shared `pageLimit` record budget across contracts[],
+  // expiring_orders_in_window[], and unresolved_orders[], and rebuild vehicle aggregates from retained orders.
   if (input.competition !== 'not_competed') {
     withCompetition = orderCompetedFirst(withCompetition);
     ordersOut = orderCompetedFirst(ordersOut);
   }
   const contractsOut = withCompetition.slice(0, pageLimit);
-  const boundedOrdersOut = ordersOut.slice(0, pageLimit);
-  const boundedUnresolved = unresolved.slice(0, pageLimit);
+  const ordersBudget = Math.max(0, pageLimit - contractsOut.length);
+  const boundedOrdersOut = ordersOut.slice(0, ordersBudget);
+  const unresolvedBudget = Math.max(0, ordersBudget - boundedOrdersOut.length);
+  const boundedUnresolved = unresolved.slice(0, unresolvedBudget);
   const keptOrderIds = new Set(boundedOrdersOut.map((o) => o.contract_id));
   const boundedVehicles = vehicles
     .map((v) => {
       const kept = v.orders.filter((o) => keptOrderIds.has(o.contract_id));
-      return kept.length ? { ...v, orders: kept, orders_in_result: kept.length } : null;
+      if (!kept.length) return null;
+      return {
+        ...v,
+        orders: kept,
+        orders_in_result: kept.length,
+        orders_obligated_in_result: kept.reduce((n, o) => n + (Number(o.total_obligation) || 0), 0),
+        holders_in_result: Array.from(new Set(kept.map((o) => (o.incumbent_name || '').trim()).filter(Boolean))),
+      };
     })
-    .filter((v): v is VehicleRollup => v !== null)
-    .slice(0, pageLimit);
+    .filter((v): v is VehicleRollup => v !== null);
   const keptVehicleOrderIds = new Set(boundedVehicles.flatMap((v) => v.orders.map((o) => o.contract_id)));
   const finalOrdersOut = boundedOrdersOut.filter((o) => keptVehicleOrderIds.has(o.contract_id));
+
+  // Derive grounded from the rows actually returned (after intent filtering and record budgeting).
+  const grounded = contractsOut.length > 0 || boundedVehicles.length > 0 || boundedUnresolved.length > 0;
+  // #3045 item 1: an EMPTY list page with no exact count from Supabase is UNKNOWN, never a verified zero.
+  const listCountUnknown = !grounded && !res.degraded && res.count == null;
 
   if (deps.competition && facts) {
     // When an intent filter ran, report competition coverage over the full candidate set checked (matches the
@@ -606,16 +627,14 @@ export async function expiringContracts(
   if (intentFilter.max_offers) applied.max_offers = intentFilter.max_offers;
   if (intentFilter.competition) applied.competition = intentFilter.competition;
   if (input.max_offers !== undefined && !intentFilter.max_offers) ignored.push({ arg: 'max_offers', value: String(input.max_offers), reason: 'invalid_value', detail: 'a whole number from 1 to 10' });
-  const truncatedByLimit = withCompetition.length > contractsOut.length
-    || ordersOut.length > finalOrdersOut.length
-    || unresolved.length > boundedUnresolved.length
-    || vehicles.length > boundedVehicles.length;
-  // Advance by the rows taken from the requested page; pooled top-ranked rows (page 1 only) are bounded to pageLimit.
-  const rowsReturned = res.page_returned ?? Math.min(res.contracts.length, pageLimit);
+  // Advance by the rows taken from the requested page; pooled extra rows never shift the cursor or hide page rows.
+  const rowsReturned = res.page_returned !== undefined
+    ? Math.min(res.page_returned, activeRows.length)
+    : activeRows.length;
   // Advance by RAW rows consumed (collapsed twins count), never by rows shown: `total` and `offset`
   // index raw records, so advancing by the deduplicated count would repeat rows on the next page.
   const rawConsumed = res.page_consumed ?? rowsReturned;
-  const hasMore = !res.degraded && (res.total > pageOffset + rawConsumed || truncatedByLimit);
+  const hasMore = !res.degraded && res.total > pageOffset + rawConsumed;
   const nextOffset = hasMore ? pageOffset + rawConsumed : null;
   const incomplete = hasMore
     ? `returned records ${pageOffset + 1}-${pageOffset + rawConsumed} of ${res.total} matching; call again with offset=${nextOffset} for the next page, or narrow the filters, before saying this is the full list`
@@ -669,7 +688,10 @@ export async function expiringContracts(
     },
   };
   if (mcpFlags.aiHint) {
-    const top = contractsOut[0];
+    const top = [...contractsOut]
+      .filter((c) => c.period_of_performance_current_end)
+      .sort((a, b) => String(a.period_of_performance_current_end).localeCompare(String(b.period_of_performance_current_end)))[0]
+      ?? contractsOut[0];
     result._ai_hint = {
       summary: res.degraded
         ? 'Recompete lookup errored — retry; do not state there are no expiring contracts.'

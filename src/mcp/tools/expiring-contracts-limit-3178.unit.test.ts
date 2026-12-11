@@ -144,4 +144,153 @@ describe('#3178 get_expiring_contracts honors limit and competition order', () =
 
     expect(r.contracts.map((c) => c.contract_id)).toEqual(['COMP1', 'UNK1', 'COMP2', 'SOLE1', 'SOLE2']);
   });
+
+  it('keeps first-page records reachable across pages and enforces one combined limit budget across mixed record types', async () => {
+    const rowA = standaloneRow('A', '2027-04-01');
+    const rowB = {
+      ...standaloneRow('B', '2027-05-01'),
+      award_kind: 'order_under_vehicle',
+      parent_vehicle_piid: 'VEH1',
+      parent_vehicle_id: 'CONT_IDV_VEH1',
+    };
+    // Page 1 (offset 0, limit 1): DB page has [A], competitionPool appends higher-ranked [B].
+    // Page 1 must return only 1 total record ([A]) and advance next_offset=1; page 2 returns [B].
+    queryMock.mockImplementation(async (q: { upperExclusive?: boolean; offset?: number }) => {
+      if (q.upperExclusive) {
+        return { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW };
+      }
+      if ((q.offset ?? 0) === 0) {
+        return {
+          contracts: [rowA, rowB],
+          total: 2,
+          count: 2,
+          page_returned: 1,
+          page_consumed: 1,
+          duplicates_collapsed: 0,
+          degraded: false,
+          window: WINDOW,
+          pool: { ranked: 2, top_ids: ['B', 'A'], truncated: false, degraded: false },
+        };
+      }
+      return {
+        contracts: [rowB],
+        total: 2,
+        count: 2,
+        page_returned: 1,
+        page_consumed: 1,
+        duplicates_collapsed: 0,
+        degraded: false,
+        window: WINDOW,
+      };
+    });
+
+    const p1 = await expiringContracts(
+      { naics: '561720', limit: 1, offset: 0 },
+      { vehicleLookup: async () => null, competition: { lookup: async () => ({ extent_competed: 'A' }) } },
+    );
+    expect(p1.contracts.length + p1.expiring_orders_in_window.length + p1.unresolved_orders.length).toBe(1);
+    expect(p1.contracts.map((c) => c.contract_id)).toEqual(['A']);
+    expect(p1._meta.page).toMatchObject({ offset: 0, limit: 1, has_more: true, next_offset: 1 });
+
+    const p2 = await expiringContracts(
+      { naics: '561720', limit: 1, offset: p1._meta.page!.next_offset! },
+      { vehicleLookup: async () => null, competition: { lookup: async () => ({ extent_competed: 'A' }) } },
+    );
+    expect(p2.contracts.length + p2.expiring_orders_in_window.length + p2.unresolved_orders.length).toBe(1);
+    expect(p2.expiring_orders_in_window.map((o) => o.contract_id)).toEqual(['B']);
+    expect(p2._meta.page).toMatchObject({ offset: 1, limit: 1, has_more: false, next_offset: null });
+  });
+
+  it('recomputes vehicle totals & holders from retained orders, and sets grounded/has_more honestly when an intent filter prunes all orders on the last page', async () => {
+    const o1 = {
+      ...standaloneRow('O1', '2027-06-01', { total_obligation: 100, incumbent_name: 'Alpha LLC' }),
+      award_kind: 'order_under_vehicle',
+      parent_vehicle_piid: 'VEH1',
+      parent_vehicle_id: 'CONT_IDV_VEH1',
+    };
+    const o2 = {
+      ...standaloneRow('O2', '2027-06-02', { total_obligation: 200, incumbent_name: 'Beta LLC' }),
+      award_kind: 'order_under_vehicle',
+      parent_vehicle_piid: 'VEH1',
+      parent_vehicle_id: 'CONT_IDV_VEH1',
+    };
+    queryMock.mockResolvedValue({
+      contracts: [o1, o2],
+      total: 2,
+      count: 2,
+      page_returned: 2,
+      page_consumed: 2,
+      duplicates_collapsed: 0,
+      degraded: false,
+      window: WINDOW,
+    });
+
+    // Only O1 matches max_offers=1: vehicle aggregates must reflect ONLY O1 ($100, ['Alpha LLC']).
+    const partial = await expiringContracts(
+      { naics: '561720', limit: 5, max_offers: 1 },
+      {
+        vehicleLookup: async () => null,
+        competition: {
+          lookup: async (id) => (id === 'O1' ? { extent_competed: 'A', number_of_offers_received: '1' } : { extent_competed: 'A', number_of_offers_received: '4' }),
+        },
+      },
+    );
+    expect(partial.vehicles).toHaveLength(1);
+    expect(partial.vehicles[0].orders_in_result).toBe(1);
+    expect(partial.vehicles[0].orders_obligated_in_result).toBe(100);
+    expect(partial.vehicles[0].holders_in_result).toEqual(['Alpha LLC']);
+    expect(partial._meta.grounded).toBe(true);
+    expect(partial._meta.page?.has_more).toBe(false);
+
+    // Neither order matches max_offers=1 on the last DB page: grounded=false AND has_more=false.
+    const empty = await expiringContracts(
+      { naics: '561720', limit: 5, max_offers: 1 },
+      {
+        vehicleLookup: async () => null,
+        competition: { lookup: async () => ({ extent_competed: 'A', number_of_offers_received: '5' }) },
+      },
+    );
+    expect(empty.contracts).toHaveLength(0);
+    expect(empty.vehicles).toHaveLength(0);
+    expect(empty.expiring_orders_in_window).toHaveLength(0);
+    expect(empty._meta.grounded).toBe(false);
+    expect(empty._meta.page?.has_more).toBe(false);
+    expect(empty._meta.page?.next_offset).toBeNull();
+  });
+
+  it('_ai_hint labels the actual earliest-expiring returned contract as soonest even after competed-first reordering', async () => {
+    const prev = process.env.MCP_ENABLE_AI_HINT;
+    process.env.MCP_ENABLE_AI_HINT = 'true';
+    try {
+      const rows = [
+        standaloneRow('EARLY_SOLE', '2027-04-01', { incumbent_name: 'Early Sole Inc' }),
+        standaloneRow('LATE_COMP', '2027-09-15', { incumbent_name: 'Late Comp Inc' }),
+      ];
+      queryMock.mockResolvedValue({
+        contracts: rows,
+        total: 2,
+        count: 2,
+        page_returned: 2,
+        page_consumed: 2,
+        duplicates_collapsed: 0,
+        degraded: false,
+        window: WINDOW,
+      });
+      const r = await expiringContracts(
+        { naics: '561720', limit: 5 },
+        {
+          vehicleLookup: async () => null,
+          competition: {
+            lookup: async (id) => (id === 'EARLY_SOLE' ? { extent_competed: 'C' } : { extent_competed: 'A', number_of_offers_received: '3' }),
+          },
+        },
+      );
+      expect(r.contracts.map((c) => c.contract_id)).toEqual(['LATE_COMP', 'EARLY_SOLE']);
+      expect(r._ai_hint?.summary).toContain('soonest: Early Sole Inc');
+      expect(r._ai_hint?.summary).toContain('ends 2027-04-01');
+    } finally {
+      if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT;
+      else process.env.MCP_ENABLE_AI_HINT = prev;
+    }
+  });
 });
