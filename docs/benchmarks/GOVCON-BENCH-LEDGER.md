@@ -187,6 +187,12 @@ entities (`benchmark-judge.ts`). Judge: Gemini 4 Neon (not a candidate).
 - Cost: answers $26.42 (OpenRouter usage.cost, 3 passes), judge about $26 over the grading passes (one pass that stopped on a rate limit is not counted).
 - Archive: `docs/benchmarks/runs/2026-12-11/ask-mindy-mcp-arm/` (phone numbers removed; public SAM contacts and the
   synthetic company only). Runner `scripts/eval/mcp-arm/run.mts`, systems `scripts/eval/mcp-arm/systems.json`.
+- Correction, 2026-12-11: account-scoped connector tools (`ACCOUNT_TOOLS` in `run.mts`: the caller's company record,
+  vault-grounded drafts, credit balance, market watches) are no longer offered to the models. They return or change the
+  benchmark account's own saved data, which is not benchmark input. In the 147 answers one called such a tool (Opus high,
+  B5 run 3, `get_company_profile`); that tool result and the company name in the answer and in one pooled fact were
+  removed from the archive. Scores are unchanged: the pooled grade was computed before the removal, and the one fact
+  involved is of kind `other`, not decision-critical. Future runs offer 46 of the connector's 55 tools.
 - Next: the in-app arm (same prompts through `/api/app/chat` with the #3222 Claude staging configs), run from Eric's Mac;
   then in-app Ask Mindy vs Opus + MCP on the same pooled bar.
 
@@ -611,6 +617,7 @@ Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incu
 
 ## Log
 
+- 2026-12-11: T7 archive correction: one transcript's account-scoped tool result removed; the runner no longer offers the nine account-scoped connector tools (`ACCOUNT_TOOLS`).
 - 2026-12-11: T7 Ask Mindy model choice, outside arm (model + Mindy MCP, 7 prompts x 3 runs): Opus 5.5 high 41% of pooled grounded facts, Opus medium 36%, Sonnet 33%, Haiku 32% at $0.01/answer, GPT-4o 19%, Terra 15%. In-app arm next (#3222).
 - 2026-12-10: T4 post-cutoff v3: the 22 pilot cases verified (14 confirm / 8 reject) → 58 scored, all verified (44/14). Rescored with no new calls: Luna 0.79, Gemini 0.78, Terra 0.75; baseline 0.63. Dashboard updated. Also fixed cut-off labels on the record-errors chart.
 - 2026-12-09: T4 post-cutoff v2: 838 parents labelled (582 by 12 labeller agents + 4 verifiers, 24 of 68 rejected), 66 scored (47/19). Facts: Gemini 4 Neon 0.75, Luna 0.72, Terra 0.70; record-numbers baseline 0.54 (was 0.79). Web arm 35-41% right: ~60% "not found" (post-cutoff awards not in search indexes). $19.77. Labeller/verifier agents, benchmark-run skill and budgeted runner added.

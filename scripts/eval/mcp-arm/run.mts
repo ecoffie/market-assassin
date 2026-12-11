@@ -24,6 +24,10 @@ const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fix
 const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
 const MAX_ROUNDS = 14, RESULT_CHARS = 24000;
+// Tools that read or write the benchmark account's own saved data (company record, vault-grounded drafts, credit
+// balance, market watches). They are never offered to the models: their results are account data, not benchmark
+// input, and several of them write. Added 2026-12-11 after a model called get_company_profile during T7.
+const ACCOUNT_TOOLS = new Set(['get_company_profile', 'save_past_performance', 'draft_proposal', 'draft_proposal_section', 'get_balance', 'list_market_schedules', 'schedule_market_search', 'update_market_schedule', 'delete_market_schedule']);
 
 type Sys = { id: string; model: string; price_in_per_m?: number; price_out_per_m?: number; base_url?: string; extra_body?: Record<string, unknown> };
 const bearer = (env: string | undefined) => `Bearer ${env ?? 'proxy-injected'}`; // in a cloud session the proxy injects the real key
@@ -46,7 +50,7 @@ async function mcpSession() {
   };
   const tl = await call('tools/list', {});
   if (!tl.result) throw new Error(`tools/list failed: ${JSON.stringify(tl).slice(0, 300)}`);
-  const tools = tl.result.tools as Array<{ name: string; description?: string; inputSchema: unknown }>;
+  const tools = (tl.result.tools as Array<{ name: string; description?: string; inputSchema: unknown }>).filter((t) => !ACCOUNT_TOOLS.has(t.name));
   return { instructions: String(init.result?.instructions ?? ''), tools, call };
 }
 
@@ -103,7 +107,8 @@ async function runOne(sys: Sys, p: any) {
         let args: any = {};
         try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* bad JSON from model */ }
         let text: string;
-        try {
+        if (ACCOUNT_TOOLS.has(tc.function.name)) text = 'ERROR: this tool is not available in the benchmark'; // never forwarded, even if a model names it
+        else try {
           const res = await mcp.call('tools/call', { name: tc.function.name, arguments: args });
           text = res.error ? `ERROR: ${JSON.stringify(res.error)}` : (res.result?.content ?? []).map((x: any) => x.text ?? '').join('\n');
         } catch (e: any) { text = `ERROR: ${e.message}`; }
