@@ -94,4 +94,31 @@ export const RECOMPETE_TIMING_JS = '<script>(function(){' + RECOMPETE_TIMING_PUR
 export const FOLLOW_ON_TIMING_RULE =
   'FOLLOW-ON TIMING: when a row has follow_on_timing, show its "short" line next to the end date and, once per answer, its note and basis. '
   + 'band "near" (90 days or less) times on the end date; "window" and "likely_extended" are a window, never a single date. '
-  + 'Never present it as the solicitation or re-bid date, never state a narrower window or a higher percentage than the note, and say nothing when follow_on_timing is null.';
+  + 'Never present it as the solicitation or re-bid date, never state a narrower window or a higher percentage than the note, and say nothing about follow-on timing when follow_on_timing is null or its short is null (band "ended": the end date has passed, and the record shows no follow-on yet).';
+
+/** The per-row shape for list surfaces (find_opportunities Coming back): the band and window, no repeated copy. */
+export type CompactRecompeteTiming = Pick<RecompeteTiming, 'band' | 'window_start' | 'window_end' | 'short' | 'likely_extended'>;
+
+export function compactRecompeteTiming(t: RecompeteTiming | null): CompactRecompeteTiming | null {
+  if (!t) return null;
+  return { band: t.band, window_start: t.window_start, window_end: t.window_end, short: t.short, likely_extended: t.likely_extended };
+}
+
+// The band notes, read from the one implementation at fixed sample distances (10 / 180 / 400 days), so a list
+// surface can state them once instead of on every row.
+const SAMPLE_NOW = Date.parse('2000-01-01T00:00:00Z');
+const sampleAt = (days: number) => recompeteTiming(new Date(SAMPLE_NOW + days * 86400000).toISOString().slice(0, 10), SAMPLE_NOW)!;
+
+export const FOLLOW_ON_TIMING_NOTES = {
+  near: sampleAt(10).note as string,
+  window: sampleAt(180).note as string,
+  likely_extended: sampleAt(400).note as string,
+  basis: sampleAt(10).basis as string,
+} as const;
+
+/** Host rule for find_opportunities: rows carry the compact shape; the notes are stated here once. */
+export const FOLLOW_ON_TIMING_FIND_RULE =
+  'FOLLOW-ON TIMING: a Coming back item may carry follow_on_timing {band, window_start, window_end, short, likely_extended}, from its end date and today. '
+  + 'Show "Follow-on likely: <short>" next to the end date. band "near" (90 days or less) times on the end date; "window" and "likely_extended" are a window, never a single date. '
+  + `Once per answer, give the note for the band(s) shown. near: "${FOLLOW_ON_TIMING_NOTES.near}" window: "${FOLLOW_ON_TIMING_NOTES.window}" likely_extended: "${FOLLOW_ON_TIMING_NOTES.likely_extended}" Then: "${FOLLOW_ON_TIMING_NOTES.basis}" `
+  + 'Never present it as the solicitation or re-bid date, never state a narrower window or a higher percentage than the note, and say nothing about follow-on timing when follow_on_timing is null or its short is null (band "ended": the end date has passed, and the record shows no follow-on yet).';
