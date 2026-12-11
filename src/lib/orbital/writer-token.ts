@@ -6,9 +6,9 @@
  * Unset, or shorter than 32 characters, means no token is accepted (the kill switch is unsetting it).
  *
  * The credential is saved on an ENVIRONMENT, and the network proxy injects it for every session in that environment,
- * so "only Release Bay holds it" is not guaranteed. That is acceptable only because orbital_status is display-only and
- * never approval evidence: rows written with the token are labelled "reported via Release Bay channel", never
- * verified, and the board always sends approvals to Release Bay.
+ * so "only one writer holds it" is not guaranteed. That is acceptable only because orbital_status is display-only and
+ * never approval evidence: rows written with the token are labelled "reported via Max (Grok Bot), not verified".
+ * Owner approval is a GitHub check created by the approve route, not a row here. The stored actor stays release-bay-writer.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 

@@ -136,8 +136,11 @@ describe('orbital_status is never approval evidence', () => {
     const s = buildState(base({ status: [{ key: 'batch', kind: 'batch', state: 'approved', job: 'Morning batch', data: { items: [{ pr: '#1', note: null }], approved: true, say: 'merge batch' }, updated_at: NOW, updated_by: 'admin' }] }));
     expect(s.batch).toMatchObject({ approved: false, say: 'merge batch' });
   });
-  it('the scene says it is waiting for Eric in Release Bay', () => {
-    expect(readFileSync(join(root, 'src/app/admin/orbital/orbital-scene.js'), 'utf8')).toMatch(/Waiting for Eric\\u2019s approval in Release Bay/);
+  it('the scene records approval as a GitHub check, not as a row on this board', () => {
+    const src = readFileSync(join(root, 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/Owner approval is the GitHub check on this commit/);
+    expect(src).not.toMatch(/Copy approval text/);
+    expect(src).not.toMatch(/paste this in your/);
   });
   it('no file outside Orbital reads orbital_status (release tooling never uses it as approval)', () => {
     const files = execFileSync('git', ['ls-files', 'src', 'scripts'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => /\.(ts|tsx|js|mjs)$/.test(f));
@@ -172,10 +175,33 @@ describe('GitHub-derived stations', () => {
     const newer = { ...older, state: 'blocked', job: 'waiting on Eric', updated_at: '2026-11-29T11:55:00.000Z' };
     expect(buildState(base({ githubStations: gs, status: [newer] })).agents.design).toMatchObject({ state: 'blocked', source: 'status' });
   });
+  it('reviewer stations ignore GitHub commits and show only the status row', () => {
+    const gs = {
+      reviewerA: { state: 'working' as const, job: '#9 commit work', updated: NOW, prs: [9], source: 'github' as const },
+      reviewerB: { state: 'working' as const, job: '#8 commit work', updated: NOW, prs: [8], source: 'github' as const },
+    };
+    const row = { key: 'agent:reviewerA', kind: 'agent' as const, state: 'waiting', job: 'reading the diff', data: { name: 'Not a label' }, updated_at: '2026-11-29T10:00:00.000Z', updated_by: 'release-bay-writer' };
+    const s = buildState(base({ githubStations: gs, status: [row] }));
+    expect(s.agents.reviewerA).toMatchObject({ state: 'waiting', job: 'reading the diff', source: 'channel' });
+    expect(s.agents.reviewerA).not.toHaveProperty('name');
+    expect(s.agents.reviewerB?.job).toMatch(/not visible on GitHub/);
+    expect(s.agents.reviewerB?.job).not.toMatch(/commit work/);
+  });
+  it('a status row cannot promote a PR into Needs you; the GitHub bucket wins and the card fields stay display', () => {
+    const open = [{ number: 9, title: 'x', draft: false, head_sha: 'a'.repeat(40), verify: 'success' as const, bucket: 'technical' as const, outstanding: ['Codex review pending'], tier_reason: 'HIGH needs Eric and Codex', updated_at: NOW, owner_approval: 'none' as const }];
+    const status = [{ key: 'item:pr-9', kind: 'item' as const, state: 'eric', job: 'x', data: { pr: '#9', approve: true, customer_benefit: 'faster search', business_risk: 'touches auth', approval_reason: 'please', outstanding: '' }, updated_at: NOW, updated_by: 'release-bay-writer' }];
+    const it = buildState(base({ open, status, githubMode: 'token' })).items.find((i) => i.pr === '#9');
+    expect(it).toMatchObject({ phase: 'review', bucket: 'technical', station: 'agent4', customer_benefit: 'faster search', business_risk: 'touches auth' });
+    expect(it?.phase).not.toBe('eric');
+  });
+  it('a status write cannot set a display name', () => {
+    const v = validateStatusWrite({ kind: 'agent', agent: 'reviewerA', state: 'working', job: 'reading', name: 'Something else' }, NOW, 'release-bay-writer');
+    expect(v.ok && v.row.data).toEqual({});
+  });
   it('unavailable GitHub stations leave stations absent ("No report"), never invented', () => {
     const a = buildState(base({ githubStations: unavailable('GitHub commits: HTTP 403') })).agents;
     expect(Object.keys(a).sort()).toEqual(['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']); // only honest labels
-    for (const k of ['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']) expect(a[k]).toMatchObject({ state: null, job: 'Work not visible on GitHub \u2014 reported by Release Bay' });
+    for (const k of ['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']) expect(a[k]).toMatchObject({ state: null, job: 'Work not visible on GitHub \u2014 reported by Max (Grok Bot)' });
     // a committing station seen on GitHub keeps its real work, not the label
     const seen = buildState(base({ githubStations: { agent4: { state: 'working', job: '#1 x', updated: NOW, prs: [1], source: 'github' as const } } })).agents;
     expect(seen.agent4).toMatchObject({ state: 'working', job: '#1 x' });
@@ -204,7 +230,7 @@ describe('work queue from GitHub (no writer needed)', () => {
     const by = Object.fromEntries(s.items.map((i) => [i.pr, i]));
     expect(by['#7']!.phase).toBe('live');
     expect(by['#8']!.phase).toBe('release');
-    expect(by['#9']).toMatchObject({ phase: 'eric', source: 'status' });
+    expect(by['#9']).toMatchObject({ phase: 'review', source: 'github', say: 'merge #9' }); // the status row cannot set the bucket; it only supplies display fields
     expect(s.items.filter((i) => i.pr === '#9')).toHaveLength(1);
   });
 });
@@ -249,17 +275,18 @@ describe('writer-token rows are reported, never verified', () => {
   it('agents and items from the token carry source channel; items say so; the batch heartbeat still flips Needs you', () => {
     const s = buildState(base({ status: [ch('agent:reviewerB', 'agent', 'working'), ch('item:pr-1', 'item', 'eric', { pr: '#1', title: 'x', approve: true, say: 'merge #1' }), ch('batch', 'batch', 'pending', { items: [] })] }));
     expect(s.agents.reviewerB).toMatchObject({ state: 'working', source: 'channel' });
-    expect(s.items.find((i) => i.pr === '#1')).toMatchObject({ phase: 'eric', source: 'channel', why: expect.stringMatching(/^Reported via Release Bay channel \(not verified\)/) });
+    expect(s.items.find((i) => i.pr === '#1')).toMatchObject({ phase: 'eric', source: 'channel', why: expect.stringMatching(/^Reported via Max \(Grok Bot\), not verified/) });
     expect(s.needs_you_reported).toBe(true);
     expect(s.batch).toMatchObject({ approved: false });
   });
-  it('the scene labels channel rows and sends approvals to Release Bay', () => {
+  it('the scene labels channel rows and approves from the item, not from a chat link', () => {
     const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
-    expect(src).toMatch(/via \? 'via Release Bay \\u00b7 ' : ''/);
-    expect(src).toMatch(/reported via Release Bay channel, not verified/);
-    expect(src).toMatch(/NA\.plaqueText\(WAITING, batch\)/); // "N waiting · approve in Release Bay" (needs-alert.js)
-    expect(readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/needs-alert.js'), 'utf8')).toMatch(/waiting \u00b7 approve in Release Bay/);
-    expect(src).toMatch(/reported for your decision \\u2014 approve in Release Bay/);
+    expect(src).toMatch(/via \? 'via Max \(Grok Bot\) \\u00b7 ' : ''/);
+    expect(src).toMatch(/reported via Max \(Grok Bot\), not verified/);
+    expect(src).toMatch(/NA\.plaqueText\(WAITING, batch\)/);
+    expect(src).toMatch(/el\('button', 'btn pri', 'Approve'\)/);
+    expect(src).toMatch(/el\('button', 'btn', 'Decline'\)/);
+    expect(src).not.toMatch(/Open Release Bay/);
     expect(src).not.toMatch(/need your decision`/);
   });
 });

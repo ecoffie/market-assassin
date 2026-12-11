@@ -12,6 +12,10 @@ import { commitListQuery, detailPullNumbers, isCloudIssue, isCloudPull, issueMen
 /** Bounds on the Codex gather. A number past the cap is not read, so that lane stays unknown rather than working. */
 export const CODEX_GATHER_CAPS = { cloudIssues: 5, localIssues: 5, commentThreads: 6, detailPulls: 3, reactionReads: 4, timelines: 3 } as const;
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
+import { classifyMerge } from '@/lib/release/merge-tier';
+import { readCodexThread } from '@/lib/release/codex-thread';
+import { GITHUB_ACTIONS_APP_ID, codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck } from '@/lib/release/merge-gate';
+import { decisionBucket } from './buckets';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
@@ -38,6 +42,16 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
   return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|could not find the table/i.test(err.message ?? ''));
 }
 
+async function prFiles(n: number): Promise<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>> {
+  const out: Array<{ filename: string; status: string; patch?: string; previous_filename?: string }> = [];
+  for (let page = 1; page <= 20; page++) {
+    const batch = await gh<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
 interface GhPull {
   number: number; title?: string; body?: string | null; draft?: boolean; html_url?: string; created_at?: string; updated_at?: string;
   closed_at?: string | null; merged_at?: string | null; merge_commit_sha?: string | null; state?: string;
@@ -59,8 +73,8 @@ function toPull(p: GhPull, verify: CodexPull['verify'], verifyRun: CodexPull['ve
 async function readVerify(sha: string): Promise<{ verify: CodexPull['verify']; run: CodexPull['verifyRun'] }> {
   if (!sha) return { verify: 'unknown', run: null };
   try {
-    const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; html_url?: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=20`)).check_runs
-      .filter((c) => c.name === 'verify' && c.conclusion !== 'skipped' && c.conclusion !== 'neutral')
+    const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; html_url?: string | null; app?: { id: number } | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=20`)).check_runs
+      .filter((c) => c.app?.id === GITHUB_ACTIONS_APP_ID && c.name === 'verify' && c.conclusion !== 'skipped' && c.conclusion !== 'neutral')
       .sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id);
     const v = runs[0];
     if (!v) return { verify: 'missing', run: null };
@@ -77,7 +91,35 @@ async function openPrs(withVerify: boolean): Promise<{ open: OpenPr[] | Unavaila
     }));
     return {
       pulls,
-      open: pulls.map((p, i) => ({ number: p.number, title: p.title, draft: list[i]?.draft === true, head_sha: p.headSha, verify: p.verify === 'unread' ? 'unknown' : p.verify, updated_at: p.updatedAt })),
+      open: await Promise.all(pulls.map(async (p, i): Promise<OpenPr> => {
+        const open: OpenPr = { number: p.number, title: p.title, draft: list[i]?.draft === true, head_sha: p.headSha, verify: p.verify === 'unread' ? 'unknown' : p.verify, updated_at: p.updatedAt };
+        if (!withVerify || i >= 20 || !p.headSha) return open;
+        try {
+          const [files, reviews, pull, checks] = await Promise.all([
+            prFiles(p.number),
+            readCodexThread(process.env.GITHUB_TOKEN ?? null, REPO, p.number),
+            gh<{ head?: { sha: string }; mergeable: boolean | null; mergeable_state: string | null; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
+            gh<{ check_runs: Array<{ name: string; head_sha: string; conclusion: string | null; status: string; app: { id: number; slug: string } | null; started_at: string | null; id: number }> }>(`repos/${REPO}/commits/${p.headSha}/check-runs?check_name=orbital%2Fowner-approval&per_page=100`),
+          ]);
+          if (pull.head?.sha !== p.headSha) return { ...open, verify: 'unknown' };
+          const owner: OwnerCheck[] = checks.check_runs.map((check) => ({
+            name: check.name, sha: check.head_sha, conclusion: check.conclusion, status: check.status,
+            appId: check.app?.id ?? null, appSlug: check.app?.slug ?? null, startedAt: check.started_at, id: check.id,
+          }));
+          const ownerApproval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
+          const merge = classifyMerge(files.map(({ filename, status, patch, previous_filename }) => ({ filename, status, patch, previous_filename })), (pull.labels ?? []).map((label) => label.name));
+          const decision = decisionBucket({
+            verify: open.verify, draft: open.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',
+            changesRequested: unresolvedChangesRequested(reviews, p.headSha) !== null,
+            independentReview: reviews.some((r) => r.state === 'APPROVED' && r.commitId === p.headSha && r.login.toLowerCase() !== p.authorLogin.toLowerCase()),
+            codexApproved: codexApproved(reviews, null, p.headSha).ok,
+            tier: merge.tier, needsCodex: merge.needsCodex, needsOwner: merge.needsOwner, ownerApproval,
+          });
+          return { ...open, owner_approval: ownerApproval, bucket: decision.bucket, outstanding: decision.outstanding, tier_reason: decision.tierReason };
+        } catch {
+          return { ...open, owner_approval: 'unknown' };
+        }
+      })),
     };
   } catch (e) {
     return { open: unavailable(`GitHub open PRs: ${(e as Error).message}`), pulls: null };

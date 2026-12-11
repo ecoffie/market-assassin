@@ -24,15 +24,61 @@ export const STATION_SESSIONS: Array<{ session: string; station: string }> = [
   { session: 'session_01Ca6bgnN7AvPkPDS8wzaeac', station: 'local' },   // Claude Local
 ];
 
-/** Stations whose work does not show up as commits: until Release Bay's writer reports them, the board says so. */
-export const NOT_ON_GITHUB = 'Work not visible on GitHub \u2014 reported by Release Bay';
+/**
+ * Display names. Keys stay the scene's station ids (ships, slots, and motion are unchanged).
+ * Max occupies the reviewer ships and the bay. The one remaining support ship is MRR.
+ * datacore is the Data Core builder (agent3): a second spare ship would be a new spacecraft.
+ */
+export const STATION_LABELS: Record<string, string> = {
+  agent1: 'Ask Mindy',
+  agent2: 'Mindy App',
+  agent3: 'Data Core',
+  design: 'Design & Output',
+  local: 'Claude Local',
+  watcher: 'MRR',
+  reviewerA: 'Max (Grok Bot)',
+  reviewerB: 'Max (Grok Bot)',
+  agent4: 'Max (Grok Bot)',
+  /** Codex posts its verdict on the review dock. The dock key stays `review`. */
+  review: 'Codex',
+};
+
+/** Shown only when STATION_LABELS has no owner for that key. Do not invent a name. */
+export const GENERIC_STATION_LABELS: Record<string, string> = {
+  agent1: 'Agent 1',
+  agent2: 'Agent 2',
+  agent3: 'Agent 3',
+  local: 'Claude Local',
+  watcher: 'Watcher',
+  reviewerA: 'Reviewer A',
+  reviewerB: 'Reviewer B',
+  agent4: 'Release Bay',
+  review: 'Review Dock',
+};
+
+/** Known owner or workstream from the station map. An unmapped key keeps its generic label. */
+export function stationDisplayName(id: string): string {
+  return STATION_LABELS[id] || GENERIC_STATION_LABELS[id] || id;
+}
+export const STATION_CHIPS: Record<string, string> = {
+  agent1: 'Ask', agent2: 'App', agent3: 'Data', design: 'D&O', local: 'Local', watcher: 'MRR', reviewerA: 'Max', reviewerB: 'Max', agent4: 'Max',
+};
+
+/** User-facing name of the release channel. The station key stays `agent4`. The stored writer actor does not change. */
+export const CHANNEL_LABEL = 'Max (Grok Bot)';
+
+/** Stations whose work does not show up as commits: until the writer reports them, the board says so. */
+export const NOT_ON_GITHUB = `Work not visible on GitHub \u2014 reported by ${CHANNEL_LABEL}`;
 export const NON_COMMITTING_STATIONS: Record<string, string> = {
   reviewerA: NOT_ON_GITHUB,
   reviewerB: NOT_ON_GITHUB,
   watcher: NOT_ON_GITHUB,
   local: NOT_ON_GITHUB,
-  agent4: NOT_ON_GITHUB, // Release Bay
+  agent4: NOT_ON_GITHUB,
 };
+
+/** Reviewer stations show only status rows. Max posts those with the writer token; commit trailers are not their HUD. */
+export const STATUS_ONLY_STATIONS = new Set(['reviewerA', 'reviewerB']);
 
 /** The LAST Claude-Session trailer in a commit message, or null. */
 export function sessionFromMessage(message: string): string | null {

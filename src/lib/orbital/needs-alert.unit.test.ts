@@ -21,28 +21,28 @@ function fakeNotification(permission: 'default' | 'granted' | 'denied', answer: 
   return { N, shown };
 }
 
-describe('approvals waiting come ONLY from a fresh Release Bay batch row with items', () => {
-  it('unreported or stale is null (never 0); a fresh heartbeat with no items is 0; items are counted', () => {
-    expect(waitingFrom({ needs_you_reported: false, batch: batch([{ pr: '#1' }]) })).toBeNull(); // stale: row older than 24 h
-    expect(waitingFrom({ needs_you_reported: false, batch: null })).toBeNull(); // never reported
-    expect(waitingFrom({ needs_you_reported: true, batch: null })).toBeNull();
-    expect(waitingFrom({ needs_you_reported: true, batch: batch([]) })).toBe(0);
-    expect(waitingFrom({ needs_you_reported: true, batch: batch([{ pr: '#1' }, { pr: '#2' }]) })).toBe(2);
+describe('approvals waiting come ONLY from owner-decision items', () => {
+  const gh = { ok: true, merged: [] as Array<{ number: number }> };
+  const owner = (pr: string) => ({ pr, bucket: 'owner' });
+  it('GitHub not read is null; a read feed with nothing ready is 0; owner items are counted; technical is not', () => {
+    expect(waitingFrom({ github_mode: 'anonymous', gh, items: [owner('#1')] })).toBeNull();
+    expect(waitingFrom({ github_mode: 'token', gh: { ok: false }, items: [owner('#1')] })).toBeNull();
+    expect(waitingFrom({ github_mode: 'token', gh, items: [{ pr: '#1', bucket: 'technical' }] })).toBe(0);
+    expect(waitingFrom({ github_mode: 'token', gh, items: [owner('#1'), owner('#2'), { pr: '#3', bucket: 'technical' }] })).toBe(2);
     expect(waitingFrom(null)).toBeNull();
   });
 });
 
-describe('merged or live batch items are not waiting on Eric', () => {
-  it('Eric 2026-11-30: a batch of 15 with 14 merged counts 1, not 15', () => {
-    const items = Array.from({ length: 15 }, (_, i) => ({ pr: '#' + (2800 + i) }));
+describe('merged owner-decision items are not waiting on Eric', () => {
+  it('a list of 15 owner items with 14 merged counts 1, not 15', () => {
+    const items = Array.from({ length: 15 }, (_, i) => ({ pr: '#' + (2800 + i), bucket: 'owner' }));
     const merged = Array.from({ length: 14 }, (_, i) => ({ number: 2800 + i, in_prod: i % 2 === 0 }));
-    expect(waitingFrom({ needs_you_reported: true, batch: { items }, gh: { merged } })).toBe(1);
+    expect(waitingFrom({ github_mode: 'token', gh: { ok: true, merged }, items })).toBe(1);
   });
-  it('all merged = 0 (nothing waiting), unreported stays null, and no GitHub data means nothing is excluded', () => {
-    const items = [{ pr: '#2801' }, { pr: '#2802' }];
-    expect(waitingFrom({ needs_you_reported: true, batch: { items }, gh: { merged: [{ number: 2801 }, { number: 2802 }] } })).toBe(0);
-    expect(waitingFrom({ needs_you_reported: false, batch: { items }, gh: { merged: [] } })).toBeNull();
-    expect(waitingFrom({ needs_you_reported: true, batch: { items } })).toBe(2);
+  it('all merged = 0; no GitHub object stays null', () => {
+    const items = [{ pr: '#2801', bucket: 'owner' }, { pr: '#2802', bucket: 'owner' }];
+    expect(waitingFrom({ github_mode: 'token', gh: { ok: true, merged: [{ number: 2801 }, { number: 2802 }] }, items })).toBe(0);
+    expect(waitingFrom({ github_mode: 'token', items })).toBeNull();
   });
 });
 
@@ -78,14 +78,14 @@ describe('what Eric sees', () => {
   it('the plaque shows the count and the first say-text; unreported stays "Not reported"', () => {
     expect(plaqueText(null, batch([{ pr: '#1' }]))).toBe('Not reported to Orbital yet');
     expect(plaqueText(0, batch([]))).toBe('None reported waiting');
-    expect(plaqueText(2, batch([{ pr: '#2778', title: 'labels' }], 'merge #2778 and #2780'))).toBe('2 waiting · approve in Release Bay · “merge #2778 and #2780”');
+    expect(plaqueText(2, batch([{ pr: '#2778', title: 'labels' }], 'merge #2778 and #2780'))).toBe('2 waiting · “merge #2778 and #2780”');
     expect(plaqueText(1, batch([{ pr: '#2778', title: 'labels' }]))).toContain('#2778 labels'); // no say: first item
     expect(plaqueText(1, batch([{ pr: '#1' }], 'x'.repeat(200))).length).toBeLessThan(110);
   });
-  it('the Release Bay label reads "Release Bay · N waiting for Eric" only when N > 0', () => {
-    expect(bayLabel(2)).toBe('Release Bay · 2 waiting for Eric');
-    expect(bayLabel(0)).toBe('Release Bay');
-    expect(bayLabel(null)).toBe('Release Bay');
+  it('the channel label reads "Max (Grok Bot) · N waiting for Eric" only when N > 0', () => {
+    expect(bayLabel(2)).toBe('Max (Grok Bot) · 2 waiting for Eric');
+    expect(bayLabel(0)).toBe('Max (Grok Bot)');
+    expect(bayLabel(null)).toBe('Max (Grok Bot)');
   });
   it('the Release Bay rings glow gold and pulse slowly; steady under Reduce motion; off at 0 or unreported', () => {
     expect(bayGlow(0, false, 1)).toBeNull();
@@ -96,7 +96,7 @@ describe('what Eric sees', () => {
     for (let t = 0; t < 6; t += 0.3) { const g = bayGlow(1, false, t)!; expect(g).toBeGreaterThanOrEqual(0.6); expect(g).toBeLessThanOrEqual(1.5); }
   });
   it('toast text names the count and points to Release Bay', () => {
-    expect(alertText(2, batch([{ pr: '#1' }], 'merge #1'))).toBe('2 waiting for your approval in Release Bay · merge #1');
+    expect(alertText(2, batch([{ pr: '#1' }], 'merge #1'))).toBe('2 waiting for your approval · merge #1');
   });
 });
 
@@ -154,9 +154,10 @@ describe('the scene is wired to these rules', () => {
     expect(src).toMatch(/@media \(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important/);
     expect(src).toMatch(/NA\.bayGlow\(WAITING, reduced, t\)/);
   });
-  it('"Open Release Bay" is server-provided and hidden when unset', () => {
-    expect(src).toMatch(/id=\\"rbLink\\"[^>]*hidden>Open Release Bay</);
-    expect(src).toMatch(/if \(RELEASE_CHAT\) \{ rb\.href = RELEASE_CHAT; rb\.hidden = false; \} else \{ rb\.hidden = true;/);
+  it('the chat link stays hidden: Needs-you items do not open it', () => {
+    expect(src).toMatch(/id=\\"rbLink\\"[^>]*hidden>/);
+    expect(src).toMatch(/const rb = document\.getElementById\('rbLink'\); rb\.hidden = true; rb\.removeAttribute\('href'\);/);
+    expect(src).not.toMatch(/rb\.href = RELEASE_CHAT/);
   });
   it('clicking Release Bay opens the waiting items with the button; a stale batch is not shown as waiting', () => {
     expect(src).toMatch(/function panelBay\(d\) \{\n\s+if \(typeof WAITING === 'number' && WAITING > 0\) \{[^\n]*batchCard\(d\);/);
