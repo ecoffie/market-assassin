@@ -1,0 +1,11 @@
+SP060021C8348|CONFIRM|Identical title and site, same UEI, 10-year award; low value is the same full requirement per identical description.
+88310320C00003|CONFIRM|Same NARA FRC nationwide labor services, unrelated vendor, 5-year task order after Blackfish's bridge, value 14% of parent.
+36C24821C0013|CONFIRM|Same VA Caribbean janitorial scope, new unrelated vendor, 13-month award, value 19% of parent.
+47QDCA19C0002|REJECT|Chosen award has a different UEI and office code (47QP), value is under 10% of parent, and the corporate-parent link is unverified.
+1605C521C0001|CONFIRM|BLS NLSY recompete task order to the same incumbent, 12 months, value 62% of parent.
+1605JE20C0008|CONFIRM|Same Iroquois Job Corps center, same UEI, 12 months, value 15% of parent.
+1605JW21C0001|CONFIRM|Same Dayton Job Corps center, unrelated new operator Arbor, 12 months, value 13% of parent.
+12319821C0004|CONFIRM|Same USDA FNS retailer investigations scope, same UEI, 12 months, value 12% of parent.
+75D30124C18488|REJECT|Parent description is a generic title and NAICS differs, so the chosen EHR data buy is not clearly the same scope.
+1605C223C0027|CONFIRM|Same IUOE heavy construction Job Corps training, same UEI, 11 months, value 33% of parent.
+75D30124C18440|CONFIRM|Same CDC wastewater surveillance scope, same UEI, 12 months, value 14% of parent.

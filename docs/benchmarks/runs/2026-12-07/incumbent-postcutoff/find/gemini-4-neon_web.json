@@ -1,0 +1,431 @@
+{
+  "model": {
+    "id": "gemini-4-neon + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "google/gemini-4-neon",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 3,
+    "price_out_per_m": 15,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "plugins": [
+        {
+          "id": "web",
+          "max_results": 5
+        }
+      ]
+    }
+  },
+  "prompt_version": "incumbent-followon-find-v1",
+  "summary": {
+    "system": "gemini-4-neon + web",
+    "cases": 22,
+    "answered": 22,
+    "found_rate": 0.5454545454545454,
+    "keep_call": 0.5,
+    "keep_call_lost": 0.3333333333333333,
+    "winner": 0.5,
+    "piid": 0.45454545454545453,
+    "cost_usd": 0.72957,
+    "p50_s": 13.011
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12452,
+      "cost_usd": 0.027924,
+      "answer": {
+        "found": true,
+        "followon_piid": "12319826C5002",
+        "winner": "COVENTBRIDGE (USA) LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_12319826C5002_12F2_-NONE-_-NONE-/"
+      }
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 13606,
+      "cost_usd": 0.03033,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605C226P00002",
+        "winner": "INTERNATIONAL UNION OF OPERATING ENGINEERS NATIONAL TRAINING FUND",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT%5FAWD%5F1605C226P00002%5F1605%5F-NONE-%5F-NONE-"
+      }
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 53484,
+      "cost_usd": 0.101388,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 16657,
+      "cost_usd": 0.034926,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26C0002",
+        "winner": "EDUCATION & TRAINING RESOURCES LLC",
+        "incumbent_kept": true,
+        "source": "https://www.highergov.com/contract/1605JE26C0002/"
+      }
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11475,
+      "cost_usd": 0.027258,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26C0004",
+        "winner": "Education & Training Resources LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-1605je26c0004"
+      }
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11092,
+      "cost_usd": 0.026997,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JW26F00010",
+        "winner": "SERRATO CORPORATION",
+        "incumbent_kept": true,
+        "source": "https://getmindy.ai/contractors/serrato-corporation/contracts"
+      }
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 18051,
+      "cost_usd": 0.035094,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26F00006",
+        "winner": "Arbor E & T",
+        "incumbent_kept": false,
+        "source": "https://www.highergov.com/contract/1605JE22D0017-1605JE26F00006/"
+      }
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13868,
+      "cost_usd": 0.031473,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE-27-C-0002",
+        "winner": "EDUCATION & TRAINING RESOURCES LLC",
+        "incumbent_kept": true,
+        "source": "https://sam.gov/workspace/contract/opp/d476dfc789eb49efb907bc1b5d74114d/view"
+      }
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 15636,
+      "cost_usd": 0.034356,
+      "answer": {
+        "found": true,
+        "followon_piid": "36C24826C0008",
+        "winner": "Superior Keystone LLC",
+        "incumbent_kept": false,
+        "source": "https://sam.gov/workspace/contract/opp/73da8d3a1b874341a7e19d45f1a0a025/view"
+      }
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10849,
+      "cost_usd": 0.024705,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 19650,
+      "cost_usd": 0.040848,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-47qfca20c0003"
+      }
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12507,
+      "cost_usd": 0.026748,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11275,
+      "cost_usd": 0.027396,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12068,
+      "cost_usd": 0.028329,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 22187,
+      "cost_usd": 0.032679,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N98027C00002",
+        "winner": "Medical Records Corp. of Maryland",
+        "incumbent_kept": true,
+        "source": "https://abierto.us/vendors/medical-records-corp-of-maryland-cnzyhf5y3m53"
+      }
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 17779,
+      "cost_usd": 0.033888,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 13011,
+      "cost_usd": 0.027741,
+      "answer": {
+        "found": true,
+        "followon_piid": "88310326C00003",
+        "winner": "BLACKFISH FEDERAL, LLC",
+        "incumbent_kept": true,
+        "source": "https://www.bidbenchmark.com/agencies/national-archives-and-records-administration"
+      }
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10907,
+      "cost_usd": 0.026736,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11129,
+      "cost_usd": 0.027591,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11786,
+      "cost_usd": 0.026943,
+      "answer": {
+        "found": true,
+        "followon_piid": "SP060026C8380",
+        "winner": "Omega Pipeline Company, LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-sp060026c8380"
+      }
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10528,
+      "cost_usd": 0.021945,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 15868,
+      "cost_usd": 0.034275,
+      "answer": {
+        "found": true,
+        "followon_piid": "W81K0026FA132",
+        "winner": "AIMS-USGP JV LLC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_W81K0026FA132_9700_HT001525D9014_9700/"
+      }
+    }
+  ],
+  "ran_at": "2026-12-07T08:04:35.026Z"
+}

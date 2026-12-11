@@ -287,6 +287,7 @@ interface FindAgenciesAgency {
   subAgency?: string;
   parentAgency?: string;
   hasSpecificOffice?: boolean;
+  isEstimated?: boolean;
   agencyCode?: string;
   subAgencyCode?: string;
   officeId?: string;
@@ -389,6 +390,8 @@ interface TargetMarketResearchRow {
   isRollup?: boolean;
   /** True when satSpending was established (SAT category pass succeeded/covered this buyer, or sampled awards had SAT). */
   satEstablished?: boolean;
+  /** True when spending was distributed by a static formula (expandGenericDoDAgency) rather than sampled from awards. */
+  isEstimated?: boolean;
   satRatio: number;                // 0..1, for the "Easy Entry" badge
   /** Office row whose sub-agency ALSO has a rollup row here. Sum one or the other, never both. */
   coveredByRollup?: boolean;
@@ -660,7 +663,10 @@ export async function POST(request: NextRequest) {
     // sv23 = rows carry sampledTotalSpending (own award sample, never the merged category total) so
     // agency_sampled rollups never show a rejected merged total, and setAsideSpending is capped against
     // the reconciled display total (tierTotal when established) so set-aside never exceeds displayed total.
-    const SPEND_SCHEMA_VERSION = 'sv23';
+    // sv24 = inconsistent set-aside > parent total resolves to null (unknown) and logs instead of
+    // silently clamping or exceeding the displayed sample total; formula-estimated DoD commands carry
+    // isEstimated so pop-ups never label them as award samples (Issue #3173).
+    const SPEND_SCHEMA_VERSION = 'sv24';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -1553,23 +1559,28 @@ export async function POST(request: NextRequest) {
       // authoritative per-office set-aside source (FPDS rows carry unfiltered
       // obligations, static-expanded commands are a weighted split, sampled rows may
       // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
-      // Cap set-aside against the tier-specific total when established (never solely the
-      // larger merged department/category total), so Set-Aside Spend can never exceed the
-      // tier-specific Total Spend displayed in the drawer/modal. When no tier total is
-      // established, do NOT cap the verified aggregate down to an incomplete award sample
-      // (that would understate Set-Aside ranking).
-      const setAsideTotalCap = isOfficeLevel
-        ? totalSpending
-        : (tierTotal !== null ? tierTotal : totalSpending);
+      // Validate set-aside against this row's own displayed parent total:
+      // - verified tier total (`tierTotal`) when established;
+      // - else the row's own award sample (`officeOwnTotal`) when positive (what pop-ups display);
+      // - else `accurateTotal` when positive (what the main table cell shows when unsampled);
+      // - else `null` (parent total not established).
+      // When categorySetAside exceeds that parent total, resolveTmrSetAside logs the inconsistency and
+      // returns `null` (unknown) — never clamping to 100% and never returning set-aside > total.
+      const setAsideParentTotal = isOfficeLevel
+        ? (officeOwnTotal > 0 ? officeOwnTotal : null)
+        : (tierTotal !== null
+          ? tierTotal
+          : (officeOwnTotal > 0 ? officeOwnTotal : (accurateTotal > 0 ? accurateTotal : null)));
       const resolvedSetAside = resolveTmrSetAside({
         isOfficeLevel,
-        totalSpending: setAsideTotalCap,
+        totalSpending: setAsideParentTotal,
         categorySetAside: accurateSetAside,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
         // A findAgencies row's key may be a department name that never appears as an
         // awarding_subagency key, so its absence there proves nothing.
         keyIsCategoryKey: false,
+        buyerLabel: a.contractingOffice || a.subAgency || a.name,
       });
       // Keyword searches: ONLY USAspending category totals for this keyword — never
       // the NAICS-sample setAsideSpending (Eric: DOE $2B / NASA $6B on Set-Aside lens
@@ -1642,6 +1653,7 @@ export async function POST(request: NextRequest) {
         isSubAgency: !!a.subAgency && a.subAgency !== a.parentAgency,
         isRollup: isRollupRow,
         satEstablished: (typeof a.satSpending === 'number' && a.satSpending > 0) || (typeof a.satContractCount === 'number' && a.satContractCount > 0),
+        ...(a.isEstimated === true ? { isEstimated: true } : {}),
         satRatio,
       };
       if (isOfficeLevel) officeLevelRows.add(row);
@@ -1719,7 +1731,7 @@ export async function POST(request: NextRequest) {
       // Verify the set-aside entry's buyer identity agrees with this roster row so a same-named
       // sub-agency under another department cannot supply its spend or $0 to this buyer.
       // For a set-aside-only buyer (outside top-100 total, amount === null), its own set-aside
-      // entry is the source: require only that the set-aside key is unambiguous, and pass 0 as
+      // entry is the source: require only that the set-aside key is unambiguous, and pass null as
       // totalSpending cap so resolveTmrSetAside keeps the measured set-aside figure uncapped.
       const rosterEntry = tierEntryByKey.get(`awarding_subagency|${key}`);
       const setAsideEntry = setAsideEntryByKey.get(key);
@@ -1731,11 +1743,12 @@ export async function POST(request: NextRequest) {
           && categoryEntriesMatch(rosterEntry, setAsideEntry);
       const setAsideSpending = resolveTmrSetAside({
         isOfficeLevel: false,
-        totalSpending: amount !== null ? (subagencyTierByKey.get(key) ?? amount) : 0,
+        totalSpending: amount !== null ? (subagencyTierByKey.get(key) ?? null) : null,
         categorySetAside: setAsideIdentityOk ? setAsideCatByKey[key] : undefined,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
         keyIsCategoryKey: setAsideIdentityOk, // unambiguous, identity-compatible awarding_subagency key
+        buyerLabel: name,
       });
       const satEstablished = satPassEstablished
         && (satPassComplete || Object.prototype.hasOwnProperty.call(satCatByKey, key));

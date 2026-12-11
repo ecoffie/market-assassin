@@ -221,7 +221,7 @@ export const CHATGPT_PARAM_COPY: Readonly<Partial<Record<ChatgptToolName, Readon
   },
   assess_market_depth: {
     set_aside: "Optional set-aside to measure, one of '8(a)', 'HUBZone', 'SDVOSB', 'WOSB', 'EDWOSB' or 'Small Business'.",
-    limit: 'How many registered firms to evaluate (default 200). At most 15 are listed. A smaller value evaluates fewer firms, so the counts drawn from that sample can be lower.',
+    limit: 'Maximum firms to list (1 to 15, default 15). Does not shrink the evaluated market sample.',
   },
 };
 

@@ -22,12 +22,20 @@ import {
   PRO_ANNUAL_USD, PRO_MONTHLY_USD, PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, SALES_URL,
   TEAM_ANNUAL_PER_MONTH, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, pctOff,
 } from './app-plan-links';
+import { PRO_CREDIT_ADDONS, PENDING_ADDON_KEY, addonPrice, proWithAddonCheckoutHref, type ProCreditAddon } from '@/lib/billing/pro-credit-addons';
+import { TRIAL_AGAIN_URL, trialNav, trialStartedRecently } from '@/lib/billing/trial-repeat-guard';
 // Team seat card (owner mockup 2026-11-25) — DISPLAY ONLY, PROPOSED, off unless
 // NEXT_PUBLIC_TEAM_SEAT_PRICING === 'on'. Never reads billing; see team-seat-pricing.ts.
 import {
   TEAM_SEAT_PRICING, isTeamSeatPricingEnabled, teamSeatCtaHref, teamSeatOption, teamSeatTakesPayment,
   type TeamSeatOptionId,
 } from '@/lib/public-site/team-seat-pricing';
+
+export type CreditPlan = {
+  id: string; label: string; credits: number;
+  monthlyUsd: number; monthlyHref: string;
+  annualPerMonthUsd: number | null; annualHref: string | null;
+};
 
 type Feature = [title: string, detail: React.ReactNode];
 type Plan = {
@@ -72,38 +80,33 @@ export function applyCurrentPlan(plans: Plan[], me: MePlan | null): Plan[] {
 
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
-/** A credit-only (MCP) plan for the dropdown under the cards. */
-export type CreditPlan = {
-  id: string; label: string; credits: number;
-  monthlyUsd: number; monthlyHref: string;
-  annualPerMonthUsd: number | null; annualHref: string | null;
-};
+/** Saves the add-on picked before signup, so Billing can offer it after (this browser only). */
+function rememberAddon(addon: ProCreditAddon | null) {
+  try {
+    if (addon) localStorage.setItem(PENDING_ADDON_KEY, addon.id);
+    else localStorage.setItem(PENDING_ADDON_KEY, '');
+  } catch { /* private mode */ }
+}
 
 /**
- * "Only need Mindy in your AI?" — the credit-only plans as a dropdown on /pricing instead of a
- * link to a separate page (Eric 2026-11-16). Follows the page's Monthly/Annual toggle.
+ * "Need more credits?" on the Pro card (owner, 2026-11-23, option A): Pro's own credits, or Pro
+ * plus one add-on. The card's price and usage line show the total.
  */
-function CreditPlansDropdown({ plans, annual }: { plans: CreditPlan[]; annual: boolean }) {
-  if (!plans.length) return null;
+function ProAddonPicker({ annual, addon, onPick, proCredits }: {
+  annual: boolean; addon: ProCreditAddon | null; onPick: (a: ProCreditAddon | null) => void; proCredits: number;
+}) {
   return (
-    <details className="credits-dd" data-testid="credit-plans-dropdown">
-      <summary>Only need Mindy inside Claude, ChatGPT or Cursor? <span>See credit-only plans</span></summary>
-      <div className="cdd-grid">
-        {plans.map((p) => {
-          const useAnnual = annual && p.annualPerMonthUsd != null && !!p.annualHref;
-          return (
-            <div className="cdd-card" key={p.id}>
-              <h3>{p.label}</h3>
-              <div className="cdd-price"><b>${fmt(useAnnual ? p.annualPerMonthUsd! : p.monthlyUsd)}</b><span>/ mo{useAnnual ? ', billed annually' : ''}</span></div>
-              <p className="cdd-cr">{fmt(p.credits)} credits / month</p>
-              <a className="cta outline" href={useAnnual ? p.annualHref! : p.monthlyHref}>Get {p.label}</a>
-              <NoRefundNote />
-            </div>
-          );
-        })}
-      </div>
-      <p className="cdd-fine">Same tools on every plan; you&apos;re charged only for successful calls. No app included. <Link href="/mcp/pricing">Compare credit plans in detail</Link>.</p>
-    </details>
+    <fieldset className="addon-pick">
+      <legend>Need more credits?</legend>
+      <button type="button" aria-pressed={!addon} className={!addon ? 'on' : ''} onClick={() => onPick(null)}>
+        <span>{fmt(proCredits)} credits</span><span className="x">included</span>
+      </button>
+      {PRO_CREDIT_ADDONS.map((a) => (
+        <button key={a.id} type="button" aria-pressed={addon?.id === a.id} className={addon?.id === a.id ? 'on' : ''} onClick={() => onPick(a)}>
+          <span>+{fmt(a.credits)} credits</span><span className="x">+${fmt(addonPrice(a, annual))}/mo</span>
+        </button>
+      ))}
+    </fieldset>
   );
 }
 
@@ -145,7 +148,7 @@ export function TeamSeatToggle({ value, onChange }: { value: TeamSeatOptionId; o
 type Cell = boolean | string;
 type CompareGroup = [group: string, rows: Array<[label: React.ReactNode, pro: Cell, team: Cell, ent: Cell]>];
 
-export default function SimplePricing({ proCredits, teamCredits, forecastsLabel, faqs, creditPlans = [], promoLine = null }: {
+export default function SimplePricing({ proCredits, teamCredits, forecastsLabel, faqs, promoLine = null }: {
   proCredits: number; teamCredits: number; forecastsLabel: string; faqs: { q: string; a: string }[];
   creditPlans?: CreditPlan[];
   /** Mindy Day annual promo line, decided SERVER-side (mindyDayPromoLine); null = window closed. */
@@ -156,28 +159,98 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   const [annual, setAnnual] = useState(!!promoLine);
   // Mindy Day deal: the server decides the window (promoLine non-null = open). Doubling shows on annual cards only.
   const promoAnnual = !!promoLine && annual;
+  // Extra monthly credits picked on the Pro card (null = Pro's own credits only).
+  const [addon, setAddon] = useState<ProCreditAddon | null>(null);
   // Team seat card (held behind NEXT_PUBLIC_TEAM_SEAT_PRICING until Eric approves). Display only.
   const seatOn = isTeamSeatPricingEnabled();
   const [seatId, setSeatId] = useState<TeamSeatOptionId>(TEAM_SEAT_PRICING.defaultOption);
   const seatOpt = seatOn ? teamSeatOption(seatId) : null;
   // Same token every Mindy page sends; /api/app/me verifies it server-side. Any failure leaves the
-  // public page as is (never guesses a plan).
+  // public page as is (never guesses a plan), while marking eligibility unreadable for add-on trial forms.
   const [me, setMe] = useState<MePlan | null>(null);
+  const [meToken, setMeToken] = useState<string | null>(null);
+  const [meStatus, setMeStatus] = useState<'anonymous' | 'loading' | 'known' | 'ineligible' | 'unreadable'>('anonymous');
+  const [trialBlockNotice, setTrialBlockNotice] = useState<string | null>(null);
   useEffect(() => {
     let t: string | null = null;
     try { t = localStorage.getItem('mi_beta_auth_token'); } catch { /* private mode */ }
     if (!t) return;
     const token = t;
+    setMeToken(token);
+    setMeStatus('loading');
     let live = true;
-    fetch('/api/app/me', { headers: { 'x-mi-auth-token': token }, credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!live || !d?.email || !d.plan || !(d.plan in PLAN_NAME)) return;
-        setMe(d.plan as MePlan);
+    fetch('/api/app/me', { headers: { 'x-mi-auth-token': token }, credentials: 'same-origin', cache: 'no-store' })
+      .then(async (r) => {
+        if (!live) return;
+        if (r.status === 401) {
+          setMeToken(null);
+          setMeStatus('anonymous');
+          return;
+        }
+        if (!r.ok) {
+          setMeStatus('unreadable');
+          return;
+        }
+        const d = await r.json().catch(() => null);
+        if (!live) return;
+        if (!d?.email || !d.plan || !(d.plan in PLAN_NAME)) {
+          setMeStatus('unreadable');
+          return;
+        }
+        const plan = d.plan as MePlan;
+        setMe(plan);
+        if (plan === 'free') {
+          if (d.proFeatures === true || d.trialCheckoutEligible === false) {
+            setMeStatus('ineligible');
+            return;
+          }
+          if (d.proFeatures !== false || d.trialCheckoutEligible !== true) {
+            setMeStatus('unreadable');
+            return;
+          }
+        }
+        setMeStatus('known');
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) setMeStatus('unreadable');
+      });
     return () => { live = false; };
   }, []);
+
+  /**
+   * Repeat-trial + unreadable-eligibility guard for Pro + add-on POST forms (desktop & mobile).
+   * Matches TrialRepeatGuard on trial links, and fails closed when a signed-in user's plan or
+   * trial eligibility could not be verified so they cannot reach a duplicate 14-day trial.
+   */
+  const handleAddonTrialSubmit = (
+    e: React.FormEvent<HTMLFormElement>,
+    picked: ProCreditAddon,
+    source: 'card' | 'table',
+  ) => {
+    let recentTrial = false;
+    try { recentTrial = trialStartedRecently(window.localStorage); } catch { recentTrial = false; }
+    if (meStatus === 'ineligible') {
+      e.preventDefault();
+      e.stopPropagation();
+      trialNav.go(BILLING_URL);
+      return;
+    }
+    if (recentTrial && !(meStatus === 'known' && me === 'free')) {
+      e.preventDefault();
+      e.stopPropagation();
+      trialNav.go(TRIAL_AGAIN_URL);
+      return;
+    }
+    if (meStatus === 'unreadable' || meStatus === 'loading') {
+      e.preventDefault();
+      e.stopPropagation();
+      setTrialBlockNotice('We could not verify your current plan. Open Billing to manage your plan or try again.');
+      return;
+    }
+    setTrialBlockNotice(null);
+    trackTrialClick('pro', annual ? 'annual' : 'monthly', source);
+    rememberAddon(picked);
+  };
   const maxPct = pctOff(TEAM_ANNUAL_USD, TEAM_MONTHLY_USD);
   // Seat plan for the chosen Team size (annual prices + Stripe ids live in team-seat-plans.ts).
   const seatPlan = seatOpt ? teamSeatPlan(seatOpt.seats) : null;
@@ -186,10 +259,11 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
     {
       // The seat variant moves "Most popular" + the highlighted border to Team (owner mockup).
       name: 'Pro', tag: 'For solo contractors and small firms going after federal work.', featured: !seatOn,
-      price: annual ? `$${fmt(Math.round(PRO_ANNUAL_USD / 12))}` : `$${PRO_MONTHLY_USD}`,
-      was: annual ? `$${PRO_MONTHLY_USD}` : undefined,
+      price: `$${fmt((annual ? Math.round(PRO_ANNUAL_USD / 12) : PRO_MONTHLY_USD) + (addon ? addonPrice(addon, annual) : 0))}`,
+      was: annual && !addon ? `$${PRO_MONTHLY_USD}` : undefined,
       per: annual ? '/ mo, billed annually' : '/ mo, billed monthly', trial: true,
-      cta: 'Start free trial', href: annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY,
+      // With extra credits picked: ONE checkout for Pro + the add-on (/api/checkout/pro-credits).
+      cta: 'Start free trial', href: addon ? proWithAddonCheckoutHref(addon, annual) : (annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY),
       lead: 'Find and win your own contracts.', base: 'Everything you need to start',
       features: [
         ['Opportunities matched to you', <>Daily alerts and briefings for the industries, keywords and agencies you choose (industries are set by <Link href="/glossary/naics-code">NAICS codes</Link>).</>],
@@ -197,9 +271,13 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         ['Market research', 'Who buys, who wins and what they spend.'],
         ['Mindy in your AI', 'Use Mindy inside Claude, ChatGPT or Cursor.'],
       ],
-      usage: ['Monthly usage included', promoAnnual
-        ? <><s>{fmt(proCredits)}</s> {fmt(proCredits * 2)} credits / month in your first year <span data-mindy-day-card>(Mindy Day deal)</span></>
-        : `${fmt(proCredits)} credits / month`],
+      usage: addon
+        ? ['Monthly usage', promoAnnual
+            ? <>{fmt(proCredits * 2 + addon.credits)} credits / month (<s>{fmt(proCredits)}</s> {fmt(proCredits * 2)} with Pro <span data-mindy-day-card>(Mindy Day deal)</span> + {fmt(addon.credits)} extra)</>
+            : `${fmt(proCredits + addon.credits)} credits / month (${fmt(proCredits)} with Pro + ${fmt(addon.credits)} extra)`]
+        : ['Monthly usage included', promoAnnual
+            ? <><s>{fmt(proCredits)}</s> {fmt(proCredits * 2)} credits / month in your first year <span data-mindy-day-card>(Mindy Day deal)</span></>
+            : `${fmt(proCredits)} credits / month`],
     },
     {
       name: 'Team', tag: 'Built for business development teams working several markets at once.',
@@ -378,10 +456,37 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
               <div className="price"><span className="now sales">Speak to sales</span></div>
             ) : null}
             <p className="per">{p.per}</p>
+            {p.name === 'Pro' && me !== 'team' && me !== 'enterprise' && (
+              <ProAddonPicker annual={annual} addon={addon} onPick={setAddon} proCredits={proCredits} />
+            )}
             {p.trial && <p className="trial"><b>$0 today</b> · 14 days free</p>}
             {p.current
               ? <span className="cta is-current" aria-current="true">Current plan</span>
-              : <a className={`cta ${p.outline ? 'outline' : ''}`} href={p.href} onClick={p.trial ? () => trackTrialClick(p.name === 'Team' ? 'team' : 'pro', annual ? 'annual' : 'monthly', 'card') : undefined}>{p.cta}</a>}
+              : p.name === 'Pro' && addon && p.trial
+                ? (
+                  <form method="POST" action={proWithAddonCheckoutHref(addon, annual)} onSubmit={(e) => handleAddonTrialSubmit(e, addon, 'card')}>
+                    <input type="hidden" name="addon" value={addon.id} />
+                    <input type="hidden" name="billing" value={annual ? 'annual' : 'monthly'} />
+                    {meToken && <input type="hidden" name="mi_token" value={meToken} />}
+                    <button type="submit" className="cta">{p.cta}</button>
+                  </form>
+                )
+                : <a className={`cta ${p.outline ? 'outline' : ''}`} href={p.href} onClick={p.trial ? () => {
+                    trackTrialClick(p.name === 'Team' ? 'team' : 'pro', annual ? 'annual' : 'monthly', 'card');
+                    if (p.name === 'Pro') rememberAddon(addon);
+                  } : undefined}>{p.cta}</a>}
+            {p.name === 'Pro' && addon && !p.current && p.trial && trialBlockNotice && (
+              <p className="addon-note" role="alert">{trialBlockNotice} <a href={BILLING_URL}>Manage billing</a></p>
+            )}
+            {p.name === 'Pro' && addon && !p.current && p.trial && (
+              <p className="addon-note">Pro and your extra {fmt(addon.credits)} credits are both free for 14 days, then ${fmt((annual ? Math.round(PRO_ANNUAL_USD / 12) : PRO_MONTHLY_USD) + addonPrice(addon, annual))}/mo. The extra credits start when the trial ends.</p>
+            )}
+            {p.name === 'Pro' && addon && p.current && (
+              <>
+                <a className="cta addon-cta" href="/app?panel=settings&section=credits&tab=billing">Manage {fmt(addon.credits)} credits · ${fmt(addonPrice(addon, annual))}/mo</a>
+                <NoRefundNote style={{ margin: '-14px 0 18px' }} />
+              </>
+            )}
             {/* Next to every button that takes money (Eric 2026-11-12: "add the no refunds line under each trial button"). */}
             {(p.trial || (p.takesPayment && !p.current)) && <NoRefundNote style={{ margin: '-14px 0 18px' }} />}
             <p className="lead">{p.lead}</p>
@@ -406,7 +511,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         After that, all sales final.
       </p>
 
-      <CreditPlansDropdown plans={creditPlans} annual={annual} />
+      <p className="credit-only">Only need Mindy inside Claude, ChatGPT or Cursor? <Link href="/mcp/pricing">See credit-only plans</Link></p>
 
       <LogoMarquee />
 
@@ -434,7 +539,21 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
                     <td key={n} className={n === 'Team' ? 'hl' : undefined}>
                       {p.current
                         ? <span className="cta is-current" aria-current="true">Current plan</span>
-                        : <a className={`cta ${p.outline ? 'outline' : ''}`} href={p.href} onClick={p.trial ? () => trackTrialClick(n === 'Team' ? 'team' : 'pro', annual ? 'annual' : 'monthly', 'table') : undefined}>{p.cta}</a>}
+                        : n === 'Pro' && addon && p.trial
+                          ? (
+                            <>
+                              <form method="POST" action={proWithAddonCheckoutHref(addon, annual)} onSubmit={(e) => handleAddonTrialSubmit(e, addon, 'table')}>
+                                <input type="hidden" name="addon" value={addon.id} />
+                                <input type="hidden" name="billing" value={annual ? 'annual' : 'monthly'} />
+                                {meToken && <input type="hidden" name="mi_token" value={meToken} />}
+                                <button type="submit" className="cta">{p.cta}</button>
+                              </form>
+                              {trialBlockNotice && (
+                                <p className="addon-note" role="alert">{trialBlockNotice} <a href={BILLING_URL}>Manage billing</a></p>
+                              )}
+                            </>
+                          )
+                          : <a className={`cta ${p.outline ? 'outline' : ''}`} href={p.href} onClick={p.trial ? () => trackTrialClick(n === 'Team' ? 'team' : 'pro', annual ? 'annual' : 'monthly', 'table') : undefined}>{p.cta}</a>}
                       {(p.trial || (p.takesPayment && !p.current)) && <NoRefundNote />}
                     </td>
                   );
@@ -474,6 +593,7 @@ const CSS = `
 .sp .per{color:var(--mp-muted);font-size:14px;margin:6px 0 0}
 .sp .trial{font-size:14px;margin:6px 0 0;color:var(--mp-ink)}
 .sp .cta{display:block;text-align:center;margin:18px 0 24px;padding:12px 16px;border-radius:10px;background:var(--mp-navy);color:var(--mp-surface);font-weight:600;text-decoration:none}
+.sp button.cta{width:100%;border:0;font:600 16px/normal var(--mp-font-sans);cursor:pointer;box-sizing:border-box}
 .sp .cta:hover{background:var(--mp-navy-hover)}
 .sp .cta.outline{background:transparent;color:var(--mp-ink);border:1.5px solid var(--mp-ink)}
 .sp .cta.outline:hover{background:var(--mp-wash)}
@@ -510,27 +630,16 @@ const CSS = `
 .sp .foot{text-align:center;font-size:14px;color:var(--mp-muted);margin:16px 0 0}
 .sp .foot a,.sp .fine a{color:var(--mp-navy)}
 .sp .fine{text-align:center;color:var(--mp-muted);font-size:13px;line-height:1.6;max-width:640px;margin:28px auto 0}
-.sp .credits-dd{max-width:900px;margin:24px auto 0;border:1px solid var(--mp-line);border-radius:14px;background:var(--mp-surface)}
-.sp .credits-dd summary{cursor:pointer;padding:16px 20px;font-size:15px;color:var(--mp-body);text-align:center;list-style:none}
-.sp .credits-dd summary::-webkit-details-marker{display:none}
-.sp .credits-dd summary span{color:var(--mp-navy);font-weight:600;margin-left:6px}
-.sp .credits-dd summary span::after{content:' ▾'}
-.sp .credits-dd[open] summary span::after{content:' ▴'}
-.sp .cdd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:4px 20px 8px}
-@media (max-width:700px){.sp .cdd-grid{grid-template-columns:1fr}}
-.sp .cdd-card{border:1px solid var(--mp-line);border-radius:12px;padding:18px;background:var(--mp-wash)}
-.sp .cdd-card h3{margin:0;font-family:var(--mp-font-serif);font-size:20px}
-.sp .cdd-price{display:flex;align-items:baseline;gap:6px;margin:8px 0 0}
-.sp .cdd-price b{font-size:28px}
-.sp .cdd-price span{color:var(--mp-muted);font-size:13px}
-.sp .cdd-cr{margin:4px 0 0;font-size:14px;font-weight:600}
-.sp .cdd-card .cta{margin:14px 0 4px}
-.sp .seat-pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin:0 0 14px;border-radius:12px;background:var(--mp-wash)}
-.sp .seat-pick button{min-height:44px;border:0;border-radius:9px;background:transparent;font:inherit;font-size:14px;font-weight:600;color:var(--mp-muted);cursor:pointer}
-.sp .seat-pick button.on{background:var(--mp-surface);color:var(--mp-ink);box-shadow:0 1px 3px rgba(18,16,14,.12)}
-.sp .seat-pick button:focus-visible{outline:3px solid var(--mp-navy);outline-offset:2px}
-.sp .cdd-fine{margin:0;padding:8px 20px 18px;text-align:center;font-size:13px;color:var(--mp-muted)}
-.sp .cdd-fine a{color:var(--mp-navy)}
+.sp .credit-only{max-width:900px;margin:24px auto 0;text-align:center;font-size:15px;color:var(--mp-body)}
+.sp .credit-only a{color:var(--mp-navy);font-weight:600}
+.sp .addon-pick{margin:4px 0 16px;padding:0;border:0;display:grid;gap:8px}
+.sp .addon-pick legend{font-size:13px;font-weight:700;color:var(--mp-muted);margin-bottom:8px}
+.sp .addon-pick button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--mp-line);background:var(--mp-surface);font:inherit;font-size:15px;font-weight:600;color:var(--mp-ink);cursor:pointer;text-align:left}
+.sp .addon-pick button.on{border:2px solid var(--mp-navy);background:var(--mp-navy-wash)}
+.sp .addon-pick button:focus-visible{outline:3px solid var(--mp-navy);outline-offset:2px}
+.sp .addon-pick .x{color:var(--mp-muted);font-weight:500}
+.sp .addon-note{margin:-6px 0 18px;font-size:13px;line-height:1.45;color:var(--mp-muted)}
+.sp .cta.addon-cta{margin-top:12px}
 .sp .cmp{margin:80px 0 0}
 .sp .cmp h2{font-family:var(--mp-font-serif);font-size:clamp(28px,3.4vw,40px);font-weight:700;text-align:center;margin:0 0 28px}
 .sp .cmp-scroll{overflow-x:auto;border:1px solid var(--mp-line);border-radius:18px;background:var(--mp-surface)}

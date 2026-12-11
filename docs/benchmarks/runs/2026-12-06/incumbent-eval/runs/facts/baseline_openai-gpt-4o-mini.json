@@ -1,0 +1,1023 @@
+{
+  "model": {
+    "id": "baseline/openai-gpt-4o-mini",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-4o-mini",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.15,
+    "price_out_per_m": 0.6,
+    "price_source": "OpenRouter OpenAI endpoint, 2026-12-06",
+    "extra_body": {
+      "provider": {
+        "order": [
+          "OpenAI"
+        ],
+        "allow_fallbacks": false
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "4f2d84966ccef02e",
+  "summary": {
+    "system": "baseline/openai-gpt-4o-mini",
+    "variant": "facts",
+    "cases": 109,
+    "answered": 109,
+    "keep_rate": 0.6605504587155964,
+    "auc": 0.46715465465465467,
+    "auc_lo": 0.413986013986014,
+    "auc_hi": 0.5296803652968036,
+    "brier": 0.24862385321100888,
+    "brier_base": 0.2242235502062115,
+    "brier_skill": -0.1088213213213205,
+    "accuracy": 0.5963302752293578,
+    "cost_usd": 0.006735750000000003,
+    "p50_s": 0.894,
+    "fingerprint": "4f2d84966ccef02e"
+  },
+  "rows": [
+    {
+      "id": "1231ME18C0005",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record with the contract and there was limited competition at the award.",
+      "ms": 817,
+      "cost_usd": 0.00005684999999999999,
+      "ok": true
+    },
+    {
+      "id": "1305M319CNFFS0013",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific field and the contract was set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 829,
+      "cost_usd": 0.0000624,
+      "ok": true
+    },
+    {
+      "id": "15DDHQ18C00000009",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent has experience in providing guard services and the competition was robust, but the set-aside for 8A may favor the incumbent's chances.",
+      "ms": 856,
+      "cost_usd": 0.00006615000000000001,
+      "ok": true
+    },
+    {
+      "id": "15M30019CA3700001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in aircraft maintenance, which may favor their chances in a competitive environment.",
+      "ms": 835,
+      "cost_usd": 0.00005895,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0009",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in operating similar centers, which may favor their chances in a competitive environment.",
+      "ms": 722,
+      "cost_usd": 0.00006104999999999999,
+      "ok": true
+    },
+    {
+      "id": "1605JE22C0001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific work area and the contract was set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 938,
+      "cost_usd": 0.0000612,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0013",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent had no competition at the award and may face challenges in retaining the contract due to the lack of competitive offers.",
+      "ms": 883,
+      "cost_usd": 0.00005909999999999999,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0016",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent faced limited competition with only one offer received, but the lack of a set-aside and the potential for new entrants may reduce their chances of retaining the contract.",
+      "ms": 1079,
+      "cost_usd": 0.00006569999999999998,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0037",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the competition was full and open, but the presence of multiple offers suggests a reasonable chance for other competitors.",
+      "ms": 1206,
+      "cost_usd": 0.00006240000000000001,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0003",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in similar contracts and there was only one offer received, indicating potential challenges for new competitors.",
+      "ms": 930,
+      "cost_usd": 0.00006525,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0004",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in job corps operations and the competition was full and open, but the presence of only three offers suggests a favorable environment for the incumbent.",
+      "ms": 1043,
+      "cost_usd": 0.0000648,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0006",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in similar contracts and the competition was full and open, but the presence of multiple offers indicates potential challenges.",
+      "ms": 876,
+      "cost_usd": 0.00006720000000000001,
+      "ok": true
+    },
+    {
+      "id": "1630J219C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract was awarded through full and open competition, indicating a competitive environment but also a solid performance history.",
+      "ms": 788,
+      "cost_usd": 0.0000645,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific job corps operations and the contract was set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 905,
+      "cost_usd": 0.00006615,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0002",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent, Serrato Corporation, has experience in the specific job corps operations and the contract was set aside for small businesses, which may favor their chances.",
+      "ms": 1066,
+      "cost_usd": 0.00006525,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0003",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the competition was full and open, but the presence of multiple offers indicates potential for change.",
+      "ms": 778,
+      "cost_usd": 0.00006,
+      "ok": true
+    },
+    {
+      "id": "1630J519C0002",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the competition was full and open, but the number of offers received indicates a competitive environment.",
+      "ms": 821,
+      "cost_usd": 0.00006,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific program and a strong corporate backing, which may favor their chances in a competitive environment.",
+      "ms": 947,
+      "cost_usd": 0.00006645,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in managing Job Corps operations, which may favor their chances in a competitive environment.",
+      "ms": 804,
+      "cost_usd": 0.0000651,
+      "ok": true
+    },
+    {
+      "id": "16PBGC20C0011",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract was awarded through full and open competition, indicating a healthy competitive environment.",
+      "ms": 850,
+      "cost_usd": 0.00005909999999999999,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0012",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in local guard contracts, which may favor their chances in a competitive environment.",
+      "ms": 767,
+      "cost_usd": 0.00005895,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0115",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in providing local guard services and there was only one other offer received, indicating a potentially favorable position for G4S.",
+      "ms": 1032,
+      "cost_usd": 0.00006195,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0220",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in the local guard program, which may favor their chances in the recompete.",
+      "ms": 793,
+      "cost_usd": 0.0000588,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0237",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract is set aside for small businesses, which may favor the incumbent's competitive position.",
+      "ms": 1606,
+      "cost_usd": 0.0000615,
+      "ok": true
+    },
+    {
+      "id": "2032H818C00021",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in the specific logistics services required, which may favor their chances in a competitive environment.",
+      "ms": 890,
+      "cost_usd": 0.00005835,
+      "ok": true
+    },
+    {
+      "id": "20342821C00001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in financial auditing services and the competition was limited to three offers, suggesting a favorable position for the incumbent.",
+      "ms": 1015,
+      "cost_usd": 0.000060599999999999996,
+      "ok": true
+    },
+    {
+      "id": "2082AA19C00001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract is set for full and open competition, but their established relationship with the buyer may favor their retention.",
+      "ms": 847,
+      "cost_usd": 0.00006569999999999998,
+      "ok": true
+    },
+    {
+      "id": "24322619C0007",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the field and the contract was set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 781,
+      "cost_usd": 0.0000576,
+      "ok": true
+    },
+    {
+      "id": "28321318C00060088",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The low number of offers received and the lack of set-aside may favor the incumbent, but competition dynamics and potential new entrants could impact their chances.",
+      "ms": 843,
+      "cost_usd": 0.00006809999999999999,
+      "ok": true
+    },
+    {
+      "id": "36C10G18C0106",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may give them an advantage in a recompete for a similar set-aside contract.",
+      "ms": 1070,
+      "cost_usd": 0.0000645,
+      "ok": true
+    },
+    {
+      "id": "36C10G20C0004",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent, Milliman, Inc., has a strong track record in actuary support services and the competition was limited to two offers, suggesting a favorable position for the incumbent.",
+      "ms": 894,
+      "cost_usd": 0.0000648,
+      "ok": true
+    },
+    {
+      "id": "36C24519C0074",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and the small business set-aside may favor them if they submit a competitive proposal.",
+      "ms": 834,
+      "cost_usd": 0.00005984999999999999,
+      "ok": true
+    },
+    {
+      "id": "47QFCA18C0040",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent may face challenges due to the small business set-aside and limited competition, but their past performance and experience could still favor their chances.",
+      "ms": 992,
+      "cost_usd": 0.000060150000000000005,
+      "ok": true
+    },
+    {
+      "id": "47QFWA18C0008",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in providing similar services, which increases their likelihood of winning the follow-on contract.",
+      "ms": 985,
+      "cost_usd": 0.00006285,
+      "ok": true
+    },
+    {
+      "id": "50310219C0091",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the current contract and the work is set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 850,
+      "cost_usd": 0.00006794999999999998,
+      "ok": true
+    },
+    {
+      "id": "693JK419C500009",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in the sector, but competition is expected to be significant.",
+      "ms": 721,
+      "cost_usd": 0.0000555,
+      "ok": true
+    },
+    {
+      "id": "693KA818C00010",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may provide a competitive advantage in a set-aside environment.",
+      "ms": 768,
+      "cost_usd": 0.000060599999999999996,
+      "ok": true
+    },
+    {
+      "id": "697DCK18C00026",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent has experience in providing armed guard services and the competition was full and open, but the presence of multiple offers suggests a competitive environment.",
+      "ms": 679,
+      "cost_usd": 0.00006855,
+      "ok": true
+    },
+    {
+      "id": "70B03C20C00000007",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The contract was competed under a set-aside for 8(a) firms, and the incumbent has experience and a strong track record in the specific work area.",
+      "ms": 1104,
+      "cost_usd": 0.00006659999999999999,
+      "ok": true
+    },
+    {
+      "id": "70CTD018C00000001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and the competition was full and open, suggesting a strong position but not guaranteed.",
+      "ms": 794,
+      "cost_usd": 0.0000573,
+      "ok": true
+    },
+    {
+      "id": "70FA2019C00000001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a competitive advantage in a full and open competition environment.",
+      "ms": 821,
+      "cost_usd": 0.0000531,
+      "ok": true
+    },
+    {
+      "id": "70LGLY18CGLB00003",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract was awarded through full and open competition, indicating a competitive environment but also a potential preference for continuity.",
+      "ms": 903,
+      "cost_usd": 0.00006555,
+      "ok": true
+    },
+    {
+      "id": "70LGLY20CGLB00002",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and the competitive landscape suggests a strong chance of retaining the work.",
+      "ms": 965,
+      "cost_usd": 0.000058349999999999995,
+      "ok": true
+    },
+    {
+      "id": "70RHAD18C00000003",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in the relevant field, but competition is present.",
+      "ms": 937,
+      "cost_usd": 0.00006495,
+      "ok": true
+    },
+    {
+      "id": "70Z02320CM0200600",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific area of recreational boat testing and compliance inspection services, which may favor their chances of winning the follow-on contract.",
+      "ms": 1309,
+      "cost_usd": 0.0000636,
+      "ok": true
+    },
+    {
+      "id": "75A50119C00079",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and experience in the relevant field, but the low number of offers received may indicate limited competition.",
+      "ms": 733,
+      "cost_usd": 0.00006375,
+      "ok": true
+    },
+    {
+      "id": "75D30119C05226",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and experience in the specific work required, which may favor their retention.",
+      "ms": 820,
+      "cost_usd": 0.0000588,
+      "ok": true
+    },
+    {
+      "id": "75D30122C14933",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong position due to being the sole offeror and the nature of the work, but competition could arise in the recompete.",
+      "ms": 984,
+      "cost_usd": 0.00006240000000000001,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0036",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific work area and the contract was awarded through full and open competition, indicating a competitive environment but also a potential preference for continuity.",
+      "ms": 1012,
+      "cost_usd": 0.0000657,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0055",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and the competitive landscape suggests a strong chance of retaining the work.",
+      "ms": 958,
+      "cost_usd": 0.00005684999999999999,
+      "ok": true
+    },
+    {
+      "id": "75FCMC20C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the work and the competitive environment suggests a strong chance of retaining the contract.",
+      "ms": 775,
+      "cost_usd": 0.00006615000000000001,
+      "ok": true
+    },
+    {
+      "id": "75H71119C00001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in providing the required services, which may favor their chances in the recompete.",
+      "ms": 917,
+      "cost_usd": 0.0000588,
+      "ok": true
+    },
+    {
+      "id": "75N90019C00009",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a small business and the contract is set aside for small businesses, which may favor their chances of winning the follow-on contract.",
+      "ms": 963,
+      "cost_usd": 0.00006255,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record with the NIH, which may favor their chances in a competitive environment.",
+      "ms": 823,
+      "cost_usd": 0.00005625,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00008",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the specific work and there was only one offer received, indicating a potential lack of competition.",
+      "ms": 883,
+      "cost_usd": 0.0000576,
+      "ok": true
+    },
+    {
+      "id": "75N93018C00014",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in the industry and the competition was limited to only two offers, suggesting a favorable position.",
+      "ms": 1002,
+      "cost_usd": 0.00006419999999999999,
+      "ok": true
+    },
+    {
+      "id": "75N94019C00013",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Leidos, Inc. has a strong track record and experience in agile software design and development, which may favor their chances of winning the follow-on contract.",
+      "ms": 1077,
+      "cost_usd": 0.0000651,
+      "ok": true
+    },
+    {
+      "id": "75N95019C00023",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in the specific area of logistical support, which may favor their chances in the recompete.",
+      "ms": 1086,
+      "cost_usd": 0.0000627,
+      "ok": true
+    },
+    {
+      "id": "75N96018C00006",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and there was limited competition at the award, suggesting a strong position for recompete.",
+      "ms": 1527,
+      "cost_usd": 0.00006345,
+      "ok": true
+    },
+    {
+      "id": "75Q80119C00006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific area of healthcare data analytics and statistical products, which may favor their chances in a competitive environment.",
+      "ms": 987,
+      "cost_usd": 0.00006075,
+      "ok": true
+    },
+    {
+      "id": "80AFRC18C0024",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may provide a competitive advantage in a recompete scenario.",
+      "ms": 878,
+      "cost_usd": 0.00006104999999999999,
+      "ok": true
+    },
+    {
+      "id": "80GSFC17C0015",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent, AXIENT LLC, has a strong track record in a specialized area with a small business set-aside, which may favor their chances of retaining the contract.",
+      "ms": 1053,
+      "cost_usd": 0.00007694999999999999,
+      "ok": true
+    },
+    {
+      "id": "80JSC019C0007",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may provide a competitive advantage in a recompete scenario.",
+      "ms": 901,
+      "cost_usd": 0.00005895,
+      "ok": true
+    },
+    {
+      "id": "89233119CNA000072",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific maintenance and support services required, which may favor their chances in a competitive environment.",
+      "ms": 764,
+      "cost_usd": 0.00006239999999999999,
+      "ok": true
+    },
+    {
+      "id": "89243118CSC000013",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the role and the contract is set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 661,
+      "cost_usd": 0.00005775,
+      "ok": true
+    },
+    {
+      "id": "91990019C0043",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and the competition was limited to two offers, suggesting a strong chance of retaining the work.",
+      "ms": 984,
+      "cost_usd": 0.0000624,
+      "ok": true
+    },
+    {
+      "id": "91990019C0045",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in educational assessments and the competition was limited to two offers, suggesting a favorable position for the incumbent.",
+      "ms": 906,
+      "cost_usd": 0.00006375,
+      "ok": true
+    },
+    {
+      "id": "91990019C0046",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in educational assessment, which may favor their chances in a competitive environment.",
+      "ms": 1508,
+      "cost_usd": 0.000060450000000000006,
+      "ok": true
+    },
+    {
+      "id": "91990019C0048",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record with the Department of Education, which may favor their chances in a competitive environment.",
+      "ms": 1032,
+      "cost_usd": 0.00006195,
+      "ok": true
+    },
+    {
+      "id": "91990019C0049",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in educational assessments and the competition was limited to two offers, which may favor the incumbent.",
+      "ms": 755,
+      "cost_usd": 0.00006465,
+      "ok": true
+    },
+    {
+      "id": "91990019C0051",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the work and the competition was limited to two offers, suggesting a strong position.",
+      "ms": 666,
+      "cost_usd": 0.00005925,
+      "ok": true
+    },
+    {
+      "id": "95332A20C0002",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong chance of retaining the contract due to the lack of competition at the initial award and their established relationship with the buyer.",
+      "ms": 864,
+      "cost_usd": 0.0000627,
+      "ok": true
+    },
+    {
+      "id": "FA255019CA012",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in providing security services, which may favor their chances in a competitive environment.",
+      "ms": 1170,
+      "cost_usd": 0.0000645,
+      "ok": true
+    },
+    {
+      "id": "FA300218C0003",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract was awarded through full and open competition, indicating a competitive environment but also a potential preference for continuity.",
+      "ms": 874,
+      "cost_usd": 0.0000615,
+      "ok": true
+    },
+    {
+      "id": "FA461018C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and is a small business, which may favor their chances in a recompete.",
+      "ms": 770,
+      "cost_usd": 0.00005864999999999999,
+      "ok": true
+    },
+    {
+      "id": "FA481417C0002",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent has experience and a strong track record in the field, but the small business set-aside may favor new entrants.",
+      "ms": 948,
+      "cost_usd": 0.00005909999999999999,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA004",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the specific personnel functions and has been performing the work successfully, which increases their chances of winning the follow-on contract.",
+      "ms": 1014,
+      "cost_usd": 0.0000708,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA005",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent, RiverTech LLC, is a small business and has experience in the specific technical support area, but competition is present.",
+      "ms": 1092,
+      "cost_usd": 0.000058949999999999996,
+      "ok": true
+    },
+    {
+      "id": "FA820120C0005",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a small business and the contract was competed under a small business set-aside, which may favor their chances of retaining the work.",
+      "ms": 862,
+      "cost_usd": 0.000060150000000000005,
+      "ok": true
+    },
+    {
+      "id": "FA860119CA033",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong chance of retaining the contract due to their established performance and the small business set-aside nature of the competition.",
+      "ms": 894,
+      "cost_usd": 0.0000597,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0002",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent has experience and a strong track record in the specific area of support services, but the competitive nature of the recompete may favor other bidders.",
+      "ms": 1164,
+      "cost_usd": 0.00006434999999999999,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0004",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may provide a competitive advantage in a recompete scenario.",
+      "ms": 1405,
+      "cost_usd": 0.000058049999999999995,
+      "ok": true
+    },
+    {
+      "id": "H9821019C0004",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may provide a competitive advantage in a recompete situation.",
+      "ms": 716,
+      "cost_usd": 0.0000585,
+      "ok": true
+    },
+    {
+      "id": "HDEC0821C0040",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a Service Disabled Veteran Owned Small Business, which may provide a competitive advantage in a recompete situation.",
+      "ms": 1044,
+      "cost_usd": 0.00005864999999999999,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0027",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and the contract is set for full and open competition, but incumbents often have an advantage in follow-on awards.",
+      "ms": 1033,
+      "cost_usd": 0.0000615,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0039",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent, K2 Group, Inc., has a strong chance of retaining the contract due to their established performance history and the service-disabled veteran-owned small business set-aside, which may favor them in the recompete.",
+      "ms": 1143,
+      "cost_usd": 0.0000717,
+      "ok": true
+    },
+    {
+      "id": "HE125419C1006",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific work area and there was limited competition at the initial award.",
+      "ms": 825,
+      "cost_usd": 0.00005459999999999999,
+      "ok": true
+    },
+    {
+      "id": "HHSF223201710133C",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific services required and the contract was set aside for small businesses, which may favor the incumbent's chances.",
+      "ms": 805,
+      "cost_usd": 0.00006539999999999999,
+      "ok": true
+    },
+    {
+      "id": "HHSM500201700044C",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a strong track record in the relevant field, which may favor their chances in the recompete.",
+      "ms": 858,
+      "cost_usd": 0.00005865,
+      "ok": true
+    },
+    {
+      "id": "HHSN261201800001C",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent, Westat, Inc., has experience with the contract and the competition was limited to two offers, suggesting a favorable position for the incumbent.",
+      "ms": 758,
+      "cost_usd": 0.00006209999999999999,
+      "ok": true
+    },
+    {
+      "id": "HHSN272201800009C",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in the specialized field of breeding and maintaining rhesus monkeys, which may favor their chances in the recompete.",
+      "ms": 1040,
+      "cost_usd": 0.00006645,
+      "ok": true
+    },
+    {
+      "id": "HQ014718C0012",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in cybersecurity compliance and risk management, and the contract was set aside for small businesses, which may favor the incumbent's competitive position.",
+      "ms": 816,
+      "cost_usd": 0.0000639,
+      "ok": true
+    },
+    {
+      "id": "HQ042320C0002",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and the small business set-aside may favor them.",
+      "ms": 799,
+      "cost_usd": 0.00005475,
+      "ok": true
+    },
+    {
+      "id": "HQ072721C0006",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent is a small business in a competitive environment with only one offer received, indicating potential challenges in retaining the contract.",
+      "ms": 949,
+      "cost_usd": 0.0000576,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0151",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in a competitive environment and the contract's value suggests a continued need for their specialized services.",
+      "ms": 869,
+      "cost_usd": 0.0000582,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0152",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and experience in the specific area of audit readiness support services, which may favor their chances in the recompete.",
+      "ms": 1300,
+      "cost_usd": 0.0000627,
+      "ok": true
+    },
+    {
+      "id": "HSCG2317CP1C006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in a competitive environment and the contract is set aside for small businesses, which may favor the incumbent's experience.",
+      "ms": 855,
+      "cost_usd": 0.00006405,
+      "ok": true
+    },
+    {
+      "id": "HTC71120CC002",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience in the specific work area and there was a competitive bidding process with multiple offers.",
+      "ms": 894,
+      "cost_usd": 0.000056399999999999995,
+      "ok": true
+    },
+    {
+      "id": "N0018919CZ065",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in providing similar services and the competitive landscape suggests a favorable position for them.",
+      "ms": 944,
+      "cost_usd": 0.00005684999999999999,
+      "ok": true
+    },
+    {
+      "id": "N0042118C0010",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and established relationships with the buyer, which increases their likelihood of winning the follow-on contract.",
+      "ms": 784,
+      "cost_usd": 0.00006104999999999999,
+      "ok": true
+    },
+    {
+      "id": "N4215821CS001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a corporate backing that may favor retention, but competition is present.",
+      "ms": 829,
+      "cost_usd": 0.0000543,
+      "ok": true
+    },
+    {
+      "id": "SP330018C5001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience and a proven track record in providing the required services, which may favor their chances in a competitive environment.",
+      "ms": 908,
+      "cost_usd": 0.000058049999999999995,
+      "ok": true
+    },
+    {
+      "id": "SPE60320C5002",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The low number of offers received and the lack of set-aside may favor the incumbent, but the competitive landscape could change.",
+      "ms": 812,
+      "cost_usd": 0.00005684999999999999,
+      "ok": true
+    },
+    {
+      "id": "W52P1J19C5009",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in HVAC services and the contract was awarded through full and open competition, indicating a competitive environment but also a potential preference for proven performance.",
+      "ms": 1150,
+      "cost_usd": 0.00006569999999999998,
+      "ok": true
+    },
+    {
+      "id": "W56KGY18C0008",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent has experience in the specific advisory and assistance services required, but the small business set-aside may favor new entrants.",
+      "ms": 806,
+      "cost_usd": 0.0000633,
+      "ok": true
+    },
+    {
+      "id": "W81XWH18C0337",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record in the field and the competition was full and open, but the limited number of offers suggests a favorable position for the incumbent.",
+      "ms": 871,
+      "cost_usd": 0.00006434999999999999,
+      "ok": true
+    },
+    {
+      "id": "W900KK19C0017",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent is a service-disabled veteran-owned small business, which may give them a competitive advantage in a recompete situation.",
+      "ms": 900,
+      "cost_usd": 0.00007545,
+      "ok": true
+    },
+    {
+      "id": "W911S720C0003",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has experience with the contract and there was limited competition at the award.",
+      "ms": 953,
+      "cost_usd": 0.0000525,
+      "ok": true
+    },
+    {
+      "id": "W911SD19C0004",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent faced limited competition at the award and may struggle against potential new entrants in the recompete.",
+      "ms": 1180,
+      "cost_usd": 0.000055799999999999994,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T05:17:47.773Z"
+}

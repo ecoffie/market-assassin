@@ -1,0 +1,34 @@
+{
+  "note": "Extra T4 systems: the three frontier models T2 added (same OpenRouter ids, effort and prices as scripts/recompete-eval/systems.json, 2026-12-06), WITHOUT the web plugin. T4 asks for a prediction about an award that is already public, so web search would let a model look the answer up. Use with --models scripts/incumbent-eval/models-extra.json.",
+  "models": [
+    {
+      "id": "anthropic/claude-opus-5.5 (medium)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-opus-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 4,
+      "price_out_per_m": 20,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": { "reasoning": { "effort": "medium" } }
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.5 (medium)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-sonnet-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 2,
+      "price_out_per_m": 10,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": { "reasoning": { "effort": "medium" } }
+    },
+    {
+      "id": "google/gemini-4-neon",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "google/gemini-4-neon",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 3,
+      "price_out_per_m": 15,
+      "price_source": "OpenRouter, 2026-12-06"
+    }
+  ]
+}

@@ -58,13 +58,45 @@ export default function TrialRepeatGuard() {
         trialNav.go(action === 'checkout' ? href : action === 'billing' ? TRIAL_BILLING_URL : TRIAL_AGAIN_URL);
       });
     };
+    const onSubmit = (e: SubmitEvent) => {
+      if (e.defaultPrevented) return;
+      const form = (e.target as Element | null)?.closest?.('form') as HTMLFormElement | null;
+      const action = form?.getAttribute('action') || form?.action;
+      if (!form || !isTrialCheckoutHref(action)) return;
+      let started = false;
+      let token: string | null = null;
+      try {
+        started = trialStartedRecently(window.localStorage);
+        token = readSessionToken(window.localStorage);
+      } catch { started = false; }
+      if (!started) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pending?.abort();
+      pending = null;
+      if (!token) { trialNav.go(TRIAL_AGAIN_URL); return; }
+      const reqSeq = ++seq;
+      const controller = new AbortController();
+      pending = controller;
+      void confirmSessionPlan(token, fetch, controller.signal).then((plan) => {
+        if (!alive || reqSeq !== seq || controller.signal.aborted) return;
+        const decision = decideRepeatTrialClick(plan);
+        if (decision === 'checkout') {
+          form.submit();
+          return;
+        }
+        trialNav.go(decision === 'billing' ? TRIAL_BILLING_URL : TRIAL_AGAIN_URL);
+      });
+    };
     document.addEventListener('click', onClick, true);
+    document.addEventListener('submit', onSubmit, true);
     return () => {
       alive = false;
       seq += 1;
       pending?.abort();
       pending = null;
       document.removeEventListener('click', onClick, true);
+      document.removeEventListener('submit', onSubmit, true);
     };
   }, [pathname]);
 

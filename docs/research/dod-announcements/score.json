@@ -1,0 +1,827 @@
+{
+ "as_of_latest_announcement": "2026-12-04",
+ "announcements": 42223,
+ "missing_from_match_file": 0,
+ "by_fiscal_year": [
+  {
+   "key": "FY2015",
+   "announcements": 3341,
+   "no_contract_number": 91,
+   "with_number": 3250,
+   "matched_30d_pct": 4.1,
+   "contract_known_pct": 90.4,
+   "announced_usd": 301071121137,
+   "obligated_30d_usd": 1356471512
+  },
+  {
+   "key": "FY2016",
+   "announcements": 3460,
+   "no_contract_number": 87,
+   "with_number": 3373,
+   "matched_30d_pct": 86.9,
+   "contract_known_pct": 96,
+   "announced_usd": 341425014468,
+   "obligated_30d_usd": 109062215575
+  },
+  {
+   "key": "FY2017",
+   "announcements": 2989,
+   "no_contract_number": 67,
+   "with_number": 2922,
+   "matched_30d_pct": 90.2,
+   "contract_known_pct": 96.1,
+   "announced_usd": 354770793951,
+   "obligated_30d_usd": 100756365260
+  },
+  {
+   "key": "FY2018",
+   "announcements": 3774,
+   "no_contract_number": 101,
+   "with_number": 3673,
+   "matched_30d_pct": 90.7,
+   "contract_known_pct": 95.3,
+   "announced_usd": 480773568788,
+   "obligated_30d_usd": 104732046309
+  },
+  {
+   "key": "FY2019",
+   "announcements": 3932,
+   "no_contract_number": 102,
+   "with_number": 3830,
+   "matched_30d_pct": 92.3,
+   "contract_known_pct": 95.9,
+   "announced_usd": 563418171575,
+   "obligated_30d_usd": 125702593635
+  },
+  {
+   "key": "FY2020",
+   "announcements": 3983,
+   "no_contract_number": 94,
+   "with_number": 3889,
+   "matched_30d_pct": 93.5,
+   "contract_known_pct": 96.4,
+   "announced_usd": 631752262963,
+   "obligated_30d_usd": 168516180651
+  },
+  {
+   "key": "FY2021",
+   "announcements": 3631,
+   "no_contract_number": 55,
+   "with_number": 3576,
+   "matched_30d_pct": 92.8,
+   "contract_known_pct": 96,
+   "announced_usd": 492469071511,
+   "obligated_30d_usd": 125937647563
+  },
+  {
+   "key": "FY2022",
+   "announcements": 3418,
+   "no_contract_number": 72,
+   "with_number": 3346,
+   "matched_30d_pct": 93.2,
+   "contract_known_pct": 95.6,
+   "announced_usd": 49419795446390,
+   "obligated_30d_usd": 145614896657
+  },
+  {
+   "key": "FY2023",
+   "announcements": 3449,
+   "no_contract_number": 100,
+   "with_number": 3349,
+   "matched_30d_pct": 94.7,
+   "contract_known_pct": 96.5,
+   "announced_usd": 648863545306,
+   "obligated_30d_usd": 145902109510
+  },
+  {
+   "key": "FY2024",
+   "announcements": 3403,
+   "no_contract_number": 80,
+   "with_number": 3323,
+   "matched_30d_pct": 94.9,
+   "contract_known_pct": 97,
+   "announced_usd": 619687445893,
+   "obligated_30d_usd": 94393350446
+  },
+  {
+   "key": "FY2025",
+   "announcements": 3316,
+   "no_contract_number": 95,
+   "with_number": 3221,
+   "matched_30d_pct": 94.8,
+   "contract_known_pct": 97.2,
+   "announced_usd": 754431338884,
+   "obligated_30d_usd": 125698871025
+  },
+  {
+   "key": "FY2026",
+   "announcements": 3157,
+   "no_contract_number": 79,
+   "with_number": 3078,
+   "matched_30d_pct": 74,
+   "contract_known_pct": 81.6,
+   "announced_usd": 1576156757982,
+   "obligated_30d_usd": 107250605312
+  },
+  {
+   "key": "FY2027",
+   "announcements": 370,
+   "no_contract_number": 12,
+   "with_number": 358,
+   "matched_30d_pct": 0.3,
+   "contract_known_pct": 35.5,
+   "announced_usd": 104382746229,
+   "obligated_30d_usd": 30000000
+  }
+ ],
+ "by_service": [
+  {
+   "key": "AIR FORCE",
+   "announcements": 6987,
+   "no_contract_number": 287,
+   "with_number": 6700,
+   "matched_30d_pct": 83.4,
+   "contract_known_pct": 95.4,
+   "announced_usd": 1975435898666,
+   "obligated_30d_usd": 194861357147
+  },
+  {
+   "key": "ARMY",
+   "announcements": 11886,
+   "no_contract_number": 185,
+   "with_number": 11701,
+   "matched_30d_pct": 84.8,
+   "contract_known_pct": 95.4,
+   "announced_usd": 1513555166496,
+   "obligated_30d_usd": 380919499918
+  },
+  {
+   "key": "DEFENSE ADVANCED RESEARCH PROJECTS AGENCY",
+   "announcements": 356,
+   "no_contract_number": 28,
+   "with_number": 328,
+   "matched_30d_pct": 75.6,
+   "contract_known_pct": 82.3,
+   "announced_usd": 10703960690,
+   "obligated_30d_usd": 1922304932
+  },
+  {
+   "key": "DEFENSE FINANCE AND ACCOUNTING SERVICE",
+   "announcements": 101,
+   "no_contract_number": 0,
+   "with_number": 101,
+   "matched_30d_pct": 93.1,
+   "contract_known_pct": 97,
+   "announced_usd": 5366061541,
+   "obligated_30d_usd": 1846863131
+  },
+  {
+   "key": "DEFENSE HEALTH AGENCY",
+   "announcements": 333,
+   "no_contract_number": 19,
+   "with_number": 314,
+   "matched_30d_pct": 87.6,
+   "contract_known_pct": 96.8,
+   "announced_usd": 344534239034,
+   "obligated_30d_usd": 15607591202
+  },
+  {
+   "key": "DEFENSE INFORMATION SYSTEMS AGENCY",
+   "announcements": 170,
+   "no_contract_number": 12,
+   "with_number": 158,
+   "matched_30d_pct": 79.7,
+   "contract_known_pct": 89.2,
+   "announced_usd": 62075780473,
+   "obligated_30d_usd": 800178087
+  },
+  {
+   "key": "DEFENSE INTELLIGENCE AGENCY",
+   "announcements": 63,
+   "no_contract_number": 6,
+   "with_number": 57,
+   "matched_30d_pct": 0,
+   "contract_known_pct": 0,
+   "announced_usd": 43707174341,
+   "obligated_30d_usd": 0
+  },
+  {
+   "key": "DEFENSE LOGISTICS AGENCY",
+   "announcements": 5101,
+   "no_contract_number": 129,
+   "with_number": 4972,
+   "matched_30d_pct": 77.6,
+   "contract_known_pct": 89.7,
+   "announced_usd": 596060102319,
+   "obligated_30d_usd": 16165709660
+  },
+  {
+   "key": "DEFENSE THREAT REDUCTION AGENCY",
+   "announcements": 67,
+   "no_contract_number": 1,
+   "with_number": 66,
+   "matched_30d_pct": 80.3,
+   "contract_known_pct": 95.5,
+   "announced_usd": 14810078716,
+   "obligated_30d_usd": 234214278
+  },
+  {
+   "key": "MISSILE DEFENSE AGENCY",
+   "announcements": 451,
+   "no_contract_number": 21,
+   "with_number": 430,
+   "matched_30d_pct": 83.3,
+   "contract_known_pct": 90.9,
+   "announced_usd": 427102199037,
+   "obligated_30d_usd": 29556043094
+  },
+  {
+   "key": "NAVY",
+   "announcements": 15434,
+   "no_contract_number": 259,
+   "with_number": 15175,
+   "matched_30d_pct": 84.3,
+   "contract_known_pct": 94.8,
+   "announced_usd": 1956648821490,
+   "obligated_30d_usd": 705338875129
+  },
+  {
+   "key": "U.S. SPECIAL OPERATIONS COMMAND",
+   "announcements": 270,
+   "no_contract_number": 22,
+   "with_number": 248,
+   "matched_30d_pct": 87.5,
+   "contract_known_pct": 93.5,
+   "announced_usd": 49047897754003,
+   "obligated_30d_usd": 2016336482
+  },
+  {
+   "key": "U.S. TRANSPORTATION COMMAND",
+   "announcements": 392,
+   "no_contract_number": 15,
+   "with_number": 377,
+   "matched_30d_pct": 85.9,
+   "contract_known_pct": 97.6,
+   "announced_usd": 72662823103,
+   "obligated_30d_usd": 984636055
+  },
+  {
+   "key": "WASHINGTON HEADQUARTERS SERVICES",
+   "announcements": 265,
+   "no_contract_number": 21,
+   "with_number": 244,
+   "matched_30d_pct": 80.7,
+   "contract_known_pct": 98,
+   "announced_usd": 61048525097,
+   "obligated_30d_usd": 744052424
+  }
+ ],
+ "by_kind": [
+  {
+   "key": "modification",
+   "announcements": 15114,
+   "no_contract_number": 324,
+   "with_number": 14790,
+   "matched_30d_pct": 84.5,
+   "contract_known_pct": 98,
+   "announced_usd": 1876434108381,
+   "obligated_30d_usd": 942957588427
+  },
+  {
+   "key": "new",
+   "announcements": 22521,
+   "no_contract_number": 634,
+   "with_number": 21887,
+   "matched_30d_pct": 83.5,
+   "contract_known_pct": 91.7,
+   "announced_usd": 53116926550235,
+   "obligated_30d_usd": 363663838596
+  },
+  {
+   "key": "order",
+   "announcements": 4588,
+   "no_contract_number": 77,
+   "with_number": 4511,
+   "matched_30d_pct": 78.3,
+   "contract_known_pct": 93.2,
+   "announced_usd": 1295636626461,
+   "obligated_30d_usd": 48331926433
+  }
+ ],
+ "coverage_by_age_months": [
+  {
+   "key": "00",
+   "announcements": 28,
+   "no_contract_number": 1,
+   "with_number": 27,
+   "matched_30d_pct": 0,
+   "contract_known_pct": 25.9,
+   "announced_usd": 2729096652,
+   "obligated_30d_usd": 0
+  },
+  {
+   "key": "01",
+   "announcements": 173,
+   "no_contract_number": 3,
+   "with_number": 170,
+   "matched_30d_pct": 0.6,
+   "contract_known_pct": 40.6,
+   "announced_usd": 58839380680,
+   "obligated_30d_usd": 30000000
+  },
+  {
+   "key": "02",
+   "announcements": 169,
+   "no_contract_number": 8,
+   "with_number": 161,
+   "matched_30d_pct": 0,
+   "contract_known_pct": 31.7,
+   "announced_usd": 42814268897,
+   "obligated_30d_usd": 0
+  },
+  {
+   "key": "03",
+   "announcements": 670,
+   "no_contract_number": 13,
+   "with_number": 657,
+   "matched_30d_pct": 10.4,
+   "contract_known_pct": 30.7,
+   "announced_usd": 139655607273,
+   "obligated_30d_usd": 1072300744
+  },
+  {
+   "key": "04",
+   "announcements": 329,
+   "no_contract_number": 6,
+   "with_number": 323,
+   "matched_30d_pct": 82,
+   "contract_known_pct": 86.1,
+   "announced_usd": 226503414167,
+   "obligated_30d_usd": 6077820894
+  },
+  {
+   "key": "05",
+   "announcements": 311,
+   "no_contract_number": 14,
+   "with_number": 297,
+   "matched_30d_pct": 95.3,
+   "contract_known_pct": 95.6,
+   "announced_usd": 120045733253,
+   "obligated_30d_usd": 13421135470
+  },
+  {
+   "key": "06",
+   "announcements": 287,
+   "no_contract_number": 7,
+   "with_number": 280,
+   "matched_30d_pct": 94.3,
+   "contract_known_pct": 99.6,
+   "announced_usd": 62405241640,
+   "obligated_30d_usd": 7779009781
+  },
+  {
+   "key": "07",
+   "announcements": 219,
+   "no_contract_number": 5,
+   "with_number": 214,
+   "matched_30d_pct": 93.5,
+   "contract_known_pct": 97.2,
+   "announced_usd": 37125734609,
+   "obligated_30d_usd": 11905875459
+  },
+  {
+   "key": "08",
+   "announcements": 259,
+   "no_contract_number": 5,
+   "with_number": 254,
+   "matched_30d_pct": 90.2,
+   "contract_known_pct": 96.5,
+   "announced_usd": 198429013490,
+   "obligated_30d_usd": 13538923381
+  },
+  {
+   "key": "09",
+   "announcements": 273,
+   "no_contract_number": 13,
+   "with_number": 260,
+   "matched_30d_pct": 95.8,
+   "contract_known_pct": 97.7,
+   "announced_usd": 85094192257,
+   "obligated_30d_usd": 16880142449
+  },
+  {
+   "key": "10",
+   "announcements": 180,
+   "no_contract_number": 0,
+   "with_number": 180,
+   "matched_30d_pct": 92.8,
+   "contract_known_pct": 95,
+   "announced_usd": 133817292739,
+   "obligated_30d_usd": 3791254836
+  },
+  {
+   "key": "11",
+   "announcements": 189,
+   "no_contract_number": 2,
+   "with_number": 187,
+   "matched_30d_pct": 95.2,
+   "contract_known_pct": 97.3,
+   "announced_usd": 295365603365,
+   "obligated_30d_usd": 5583017817
+  },
+  {
+   "key": "12",
+   "announcements": 257,
+   "no_contract_number": 9,
+   "with_number": 248,
+   "matched_30d_pct": 93.1,
+   "contract_known_pct": 95.6,
+   "announced_usd": 249396181480,
+   "obligated_30d_usd": 16821324871
+  },
+  {
+   "key": "13",
+   "announcements": 183,
+   "no_contract_number": 5,
+   "with_number": 178,
+   "matched_30d_pct": 80.3,
+   "contract_known_pct": 96.1,
+   "announced_usd": 28318743710,
+   "obligated_30d_usd": 10379799609
+  },
+  {
+   "key": "15",
+   "announcements": 667,
+   "no_contract_number": 19,
+   "with_number": 648,
+   "matched_30d_pct": 94.9,
+   "contract_known_pct": 96.8,
+   "announced_usd": 185601432536,
+   "obligated_30d_usd": 34971081930
+  },
+  {
+   "key": "16",
+   "announcements": 294,
+   "no_contract_number": 5,
+   "with_number": 289,
+   "matched_30d_pct": 95.5,
+   "contract_known_pct": 97.6,
+   "announced_usd": 95137508762,
+   "obligated_30d_usd": 13394390073
+  },
+  {
+   "key": "17",
+   "announcements": 299,
+   "no_contract_number": 11,
+   "with_number": 288,
+   "matched_30d_pct": 96.2,
+   "contract_known_pct": 97.6,
+   "announced_usd": 58178254920,
+   "obligated_30d_usd": 9314383444
+  },
+  {
+   "key": "18",
+   "announcements": 245,
+   "no_contract_number": 9,
+   "with_number": 236,
+   "matched_30d_pct": 97,
+   "contract_known_pct": 97.9,
+   "announced_usd": 55640299049,
+   "obligated_30d_usd": 7915921757
+  },
+  {
+   "key": "19",
+   "announcements": 255,
+   "no_contract_number": 6,
+   "with_number": 249,
+   "matched_30d_pct": 96.4,
+   "contract_known_pct": 98,
+   "announced_usd": 32968560540,
+   "obligated_30d_usd": 5184847589
+  },
+  {
+   "key": "20",
+   "announcements": 236,
+   "no_contract_number": 7,
+   "with_number": 229,
+   "matched_30d_pct": 97.4,
+   "contract_known_pct": 99.1,
+   "announced_usd": 60255727216,
+   "obligated_30d_usd": 4711766350
+  },
+  {
+   "key": "21",
+   "announcements": 271,
+   "no_contract_number": 10,
+   "with_number": 261,
+   "matched_30d_pct": 93.5,
+   "contract_known_pct": 95.8,
+   "announced_usd": 51753228525,
+   "obligated_30d_usd": 7459818491
+  },
+  {
+   "key": "22",
+   "announcements": 198,
+   "no_contract_number": 7,
+   "with_number": 191,
+   "matched_30d_pct": 94.2,
+   "contract_known_pct": 96.3,
+   "announced_usd": 13263928165,
+   "obligated_30d_usd": 3513575522
+  },
+  {
+   "key": "23",
+   "announcements": 171,
+   "no_contract_number": 4,
+   "with_number": 167,
+   "matched_30d_pct": 95.2,
+   "contract_known_pct": 97.6,
+   "announced_usd": 28680504469,
+   "obligated_30d_usd": 5394220362
+  },
+  {
+   "key": "24",
+   "announcements": 292,
+   "no_contract_number": 4,
+   "with_number": 288,
+   "matched_30d_pct": 92.7,
+   "contract_known_pct": 97.6,
+   "announced_usd": 80469373990,
+   "obligated_30d_usd": 18662325559
+  }
+ ],
+ "last_12_months": [
+  {
+   "key": "2025-12",
+   "announcements": 257,
+   "no_contract_number": 9,
+   "with_number": 248,
+   "matched_30d_pct": 93.1,
+   "contract_known_pct": 95.6,
+   "announced_usd": 249396181480,
+   "obligated_30d_usd": 16821324871
+  },
+  {
+   "key": "2026-01",
+   "announcements": 189,
+   "no_contract_number": 2,
+   "with_number": 187,
+   "matched_30d_pct": 95.2,
+   "contract_known_pct": 97.3,
+   "announced_usd": 295365603365,
+   "obligated_30d_usd": 5583017817
+  },
+  {
+   "key": "2026-02",
+   "announcements": 180,
+   "no_contract_number": 0,
+   "with_number": 180,
+   "matched_30d_pct": 92.8,
+   "contract_known_pct": 95,
+   "announced_usd": 133817292739,
+   "obligated_30d_usd": 3791254836
+  },
+  {
+   "key": "2026-03",
+   "announcements": 273,
+   "no_contract_number": 13,
+   "with_number": 260,
+   "matched_30d_pct": 95.8,
+   "contract_known_pct": 97.7,
+   "announced_usd": 85094192257,
+   "obligated_30d_usd": 16880142449
+  },
+  {
+   "key": "2026-04",
+   "announcements": 259,
+   "no_contract_number": 5,
+   "with_number": 254,
+   "matched_30d_pct": 90.2,
+   "contract_known_pct": 96.5,
+   "announced_usd": 198429013490,
+   "obligated_30d_usd": 13538923381
+  },
+  {
+   "key": "2026-05",
+   "announcements": 219,
+   "no_contract_number": 5,
+   "with_number": 214,
+   "matched_30d_pct": 93.5,
+   "contract_known_pct": 97.2,
+   "announced_usd": 37125734609,
+   "obligated_30d_usd": 11905875459
+  },
+  {
+   "key": "2026-06",
+   "announcements": 287,
+   "no_contract_number": 7,
+   "with_number": 280,
+   "matched_30d_pct": 94.3,
+   "contract_known_pct": 99.6,
+   "announced_usd": 62405241640,
+   "obligated_30d_usd": 7779009781
+  },
+  {
+   "key": "2026-07",
+   "announcements": 311,
+   "no_contract_number": 14,
+   "with_number": 297,
+   "matched_30d_pct": 95.3,
+   "contract_known_pct": 95.6,
+   "announced_usd": 120045733253,
+   "obligated_30d_usd": 13421135470
+  },
+  {
+   "key": "2026-08",
+   "announcements": 329,
+   "no_contract_number": 6,
+   "with_number": 323,
+   "matched_30d_pct": 82,
+   "contract_known_pct": 86.1,
+   "announced_usd": 226503414167,
+   "obligated_30d_usd": 6077820894
+  },
+  {
+   "key": "2026-09",
+   "announcements": 670,
+   "no_contract_number": 13,
+   "with_number": 657,
+   "matched_30d_pct": 10.4,
+   "contract_known_pct": 30.7,
+   "announced_usd": 139655607273,
+   "obligated_30d_usd": 1072300744
+  },
+  {
+   "key": "2026-10",
+   "announcements": 169,
+   "no_contract_number": 8,
+   "with_number": 161,
+   "matched_30d_pct": 0,
+   "contract_known_pct": 31.7,
+   "announced_usd": 42814268897,
+   "obligated_30d_usd": 0
+  },
+  {
+   "key": "2026-11",
+   "announcements": 173,
+   "no_contract_number": 3,
+   "with_number": 170,
+   "matched_30d_pct": 0.6,
+   "contract_known_pct": 40.6,
+   "announced_usd": 58839380680,
+   "obligated_30d_usd": 30000000
+  },
+  {
+   "key": "2026-12",
+   "announcements": 28,
+   "no_contract_number": 1,
+   "with_number": 27,
+   "matched_30d_pct": 0,
+   "contract_known_pct": 25.9,
+   "announced_usd": 2729096652,
+   "obligated_30d_usd": 0
+  }
+ ],
+ "nearest_gap_days_for_matches": {
+  "n": 34296,
+  "median": 0,
+  "within_7": 95.6
+ },
+ "warehouse_dod_frontier": [
+  {
+   "month": "2024-10-01",
+   "txns": "369229",
+   "obligated": "2.903722437570002E10"
+  },
+  {
+   "month": "2024-11-01",
+   "txns": "321636",
+   "obligated": "3.2460707017790012E10"
+  },
+  {
+   "month": "2024-12-01",
+   "txns": "310023",
+   "obligated": "4.170830031220002E10"
+  },
+  {
+   "month": "2025-01-01",
+   "txns": "365119",
+   "obligated": "2.973370408939004E10"
+  },
+  {
+   "month": "2025-02-01",
+   "txns": "369956",
+   "obligated": "3.006916032975001E10"
+  },
+  {
+   "month": "2025-03-01",
+   "txns": "409480",
+   "obligated": "3.7270267518540016E10"
+  },
+  {
+   "month": "2025-04-01",
+   "txns": "414849",
+   "obligated": "3.752778162680998E10"
+  },
+  {
+   "month": "2025-05-01",
+   "txns": "403579",
+   "obligated": "3.574182986065001E10"
+  },
+  {
+   "month": "2025-06-01",
+   "txns": "316464",
+   "obligated": "3.9548227239350044E10"
+  },
+  {
+   "month": "2025-07-01",
+   "txns": "346671",
+   "obligated": "4.319792492317999E10"
+  },
+  {
+   "month": "2025-08-01",
+   "txns": "393802",
+   "obligated": "4.302313438666001E10"
+  },
+  {
+   "month": "2025-09-01",
+   "txns": "468326",
+   "obligated": "9.226388179930994E10"
+  },
+  {
+   "month": "2025-10-01",
+   "txns": "307379",
+   "obligated": "1.3234732349390017E10"
+  },
+  {
+   "month": "2025-11-01",
+   "txns": "282076",
+   "obligated": "2.860566219932E10"
+  },
+  {
+   "month": "2025-12-01",
+   "txns": "336672",
+   "obligated": "4.878026943685002E10"
+  },
+  {
+   "month": "2026-01-01",
+   "txns": "370682",
+   "obligated": "3.596627400992002E10"
+  },
+  {
+   "month": "2026-02-01",
+   "txns": "355111",
+   "obligated": "2.7093096825490013E10"
+  },
+  {
+   "month": "2026-03-01",
+   "txns": "403243",
+   "obligated": "6.86054812878001E10"
+  },
+  {
+   "month": "2026-04-01",
+   "txns": "398853",
+   "obligated": "5.2277616595009995E10"
+  },
+  {
+   "month": "2026-05-01",
+   "txns": "361881",
+   "obligated": "5.3445115855020004E10"
+  },
+  {
+   "month": "2026-06-01",
+   "txns": "338076",
+   "obligated": "4.580931425985001E10"
+  },
+  {
+   "month": "2026-07-01",
+   "txns": "377894",
+   "obligated": "4.7662511721320015E10"
+  },
+  {
+   "month": "2026-08-01",
+   "txns": "314650",
+   "obligated": "3.273609491403E10"
+  },
+  {
+   "month": "2026-09-01",
+   "txns": "26884",
+   "obligated": "2.9257915388599997E9"
+  },
+  {
+   "month": "2026-10-01",
+   "txns": "18",
+   "obligated": "1.3875993749999998E7"
+  },
+  {
+   "month": "2026-11-01",
+   "txns": "42",
+   "obligated": "4.2703005059999995E7"
+  },
+  {
+   "month": "2026-12-01",
+   "txns": "1",
+   "obligated": "867440.71"
+  }
+ ]
+}

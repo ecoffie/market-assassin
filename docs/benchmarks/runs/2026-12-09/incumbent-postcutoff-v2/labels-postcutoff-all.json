@@ -1,0 +1,4384 @@
+{
+ "meta": {
+  "test": "incumbent-retention-postcutoff-v2",
+  "labelled_at": "2026-12-09",
+  "labelled_by": "Claude, by reading USAspending records (candidate lists from build-cases.mts/triage.mts plus keyword lookups with lookup.mts for some parents ending Jul-Dec 2026). A labeller that is also a system under test.",
+  "rules": "Same standard as labels.json: KEPT = the follow-on that carries the work went to the incumbent, its corporate parent or a joint venture it leads. LOST = it went to another vendor. PENDING = only bridges/extensions so far. EXCLUDED = no follow-on found, one-time work, restructured beyond matching, or ended. Extra rule: a follow-on whose USAspending date_signed is before 2026-07-01 makes the case EXCLUDED with reason \"pre-cutoff follow-on\" (the original reading is kept in would_be). Only KEPT/LOST are scored. Date used = date_signed from the award record, not the start date (several follow-ons start after 2026-07-01 but were signed before it).",
+  "caveats": "DoD posts awards to USAspending about 90 days late, so follow-ons signed after roughly 2026-09 are under-counted for DoD parents and some EXCLUDED \"no follow-on found\" cases will turn into scorable ones later. Some LOSTs are a consolidation or split (47QFCA22C0006 and 47QFCA20C0003 share one follow-on; SPE60017C5032 and SPE60017C5037 share one). Parents ending Oct-Dec 2026 mostly have no follow-on posted yet (Job Corps centers, guard contracts). DoD is 40% of the 256 parents but only 9% (2 of 22) of the scored cases, so the scored set is mostly civilian agencies (Job Corps, State, GSA, HHS, DOE, Treasury). Wide-build labels come from Claude agents reading the same records; the verifier pass is strict by design (rejects stopgaps, tiny follow-ons, mismatched evidence), so some true follow-ons are lost (this biases toward clear-cut cases). EXCLUDED = not verified.",
+  "counts": {
+   "EXCLUDED": 734,
+   "LOST": 19,
+   "KEPT": 47,
+   "PENDING": 38
+  },
+  "pre_cutoff_excluded": 87,
+  "parents": 838,
+  "scored": 66,
+  "dod_share": {
+   "all_parents": "103 of 256 (40%)",
+   "scored_cases": "2 of 22 (9%)"
+  },
+  "verifier_rejected": 24,
+  "build": "First 256 parents: build-cases.mts (hand-labelled in session 2026-12-07, not second-pass verified). Next 582 parents: build-wide.mts (competed services >= $1M signed 2012-2025 ending 2026-01..2027-03, prefiltered for a plausible follow-on signed on/after 2026-07-01); labelled by 12 parallel Claude agents, then every scorable case was re-checked by 4 independent Claude verifier agents (24 of 68 rejected and set to EXCLUDED, reason \"verifier rejected\"; rejected cases that the verifier said were the opposite class are NOT flipped)."
+ },
+ "labels": {
+  "12314423C0065": {
+   "outcome": "EXCLUDED"
+  },
+  "12314423C0067": {
+   "outcome": "EXCLUDED"
+  },
+  "12314424C0025": {
+   "outcome": "EXCLUDED"
+  },
+  "12318722C0013": {
+   "outcome": "EXCLUDED"
+  },
+  "1232SA21C0002": {
+   "outcome": "LOST",
+   "followon": "1232SA26P0606",
+   "followon_signed": "2026-08-31",
+   "confidence": "high",
+   "evidence": "Same ARS patent legal services, new small purchase order starting 2026-09-01 to DJM.",
+   "verified": true,
+   "winner": "DJM LAW FIRM, PLLC"
+  },
+  "1232SA25C0018": {
+   "outcome": "EXCLUDED"
+  },
+  "1232SA25C0022": {
+   "outcome": "EXCLUDED"
+  },
+  "1232SA25C0035": {
+   "outcome": "EXCLUDED"
+  },
+  "12363N22C4011": {
+   "outcome": "EXCLUDED"
+  },
+  "12363N22C4030": {
+   "outcome": "EXCLUDED"
+  },
+  "12363N24C4003": {
+   "outcome": "EXCLUDED"
+  },
+  "12363N24C4004": {
+   "outcome": "EXCLUDED"
+  },
+  "1240BF24C0008": {
+   "outcome": "EXCLUDED"
+  },
+  "1240LR21C0006": {
+   "outcome": "EXCLUDED"
+  },
+  "12905B25C0001": {
+   "outcome": "EXCLUDED"
+  },
+  "12970224C0006": {
+   "outcome": "EXCLUDED"
+  },
+  "1305M224C0006": {
+   "outcome": "EXCLUDED"
+  },
+  "1305M321CNFFS0040": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "1305M326P0187",
+   "followon_signed": "2026-07-15",
+   "verifier_reason": "Follow-on is $0.10M vs $1.06M parent (under 10%) and description does not show it is the full requirement.",
+   "evidence": "Same Cook Inlet beluga photo-ID study, same awardee, new award 2026-09-30."
+  },
+  "1305M322CNWWG0001": {
+   "outcome": "KEPT",
+   "followon": "1305M327P0015",
+   "followon_signed": "2026-12-04",
+   "confidence": "high",
+   "evidence": "USNIC SAR data recompete awarded to Vantor starting day before parent end.",
+   "verified": true
+  },
+  "1305M323CNFFS0055": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "1305M326F0130",
+   "followon_signed": "2026-07-30",
+   "verifier_reason": "Chosen order says NMFS ARO not AKR, is about 12% of parent value, and scope is narrower database/infrastructure support; not clearly the same requirement.",
+   "evidence": "NMFS Alaska regional office IT services order to AttainX starting 2026-09-29 after parent ends 09-28."
+  },
+  "1331L523C13160045": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "1331L527F0032",
+   "followon_signed": "2026-12-03",
+   "verifier_reason": "Riva desk support order is 5-year $1.82M (about 9% annualized of parent) and description does not tie it to the BIS help desk buyer/scope.",
+   "evidence": "IT services desk support 5-year order to Riva starting 2026-12-04 before parent end; same help desk scope at Commerce."
+  },
+  "1331L525C13OS0009": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "1331L527F0032",
+   "followon_signed": "2026-12-03",
+   "verifier_reason": "Parent is a modification record of the BIS help desk contract; Riva order is not shown to be same buyer/scope and value is small.",
+   "evidence": "Modification of BIS help desk contract; help desk follow-on went to Riva 2026-12-04."
+  },
+  "1332KP22CNEEP0014": {
+   "outcome": "EXCLUDED"
+  },
+  "1332KP24C0024": {
+   "outcome": "EXCLUDED"
+  },
+  "1332KP24C0026": {
+   "outcome": "EXCLUDED"
+  },
+  "1333ND24CNB730049": {
+   "outcome": "EXCLUDED"
+  },
+  "140A1621C0002": {
+   "outcome": "KEPT",
+   "followon": "140A1627F0130",
+   "followon_signed": "2026-11-03",
+   "confidence": "high",
+   "evidence": "IT business support services for OIT task order to Cyberstar starting day after parent ends.",
+   "verified": true,
+   "attrs": [
+    "VEHICLE"
+   ]
+  },
+  "140A1625C0003": {
+   "outcome": "EXCLUDED"
+  },
+  "140A2321C0022": {
+   "outcome": "KEPT",
+   "followon": "140A2326P0310",
+   "followon_signed": "2026-09-14",
+   "confidence": "high",
+   "evidence": "Science assessments for BIE awarded again to Cognia, 2026-09-15.",
+   "verified": true
+  },
+  "140A2321C0023": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0423C0051": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0423C0082": {
+   "outcome": "KEPT",
+   "followon": "140D0426F0770",
+   "followon_signed": "2026-07-30",
+   "confidence": "high",
+   "evidence": "Statistical modernization support for BEA to Omnicom starting day after parent ends.",
+   "verified": true,
+   "attrs": [
+    "VEHICLE"
+   ]
+  },
+  "140D0425C0017": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0018": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0019": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0021": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0022": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0023": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0024": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0025": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0026": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0027": {
+   "outcome": "EXCLUDED"
+  },
+  "140D0425C0028": {
+   "outcome": "EXCLUDED"
+  },
+  "140FGA25C0005": {
+   "outcome": "EXCLUDED"
+  },
+  "140G0121C0004": {
+   "outcome": "LOST",
+   "followon": "140G0126C0011",
+   "followon_signed": "2026-08-28",
+   "confidence": "high",
+   "evidence": "EROS security services new contract to Ahtna starting 2026-09-01.",
+   "verified": true,
+   "winner": "AHTNA LOGISTICS, LLC"
+  },
+  "140L0122C0002": {
+   "outcome": "EXCLUDED"
+  },
+  "140L0125C0020": {
+   "outcome": "EXCLUDED"
+  },
+  "140M0120C0009": {
+   "outcome": "EXCLUDED"
+  },
+  "140P2121C0015": {
+   "outcome": "KEPT",
+   "followon": "140P2126F0107",
+   "followon_signed": "2026-07-23",
+   "confidence": "high",
+   "evidence": "IMPROVE ion analysis order to RTI, same program and incumbent.",
+   "verified": true
+  },
+  "140P2124C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time CERCLA removal action, no follow-on"
+  },
+  "140P3021C0017": {
+   "outcome": "KEPT",
+   "followon": "140P3026C0009",
+   "followon_signed": "2026-09-23",
+   "confidence": "medium",
+   "evidence": "GWMP custodial awarded to Portco starting on parent end date",
+   "verified": true,
+   "attrs": [
+    "SET_ASIDE_CHANGE"
+   ]
+  },
+  "140P3021C0032": {
+   "outcome": "LOST",
+   "followon": "140P8526P0071",
+   "followon_signed": "2026-08-27",
+   "confidence": "high",
+   "evidence": "Same LMRP water treatment at National Mall awarded to American Ag Energy starting 2026-08-27",
+   "verified": true,
+   "winner": "AMERICAN AG ENERGY, INC."
+  },
+  "140P5325C0021": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time construction install project"
+  },
+  "140P8121C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "140P8126P0003",
+   "followon_signed": "2026-02-24",
+   "confidence": "high",
+   "evidence": "Same Lake Mead trash collection to Boulder Disposal"
+  },
+  "140P8125C0013": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time fire alarm rehab construction"
+  },
+  "140R1724C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "No Grand Coulee janitorial follow-on visible"
+  },
+  "140R3021C0016": {
+   "outcome": "EXCLUDED",
+   "evidence": "No Hoover Dam janitorial follow-on visible"
+  },
+  "140R4021C0007": {
+   "outcome": "KEPT",
+   "followon": "140R4026P0105",
+   "followon_signed": "2026-09-11",
+   "confidence": "high",
+   "evidence": "Same RGSM spawning/egg monitoring order to ASIR",
+   "verified": true
+  },
+  "15F06723C0002262": {
+   "outcome": "EXCLUDED",
+   "evidence": "No clear matching follow-on"
+  },
+  "1605C221C0011": {
+   "outcome": "KEPT",
+   "followon": "1605C226C0004",
+   "followon_signed": "2026-07-08",
+   "confidence": "medium",
+   "evidence": "YouthBuild technical assistance contract renewed to YouthBuild Global",
+   "verified": true
+  },
+  "1605JE21C0006": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605JW26C0001",
+   "followon_signed": "2026-06-30",
+   "confidence": "medium",
+   "evidence": "Mississippi JCC is Gulfport; Gulfport JCC 2026 contract went to Chugach"
+  },
+  "1605JE22C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "Delaware Valley JCC follow-on not in candidates"
+  },
+  "1605JE22C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "Philadelphia JCC follow-on not in candidates"
+  },
+  "1605JE22C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "Muhlenberg JCC follow-on not in candidates"
+  },
+  "1605JE22C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "Blue Ridge JCC follow-on not in candidates"
+  },
+  "1605JE23C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "Puerto Rico JCC follow-on not in candidates"
+  },
+  "1605JE23C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "Cassadaga JCC follow-on not in candidates"
+  },
+  "1605JE24C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "Grafton JCC follow-on not in candidates"
+  },
+  "1605JE24C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "Finch Henry JCC follow-on not in candidates"
+  },
+  "1605JE24C0012": {
+   "outcome": "EXCLUDED",
+   "evidence": "Glenmont JCC follow-on not in candidates"
+  },
+  "1605JW21C0015": {
+   "outcome": "EXCLUDED",
+   "evidence": "Flint Hills JCC differs from Flint Genesee; no match"
+  },
+  "1605JW21C0019": {
+   "outcome": "EXCLUDED",
+   "evidence": "Job Corps center follow-on not in candidates"
+  },
+  "1605JW22C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "Job Corps center follow-on not in candidates"
+  },
+  "1605JW23C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "Job Corps center follow-on not in candidates"
+  },
+  "1605JW24C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "San Diego JCC follow-on not in candidates"
+  },
+  "1605JW24C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "Milwaukee JCC follow-on not in candidates"
+  },
+  "1605JW25C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "Job Corps center follow-on not in candidates"
+  },
+  "1605JW25C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "St. Louis JCC follow-on not in candidates"
+  },
+  "16PBGC22C0003": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "16PBGC27C0002",
+   "followon_signed": "2026-10-15",
+   "verifier_reason": "Follow-on is 4% of parent value and covers only three pension plans Complexity Level IV, a narrow subset starting before parent ends.",
+   "evidence": "Actuarial support services for PBGC re-awarded to Bolton Partners"
+  },
+  "16PBGC23C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on"
+  },
+  "16PBGC24C0033": {
+   "outcome": "EXCLUDED",
+   "evidence": "Portfolio mgmt bridges to other firms are not clearly the same contract"
+  },
+  "16PBGC24C0034": {
+   "outcome": "EXCLUDED",
+   "evidence": "Portfolio mgmt bridges to other firms are not clearly the same contract"
+  },
+  "16PBGC24C0035": {
+   "outcome": "EXCLUDED",
+   "evidence": "Portfolio mgmt bridges to other firms are not clearly the same contract"
+  },
+  "16PBGC24C0036": {
+   "outcome": "EXCLUDED",
+   "evidence": "Portfolio mgmt bridges to other firms are not clearly the same contract"
+  },
+  "16PBGC24C0037": {
+   "outcome": "EXCLUDED",
+   "evidence": "Portfolio mgmt bridges to other firms are not clearly the same contract"
+  },
+  "16PBGC24C0038": {
+   "outcome": "EXCLUDED",
+   "evidence": "Portfolio mgmt bridges to other firms are not clearly the same contract"
+  },
+  "16PBGC25C0055": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time bankruptcy advisory work"
+  },
+  "191NLE23C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "No clear follow-on"
+  },
+  "191NLE24C0024": {
+   "outcome": "KEPT",
+   "followon": "19AQMM26C1356",
+   "followon_signed": "2026-09-29",
+   "confidence": "high",
+   "evidence": "INL Haiti vehicle maintenance renewed to Triarii starting day after end",
+   "verified": true
+  },
+  "191T7021C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "191T7026C0003",
+   "followon_signed": "2026-03-25",
+   "confidence": "high",
+   "evidence": "Rome janitorial re-awarded to Pellegrini starting day after end"
+  },
+  "191T7022C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching Rome landscaping follow-on"
+  },
+  "19AQMM20C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "Accra guard follow-on not in candidates"
+  },
+  "19AQMM20C0046": {
+   "outcome": "EXCLUDED",
+   "evidence": "Lome guard follow-on not in candidates"
+  },
+  "19AQMM20C0156": {
+   "outcome": "KEPT",
+   "followon": "19AQMM27C0078",
+   "followon_signed": "2026-11-09",
+   "confidence": "high",
+   "evidence": "Diplomatic courier support continues with Alex after bridge",
+   "verified": true,
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "19AQMM20C0170": {
+   "outcome": "EXCLUDED",
+   "evidence": "Guatemala guard follow-on not in candidates"
+  },
+  "19AQMM20C0233": {
+   "outcome": "KEPT",
+   "followon": "19AQMM26C0393",
+   "followon_signed": "2026-07-08",
+   "confidence": "high",
+   "evidence": "Freetown guard services re-awarded to Inter-Con starting day after end",
+   "verified": true
+  },
+  "19AQMM21C0008": {
+   "outcome": "PENDING",
+   "followon": "19GE5026F0277",
+   "followon_signed": "2026-05-27",
+   "confidence": "medium",
+   "evidence": "Only a 6-month order to Guardian Life for Kingston insurance so far",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "19AQMM21C0208": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time construction project"
+  },
+  "19AQMM21C0232": {
+   "outcome": "EXCLUDED",
+   "evidence": " No matching compensation data follow-on"
+  },
+  "19AQMM21C0234": {
+   "outcome": "EXCLUDED",
+   "evidence": " Only a tiny unrelated subscription PO"
+  },
+  "19AQMM21C0235": {
+   "outcome": "EXCLUDED",
+   "evidence": " No follow-on identifiable"
+  },
+  "19AQMM21C0237": {
+   "outcome": "EXCLUDED",
+   "evidence": " No follow-on identifiable"
+  },
+  "19AQMM22C0130": {
+   "outcome": "EXCLUDED",
+   "evidence": " No matching virtual medical consult award"
+  },
+  "19AQMM22C0134": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19AQMM23C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19AQMM23C0013": {
+   "outcome": "EXCLUDED",
+   "evidence": " Generic overseas guard titles with no site identified"
+  },
+  "19AQMM23C0033": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19AQMM23C0125": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are unrelated task orders"
+  },
+  "19AQMM23C0137": {
+   "outcome": "EXCLUDED",
+   "evidence": " Generic overseas guard titles with no site identified"
+  },
+  "19AQMM24C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": " Generic overseas guard titles with no site identified"
+  },
+  "19AQMM24C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19AQMM24C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19AQMM24C0025": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19AQMM24C0120": {
+   "outcome": "EXCLUDED",
+   "evidence": " No IPPOS follow-on visible"
+  },
+  "19AQMM25C0051": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19AQMM25C0277": {
+   "outcome": "EXCLUDED",
+   "evidence": " Generic overseas guard titles with no site identified"
+  },
+  "19AQMM25C1063": {
+   "outcome": "EXCLUDED",
+   "evidence": " G4S PNG award is for Vienna not Port Moresby"
+  },
+  "19AQMM25C1125": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are other missions' guard contracts"
+  },
+  "19DA2021C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19DA2026C0001",
+   "followon_signed": "2026-04-01",
+   "confidence": "high",
+   "evidence": "Same Copenhagen gardening services title and buyer awarded to J. Brock again 2026-05-01"
+  },
+  "19GE5021C0019": {
+   "outcome": "EXCLUDED",
+   "evidence": " Only a 3-week internet PO to incumbent with unclear site"
+  },
+  "19GE5021C0036": {
+   "outcome": "KEPT",
+   "followon": "19GE5026F7016",
+   "followon_signed": "2026-08-13",
+   "confidence": "high",
+   "evidence": "Tokyo gardening BPA to Fujiueki starting day after parent end",
+   "verified": true,
+   "attrs": [
+    "VEHICLE"
+   ]
+  },
+  "19GE5024C0015": {
+   "outcome": "KEPT",
+   "followon": "19GE5026F7025",
+   "followon_signed": "2026-09-29",
+   "confidence": "high",
+   "evidence": "JSAP BPA to Pro-Telligent same program",
+   "verified": true,
+   "attrs": [
+    "VEHICLE"
+   ]
+  },
+  "19GE5024C0027": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-time HVAC installation"
+  },
+  "19GE5024C0031": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-time survey work"
+  },
+  "19GE5024C0064": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-time renovation construction"
+  },
+  "19SA4023C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19SA4026C0004",
+   "followon_signed": "2026-05-25",
+   "confidence": "medium",
+   "evidence": "Same VPN DIA circuit leasing title awarded to Cyberia May 2026"
+  },
+  "19SA7021C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": " No Riyadh janitorial follow-on visible"
+  },
+  "19SZ3522C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": " No Geneva janitorial follow-on identifiable"
+  },
+  "2031JW21C00023": {
+   "outcome": "KEPT",
+   "followon": "2031JW26C00010",
+   "followon_signed": "2026-09-23",
+   "confidence": "high",
+   "evidence": "Same macroeconomic data forecasting subscription renewed to Moodys",
+   "verified": true
+  },
+  "2031ZA21C00288": {
+   "outcome": "LOST",
+   "followon": "2031ZA27F00059",
+   "followon_signed": "2026-11-17",
+   "confidence": "high",
+   "evidence": "Security administrative support services for WCF awarded to Protection Strategies starting day after parent end; Chenega bridge earlier",
+   "verified": true,
+   "winner": "PROTECTION STRATEGIES INC",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "20340924C00008": {
+   "outcome": "EXCLUDED",
+   "evidence": " No SharePoint governance follow-on visible"
+  },
+  "2036X521C00002": {
+   "outcome": "KEPT",
+   "followon": "2036X526C00001",
+   "followon_signed": "2026-08-31",
+   "confidence": "high",
+   "evidence": "Same US Mint Philadelphia parking renewed to Philadelphia Parking Authority",
+   "verified": true
+  },
+  "2043FY25C00018": {
+   "outcome": "EXCLUDED",
+   "evidence": " Parent still running; candidates unrelated"
+  },
+  "2082AA21C00001": {
+   "outcome": "KEPT",
+   "followon": "2082AA27P00001",
+   "followon_signed": "2026-10-01",
+   "confidence": "high",
+   "evidence": "Denver Mint parking FY27 to same vendor",
+   "verified": true
+  },
+  "2082AA21C00002": {
+   "outcome": "KEPT",
+   "followon": "2082AA27P00003",
+   "followon_signed": "2026-10-06",
+   "confidence": "high",
+   "evidence": "Denver Mint parking FY27 to same vendor",
+   "verified": true
+  },
+  "29FTC121C0040": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "29FTC126C0056",
+   "followon_signed": "2026-09-30",
+   "verifier_reason": "Parent is generic logistics support services; D2 award is a different-titled asset management scope at 12% of value, not clearly the same work.",
+   "evidence": "FTC logistics and asset management awarded to D2 starting before parent end"
+  },
+  "29FTC122C0066": {
+   "outcome": "KEPT",
+   "followon": "29FTC126C0053",
+   "followon_signed": "2026-09-25",
+   "confidence": "high",
+   "evidence": "Legal research access renewed to West Publishing",
+   "verified": true
+  },
+  "29FTC123C0032": {
+   "outcome": "EXCLUDED",
+   "evidence": " Parent still running; expert services are case-specific"
+  },
+  "29FTC124C0036": {
+   "outcome": "EXCLUDED",
+   "evidence": " Parent still running; expert services are case-specific"
+  },
+  "29FTC125C0030": {
+   "outcome": "EXCLUDED",
+   "evidence": " Expert services are case-specific awards"
+  },
+  "36C10B21C0017": {
+   "outcome": "EXCLUDED",
+   "evidence": " Granite service orders location unclear"
+  },
+  "36C10B23C0042": {
+   "outcome": "EXCLUDED",
+   "evidence": " No pathology database follow-on visible"
+  },
+  "36C10B24C0021": {
+   "outcome": "EXCLUDED",
+   "evidence": " No event management SaaS follow-on visible"
+  },
+  "36C10B25C0057": {
+   "outcome": "KEPT",
+   "followon": "36C10X27F0002",
+   "followon_signed": "2026-10-01",
+   "confidence": "high",
+   "evidence": "SBIR Phase III claims visualization follow-on to IT Cadre",
+   "verified": true
+  },
+  "36C10F24C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-time design work"
+  },
+  "36C10F25C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-time facility assessment"
+  },
+  "36C10M22C0003": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "36C10B26F0203",
+   "followon_signed": "2026-07-10",
+   "verifier_reason": "Chosen award runs only about 5.5 months (2026-07-10 to 2026-12-31), a stopgap under 8 months, and parent description is generic.",
+   "evidence": "AINS eFOIA software licenses and maintenance to same vendor after parent end"
+  },
+  "36C10X22C0036": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C10X23C0056": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24120C0039": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "36C24126P0050",
+   "followon_signed": "2025-10-30",
+   "confidence": "medium",
+   "evidence": "Same office/title environmental monitoring award to incumbent starting 2025-11 for 9 months"
+  },
+  "36C24122C0001": {
+   "outcome": "PENDING",
+   "followon": "36C24127P0008",
+   "followon_signed": "2026-10-01",
+   "confidence": "medium",
+   "evidence": "3-month Oct-Dec 2026 valet award to incumbent for same Providence VAMC scope; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "36C24122C0028": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24123C0088": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24123C0091": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24124C0032": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24221C0129": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24222C0157": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24223C0124": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24224C0088": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24225C0029": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24421C0032": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24422C0046": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24519C0171": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24520C0193": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24523C0045": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24523C0150": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24525C0077": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24526C0016": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24620C0056": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24621C0026": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24622C0024": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "36C24627N0174",
+   "followon_signed": "2026-10-01",
+   "verifier_reason": "Parent still active until 2027-01-31 and the follow-on facility is not established; same work not clear, low confidence.",
+   "evidence": "Psychiatry physician staffing 4 FTE Hampton VA from same network office starting 2026-10-01 to a different vendor"
+  },
+  "36C24624C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24624C0044": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24624C0085": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24624C0090": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24720C0248": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24721C0035": {
+   "outcome": "PENDING",
+   "followon": "36C24726P0649",
+   "followon_signed": "2026-06-11",
+   "confidence": "medium",
+   "evidence": "Bridge contract for lawn services to incumbent 2026-06 to 2026-12; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "36C24722C0019": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24723C0036": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24723C0048": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24723C0145": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24724C0082": {
+   "outcome": "KEPT",
+   "followon": "36C24727P0001",
+   "followon_signed": "2026-10-01",
+   "confidence": "low",
+   "evidence": "Same office boiler inspection/maintenance award to incumbent 2026-11-30 after parent base ends",
+   "verified": true
+  },
+  "36C24724C0094": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24724C0097": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24725C0092": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24818C0025": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24821C0022": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24822C0019": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24823C0031": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24823C0065": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24823C0073": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24922C0028": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24922C0054": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24922C0099": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24922C0106": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24922C0115": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates or one-time work"
+  },
+  "36C24923C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C24923C0021": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C24923C0105": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C24925C0059": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C24925C0063": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25020C0104": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25021C0039": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25021C0044": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25219C0225": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25523C0082": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25525C0065": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25620C0129": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25624C0043": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25625C0037": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25725C0049": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25920C0080": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25921C0131": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25923C0143": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26024C0064": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26025C0044": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26123C0033": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26221C0058": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26222C0077": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26223C0116": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26226C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C26325C0091": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77621C0023": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77621C0086": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77621C0089": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77621C0090": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77621C0111": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0093": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0099": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0110": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0157": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77622C0166": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77623C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77623C0073": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77623C0080": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77623C0128": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77623C0129": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C77623C0135": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on; one-time project/design work or no same-scope same-office award in candidates"
+  },
+  "36C25023C0026": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "36C25026N5521",
+   "followon_signed": "2026-02-23",
+   "confidence": "high",
+   "evidence": "Same office Dayton VAMC ambulance service, new awardee starts day after parent ends, renewed 36C25027N5521"
+  },
+  "36C25221C0032": {
+   "outcome": "KEPT",
+   "followon": "36C25227P0014",
+   "followon_signed": "2026-10-01",
+   "confidence": "medium",
+   "evidence": "VetPride Illinois VA parking services starting 2026-10-01 right after parent ends",
+   "verified": true
+  },
+  "36C25925C0076": {
+   "outcome": "LOST",
+   "followon": "36C25926N0496",
+   "followon_signed": "2026-09-23",
+   "confidence": "medium",
+   "evidence": "Engineering and CM services same office/PSC starting day after parent ends; AWEN 36C25926N0487 also similar",
+   "verified": true,
+   "winner": "DAV ENERGY SOLUTIONS, INC.",
+   "attrs": [
+    "SPLIT"
+   ]
+  },
+  "36C26324C0045": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "36C26326P0001",
+   "followon_signed": "2025-10-01",
+   "confidence": "medium",
+   "evidence": "DalyWorks courier services same office, 2025-11 to 2027-10 replaces parent ending 2026-05"
+  },
+  "36C77623C0136": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77623C0150": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77623C0170": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77623C0179": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0047": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0049": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0065": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0067": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0086": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0099": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0118": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0126": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0130": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0156": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0173": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0179": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0181": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77624C0200": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77625C0023": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77625C0026": {
+   "outcome": "EXCLUDED"
+  },
+  "36C77625C0114": {
+   "outcome": "EXCLUDED"
+  },
+  "36E77620C0085": {
+   "outcome": "EXCLUDED"
+  },
+  "47PC0323C0002": {
+   "outcome": "EXCLUDED"
+  },
+  "47PJ0020C0079": {
+   "outcome": "EXCLUDED"
+  },
+  "47PL0324C0002": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK21C00025": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK22C00103": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK23C00138": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK24C00019": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK24C00075": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK24C00080": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK24C00101": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK24C00177": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK24C00249": {
+   "outcome": "EXCLUDED"
+  },
+  "697DCK25C00058": {
+   "outcome": "EXCLUDED"
+  },
+  "47PA0120C0009": {
+   "outcome": "PENDING",
+   "followon": "47PH5326C0017",
+   "followon_signed": "2026-08-31",
+   "confidence": "medium",
+   "evidence": "Same title; only 6-month awards to Tenfold (with 47PH5426C0014 bridge) so far",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "47QFCA21C0010": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "47QFCA26C0002",
+   "followon_signed": "2026-08-31",
+   "verifier_reason": "Chosen follow-on record is for Site G while the parent is Site K so it is a different site requirement.",
+   "evidence": "Same Site K managed services title, new 5-yr award to different vendor"
+  },
+  "47QTSA25C0017": {
+   "outcome": "KEPT",
+   "followon": "47QACA26F0379",
+   "followon_signed": "2026-09-01",
+   "confidence": "high",
+   "evidence": "Same OPM vetting reform support, incumbent awarded 12-month order starting day after end",
+   "verified": true
+  },
+  "693JJ623C000022": {
+   "outcome": "KEPT",
+   "followon": "693JJ626P000012",
+   "followon_signed": "2026-09-16",
+   "confidence": "high",
+   "evidence": "Same lab/toxicology services, same vendor, 5-year award starting day after end",
+   "verified": true
+  },
+  "693JJ623C000023": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "693JJ626P000011",
+   "followon_signed": "2026-09-11",
+   "verifier_reason": "Parent scope text is truncated and not shown to match the forensic toxicology oversight follow-on; scope match unverifiable.",
+   "evidence": "FRA railroad safety technical assistance, same vendor, 5-yr award from day after end"
+  },
+  "693JK421C500010": {
+   "outcome": "PENDING",
+   "followon": "693JK426P600020",
+   "followon_signed": "2026-07-13",
+   "confidence": "medium",
+   "evidence": "30-day news clip purchase order to incumbent; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "693KA721C00010": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "693KA726C00079",
+   "followon_signed": "2026-09-23",
+   "verifier_reason": "Follow-on value $0.19M is about 8% of parent and the scope is only loosely related with low confidence.",
+   "evidence": "Boeing data link system contract at FAA, likely continuation of FANS support; small value"
+  },
+  "697DCK19C00067": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "697DCK26C00025",
+   "followon_signed": "2025-11-05",
+   "confidence": "high",
+   "evidence": "Honolulu janitorial re-awarded to X-Clean 5-year"
+  },
+  "697DCK20C00183": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "697DCK26C00214",
+   "followon_signed": "2026-08-17",
+   "verifier_reason": "Chosen UCSI award is $0.08M consolidated multi-site award, a tiny fraction of parent; ISG own PO is the nearer follow-on.",
+   "evidence": "Miami ARTCC janitorial moved to consolidated Miami-area award to UCSI; ISG only holds short PO"
+  },
+  "697DCK20C00236": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "697DCK26C00076",
+   "followon_signed": "2026-03-23",
+   "confidence": "high",
+   "evidence": "Same ZUA janitorial/landscaping scope re-awarded to incumbent"
+  },
+  "697DCK21C00061": {
+   "outcome": "PENDING",
+   "followon": "697DCK26C00234",
+   "followon_signed": "2026-08-28",
+   "confidence": "medium",
+   "evidence": "Short-term northern consolidated janitorial contract to incumbent through 2027-01",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "697DCK21C00063": {
+   "outcome": "PENDING",
+   "followon": "697DCK26C00235",
+   "followon_signed": "2026-09-01",
+   "confidence": "medium",
+   "evidence": "Short-term southern consolidated janitorial contract to incumbent through 2027-01",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "697DCK22C00306": {
+   "outcome": "PENDING",
+   "followon": "697DCK26P00035",
+   "followon_signed": "2026-04-01",
+   "confidence": "medium",
+   "evidence": "9-month PO to TTS Fortis for same Indiana consolidated janitorial; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "697DCK22C00367": {
+   "outcome": "PENDING",
+   "followon": "697DCK26P00037",
+   "followon_signed": "2026-04-01",
+   "confidence": "low",
+   "evidence": "9-month PO to UCSI for Indianapolis district consolidated janitorial; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "697DCK25C00059": {
+   "outcome": "EXCLUDED"
+  },
+  "70FBR220C00000009": {
+   "outcome": "EXCLUDED"
+  },
+  "70FBR425C00000001": {
+   "outcome": "PENDING",
+   "followon": "70FBR426C00000006",
+   "followon_signed": "2026-03-26",
+   "confidence": "medium",
+   "evidence": "Same SOW wording awarded to incumbent 2026-04-08 for 5 months right after end; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "70FBR425C00000015": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "70FBR426C00000003",
+   "followon_signed": "2026-05-12",
+   "confidence": "medium",
+   "evidence": "Strategic Security got 25-guard FEMA facilities award starting day after parent end (reduced from 75)"
+  },
+  "70FBR425C00000032": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "70FBR527C00000001",
+   "followon_signed": "2026-11-04",
+   "verifier_reason": "MPI K9 award is only about 3 months and Indiana-specific disaster sites, a short stopgap not a clear full follow-on.",
+   "evidence": "Same SOW wording awarded to MPI K9 starting 2026-11-04 after parent end 2026-10-24"
+  },
+  "70FBR425C00000038": {
+   "outcome": "EXCLUDED"
+  },
+  "70RDAD21C00000001": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "70RDA126FC0000033",
+   "followon_signed": "2026-08-31",
+   "verifier_reason": "Follow-on description is a generic SaaS platform BPA with no clear tie to the FOUA workflow scope.",
+   "evidence": "Deloitte FDA SaaS platform BPA starts 2026-09-01 right after parent end"
+  },
+  "70RDAD21C00000007": {
+   "outcome": "EXCLUDED"
+  },
+  "70T04023C7573N006": {
+   "outcome": "EXCLUDED"
+  },
+  "70Z02321C5PT78800": {
+   "outcome": "LOST",
+   "followon": "70Z03826FS0000036",
+   "followon_signed": "2026-08-25",
+   "confidence": "medium",
+   "evidence": "Aircraft maintenance order starts 2026-09-01 the day after parent end",
+   "verified": true,
+   "winner": "SKYQUEST AVIATION LLC"
+  },
+  "70Z04024CESDV0001": {
+   "outcome": "EXCLUDED"
+  },
+  "70Z08420CAA552100": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "70Z08426PDL950003",
+   "followon_signed": "2026-04-30",
+   "confidence": "medium",
+   "evidence": "Fort Macon full food services moved to NC HHS 2026-06 after Acorn short bridge Mar-May"
+  },
+  "70Z08421C1GV03900": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "70Z08426PSNY00001",
+   "followon_signed": "2026-01-30",
+   "confidence": "high",
+   "evidence": "Same Sector NY refuse and recycling title awarded to Faztec starting day after parent end"
+  },
+  "70Z08421CBB800600": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "70ZL9327PNEWO0002",
+   "followon_signed": "2026-11-17",
+   "verifier_reason": "Parent location is not shown and the chosen award is for USCG Base New Orleans so site match is unverified.",
+   "evidence": "Cypress mess attendant services order starts 2026-12-01 day after parent end"
+  },
+  "70Z08424CDL930003": {
+   "outcome": "EXCLUDED"
+  },
+  "7200AA25C00002": {
+   "outcome": "EXCLUDED"
+  },
+  "75D30120C08465": {
+   "outcome": "EXCLUDED"
+  },
+  "75D30120C09701": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "75D30126C21025",
+   "followon_signed": "2026-05-16",
+   "confidence": "medium",
+   "evidence": "CCQDER requirement award to PCI after parent end"
+  },
+  "75D30121C10114": {
+   "outcome": "EXCLUDED"
+  },
+  "75D30121C11923": {
+   "outcome": "EXCLUDED"
+  },
+  "75D30121C12759": {
+   "outcome": "EXCLUDED"
+  },
+  "75D30122C14196": {
+   "outcome": "EXCLUDED"
+  },
+  "75D30123C16211": {
+   "outcome": "EXCLUDED"
+  },
+  "75D30123C16644": {
+   "outcome": "KEPT",
+   "followon": "75D30126P21326",
+   "followon_signed": "2026-09-25",
+   "confidence": "high",
+   "evidence": "Premier award for same encounter-level inpatient and outpatient data starting 2026-09-28",
+   "verified": true
+  },
+  "75D30124C19160": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "75D30126C20819",
+   "followon_signed": "2026-03-24",
+   "confidence": "medium",
+   "evidence": "Code360 EHR data processing award starts day after parent end at same CDC center"
+  },
+  "75F40123C00205": {
+   "outcome": "EXCLUDED"
+  },
+  "75F40124C00121": {
+   "outcome": "EXCLUDED"
+  },
+  "75H70421C00003": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "75H70426F80016",
+   "followon_signed": "2026-09-02",
+   "verifier_reason": "Parent scope is truncated and the teleophthalmology order is only 18% of parent with weak similarity so same requirement is unproven.",
+   "evidence": "Estenda IHS teleophthalmology support order starts day after parent end"
+  },
+  "75H70520C00006": {
+   "outcome": "EXCLUDED"
+  },
+  "75H70621C00009": {
+   "outcome": "PENDING",
+   "followon": "75H70627P00008",
+   "followon_signed": "2026-11-06",
+   "confidence": "medium",
+   "evidence": "3-month bridge to incumbent for OB/GYN services after parent end; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "75H70623C00016": {
+   "outcome": "EXCLUDED"
+  },
+  "75H70725C00003": {
+   "outcome": "EXCLUDED"
+  },
+  "75H70725C00004": {
+   "outcome": "EXCLUDED"
+  },
+  "75H70922C00006": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71122C00002": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71124C00018": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71220C00009": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "75H71226C00010",
+   "followon_signed": "2026-05-12",
+   "confidence": "high",
+   "evidence": "WRSU mobile MRI base+4 awarded to All Valley starting 2026-09-01 after Bronze Star short bridge"
+  },
+  "75H71222C00026": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "75H70626P00179",
+   "followon_signed": "2026-09-14",
+   "verifier_reason": "Chosen NativeARC II order is for Rosebud IHS hospital not the PIMC ER requirement so it is a different site.",
+   "evidence": "PIMC PA/NP ER services replaced by NativeARC II order from 2026-09-01 after NativeARC bridge"
+  },
+  "75H71222C00031": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71222C00035": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71223C00005": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71223C00006": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71224C00005": {
+   "outcome": "EXCLUDED"
+  },
+  "75H71518C00008": {
+   "outcome": "EXCLUDED"
+  },
+  "75N91021C00033": {
+   "outcome": "EXCLUDED"
+  },
+  "75N91023C00002": {
+   "outcome": "EXCLUDED"
+  },
+  "75N95022C00024": {
+   "outcome": "EXCLUDED"
+  },
+  "75N96024C00002": {
+   "outcome": "EXCLUDED"
+  },
+  "75N98021C00002": {
+   "outcome": "EXCLUDED"
+  },
+  "75N98021C00012": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "75N98026F00003",
+   "followon_signed": "2026-07-17",
+   "verifier_reason": "Chosen PIID 75N98026F00003 is the Westat evidence-review record while the evidence describes the Paragon guard BPA.",
+   "evidence": "Same NIH security guard services scope; BPA awarded to Paragon starting 2026-09-16"
+  },
+  "75N98021C00013": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "75N99021C00013": {
+   "outcome": "KEPT",
+   "followon": "75N99026C00018",
+   "followon_signed": "2026-08-31",
+   "confidence": "medium",
+   "evidence": "NIEHS RTP janitorial follow-on awarded to a JV including Melgar; base-year DO 75N99026F00001 also",
+   "verified": true,
+   "winner": "ONE TOUCH - MELGAR JV LLC",
+   "attrs": [
+    "AFFILIATE_JV"
+   ]
+  },
+  "75Q80121C00001": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "80AFRC20C0014": {
+   "outcome": "KEPT",
+   "followon": "80AFRC26P0008",
+   "followon_signed": "2026-08-06",
+   "confidence": "high",
+   "evidence": "ServeFed holds Armstrong occupational health services follow-on (6-month P0002 bridge then 2-year P0008)",
+   "verified": true,
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "80GSFC24CA066": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time concept study"
+  },
+  "80JSC018C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "86615623C00006": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "47QACA26C0014",
+   "followon_signed": "2025-12-30",
+   "confidence": "medium",
+   "evidence": "SRI administrative continuance of the HUD contract starting day after parent period ended"
+  },
+  "89243121CSC000092": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "89303026FET400040",
+   "followon_signed": "2026-01-28",
+   "confidence": "medium",
+   "evidence": "Technical support task order by DOE to Invictus matching 541690 technical services support"
+  },
+  "91995923C0002": {
+   "outcome": "KEPT",
+   "followon": "91995926P0006",
+   "followon_signed": "2026-08-27",
+   "confidence": "high",
+   "evidence": "Lerner holds strategic communications services for NAGB follow-on starting 2026-09-01",
+   "verified": true
+  },
+  "95332420C0056": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "95332426C0003",
+   "followon_signed": "2026-03-20",
+   "confidence": "medium",
+   "evidence": "UMich MCC evidence platform hosting and support continues data platform work"
+  },
+  "95332421C0055": {
+   "outcome": "KEPT",
+   "followon": "95332426C0024",
+   "followon_signed": "2026-09-21",
+   "confidence": "high",
+   "evidence": "Same legal advisory services title at MCC to Hunton Andrews Kurth",
+   "verified": true
+  },
+  "95332421C0078": {
+   "outcome": "LOST",
+   "followon": "95332426F0068",
+   "followon_signed": "2026-09-29",
+   "confidence": "high",
+   "evidence": "Identical title International Procurement Consultant Services starting day after parent ends",
+   "verified": true,
+   "winner": "THE MITCHELL GROUP INC"
+  },
+  "95332423C0044": {
+   "outcome": "EXCLUDED",
+   "evidence": "Multiple generic MCC infrastructure consulting awards; cannot tie to Zambia work"
+  },
+  "95332424C0050": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "DENA0001919": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "89233126CNA000438",
+   "followon_signed": "2026-02-27",
+   "confidence": "high",
+   "evidence": "Same NNSS electric power supply contract renewed with Valley Electric for 10 years"
+  },
+  "FA239625CB002": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "FA239625CB021": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time overhaul work"
+  },
+  "FA252125C0013": {
+   "outcome": "EXCLUDED",
+   "evidence": "Construction one-time work"
+  },
+  "FA252325C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "Construction one-time work"
+  },
+  "FA254125CB017": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "FA282325C0048": {
+   "outcome": "EXCLUDED",
+   "evidence": "Construction project one-time work"
+  },
+  "FA286021C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA300223C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "Parent still running; no follow-on yet"
+  },
+  "FA300223C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "Parent still running; no follow-on yet"
+  },
+  "FA300224C0013": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "FA873026CB004",
+   "followon_signed": "2026-07-08",
+   "verifier_reason": "Parent description is generic SBIR boilerplate so the AETC data engineering scope is not shown to be the same work; value only 31% and several same-vendor SBIR awards compete.",
+   "evidence": "Same vendor SBIR Phase III AETC support contract starting day after parent end"
+  },
+  "FA301025C0015": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases or concurrent periods"
+  },
+  "FA301625C0020": {
+   "outcome": "LOST",
+   "followon": "FA301626C0026",
+   "followon_signed": "2026-08-18",
+   "confidence": "medium",
+   "evidence": "Recompete lease for MWD HVAC awarded to BlueFire after MH short bridge FA301626P0151",
+   "verified": true,
+   "winner": "BLUEFIRE EQUIPMENT SERVICES LLC",
+   "attrs": [
+    "BRIDGE",
+    "SPLIT"
+   ]
+  },
+  "FA302222C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases or concurrent periods"
+  },
+  "FA440722C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA442724C0013": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "FA442726C0011",
+   "followon_signed": "2026-05-27",
+   "confidence": "high",
+   "evidence": "Year 4 eJarvis Phase III milestones continued by VIA Science"
+  },
+  "FA442724C0016": {
+   "outcome": "KEPT",
+   "followon": "FA442726C0013",
+   "followon_signed": "2026-07-09",
+   "confidence": "high",
+   "evidence": "Year 4 eJarvis Phase III milestones continued by VIA Science",
+   "verified": true
+  },
+  "FA442725C0010": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "FA442725C0014": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "FA442726C0014",
+   "followon_signed": "2026-06-18",
+   "confidence": "medium",
+   "evidence": "eJarvis Phase III continuation by VIA Science"
+  },
+  "FA448424C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA449721C0017": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "FA449723C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA461025C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": "One-time engineering study"
+  },
+  "FA462524C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA466122C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases or Edwards task orders"
+  },
+  "FA466123C0013": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "FA480324C0012": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidate refuse TO at a different base"
+  },
+  "FA481424C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "Parent still running; no follow-on yet"
+  },
+  "FA481924C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "Cannot tie candidate to same base"
+  },
+  "FA483022C0021": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA483024C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA483024C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA485522C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": "Candidates are other bases"
+  },
+  "FA489023C0037": {
+   "outcome": "EXCLUDED",
+   "evidence": "No matching follow-on in candidates"
+  },
+  "FA489023C0039": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA500425C0034": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA521524C0036": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA527021C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA561321C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA701424C0016": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA701424C0054": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA701425C0043": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA703722C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714623C0027": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714623C0046": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714623C0047": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714624C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714624C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714624C0031": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714625C0030": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA714625C0073": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA810923CB003": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA813222C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA825021C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA825021C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA825022C0010": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA860121C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA860123C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA860125C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA930223C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA930224C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA930426C5000": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "H9223925C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HC104722C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HC108423C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HDEC0820C0012": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HDEC0821C0028": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HDEC0821C0050": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HDEC0822C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HDEC0822C0018": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQ003420C0113": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQ003422C0085": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQ003423C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQ003423C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQ003423C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQ003423C0066": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQ003424C0077": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "HQC00822C0026": {
+   "outcome": "EXCLUDED",
+   "evidence": "No identifiable follow-on in candidates"
+  },
+  "FA500020C0014": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "FA500026C0005",
+   "followon_signed": "2026-04-06",
+   "confidence": "high",
+   "evidence": "Same incumbent same grounds maintenance and snow removal contract starting day after parent end"
+  },
+  "FA825023C0010": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "FA825026P0037",
+   "followon_signed": "2026-06-10",
+   "confidence": "high",
+   "evidence": "Same incumbent repair of heat exchanger for Control and Reporting Center"
+  },
+  "FA860421CB028": {
+   "outcome": "LOST",
+   "followon": "FA860426CB024",
+   "followon_signed": "2026-08-04",
+   "confidence": "high",
+   "evidence": "Same WPAFB local telecommunications services successor LTS II ending 2027-11-12",
+   "verified": true,
+   "winner": "TELECOMMUNICATIONS FIRM LLC"
+  },
+  "FA810120C0013": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "FA810126C0002",
+   "followon_signed": "2026-08-13",
+   "verifier_reason": "Chosen award is only 1.4% of parent value and starts 3 months after parent end, so not shown to be the full requirement.",
+   "evidence": "Same office and title base supply and munitions to same incumbent after parent end"
+  },
+  "H9224023C0004": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "H9224026FE481",
+   "followon_signed": "2026-09-02",
+   "verifier_reason": "Chosen award is under 10% of parent value and the scope differs (NSWC DAI center support vs Oracle DAI training).",
+   "evidence": "Same incumbent DAI support services award starting at parent end"
+  },
+  "HQC00822C0039": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00822C0054": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00822C0057": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00822C0058": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0011": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0017": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0021": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0023": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0024": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0027": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00823C0037": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00824C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00824C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HQC00825CE013": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HR001125CE068": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HR001125CE075": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HT001124C0023": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HT001422C0010": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HT001425C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "HT001525C0003": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "HT001526FE034",
+   "followon_signed": "2026-06-11",
+   "confidence": "low",
+   "evidence": "Same DHA buyer, contracting and acquisition support services replaced strategic contracting advisors; split across several AIX orders"
+  },
+  "HTC71125CC001": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "M0026421C0007": {
+   "outcome": "PENDING",
+   "followon": "M0026426P0072",
+   "followon_signed": "2026-08-17",
+   "confidence": "medium",
+   "evidence": "Wounded Warrior Call Center BRIDGE to KSA starting 2026-08-21 after parent ends 2026-07-14",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "M0026422C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "M0026423C0018": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "M6740020C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "M6740023C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "M6785423C1001": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "M6785424C7604": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "M9549420C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N0017321C6002": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N0018921CZ052": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N0042118C0034": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N0042121C0040": {
+   "outcome": "KEPT",
+   "followon": "N0042126P1227",
+   "followon_signed": "2026-07-30",
+   "confidence": "medium",
+   "evidence": "IADS RTStation SW maintenance support to Curtiss-Wright at NAWCAD continues the IADS license work",
+   "verified": true
+  },
+  "N0042123C0033": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N3225322C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N3319121C0005": {
+   "outcome": "PENDING",
+   "followon": "N3319126F0167",
+   "followon_signed": "2026-08-07",
+   "confidence": "medium",
+   "evidence": "Six-month Djibouti vehicle lease order to Pyramid right after parent ends; no permanent award visible",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "N3904023C0022": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N3904023C0023": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N3904025C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N3904025C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N3904025C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N3904025C2937": {
+   "outcome": "LOST",
+   "followon": "N3904026C3065",
+   "followon_signed": "2026-07-10",
+   "confidence": "medium",
+   "evidence": "Same Portsmouth buyer extended stay lodging contract starting day after parent ends",
+   "verified": true,
+   "winner": "PATRIOT GLOBAL LODGING LLC"
+  },
+  "N4033925CS001": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N4523A25C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": " No identifiable same-scope follow-on in candidates"
+  },
+  "N4523A25C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-time ship maintenance and repair work; candidates are other vessels"
+  },
+  "N4523A25C1103": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-time caisson repair; candidates are other vessels"
+  },
+  "N5523625C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": " No same-scope follow-on in candidates"
+  },
+  "N6247322C3427": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidate solid waste orders not clearly the NAS Lemoore requirement"
+  },
+  "N6264521C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": " No neonatal NP follow-on in candidates"
+  },
+  "N6274225C3570": {
+   "outcome": "EXCLUDED",
+   "evidence": " Contract still in performance; no follow-on visible"
+  },
+  "N6600122C0020": {
+   "outcome": "EXCLUDED",
+   "evidence": " Generic training; no same-scope candidate"
+  },
+  "N6883622C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": " Vessel overhaul one-time work"
+  },
+  "N6945025C1004": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are grounds maintenance not tree clearing at Sherman Airfield"
+  },
+  "PBGC01CT160035": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are bridges of other managers' contracts, not this one"
+  },
+  "PBGC01CT160036": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are bridges of other managers' contracts, not this one"
+  },
+  "PBGC01CT160037": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are bridges of other managers' contracts, not this one"
+  },
+  "PBGC01CT170027": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are bridges of other managers' contracts, not this one"
+  },
+  "PBGC01CT170029": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates are bridges of other managers' contracts, not this one"
+  },
+  "SP330025C5001": {
+   "outcome": "EXCLUDED",
+   "evidence": " No clearly matching follow-on location or scope"
+  },
+  "SP470123C0062": {
+   "outcome": "KEPT",
+   "followon": "SP470126C0114",
+   "followon_signed": "2026-08-31",
+   "confidence": "high",
+   "evidence": "Same Motorola radio infrastructure maintenance by Edge starting day after parent ends",
+   "verified": true
+  },
+  "SP470124C0073": {
+   "outcome": "EXCLUDED",
+   "evidence": " Trust BPA is different scope; no S4 HANA follow-on identified"
+  },
+  "SP470221C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": " Generic HVAC repair parts; no clear follow-on"
+  },
+  "SP470324C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": " Incumbent's other task orders are different scope"
+  },
+  "SP700022C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": " Equipment lease; excluded"
+  },
+  "SP700023C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": " Equipment lease; excluded"
+  },
+  "SP800022C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": " Strategic buffer steel; no matching follow-on"
+  },
+  "SPE60017C5034": {
+   "outcome": "EXCLUDED",
+   "evidence": " GOCO storage; no matching follow-on in candidates"
+  },
+  "SPE60318C5006": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "SPE60326P5011",
+   "followon_signed": "2026-05-29",
+   "confidence": "medium",
+   "evidence": "Same title CONUS COCO storage services awarded to Chevron 2026-06 to 2030"
+  },
+  "SPE60322C5008": {
+   "outcome": "EXCLUDED",
+   "evidence": " No clearly same-scope fuel management follow-on"
+  },
+  "VA52816C0055": {
+   "outcome": "EXCLUDED",
+   "evidence": " One-project A&E design work"
+  },
+  "W519TC24C2002": {
+   "outcome": "EXCLUDED",
+   "evidence": " Generic custodial; candidates at other sites"
+  },
+  "W52P1J21C0025": {
+   "outcome": "EXCLUDED",
+   "evidence": " No same-scope follow-on in candidates"
+  },
+  "W564KV21C0034": {
+   "outcome": "EXCLUDED",
+   "evidence": " German gravel area work one-time"
+  },
+  "W564KV22C0070": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W564KV26PA016",
+   "followon_signed": "2026-06-29",
+   "confidence": "high",
+   "evidence": "Fuduric bridge then new MHE maintenance award 2026-07-01 same scope"
+  },
+  "W564KV25CA020": {
+   "outcome": "EXCLUDED",
+   "evidence": " No victim advocacy follow-on in candidates"
+  },
+  "W56KGU22C0006": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W91QF426CA001",
+   "followon_signed": "2026-02-25",
+   "confidence": "medium",
+   "evidence": "Booz Allen award incorporating the same BAA proposal at nearly same value"
+  },
+  "W56KGY17C0011": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates different SETA programs"
+  },
+  "W58RGZ23C0026": {
+   "outcome": "EXCLUDED",
+   "evidence": " No same-scope follow-on"
+  },
+  "W5J9CQ21C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": " No same-scope follow-on"
+  },
+  "W81XWH21C0026": {
+   "outcome": "EXCLUDED",
+   "evidence": " No matching follow-on"
+  },
+  "W81XWH21C0124": {
+   "outcome": "KEPT",
+   "followon": "HT942726CE031",
+   "followon_signed": "2026-07-07",
+   "confidence": "high",
+   "evidence": "Same incumbent serum repository O&M starting day after parent ends",
+   "verified": true
+  },
+  "W90VN622C0003": {
+   "outcome": "PENDING",
+   "followon": "W90VN626PA007",
+   "followon_signed": "2026-06-09",
+   "confidence": "medium",
+   "evidence": "Incumbent 7-month KTRAC O&M award starting right after end, likely stopgap",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "W90VN624C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": " No matching follow-on at Osan dorms"
+  },
+  "W90VN625CA006": {
+   "outcome": "EXCLUDED",
+   "evidence": " No matching follow-on"
+  },
+  "W9115121C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates at other installations"
+  },
+  "W911KF21C0010": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates at other installations"
+  },
+  "W911QX23C0020": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W911QX26CA010",
+   "followon_signed": "2026-04-15",
+   "confidence": "high",
+   "evidence": "Same incumbent ARL mobile and stationary equipment repair at APG from 2026-05-01"
+  },
+  "W911QY23C0045": {
+   "outcome": "EXCLUDED",
+   "evidence": " No same-scope follow-on"
+  },
+  "W911RP20C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W519TC26CA028",
+   "followon_signed": "2026-06-02",
+   "confidence": "high",
+   "evidence": "Best Pest new Pine Bluff Arsenal pest control contract"
+  },
+  "W911S621C0003": {
+   "outcome": "KEPT",
+   "followon": "W911S626CA007",
+   "followon_signed": "2026-07-07",
+   "confidence": "high",
+   "evidence": "Same title environmental support services by Mellor starting day after parent ends",
+   "verified": true
+  },
+  "W9123824C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": " No matching follow-on"
+  },
+  "W9124824C2001": {
+   "outcome": "EXCLUDED",
+   "evidence": " Candidates at other sites"
+  },
+  "W9124825CA004": {
+   "outcome": "EXCLUDED",
+   "evidence": " No matching follow-on"
+  },
+  "W9124922C0015": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "W9124E26PA004",
+   "followon_signed": "2026-08-06",
+   "verifier_reason": "Parent runs to 2027-03 so the 2026-09 PO is not a successor, and it is only 5% of parent value.",
+   "evidence": "Same incumbent same washer/dryer maintenance scope same Gordon contracting office new 1-yr purchase order starting 2026-09."
+  },
+  "W9124923C0017": {
+   "outcome": "EXCLUDED"
+  },
+  "W9124924C0005": {
+   "outcome": "EXCLUDED"
+  },
+  "W9124A21C0004": {
+   "outcome": "EXCLUDED"
+  },
+  "W9124A24C0005": {
+   "outcome": "EXCLUDED"
+  },
+  "W9124G24C0008": {
+   "outcome": "EXCLUDED"
+  },
+  "W9124J21C0006": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W9124J26PA015",
+   "followon_signed": "2026-06-29",
+   "confidence": "high",
+   "evidence": "Same incumbent and office security systems technician 1-yr PO starting day after parent ends."
+  },
+  "W9126G22C0035": {
+   "outcome": "EXCLUDED"
+  },
+  "W9127821C0018": {
+   "outcome": "EXCLUDED"
+  },
+  "W9127821C0026": {
+   "outcome": "EXCLUDED"
+  },
+  "W9127822C0005": {
+   "outcome": "EXCLUDED"
+  },
+  "W9127824C0021": {
+   "outcome": "EXCLUDED"
+  },
+  "W9127824C0034": {
+   "outcome": "EXCLUDED"
+  },
+  "W9127825C0011": {
+   "outcome": "EXCLUDED"
+  },
+  "W9128F19C0007": {
+   "outcome": "EXCLUDED"
+  },
+  "W912BV21C0004": {
+   "outcome": "EXCLUDED"
+  },
+  "W912C320C0007": {
+   "outcome": "EXCLUDED"
+  },
+  "W912CL21C0001": {
+   "outcome": "PENDING",
+   "followon": "W912CL26CA004",
+   "followon_signed": "2026-07-09",
+   "confidence": "medium",
+   "evidence": "Same Apiay base ops scope to incumbent but only 6 months starting day after parent ends.",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "W912DQ17C7002": {
+   "outcome": "EXCLUDED"
+  },
+  "W912DQ22C4010": {
+   "outcome": "EXCLUDED"
+  },
+  "W912DR22C0008": {
+   "outcome": "EXCLUDED"
+  },
+  "W912EE25CA003": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W912EE26CA010",
+   "followon_signed": "2026-06-03",
+   "confidence": "medium",
+   "evidence": "Same dredge lease title and office awarded to Inland for 1 year from 2026-06 similar value."
+  },
+  "W912HN20C5000": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W912HN26CA020",
+   "followon_signed": "2026-03-13",
+   "confidence": "high",
+   "evidence": "Same incumbent Hartwell lake O&M new contract starting day after parent ends."
+  },
+  "W912HQ22C0098": {
+   "outcome": "EXCLUDED"
+  },
+  "W912HQ22C0101": {
+   "outcome": "EXCLUDED"
+  },
+  "W912HZ25C0015": {
+   "outcome": "EXCLUDED"
+  },
+  "W912JF25CA007": {
+   "outcome": "EXCLUDED"
+  },
+  "W912L223C0002": {
+   "outcome": "KEPT",
+   "followon": "W912L226CA002",
+   "followon_signed": "2026-08-06",
+   "confidence": "low",
+   "evidence": "Same incumbent and W912L2 office dining facility continuing contract starting right after parent ends.",
+   "verified": true
+  },
+  "W912NS22C0001": {
+   "outcome": "EXCLUDED"
+  },
+  "W912P424C0002": {
+   "outcome": "EXCLUDED"
+  },
+  "W912P621C0002": {
+   "outcome": "PENDING",
+   "followon": "W912P626PA006",
+   "followon_signed": "2026-02-06",
+   "confidence": "medium",
+   "evidence": "Two-month bridge to incumbent for fish dispersal barrier O&M and no permanent award visible.",
+   "attrs": [
+    "BRIDGE"
+   ]
+  },
+  "W912P922C0006": {
+   "outcome": "EXCLUDED"
+  },
+  "W912PF21C0002": {
+   "outcome": "EXCLUDED"
+  },
+  "W912PL21C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "LOST",
+   "followon": "W912PL26CA008",
+   "followon_signed": "2026-08-10",
+   "verifier_reason": "Chosen award is a 2-month bridge-like award worth 0.19M that began before parent end, not a real follow-on.",
+   "evidence": "Same Los Angeles district DLA O&M services new short award to another vendor starting before parent end."
+  },
+  "W912QR19C0011": {
+   "outcome": "EXCLUDED"
+  },
+  "W912UM24C0004": {
+   "outcome": "EXCLUDED"
+  },
+  "W912WJ24C0001": {
+   "outcome": "EXCLUDED"
+  },
+  "W912WJ25CA008": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "W912WJ26CA010",
+   "followon_signed": "2026-05-12",
+   "confidence": "high",
+   "evidence": "Same Goose Cove Callahan Mine sediment remediation same office awarded to Sargent."
+  },
+  "W91QF523C0007": {
+   "outcome": "EXCLUDED"
+  },
+  "W91QV125CA039": {
+   "outcome": "EXCLUDED"
+  },
+  "W91QVN21C0009": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W90VN926PA015",
+   "followon_signed": "2026-04-26",
+   "confidence": "high",
+   "evidence": "Same incumbent solid waste services USAG Daegu 1-yr PO starting day after parent ends."
+  },
+  "W91RUS24C0017": {
+   "outcome": "EXCLUDED",
+   "reason": "verifier rejected",
+   "would_be": "KEPT",
+   "followon": "W91RUS26PA041",
+   "followon_signed": "2026-08-11",
+   "verifier_reason": "Chosen per-site circuits PO is under 10% of parent value and the description differs, one of many split circuit POs.",
+   "evidence": "Same incumbent Aberdeen local voice and data circuits 1-yr PO starting day after parent ends."
+  },
+  "W91YTZ23C0002": {
+   "outcome": "EXCLUDED"
+  },
+  "FA877120C0014": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "FA877126C0001",
+   "followon_signed": "2026-01-22",
+   "confidence": "high",
+   "evidence": "ERP Common Services, Accenture, starts the day after the parent ended."
+  },
+  "HB000121C1000": {
+   "outcome": "PENDING",
+   "followon": "HB000126C0008",
+   "followon_signed": "2026-05-15",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "high",
+   "evidence": "One-year bridge to the incumbent (RoboticKnight); no follow-on yet."
+  },
+  "2032H821C00005": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "2032H826F00032",
+   "followon_signed": "2026-06-30",
+   "confidence": "medium",
+   "evidence": "Explosive detection canine team services, same incumbent, order starts the day after the parent ended."
+  },
+  "1605JW20C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "1605JE26F00002",
+   "followon_signed": "2026-05-29",
+   "confidence": "high",
+   "evidence": "Detroit Job Corps with OA/CTS, same incumbent, starts the day after."
+  },
+  "693KA920C00003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found in candidates"
+  },
+  "N0018922CZ035": {
+   "outcome": "EXCLUDED",
+   "evidence": "ESAMS licences; only tiny renewals, no follow-on of the same scale found"
+  },
+  "SPE60318C5019": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "W9127820C0018": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W9127826FA137",
+   "followon_signed": "2026-05-29",
+   "confidence": "medium",
+   "evidence": "O&M of Tenn-Tombigbee projects, seed task order to incumbent starts the day after the parent ended."
+  },
+  "H9224020C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "693JF721C000008": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time decommissioning work; no follow-on found"
+  },
+  "SP060021C8348": {
+   "outcome": "KEPT",
+   "followon": "SP060026C8380",
+   "followon_signed": "2026-07-31",
+   "confidence": "medium",
+   "evidence": "Natural gas distribution services at Fort Leonard Wood, same title, same incumbent, 10-year award from 2026-08-01."
+  },
+  "FA850121C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "W911S020C0007": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "W911S026CA002",
+   "followon_signed": "2026-01-13",
+   "confidence": "low",
+   "evidence": "TRADOC/T2COM G-2 support, new vendor starts 2026-01-13.",
+   "winner": "CHITRA PRODUCTIONS LLC"
+  },
+  "19AQMM20C0018": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19AQMM26C0245",
+   "followon_signed": "2026-03-27",
+   "confidence": "high",
+   "evidence": "Brussels local guard, same incumbent, new award 2026-03-26."
+  },
+  "W900KK23C0040": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "36C77625C0030": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "W911S721C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on identified"
+  },
+  "693KA920C00008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "75S20320C00001": {
+   "outcome": "PENDING",
+   "followon": "75S20326F42004",
+   "followon_signed": "2026-09-08",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "high",
+   "evidence": "BHSIS bridge contract to incumbent; no permanent follow-on yet."
+  },
+  "88310320C00003": {
+   "outcome": "LOST",
+   "followon": "88310327F00004",
+   "followon_signed": "2026-10-05",
+   "winner": "ISLAND EMPIRE TECHNOLOGY SYSTEMS LLC",
+   "attrs": [
+    "BRIDGE",
+    "VEHICLE"
+   ],
+   "confidence": "medium",
+   "evidence": "FRC nationwide labor services: Blackfish got a 10-month award 2026-04-01 (bridge); FY27 GSA task order to Island Empire for FRC nationwide labor services, 5 years from 2026-10-15."
+  },
+  "SPE60323C5008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found (different contractor awards for fuel facility optimization start 2026-05, not clearly the same work)"
+  },
+  "W52P1J17C0058": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "W911S720C0004": {
+   "outcome": "PENDING",
+   "followon": "W911S726CA003",
+   "followon_signed": "2025-11-26",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "high",
+   "evidence": "Bridge for the facilities maintenance contract to incumbent; Pride Industries funding FA083 is a different contract."
+  },
+  "W81K0021C3002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on identified"
+  },
+  "HQ085320C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "HQ085326CE004",
+   "followon_signed": "2026-05-29",
+   "confidence": "medium",
+   "evidence": "THAAD logistics support, same incumbent, 3-year award from 2026-08-14 (Lockheed also got a sustainment task order, so the work may have been split)."
+  },
+  "68HE0421C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time construction phase"
+  },
+  "75FCMC21C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "75FCMC26F0042",
+   "followon_signed": "2026-02-24",
+   "confidence": "medium",
+   "evidence": "Recompete of the recovery auditor validation contract to J29 from 2026-02-23.",
+   "winner": "J29, INC."
+  },
+  "140D0423C0041": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA830725CB009": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HQ051621C0012": {
+   "outcome": "PENDING",
+   "followon": "HQ051626CE010",
+   "followon_signed": "2026-08-31",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "high",
+   "evidence": "Bridge contract to Taft Broadcasting."
+  },
+  "N6247317C4619": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time A&E design"
+  },
+  "36C24821C0013": {
+   "outcome": "LOST",
+   "followon": "36C24826C0008",
+   "followon_signed": "2026-08-11",
+   "winner": "SUPERIOR KEYSTONE LLC",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "high",
+   "evidence": "VA Caribbean janitorial services, new vendor from 2026-09-01 after emergency bridge to incumbent (May-Aug)."
+  },
+  "N0042119C0023": {
+   "outcome": "EXCLUDED",
+   "evidence": "only a ceiling-realignment action on the incumbent's new contract; no clear follow-on"
+  },
+  "SPE60325C5001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no clear follow-on"
+  },
+  "W52P1J21C5005": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W519TC26FA253",
+   "followon_signed": "2026-04-29",
+   "confidence": "medium",
+   "evidence": "Custodial services, same incumbent, order starts 2026-05-01."
+  },
+  "W91QEX21C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA480126C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "N6883620C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on identified"
+  },
+  "W9124923C0005": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "W9124926CA009",
+   "followon_signed": "2026-04-03",
+   "confidence": "medium",
+   "evidence": "Tactical network transport instruction, same incumbent, from 2026-04-01."
+  },
+  "1605JW22C0010": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605JW26F00004",
+   "followon_signed": "2026-04-16",
+   "confidence": "high",
+   "evidence": "Inland Empire Job Corps, new operator from 2026-05-01.",
+   "winner": "MANAGEMENT & TRAINING CORPORATION"
+  },
+  "N6893624C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "9531CB21C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "2082AA20C00001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "2082AA26C00001",
+   "followon_signed": "2026-01-30",
+   "confidence": "high",
+   "evidence": "Mint Denver janitorial/grounds, same incumbent, starts the day after."
+  },
+  "47QDCA19C0002": {
+   "outcome": "KEPT",
+   "followon": "47QPCA26F0022",
+   "followon_signed": "2026-08-21",
+   "winner": "ERNST & YOUNG LLP",
+   "attrs": [
+    "AFFILIATE_JV"
+   ],
+   "confidence": "medium",
+   "evidence": "Entity validation services for SAM.gov, Ernst & Young (new UEI, same firm), from 2026-08-21 (keyword lookup)."
+  },
+  "1625DC19C0003": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605C526C0006",
+   "followon_signed": "2026-04-22",
+   "confidence": "medium",
+   "evidence": "EDI center operations 2026-2031 to a new vendor from 2026-04-22.",
+   "winner": "HEITECH SERVICES, LLC"
+  },
+  "SPE60321C5019": {
+   "outcome": "EXCLUDED",
+   "evidence": "no clear follow-on"
+  },
+  "W81XWH21C0077": {
+   "outcome": "PENDING",
+   "followon": "HT001126CE012",
+   "followon_signed": "2026-01-15",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "In-transition contact center bridge to incumbent."
+  },
+  "19AQMM20C0019": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19AQMM25C1063",
+   "followon_signed": "2025-09-15",
+   "confidence": "medium",
+   "evidence": "Port Moresby guard services to a G4S JV (affiliate), signed 2025."
+  },
+  "N0002422C4202": {
+   "outcome": "EXCLUDED",
+   "evidence": "no clear follow-on"
+  },
+  "1605JE20C0004": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "1605JE26F00004",
+   "followon_signed": "2026-05-29",
+   "confidence": "high",
+   "evidence": "NH Job Corps, same incumbent, starts the day after."
+  },
+  "1605C521C0001": {
+   "outcome": "KEPT",
+   "followon": "1605C526F00014",
+   "followon_signed": "2026-07-22",
+   "attrs": [
+    "VEHICLE"
+   ],
+   "confidence": "medium",
+   "evidence": "BLS NLSY97 recompete task order to NORC from 2026-07-23."
+  },
+  "HC101323C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "20340922C00008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE20C0008": {
+   "outcome": "KEPT",
+   "followon": "1605JE26C0004",
+   "followon_signed": "2026-08-28",
+   "confidence": "high",
+   "evidence": "Iroquois Job Corps, same incumbent, starts 2026-09-01."
+  },
+  "FA805221C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT001422C0016": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on identified"
+  },
+  "DTFAWA17C00040": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "693KA826C00003",
+   "followon_signed": "2026-03-05",
+   "confidence": "low",
+   "evidence": "Security system maintenance, FAA, new vendor from 2026-03-05.",
+   "winner": "M. C. DEAN, INC."
+  },
+  "1605JW21C0001": {
+   "outcome": "LOST",
+   "followon": "1605JE26F00006",
+   "followon_signed": "2026-08-27",
+   "winner": "ARBOR E & T LLC",
+   "attrs": [
+    "VEHICLE"
+   ],
+   "confidence": "high",
+   "evidence": "Dayton Job Corps with OA/CTS, new operator from 2026-09-01."
+  },
+  "1605JE24C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": "no Kittrell follow-on in the pool"
+  },
+  "33330218CF0010143": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW21C0012": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605JW26F00005",
+   "followon_signed": "2026-04-16",
+   "confidence": "high",
+   "evidence": "Joliet Job Corps, new operator from 2026-05-01.",
+   "winner": "MANAGEMENT & TRAINING CORPORATION"
+  },
+  "FA805221C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA489016C0011": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "140A2323C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "no clear follow-on"
+  },
+  "1605JW20C0003": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "1605JE26F00001",
+   "followon_signed": "2026-05-29",
+   "confidence": "high",
+   "evidence": "Flint Genesee Job Corps, same incumbent, from 2026-06-01."
+  },
+  "N0018925CR002": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time manpower study"
+  },
+  "SAQMMA16C0289": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "19AQMM26F0406",
+   "followon_signed": "2026-03-31",
+   "confidence": "medium",
+   "evidence": "Countermeasures risk and technology services, new vendor from 2026-03-31.",
+   "winner": "DNI EMERGING TECHNOLOGIES, LLC"
+  },
+  "FA461018C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no clear follow-on"
+  },
+  "FA489022C0019": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "50310220C0045": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "50310225C0033",
+   "followon_signed": "2025-09-18",
+   "confidence": "high",
+   "evidence": "SEC supplemental benefits program, same incumbent, signed 2025."
+  },
+  "75R60220C00011": {
+   "outcome": "PENDING",
+   "followon": "75R60226C00003",
+   "followon_signed": "2026-03-18",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Nine-month award to incumbent for the transplant registry; reads as a bridge."
+  },
+  "70LGLY21CGLB00001": {
+   "outcome": "PENDING",
+   "followon": "70LGLY26CGLB00008",
+   "followon_signed": "2026-09-30",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "low",
+   "evidence": "Short bridges (3 weeks) then an 8-month award to the incumbent; permanent follow-on unclear."
+  },
+  "36C10X22C0033": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "36C10X26C0013",
+   "followon_signed": "2026-05-26",
+   "confidence": "low",
+   "evidence": "Caregiver support financial/legal services; awardee name nearly identical (Revelations Counseling & Consulting), different UEI."
+  },
+  "19AQMM20C0023": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "19AQMM25C1125",
+   "followon_signed": "2025-09-29",
+   "confidence": "high",
+   "evidence": "U.S. Mission Korea local guard, new vendor, signed 2025.",
+   "winner": "JOEUN SYSTEM CORP."
+  },
+  "PBGC01CT150044": {
+   "outcome": "PENDING",
+   "followon": "16PBGC26C0005",
+   "followon_signed": "2026-03-27",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Emerging markets equity bridge contract(s)."
+  },
+  "H9240224C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "follow-on task order signed 2025"
+  },
+  "70B04C21C00000014": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "70B04C26C00000013",
+   "followon_signed": "2026-04-03",
+   "confidence": "medium",
+   "evidence": "CBP integrated logistics support, Chenega affiliate, from 2026-04-03."
+  },
+  "28321319C00060001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW23C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "center not identifiable from the pool"
+  },
+  "70FA6024C00000002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "70FA6026C00000003",
+   "followon_signed": "2026-06-11",
+   "confidence": "medium",
+   "evidence": "FEMA CRS operations, same incumbent, from 2026-06-15."
+  },
+  "75ACF122L00001": {
+   "outcome": "EXCLUDED",
+   "evidence": "real-property lease, not a service recompete"
+  },
+  "693KA720C00013": {
+   "outcome": "EXCLUDED",
+   "evidence": "no clear follow-on"
+  },
+  "15A00020CAQA00013": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "15A00026FAQA00002",
+   "followon_signed": "2025-11-28",
+   "confidence": "low",
+   "evidence": "ATF administrative/technical support, new vendor, signed 2025.",
+   "winner": "FORFEITURE SUPPORT ASSOCIATES LLC"
+  },
+  "15F06721C0002759": {
+   "outcome": "EXCLUDED",
+   "evidence": "aircraft lease, no follow-on of the same kind"
+  },
+  "1605JE20C0003": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "1605JW26C0001",
+   "followon_signed": "2026-06-30",
+   "confidence": "medium",
+   "evidence": "Gulfport Job Corps 2026 contract to a Chugach Alaska affiliate (parent of the incumbent), from 2026-07-01.",
+   "winner": "CHUGACH SOLUTIONS ENTERPRISE, LLC"
+  },
+  "36C26123C0072": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "2031JG20C00001": {
+   "outcome": "EXCLUDED",
+   "evidence": "real-property lease"
+  },
+  "70CMSD21C00000001": {
+   "outcome": "PENDING",
+   "followon": "70CMSD26C00000009",
+   "followon_signed": "2026-08-31",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Six-month award to incumbent, plus a short Thomson Reuters contract; permanent follow-on not yet visible."
+  },
+  "SPE60017C5019": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "PBGC01CT160015": {
+   "outcome": "EXCLUDED",
+   "evidence": "portfolio mandates restructured; no PGIM follow-on found"
+  },
+  "80SSC020C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "80SSC026F0004",
+   "followon_signed": "2026-01-08",
+   "confidence": "medium",
+   "evidence": "Stennis laboratory services, new vendor from 2026-02-01.",
+   "winner": "CAYUSE FEDERAL SERVICES LLC"
+  },
+  "140F0422C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "19AQMM21C0015": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19AQMM26C0582",
+   "followon_signed": "2026-05-29",
+   "confidence": "medium",
+   "evidence": "Foreign Service Officer test development, same incumbent, from 2026-06-01."
+  },
+  "140A1626C8004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "19AQMM21C0048": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19AQMM26C0270",
+   "followon_signed": "2026-05-14",
+   "confidence": "medium",
+   "evidence": "Vienna local guard to a G4S joint venture (affiliate of the incumbent G4S Secure Integration), signed 2026-05-14 (keyword lookup).",
+   "winner": "G4S PNG JV"
+  },
+  "HQ003421C0011": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HC108422C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "19AQMM21C0005": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19AQMM26C0525",
+   "followon_signed": "2026-05-31",
+   "confidence": "high",
+   "evidence": "New Zealand local guard, same incumbent, from 2026-09-01."
+  },
+  "1625DC19C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605C526C0002",
+   "followon_signed": "2026-03-19",
+   "confidence": "medium",
+   "evidence": "DOL data collection center operations for the CES, new vendor from 2026-03-21.",
+   "winner": "IPSOS PUBLIC AFFAIRS, LLC"
+  },
+  "SPE60017C5012": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HTC71122CR001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "47QFCA25C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "47QFCA26C0001",
+   "followon_signed": "2026-04-17",
+   "confidence": "high",
+   "evidence": "Military OneSource services, new vendor from 2026-04-17 (same title).",
+   "winner": "LEIDOS, INC."
+  },
+  "PBGC01CT160019": {
+   "outcome": "PENDING",
+   "followon": "16PBGC26P0008",
+   "followon_signed": "2026-09-25",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "low",
+   "evidence": "Short purchase order to Wellington to mid-2027; looks like an extension."
+  },
+  "1605JW21C0013": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605JW26F00003",
+   "followon_signed": "2026-04-16",
+   "confidence": "medium",
+   "evidence": "Laredo Job Corps phase-in funds to Odle (new operator) from 2026-05-01 (keyword lookup).",
+   "winner": "ODLE MANAGEMENT GROUP, L.L.C."
+  },
+  "75P00120C00049": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "19AQMM20C0004": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "19AQMM26C0344",
+   "followon_signed": "2026-03-31",
+   "confidence": "high",
+   "evidence": "Nassau local guard, same incumbent, from 2026-08-01."
+  },
+  "693KA921C00018": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time furniture procurement"
+  },
+  "PBGC01CT160023": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SAQMMA17C0237": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HDEC0822C0013": {
+   "outcome": "EXCLUDED",
+   "evidence": "commissary location not identifiable"
+  },
+  "36C24622C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no matching follow-on (different VA site)"
+  },
+  "19AQMM20C0022": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "12319821C0004": {
+   "outcome": "KEPT",
+   "followon": "12319826C5002",
+   "followon_signed": "2026-09-28",
+   "confidence": "medium",
+   "evidence": "SNAP retailer investigations, same incumbent, from 2026-09-28 (smaller value)."
+  },
+  "36C26121C0023": {
+   "outcome": "EXCLUDED",
+   "evidence": "only modernization projects found, not maintenance"
+  },
+  "75D30124C18488": {
+   "outcome": "KEPT",
+   "followon": "75D30126C21285",
+   "followon_signed": "2026-08-31",
+   "confidence": "medium",
+   "evidence": "CDC patient-level EHR data, same incumbent, from 2026-09-01."
+  },
+  "91990020C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1305M423CNAAJ0021": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time construction"
+  },
+  "PBGC01CT150041": {
+   "outcome": "PENDING",
+   "followon": "16PBGC26C0004",
+   "followon_signed": "2026-03-27",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Emerging markets equity bridge contract to the incumbent."
+  },
+  "75Q80121C00005": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "75Q80125C00002",
+   "followon_signed": "2025-08-26",
+   "confidence": "high",
+   "evidence": "MEPS survey support, same incumbent, signed 2025."
+  },
+  "SPE60016C5009": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "SPE60326C5008",
+   "followon_signed": "2026-01-22",
+   "confidence": "high",
+   "evidence": "OCONUS COCO storage, same incumbent, from 2026-01-23."
+  },
+  "12314422C0098": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time construction"
+  },
+  "PBGC01CT160020": {
+   "outcome": "PENDING",
+   "followon": "16PBGC26P0010",
+   "followon_signed": "2026-09-25",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Short purchase order to the incumbent through mid-2027; looks like an extension."
+  },
+  "140A1620C0007": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "140A1626F0018",
+   "followon_signed": "2026-02-24",
+   "confidence": "high",
+   "evidence": "BIA water and power technical assistance and admin support, new vendor from 2026-03-01.",
+   "winner": "ECODATA ANALYTICS LLC"
+  },
+  "75H70420C00004": {
+   "outcome": "PENDING",
+   "followon": "75H70426C00001",
+   "followon_signed": "2026-02-03",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "high",
+   "evidence": "Bridge to the incumbent (EIT O&M)."
+  },
+  "1605JW21C0005": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605JW26F00001",
+   "followon_signed": "2026-03-13",
+   "confidence": "high",
+   "evidence": "Treasure Island Job Corps, new operator from 2026-03-16.",
+   "winner": "ARBOR E & T LLC"
+  },
+  "19AQMM24C0182": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time construction"
+  },
+  "36C24124C0040": {
+   "outcome": "EXCLUDED",
+   "evidence": "laundry orders are at other VA sites; no follow-on identified"
+  },
+  "1605C223C0027": {
+   "outcome": "KEPT",
+   "followon": "1605C226C0016",
+   "followon_signed": "2026-08-19",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Job Corps heavy-construction training, same incumbent, new award from 2026-08-21 after a short purchase order."
+  },
+  "47PF0020C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time A&E design"
+  },
+  "75D30124C18440": {
+   "outcome": "KEPT",
+   "followon": "75D30126F00001",
+   "followon_signed": "2026-09-29",
+   "attrs": [
+    "VEHICLE"
+   ],
+   "confidence": "medium",
+   "evidence": "CDC wastewater surveillance, same incumbent, from 2026-09-29."
+  },
+  "70LART21CPFB00001": {
+   "outcome": "PENDING",
+   "followon": "70LART26CPFB00002",
+   "followon_signed": "2026-06-30",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Three-month award to incumbent; permanent follow-on not visible."
+  },
+  "HQ051621C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on identified"
+  },
+  "1605JW20C0004": {
+   "outcome": "KEPT",
+   "followon": "1605JW26F00010",
+   "followon_signed": "2026-07-31",
+   "attrs": [
+    "VEHICLE"
+   ],
+   "confidence": "medium",
+   "evidence": "Little Rock Job Corps task order to the incumbent from 2026-08-01."
+  },
+  "HC108421C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "HC108426F0145",
+   "followon_signed": "2026-03-04",
+   "confidence": "medium",
+   "evidence": "eDiscovery BPA calls to the incumbent from 2026-03-04."
+  },
+  "70Z02325C93100001": {
+   "outcome": "EXCLUDED",
+   "evidence": "aircraft lease"
+  },
+  "19AQMM21C0149": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time construction"
+  },
+  "HQ085821C0010": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "HQ085826FE002",
+   "followon_signed": "2026-04-01",
+   "confidence": "low",
+   "evidence": "MDA quality and mission assurance support to a new vendor from 2026-05-03 (a second order went to A-P-T Research).",
+   "winner": "YULISTA SOLUTIONS, LLC"
+  },
+  "HS002121C0002": {
+   "outcome": "PENDING",
+   "followon": "HS002126CE011",
+   "followon_signed": "2026-06-30",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "low",
+   "evidence": "Four-month award to the incumbent starting the day after; a separate case-processing contract went to ASRC."
+  },
+  "70Z02318C2DAU0400": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "70Z02326F93130004",
+   "followon_signed": "2026-02-11",
+   "confidence": "low",
+   "evidence": "Coast Guard cutter UAS deployment services moved to Shield AI task orders from Feb 2026.",
+   "winner": "SHIELD AI INC"
+  },
+  "191BWC20C0003": {
+   "outcome": "PENDING",
+   "followon": "191BWC26C0043",
+   "followon_signed": "2026-03-31",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "One-year award to the incumbent after a 5.5-year contract; reads as a bridge."
+  },
+  "SAQMMA16C0155": {
+   "outcome": "EXCLUDED",
+   "evidence": "one-time fit-out"
+  },
+  "1605JE21C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no Montgomery follow-on in the pool"
+  },
+  "SPE60321C5011": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "SPE60326C5009",
+   "followon_signed": "2026-01-28",
+   "confidence": "high",
+   "evidence": "OCONUS COCO storage, same incumbent, from 2026-01-28."
+  },
+  "PBGC01CT170030": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "PBGC01CT150043": {
+   "outcome": "PENDING",
+   "followon": "16PBGC26C0003",
+   "followon_signed": "2026-03-27",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Emerging markets equity bridge to the incumbent."
+  },
+  "36C10B21C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on identified"
+  },
+  "PBGC01CT160016": {
+   "outcome": "PENDING",
+   "followon": "16PBGC26P0009",
+   "followon_signed": "2026-09-25",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "Short purchase order to the incumbent through mid-2027; looks like an extension."
+  },
+  "SPE60017C5030": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "SPE60326C5010",
+   "followon_signed": "2026-04-08",
+   "confidence": "medium",
+   "evidence": "AF fuels management services re-awarded to T Square and BSH (split) from 2026-05-01.",
+   "winner": "T SQUARE LOGISTICS SERVICES CORPORATION"
+  },
+  "12SAD121C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "12RADA26C0001",
+   "followon_signed": "2026-04-30",
+   "confidence": "high",
+   "evidence": "Rural water circuit rider program, same incumbent, from 2026-05-01."
+  },
+  "1605JE20C0007": {
+   "outcome": "KEPT",
+   "followon": "1605JE26C0002",
+   "followon_signed": "2026-07-29",
+   "confidence": "high",
+   "evidence": "B.L. Hooks Job Corps, same incumbent, from 2026-08-01 (found by keyword lookup)."
+  },
+  "FA860125C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "H9241522C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no clear follow-on (Broadleaf IT support orders signed Jan 2026 do not clearly match)"
+  },
+  "M9549421C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SPE60017C5032": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "SPE60326C5014",
+   "followon_signed": "2026-05-22",
+   "confidence": "high",
+   "evidence": "Alongside aircraft refueling re-awarded to Data Monitor Systems from 2026-05-22.",
+   "winner": "DATA MONITOR SYSTEMS INC"
+  },
+  "W912UM19C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "72062122C00001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "70CMSD21C00000002": {
+   "outcome": "PENDING",
+   "followon": "70CMSD27C00000001",
+   "followon_signed": "2026-11-30",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "low",
+   "evidence": "Short TR contract (4 months) and a LexisNexis 6-month award; permanent LEIDS follow-on not visible."
+  },
+  "2032H824C00001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW21C0006": {
+   "outcome": "KEPT",
+   "followon": "1605JE27C0002",
+   "followon_signed": "2026-11-12",
+   "confidence": "high",
+   "evidence": "Hubert Humphrey Job Corps, same incumbent, from 2026-12-01."
+  },
+  "47QFRA21C0002": {
+   "outcome": "PENDING",
+   "followon": "47QFRA26C0001",
+   "followon_signed": "2026-03-31",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "high",
+   "evidence": "DISA building automation bridge to the incumbent."
+  },
+  "FA300222C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA821422C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "75N90025C00004": {
+   "outcome": "KEPT",
+   "followon": "75N98027C00002",
+   "followon_signed": "2026-10-23",
+   "confidence": "high",
+   "evidence": "Health information management support, same incumbent, five years from 2026-11-01."
+  },
+  "N6817122C6000": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA489018C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT940225C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "N6134023C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE21C0013": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "47QFCA22C0006": {
+   "outcome": "LOST",
+   "followon": "47QFCA26C0002",
+   "followon_signed": "2026-08-31",
+   "winner": "INTEGRATED QUALITY SOLUTIONS, LLC",
+   "attrs": [
+    "CONSOLIDATION"
+   ],
+   "confidence": "high",
+   "evidence": "Managed services support for government-owned pharmaceutical and medical supplies, new vendor, 5 years from 2026-09-28 (one award replaces this and 47QFCA20C0003)."
+  },
+  "FA330021C0031": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "W912DR25C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "N0002420C4315": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE24C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "1605JE26C0001",
+   "followon_signed": "2026-04-30",
+   "confidence": "medium",
+   "evidence": "Gadsden Job Corps new contract from 2026-05-01.",
+   "winner": "CHUGACH SOLUTIONS ENTERPRISE, LLC"
+  },
+  "FA465425C0001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "FA465426F0009",
+   "followon_signed": "2026-06-18",
+   "confidence": "high",
+   "evidence": "Grissom base operations support: phase-in task order to Data Monitor from 2026-06-17 after a bridge to the incumbent.",
+   "winner": "DATA MONITOR SYSTEMS INC"
+  },
+  "SPE60017C5031": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "75H70124C00011": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "19AQMM18C0040": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "72061121C00004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW21C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "75P00125C00002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "W81K0024C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA461024C0002": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "FA461026F0061",
+   "followon_signed": "2026-03-30",
+   "confidence": "low",
+   "evidence": "Launch and range support moved to the Space Force Range Contract (Amentum task orders from 2026-04-01).",
+   "winner": "AMENTUM TECHNOLOGY, INC."
+  },
+  "75R60219C00001": {
+   "outcome": "LOST",
+   "followon": "75R60226F34001",
+   "followon_signed": "2026-07-27",
+   "winner": "CUSTOMER VALUE PARTNERS, LLC",
+   "attrs": [
+    "SPLIT",
+    "VEHICLE"
+   ],
+   "confidence": "medium",
+   "evidence": "OPTN contract broken into task orders to several vendors (CVP policy and committee support, AIR, GDIT); the incumbent UNOS is not among them."
+  },
+  "89233121CNA000172": {
+   "outcome": "LOST",
+   "followon": "89233126CNA000445",
+   "followon_signed": "2026-09-15",
+   "winner": "CHENEGA SENTINEL 360, LLC",
+   "confidence": "low",
+   "evidence": "NNSA security services; new vendor award for the Albuquerque complex from 2026-11-15."
+  },
+  "1605JW24C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA254825CB002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "2031JW26C00004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "86615425C00001": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "47QACA26F0243",
+   "followon_signed": "2026-05-29",
+   "confidence": "medium",
+   "evidence": "Oracle ULA and technical support to a new vendor from 2026-05-29.",
+   "winner": "V3GATE, LLC"
+  },
+  "N6883622C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "19AQMM24C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "TCC17HQC0006": {
+   "outcome": "LOST",
+   "followon": "2031JW26C00008",
+   "followon_signed": "2026-09-03",
+   "winner": "VISION SERVICE PLAN INSURANCE CO.",
+   "confidence": "medium",
+   "evidence": "OCC vision insurance underwriting/administration, new carrier from 2026-09-04."
+  },
+  "W81K0021C3001": {
+   "outcome": "LOST",
+   "followon": "W81K0026FA132",
+   "followon_signed": "2026-07-01",
+   "winner": "AIMS-USGP JV LLC",
+   "attrs": [
+    "VEHICLE"
+   ],
+   "confidence": "medium",
+   "evidence": "Therapeutic medical physicist services at BAMC to a new vendor from 2026-10-01."
+  },
+  "28321321C00060001": {
+   "outcome": "PENDING",
+   "followon": "28321327C00060001",
+   "followon_signed": "2026-11-02",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "low",
+   "evidence": "Two-month contract then a ten-month Ticket Program Manager award to the incumbent; reads as extension, no permanent award yet."
+  },
+  "N0018921CZ049": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "KEPT",
+   "followon": "M0026426C0001",
+   "followon_signed": "2025-11-25",
+   "confidence": "low",
+   "evidence": "NCCOSC professional support services, same incumbent, signed 2025."
+  },
+  "70B01C22C00000002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA489021C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA489023C0019": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "FA462523C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW22C0013": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "N3220525C5000": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW21C0017": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "N3220524C4090": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT001122C0016": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "80KSC023CA003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "W81K0425CA004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "N6817122C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HQ085820C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SAQMMA16C0064": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "16PBGC18C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE21C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "91990025C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "N0024421C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "70RSAT21CB0000008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "91990025C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SPE60423C8000": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE21C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "15DDHQ25C00000013": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SPE60017C5020": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SPE60322C5009": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE23C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "16PBGC23C0001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT001122C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW21C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT001126CE001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "H9240021C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "91990025C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "70Z02322C93110001": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HQ003422C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "47QFCA20C0003": {
+   "outcome": "LOST",
+   "followon": "47QFCA26C0002",
+   "followon_signed": "2026-08-31",
+   "winner": "INTEGRATED QUALITY SOLUTIONS, LLC",
+   "attrs": [
+    "CONSOLIDATION"
+   ],
+   "confidence": "high",
+   "evidence": "Same consolidated award as 47QFCA22C0006 (not independent of it)."
+  },
+  "75N98020C00002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HQ085821C0011": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "HQ085826FE004",
+   "followon_signed": "2026-05-19",
+   "confidence": "low",
+   "evidence": "MDA safety services to a new vendor from 2026-06-14.",
+   "winner": "A-P-T RESEARCH, INC."
+  },
+  "75N93020C00002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "140P1220C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE21C0003": {
+   "outcome": "PENDING",
+   "followon": "1605JW27F00001",
+   "followon_signed": "2026-10-30",
+   "attrs": [
+    "BRIDGE"
+   ],
+   "confidence": "medium",
+   "evidence": "12-month contingency task order to the incumbent for Keystone and Red Rock Job Corps."
+  },
+  "70FBR221C00000004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HQ085823C0003": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT003824C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "89243321CAU000003": {
+   "outcome": "KEPT",
+   "followon": "89303026CAU000031",
+   "followon_signed": "2026-09-11",
+   "confidence": "high",
+   "evidence": "DOE technical/training/administrative support, same incumbent, from 2026-11-03."
+  },
+  "1605JE21C0009": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SPE60017C5037": {
+   "outcome": "EXCLUDED",
+   "reason": "pre-cutoff follow-on",
+   "would_be": "LOST",
+   "followon": "SPE60326C5014",
+   "followon_signed": "2026-05-22",
+   "confidence": "high",
+   "evidence": "Same re-award to Data Monitor Systems as SPE60017C5032 (not independent of it).",
+   "winner": "DATA MONITOR SYSTEMS INC"
+  },
+  "SPE60324C5004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT001122C0006": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW21C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "140D8021C0002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JW21C0008": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "75FCMC20C0021": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found even by keyword"
+  },
+  "HT001424C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "86615623C00005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "SP470124C0014": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HC101316C0005": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "AID121C1700004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT001124C0007": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HQ085820C0004": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "1605JE21C0015": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "86614921C00002": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  },
+  "HT001123C0080": {
+   "outcome": "EXCLUDED",
+   "evidence": "no follow-on found"
+  }
+ }
+}
