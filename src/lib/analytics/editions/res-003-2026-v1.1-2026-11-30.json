@@ -1,0 +1,116 @@
+{
+  "publication": "RES-003",
+  "edition": "2026",
+  "methodologyVersion": "v1.1",
+  "citesMetrics": [
+    "OBS-001"
+  ],
+  "asOf": "2026-11-30T11:41:51.352Z",
+  "queryDefinition": {
+    "noticeTypes": [
+      "Solicitation",
+      "Combined Synopsis/Solicitation"
+    ],
+    "staleRule": "excluded: active rows not re-synced for 7 days whose response deadline and archive date are both past or absent",
+    "minActive": 30,
+    "topN": 25
+  },
+  "benchmark": {
+    "generatedAtNote": "2026-11-30T11:41:51.352Z",
+    "rows": [
+      {
+        "department": "DEPT OF DEFENSE",
+        "active": 15803,
+        "withSetAside": 7622,
+        "pct": 48.2
+      },
+      {
+        "department": "VETERANS AFFAIRS, DEPARTMENT OF",
+        "active": 1063,
+        "withSetAside": 655,
+        "pct": 61.6
+      },
+      {
+        "department": "HOMELAND SECURITY, DEPARTMENT OF",
+        "active": 421,
+        "withSetAside": 262,
+        "pct": 62.2
+      },
+      {
+        "department": "JUSTICE, DEPARTMENT OF",
+        "active": 404,
+        "withSetAside": 327,
+        "pct": 80.9
+      },
+      {
+        "department": "INTERIOR, DEPARTMENT OF THE",
+        "active": 361,
+        "withSetAside": 279,
+        "pct": 77.3
+      },
+      {
+        "department": "AGRICULTURE, DEPARTMENT OF",
+        "active": 335,
+        "withSetAside": 260,
+        "pct": 77.6
+      },
+      {
+        "department": "STATE, DEPARTMENT OF",
+        "active": 173,
+        "withSetAside": 6,
+        "pct": 3.5
+      },
+      {
+        "department": "ENERGY, DEPARTMENT OF",
+        "active": 164,
+        "withSetAside": 41,
+        "pct": 25
+      },
+      {
+        "department": "TRANSPORTATION, DEPARTMENT OF",
+        "active": 160,
+        "withSetAside": 75,
+        "pct": 46.9
+      },
+      {
+        "department": "HEALTH AND HUMAN SERVICES, DEPARTMENT OF",
+        "active": 133,
+        "withSetAside": 46,
+        "pct": 34.6
+      },
+      {
+        "department": "GENERAL SERVICES ADMINISTRATION",
+        "active": 104,
+        "withSetAside": 22,
+        "pct": 21.2
+      },
+      {
+        "department": "NATIONAL AERONAUTICS AND SPACE ADMINISTRATION",
+        "active": 96,
+        "withSetAside": 50,
+        "pct": 52.1
+      },
+      {
+        "department": "COMMERCE, DEPARTMENT OF",
+        "active": 77,
+        "withSetAside": 45,
+        "pct": 58.4
+      },
+      {
+        "department": "ENVIRONMENTAL PROTECTION AGENCY",
+        "active": 30,
+        "withSetAside": 22,
+        "pct": 73.3
+      }
+    ],
+    "fleetActive": 19440,
+    "fleetWithSetAside": 9731,
+    "fleetPct": 50.1,
+    "agenciesRanked": 14,
+    "agenciesExcluded": 20,
+    "minActive": 30,
+    "error": null
+  },
+  "approvedBy": null,
+  "approvedOn": null
+}
