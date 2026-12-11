@@ -19,7 +19,7 @@ Status: **idea** → **measuring** → **drafted** → **proving in Mindy** → 
 
 ## Log
 - 2026-12-10: Study 2: an order naming its parent vehicle is now one award, not a shared ceiling (Codex review, #3188): single-contract 679 / $127.9B -> 759 / $131.2B; multiple-award 169 -> 89.
-- 2026-12-11: Study 5 `run.py` fixed (Codex P2 on #3191): a failed or capped USAspending fetch now leaves `extended` unknown instead of "no". Re-run from scratch on 2026-12-11: `cases.csv` byte-identical (no fetch failed), so the 12 yes / 13 no / 31 unknown counts stand.
+- 2026-12-11: Study 5 `run.py` fixed (Codex P2 on #3191): a failed or capped USAspending fetch now leaves `extended` unknown instead of "no". Re-run from scratch on 2026-12-11: `cases.csv` byte-identical (no fetch failed), so the verified recount (38 identified: 8 yes / 10 no / 20 unknown) and the first-pass figures (56: 12 / 13 / 31) are both unchanged.
 - 2026-12-10: Study 2 tested inside Mindy (`docs/research/dod-announcements/mindy-app-test.md`): 8 of 8 sampled unmatched announced awards are absent from Mindy, 3 of 3 controls present; the announcement tables are live with the daily emails from early December, but no tool reads them yet and the archive is not loaded (#3192, #3193).
 - 2026-12-10: Study 5 pilot on public USAspending: 8 of 38 verifiably identified protesting incumbents got an extension or bridge; 18 decidable cases is too few to publish. Study 2 caveat added: (contract, amount) de-duplication can merge two real same-amount actions.
 - 2026-12-10: Study 2 numbers de-duplicated and reproducible (`headline.mts`, test); headline corrected from 946/1,015 to 848/911; FY2015 explained as a warehouse gap; dashboard v48. Study 6 drafted. `research-study` skill added.
