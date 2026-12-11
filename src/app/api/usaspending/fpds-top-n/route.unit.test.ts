@@ -107,4 +107,19 @@ describe('fpds-top-n — a failed category is unknown, never "no data"', () => {
     expect(json.failed_categories).toEqual([]);
     expect(json.top_departments).toEqual([]);
   });
+
+  it('unusable/unparsed category rows land in failed_categories with null total_obligation and are never cached', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const { category } = JSON.parse(String(init?.body || '{}'));
+      if (category === 'awarding_agency') {
+        return new Response(JSON.stringify({ results: [{ name: '', amount: 0 }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify(okBody(category)), { status: 200 });
+    }));
+    const { json } = await call();
+    expect(json.failed_categories).toEqual(['awarding_agency']);
+    expect(json.top_departments).toEqual([]);
+    expect(json.total_obligation).toBeNull();
+    expect(upsert).not.toHaveBeenCalled();
+  });
 });

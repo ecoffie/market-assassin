@@ -261,10 +261,10 @@ export function parseCategoryPass(
   if (!Array.isArray(body.results)) return null;
   const results: ParsedCategoryRow[] = [];
   for (const r of body.results) {
-    if (!r || typeof r !== 'object') return null;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
     const rec = r as Record<string, unknown>;
     const { name, amount } = rec;
-    if (typeof name !== 'string' || typeof amount !== 'number' || !Number.isFinite(amount)) return null;
+    if (typeof name !== 'string' || !name.trim() || typeof amount !== 'number' || !Number.isFinite(amount)) return null;
     const row: ParsedCategoryRow = { name, amount };
     if (typeof rec.code === 'string') row.code = rec.code;
     if (typeof rec.agency_abbreviation === 'string') row.agency_abbreviation = rec.agency_abbreviation;

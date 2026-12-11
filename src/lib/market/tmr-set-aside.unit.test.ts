@@ -11,10 +11,12 @@ describe('parseCategoryPass: a 200 is not data', () => {
     expect(parseCategoryPass(null, 100)).toBeNull();
   });
 
-  it('an entry without a string name or finite numeric amount invalidates the whole pass', () => {
+  it('an entry without a non-empty string name or finite numeric amount invalidates the whole pass', () => {
     expect(parseCategoryPass({ results: [{ name: 'DLA', amount: 5 }, { name: 'X' }] }, 100)).toBeNull();
     expect(parseCategoryPass({ results: [{ name: 'DLA', amount: null }] }, 100)).toBeNull();
     expect(parseCategoryPass({ results: [{ amount: 5 }] }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: [{ name: '', amount: 5 }] }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: [{ name: '   ', amount: 0 }] }, 100)).toBeNull();
     expect(parseCategoryPass({ results: [{ name: 'DLA', amount: Number.NaN }] }, 100)).toBeNull();
   });
 

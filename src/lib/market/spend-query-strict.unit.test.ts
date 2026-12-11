@@ -30,4 +30,18 @@ describe('fetchSpendingCategory strict mode', () => {
     const rows = await fetchSpendingCategory('recipient', {}, 5, 't', { strict: true });
     expect(rows.map((r) => r.uei)).toEqual(['LALWKM623MU7', 'PK8PM2GNVMP8']);
   });
+
+  it('unusable or unparsed category rows reject in strict mode (never coerced to 0 or empty)', async () => {
+    for (const body of [
+      { results: 'not-an-array' },
+      { results: [null] },
+      { results: [{ name: '', amount: 0 }] },
+      { results: [{ name: 'USDA', amount: null }] },
+      { results: [{ name: 'USDA', amount: '5000000' }] },
+    ]) {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+      await expect(fetchSpendingCategory('awarding_subagency', {}, 5, 't', { strict: true }))
+        .rejects.toThrow();
+    }
+  });
 });
