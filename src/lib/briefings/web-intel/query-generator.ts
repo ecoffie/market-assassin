@@ -7,9 +7,10 @@
 
 import { GeneratedQuery, WebIntelUserProfile } from './types';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { GROQ_FAST_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.1-8b-instant'; // Fast and cheap
+const GROQ_MODEL = GROQ_FAST_MODEL; // Fast and cheap
 
 /**
  * Check if Groq API is configured
@@ -56,7 +57,7 @@ export async function generateSearchQueries(
           },
         ],
         temperature: 0.7,
-        max_tokens: 1000,
+        ...groqChatParams(GROQ_MODEL, 1000),
       }),
       signal: AbortSignal.timeout(30000),
     });
