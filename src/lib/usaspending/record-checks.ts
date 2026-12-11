@@ -12,7 +12,7 @@
  * Fields NOT checked are listed in `passed_through` so a host never presents them as verified.
  */
 
-export const RECORD_CHECKS_VERSION = 'record-checks-v1';
+export const RECORD_CHECKS_VERSION = 'record-checks-v3';
 
 export interface RecordCheckInput {
   description: string | null;
