@@ -1,0 +1,129 @@
+{
+ "rows": [
+  {
+   "system": "Claude Haiku 5.5 + web search",
+   "kind": "web",
+   "status": "scored",
+   "caught": 21,
+   "positives": 28,
+   "recall": 0.75,
+   "right_field": 19,
+   "false_alarms": 1,
+   "negatives": 20,
+   "false_alarm_rate": 0.05,
+   "cost_usd": 0.12,
+   "p50_s": 9
+  },
+  {
+   "system": "Claude Sonnet 5.5 + web search",
+   "kind": "web",
+   "status": "scored",
+   "caught": 17,
+   "positives": 28,
+   "recall": 0.607,
+   "right_field": 17,
+   "false_alarms": 1,
+   "negatives": 20,
+   "false_alarm_rate": 0.05,
+   "cost_usd": 0.546,
+   "p50_s": 3.2
+  },
+  {
+   "system": "Claude Haiku 5.5, no web",
+   "kind": "none",
+   "status": "scored",
+   "caught": 17,
+   "positives": 28,
+   "recall": 0.607,
+   "right_field": 15,
+   "false_alarms": 1,
+   "negatives": 20,
+   "false_alarm_rate": 0.05,
+   "cost_usd": 0.026,
+   "p50_s": 5.1
+  },
+  {
+   "system": "GPT-6.1 Terra + web search",
+   "kind": "web",
+   "status": "scored",
+   "caught": 16,
+   "positives": 28,
+   "recall": 0.571,
+   "right_field": 16,
+   "false_alarms": 4,
+   "negatives": 20,
+   "false_alarm_rate": 0.2,
+   "cost_usd": 0.227,
+   "p50_s": 4.7
+  },
+  {
+   "system": "Claude Opus 5.5 + web search",
+   "kind": "web",
+   "status": "scored",
+   "caught": 14,
+   "positives": 28,
+   "recall": 0.5,
+   "right_field": 13,
+   "false_alarms": 3,
+   "negatives": 20,
+   "false_alarm_rate": 0.15,
+   "cost_usd": 3.668,
+   "p50_s": 11.5
+  },
+  {
+   "system": "Mindy today (Haiku 5.5 + Mindy data, no web)",
+   "kind": "mindy",
+   "status": "scored",
+   "caught": 8,
+   "positives": 28,
+   "recall": 0.286,
+   "right_field": 8,
+   "false_alarms": 1,
+   "negatives": 20,
+   "false_alarm_rate": 0.05,
+   "cost_usd": 0.042,
+   "p50_s": 5.2
+  },
+  {
+   "system": "Gemini 4 Neon + web search",
+   "kind": "web",
+   "status": "not scored: 16 of 48 calls failed"
+  }
+ ],
+ "meta": [
+  {
+   "label": "Test",
+   "value": "Record-error test, prompt record-errors-v1: each system reads one USAspending contract record and says which fields are wrong, if any, with the reason and the right value."
+  },
+  {
+   "label": "Cases",
+   "value": "48 FY2024–25 contract records: 28 with a hand-confirmed error (17 code/work mismatches, 7 placeholder recipients, 2 places of performance, 1 offer count, 1 end date) and 20 clean. 5 records excluded as uncertain."
+  },
+  {
+   "label": "How the cases were found",
+   "value": "Rules over 1,499 sampled award records flagged candidates; each was read by hand. Flags any system raised on a clean record were checked by hand: real errors were relabelled, uncertain records excluded."
+  },
+  {
+   "label": "Not errors",
+   "value": "A blank set-aside on a task order whose parent contract carries it (FPDS keeps it on the parent); USAspending business-category headings; a supplies contract performed at the vendor."
+  },
+  {
+   "label": "Caught",
+   "value": "Named a wrong field in the error’s category. False alarm: named any wrong field on a clean record."
+  },
+  {
+   "label": "Run",
+   "value": "Through OpenRouter, temperature 0, 2026-12-06. Web search is OpenRouter’s web plugin (5 results); its fee is not in the cost. Cost from token counts times listed prices, not a bill."
+  },
+  {
+   "label": "Code",
+   "value": "scripts/record-errors-eval and src/lib/evals/record-errors in the market-assassin repository."
+  },
+  {
+   "label": "build-record-errors.cjs",
+   "value": "// Builds record-errors-results.json for the benchmarks dashboard from the record-error test's run files (after regrade).\n// A system with more than 10% failed calls is shown as not scored, never as a score.\nconst fs = require('fs');\nconst dir = require('path').join(__dirname, '..', 'record-errors-eval/out/runs');\nconst names = {\n  'haiku-5.5 + web': ['Claude Haiku 5.5 + web search', 'web'],\n  'sonnet-5.5 + web': ['Claude Sonnet 5.5 + web search', 'web'],\n  'haiku-5.5 (no web)': ['Claude Haiku 5.5, no web', 'none'],\n  'gpt-6.1-terra + web': ['GPT-6.1 Terra + web search', 'web'],\n  'opus-5.5 + web': ['Claude Opus 5.5 + web search', 'web'],\n  'mindy (haiku-5.5 + Mindy data)': ['Mindy today (Haiku 5.5 + Mindy data, no web)', 'mindy'],\n  'gemini-4-neon + web': ['Gemini 4 Neon + web search', 'web'],\n};\nconst r3 = (v) => v == null ? null : Math.round(v * 1000) / 1000;\nconst runs = Object.fromEntries(fs.readdirSync(dir).map((f) => { const j = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8')); return [j.summary.system, j]; }));\nconst rows = Object.entries(names).map(([id, [label, kind]]) => {\n  const j = runs[id];\n  if (!j) return { system: label, kind, status: 'not run yet' };\n  const s = j.summary, n = j.rows.length, failed = j.rows.filter((x) => !x.ok).length;\n  if (failed / n > 0.1) return { system: label, kind, status: `not scored: ${failed} of ${n} calls failed` };\n  return {\n    system: label, kind, status: failed ? `scored (${failed} of ${n} calls failed, counted as no answer)` : 'scored',\n    caught: s.caught, positives: s.positives, recall: r3(s.recall), right_field: s.right_part,\n    false_alarms: s.false_alarms, negatives: s.negatives, false_alarm_rate: r3(s.false_alarm_rate),\n    cost_usd: s.cost_usd_total == null ? null : Math.round(s.cost_usd_total * 1000) / 1000,\n    p50_s: Math.round(s.ms_p50 / 100) / 10,\n  };\n}).sort((a, b) => (b.recall ?? -1) - (a.recall ?? -1) || (a.false_alarm_rate ?? 1) - (b.false_alarm_rate ?? 1));\nconst meta = [\n  { label: 'Test', value: 'Record-error test, prompt record-errors-v1: each system reads one USAspending contract record and says which fields are wrong, if any, with the reason and the right value.' },\n  { label: 'Cases', value: '48 FY2024–25 contract records: 28 with a hand-confirmed error (17 code/work mismatches, 7 placeholder recipients, 2 places of performance, 1 offer count, 1 end date) and 20 clean. 5 records excluded as uncertain.' },\n  { label: 'How the cases were found', value: 'Rules over 1,499 sampled award records flagged candidates; each was read by hand. Flags any system raised on a clean record were checked by hand: real errors were relabelled, uncertain records excluded.' },\n  { label: 'Not errors', value: 'A blank set-aside on a task order whose parent contract carries it (FPDS keeps it on the parent); USAspending business-category headings; a supplies contract performed at the vendor.' },\n  { label: 'Caught', value: 'Named a wrong field in the error’s category. False alarm: named any wrong field on a clean record.' },\n  { label: 'Run', value: 'Through OpenRouter, temperature 0, 2026-12-06. Web search is OpenRouter’s web plugin (5 results); its fee is not in the cost. Cost from token counts times listed prices, not a bill.' },\n  { label: 'Code', value: 'scripts/record-errors-eval and src/lib/evals/record-errors in the market-assassin repository.' },\n  { label: 'build-record-errors.cjs', value: fs.readFileSync(__filename, 'utf8'), type: 'code', lang: 'javascript' },\n];\nfs.mkdirSync(__dirname + '/out', { recursive: true });\nfs.writeFileSync(__dirname + '/out/record-errors-results.json', JSON.stringify({ rows, meta }, null, 1));\nconsole.log(rows.map((r) => `${r.system} | ${r.status} | ${r.caught}/${r.positives} fa ${r.false_alarms}/${r.negatives}`).join('\\n'));\n",
+   "type": "code",
+   "lang": "javascript"
+  }
+ ]
+}

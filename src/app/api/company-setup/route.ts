@@ -19,6 +19,7 @@ import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 import { ensureFreeSettingsRow } from '@/lib/onboarding/ensure-free-settings-row';
 import { applyLegalName } from '@/lib/vault/legal-name';
+import { acquireVaultWriteLease, captureVaultEpoch, vaultFenceRefusal } from '@/lib/vault/write-fence';
 
 const ACTIONS: SetupAction[] = ['confirm', 'accept_all', 'skip'];
 
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
     // requireStrongAuth: the weak-auth sweep measured that the default path trusts ANY
     // staff email with no credential. This route writes a user's own profile, so it takes
     // the strong path rather than the permissive default.
+    const epoch = await captureVaultEpoch(String(body.email || '').trim());
     const auth = await verifyUserOwnsEmail(request, body.email, { requireStrongAuth: true });
     if (!auth.authenticated || !auth.email) {
       return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
@@ -81,62 +83,75 @@ export async function POST(request: NextRequest) {
     // ── Screen 2 patch. For skip this is `{}` and adds nothing.
     Object.assign(notif, outcome.profile);
 
-    let createdRow = false;
-    if (Object.keys(notif).length) {
-      // ── A MISSING ROW IS NOT A WRITE (P0-E). A bare `.update()` against a user with no settings
-      // row matched zero rows and answered success. The row is established through the ONE
-      // canonical helper (P0-H: Free defaults if missing, never touches an existing row, safe
-      // under concurrency), then patched with ONLY the keys above via a counted update. A NULL or
-      // zero count is a failure, never "done" (INT-005 / Bug Prevention Rule #11).
-      const fail = (message: string) => {
-        // Surface the write failure — a silent one would look identical to a skip.
-        console.error('[company-setup] profile update failed:', message);
-        return NextResponse.json({ success: false, error: message, path: destination.path }, { status: 500 });
-      };
-
-      const ensured = await ensureFreeSettingsRow(sb, email);
-      if (ensured.outcome === 'failed') return fail(ensured.error);
-      createdRow = ensured.outcome === 'created';
-
-      const { count: updated, error } = await sb.from('user_notification_settings')
-        .update({ ...notif, updated_at: new Date().toISOString() }, { count: 'exact' })
-        .eq('user_email', email);
-      if (error) return fail(error.message);
-      if (updated == null) return fail('settings update count unknown');
-      if (updated === 0) return fail('settings row could not be written');
+    // Fence Vault identity reads/writes (applyLegalName -> user_identity_profile) with the
+    // shared owner lease before mutating any profile tables, so a concurrent Vault/account
+    // delete can never race with setup and leave a Vault row behind.
+    const lease = screen1.company_name ? await acquireVaultWriteLease(email, epoch) : null;
+    if (lease && !lease.ok) {
+      const refusal = vaultFenceRefusal(lease);
+      return NextResponse.json({ success: false, error: refusal.error, path: destination.path }, { status: refusal.status });
     }
 
-    let companyName: { outcome: string; reason?: string } | null = null;
-    if (screen1.company_name) {
-      const r = await applyLegalName(sb, email, screen1.company_name, 'onboarding');
-      if (r.outcome === 'failed') {
-        console.error('[company-setup] company name write failed:', r.error);
-        return NextResponse.json({ success: false, error: 'Could not save company name', path: destination.path }, { status: 500 });
+    try {
+      let createdRow = false;
+      if (Object.keys(notif).length) {
+        // ── A MISSING ROW IS NOT A WRITE (P0-E). A bare `.update()` against a user with no settings
+        // row matched zero rows and answered success. The row is established through the ONE
+        // canonical helper (P0-H: Free defaults if missing, never touches an existing row, safe
+        // under concurrency), then patched with ONLY the keys above via a counted update. A NULL or
+        // zero count is a failure, never "done" (INT-005 / Bug Prevention Rule #11).
+        const fail = (message: string) => {
+          // Surface the write failure — a silent one would look identical to a skip.
+          console.error('[company-setup] profile update failed:', message);
+          return NextResponse.json({ success: false, error: message, path: destination.path }, { status: 500 });
+        };
+
+        const ensured = await ensureFreeSettingsRow(sb, email);
+        if (ensured.outcome === 'failed') return fail(ensured.error);
+        createdRow = ensured.outcome === 'created';
+
+        const { count: updated, error } = await sb.from('user_notification_settings')
+          .update({ ...notif, updated_at: new Date().toISOString() }, { count: 'exact' })
+          .eq('user_email', email);
+        if (error) return fail(error.message);
+        if (updated == null) return fail('settings update count unknown');
+        if (updated === 0) return fail('settings row could not be written');
       }
-      companyName = { outcome: r.outcome, reason: r.reason };
-    }
 
-    if (screen1.business_description) {
-      const { error } = await sb.from('user_business_profiles')
-        .upsert({
-          user_email: email,
-          business_description: screen1.business_description,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_email' });
-      if (error) console.error('[company-setup] description upsert failed:', error.message);
-    }
+      let companyName: { outcome: string; reason?: string } | null = null;
+      if (screen1.company_name) {
+        const r = await applyLegalName(sb, email, screen1.company_name, 'onboarding');
+        if (r.outcome === 'failed') {
+          console.error('[company-setup] company name write failed:', r.error);
+          return NextResponse.json({ success: false, error: 'Could not save company name', path: destination.path }, { status: 500 });
+        }
+        companyName = { outcome: r.outcome, reason: r.reason };
+      }
 
-    return NextResponse.json({
-      success: true,
-      path: destination.path,
-      wrote: Object.keys(notif),
-      created_settings_row: createdRow,
-      // 'written' (user_entered) or 'kept' with the reason (protected_sam / protected_admin /
-      // protected_unknown / unchanged) — a kept name is reported, never claimed as saved.
-      company_name: companyName,
-      provenance: outcome.profile.naics_source ?? null,
-      reason: outcome.reason,
-    });
+      if (screen1.business_description) {
+        const { error } = await sb.from('user_business_profiles')
+          .upsert({
+            user_email: email,
+            business_description: screen1.business_description,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: 'user_email' });
+        if (error) console.error('[company-setup] description upsert failed:', error.message);
+      }
+
+      return NextResponse.json({
+        success: true,
+        path: destination.path,
+        wrote: Object.keys(notif),
+        created_settings_row: createdRow,
+        // 'written' (user_entered) or 'kept' with the reason (protected_sam / protected_admin /
+        // protected_unknown / unchanged) — a kept name is reported, never claimed as saved.
+        company_name: companyName,
+        provenance: outcome.profile.naics_source ?? null,
+        reason: outcome.reason,
+      });
+    } finally {
+      if (lease?.ok) await lease.release();
+    }
   } catch (err) {
     console.error('[company-setup] failed:', err);
     return NextResponse.json({ success: false, error: 'setup failed' }, { status: 500 });

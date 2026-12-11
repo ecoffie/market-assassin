@@ -7,21 +7,23 @@ import {
   isExcludedFromMetrics,
   isCampaignExcludedEmail,
   isInternalTestAccount,
-  INTERNAL_CANARY_EMAILS,
   internalTestEmails,
 } from './campaign-exclusions';
 
-describe('internal billing canary accounts', () => {
-  it('are excluded from metrics and campaigns (case-insensitive)', () => {
-    for (const e of INTERNAL_CANARY_EMAILS) {
-      expect(isExcludedFromMetrics(e)).toBe(true);
-      expect(isExcludedFromMetrics(e.toUpperCase())).toBe(true);
-      expect(isCampaignExcludedEmail(e)).toBe(true);
-    }
-  });
+describe('private campaign exclusion lists', () => {
+  afterEach(() => vi.unstubAllEnvs());
 
-  it('does not exclude a real customer', () => {
-    expect(isExcludedFromMetrics('fixture-member-1@example.com')).toBe(false);
+  it('excludes canaries, comped accounts and advocates from campaigns and metrics', () => {
+    vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', JSON.stringify({
+      internalCanaries: [' CANARY@example.com '],
+      compTestimonial: ['comp@example.com'],
+      advocates: [{ email: 'advocate@example.com' }],
+    }));
+    for (const email of ['canary@example.com', 'comp@example.com', 'advocate@example.com']) {
+      expect(isExcludedFromMetrics(email.toUpperCase())).toBe(true);
+      expect(isCampaignExcludedEmail(email)).toBe(true);
+    }
+    expect(isExcludedFromMetrics('customer@example.com')).toBe(false);
     expect(isExcludedFromMetrics(null)).toBe(false);
   });
 });

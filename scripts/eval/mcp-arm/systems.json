@@ -1,0 +1,12 @@
+{
+  "note": "Ask Mindy model candidates, each answering with the Mindy MCP tools only. Prices USD per 1M tokens from the repo's OpenRouter model lists (2026-12-06); OpenRouter's reported usage.cost is used when present.",
+  "systems": [
+    { "id": "opus-5.5-medium", "model": "anthropic/claude-opus-5.5", "price_in_per_m": 4, "price_out_per_m": 20, "extra_body": { "reasoning": { "effort": "medium" } } },
+    { "id": "opus-5.5-high", "model": "anthropic/claude-opus-5.5", "price_in_per_m": 4, "price_out_per_m": 20, "extra_body": { "reasoning": { "effort": "high" } } },
+    { "id": "sonnet-5.5-medium", "model": "anthropic/claude-sonnet-5.5", "price_in_per_m": 2, "price_out_per_m": 10, "extra_body": { "reasoning": { "effort": "medium" } } },
+    { "id": "haiku-5.5-medium", "model": "anthropic/claude-haiku-5.5", "price_in_per_m": 0.8, "price_out_per_m": 4, "extra_body": { "reasoning": { "effort": "medium" } } },
+    { "id": "terra-6.1-low", "model": "openai/gpt-6.1-terra", "price_in_per_m": 1.25, "price_out_per_m": 10, "extra_body": { "reasoning": { "effort": "low" } } },
+    { "id": "terra-6.1-medium", "model": "openai/gpt-6.1-terra", "price_in_per_m": 1.25, "price_out_per_m": 10, "extra_body": { "reasoning": { "effort": "medium" } } },
+    { "id": "gpt-4o-current", "model": "openai/gpt-4o", "price_in_per_m": 2.5, "price_out_per_m": 10 }
+  ]
+}

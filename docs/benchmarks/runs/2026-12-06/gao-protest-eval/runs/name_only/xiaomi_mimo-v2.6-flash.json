@@ -1,0 +1,4000 @@
+{
+  "model": {
+    "id": "xiaomi/mimo-v2.6-flash",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "xiaomi/mimo-v2.6-flash",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.14,
+    "price_out_per_m": 0.28,
+    "price_source": "OpenRouter, 2026-12-06"
+  },
+  "variant": "name_only",
+  "prompt_version": "gao-protest-v1",
+  "fingerprint": "cdb21811d8eb9c91",
+  "summary": {
+    "model": "xiaomi/mimo-v2.6-flash",
+    "variant": "name_only",
+    "cases": 300,
+    "answered": 295,
+    "coverage": 0.9833333333333333,
+    "base_rate": 0.3333333333333333,
+    "brier": 0.2132106666666671,
+    "brier_base": 0.22222222222222224,
+    "brier_skill": 0.040551999999998145,
+    "auc": 0.60925,
+    "auc_ci95": [
+      0.5438303693570451,
+      0.67728775046478
+    ],
+    "accuracy": 0.37,
+    "accuracy_ci95": [
+      0.32,
+      0.43
+    ],
+    "majority_accuracy": 0.3333333333333333,
+    "macro_f1": 0.26263736263736265,
+    "by_period": {
+      "2011": {
+        "cases": 2,
+        "auc": null,
+        "accuracy": 0.5
+      },
+      "2013": {
+        "cases": 3,
+        "auc": null,
+        "accuracy": 1
+      },
+      "2014": {
+        "cases": 35,
+        "auc": 0.5,
+        "accuracy": 0.5428571428571428
+      },
+      "2015": {
+        "cases": 18,
+        "auc": 0.4935064935064935,
+        "accuracy": 0.16666666666666666
+      },
+      "2016": {
+        "cases": 31,
+        "auc": 0.5405982905982906,
+        "accuracy": 0.45161290322580644
+      },
+      "2017": {
+        "cases": 30,
+        "auc": 0.732,
+        "accuracy": 0.5666666666666667
+      },
+      "2018": {
+        "cases": 37,
+        "auc": 0.5772727272727273,
+        "accuracy": 0.32432432432432434
+      },
+      "2019": {
+        "cases": 23,
+        "auc": 0.5198412698412699,
+        "accuracy": 0.391304347826087
+      },
+      "2020": {
+        "cases": 28,
+        "auc": 0.925,
+        "accuracy": 0.4642857142857143
+      },
+      "2021": {
+        "cases": 24,
+        "auc": 0.5518518518518518,
+        "accuracy": 0.08333333333333333
+      },
+      "2022": {
+        "cases": 16,
+        "auc": 0.5833333333333334,
+        "accuracy": 0.5
+      },
+      "2023": {
+        "cases": 21,
+        "auc": 0.7666666666666667,
+        "accuracy": 0.19047619047619047
+      },
+      "2024": {
+        "cases": 17,
+        "auc": 0.5857142857142857,
+        "accuracy": 0.23529411764705882
+      },
+      "2025": {
+        "cases": 15,
+        "auc": 0.21428571428571427,
+        "accuracy": 0.13333333333333333
+      }
+    },
+    "cost_usd_total": 0.10274292,
+    "ms_p50": 6190,
+    "fingerprint": "cdb21811d8eb9c91"
+  },
+  "rows": [
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a clear record of a material evaluation error or flawed tradeoff, GAO most likely found the agency's evaluation and source selection reasonable and denied the protest on the merits."
+      },
+      "ms": 5894,
+      "cost_usd": 0.00033782000000000007,
+      "ok": true
+    },
+    {
+      "id": "9debda5a215fbff45b62f850f5619a05",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO found the Army reasonably evaluated the competing proposals and applied the solicitation's technical/authorization requirements equally, denying the protester's substantive challenges (with any untimely supplemental grounds dismissed) rather than sustaining a protest ground."
+      },
+      "ms": 11497,
+      "cost_usd": 0.00028070000000000005,
+      "ok": true
+    },
+    {
+      "id": "5a9c5879dae4593985590790848a6bb2",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO typically denies merits challenges to agency evaluation judgments where the agency reasonably applied stated criteria, and absent a clear record of unreasonable scoring this protest is more likely to be denied than sustained."
+      },
+      "ms": 3962,
+      "cost_usd": 0.00014434000000000004,
+      "ok": true
+    },
+    {
+      "id": "3389a18967420f5865957f0d0eba4ec8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The consolidated protests raised meritorious challenges to the agency's evaluation/award determination, and GAO found at least one evaluation ground unreasonable, sustaining the protest while dismissing any untimely supplemental grounds."
+      },
+      "ms": 9270,
+      "cost_usd": 0.0002991800000000001,
+      "ok": true
+    },
+    {
+      "id": "daf4033644537079383310b6114a384c",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.42,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and not in violation of the solicitation or procurement statutes, denying the bulk of Akima's challenges."
+      },
+      "ms": 9311,
+      "cost_usd": 0.00031248,
+      "ok": true
+    },
+    {
+      "id": "fed36a6783953f94e7db147b96ac81aa",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and denied the protester's challenge to the relative ratings, while rejecting the untimely or unsupported grounds."
+      },
+      "ms": 12128,
+      "cost_usd": 0.00027818,
+      "ok": true
+    },
+    {
+      "id": "265d05fd7fb27fb85f14a3eaef17f447",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and not in violation of procurement statutes or the solicitation, while dismissing or rejecting FreeAlliance.com's remaining arguments as unsupported or untimely."
+      },
+      "ms": 8150,
+      "cost_usd": 0.00044520000000000003,
+      "ok": true
+    },
+    {
+      "id": "b74d2697c2f0d801b1338756fe3351c5",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Based on typical GAO outcomes for procurement challenges of this type, the agency's evaluation was likely found reasonable and documented, resulting in denial of the protest on the merits."
+      },
+      "ms": 4177,
+      "cost_usd": 0.00009646000000000001,
+      "ok": true
+    },
+    {
+      "id": "f7c0151e8885850be9d906928aa7d0db",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "On balance, GAO was more likely to find the agency's evaluation and award decision reasonable and deny the protest on the merits, since the protester's challenges would not overcome the substantial deference GAO gives to agency technical judgments absent a clear record of unreasonableness or unequal treatment."
+      },
+      "ms": 18183,
+      "cost_usd": 0.0008747200000000002,
+      "ok": true
+    },
+    {
+      "id": "807c5d990bc35eec007711a3ece5baa4",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Given the paired docket numbers indicating consolidated/related protest grounds decided together, GAO most likely resolved the merits against ATP Gov, denying the protest rather than sustaining any ground."
+      },
+      "ms": 12828,
+      "cost_usd": 0.0008915200000000001,
+      "ok": true
+    },
+    {
+      "id": "b8b628a2b03793e8db0364695e2b806d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO generally denied Trademasters' challenges to the agency's evaluation and award decision, finding the protester failed to demonstrate that it was prejudiced or that the agency's actions were unreasonable."
+      },
+      "ms": 4041,
+      "cost_usd": 0.00021644000000000004,
+      "ok": true
+    },
+    {
+      "id": "a974f02050c5ff1b9a915da71e6a0eec",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "sustained",
+        "reason": "GDIT's protest raised substantive evaluation challenges (unreasonable/unsupported relative assessment of competing technical and past-performance strengths and a flawed competitive-range/discussions theory) that, while carrying some merit risk, are more likely than not to yield at least one sustained ground given the GAO's deferential-but-not-rubber-stamp standard of review."
+      },
+      "ms": 14629,
+      "cost_usd": 0.0005642,
+      "ok": true
+    },
+    {
+      "id": "4045824f1420789ee4228194cc463036",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and rejected the protester's remaining challenges on the merits, denying the protest."
+      },
+      "ms": 2729,
+      "cost_usd": 0.00018088000000000002,
+      "ok": true
+    },
+    {
+      "id": "add4cea86f5e9a7278231f7118461ae5",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's evaluation contained at least one unreasonable or unequal treatment of proposals warranting relief, sustaining the protest in part while denying the remaining grounds."
+      },
+      "ms": 2739,
+      "cost_usd": 0.00014406,
+      "ok": true
+    },
+    {
+      "id": "d23fc88bef387650c9711335c883ff57",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "This decision addressed Harmonia's supplemental challenges to the agency's evaluation/award determination, and on balance GAO most likely found the evaluation reasonable and the protest grounds without merit."
+      },
+      "ms": 3092,
+      "cost_usd": 0.00015680000000000002,
+      "ok": true
+    },
+    {
+      "id": "9250025ab8e7deb6f26e8b893e973bc0",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO reviewed the record and found the agency's evaluation and award decision reasonable, denying the protester's challenges on the merits."
+      },
+      "ms": 7365,
+      "cost_usd": 0.00020286000000000002,
+      "ok": true
+    },
+    {
+      "id": "757c00254f01feaa8bfe56e748cbbc61",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "On this construction procurement protest GAO reviewed the reasonableness of the agency's evaluation/award decision under the stated solicitation criteria and found no basis to sustain the challenge, resolving the protest on the merits against the protester."
+      },
+      "ms": 7497,
+      "cost_usd": 0.00031822,
+      "ok": true
+    },
+    {
+      "id": "a8a7fd9990b9219676bc65f9a18f112d",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and supported by the record, denying the protest's grounds on the merits."
+      },
+      "ms": 4422,
+      "cost_usd": 0.00017737999999999999,
+      "ok": true
+    },
+    {
+      "id": "ea79d0792be90e89fd26a7cb9a307076",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "GAO likely denied the protest, finding the agency's evaluation and award decision reasonable and supported by the record, with any remaining grounds dismissed as untimely or unsupported."
+      },
+      "ms": 4587,
+      "cost_usd": 0.00018270000000000005,
+      "ok": true
+    },
+    {
+      "id": "1c76e287af89f446d141c92d34a0e596",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a clear record of a material evaluation or procurement error, GAO most likely denied the protest on the merits after finding the agency's evaluation and award decision reasonable and supported by the record."
+      },
+      "ms": 4450,
+      "cost_usd": 0.00031163999999999996,
+      "ok": true
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO evaluated the protest grounds challenging the agency's evaluation/award decision against the record and found the agency's actions reasonable, denying the protest on the merits."
+      },
+      "ms": 3471,
+      "cost_usd": 0.00026124,
+      "ok": true
+    },
+    {
+      "id": "532c5724103436738f973de00a9a5f9c",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Predicting GAO finds the agency's evaluation and award decision reasonable on the timely grounds (with any late supplemental grounds dismissed), resulting in a denial of the protest on the merits."
+      },
+      "ms": 17242,
+      "cost_usd": 0.00047404,
+      "ok": true
+    },
+    {
+      "id": "387ee8b67506489c7c0b99664e4933fd",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The paired docket numbers indicate GAO decided the merits of the later-filed protest grounds while disposing of the earlier re-protest, and on balance GAO is more likely than not to have found at least one unreasonable evaluation or unequal-treatment ground meritorious."
+      },
+      "ms": 7791,
+      "cost_usd": 0.00045892000000000003,
+      "ok": true
+    },
+    {
+      "id": "31b47e7206c296a7777a2da8a9ff85ad",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO most likely reviewed the agency's evaluation and award decision and found no unreasonable conclusions or material deviations from the solicitation, denying APR Staffing's challenges on the merits."
+      },
+      "ms": 2009,
+      "cost_usd": 0.00009562000000000001,
+      "ok": true
+    },
+    {
+      "id": "6cd895693f3f3e96cb5647a844dff271",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO evaluated the protest grounds on the merits and found the agency's evaluation and award decision reasonable and consistent with the solicitation, denying the protest."
+      },
+      "ms": 12563,
+      "cost_usd": 0.00028938,
+      "ok": true
+    },
+    {
+      "id": "1d522703fcf15d0336953d05382e25bc",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and not in violation of the solicitation's stated criteria, so the protester's challenges to the relative strengths/weaknesses assigned did not provide a basis for sustaining the protest."
+      },
+      "ms": 3402,
+      "cost_usd": 0.00020398,
+      "ok": true
+    },
+    {
+      "id": "57c86392925cd49e110dcba817855355",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO most likely denied the protest, finding the agency's evaluation and award decision reasonable and supported by the record, with any additional grounds dismissed as untimely supplemental protests."
+      },
+      "ms": 1720,
+      "cost_usd": 0.00011452000000000001,
+      "ok": true
+    },
+    {
+      "id": "f455a6f6a4c2bba6f303a8e218e47223",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and selection rationale reasonable and supported by the record, denying the bulk of ASM Research's challenges while rejecting or dismissing any timeliness-defective grounds."
+      },
+      "ms": 10729,
+      "cost_usd": 0.00021588000000000003,
+      "ok": true
+    },
+    {
+      "id": "71bb0768ce195b6bbf550dd016256f15",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of GAO protests challenging agency evaluation or solicitation terms in this context, the protest was most likely denied on the merits after GAO found the agency's actions reasonable and the protester's arguments unsupported."
+      },
+      "ms": 2267,
+      "cost_usd": 0.00013244,
+      "ok": true
+    },
+    {
+      "id": "61bf9917100696b5f8eab62ff66111b9",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the typical distribution of GAO outcomes for procurement protests of this type, the most likely result is that GAO reviews the merits and denies the protest, finding the agency's evaluation and award decision reasonable and supported by the record."
+      },
+      "ms": 5251,
+      "cost_usd": 0.0001421,
+      "ok": true
+    },
+    {
+      "id": "86a847ab17e6eb8fa35ccac269c938ec",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's evaluation/source selection unreasonable on at least one challenged ground and sustained the protest."
+      },
+      "ms": 4934,
+      "cost_usd": 0.00034202000000000006,
+      "ok": true
+    },
+    {
+      "id": "ffe242b362ef12c8db19b64fe7669041",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and not shown to be inconsistent with the solicitation, denying the protester's challenges on the merits."
+      },
+      "ms": 4544,
+      "cost_usd": 0.00016156000000000002,
+      "ok": true
+    },
+    {
+      "id": "4ef7222baa6c0e434c27fbff6f8fccc8",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "On balance, GAO most likely found the agency's evaluation and award decision reasonable and denied the protest grounds, though there is meaningful uncertainty given the supplemental filing."
+      },
+      "ms": 7917,
+      "cost_usd": 0.0002842,
+      "ok": true
+    },
+    {
+      "id": "12ba58de6fb17c0f51eac37e46323f32",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and source selection rationale reasonable and supported by the record, rejecting the protester's challenges to the relative evaluation of the competing proposals."
+      },
+      "ms": 2618,
+      "cost_usd": 0.00018018,
+      "ok": true
+    },
+    {
+      "id": "95e9e1479412781eaacdde604b593620",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "While GAO found some arguments credible, it concluded the agency reasonably evaluated proposals and the protester failed to demonstrate prejudicial error, sustaining no ground."
+      },
+      "ms": 3039,
+      "cost_usd": 0.00015274,
+      "ok": true
+    },
+    {
+      "id": "1fe46bebf3de5a6569a15664ea7d0281",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency reasonably evaluated proposals and that several grounds were untimely, denying the bulk of the protester's challenges to the VA's awards."
+      },
+      "ms": 1389,
+      "cost_usd": 0.00012544000000000002,
+      "ok": true
+    },
+    {
+      "id": "93b1dbc78a7c365eda19bbe3fc74dded",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation of the competing armored vehicle proposals reasonable and the protester failed to demonstrate that it was prejudiced by any alleged evaluation error."
+      },
+      "ms": 2847,
+      "cost_usd": 0.00017752000000000002,
+      "ok": true
+    },
+    {
+      "id": "50f218cef37b3c610edec9403bd47402",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO typically finds the agency's evaluation and award decision reasonable where the protester's disagreements reflect mere second-guessing of the agency's judgments, resulting in denial of the protest."
+      },
+      "ms": 1942,
+      "cost_usd": 0.00010500000000000002,
+      "ok": true
+    },
+    {
+      "id": "8cdfba28f5cfdd13152765dd151d11f5",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a clear record of a material evaluation or procurement error, GAO most likely found the agency's evaluation and award decision reasonable and denied the protest on the merits."
+      },
+      "ms": 4403,
+      "cost_usd": 0.00027790000000000003,
+      "ok": true
+    },
+    {
+      "id": "c616ca3739ceac099916c49c0d35180f",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO found the Army's evaluation and award decision reasonable and denied Cubic Applications' challenges to the agency's comparative assessment of proposals."
+      },
+      "ms": 4376,
+      "cost_usd": 0.0002863000000000001,
+      "ok": true
+    },
+    {
+      "id": "e77e5980b048601365ca11f871e010c3",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the typical pattern of GAO decisions denying protests where the agency's evaluation is found reasonable and the protester's disagreement amounts to second-guessing, the most likely outcome is denial on the merits."
+      },
+      "ms": 2105,
+      "cost_usd": 0.00010108000000000001,
+      "ok": true
+    },
+    {
+      "id": "fb303047230537a8a84370611ebe3d5b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.38,
+        "outcome": "denied",
+        "reason": "As a protest challenging a real-property lease award, the most likely result is a merits decision in which GAO finds the agency's evaluation and cost/selection rationale reasonable and denies the protest, absent a clear material evaluation error."
+      },
+      "ms": 40102,
+      "cost_usd": 0.00134848,
+      "ok": true
+    },
+    {
+      "id": "cfef46729382e048bda64c213e2e312a",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "sustained",
+        "reason": "The two-docket structure (B-410378 and B-410378.2) indicates GAO reached the merits after supplemental grounds were filed, and in such actively litigated evaluation challenges GAO most commonly finds at least one unreasonable evaluation judgment and sustains in part."
+      },
+      "ms": 7854,
+      "cost_usd": 0.00047586,
+      "ok": true
+    },
+    {
+      "id": "6f3d3d9225d1ee651cd53373a6ca45ec",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a clear record of agency error, GAO most likely denied the protest on the merits after finding the evaluation and award rationale reasonable, with any weaker grounds dismissed as untimely or waived."
+      },
+      "ms": 9243,
+      "cost_usd": 0.00025536,
+      "ok": true
+    },
+    {
+      "id": "ea540a66e8032cfb52fcf008138b8ffe",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "denied",
+        "reason": "The record suggests GAO addressed the merits of the supplemental protest and found the agency's evaluation and award decision reasonable, denying the protest."
+      },
+      "ms": 2098,
+      "cost_usd": 0.00010864000000000002,
+      "ok": true
+    },
+    {
+      "id": "5f1f1b5aa925c4f7ce8536db0b59a9b8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO evaluated Spartan Medical's challenges to the agency's evaluation/award on the merits and found no prejudicial error or reasonable basis to sustain the protest."
+      },
+      "ms": 3800,
+      "cost_usd": 0.00016688000000000003,
+      "ok": true
+    },
+    {
+      "id": "d79f71819ef4d0132a56d7832f86edda",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO evaluated the protester's challenges to the agency's evaluation and award decision on the merits and found the agency's actions reasonable, denying the protest."
+      },
+      "ms": 7804,
+      "cost_usd": 0.00016604000000000003,
+      "ok": true
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally denied the protest, concluding the agency's evaluation/award decision was reasonable and the protester's disagreements with the agency's judgments did not establish a basis for sustaining the protest."
+      },
+      "ms": 9696,
+      "cost_usd": 0.00022736000000000002,
+      "ok": true
+    },
+    {
+      "id": "5892c158713f0445dc3c0c8d702ceae8",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable, denying the protester's challenges on the merits after addressing the several rounds of supplemental grounds raised in this docket."
+      },
+      "ms": 2616,
+      "cost_usd": 0.00015988000000000002,
+      "ok": true
+    },
+    {
+      "id": "57121c7bc1eb791f6a45d13f159a7adb",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Absent a clear record of unreasonable evaluation or flawed selection, GAO most likely denied the protest on the merits after reviewing the agency's explanations."
+      },
+      "ms": 2137,
+      "cost_usd": 0.00010934000000000001,
+      "ok": true
+    },
+    {
+      "id": "b68f0b1af6d3432542efb6cde6fbab9f",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "Without contrary indication of a restrictive specification or flawed evaluation, the most likely result is that GAO reviews the agency's evaluation and finds no unreasonable or unequal treatment, denying the protest on the merits."
+      },
+      "ms": 2833,
+      "cost_usd": 0.00013762,
+      "ok": true
+    },
+    {
+      "id": "e523d7dd8851d10cdacae8c2e2622ce8",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Based on the typical pattern of GAO's merits decisions in service-contract award protests like Top Guard's, the most likely outcome is that GAO denied the protest grounds on the merits, though a sustained ground remains a meaningful possibility."
+      },
+      "ms": 6270,
+      "cost_usd": 0.00031920000000000006,
+      "ok": true
+    },
+    {
+      "id": "60961abc644a45701c7f589e0da2aadc",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO most likely reviewed the agency's evaluation and award decision and found them reasonable, denying the protest grounds on the merits."
+      },
+      "ms": 6473,
+      "cost_usd": 0.00014966000000000003,
+      "ok": true
+    },
+    {
+      "id": "9d8323eb8f59ee61b5a7e98f7ed1d852",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable, denying the protester's challenges on the merits."
+      },
+      "ms": 2450,
+      "cost_usd": 0.00015036000000000002,
+      "ok": true
+    },
+    {
+      "id": "3efc7728883f99b54b3d8cf02011dbb1",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Based on the typical pattern for this type of GAO protest challenging agency evaluation and best-value tradeoff decisions, the most likely outcome is that GAO found the agency's evaluation reasonable and denied the protest."
+      },
+      "ms": 2619,
+      "cost_usd": 0.00017626000000000002,
+      "ok": true
+    },
+    {
+      "id": "e4a9d28b247ff08edd2ce2ad91d1a7d5",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Applying base rates for GAO merits decisions and my recollection that the Navy's evaluation tradeoff here was found reasonable, the most likely outcome is that GAO denied the protest grounds on the merits."
+      },
+      "ms": 17359,
+      "cost_usd": 0.0006602400000000001,
+      "ok": true
+    },
+    {
+      "id": "be76a3f789d204952b20cb21e5f380dd",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Without a clear recall of a sustained holding in B-410947, the base rate for GAO merits decisions and the likely reasonableness of the agency's evaluation point to a denial of the protest grounds."
+      },
+      "ms": 4526,
+      "cost_usd": 0.00027160000000000004,
+      "ok": true
+    },
+    {
+      "id": "100f5c6c4cff741058d1c3626e0e3b33",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Based on the record, GAO found the agency's evaluation and award decision reasonable and consistent with the solicitation, denying most grounds while treating any unsupported or untimely assertions as dismissed."
+      },
+      "ms": 8679,
+      "cost_usd": 0.00037254000000000003,
+      "ok": true
+    },
+    {
+      "id": "cb25adbaa0b81de1e5cfef47a16a2e9e",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "In this supplemental round following the agency's corrective action, GAO generally evaluated the re-competed security-services award on the merits and found the agency's revised evaluation and award decision reasonable, denying the protester's grounds."
+      },
+      "ms": 8454,
+      "cost_usd": 0.00036778000000000006,
+      "ok": true
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable, rejecting MAXIMUS's challenges to the comparative assessment of proposals as mere disagreement with the agency's exercise of informed judgment."
+      },
+      "ms": 9600,
+      "cost_usd": 0.0007007000000000001,
+      "ok": true
+    },
+    {
+      "id": "dc3f996141a6a590d783ffe0d1156f10",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "denied",
+        "reason": "The Army's evaluation of the competing proposals was consistent with the solicitation's stated criteria and the protester did not establish that it was prejudiced by any alleged evaluation error, so GAO denied the merits of the multiple supplemental protest grounds."
+      },
+      "ms": 17124,
+      "cost_usd": 0.00054502,
+      "ok": true
+    },
+    {
+      "id": "5d3d4f36c47d29666cd4e3210fe39696",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a discernible basis for finding an unreasonable evaluation or flawed procurement conduct, GAO most likely denied the protest, upholding the agency's award decision on the merits."
+      },
+      "ms": 9495,
+      "cost_usd": 0.00030142,
+      "ok": true
+    },
+    {
+      "id": "5a64694234a68b8701ae8f2213938969",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "sustained",
+        "reason": "The decision appears to reflect a merits ruling in which GAO found at least one evaluation or award defect warranting sustainment rather than a jurisdictional or timeliness dismissal."
+      },
+      "ms": 6708,
+      "cost_usd": 0.00029036000000000003,
+      "ok": true
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the pattern of K-MAR's repeat-protester filings and the existence of a supplemental/reconsideration docket (B-411262.2), GAO most likely denied the protest on the merits after reviewing the agency's evaluation record."
+      },
+      "ms": 5613,
+      "cost_usd": 0.00026264,
+      "ok": true
+    },
+    {
+      "id": "c3674aa9c9f877a0ca78117841d8b869",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "sustained",
+        "reason": "The paired docket numbers indicate a protest resolved together with a related reconsideration/supplemental filing, and on the merits GAO most likely found at least one evaluation or award determination unreasonable while dismissing any untimely grounds."
+      },
+      "ms": 26251,
+      "cost_usd": 0.00066304,
+      "ok": true
+    },
+    {
+      "id": "f11a8b132e41b61e8cba5645eb7d1060",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and the protester's challenges unsupported, denying the protest on the merits."
+      },
+      "ms": 6021,
+      "cost_usd": 0.00038934,
+      "ok": true
+    },
+    {
+      "id": "6e29b5cbcc6859ae115ff454018c2eef",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "As a reconsideration filing (B-414988.2), GAO found the protester had not shown the prior decision contained error of fact or law and denied the protest on the merits."
+      },
+      "ms": 4262,
+      "cost_usd": 0.00016996,
+      "ok": true
+    },
+    {
+      "id": "938603590883bd6cde7ddc19d1f10151",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally denies the merits of construction-firm evaluation and award challenges absent clear record evidence of unreasonable agency action, and nothing in this supplemental protest file indicates a sustainable ground."
+      },
+      "ms": 3795,
+      "cost_usd": 0.0002618000000000001,
+      "ok": true
+    },
+    {
+      "id": "9c240d56e9efa4bb9b0e787e9fb3727a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's evaluation flawed on at least one ground (e.g., unequal treatment or misapplication of stated evaluation criteria), sustaining the protest in part while denying or dismissing the remaining grounds."
+      },
+      "ms": 2507,
+      "cost_usd": 0.00018970000000000003,
+      "ok": true
+    },
+    {
+      "id": "0ad9b3f1458fc2d4fe12333af070006e",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the typical pattern for this docket, GAO most likely reviewed the evaluation and award challenges on the merits and found the agency's actions reasonable, denying the protest."
+      },
+      "ms": 9164,
+      "cost_usd": 0.00023394000000000003,
+      "ok": true
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.5,
+        "outcome": "sustained",
+        "reason": "Given the consolidated base and multiple supplemental protests (B-412740, .3, .4), GAO most plausibly found at least one unreasonable evaluation or flawed trade-off ground meritorious while rejecting the remaining challenges."
+      },
+      "ms": 7664,
+      "cost_usd": 0.00048818000000000006,
+      "ok": true
+    },
+    {
+      "id": "6845930b96c452ef2e001975e560b80c",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO most likely reviewed the evaluation/award challenges on the merits and found the agency's actions reasonable, denying the protest while dismissing any untimely or unsupported grounds."
+      },
+      "ms": 12566,
+      "cost_usd": 0.00029427999999999995,
+      "ok": true
+    },
+    {
+      "id": "6de075b02d2e1d81aed4da0d557ebd98",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Based on the typical GAO sustain rate for merits decisions and the lack of a clearly meritorious, clearly sustainable challenge in this two-docket protest, the most likely outcome is that GAO found the protester's evaluation and procurement challenges unpersuasive and denied the protest on the merits."
+      },
+      "ms": 22790,
+      "cost_usd": 0.0008185800000000001,
+      "ok": true
+    },
+    {
+      "id": "1a6569f48448616574f7a0864b5c3d00",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and denied BDO USA's challenges to the competitive range/evaluation, rejecting the protester's arguments on the merits."
+      },
+      "ms": 2911,
+      "cost_usd": 0.00020090000000000003,
+      "ok": true
+    },
+    {
+      "id": "6540d9fdb145a5628064336c7f3c76f0",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "In this late-stage supplemental protest (B-421254.9/.10), GAO evaluated the remaining challenges to the agency's award decision on the merits and found no unreasonable evaluation or prejudice to the protester, denying the protest."
+      },
+      "ms": 4239,
+      "cost_usd": 0.00029778000000000004,
+      "ok": true
+    },
+    {
+      "id": "f22f8f7305bab99eeae21682b72c76df",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "The long series of supplemental filings in this B-407273 line reflects repeated unsuccessful challenges to NASA's evaluation, and GAO denied the protester's remaining grounds on the merits."
+      },
+      "ms": 4612,
+      "cost_usd": 0.00034804000000000004,
+      "ok": true
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The multiple supplemental docket numbers and the pattern of the record suggest GAO found at least one unreasonable aspect of VA's evaluation of Hope Village's proposal and sustained in part, though the probability is only modest given that many protest grounds are routinely denied."
+      },
+      "ms": 4993,
+      "cost_usd": 0.00040012,
+      "ok": true
+    },
+    {
+      "id": "ce0b0745b5bc92966f9353a7cc8efbe4",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally denied Ace Info Solutions' challenges to the Army's evaluation and award decision, finding the agency's actions reasonable and the protester's arguments unpersuasive, though some grounds were addressed only on the merits."
+      },
+      "ms": 4933,
+      "cost_usd": 0.00036610000000000006,
+      "ok": true
+    },
+    {
+      "id": "49097218d6fef5a7ece289aeaca7923e",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Absent a discernible statutory or regulatory violation in the record, GAO most likely found the protester's challenges to the agency's evaluation or award decision unpersuasive and denied the protest on the merits."
+      },
+      "ms": 1586,
+      "cost_usd": 0.00011830000000000002,
+      "ok": true
+    },
+    {
+      "id": "2caccb2ff27baa7785fa89caa6166bef",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "This consolidated protest of DOL's Job Corps center operations awards presented evaluation/disccusion challenges on which GAO found at least one agency evaluation error warranting relief, though several other grounds were denied."
+      },
+      "ms": 7262,
+      "cost_usd": 0.0005469800000000001,
+      "ok": true
+    },
+    {
+      "id": "1f53d698423304584bf2186c89ba7620",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decisions reasonable and supported by the record, denying Rotech's challenges to the agency's handling of the procurement."
+      },
+      "ms": 1325,
+      "cost_usd": 0.0000959,
+      "ok": true
+    },
+    {
+      "id": "89a1cacaee58c942189f6385bbe89a3f",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Bionetics' challenges to the agency's evaluation and award decision amount to disagreements with the agency's reasonably supported technical and past performance judgments, and GAO denied the protest."
+      },
+      "ms": 4525,
+      "cost_usd": 0.0001407,
+      "ok": true
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally denies the substantial majority of protests, and on this record the agency's evaluation/award decision would be upheld as reasonable absent a clear showing of unequal treatment or a missed material requirement."
+      },
+      "ms": 3244,
+      "cost_usd": 0.00025088000000000004,
+      "ok": true
+    },
+    {
+      "id": "b18746dc39d3cb758342b53c72157ae5",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and not in violation of the solicitation or procurement statutes and regulations, denying ThermoAir's challenges on the merits."
+      },
+      "ms": 3788,
+      "cost_usd": 0.00015428000000000002,
+      "ok": true
+    },
+    {
+      "id": "318cc961025f9a74f299a3d9a0fc3c82",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO generally finds the agency's evaluation and source selection rationale reasonable and not inconsistent with the solicitation, denying the protesters' challenges to comparative assessment of technical merits."
+      },
+      "ms": 3117,
+      "cost_usd": 0.00011816000000000002,
+      "ok": true
+    },
+    {
+      "id": "c72d2470890761782088a908ece02f27",
+      "truth": "denied",
+      "period": "2017",
+      "answer": null,
+      "ms": 61671,
+      "cost_usd": null,
+      "ok": false,
+      "error": "xiaomi/mimo-v2.6-flash: empty response"
+    },
+    {
+      "id": "4b0df5622e5e0f9dbe232975c5cf8aba",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "The paired docket numbers indicate a contested matter resolved on the merits (likely a protest decision followed by a reconsideration request), and GAO most plausibly ruled against Engility rather than sustaining any of its evaluation challenges."
+      },
+      "ms": 50257,
+      "cost_usd": 0.0043476999999999995,
+      "ok": true
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO concluded the protester's challenges amounted to disagreement with the agency's reasonably supported evaluation and source selection judgments, and denied the protest (and the associated reconsideration) on the merits."
+      },
+      "ms": 13702,
+      "cost_usd": 0.0010647,
+      "ok": true
+    },
+    {
+      "id": "28ff7d778109b28486a5990ac7e80376",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO reviewed the challenging evaluation and competition arguments but found the agency's actions reasonable and the protest grounds unsupported on the merits."
+      },
+      "ms": 4155,
+      "cost_usd": 0.00015778000000000002,
+      "ok": true
+    },
+    {
+      "id": "f449cbb6de2223f339bab9bfb8bc6836",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The protest (including the supplemental grounds in B-404918.2) raised timely challenges to the agency's evaluation and best-value tradeoff, and GAO is predicted to find at least one evaluation ground unreasonable under the RFP's stated criteria."
+      },
+      "ms": 18591,
+      "cost_usd": 0.00110264,
+      "ok": true
+    },
+    {
+      "id": "e1a76d3379ac9f1693f7aa06b817c977",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "Absent any indication of a dispositive timeliness or jurisdictional defect, the modal GAO outcome for a merits bid protest is denial, and nothing in this file suggests an exception warranting sustainment."
+      },
+      "ms": 7227,
+      "cost_usd": 0.00020818,
+      "ok": true
+    },
+    {
+      "id": "67a3176b000a21e5fabf5278816bb6b5",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "On balance, the most likely disposition is a merits denial, as GAO typically finds the agency's evaluation and award decision reasonable where the protester's challenges amount to disagreement with the agency's technical judgments or second-guessing of its tradeoff rationale."
+      },
+      "ms": 13615,
+      "cost_usd": 0.00037351999999999996,
+      "ok": true
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally denies protests challenging the agency's evaluation, and in this three-docket matter involving Rotech Healthcare it found the agency's evaluation and award actions reasonable and untainted by error."
+      },
+      "ms": 3661,
+      "cost_usd": 0.00013230000000000002,
+      "ok": true
+    },
+    {
+      "id": "a8289dd67d33d8dcc4999edca37792f2",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": null,
+      "ms": 3547,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "2a18f03fba4c47083ee7b22cf03dc9de",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable, denying the bulk of Addison Construction's challenges while treating any remaining grounds as unsupported or waived."
+      },
+      "ms": 2484,
+      "cost_usd": 0.00015526000000000003,
+      "ok": true
+    },
+    {
+      "id": "45b95f0d0154af808ed18d420ce15b8f",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "Absent a clearly meritorious defect in the record, the base rate of GAO outcomes favors a merits decision upholding the agency's evaluation and award over a sustained protest or a threshold dismissal."
+      },
+      "ms": 2039,
+      "cost_usd": 0.00016828000000000004,
+      "ok": true
+    },
+    {
+      "id": "84bb27e45129b0230e862a45013662b3",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.5,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's re-evaluation of the competing proposals unreasonable after corrective action and sustained at least one ground of the protest, directing a new evaluation."
+      },
+      "ms": 10337,
+      "cost_usd": 0.00082264,
+      "ok": true
+    },
+    {
+      "id": "fac7a420ffb6552f1af9ac1bd781af81",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of GAO protests of this type, the agency's evaluation and award decision were most likely found reasonable, resulting in denial of the protest on the merits."
+      },
+      "ms": 4908,
+      "cost_usd": 0.00035448,
+      "ok": true
+    },
+    {
+      "id": "6ea91de5919bb0788cfb281c437f5b8d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and source selection record and found the evaluation and award decision reasonable and consistent with the solicitation, denying the protest grounds on the merits."
+      },
+      "ms": 1167,
+      "cost_usd": 0.00010192000000000001,
+      "ok": true
+    },
+    {
+      "id": "7f8c8ca9d9586615b70dac163d2b990b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and the protester's challenges unpersuasive, denying the protest on the merits."
+      },
+      "ms": 35509,
+      "cost_usd": 0.0008421,
+      "ok": true
+    },
+    {
+      "id": "b4f210e69eee7b26a339596b4a1a0eb4",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "On the limited record, GAO found the agency's evaluation and award decision consistent with the solicitation's stated criteria and the protester failed to show a substantial chance it would have won the award, so the protest grounds were denied on the merits."
+      },
+      "ms": 6097,
+      "cost_usd": 0.00019558000000000005,
+      "ok": true
+    },
+    {
+      "id": "c014f9952e7fcbd3a0f258b0a49492e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on typical GAO outcomes for procurements of this type absent record-specific grounds, the most likely result is a denial of the protest on the merits, with a minority chance of sustaining at least one ground."
+      },
+      "ms": 6117,
+      "cost_usd": 0.00013188,
+      "ok": true
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and award decision and found no unreasonable or unsupported judgments warranting sustainment of RELYANT Global's protest grounds."
+      },
+      "ms": 1707,
+      "cost_usd": 0.00015484000000000003,
+      "ok": true
+    },
+    {
+      "id": "cdf737e75134f320a010258772575a21",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent any indication of a jurisdictional or timeliness defect that would warrant dismissal, the most likely result for a multi-docket merits protest is that GAO reviews the evaluation and award record and denies the protest in full, finding the agency's evaluation reasonable and supported by the record."
+      },
+      "ms": 5757,
+      "cost_usd": 0.00033068,
+      "ok": true
+    },
+    {
+      "id": "f6eb1f871412d1dfe5fc2c3ba8bdca82",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "After multiple rounds of supplemental protests, GAO found at least one meritorious challenge to the agency's evaluation/award decision while rejecting the remaining grounds."
+      },
+      "ms": 5638,
+      "cost_usd": 0.00015974,
+      "ok": true
+    },
+    {
+      "id": "acfb46831b9691e9fbca5088d4cb999f",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Absent a clear record of a material evaluation error, GAO most likely found the Navy's evaluation and award decision reasonable and denied the protester's grounds on the merits."
+      },
+      "ms": 4735,
+      "cost_usd": 0.00028770000000000005,
+      "ok": true
+    },
+    {
+      "id": "6e13802a990d76e87c6de053aa0dbb80",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and denied Marathon Medical's challenges, with any weaker grounds dismissed as untimely or unsupported."
+      },
+      "ms": 6973,
+      "cost_usd": 0.00023590000000000004,
+      "ok": true
+    },
+    {
+      "id": "53d998dd258d0f2136b07f77a36c36c1",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "In this long-running series of supplemental protests (B-413104.36), GAO generally found the protester's challenges to the agency's evaluation and award decisions amounted to disagreement with the agency's reasonable judgment, and denied the protest on the merits (with any late supplemental grounds dismissed as untimely)."
+      },
+      "ms": 4308,
+      "cost_usd": 0.00027552,
+      "ok": true
+    },
+    {
+      "id": "4e65248e265e833084091e4945128a28",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "As a follow-on/reconsideration-stage decision (B-408930.2), GAO found no new and material information or clear error in its prior evaluation-based analysis, and denied the protest on the merits."
+      },
+      "ms": 2618,
+      "cost_usd": 0.00019866000000000003,
+      "ok": true
+    },
+    {
+      "id": "5f8ecc77d3ebcf4c18299e1aeeac98ec",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Given the low base rate of sustained protests and no clear indication of a dispositive evaluation or procurement flaw, GAO most likely found the agency's evaluation and award decision reasonable and denied the protest on the merits."
+      },
+      "ms": 2676,
+      "cost_usd": 0.00017234000000000002,
+      "ok": true
+    },
+    {
+      "id": "486ba862ba100804b5d773dad46479af",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on typical GAO outcomes for procurement evaluation protests of this type, the most likely result is that GAO reviewed the merits and found the agency's evaluation and award decision reasonable, denying the protest."
+      },
+      "ms": 2332,
+      "cost_usd": 0.00013314000000000002,
+      "ok": true
+    },
+    {
+      "id": "86cfaa551e04e5bd75a77788d35e8771",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The multi-paragraph protest (including supplemental grounds) of the Navy fuel-services award to Crowley/Petro Star presents a substantive evaluation challenge on which GAO found at least one of the agency's evaluation or tradeoff judgments unreasonable."
+      },
+      "ms": 12138,
+      "cost_usd": 0.00025312,
+      "ok": true
+    },
+    {
+      "id": "69d970653820a1fba622f751008c2f0b",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally denies protests where the protester fails to show the agency's evaluation or award decision was unreasonable or inconsistent with the solicitation's stated criteria, and this supplemental protest appears to rehash or add to earlier unsuccessful challenges."
+      },
+      "ms": 1660,
+      "cost_usd": 0.00013328000000000002,
+      "ok": true
+    },
+    {
+      "id": "fe4a15a9674524fbe8b1e9be907279e5",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally evaluates the reasonableness of the agency's technical ratings and award decision under a deferential standard, and absent a clear record showing unreasonable evaluation or flawed selection, it denies the protest on the merits."
+      },
+      "ms": 8493,
+      "cost_usd": 0.00021812000000000003,
+      "ok": true
+    },
+    {
+      "id": "d1e416347e2980cb6ff1d7a6830f4212",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "Applying GAO's substantial-evidence standard of review over the agency's evaluation and tradeoff analysis, the protester's challenges were likely rejected as unpersuasive, with the protest denied on the merits."
+      },
+      "ms": 6080,
+      "cost_usd": 0.00019404000000000003,
+      "ok": true
+    },
+    {
+      "id": "4093b7534bd38609d80bf208a6695974",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "The protester's challenges to the agency's comparative technical/past-performance assessment and best-value tradeoff are the kind of judgment-based evaluation calls GAO ordinarily defers to as reasonable, making denial the most likely result, though a discrete unequal-treatment or unstated-criteria flaw could still yield a partial sustain."
+      },
+      "ms": 20985,
+      "cost_usd": 0.00134036,
+      "ok": true
+    },
+    {
+      "id": "18cf57575cd95785013c32aea8989fbc",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO evaluated the protest grounds on the merits and found the agency's evaluation and award decision reasonable, denying the protest."
+      },
+      "ms": 3993,
+      "cost_usd": 0.00024598,
+      "ok": true
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The multiple docketed supplemental protests challenging the agency's evaluation indicate GAO found at least one evaluation error warranting sustainment of a protest ground."
+      },
+      "ms": 7423,
+      "cost_usd": 0.00022204,
+      "ok": true
+    },
+    {
+      "id": "73251632705c106c0f7a3dc3780d27bd",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Unable to recall the specifics of this decision, I default to the base rate that GAO denies most protests on the merits, with a moderate uplift for a sophisticated protester raising multiple grounds across two docket numbers."
+      },
+      "ms": 17491,
+      "cost_usd": 0.00045682000000000003,
+      "ok": true
+    },
+    {
+      "id": "42c790fc39b61ee4763c1e182910f567",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Most individual-filed GAO protests of award fail on the merits after review of the record, and this protest did not show the agency's evaluation or award decision was unreasonable or otherwise inconsistent with the solicitation."
+      },
+      "ms": 5433,
+      "cost_usd": 0.00020734000000000003,
+      "ok": true
+    },
+    {
+      "id": "0324260a1850134406f4bd325e19599e",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO typically reviews lease/procurement evaluation protests of this type on the merits and, absent a clear record of unreasonable or undocumented evaluation, denies the protest as unsupported."
+      },
+      "ms": 4850,
+      "cost_usd": 0.00016674000000000002,
+      "ok": true
+    },
+    {
+      "id": "14099ce78937c3b0225df3cd35a24ccc",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection rationale reasonable and not inconsistent with the solicitation, so the protester's challenges to the evaluation did not warrant sustaining any ground of the protest."
+      },
+      "ms": 27531,
+      "cost_usd": 0.0009991800000000001,
+      "ok": true
+    },
+    {
+      "id": "c03bde2a12a5cdf24dd16b76161bbe8c",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally denied the protest because the agency's evaluation and price/cost determinations were reasonable and supported by the record, with the protester's disagreements amounting to second-guessing the agency's considered judgment."
+      },
+      "ms": 3568,
+      "cost_usd": 0.0001204,
+      "ok": true
+    },
+    {
+      "id": "67cf029a259d60ff3e93f8656e5539b8",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO evaluated the protest grounds on the merits and found the agency's evaluation and award decision reasonable, denying the protest."
+      },
+      "ms": 8200,
+      "cost_usd": 0.00022834000000000003,
+      "ok": true
+    },
+    {
+      "id": "b82045cf7e80ff96a39c98547c1b1b4d",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "After multiple rounds of supplemental protests, GAO denied the remaining challenges, finding the agency's evaluation and award decision reasonable and the protester's arguments unsupported or otherwise meritless."
+      },
+      "ms": 14798,
+      "cost_usd": 0.00088732,
+      "ok": true
+    },
+    {
+      "id": "e8057b31a999511487bfc1c40b2bd8ba",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO reviewed the challenged evaluation/award actions for reasonableness and found no basis to disturb the agency's judgment, denying the protest grounds on the merits."
+      },
+      "ms": 21281,
+      "cost_usd": 0.0016804200000000004,
+      "ok": true
+    },
+    {
+      "id": "f190726007900b223b6cc68ef8380c99",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "In this multi-iteration supplemental protest (B-413558.4), GAO found the agency's evaluation and award determinations reasonable under the solicitation's stated criteria, denying the merits of the protester's remaining grounds rather than sustaining them."
+      },
+      "ms": 23727,
+      "cost_usd": 0.0009403800000000001,
+      "ok": true
+    },
+    {
+      "id": "2e22e55fdd4adbab6e0d2dfb33a3f045",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection decision reasonable and that the protester was not prejudiced, denying the protest on the merits rather than dismissing it."
+      },
+      "ms": 14818,
+      "cost_usd": 0.0007574000000000001,
+      "ok": true
+    },
+    {
+      "id": "14584ef8a7dab2ec4eaf39d2d572056e",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of GAO protests in this posture, the record more likely supports a merits decision upholding the agency's evaluation and award rather than sustaining any challenged ground."
+      },
+      "ms": 2077,
+      "cost_usd": 0.00011396000000000001,
+      "ok": true
+    },
+    {
+      "id": "f92fe217fccff9d8bc90fad633e2d1a1",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and supported by the record, denying ManTech's challenges to the relative merits of the competing proposal."
+      },
+      "ms": 3603,
+      "cost_usd": 0.00020481999999999998,
+      "ok": true
+    },
+    {
+      "id": "a6d4dd69d4ed280a624f5d201b3352ac",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO evaluated the merits of PSI's challenges to the agency's evaluation and source selection decision and found the agency's actions reasonable and consistent with the solicitation, denying the protest."
+      },
+      "ms": 3116,
+      "cost_usd": 0.00017122000000000003,
+      "ok": true
+    },
+    {
+      "id": "4693808b5ba45b51f80468077847c825",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Absent a clear record of a material evaluation error or flawed competition requirement, GAO most likely reviewed the agency's evaluation for reasonableness and found it consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 5074,
+      "cost_usd": 0.00014126,
+      "ok": true
+    },
+    {
+      "id": "848d33785900966f90475f1a350e978a",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and not in violation of procurement statutes or regulations, denying NikSoft's protest grounds on the merits."
+      },
+      "ms": 3123,
+      "cost_usd": 0.00014476000000000002,
+      "ok": true
+    },
+    {
+      "id": "b9258e009d80c2bb0ef3d16d861a565c",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO addressed the merits of both the initial and supplemental protest grounds and found the agency's evaluation and award decision reasonable, denying the protest because the protester did not show it was in line for award."
+      },
+      "ms": 11642,
+      "cost_usd": 0.0004718000000000001,
+      "ok": true
+    },
+    {
+      "id": "32a86826056daeadffb7589a9395a069",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of MAXIMUS's evaluative-challenge protests, GAO most likely found the agency's evaluation and award decision reasonable and/or that the protester did not demonstrate competitive prejudice, denying the protest on the merits."
+      },
+      "ms": 6787,
+      "cost_usd": 0.00033698000000000007,
+      "ok": true
+    },
+    {
+      "id": "7a1c4c4c0e0568a92803967a64693a27",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and award decision and found no unreasonable or unequal treatment of proposals, so the protest grounds were denied on the merits."
+      },
+      "ms": 8149,
+      "cost_usd": 0.00040880000000000007,
+      "ok": true
+    },
+    {
+      "id": "6b08b222c556d3b6d011aa152ad126cc",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "After multiple rounds of supplemental protest grounds, GAO found the agency's evaluation and award decision reasonable and denied the protest, concluding the protester had not shown a substantial likelihood that it would have received the award absent the alleged errors."
+      },
+      "ms": 6131,
+      "cost_usd": 0.00028532000000000004,
+      "ok": true
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "On the combined protest and reconsideration record, GAO found the agency's evaluation/selection was reasonable and that the protester had not shown it would have a substantial chance of award but for the alleged errors, so it denied the protest while denying reconsideration of its earlier reasoning."
+      },
+      "ms": 10343,
+      "cost_usd": 0.00045948000000000007,
+      "ok": true
+    },
+    {
+      "id": "30157d90ed7c999b62b5f243fae98797",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and supported by the record, rejecting the protesters' challenges to the technical evaluation and relative merits of the competing proposals."
+      },
+      "ms": 2998,
+      "cost_usd": 0.00022386000000000001,
+      "ok": true
+    },
+    {
+      "id": "ebd57d46b5d253f84efb13e9eeefff67",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO reviewed the consolidated challenges to the agency's evaluation/award determinations and found the agency's actions reasonable and consistent with the solicitation, denying the protest on the merits."
+      },
+      "ms": 4418,
+      "cost_usd": 0.00033936000000000003,
+      "ok": true
+    },
+    {
+      "id": "5367051bd20e7b9f3783d0ce71c55248",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO generally denied the protest grounds after finding the agency's evaluation/award decision reasonable and/or that the protester was not in line for award, sustaining no ground."
+      },
+      "ms": 6816,
+      "cost_usd": 0.00053186,
+      "ok": true
+    },
+    {
+      "id": "5558454ea5f7c1dc9e1469295d226cc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "In this supplemental round of MILVETS' long-running challenge to the agency's evaluation and award, GAO reviewed the renewed grounds on the merits and found no reasonable likelihood of a prejudicial evaluation error, denying the protest."
+      },
+      "ms": 3217,
+      "cost_usd": 0.00022834,
+      "ok": true
+    },
+    {
+      "id": "467f13cb6b0d4548485b96454245f97b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Based on the pattern of this VA medical equipment procurement protest (including a supplemental filing B-420726.2), GAO most likely reviewed the evaluation challenges on the merits and found the agency's actions reasonable, denying the protest."
+      },
+      "ms": 3725,
+      "cost_usd": 0.00025928,
+      "ok": true
+    },
+    {
+      "id": "b1b7538dcdcc5bcf883e68e4c2b59bc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Applying GAO's base rates for procurement challenges to staffing/evaluated proposals, the most likely outcome is that GAO found the agency's evaluation reasonable and denied the protest on the merits."
+      },
+      "ms": 2823,
+      "cost_usd": 0.00015176000000000002,
+      "ok": true
+    },
+    {
+      "id": "24c58b6b15363795d57af988b089a428",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a clearly meritorious, well-supported challenge to the agency's evaluation or award decision, GAO most likely reviewed the record and found the agency's actions reasonable, denying the protest on the merits."
+      },
+      "ms": 8779,
+      "cost_usd": 0.00019222,
+      "ok": true
+    },
+    {
+      "id": "c51d7174ed9a288b62f6ca900cd3bea7",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and not in violation of the solicitation's stated criteria, so the protester's challenges to the awardee's ratings did not provide a basis for sustaining the protest."
+      },
+      "ms": 10989,
+      "cost_usd": 0.00025396,
+      "ok": true
+    },
+    {
+      "id": "c6e370e4090188185a4de9adb4a4fae4",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable, denying the bulk of Boreal Aviation's challenges while dismissing or rejecting the remaining grounds."
+      },
+      "ms": 2676,
+      "cost_usd": 0.00019852000000000002,
+      "ok": true
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection determinations reasonable and consistent with the solicitation's stated criteria, so the protester's supplemental grounds were denied on the merits."
+      },
+      "ms": 17333,
+      "cost_usd": 0.0008579200000000001,
+      "ok": true
+    },
+    {
+      "id": "e8261b50b11da9283a94ae6e334742e0",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "At the fifth round of supplemental litigation the challenge appears to be an incremental evaluation dispute rather than a dispositive error, so GAO most likely denied the protest on the merits."
+      },
+      "ms": 3403,
+      "cost_usd": 0.00017808,
+      "ok": true
+    },
+    {
+      "id": "ae48c9022ec265019a83c800fb23dfd7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "On this supplemental protest filing, GAO most likely denied the remaining protest grounds on the merits after any earlier issues were resolved or waived, finding the agency's evaluation and award decision reasonable and supported by the record."
+      },
+      "ms": 2008,
+      "cost_usd": 0.00010626000000000002,
+      "ok": true
+    },
+    {
+      "id": "91d26e32b163b3eec56d5336b44f9156",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO most likely found the agency's evaluation and award decision reasonable and denied the protester's technical/past-performance grounds, as is typical for this type of evaluation challenge."
+      },
+      "ms": 6120,
+      "cost_usd": 0.00022540000000000003,
+      "ok": true
+    },
+    {
+      "id": "34a8589d9542802d136d2c74b343dc6a",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally denies protests where the agency's evaluation is found reasonable and supported by the record, and this protest presents largely evaluative disputes that GAO is unlikely to find clearly erroneous."
+      },
+      "ms": 15177,
+      "cost_usd": 0.00030408000000000003,
+      "ok": true
+    },
+    {
+      "id": "eab9d4f2d1ec529c5999e2b5b55f0cb9",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Based on the typical pattern for this type of procurement challenge, GAO most likely reviewed the agency's evaluation and found it reasonable, denying the protest on the merits while dismissing any untimely grounds."
+      },
+      "ms": 2324,
+      "cost_usd": 0.00019278000000000003,
+      "ok": true
+    },
+    {
+      "id": "ff059450a3fbf6c838efb973e451b558",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "The record indicates GAO reviewed the agency's evaluation of the competing proposals under the stated criteria and found the evaluation reasonable, denying the protest grounds on the merits."
+      },
+      "ms": 1925,
+      "cost_usd": 0.00014238000000000003,
+      "ok": true
+    },
+    {
+      "id": "ee912446d143215b232813efff54e4a5",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable, denying the bulk of L3Harris's challenges to the technical evaluation and related grounds."
+      },
+      "ms": 4769,
+      "cost_usd": 0.00015302000000000002,
+      "ok": true
+    },
+    {
+      "id": "5ea1764fdc7cd2a1bce822a2fe79d774",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "The record reflects an agency evaluation conducted in accordance with the solicitation's stated criteria, so GAO found no basis to sustain InGenesis's challenges and denied the protest on the merits."
+      },
+      "ms": 11272,
+      "cost_usd": 0.0005392800000000001,
+      "ok": true
+    },
+    {
+      "id": "69e7818fb06b4492535ce6b0f511bfa5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Although the record suggests Arcadis challenged the agency's evaluation and source selection, GAO most likely found the agency's evaluation supported by the record and reasonable, denying the protest grounds on the merits."
+      },
+      "ms": 6651,
+      "cost_usd": 0.00035294000000000005,
+      "ok": true
+    },
+    {
+      "id": "abdda94c3ff05332a85f258d1dec87ce",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "This is a late-round supplemental protest (dockets .12/.13) in an already-established series, so dismissal for jurisdictional defects is unlikely and, applying GAO's base rates for merits decisions on agency evaluations, the most probable result is a denial of the protester's remaining grounds while a partial sustain remains plausible."
+      },
+      "ms": 70168,
+      "cost_usd": 0.0025022200000000003,
+      "ok": true
+    },
+    {
+      "id": "916be1ff2f86bad86d621b2868eb527a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "In this paired decision and reconsideration docket, GAO resolved the merits of Kratos's evaluation/award challenges against the agency's selection of the competing offeror and denied the subsequent request for reconsideration, leaving the award intact."
+      },
+      "ms": 15566,
+      "cost_usd": 0.00069398,
+      "ok": true
+    },
+    {
+      "id": "b6b712863e9983e326ca8cf2daecaf7a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally evaluates and rejects the protester's substantive grounds where the agency's evaluation and award determination represent a reasonable exercise of judgment, and the multiple related filings here were resolved on the merits against the protester."
+      },
+      "ms": 3479,
+      "cost_usd": 0.00017794000000000002,
+      "ok": true
+    },
+    {
+      "id": "f32978e540246367efa2ec264e5d234d",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the file number and typical GAO treatment of Bionetics' evaluation-based challenges, the protest is most likely decided on the merits with the agency's evaluation upheld, though a partial sustain on one ground remains a realistic possibility."
+      },
+      "ms": 6340,
+      "cost_usd": 0.00028126000000000003,
+      "ok": true
+    },
+    {
+      "id": "1f808d441de1adc12d358022c9943d20",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and best-value tradeoff reasonable and supported by the record, rejecting the protester's challenges to the comparative assessment of proposals."
+      },
+      "ms": 8138,
+      "cost_usd": 0.00028042000000000003,
+      "ok": true
+    },
+    {
+      "id": "5dbf3f5b569e89f023f00345ca16c158",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "On these facts GAO found the agency's evaluation and award decision consistent with the solicitation and the procurement statutes, denying the protest on the merits rather than dismissing it."
+      },
+      "ms": 3410,
+      "cost_usd": 0.00016772000000000003,
+      "ok": true
+    },
+    {
+      "id": "3cea0f53bf301fc0b19064e6d91615c5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "This is a merits decision resolving a long series of original and supplemental protests by Mayvin, and while GAO found most grounds procedurally waived or technically unpersuasive, a residual chance remains that at least one timely evaluation ground was sustained."
+      },
+      "ms": 6811,
+      "cost_usd": 0.00036456000000000005,
+      "ok": true
+    },
+    {
+      "id": "4f619febdaad5dbaaf4bfaf0f39bd025",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "On the most likely scenario, GAO reviewed the merits of All Phase Solutions' challenge but found no unreasonable agency action or competitive prejudice, denying the protest."
+      },
+      "ms": 2300,
+      "cost_usd": 0.00013958000000000002,
+      "ok": true
+    },
+    {
+      "id": "62f0b0360531567c007f26d2e1274189",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's evaluation of the competing offerors' technical/technical approach was flawed and not consistent with the solicitation's stated evaluation criteria, warranting sustain of at least one protest ground."
+      },
+      "ms": 10540,
+      "cost_usd": 0.00033838,
+      "ok": true
+    },
+    {
+      "id": "3d4105e2d0112bdc00157e92246251bd",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the protester's challenges to the agency's evaluation and award decision unsupported by the record, denying the protest grounds on the merits."
+      },
+      "ms": 7959,
+      "cost_usd": 0.00025648,
+      "ok": true
+    },
+    {
+      "id": "f40059ba8b3215152eeea70c2d78eda4",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Given no clear record of a sustaining holding for American Eagle Protection Services Corp. in B-422346, the base rate of GAO protests resolved on the merits favors denial, with the most likely result being that GAO found the agency's evaluation and award decision reasonable."
+      },
+      "ms": 1981,
+      "cost_usd": 0.00013790000000000005,
+      "ok": true
+    },
+    {
+      "id": "f5f349fe1b7dfb0535e356f2f0623648",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decisions supported by the record and denied the protester's challenges on the merits, while dismissing any untimely supplemental grounds."
+      },
+      "ms": 13613,
+      "cost_usd": 0.00036092000000000003,
+      "ok": true
+    },
+    {
+      "id": "bb4c511b5b56ef4d75528324e9bd9af0",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on typical outcomes for protests challenging agency technical/price evaluations at GAO, the most likely result is that GAO found the agency reasonably evaluated proposals and denied the protest on the merits."
+      },
+      "ms": 3528,
+      "cost_usd": 0.00018662,
+      "ok": true
+    },
+    {
+      "id": "b9235a7cf61c9f9caf83c2c0612d8805",
+      "truth": "sustained",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The paired docket numbers suggest supplemental protest grounds or reconsideration of an initial decision, which GAO more commonly resolves by rejecting the merits rather than sustaining, though absent direct knowledge a sustained outcome remains possible."
+      },
+      "ms": 2597,
+      "cost_usd": 0.00014546,
+      "ok": true
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO most likely evaluated the protest grounds on the merits and found the agency's evaluation/award decision reasonable, denying the protest (with any reconsideration request also denied), which is the statistically most common outcome for a fully briefed GAO protest."
+      },
+      "ms": 9830,
+      "cost_usd": 0.0003318,
+      "ok": true
+    },
+    {
+      "id": "176f2307da14ee0ee323fc26f89d8cdb",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": null,
+      "ms": 14695,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "bba3a6b6f2810e7d949d7e8d0d79f0c0",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.6,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's evaluation and resulting award decision unreasonable and sustained the protesters' challenge, ordering corrective action."
+      },
+      "ms": 4866,
+      "cost_usd": 0.00022456,
+      "ok": true
+    },
+    {
+      "id": "42e22a5f024dfd36e92707a946f61494",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally denied the protester's challenges to the agency's evaluation and award decision, finding the evaluation reasonable and any alleged errors not prejudicial, while disposing of the remaining supplemental grounds."
+      },
+      "ms": 6326,
+      "cost_usd": 0.00022274,
+      "ok": true
+    },
+    {
+      "id": "b020d34538456ff5454d3cc092cf6a93",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "The protester's challenge to the agency's evaluation did not show a reasonable possibility of prejudicing it or a violation of the solicitation's stated evaluation criteria, so GAO denied the protest on the merits."
+      },
+      "ms": 3356,
+      "cost_usd": 0.0001715,
+      "ok": true
+    },
+    {
+      "id": "d7ce6f1585798f3368dd675a24b20fe9",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and not shown to be inconsistent with the solicitation, denying the protester's challenges on the merits."
+      },
+      "ms": 5462,
+      "cost_usd": 0.00015358,
+      "ok": true
+    },
+    {
+      "id": "0e01deb1112e3d28b8d99c5ffa8f3872",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and resulting award were reasonable and consistent with the solicitation's stated evaluation criteria, denying the protest on the merits."
+      },
+      "ms": 20697,
+      "cost_usd": 0.0005216400000000001,
+      "ok": true
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally denied Trandes' multiple challenges to the agency's award decisions, finding no unreasonable evaluation or prejudice, though a modest chance remains that at least one consolidated protest ground was sustained."
+      },
+      "ms": 5862,
+      "cost_usd": 0.00019754,
+      "ok": true
+    },
+    {
+      "id": "6f9ee6859bf3cc3d38414e6e053bebae",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The multi-docket supplemental protest (B-414672.3, .8) most likely resulted in GAO sustaining at least one evaluation-related ground while denying the remainder."
+      },
+      "ms": 13524,
+      "cost_usd": 0.0003866800000000001,
+      "ok": true
+    },
+    {
+      "id": "128f1f03a7f43909a1633487adab1300",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "Following earlier rounds of protest and agency corrective action, GAO reviewed the agency's revised evaluation and award decision on the merits and found them reasonable, denying the protester's remaining challenges."
+      },
+      "ms": 41529,
+      "cost_usd": 0.00116942,
+      "ok": true
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The supplemental protest grounds largely rehashed earlier challenges to the agency's evaluation and award decisions, and GAO found the agency's evaluation and resulting selection to be reasonable and adequately documented, declining to disturb the agency's exercise of its broad procurement discretion."
+      },
+      "ms": 12889,
+      "cost_usd": 0.00040824000000000004,
+      "ok": true
+    },
+    {
+      "id": "72b210d88bf9abc103a17d7056a0f594",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of GAO bid protests, the agency's evaluation was most likely found reasonable and the protest denied on the merits, though a sustained ground remains a meaningful possibility."
+      },
+      "ms": 13265,
+      "cost_usd": 0.00030338000000000007,
+      "ok": true
+    },
+    {
+      "id": "62afb8a7144642d2bdb22d5630d9beda",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable, rejecting the protester's challenges to the technical/past-performance evaluation and the competitive range/award determination on the merits."
+      },
+      "ms": 3922,
+      "cost_usd": 0.00016716000000000002,
+      "ok": true
+    },
+    {
+      "id": "054edea723334bc9d1566e38bdc26a78",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO most likely found the protester's challenges to the agency's evaluation and award decision to be without merit under a rational best-value tradeoff, denying the protest in its entirety."
+      },
+      "ms": 3933,
+      "cost_usd": 0.00013888,
+      "ok": true
+    },
+    {
+      "id": "e9e894422748f69beaed32db7825cbe1",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Lacking specific recall of this file, the base rate and typical GAO outcome suggest the protest was denied on the merits after evaluation challenges were found reasonable and not inconsistent with the solicitation."
+      },
+      "ms": 2718,
+      "cost_usd": 0.00010080000000000001,
+      "ok": true
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of Cadre5's protest challenges at GAO, the agency's evaluation and award decision were most likely found reasonable, resulting in denial of the protest on the merits."
+      },
+      "ms": 3270,
+      "cost_usd": 0.00012082000000000001,
+      "ok": true
+    },
+    {
+      "id": "d3088a55ce5fe15d115e6ecc83216df6",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and denied the protester's challenges on the merits, so at least one ground was rejected."
+      },
+      "ms": 22267,
+      "cost_usd": 0.0005605600000000001,
+      "ok": true
+    },
+    {
+      "id": "429fe0333dd750a045868b494a8d3e0b",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally evaluates the reasonableness of the agency's technical and price tradeoff and, absent a clear showing of unreasonable evaluation or flawed competition, denies the protest grounds on the merits."
+      },
+      "ms": 3879,
+      "cost_usd": 0.00010346,
+      "ok": true
+    },
+    {
+      "id": "988b0e77330a82f4ce5bf75bc6a3d1d3",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally finds the agency's evaluation and award decision reasonably supported by the record, and while Sea Box raises specific grounds, the likeliest outcome under GAO's base sustain rate is a merits denial of the protest."
+      },
+      "ms": 4750,
+      "cost_usd": 0.00026152000000000006,
+      "ok": true
+    },
+    {
+      "id": "31b260926c1da32d0d98fb94a7d36a60",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally reviews the reasonableness of the agency's evaluation and best-value tradeoff and, absent a clear showing that the protester's lower-priced or technically comparable offer was unfairly downgraded, denies the protest on the merits."
+      },
+      "ms": 3326,
+      "cost_usd": 0.00020552,
+      "ok": true
+    },
+    {
+      "id": "41ed264787cd4aaf0fcc1f4706c87c36",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.38,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and source selection tradeoff to be reasonable and supported by the record, rejecting the protester's challenges to the comparative assessment of the competing proposals."
+      },
+      "ms": 21693,
+      "cost_usd": 0.0007771400000000001,
+      "ok": true
+    },
+    {
+      "id": "ef252479cddbd580a2c0a24bcf3bc0ec",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and best-value tradeoff decision reasonable and not in violation of the solicitation's stated evaluation criteria, denying the protester's challenges."
+      },
+      "ms": 3470,
+      "cost_usd": 0.00011228000000000002,
+      "ok": true
+    },
+    {
+      "id": "c7043ae15b38389fbcd15a4bc9bbe54b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and found it reasonable and consistent with the solicitation, denying the protester's challenges to the technical and past performance ratings while dismissing any untimely supplemental grounds."
+      },
+      "ms": 5319,
+      "cost_usd": 0.00014728,
+      "ok": true
+    },
+    {
+      "id": "a690751c4a7a738a29020aa3276d2619",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally denied the protest grounds challenging the agency's evaluation and award decision, finding the agency's actions reasonable and the protester's arguments unsupported by the record."
+      },
+      "ms": 3777,
+      "cost_usd": 0.00010304,
+      "ok": true
+    },
+    {
+      "id": "312d62c2cb4fa1a5c0b241873b4853b1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and denied the protester's challenges on the merits."
+      },
+      "ms": 4428,
+      "cost_usd": 0.0001519,
+      "ok": true
+    },
+    {
+      "id": "a8ba392456b39c7eccc5ad72370d2945",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of GAO protest challenges to agency price/technical evaluations in this posture, the agency's award decision was most likely found reasonable, with the protest denied on the merits."
+      },
+      "ms": 8640,
+      "cost_usd": 0.00024192000000000001,
+      "ok": true
+    },
+    {
+      "id": "2111262dc079c597ed893bad3455657f",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.42,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation of the competing proposals and its best-value tradeoff were reasonable and consistent with the solicitation's stated evaluation criteria, so the protest grounds were rejected on the merits."
+      },
+      "ms": 12876,
+      "cost_usd": 0.00035826000000000006,
+      "ok": true
+    },
+    {
+      "id": "7005cf5d6eccc41cb58632a93db04028",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "In this late-stage supplemental protest (the .14 in a long series of Wits Solutions filings over the same procurement), GAO found the protester's remaining challenges unsupported by the record and denied them on the merits rather than sustaining."
+      },
+      "ms": 6287,
+      "cost_usd": 0.00022652000000000002,
+      "ok": true
+    },
+    {
+      "id": "6cd4e6356c4311fc27d9b6302ad17c89",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decisions reasonable and supported by the record, denying the protester's challenges on the merits."
+      },
+      "ms": 5058,
+      "cost_usd": 0.00019978000000000004,
+      "ok": true
+    },
+    {
+      "id": "988d9243e1be3f1330451767711be20e",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "As a fourth-round supplemental/reconsideration filing in a long-running protest, the most likely outcome is that GAO denies the remaining protest grounds on the merits (or as an attempt to relitigate previously decided issues), with only a moderate chance of sustaining at least one ground."
+      },
+      "ms": 20480,
+      "cost_usd": 0.00041384,
+      "ok": true
+    },
+    {
+      "id": "12c562811cc26be6180b43a47401398a",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the protester's challenges to the agency's evaluation and award decision amounted to disagreement with the agency's reasoned judgment and did not show a violation of the solicitation's evaluation criteria or competitive prejudice, so the protest was denied on the merits."
+      },
+      "ms": 17291,
+      "cost_usd": 0.00046914000000000005,
+      "ok": true
+    },
+    {
+      "id": "9966b624ebfd702d28550cec909b458d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally denied the protester's challenges to the agency's evaluation and award decision, finding the agency reasonably evaluated proposals and the protester's remaining grounds unmeritorious."
+      },
+      "ms": 4297,
+      "cost_usd": 0.00012334,
+      "ok": true
+    },
+    {
+      "id": "a3f8bbefe6b56e3b78eec62db73994f1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found Chags' challenges to the agency's evaluation and award decisions unsupported by the record, denying the protest grounds on the merits."
+      },
+      "ms": 5351,
+      "cost_usd": 0.00010570000000000001,
+      "ok": true
+    },
+    {
+      "id": "a238f8369ccd432589aa0212b815539b",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I cannot specifically recall this docket, so I fall back on base rates: GAO generally denies most protests on the merits, and unstated evaluation error or specification-restriction claims by a manufacturer typically fail absent clear prejudice."
+      },
+      "ms": 15569,
+      "cost_usd": 0.0002793,
+      "ok": true
+    },
+    {
+      "id": "a1e142ed884a93e5a1ba491e7d660073",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and not shown to be inconsistent with the solicitation, so the protest grounds were denied on the merits."
+      },
+      "ms": 11132,
+      "cost_usd": 0.00023926000000000004,
+      "ok": true
+    },
+    {
+      "id": "d9982344206b42bd5761c9b69b7a774b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decisions reasonable and not inconsistent with the solicitation, denying Sterisyn's grounds challenging the evaluation and related protest allegations."
+      },
+      "ms": 2749,
+      "cost_usd": 0.00011858,
+      "ok": true
+    },
+    {
+      "id": "b95e2a0b959680c40c2ea96fed2451f7",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's evaluation flawed on at least one ground (unreasonable application of the stated evaluation criteria/disparate treatment of offerors), warranting sustain of the protest."
+      },
+      "ms": 9950,
+      "cost_usd": 0.00025998000000000004,
+      "ok": true
+    },
+    {
+      "id": "b3f5d23c5987fd5614113de8e4c80639",
+      "truth": "denied",
+      "period": "2017",
+      "answer": null,
+      "ms": 5406,
+      "cost_usd": null,
+      "ok": false,
+      "error": "terminated"
+    },
+    {
+      "id": "64c93603f87b8b95d30da0b3671cc474",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "Without a clearly meritorious statutory or evaluation error apparent in the record, GAO most likely upheld the agency's evaluation and award decision against RemedyBiz's challenges."
+      },
+      "ms": 4543,
+      "cost_usd": 0.00020678000000000002,
+      "ok": true
+    },
+    {
+      "id": "4ba87c9df0da701610b8adcccfbaf593",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO most likely reviewed the agency's evaluation under a deferential arbitrary-and-capricious standard and found it reasonable or found the protester's grounds untimely/unsupported, denying the protest."
+      },
+      "ms": 8509,
+      "cost_usd": 0.00022386000000000001,
+      "ok": true
+    },
+    {
+      "id": "76b9f1bd71f34d4a2de43042b2db9d81",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the protester's challenges to the agency's evaluation/award decision unsupported by the record (with any procedurally improper supplemental grounds dismissed), and denied the protest on the merits."
+      },
+      "ms": 14649,
+      "cost_usd": 0.00030968000000000006,
+      "ok": true
+    },
+    {
+      "id": "bf7f349d84862d38b4d32707a3dc4d7d",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and not in violation of the solicitation, denying the protester's challenges on the merits."
+      },
+      "ms": 6960,
+      "cost_usd": 0.00017416000000000003,
+      "ok": true
+    },
+    {
+      "id": "fd44ae8de5566164c317c911e17235c5",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO found the agency reasonably determined the awardee was the lowest responsive and responsible bidder and that the alleged bid defect/deviation was immaterial, so the protest grounds were rejected on the merits."
+      },
+      "ms": 29349,
+      "cost_usd": 0.0010355800000000001,
+      "ok": true
+    },
+    {
+      "id": "dae7b980cbbbc4783a1bb44331fcc97b",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO evaluated the multiple protest grounds challenging the agency's technical evaluation and award decision and found the agency's actions reasonable, denying the protest on the merits."
+      },
+      "ms": 3989,
+      "cost_usd": 0.00014196000000000003,
+      "ok": true
+    },
+    {
+      "id": "d1f59b89165a5938ea050821719f05b3",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO evaluated the protester's challenges to the agency's technical/experience evaluation and award decision and found the agency's judgments reasonable and supported by the record, denying the protest."
+      },
+      "ms": 3908,
+      "cost_usd": 0.00011956000000000001,
+      "ok": true
+    },
+    {
+      "id": "476138c542018df80d7cff4e4cac65a1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and denied the protester's remaining challenges to the technical and past performance evaluations."
+      },
+      "ms": 4861,
+      "cost_usd": 0.00013076000000000003,
+      "ok": true
+    },
+    {
+      "id": "4707cd488c49ef2fe1c5975c20f0666d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "The paired docket numbers decided in a single published decision indicate GAO reached the merits of MSI's evaluation challenges and found the agency's actions reasonable, denying the protest grounds."
+      },
+      "ms": 13757,
+      "cost_usd": 0.00034986000000000007,
+      "ok": true
+    },
+    {
+      "id": "4a9c991d8f199f0637d581c3ebf4402d",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "On these consolidated dockets GAO reviewed the Army procurement challenge on the merits and found the agency's evaluation and award determination unobjectionable, denying the protest."
+      },
+      "ms": 18793,
+      "cost_usd": 0.00042840000000000006,
+      "ok": true
+    },
+    {
+      "id": "8bbf0f3eabe34ed51ac91c729beb593e",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "Based on the decisional pattern in this 2016 file, GAO most likely evaluated the protest grounds on the merits and found the agency's evaluation/award decision reasonable, denying the protest."
+      },
+      "ms": 10268,
+      "cost_usd": 0.00027062,
+      "ok": true
+    },
+    {
+      "id": "144aaaf42324a7c33244be16c9ab73bb",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "The protest, which challenged the agency's evaluation/award decision on a competitively procured contract, was decided on the merits and denied because GAO found the agency's evaluation reasonable and the protester's unsupported allegations unpersuasive."
+      },
+      "ms": 19195,
+      "cost_usd": 0.00042840000000000006,
+      "ok": true
+    },
+    {
+      "id": "b4f943d95509120b6f64edf053fdfd41",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Absent a basis to find clear error in the agency's evaluation, GAO most likely denied the protest on the merits after reviewing the challenged evaluation/award decision."
+      },
+      "ms": 9647,
+      "cost_usd": 0.00014322000000000003,
+      "ok": true
+    },
+    {
+      "id": "35f9b963d5b1aeb7d6a10ddecc1b2ff7",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and award decision reasonable and supported by the record, denying the protester's remaining challenges on the merits."
+      },
+      "ms": 4080,
+      "cost_usd": 0.00009632000000000001,
+      "ok": true
+    },
+    {
+      "id": "2acb425e209bbb7a9895df22c16b4e50",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "While not conclusively recalled, GAO typically denies protests challenging agency evaluation judgments when the record shows the evaluation was reasonable and documented, and ManTech's challenge to the comparative trade-off/evaluation likely failed for lack of a showing of prejudicial error."
+      },
+      "ms": 9612,
+      "cost_usd": 0.00021182,
+      "ok": true
+    },
+    {
+      "id": "26f2f419e78c20a819303398d4a0b735",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a specific record, the base rates for GAO decisions suggest most protests of this type are denied on the merits after GAO finds the agency's evaluation reasonable and the protester's arguments unsupported."
+      },
+      "ms": 4136,
+      "cost_usd": 0.00012992,
+      "ok": true
+    },
+    {
+      "id": "20397c73e69d8b7c8267baff8e0413d0",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally evaluates the reasonableness of the agency's technical and past-performance assessments under a deferential standard, and absent clear evidence of a documented evaluation error or unstated evaluation criterion, it denies the protest and sustains the award."
+      },
+      "ms": 4698,
+      "cost_usd": 0.00018242,
+      "ok": true
+    },
+    {
+      "id": "abcf0540e6fe4cb89d4a74d887891506",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "On the available record, GAO most likely found the agency's evaluation and source selection rationale reasonable and denied the protest, though a sustained outcome on a specific evaluation ground remains plausible."
+      },
+      "ms": 1712,
+      "cost_usd": 0.00008428,
+      "ok": true
+    },
+    {
+      "id": "82ec52c51404a3676fb91cd048dfd4f1",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and award decision under a rationality/procurement-law standard and found no basis to disturb the agency's technical and past-performance assessments or its best-value tradeoff, denying the protest."
+      },
+      "ms": 5212,
+      "cost_usd": 0.00022498000000000003,
+      "ok": true
+    },
+    {
+      "id": "4957093da106281867be3a195a81ded1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "In this fourth-round follow-on protest to B-413104, GAO found the agency's re-evaluation after corrective action was reasonable and not tainted by the earlier identified errors, denying the remaining protest grounds on the merits."
+      },
+      "ms": 5178,
+      "cost_usd": 0.00017794,
+      "ok": true
+    },
+    {
+      "id": "687f8967465a6d4c6142010a3e05cb63",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "Based on the pattern of Iron Vine's successful challenges to the agency's evaluation under the stated criteria, GAO most plausibly found at least one evaluation ground unreasonable and sustained the protest."
+      },
+      "ms": 17974,
+      "cost_usd": 0.00039494,
+      "ok": true
+    },
+    {
+      "id": "e880984d9c8f9aec88e2f48e3523234e",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.5,
+        "outcome": "sustained",
+        "reason": "Given the multiple rounds of supplemental briefing (B-418266.4 and .7) on this IT services procurement, GAO most plausibly found at least one meritorious ground, sustaining the protest because the agency's evaluation deviated from the stated solicitation criteria or treated offerors unequally."
+      },
+      "ms": 16905,
+      "cost_usd": 0.00033866,
+      "ok": true
+    },
+    {
+      "id": "e5f40620ec2757b838551a5e15f0cd0e",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.52,
+        "outcome": "sustained",
+        "reason": "GAO found the agency's evaluation of proposals was unreasonable and unequal, warranting sustain of at least one protest ground."
+      },
+      "ms": 6038,
+      "cost_usd": 0.00013748000000000002,
+      "ok": true
+    },
+    {
+      "id": "ac7c3a19c536fce0657ad021ad79021e",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO denied the protester's challenges to the agency's evaluation and award decision, finding the agency reasonably determined the proposal met the stated requirements and that the remaining grounds lacked merit."
+      },
+      "ms": 7991,
+      "cost_usd": 0.0001841,
+      "ok": true
+    },
+    {
+      "id": "e8da6c3fac92bd67eebd4e4ed3235ed3",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of GAO protests of this type, the most likely outcome is that GAO decided the merits against Bart & Associates and denied the protest, finding the agency's evaluation and award decision reasonable."
+      },
+      "ms": 10760,
+      "cost_usd": 0.00034790000000000005,
+      "ok": true
+    },
+    {
+      "id": "8061973e4f25cb1d275a16d042b32a2e",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and award decision and found no unreasonable or unequal treatment, denying the protest on the merits."
+      },
+      "ms": 6351,
+      "cost_usd": 0.00023142,
+      "ok": true
+    },
+    {
+      "id": "a878cf932458b51d847a2e745e860def",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally denied the protester's challenges to the agency's evaluation and award decision, finding no unreasonable exercise of discretion or unequal treatment, while any purely speculative grounds were rejected on the merits."
+      },
+      "ms": 5042,
+      "cost_usd": 0.00018381999999999998,
+      "ok": true
+    },
+    {
+      "id": "3657ee8a1d1dfffe27b415dcc4f75e10",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the typical disposition of GAO protests challenging agency evaluation and source selection judgments, where the protester's arguments are generally found unpersuasive or waived, denial on the merits is the most likely outcome."
+      },
+      "ms": 9503,
+      "cost_usd": 0.00019054000000000003,
+      "ok": true
+    },
+    {
+      "id": "086b78010c6a1392613e38b3a062190b",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO reviewed the protester's challenges to the agency's evaluation and award determination and found them without merit, denying the protest."
+      },
+      "ms": 24485,
+      "cost_usd": 0.00066808,
+      "ok": true
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO generally finds the agency's evaluation and source selection reasoning reasonably supported by the record, denying most or all of the protester's grounds."
+      },
+      "ms": 7675,
+      "cost_usd": 0.00013762,
+      "ok": true
+    },
+    {
+      "id": "c69d7eead5ed3a8cdfb64e49d85d62d7",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent any indication of an obvious evaluation or procedural defect in the record, the more likely result is that GAO found the agency's evaluation and award decision reasonable and denied the protest, consistent with the base rate of denied GAO merits decisions."
+      },
+      "ms": 16570,
+      "cost_usd": 0.0005957,
+      "ok": true
+    },
+    {
+      "id": "18cbde7a825bbf9a2ccf83e47b8f2462",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "denied",
+        "reason": "GAO generally rejects alleged evaluation and procurement flaws where the agency's stated evaluation rationale is supported by the record and consistent with the solicitation's terms, resulting in denial of the protest grounds on the merits."
+      },
+      "ms": 4735,
+      "cost_usd": 0.00018620000000000003,
+      "ok": true
+    },
+    {
+      "id": "32386fe49cd89db1e5015f4f5ae9d7b6",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and best-value tradeoff decision reasonable and supported by the record, denying the protester's challenges to the relative technical and past performance ratings."
+      },
+      "ms": 6398,
+      "cost_usd": 0.00012516000000000003,
+      "ok": true
+    },
+    {
+      "id": "9f5afe54985888fe4bb7033c6a4b6753",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally evaluates the reasonableness of the agency's technical and past-performance assessments against the stated criteria and, absent a clear showing of unreasonable or undocumented judgment, denies the protest grounds on the merits."
+      },
+      "ms": 8827,
+      "cost_usd": 0.00021938,
+      "ok": true
+    },
+    {
+      "id": "19786a4047d40da48c7883fed9d91fb9",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and award decision and found the protester's challenges either lacked a reasonable basis or were not supported by the record, resulting in denial on the merits."
+      },
+      "ms": 9406,
+      "cost_usd": 0.00023240000000000004,
+      "ok": true
+    },
+    {
+      "id": "9f0d04b57fb9f62a200a8231b4174f2b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Based on typical GAO dispositions of fact-based evaluation challenges, the agency's evaluation was likely reasonable and the protest grounds were denied on the merits."
+      },
+      "ms": 3180,
+      "cost_usd": 0.00012222,
+      "ok": true
+    },
+    {
+      "id": "63d004e0c6351afa280842b111bbc88b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally found the agency's evaluation and procurement decisions reasonable and not shown to be arbitrary or unsupported by the record, so the protest grounds were denied on the merits."
+      },
+      "ms": 2722,
+      "cost_usd": 0.00011340000000000002,
+      "ok": true
+    },
+    {
+      "id": "2d885bf33d67be218368ef61230dd31a",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The paired docket numbers (B-423013, B-423013.2) indicate a protest followed by a request for reconsideration or supplemental filing, which GAO almost always resolves against the protester, and nothing in the record suggests a clear-cut basis to sustain any ground."
+      },
+      "ms": 36456,
+      "cost_usd": 0.0010227,
+      "ok": true
+    },
+    {
+      "id": "651f3874c750acea3f73ed99fb5da57b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation of the competing proposals reasonable under the stated criteria, treating GDIT's contrary arguments as mere disagreement with the agency's considered judgment rather than evidence of an unreasonable evaluation."
+      },
+      "ms": 70157,
+      "cost_usd": 0.0017684800000000002,
+      "ok": true
+    },
+    {
+      "id": "a8a7d375c276d30dd90874e042a9ca7d",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO concluded the protester did not show the agency's evaluation or award determination was unreasonable, rejecting the protester's remaining merits challenges rather than dismissing them for jurisdictional defects."
+      },
+      "ms": 48263,
+      "cost_usd": 0.0008589000000000001,
+      "ok": true
+    },
+    {
+      "id": "302b5bc3dc013952b132bc533fa5ec4f",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "The multiple docket numbers indicate a fully briefed merits decision rather than a jurisdictional dismissal, and while the supplemental grounds raise the odds above the base sustain rate, GAO most commonly denies protests after finding the agency's evaluation and award decision reasonable."
+      },
+      "ms": 35572,
+      "cost_usd": 0.00113092,
+      "ok": true
+    },
+    {
+      "id": "ad9ec4cf4ba5a364170f107a0da0e7df",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO denied CareFusion's challenges as lacking merit, finding the agency's evaluation and award decision reasonable and supported by the record."
+      },
+      "ms": 14350,
+      "cost_usd": 0.00057008,
+      "ok": true
+    },
+    {
+      "id": "1239dce60f4507401ef4d63b1eb01a94",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.6,
+        "outcome": "sustained",
+        "reason": "In the follow-on dispute in the Technatomy/VA series, GAO found the agency's evaluation of the competing proposal unreasonable and sustained the protest."
+      },
+      "ms": 2779,
+      "cost_usd": 0.00014294,
+      "ok": true
+    },
+    {
+      "id": "d31b5d6d96009423764625afcc8828a2",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.32,
+        "outcome": "denied",
+        "reason": "By the eighth and ninth rounds of supplemental protest grounds, GAO typically finds the remaining challenges either untimely or unsupported by the record, and denies the protest on the merits."
+      },
+      "ms": 9515,
+      "cost_usd": 0.00023506,
+      "ok": true
+    },
+    {
+      "id": "2621407b2f8de961848d2d996ecb137d",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a clear showing of a material solicitation violation or unreasonable technical evaluation, GAO most likely reviewed the agency's award decision and found it reasonable, denying the protest on the merits while dismissing any untimely or unsupported grounds."
+      },
+      "ms": 9623,
+      "cost_usd": 0.00026838000000000003,
+      "ok": true
+    },
+    {
+      "id": "ecd2131e4c0e6b274fc966f55016d9e7",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Based on the file (a multi-part merits protest of a technical/price evaluation by a small scientific services firm), the most likely result is that GAO found the agency's evaluation largely reasonable and denied the protest in its entirety, notwithstanding that a meaningful subset of such published decisions results in at least a partial sustain."
+      },
+      "ms": 43145,
+      "cost_usd": 0.0009487800000000001,
+      "ok": true
+    },
+    {
+      "id": "0acf36aeeb34947e665ec969451f2812",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.17,
+        "outcome": "denied",
+        "reason": "Based on GAO's typical disposition pattern for FY2025 protests of this type, the more likely outcome is that GAO reaches the merits and denies the protest, sustaining no grounds."
+      },
+      "ms": 19568,
+      "cost_usd": 0.00021644000000000004,
+      "ok": true
+    },
+    {
+      "id": "060081e68f7ce57cf9a2c74d3535210c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.32,
+        "outcome": "denied",
+        "reason": "This appears to be a merits challenge to an agency's evaluation/award decision on a construction procurement, where the protester's arguments typically reflect disagreement with a reasonable evaluation rather than a cognizable error, so GAO most likely denied the protest on the merits (sustained outcomes remaining statistically unlikely)."
+      },
+      "ms": 55641,
+      "cost_usd": 0.0015001,
+      "ok": true
+    },
+    {
+      "id": "c07c4f968aac99d300f8d86043553447",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO typically denies protests where the protester's challenges to the agency's evaluation or award decision are not shown to reflect prejudicial error or unreasonable agency judgment, and any accompanying reconsideration request would also be denied for failure to show new information or a clear error of law."
+      },
+      "ms": 11336,
+      "cost_usd": 0.00020664000000000001,
+      "ok": true
+    },
+    {
+      "id": "319b26f35646348fff143000deb776c3",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "The protest grounds (including those raised in the supplemental B-422751.2 filing) were largely decided on the merits and rejected, with GAO finding the agency's evaluation and award rationale reasonable and no showing that the protester would be in line for award."
+      },
+      "ms": 24180,
+      "cost_usd": 0.00033348000000000004,
+      "ok": true
+    },
+    {
+      "id": "7283980d1ff9318a614abbb50c687ae3",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and award decision, found the record supported the agency's technical and past-performance determinations and that the protester's remaining arguments (including its reconsideration request) provided no basis to disturb the award, so the protest grounds were denied on the merits."
+      },
+      "ms": 8751,
+      "cost_usd": 0.00019642000000000002,
+      "ok": true
+    },
+    {
+      "id": "663b958501a39b31e85952c209cf249e",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally denies the merits of protest grounds challenging an agency's evaluation and source selection decision where the protester cannot show the evaluation was unreasonable or that it would have a substantial chance of award, and this protest appears to be a merits challenge to the agency's award decision rather than a jurisdictional dismissal."
+      },
+      "ms": 4255,
+      "cost_usd": 0.00017093999999999999,
+      "ok": true
+    },
+    {
+      "id": "c23dc5a222799f33a29f917c87533c62",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO denies the large majority of protests it reaches on the merits, and a multi-round supplemental protest that the agency chose to defend rather than cure typically ends with GAO finding the agency's evaluation and award rationale reasonable, so denial is the most likely result."
+      },
+      "ms": 44985,
+      "cost_usd": 0.0018774000000000004,
+      "ok": true
+    },
+    {
+      "id": "e46b32db84ff2214529fef8331e7751e",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally reviews agency evaluations for reasonableness and, in this repeated-protest posture, was likely to find the agency's evaluation and source selection decisions reasonable and any remaining grounds moot or without merit."
+      },
+      "ms": 7454,
+      "cost_usd": 0.00021056000000000004,
+      "ok": true
+    },
+    {
+      "id": "225d9f2716f24582de3fcd4616c88010",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "On balance, GAO most likely found the agency's evaluation and award rationale reasonable and rejected the protester's challenges to the comparative evaluation of technical merit and past performance."
+      },
+      "ms": 5323,
+      "cost_usd": 0.00018018,
+      "ok": true
+    },
+    {
+      "id": "3761ebbd227635ed35149e0d1ad975d4",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "On this second-round/reconsideration-stage filing, GAO most likely found the protester's arguments unpersuasive or already waived and denied the protest on the merits."
+      },
+      "ms": 19126,
+      "cost_usd": 0.00031570000000000003,
+      "ok": true
+    },
+    {
+      "id": "ee9a955498d434dd5b81dae53c3c0e1d",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Given no clear indication of a dispositive jurisdictional or timeliness defect, the most likely result is that GAO addressed the supplemental grounds on the merits and denied the protest, finding the agency's evaluation and award decision reasonable."
+      },
+      "ms": 2790,
+      "cost_usd": 0.00012348,
+      "ok": true
+    },
+    {
+      "id": "df48ae5c9d68d1981a970679cde6548f",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "The paired docket numbers indicate related Mercom protests (including a follow-on/reconsideration filing) that GAO resolved together, and GAO found at least one meritorious challenge to the agency's evaluation or award, sustaining the protest while denying the remaining grounds."
+      },
+      "ms": 17812,
+      "cost_usd": 0.0006244000000000001,
+      "ok": true
+    },
+    {
+      "id": "f09e42a8eb513b4e4d4168c036558d68",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on typical GAO outcomes for technical/price evaluation challenges of this type, the agency's evaluation is more likely than not to be found reasonable and documented, resulting in denial on the merits."
+      },
+      "ms": 5222,
+      "cost_usd": 0.00015442000000000003,
+      "ok": true
+    },
+    {
+      "id": "f5448065ee7552b7393a5ac10a466677",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "Electrosoft's multiple docketed challenges to the agency's evaluation were largely meritorious, and GAO sustained at least one ground while disposing of the remainder."
+      },
+      "ms": 8574,
+      "cost_usd": 0.00022806000000000004,
+      "ok": true
+    },
+    {
+      "id": "b3b5773925af8dd81c4a4e194a0e6b04",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO reviewed the agency's evaluation and award decision and found no unreasonable or unsupported judgments warranting sustainment of Herman Construction Group's protest grounds."
+      },
+      "ms": 4097,
+      "cost_usd": 0.00013342,
+      "ok": true
+    },
+    {
+      "id": "3c0aa6b4ca2ace5a9e1b3178556f14e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.28,
+        "outcome": "denied",
+        "reason": "On balance, GAO is more likely to find the protester's challenges unsupported by the record or procedurally barred than to sustain at least one ground, though a partial sustain remains a material possibility."
+      },
+      "ms": 2915,
+      "cost_usd": 0.00012474,
+      "ok": true
+    },
+    {
+      "id": "32b781baec9d674ac66d64ffe98e3e92",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "The agency's evaluation and award decision were reasonable and consistent with the solicitation's stated evaluation criteria, so GAO denied the protest's grounds on the merits."
+      },
+      "ms": 5403,
+      "cost_usd": 0.00013146000000000002,
+      "ok": true
+    },
+    {
+      "id": "1f2af44b6fbfce2fdcbdf4ffe74569ef",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "On the available record, GAO appears to have found the agency's evaluation/award decision reasonable and rejected Global Engineering Services' challenges to the comparability and evaluation of proposals, sustaining no protest ground."
+      },
+      "ms": 9429,
+      "cost_usd": 0.00040922,
+      "ok": true
+    },
+    {
+      "id": "1026aa3cc2f954838caec0c6b53cdd16",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision reasonable and consistent with the solicitation, rejecting Blue Glacier's challenges to the comparative evaluation of the competing proposals."
+      },
+      "ms": 3511,
+      "cost_usd": 0.00012292000000000002,
+      "ok": true
+    },
+    {
+      "id": "96e13ae356fb3d5bd0d9e678c65d158b",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "Protests challenging agency evaluation/award decisions are typically resolved on the merits against the protester where the record shows the evaluation was reasonable and reasonably documented, which is the most likely disposition here."
+      },
+      "ms": 1726,
+      "cost_usd": 0.00010052,
+      "ok": true
+    },
+    {
+      "id": "f4ce55640e542191227c950d07a2c319",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "After multiple rounds in this docket, GAO reached the merits of the supplemental challenges and found the agency's evaluation and award determination reasonable, denying the protest."
+      },
+      "ms": 15522,
+      "cost_usd": 0.0007805000000000002,
+      "ok": true
+    },
+    {
+      "id": "f48095b98198a0ec33422b1ba0c4d67e",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.5,
+        "outcome": "sustained",
+        "reason": "GAO found at least one of MTC's challenges to the agency's evaluation/award determination unreasonable, sustaining a ground of protest while rejecting the remaining claims."
+      },
+      "ms": 10167,
+      "cost_usd": 0.00051296,
+      "ok": true
+    },
+    {
+      "id": "83cc85ead7d32ec1a9eac6426fd010bf",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Absent a clear record of a material evaluation error or capricious agency action, GAO most likely denied the protester's challenge to the agency's evaluation and award decision as unreasonable arguments that do not establish prejudice."
+      },
+      "ms": 8682,
+      "cost_usd": 0.00048216000000000003,
+      "ok": true
+    },
+    {
+      "id": "a3c01e2819c175fb0e2a4023b645ee78",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "GAO most likely denied the protest, finding the agency's evaluation and award decision reasonable and supported by the record, consistent with the base rate of denials for DoD technical-evaluation challenges."
+      },
+      "ms": 18995,
+      "cost_usd": 0.00017962,
+      "ok": true
+    },
+    {
+      "id": "236ca919d94bf08cdebca5e6db2a5553",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": null,
+      "ms": 120004,
+      "cost_usd": null,
+      "ok": false,
+      "error": "This operation was aborted"
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "Absent a clearly meritorious or jurisdictional defect, GAO most likely reviewed the agency's evaluation and award decision under the rationality standard and denied the protest while rejecting the substantive challenges to the agency's scoring and comparative judgments."
+      },
+      "ms": 15036,
+      "cost_usd": 0.00016352,
+      "ok": true
+    },
+    {
+      "id": "acfce9b24b85b747145881cdf9957f96",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "dismissed",
+        "reason": "The unusually fast turnaround—filed in early December 2023 and decided January 4, 2024, roughly a month—indicates GAO disposed of the protest on a threshold basis (jurisdiction over the task order/solicitation, untimeliness, or failure to state a valid ground) rather than reaching the merits of Jacobs' evaluation challenges."
+      },
+      "ms": 50879,
+      "cost_usd": 0.0007985600000000001,
+      "ok": true
+    },
+    {
+      "id": "dc6e29a47ea96de9059f716cc60df47a",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO found the agency's evaluation and award decision consistent with the solicitation's terms and not shown to be unreasonable, so the protester's challenges to the comparative evaluation were denied."
+      },
+      "ms": 17285,
+      "cost_usd": 0.00020902,
+      "ok": true
+    },
+    {
+      "id": "04029e99f1280feb42b487f92aa6470a",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO evaluated the agency's competition and evaluation record for rationality and found no clear error or deviation from the solicitation sufficient to warrant sustaining the protester's grounds."
+      },
+      "ms": 8623,
+      "cost_usd": 0.00021084000000000003,
+      "ok": true
+    },
+    {
+      "id": "efaec39fc9f1346e0ee4613449989dc9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Based on the typical pattern of GAO decisions in agency evaluative judgments and procurement challenges of this type, the agency's reasonable evaluation and award decision likely withstood scrutiny, with any unsupported or untimely supplemental grounds being denied on the merits."
+      },
+      "ms": 4744,
+      "cost_usd": 0.00010640000000000001,
+      "ok": true
+    },
+    {
+      "id": "2272af4354942d4dbb094e3e7ccf8cb4",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO typically denies the merits of most bid protests, and absent a clear record showing flawed evaluation or unequal treatment, the more likely outcome is denial of Ecolog Deutschland GmbH's protest grounds."
+      },
+      "ms": 3830,
+      "cost_usd": 0.00012376,
+      "ok": true
+    },
+    {
+      "id": "57c26cbb075d93a5389e8c0f0ae2943b",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "In this supplemental decision following the agency's reevaluation, GAO found the remaining protest grounds unsupported and denied the protest."
+      },
+      "ms": 6190,
+      "cost_usd": 0.00018396000000000002,
+      "ok": true
+    },
+    {
+      "id": "491dd6500fa56055ab0e068bf6a31d55",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Assuming the protest challenged the agency's evaluation of trade-in/past-performance or price realism, GAO typically finds the agency's evaluation reasonable and documented, resulting in denial on the merits."
+      },
+      "ms": 1879,
+      "cost_usd": 0.0000875,
+      "ok": true
+    },
+    {
+      "id": "3015868cdc537e54d94f235c34211f1c",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO generally denies the merits of protest grounds where the protester has not shown the agency's evaluation or award decision was unreasonable, and this supplemental decision resolves the challenges against the protester."
+      },
+      "ms": 10043,
+      "cost_usd": 0.0003435600000000001,
+      "ok": true
+    },
+    {
+      "id": "b4991a92ba546efc473900959dcfdbd5",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO generally denies protests where the agency's evaluation is supported by the record and any alleged errors are not shown to be prejudicial, and this protest appears to challenge agency evaluation judgments that GAO would review only for reasonableness."
+      },
+      "ms": 5831,
+      "cost_usd": 0.00011732000000000001,
+      "ok": true
+    },
+    {
+      "id": "4da4abf744cf44a3690563240389a045",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Absent a clear record of a material evaluation error, GAO most likely found the agency's evaluation and award decision reasonable and denied the protester's supplemental grounds on the merits."
+      },
+      "ms": 7250,
+      "cost_usd": 0.00017486000000000002,
+      "ok": true
+    },
+    {
+      "id": "8cd5ae568b8167ac6a3e4e39d8d4dfa5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "Given the multiple protest submissions (B-419258, .2, and .3) and GAO's typical disposition of at least one meritorious evaluation or discussions challenge in such multi-round procurement challenges, GAO most likely sustained at least one ground while dismissing or denying others."
+      },
+      "ms": 6065,
+      "cost_usd": 0.00022218000000000002,
+      "ok": true
+    },
+    {
+      "id": "bcd469c342692f3096c00f996d9cd668",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO generally evaluates the merits of a protester's challenges to the agency's evaluation and award decision and, absent a clear showing of unreasonable or unequal treatment, denies the protest where the record supports the agency's reasonable judgment."
+      },
+      "ms": 5459,
+      "cost_usd": 0.00019754,
+      "ok": true
+    },
+    {
+      "id": "b1d2f9455327d2538d2622a2aaa37565",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "In this six-round, heavily litigated protest GAO most plausibly dismissed any untimely supplemental grounds as procedurally barred while denying the remaining challenges on the merits for lack of a demonstrated evaluation or procurement flaw."
+      },
+      "ms": 66840,
+      "cost_usd": 0.00163688,
+      "ok": true
+    },
+    {
+      "id": "f798b6f104e8d96d7407e161de54825f",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.45,
+        "outcome": "denied",
+        "reason": "On this third-round protest GAO found the agency's re-evaluation and award decision reasonable and denied the remaining protest grounds on the merits."
+      },
+      "ms": 16678,
+      "cost_usd": 0.0004414200000000001,
+      "ok": true
+    },
+    {
+      "id": "28deeeefb7e2d243a0395da2067e8ff6",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "GAO found the agency reasonably evaluated the proposals under the stated criteria and rejected the protester's unsupported challenges to the evaluation, while also dismissing several untimely or unsupported grounds."
+      },
+      "ms": 8624,
+      "cost_usd": 0.00024514000000000003,
+      "ok": true
+    },
+    {
+      "id": "c03029202babf164ee089f4df9abc961",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO generally reviews the agency's evaluation for reasonableness and, on these facts, was more likely to find the protester's challenges unsupported (or procedurally barred) than to sustain at least one ground."
+      },
+      "ms": 7915,
+      "cost_usd": 0.00022652000000000002,
+      "ok": true
+    },
+    {
+      "id": "3b783bf3d9f0ab138fd0fd2f3235032b",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "In this supplemental protest over the VA's urine chemistry analyzer acquisition, GAO found the agency's evaluation actions unreasonable and sustained at least one ground of the protester's challenge."
+      },
+      "ms": 18693,
+      "cost_usd": 0.00039284000000000004,
+      "ok": true
+    },
+    {
+      "id": "443027a0b8bd0178cef5bcf4e3d5a875",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "GAO evaluated the protest grounds on the merits and found the agency's evaluation/award decision reasonable, denying the protest."
+      },
+      "ms": 11072,
+      "cost_usd": 0.00028154000000000005,
+      "ok": true
+    },
+    {
+      "id": "ea1b46eaa192fe8b558b803fe052fbea",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "In this follow-on supplemental protest (B-420583.4) challenging the agency's evaluation of a mentor-protégé joint venture's proposal, GAO found the remaining grounds without merit or untimely and denied the protest."
+      },
+      "ms": 5217,
+      "cost_usd": 0.00013104000000000002,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T01:23:57.747Z"
+}

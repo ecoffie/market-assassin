@@ -1,0 +1,25 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "sonnet-5.5-medium",
+ "model": "anthropic/claude-sonnet-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "I couldn't find a Fort Bragg small business office in the directory, so I don't have a verified contact name or email. I've left the recipient blank. Fort Bragg contracting is usually handled by the Mission and Installation Contracting Command (MICC), so check the installation's Directorate of Contracting or the Army OSBP page for the right address.\n\nI also left out your SDVOSB status as a selling point. Your capability statement says it's \"as written by the company,\" and I haven't verified it. Confirm that your SAM.gov registration shows SDVOSB before you send this. If it does, add one line saying so.\n\n---\n\n**To:** [Fort Bragg small business office or MICC\u2013Fort Bragg contact, address to be confirmed]\n**Subject:** Introduction \u2013 Larkspur Field Services LLC (Fayetteville, NC facilities and grounds services)\n\nDear Small Business Specialist,\n\nI'm writing to introduce Larkspur Field Services LLC, a Fayetteville-based small business. We've been providing facilities support to government and healthcare customers since 2017, and we'd like to be considered for upcoming requirements at Fort Bragg.\n\n**What we do**\n- Facilities operations and maintenance (HVAC, electrical, plumbing)\n- Grounds maintenance and snow removal\n- Minor construction and renovation under $2 million\n\n**Relevant experience**\n- County government facilities maintenance, 2021\u20132024 ($1.2M)\n- Regional hospital HVAC replacement, 2023 ($640K)\n- Subcontract support on base grounds maintenance, 2022\u20132023 ($310K)\n\n**Quick facts**\n- 42 employees, headquartered in Fayetteville\n- 24-hour emergency response within 60 miles of our office\n- OSHA 30 certified supervisors\n- Bonding: $3M single / $8M aggregate\n- NAICS: 561210, 238220, 561730\n\nI'd welcome a short call or meeting to learn how your office prefers to receive capability statements. I'd also like to know about any upcoming industry days, sources-sought notices, or forecasted requirements in facilities support, HVAC and mechanical, or grounds maintenance. I've attached our capability statement.\n\nThank you for your time.\n\nRespectfully,\n[Name]\n[Title], Larkspur Field Services LLC\n[Phone] | info@larkspur.example.com\n[UEI / CAGE]\n\n---\n\nI can also look for open or upcoming Fort Bragg facilities and grounds work in your NAICS codes, so you can cite specific requirements in the email.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 81710 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 76393,
+ "output_tokens": 1074,
+ "cost_usd": 0.163526,
+ "seconds": 11,
+ "error": null
+}

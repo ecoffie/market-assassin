@@ -41,6 +41,7 @@ export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
     re: /^scripts\/(audit-[^/]*|[^/]*gates?[^/]*)\.[cm]?[jt]s$|(^|\/)[^/]*allowlist[^/]*$|^src\/test\/[^/]*\.setup\.[cm]?[jt]s$|^vitest\.config\.[cm]?[jt]s$|^package\.json$/i,
   },
   { label: 'bulk-write scripts', re: /^scripts\/(.*\/)?[^/]*(backfill|re-?encrypt|rotate|bulk|purge|seed|import|repair|drain)[^/]*\.[cm]?[jt]s$/i },
+  { label: 'agent instructions', re: /(^|\/)AGENTS\.md$|^\.(claude|cursor)\// },
   {
     label: 'release tooling/authority',
     re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/self-merge\.json$|docs\/agents\/claude-md-anchor-manifest\.json$)/,

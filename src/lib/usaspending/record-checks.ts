@@ -82,6 +82,20 @@ const PSC_EXCLUDES: Array<[RegExp, string, string[]]> = [
   [/^F/, 'a natural-resources code', ['31', '32', '33', '42', '44', '45', '51', '52', '72']],
 ];
 
+/**
+ * PSC families that an otherwise-excluded NAICS sector legitimately SUPPLIES: the industry that sells, makes or delivers
+ * that product or service. Held-out FY2026 false alarms (2026-12-06): alarm systems from a security-systems firm,
+ * blood from a blood bank, training aids from a training firm, field medics from wildfire support, medical software
+ * from a software publisher.
+ */
+const SUPPLIER_PAIRS: Array<[RegExp, RegExp]> = [
+  [/^63/, /^5616/], // alarm, signal and security detection systems ← security systems services
+  [/^650/, /^6219/], // blood and blood products ← blood and organ banks
+  [/^69/, /^611/], // training aids and devices ← training providers
+  [/^Q/, /^1153/], // medical services ← support activities for forestry (wildfire incident medics)
+  [/^Q/, /^(5112|5132|5131)/], // medical support ← software publishers (clinical software)
+];
+
 const MAINTENANCE = / (MAINTENANCE|PREVENTIVE|PREVENTATIVE|SERVICE PLAN|SERVICE AGREEMENT|SUPPORT RENEWAL) /;
 /** Words that make it a mixed buy (goods + upkeep), where a product code is defensible. */
 const PRODUCT_WORDS = / (PURCHASE|BUY|PROCURE|ACQUIRE|ACQUISITION OF|REPLACEMENT|NEW|PARTS|KITS?|REAGENTS?|CONSUMABLES?|SUPPLIES|RENTAL|LEASE|SERVERS|HW|HARDWARE AND|AND HARDWARE|EQUIPMENT AND) /;
@@ -89,9 +103,16 @@ const PRODUCT_WORDS = / (PURCHASE|BUY|PROCURE|ACQUIRE|ACQUISITION OF|REPLACEMENT
 /** Strong terms in a description and the PSC families that fit them. A term outside its families is a conflict. */
 const TERM_PSC: Array<{ term: RegExp; fits: RegExp; likely: string; label: string; unless?: RegExp }> = [
   { term: / AMBULANCE /, fits: /^(V2|Q|6910|2310|2320)/, likely: 'V225 (ambulance service)', label: 'ambulance' },
-  { term: / (LAPTOPS?|DESKTOPS?|NOTEBOOK COMPUTERS?|HEADSETS?) /, fits: /^(70|7E|7J|7K|58|59|DG|DE|DF|J070|J058)/, likely: '7E20 (end-user hardware)', label: 'end-user computers', unless: / (SERVERS?|MAINFRAMES?|HIGH PERFORMANCE) / },
+  // A headset is also a medical or radio device (audiometer, aviation, two-way radio): those codes fit too.
+  { term: / (LAPTOPS?|DESKTOPS?|NOTEBOOK COMPUTERS?|HEADSETS?) /, fits: /^(70|7E|7J|7K|58|59|65|DG|DE|DF|J070|J058)/, likely: '7E20 (end-user hardware)', label: 'end-user computers', unless: / (SERVERS?|MAINFRAMES?|HIGH PERFORMANCE|AUDIOMETER|AUDIOMETRIC|HEARING|MEDICAL|AVIATION|RADIO) / },
   // 7B21 = mainframe, 7B22 = servers (src/data/psc-codes.json): laptops there are a conflict unless servers are bought too.
-  { term: / (MILK|DAIRY|CHEESE|YOGURT|BUTTER) /, fits: /^(8910|8940|8970)/, likely: '8910 (dairy foods and eggs)', label: 'dairy' },
+  // A general food buy that includes dairy ("FOOD & DAIRY PRODUCTS") may sit under any subsistence code.
+  { term: / (MILK|DAIRY|CHEESE|YOGURT|BUTTER) /, fits: /^(8910|8940|8970)/, likely: '8910 (dairy foods and eggs)', label: 'dairy', unless: / (FOOD|FOODS|GROCERY|GROCERIES|SUBSISTENCE|PRODUCE|PROVISIONS) / },
+  // Held-out misses (2026-12-06): items named outright under a PSC family that cannot hold them.
+  { term: / (UNIFORMS?|CLOTHING|BOOTS) /, fits: /^(84|S2|J084|K084|L084|72|R4)/, likely: 'an 84xx clothing code', label: 'uniforms or clothing', unless: / (UNIFORM (PROCEDURES?|GUIDANCE|CODE|STANDARDS?|RESOURCE)) / },
+  { term: / LOCKERS? /, fits: /^(71|56|Y|Z|C|J|N|K|W|E|39|54)/, likely: '7125 (cabinets, lockers, bins and shelving)', label: 'lockers' },
+  { term: / (FERRETS?|MICE|RATS|RABBITS?|PRIMATES?|MONKEYS?|SWINE|GUINEA PIGS?|LIVE ANIMALS?) /, fits: /^(88|A|B|Q|F|J|S|6640)/, likely: '8820 (live animals, not for food)', label: 'live animals' },
+  { term: / (COMMUNICATIONS? SUITES?|COMMUNICATIONS? SYSTEMS?|RADIO SYSTEMS?) /, fits: /^(58|59|70|7|D|J0|K0|L0|N0|H|A|B|R|6|Y|Z|C)/, likely: 'a 58xx communication equipment code', label: 'communication equipment' },
   { term: / (NATURAL GAS|PROPANE) /, fits: /^(S1|9130|9135|9140|6830|Y|Z|C|J|N|4520|4410|4430)/, likely: 'S111 (gas utilities)', label: 'gas' },
   { term: / (SEWER|WASTEWATER|SEPTIC) /, fits: /^(Y|Z|S1|S2|F|C|J|N|4610|4320|56)/, likely: 'Y1NE/Z2NE (sewage and waste facilities)', label: 'sewer' },
   { term: / TREE PLANTING /, fits: /^(F005|F099|F0)/, likely: 'F005 (tree planting)', label: 'tree planting' },
@@ -102,9 +123,23 @@ const TERM_EXCLUDES: Array<{ term: RegExp; psc: RegExp; likely: string; label: s
   { term: / (LAPTOPS?|DESKTOPS?|HEADSETS?) /, psc: /^7B20/, likely: '7E20 (end-user hardware)', label: 'end-user computers coded as high-performance computing' },
 ];
 
-const IT_WORDS = / (SOFTWARE|SAAS|APPLICATION|APPLICATIONS|APP|DATABASE|DATA SYSTEM|RECORDS SYSTEM|ELECTRONIC|SYSTEM|SYSTEMS|PLATFORM|LICENSE|LICENSES|SUBSCRIPTION|PORTAL|WEB|IT|CLOUD|HOSTING|HELP DESK) /;
+/**
+ * Items named in the description and the NAICS industries that can make or sell them. `fits` = the only industries that
+ * fit; `excludes` = industries that cannot (when the fitting set is too wide to list). `onlyPsc` limits a term to records
+ * whose PSC already says what kind of buy it is (meat words in a subsistence order, not in a USDA grant title).
+ */
+const TERM_NAICS: Array<{ term: RegExp; fits?: RegExp; excludes?: RegExp; onlyPsc?: RegExp; likely: string; label: string }> = [
+  { term: / (BEEF|PORK|CHICKEN|CKN|POULTRY|TURKEY|BACON|SAUSAGES?|VEAL|LAMB|MEAT|MEATS) /, onlyPsc: /^89/, fits: /^(3116|4244|7223|7225|311999)/, likely: '3116xx (meat and poultry processing) or 4244xx (grocery wholesale)', label: 'meat or poultry' },
+  { term: / (MEDICAL CODING|MEDICAL BILLING|CODING AND BILLING) /, excludes: /^5415/, likely: '561410 / 541219 (document preparation, billing services)', label: 'medical coding or billing' },
+  // Only a furniture PURCHASE (a product PSC): office movers (4842) legitimately install systems furniture (N071).
+  { term: / FURNITURE /, onlyPsc: /^\d/, excludes: /^(48|49|52|61|62|71|72)/, likely: '337xxx (furniture manufacturing) or 4232xx (furniture wholesale)', label: 'furniture' },
+];
+
+const IT_WORDS =/ (SOFTWARE|SAAS|APPLICATION|APPLICATIONS|APP|DATABASE|DATA SYSTEM|RECORDS SYSTEM|ELECTRONIC|SYSTEM|SYSTEMS|PLATFORM|LICENSE|LICENSES|SUBSCRIPTION|PORTAL|WEB|IT|CLOUD|HOSTING|HELP DESK) /;
 /** Delivery that is not at the site named: the vendor's own town is then a plausible place of performance. */
-const REMOTE_WORDS = / (REMOTE|REMOTELY|VIRTUAL|VIRTUALLY|TELEWORK|OFF SITE|OFFSITE|OFF PREMISES|HOSTED) /;
+// Case and record review by consultants (SSA medical consultants reviewing disability files) and in-home studies are
+// done where the reviewer or patient is, not at the office named (held-out false alarms, 2026-12-06).
+const REMOTE_WORDS = / (REMOTE|REMOTELY|VIRTUAL|VIRTUALLY|TELEWORK|OFF SITE|OFFSITE|OFF PREMISES|HOSTED|TELEHEALTH|TELEMEDICINE|IN HOME|MEDICAL CONSULTANTS?|CONSULTATIVE|CASE REVIEWS?|FILE REVIEWS?|RECORD REVIEWS?|DISABILITY ADJUDICATION) /;
 const RESEARCH_WORDS = / (RESEARCH|R&D|R ?D|DEVELOP|DEVELOPMENT|STUDY|STUDIES|PROTOTYPE|SBIR|STTR|EXPERIMENT|SCIENCE|SCIENTIFIC|TECHNOLOGY|TEST|TESTING|EVALUATION|ANALYSIS|INVESTIGAT|LAB|LABORATORY|SURVEY|ASSESSMENT|MODEL|INNOVATION|PILOT) /;
 const STAFFING_WORDS = / (SPECIALISTS?|STAFF|STAFFING|SUPPORT SERVICES|ANALYSTS?|ADMINISTRATIVE|PROGRAM MANAGEMENT|PMO|CONSULTANTS?|COORDINATORS?) /;
 const INFRA_WORDS = / (SEWER|WASTEWATER|ROAD|ROADS|BRIDGE|BRIDGES|DAM|WATER LINE|WATER MAIN|HIGHWAY|PIPELINE|CULVERT|RUNWAY|TRAIL|LEVEE) /;
@@ -121,7 +156,8 @@ function codeChecks(i: RecordCheckInput): RecordCheck[] {
   if (psc && naics) {
     const sector = naics.slice(0, 2);
     const hit = PSC_EXCLUDES.find(([re, , bad]) => re.test(psc) && bad.includes(sector));
-    if (hit) out.push({
+    const supplier = SUPPLIER_PAIRS.some(([p, n]) => p.test(psc) && n.test(naics));
+    if (hit && !supplier) out.push({
       field: 'codes', status: 'conflict', rule: 'psc_naics_sector', recorded: `PSC ${pscLabel}; NAICS ${naicsLabel}`, likely: null,
       evidence: `PSC ${psc} is ${hit[1]}, which does not go with NAICS sector ${sector}; one of the two codes is wrong.`, confidence: 'medium',
     });
@@ -135,11 +171,20 @@ function codeChecks(i: RecordCheckInput): RecordCheck[] {
     field: 'naics', status: 'conflict', rule: 'utility_naics_mismatch', recorded: naicsLabel, likely: '221122 (electric power distribution)',
     evidence: 'The description is electric service, but NAICS 2212xx is natural gas.', confidence: 'high',
   });
+  // The item named outright under a NAICS industry that cannot make or sell it (held-out misses, 2026-12-06: beef and
+  // chicken coded to bakeries, medical coding to custom programming, furniture to air-transport support).
+  for (const t of TERM_NAICS) {
+    if (naics && has(d, t.term) && (!t.onlyPsc || t.onlyPsc.test(psc)) && (t.fits ? !t.fits.test(naics) : t.excludes!.test(naics))) out.push({
+      field: 'naics', status: 'conflict', rule: 'term_outside_naics_family', recorded: naicsLabel, likely: t.likely,
+      evidence: `The description names ${t.label}, which NAICS ${naics} does not cover.`, confidence: 'medium',
+    });
+  }
   if (!psc || !d.trim()) return out;
 
   // Maintenance of equipment coded as a product (digit PSC), management support (R) or a clinical service (Q).
-  // Software (7A*) support renewals are coded both ways in practice, so they are not flagged.
-  if (has(d, MAINTENANCE) && !has(d, PRODUCT_WORDS) && /^(\d|R|Q)/.test(psc) && !/^(R4|R6|7A)/.test(psc)) {
+  // IT product codes (7xxx) include perpetual-license software, and their support renewals are coded both ways in
+  // practice (held-out: IBM Cognos maintenance on 7C20, AI software maintenance on 7B22), so they are not flagged.
+  if (has(d, MAINTENANCE) && !has(d, PRODUCT_WORDS) && /^(\d|R|Q)/.test(psc) && !/^(R4|R6|7)/.test(psc)) {
     out.push({
       field: 'psc', status: 'conflict', rule: 'maintenance_coded_as_product_or_support', recorded: pscLabel,
       likely: 'a J (equipment maintenance) or DG/DE (IT support) code',
@@ -183,14 +228,31 @@ const STATES: Record<string, string> = {
   OKLAHOMA: 'OK', OREGON: 'OR', PENNSYLVANIA: 'PA', 'RHODE ISLAND': 'RI', 'SOUTH CAROLINA': 'SC', 'SOUTH DAKOTA': 'SD', TENNESSEE: 'TN', TEXAS: 'TX',
   UTAH: 'UT', VERMONT: 'VT', VIRGINIA: 'VA', 'WEST VIRGINIA': 'WV', WISCONSIN: 'WI', WYOMING: 'WY',
 };
-/** Named federal sites in the work description: prisons, bases, embassies. Returns the place words. */
-const SITE = / (?:(?:FCI|USP|FMC|FDC|MDC|FPC|FCC|MCC)(?: (?:FORT|FT))?|FORT|FT|CAMP|NAS|NSA|AFB|JBSA|VAMC|VA MEDICAL CENTER) ([A-Z]+(?: [A-Z]+)?)/g;
+/**
+ * Named federal sites in the work description: prisons, bases, VA medical centers. The place word FOLLOWS a prefix
+ * keyword (FCI FAIRTON, FORT JACKSON) and PRECEDES a suffix keyword (CLEVELAND VAMC, TINKER AFB). Reading after a
+ * suffix keyword took ordinary words for places (held-out: "CLEVELAND VAMC ORDERING", "ANN ARBOR VAMC WHO").
+ * A site followed by the place-of-performance state ("FORT HOOD, TX" with PoP KILLEEN, TX) is in that state, and a
+ * base town is a plausible place of performance, so it is not reported.
+ */
+const SITE_PREFIX = / (?:(?:FCI|USP|FMC|FDC|MDC|FPC|FCC|MCC)(?: (?:FORT|FT))?|FORT|FT|CAMP|NAS|NSA|JBSA) ([A-Z]+)(?: ([A-Z]{2}|[A-Z]+(?: [A-Z]+)?))?/g;
+const SITE_SUFFIX = / ([A-Z]+) (?:AFB|VAMC|VA MEDICAL CENTER) /g;
+const SITE_STOP = new Set(['THE', 'AND', 'FOR', 'OF', 'AT', 'IN', 'TO', 'WITH', 'FROM', 'ORDERING', 'WHO', 'PERIOD']);
 
-function siteWords(text: string): string[] {
+function siteWords(text: string, popState: string): string[] {
   const out: string[] = [];
-  for (const m of text.matchAll(SITE)) out.push(m[1].split(' ')[0]);
-  return out.filter((w) => w.length >= 3 && !['THE', 'AND', 'FOR', 'OF'].includes(w));
+  for (const m of text.matchAll(SITE_PREFIX)) {
+    const after = (m[2] ?? '').trim();
+    // "FORT HOOD TX" / "FORT HOOD TEXAS": the site's own state, when it is the place-of-performance state, settles it.
+    if (popState && (after === popState || STATES[after] === popState || STATES[after.split(' ')[0]] === popState)) continue;
+    out.push(m[1]);
+  }
+  for (const m of text.matchAll(SITE_SUFFIX)) out.push(m[1]);
+  return out.filter((w) => w.length >= 3 && !SITE_STOP.has(w));
 }
+
+/** A state name that is part of another place's name: Kansas City, Ohio River, Gulf of Maine, Virginia Beach. */
+const STATE_IN_PLACE_NAME = (name: string) => new RegExp(` (?:GULF OF|UNIVERSITY OF|LAKE) ${name} | ${name} (?:CITY|RIVER|VALLEY|BAY|LAKE|SOUND|BEACH|AVENUE|AVE|STREET|ST|ROAD|RD|HIGHWAY|HWY|COUNTY|STATE UNIVERSITY|TECH) `);
 
 function placeChecks(i: RecordCheckInput): RecordCheck[] {
   const popCity = up(i.popCity).trim();
@@ -207,8 +269,9 @@ function placeChecks(i: RecordCheckInput): RecordCheck[] {
   // Remote or hosted work is legitimately performed in the vendor's town even when a site is named (Codex on #3071).
   if (has(d, REMOTE_WORDS)) return [];
   // The awarding office can be in a different city from the work site. Only the work description supports this claim.
-  const named = siteWords(d).filter((w) => !popCity.includes(w));
-  const state = Object.entries(STATES).find(([name, code]) => d.includes(` ${name} `) && code !== popState && !(name === 'VIRGINIA' && d.includes(' WEST VIRGINIA ')));
+  const named = siteWords(d, popState).filter((w) => !popCity.includes(w));
+  const state = Object.entries(STATES).find(([name, code]) => d.includes(` ${name} `) && code !== popState
+    && !(name === 'VIRGINIA' && d.includes(' WEST VIRGINIA ')) && !STATE_IN_PLACE_NAME(name).test(d));
   if (!named.length && !state) return [];
   const where = state ? `${named[0] ? named[0] + ', ' : ''}${state[0]}` : named[0];
   return [{

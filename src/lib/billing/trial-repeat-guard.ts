@@ -42,20 +42,38 @@ const linkKey = (href: string): string | null => {
   }
 };
 
+const PRO_CREDITS_CHECKOUT_PATH = '/api/checkout/pro-credits';
+
 const TRIAL_LINK_KEYS = new Set(
-  [PRO_TRIAL_MONTHLY, PRO_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL].map(linkKey).filter(Boolean) as string[],
+  [PRO_TRIAL_MONTHLY, PRO_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL, PRO_CREDITS_CHECKOUT_PATH]
+    .map(linkKey)
+    .filter(Boolean) as string[],
 );
 
 /** True for any 14-day trial checkout link, whatever query string (e.g. prefilled_email) it carries. */
 export function isTrialCheckoutHref(href: string | null | undefined): boolean {
   if (!href) return false;
   const k = linkKey(href);
-  return !!k && TRIAL_LINK_KEYS.has(k);
+  if (k && TRIAL_LINK_KEYS.has(k)) return true;
+  try {
+    const u = new URL(href, 'https://getmindy.ai');
+    if (
+      u.pathname.replace(/\/+$/, '') === PRO_CREDITS_CHECKOUT_PATH &&
+      (u.host === 'getmindy.ai' || (typeof window !== 'undefined' && u.host === window.location.host))
+    ) {
+      return true;
+    }
+  } catch { /* ignore */ }
+  return false;
 }
 
-/** True for the page Stripe redirects to after a trial checkout. */
+/** True for the page Stripe redirects to after a trial checkout (Payment Links or /api/checkout/pro-credits). */
 export function isPostCheckoutPage(pathname: string, search: string): boolean {
-  return pathname.replace(/\/+$/, '') === '/app/signup' && new URLSearchParams(search).has('paid');
+  const clean = pathname.replace(/\/+$/, '');
+  const sp = new URLSearchParams(search);
+  if (clean === '/app/signup' && sp.has('paid')) return true;
+  if (clean === '/app' && sp.get('trial') === 'started') return true;
+  return false;
 }
 
 export function markTrialStarted(storage: KV, now: number = Date.now()): void {
@@ -150,11 +168,17 @@ export function decideRepeatTrialClick(confirmedPlan: string | null): RepeatTria
   return 'again';
 }
 
-export function trialStartedRecently(storage: KV, now: number = Date.now()): boolean {
+export type TrialMarkerState = 'recent' | 'none' | 'unreadable';
+
+export function readTrialStartedState(storage: KV, now: number = Date.now()): TrialMarkerState {
   let raw: string | null = null;
-  try { raw = storage.getItem(TRIAL_STARTED_KEY); } catch { return false; }
+  try { raw = storage.getItem(TRIAL_STARTED_KEY); } catch { return 'unreadable'; }
   const at = Number(raw);
-  if (!raw || !Number.isFinite(at) || at <= 0) return false;
+  if (!raw || !Number.isFinite(at) || at <= 0) return 'none';
   const age = now - at;
-  return age >= 0 && age < TRIAL_GUARD_DAYS * 86_400_000;
+  return age >= 0 && age < TRIAL_GUARD_DAYS * 86_400_000 ? 'recent' : 'none';
+}
+
+export function trialStartedRecently(storage: KV, now: number = Date.now()): boolean {
+  return readTrialStartedState(storage, now) === 'recent';
 }

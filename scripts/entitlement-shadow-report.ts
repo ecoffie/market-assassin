@@ -30,7 +30,7 @@ import { resolveEntitlementSources } from '../src/lib/entitlements/sources';
 import {
   canonicalDecision, entitlementStateFor, sourceCategory, type Capability, type EntitlementSource,
 } from '../src/lib/entitlements/policy';
-import { ADVOCATE_ACCOUNTS } from '../src/lib/mindy/advocate-accounts';
+import { advocateAccounts } from '../src/lib/mindy/advocate-accounts';
 import { shadowAccountIsPaying } from '../src/lib/entitlements/shadow-paying';
 import Stripe from 'stripe';
 import { readFileSync } from 'fs';
@@ -148,7 +148,7 @@ async function population(usage: Record<string, Map<string, number>>): Promise<S
   }
   const grants = await fetchAll<any>('mi_admin_grants', 'target_email');
   for (const r of grants) emails.add(norm(r.target_email));
-  for (const a of ADVOCATE_ACCOUNTS) emails.add(norm(a.email));
+  for (const a of advocateAccounts()) emails.add(norm(a.email));
   for (const e of INTERNAL_TEAM_EMAILS) emails.add(norm(e));
   const staffProfiles = await fetchAll<any>('user_profiles', 'email',
     (q) => q.or('email.ilike.%@govcongiants.com,email.ilike.%@govconedu.com,email.ilike.%@getmindy.ai'));

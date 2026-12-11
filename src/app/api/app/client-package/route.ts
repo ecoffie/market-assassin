@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { checkVaultLimit } from '@/lib/vault/rate-limits';
 import { vaultDocEnabledFor } from '@/lib/vault/flags';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
 import { resolveChatActingScope } from '@/lib/chat/chat-acting-scope';
 import { makeGenerateDocumentTool } from '@/lib/chat/generate-document-tool';
 import { productionRebuildDeps } from '@/lib/capstat-rebuild/deps';
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
   if (!/^[A-Z0-9]{12}$/.test(uei)) return NextResponse.json({ success: false, error: 'invalid_uei', note: 'Enter the client’s 12-character SAM UEI.' }, { status: 400 });
   if (documentId && !UUID.test(documentId)) return NextResponse.json({ success: false, error: 'document_id is invalid' }, { status: 400 });
 
+  const vaultEpoch = await captureVaultEpoch(email);
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
   if (!vaultDocEnabledFor('generate', auth.email)) return NextResponse.json({ success: false, error: 'not_available' }, { status: 404 });
@@ -53,7 +55,7 @@ export async function POST(request: NextRequest) {
   if (!lim.allowed) return NextResponse.json({ success: false, error: lim.message, code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': String(lim.retryAfterSeconds) } });
 
   const db = getSupabase();
-  const genDoc = makeGenerateDocumentTool({ db, storage: db.storage, scope, callerEmail: auth.email!, request, chatSessionId: null });
+  const genDoc = makeGenerateDocumentTool({ db, storage: db.storage, scope, callerEmail: auth.email!, request, chatSessionId: null, epoch: vaultEpoch });
   const { save: _unused, ...capstatDeps } = productionRebuildDeps({ db, vaultOwner: scope.vaultEmail, callerEmail: auth.email!, save: async () => ({ ok: true, files: [] }) });
   void _unused;
 

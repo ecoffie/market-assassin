@@ -82,6 +82,17 @@ export function lazyBlueprintClaimState(now: Date = new Date()): 'before' | 'ope
 }
 
 /**
+ * The last day of the claim window in ET, e.g. "Monday, November 30, 2026". claimClosesAt is
+ * midnight ET at the END of that day, so the label is the day just before that instant.
+ */
+export function lazyBlueprintClaimLastDayLabel(): string {
+  const lastMoment = new Date(Date.parse(LAZY_CONTRACTORS_BLUEPRINT.claimClosesAt) - 1);
+  return lastMoment.toLocaleDateString('en-US', {
+    timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+  });
+}
+
+/**
  * Claim-form questions. Option values for revenue and support are EXACTLY the picklist values
  * of the existing GHL contact fields (ids below), so the answers land in those fields.
  */

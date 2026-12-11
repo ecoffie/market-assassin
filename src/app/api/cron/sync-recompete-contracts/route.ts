@@ -332,7 +332,7 @@ export async function GET(request: NextRequest) {
 
       const { data: expiring, error: expErr } = await supabase
         .from('recompete_opportunities')
-        .select('contract_id, quality_flag, piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_current_end')
+        .select('contract_id, quality_flag, piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_start, period_of_performance_current_end, total_obligation, potential_total_value')
         .in('quality_flag', FOLLOWON_RETRY_QUEUE)
         .lt('period_of_performance_current_end', todayStr)
         .order('period_of_performance_current_end')

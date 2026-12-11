@@ -14,6 +14,7 @@ const EXEMPT: Record<string, string> = {
   'src/app/api/cron/check-provider-health/route.ts': 'GET /models health probes (unbilled)',
   'src/lib/ops/credential-health.ts': 'GET /models credential probe (unbilled)',
   'src/lib/chat/planner-config.ts': 'endpoint URL constants only; the chat route makes and logs the calls',
+  'src/lib/chat/anthropic-answer.ts': 'streams usage in its final SSE frame; the chat route logs it with the answer (recordAnswerUsage)',
   'src/lib/ask-mindy/research-mode.ts': 'returns loop usage; the chat route logs research_mode / research_mode_failed',
   'src/lib/ask-mindy/analyst.ts': 'returns usage; the chat route logs intelligence_gate_analyst',
   'src/lib/ask-mindy/evaluator.ts': 'returns usage; the chat route logs intelligence_gate_evaluator',
@@ -39,6 +40,22 @@ describe('every provider call logs its usage', () => {
   it('each logs via recordLlmUsage or has a stated exemption', () => {
     const silent = files.filter((f) => !EXEMPT[f] && !readFileSync(f, 'utf8').includes('recordLlmUsage'));
     expect(silent).toEqual([]);
+  });
+
+  // A file-level check passes a file that logs ONE call and leaves another silent: the chat route logged
+  // research_mode but not the two Opus rewrite calls after it (found 2026-12-11 from llm_usage_log). So each
+  // Anthropic SDK call in a non-exempt file must log its usage within the lines that follow it.
+  it('each .messages.create( call is followed by its own recordLlmUsage', () => {
+    const WINDOW = 30;
+    const unlogged: string[] = [];
+    for (const f of files.filter((x) => !EXEMPT[x])) {
+      const lines = readFileSync(f, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        if (!line.includes('.messages.create(')) return;
+        if (!lines.slice(i, i + WINDOW).some((l) => l.includes('recordLlmUsage('))) unlogged.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(unlogged).toEqual([]);
   });
 
   it('no stale exemptions (an exempt file still calls a provider)', () => {

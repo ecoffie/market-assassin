@@ -39,6 +39,8 @@ interface Contact {
   derivedOffice: string | null; // DoDAAC-decoded office (NAVSUP WSS, DLA Aviation…)
   dodaac: string | null;
   instrumentType: string | null; // BPA / IDIQ / OTA / Purchase Order / RFQ…
+  buyerType?: 'federal_government' | 'mo_contractor' | 'unknown';
+  buyerTypeNote?: string;
 }
 
 export default function GovDecisionMakersPanel({ email }: Props) {
@@ -436,7 +438,13 @@ export default function GovDecisionMakersPanel({ email }: Props) {
                     <span className="min-w-0 flex-1">
                       <span className="block text-slate-200 truncate">{c.contact_fullname || '—'}</span>
                       <span className="block text-faint truncate">
-                        {c.roleCategory && <span className="text-emerald-400/80">{c.roleCategory} · </span>}
+                        {c.buyerType === 'mo_contractor' ? (
+                          <span className="text-orange-300" title={c.buyerTypeNote || 'M&O contractor procurement office, not a federal contracting officer'}>M&amp;O contractor procurement · </span>
+                        ) : c.buyerType === 'unknown' && c.buyerTypeNote ? (
+                          <span className="text-slate-300" title={c.buyerTypeNote}>DOE site (verify affiliation) · </span>
+                        ) : c.roleCategory ? (
+                          <span className="text-emerald-400/80">{c.roleCategory} · </span>
+                        ) : null}
                         {c.contact_email || c.contact_phone || 'no contact info'}
                       </span>
                     </span>
@@ -483,10 +491,26 @@ export default function GovDecisionMakersPanel({ email }: Props) {
                 <tr key={c.id} className="border-t border-surface hover:bg-surface/30">
                   <td className="px-4 py-3 text-white font-medium">{c.contact_fullname || '—'}</td>
                   <td className="px-4 py-3">
+                    {c.buyerType === 'mo_contractor' && (
+                      <span
+                        className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold mr-1.5 bg-orange-500/20 text-orange-300"
+                        title={c.buyerTypeNote || 'M&O contractor procurement office, not a federal contracting officer'}
+                      >
+                        M&amp;O contractor procurement
+                      </span>
+                    )}
+                    {c.buyerType === 'unknown' && c.buyerTypeNote && (
+                      <span
+                        className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold mr-1.5 bg-slate-500/20 text-slate-300"
+                        title={c.buyerTypeNote}
+                      >
+                        DOE site (verify affiliation)
+                      </span>
+                    )}
                     {c.role ? (
-                      <div>
+                      <div className={c.buyerType === 'mo_contractor' || c.buyerType === 'unknown' ? 'mt-0.5' : undefined}>
                         {/* Real role category badge (Eric: who to call for what). */}
-                        {c.roleCategory && (
+                        {c.roleCategory && c.buyerType !== 'mo_contractor' && (
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold mr-1.5 ${
                             c.roleCategory === 'Contracting Officer' ? 'bg-emerald-500/20 text-emerald-300'
                             : c.roleCategory === 'Small Business' ? 'bg-amber-500/20 text-amber-300'
@@ -498,9 +522,9 @@ export default function GovDecisionMakersPanel({ email }: Props) {
                       </div>
                     ) : c.pocLabel ? (
                       <span className="text-faint italic" title="SAM point-of-contact designation, not a job title">{c.pocLabel} POC</span>
-                    ) : (
+                    ) : c.buyerType !== 'mo_contractor' && c.buyerType !== 'unknown' ? (
                       <span className="text-slate-600">—</span>
-                    )}
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-ink-soft">
                     {c.department_ind_agency || '—'}

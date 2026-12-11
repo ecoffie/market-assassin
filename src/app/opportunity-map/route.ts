@@ -22,6 +22,7 @@ import { siteTopHtml, SITE_NAV_CSS } from '@/lib/public-site/site-nav';
 import { MP_ACCOUNT_OVERRIDES_CSS, mpTokenDeclarations } from '@/lib/public-site/css';
 import { MARKET_FEEDBACK_CSS, MARKET_BOOT_HTML, MARKET_BOOT_APP_OPEN, MARKET_FEEDBACK_MAP_HTML, MARKET_FEEDBACK_JS } from './market-feedback';
 import { LAYOUT_MOVE_JS } from './layout-move';
+import { RECOMPETE_TIMING_JS } from '@/lib/recompete/recompete-timing';
 import { HIERARCHY_HORIZON_LIMIT_JS } from '@/lib/opportunities/hierarchy-sub-agency';
 import { WATCH_SCOPE_JS } from '@/lib/saved-searches/watch-scope-client';
 import { DEFAULT_ALERT_FREQUENCY } from '@/lib/saved-searches/alert-preferences';
@@ -6077,7 +6078,7 @@ const SAVE_JS = `<script>
       return;
     }
     var aid=_anonKey(); if(!aid)return;
-    fetch('/api/app/shortlist?anonId='+encodeURIComponent(aid))
+    fetch('/api/app/shortlist',{headers:{'x-mindy-anon-id':aid}})
       .then(function(r){return r.json();}).then(function(d){
         if(!d||!d.success)return;  // a failed read is UNKNOWN, not empty
         // The API returns CANONICAL sam_opportunities.notice_id values. The Map
@@ -8357,6 +8358,10 @@ const DRAWER_JS = `<script>
     var facts=[];
     if(rcValExact)facts.push({k:'Contract value',v:rcValExact});
     facts.push({k:'Expires',v:longDate(o.exp)});
+    // Follow-on timing (recompete-timing.ts, T6 benchmark on 82 hand-confirmed recompetes): the end date inside
+    // 90 days, a window beyond it. Presentation only, from o.exp and today: no fetch, no stored follow-on link.
+    var rcTiming=(window.__recompeteTiming&&o.exp)?window.__recompeteTiming(o.exp):null;
+    if(rcTiming&&rcTiming.short)facts.push({k:'Follow-on likely',v:rcTiming.short});
     facts.push({k:'Set-aside',v:setLabel});
     if(o.naics)facts.push({k:'NAICS',v:o.naics});
     if(o.cat)facts.push({k:'Service line',v:o.cat});
@@ -8414,7 +8419,8 @@ const DRAWER_JS = `<script>
     void incBlock;
     return '<section class="osec" id="osec-overview">'+head+recompeteActivitySec(o,{})+(chips?'<div class="whatspecial" style="margin-top:12px">'+chips+'</div>':'')+recompeteFreshnessSec(o)+'</section>'
       + '<div id="mEstTop">'+recompeteValueTopHTML(o)+'</div>'
-      + sec('Recompete facts','<div class="bf-grid">'+factRows+'</div>','facts')
+      + sec('Recompete facts','<div class="bf-grid">'+factRows+'</div>'
+          + ((rcTiming&&rcTiming.note)?'<div class="ai-note" data-testid="rc-follow-on-timing">'+esc(rcTiming.note+' '+rcTiming.basis)+'</div>':''),'facts')
       + toBlock
       + histSec
       + '<div id="rcCompBox"></div>'          // how the current award was competed (on-demand, fail-soft)
@@ -13132,7 +13138,7 @@ export async function GET(request: NextRequest) {
     // MARKET_FEEDBACK_JS precedes VIEWPORT_JS so window.__mf exists before the first fetch round reports to it.
     // ?tour=1 (from /live-demo): the presentation-only guided tour. Never on ?embed=.
     const tourJs = mapTourRequested(reqUrl.searchParams) ? MAP_TOUR_JS : '';
-    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + SET_ALIASES_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
+    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + SET_ALIASES_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + RECOMPETE_TIMING_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
     html = html.replace('</body>', () => bodyInject);
     html = html.replace('__STATE_CENTROIDS__', () => JSON.stringify(STATE_CENTROIDS));
     // Code→name for the State picker (50 states + DC). Already a shared constant — the Filters

@@ -1,0 +1,25 @@
+{
+ "id": "B5",
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "haiku-5.5-medium",
+ "model": "anthropic/claude-haiku-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# Capability Statement: Larkspur Field Services LLC\n\n**Draft for Army facilities buyers. Verify the items flagged below before sending.**\n\n**Headline:** Facilities operations, maintenance, and minor renovation for Army installations, from a Fayetteville, NC base of 42 employees.\n\n**Company overview**\nLarkspur Field Services LLC has provided facilities operations and maintenance since 2017. We keep buildings, grounds, and mechanical systems running: HVAC, electrical, and plumbing, plus grounds maintenance and snow removal. We also perform minor construction and renovation under $2 million. Our headquarters is in Fayetteville, North Carolina.\n\n**Core capabilities**\n- Facilities operations and maintenance: HVAC, electrical, plumbing\n- Grounds maintenance and snow removal\n- Minor construction and renovation (under $2M)\n- Plumbing, heating, and air-conditioning installation and repair\n\n**NAICS codes**\n- 561210 Facilities Support Services (primary)\n- 238220 Plumbing, Heating and Air-Conditioning Contractors\n- 561730 Landscaping Services\n\n**Differentiators**\n- 24-hour emergency response within 60 miles of Fayetteville\n- OSHA 30-certified supervisors\n- Bonding capacity: $3M single / $8M aggregate\n\n**Past performance**\n- County government facilities maintenance, 2021\u20132024, $1.2M\n- Regional hospital HVAC replacement, 2023, $640K\n- Subcontractor to a prime on base grounds maintenance, 2022\u20132023, $310K\n\n**Contact:** info@larkspur.example.com [add phone, UEI, and CAGE once confirmed]\n\n---\n\n**Before you send this, check these items:**\n\n1. **SDVOSB status is not verified.** I searched SAM for \"Larkspur Field Services\" in NC and found no registration. The statement lists SDVOSB only because your file says so. Until SAM shows an active registration with that certification, remove it from the statement. Army set-aside eligibility depends on it.\n2. **Add the UEI and CAGE code** from your active SAM registration. Army buyers will look for them.\n3. **Past performance needs references.** The file lists values and dates but no customer contacts, contract numbers, or whether the work was prime or sub. Adding those makes the entries much more credible. The third entry is labeled as a subcontract, which is how I've shown it.\n4. **The file is marked \"synthetic test company \u2013 not a real business.\"** I wrote the statement exactly as the file reads. If this is for a real company, use your actual figures.\n5. **Consider the $2M cap on minor construction.** Army buyers will see it. Keep it as written, since it fits your bonding and scope.\n\n**Suggested next step:** Confirm your SAM registration and certifications. Then I can search for open and upcoming Army facilities solicitations in North Carolina that fit your NAICS codes, so you can tailor the statement to a specific buyer. Do you want me to run that search?",
+ "tool_calls": [
+  {
+   "tool": "lookup_sam_entity",
+   "args": {
+    "name": "Larkspur Field Services",
+    "state": "NC"
+   },
+   "result_excerpt": "{\"queried\":{\"name\":\"Larkspur Field Services\",\"state\":\"NC\"},\"entity\":null,\"matches\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match_count\":0,\"mode\":\"name\",\"source\":\"sam_live\",\"lookup_status\":\"not_found\",\"match_status\":\"not_found\",\"reconciliation\":{\"outcome\":\"not_found\",\"sources_checked\":[{\"source\":\"sam_live_legal\",\"hits\":0,\"status\":\"ok\"},{\"source\":\"sam_live_dba\",\"hits\":0,\"status\":\"ok\"},{\"source\":\"local_registry\",\"hits\":0,\"status\":\"ok\"}],\"note\":\"Live SAM legal-name search, live SAM DBA search, and the local sam_entities mirror all returned no unique match. This is not a missed DBA classifier \u2014 when a DBA row exists, lookup_sam_entity unique-picks it. A prior claim that this trade name maps to a registered entity is not supported by current sources.\"},\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 82615 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 76847,
+ "output_tokens": 1983,
+ "cost_usd": 0.0086762,
+ "seconds": 13,
+ "error": null
+}

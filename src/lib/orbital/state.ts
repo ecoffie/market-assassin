@@ -7,15 +7,15 @@
  *   - in_prod is true only when GitHub says the merge commit is an ancestor of (or equal to) the production build SHA;
  *     a failed comparison is null (unknown), never false.
  *   - Agent job text is internal ops text, but anything email-shaped is removed on write AND on read.
- *   - Rows written with the Release Bay writer token carry source 'channel': the board labels them "reported via
- *     Release Bay channel", never verified (the token is shared by every session in its environment).
- *   - orbital_status is NEVER approval evidence: any admin-auth holder can write it. There is no `approved` field: the
- *     board shows "waiting for Eric's approval in Release Bay" plus the text to paste. Nothing in the release tooling
- *     (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
+ *   - Rows written with the writer token carry source 'channel': the board labels them "reported via Max (Grok Bot),
+ *     not verified" (the token is shared by every session in its environment). The stored actor stays `release-bay-writer`.
+ *   - orbital_status is NEVER approval evidence: any admin-auth holder can write it. There is no `approved` field.
+ *     Owner approval is the GitHub check `orbital/owner-approval` on a commit, read back onto the item. Nothing in the
+ *     release tooling (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
  */
 
 import { deriveCodexLanes, type CodexSnapshot, type CodexStation } from './codex-lanes';
-import { NON_COMMITTING_STATIONS } from './stations';
+import { CHANNEL_LABEL, NON_COMMITTING_STATIONS, STATUS_ONLY_STATIONS } from './stations';
 import { WRITER_ACTOR } from './writer-token';
 
 export type Unavailable = { unavailable: true; reason: string };
@@ -36,7 +36,7 @@ function stripDeep<T>(v: T): T {
 
 // ── status writes (POST /api/admin/orbital/status) ─────────────────────────────────────────────────────────────────
 export const AGENT_KEYS = ['agent1', 'agent2', 'agent3', 'agent4', 'design', 'local', 'watcher', 'reviewerA', 'reviewerB'] as const;
-export const AGENT_STATES = ['working', 'waiting', 'blocked', 'idle'] as const;
+export const AGENT_STATES = ['working', 'waiting', 'blocked', 'idle', 'offline'] as const;
 export const ITEM_PHASES = ['queue', 'building', 'checks', 'review', 'eric', 'release', 'live', 'changes'] as const;
 
 export interface StatusRow { key: string; kind: 'agent' | 'item' | 'batch'; state: string | null; job: string | null; data: Record<string, unknown>; updated_at: string; updated_by: string | null }
@@ -60,7 +60,11 @@ export function validateStatusWrite(body: unknown, nowIso: string, actor: string
     const pr = typeof b.pr === 'string' && /^#\d{1,6}$/.test(b.pr) ? b.pr : null;
     const agent = AGENT_KEYS.includes(b.agent as (typeof AGENT_KEYS)[number]) ? (b.agent as string) : null;
     // `approve` means "needs Eric's approval" (show the paste text), never "approved"
-    const data = { pr, title: str(b.title, 200), agent, why: str(b.why, 300), say: str(b.say, 300), next: str(b.next, 300), approve: b.approve === true };
+    // Display only. These four fields never decide the owner-decision bucket and never mean "approved".
+    const data = {
+      pr, title: str(b.title, 200), agent, why: str(b.why, 300), say: str(b.say, 300), next: str(b.next, 300), approve: b.approve === true,
+      customer_benefit: str(b.customer_benefit, 300), business_risk: str(b.business_risk, 300), approval_reason: str(b.approval_reason, 300), outstanding: str(b.outstanding, 300),
+    };
     return { ok: true, row: { key: `item:${id}`, kind: 'item', state: b.phase as string, job: str(b.title, 200), data, updated_at: nowIso, updated_by: by } };
   }
   if (b.kind === 'batch') {
@@ -100,7 +104,7 @@ export function inProdFromProdCompare(status: string | null, notLive: Set<string
 
 /** An open PR's phase from GitHub alone. Unknown verify is said so, never guessed. */
 export function openPrPhase(p: OpenPr, mode: 'token' | 'anonymous'): { phase: 'checks' | 'review' | 'queue'; why: string | null } {
-  if (p.verify === 'success') return { phase: 'review', why: 'verify green; approval is tracked in Release Bay' };
+  if (p.verify === 'success') return { phase: 'review', why: `verify green; owner approval is the GitHub check on this commit` };
   if (p.verify === 'failure') return { phase: 'checks', why: 'verify failed' };
   if (p.verify === 'pending') return { phase: 'checks', why: 'verify running' };
   if (p.verify === 'missing') return { phase: 'queue', why: 'no verify run yet' };
@@ -108,7 +112,18 @@ export function openPrPhase(p: OpenPr, mode: 'token' | 'anonymous'): { phase: 'c
 }
 
 // ── the assembled state ───────────────────────────────────────────────────────────────────────────────────────────
-export interface OpenPr { number: number; title: string; draft: boolean; head_sha: string; verify: 'success' | 'failure' | 'pending' | 'missing' | 'unknown'; updated_at: string }
+export type OwnerApprovalState = 'approved' | 'declined' | 'none' | 'unknown';
+export type DecisionBucket = 'owner' | 'technical' | 'unknown';
+export interface OpenPr {
+  number: number; title: string; draft: boolean; head_sha: string;
+  verify: 'success' | 'failure' | 'pending' | 'missing' | 'unknown';
+  owner_approval?: OwnerApprovalState;
+  /** Set from GitHub plus the tier. Absent means not classified. */
+  bucket?: DecisionBucket;
+  outstanding?: string[];
+  tier_reason?: string | null;
+  updated_at: string;
+}
 export interface MergedPr { number: number; title: string; merged_at: string; merge_sha: string; in_prod: boolean | null }
 export interface CronSummary { runs: number; failures: number; by_job: Array<{ job: string; failures: number; last_error_at: string }> }
 export interface CredHealth { status: string; at: string; http_status: number | null }
@@ -151,10 +166,10 @@ export interface OrbitalState {
   generated_at: string;
   gh: { ok: boolean; error?: string; checked_at: string; prod_sha: string | null; prod_checked_at: string | null; prod_error?: string; open: OpenPr[]; merged: MergedPr[] };
   agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string; source?: 'github' | 'status' | 'channel' }>;
-  items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; station?: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string; source?: 'github' | 'status' | 'channel' }>;
+  items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; station?: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string; source?: 'github' | 'status' | 'channel'; head_sha: string | null; owner_approval: OwnerApprovalState; bucket?: DecisionBucket; outstanding?: string[]; tier_reason?: string | null; customer_benefit?: string | null; business_risk?: string | null; approval_reason?: string | null }>;
   /**
-   * True only when Release Bay's writer keeps a batch row in orbital_status (its heartbeat). Until then the board says
-   * "Not reported to Orbital yet: approvals are in Release Bay" for Needs you, Desk and the approval plaque, never 0.
+   * True only when the writer keeps a batch row in orbital_status (its heartbeat). Until then the board says
+   * "Not reported to Orbital yet" for Needs you, Desk and the approval plaque, never 0. Owner approval is not this row.
    */
   needs_you_reported: boolean;
   batch: { items: Array<{ pr: string; note: string | null }>; approved: false; say: string | null; title: string | null; updated: string } | null;
@@ -175,30 +190,48 @@ export function buildState(g: Gathered): OrbitalState {
 
   const agents: OrbitalState['agents'] = {};
   // GitHub-derived stations first; a status row (POST /api/admin/orbital/status) wins when it is newer.
-  if (g.githubStations && !isUnavailable(g.githubStations)) for (const [k, v] of Object.entries(g.githubStations)) agents[k] = { state: v.state, job: v.job, updated: v.updated, source: 'github' };
+  if (g.githubStations && !isUnavailable(g.githubStations)) for (const [k, v] of Object.entries(g.githubStations)) {
+    if (STATUS_ONLY_STATIONS.has(k)) continue; // reviewer HUD is the status row only
+    agents[k] = { state: v.state, job: v.job, updated: v.updated, source: 'github' };
+  }
   for (const r of rows.filter((x) => x.kind === 'agent')) {
     const k = r.key.slice('agent:'.length);
     if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) agents[k] = { state: r.state, job: r.job, updated: r.updated_at, source: r.updated_by === WRITER_ACTOR ? 'channel' : 'status' };
   }
-  // Stations whose work is not commits (reviewers, Watcher, Claude Local, Release Bay): say so when nothing else reported
+  // Stations whose work is not commits (reviewers, Watcher, Claude Local, Max): say so when nothing else reported
   // them (status stays unknown), never blank and never an invented state.
   for (const [k, why] of Object.entries(NON_COMMITTING_STATIONS)) if (!agents[k]) agents[k] = { state: null, job: why, updated: g.now, source: 'github' };
-  const statusItems: OrbitalState['items'] = rows.filter((x) => x.kind === 'item').map((r) => {
+  const openByNumber = new Map(open.map((p) => [p.number, p]));
+  const cardText = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
+  const displayByPr = new Map<string, { customer_benefit: string | null; business_risk: string | null; approval_reason: string | null; why: string | null; say: string | null; next: string | null }>();
+  const withHead = <T extends { pr: string | null }>(item: T): T & { head_sha: string | null; owner_approval: OwnerApprovalState } => {
+    const n = item.pr && /^#(\d+)$/.exec(item.pr);
+    const p = n ? openByNumber.get(Number(n[1])) : undefined;
+    return { ...item, head_sha: p?.head_sha ?? null, owner_approval: p?.owner_approval ?? 'unknown' };
+  };
+  const statusItems: OrbitalState['items'] = [];
+  for (const r of rows.filter((x) => x.kind === 'item')) {
     const d = r.data as Record<string, unknown>;
-    return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, why: r.updated_by === WRITER_ACTOR ? `Reported via Release Bay channel (not verified). ${(d.why as string) ?? ''}`.trim() : ((d.why as string) ?? null), say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at, source: r.updated_by === WRITER_ACTOR ? ('channel' as const) : ('status' as const) };
-  });
-  // The work queue from GitHub (no writer needed). A status item for the same PR wins. Never invents "approved":
-  // GitHub alone cannot know an approval, so a green PR is "review", not "eric".
+    const pr = (d.pr as string) ?? null;
+    const n = pr && /^#(\d+)$/.exec(pr);
+    const display = { customer_benefit: cardText(d.customer_benefit), business_risk: cardText(d.business_risk), approval_reason: cardText(d.approval_reason), why: r.updated_by === WRITER_ACTOR ? `Reported via ${CHANNEL_LABEL}, not verified. ${(d.why as string) ?? ''}`.trim() : ((d.why as string) ?? null), say: (d.say as string) ?? null, next: (d.next as string) ?? null };
+    if (n && openByNumber.has(Number(n[1]))) { displayByPr.set(pr!, display); continue; } // GitHub decides the bucket; the row is display only
+    statusItems.push(withHead({ id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, ...display, approve: d.approve === true, moved: r.updated_at, source: r.updated_by === WRITER_ACTOR ? ('channel' as const) : ('status' as const) }));
+  }
+  // Open PRs: the bucket comes from GitHub plus the tier. A status row cannot promote one into Needs you.
   const seen = new Set(statusItems.map((i) => i.pr).filter(Boolean));
   const ghItems: OrbitalState['items'] = [];
   for (const p of open) {
     if (seen.has(`#${p.number}`)) continue;
-    const { phase, why } = openPrPhase(p, g.githubMode);
-    ghItems.push({ id: `pr-${p.number}`, phase, pr: `#${p.number}`, title: p.title, agent: null, station: g.prStation?.[p.number] ?? null, why, say: null, next: null, approve: false, moved: p.updated_at, source: 'github' });
+    const base = openPrPhase(p, g.githubMode);
+    const phase = p.bucket === 'owner' ? 'eric' : p.bucket === 'technical' ? ((p.outstanding ?? []).some((s) => s.includes('changes requested')) ? 'changes' : p.verify !== 'success' ? 'checks' : 'review') : base.phase;
+    const why = p.bucket === 'owner' ? 'Ready for your decision. Technical checks on this commit are done.' : p.bucket === 'technical' ? (p.outstanding ?? []).join('; ') || base.why : base.why;
+    const display = displayByPr.get(`#${p.number}`);
+    ghItems.push(withHead({ id: `pr-${p.number}`, phase, pr: `#${p.number}`, title: p.title, agent: null, station: p.bucket === 'technical' ? 'agent4' : (g.prStation?.[p.number] ?? null), why, say: display?.say ?? null, next: display?.next ?? null, approve: false, moved: p.updated_at, source: 'github' as const, bucket: p.bucket, outstanding: p.outstanding ?? [], tier_reason: p.tier_reason ?? null, customer_benefit: display?.customer_benefit ?? null, business_risk: display?.business_risk ?? null, approval_reason: display?.approval_reason ?? p.tier_reason ?? null }));
   }
   for (const m of merged) {
     if (seen.has(`#${m.number}`)) continue;
-    ghItems.push({ id: `pr-${m.number}`, phase: m.in_prod === true ? 'live' : 'release', pr: `#${m.number}`, title: m.title, agent: null, station: null, why: m.in_prod === null ? 'production containment unknown' : null, say: null, next: null, approve: false, moved: m.merged_at, source: 'github' });
+    ghItems.push(withHead({ id: `pr-${m.number}`, phase: m.in_prod === true ? 'live' : 'release', pr: `#${m.number}`, title: m.title, agent: null, station: null, why: m.in_prod === null ? 'production containment unknown' : null, say: null, next: null, approve: false, moved: m.merged_at, source: 'github' as const }));
   }
   const items = [...statusItems, ...ghItems];
   const b = rows.find((x) => x.kind === 'batch');

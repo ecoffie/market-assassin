@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
+import { recompeteTiming } from '@/lib/recompete/recompete-timing';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
 import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
@@ -1544,6 +1545,18 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                       <div className="text-[11px] text-faint max-w-[220px]" data-testid="recompete-current-end-note">
                         {CURRENT_END_NOTE}
                       </div>
+                      {/* Follow-on timing (recompete-timing.ts, T6 benchmark on 82 hand-confirmed recompetes): the end date
+                          inside 90 days, a window beyond it. From the end date and today only. */}
+                      {(() => {
+                        const timing = recompeteTiming(contract.expirationDate || null);
+                        if (!timing || !timing.short) return null;
+                        return (
+                          <div className="mt-1 max-w-[220px]" data-testid="recompete-follow-on-timing">
+                            <div className="text-sm font-medium text-white">Follow-on likely: {timing.short}</div>
+                            <div className="text-[11px] text-faint">{timing.note} {timing.basis}</div>
+                          </div>
+                        );
+                      })()}
                       <div className={`text-xs mt-1 ${urgency.text}`}>
                         {contract.daysUntilExpiration} days left
                       </div>

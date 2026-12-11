@@ -1,0 +1,632 @@
+{
+ "meta": {
+  "test": "followon-finder-holdout-v1",
+  "labelled_at": "2026-12-08",
+  "labelled_by": "Claude, by reading USAspending records (candidates from build-cases.mts plus keyword lookups against USAspending search). None of these parents appears in labels.json or labels-postcutoff.json, and none was used to build or tune #3152 or #3160.",
+  "sources": {
+   "a": "out/holdout (seed finder-holdout-v1, parents ended 2023-04..2023-12; 99 parents, 49 overlapped old labels and were skipped, all 50 fresh ones labelled)",
+   "b": "out/holdout-b (seed finder-holdout-v1-b, --from 2022-07-01 --to 2023-03-31 --n 120 --sign-from 2015 --sign-to 2021 --per-agency 12; first 36 of 120 labelled in file order, the rest unlabelled)"
+  },
+  "rules": "Same rules as labels.json. KEPT = the follow-on that carries the work went to the incumbent, its corporate parent or a joint venture it leads. LOST = it went to another vendor. PENDING = only bridges/extensions so far. EXCLUDED = no follow-on found, one-time work, no description, restructured beyond matching, or an affiliate/JV-partner winner that is ambiguous under the KEPT rule. Only KEPT/LOST are scored.",
+  "counts": {
+   "KEPT": 27,
+   "EXCLUDED": 35,
+   "LOST": 20,
+   "PENDING": 4
+  },
+  "scorable": 47
+ },
+ "labels": {
+  "SAQMMA17C0003C": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "19AQMM23F0377",
+   "confidence": "high",
+   "evidence": "Mission India local guard: five G4S INDIA JV orders 'Local guard services for US Mission India' start 2023-07-01, the day after the parent ended."
+  },
+  "VA25617C0160": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "36C25623C0083",
+   "confidence": "medium",
+   "evidence": "Same office (NCO 16) ER physician services awarded to Medicus 2023-08-01, two months after the Jackson ED physician contract ended."
+  },
+  "75D30122C13956": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "ICATT is a multi-award pandemic testing program; this vendor's award simply ended in 2023-05 while sister awards ran on. No recompete."
+  },
+  "W81K0018C0006": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "W81K0024C0002",
+   "confidence": "high",
+   "evidence": "Bridge W81K0023P0128 then 'Patient transport services in support of BAMC, JBSA Ft Sam Houston' to the same incumbent 2023-12-15."
+  },
+  "70SBUR18C00000008": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "medium",
+   "evidence": "No CSPED follow-on found in candidates or keyword lookups."
+  },
+  "1630J619C0004": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "1605JW24C0002",
+   "winner": "MANAGEMENT & TRAINING CORPORATION",
+   "confidence": "high",
+   "evidence": "San Diego Job Corps Center operation awarded to MTC 2023-12-22."
+  },
+  "FA680018C0001": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "FA680023C0002",
+   "winner": "CREEK TECHNOLOGIES COMPANY",
+   "confidence": "high",
+   "evidence": "'B-1/B-52 contract aircrew training and courseware development' to Creek Technologies 2023-06-01, the day after the parent ended (found by a keyword lookup made for another case)."
+  },
+  "SAQMMA17C0123": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "Description names no mission, so the follow-on cannot be matched."
+  },
+  "28321317C00060003": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "medium",
+   "attrs": [
+    "JV_PARTNER"
+   ],
+   "evidence": "SSA NRC support went to AHTNA INFRASTRUCTURE & TECHNOLOGY (28321323C00060006, 2023-03-28), a partner in the incumbent JV but not clearly its lead. Ambiguous under the KEPT rule, so not scored."
+  },
+  "W911QY18C0209": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "W911QY24C9001",
+   "confidence": "medium",
+   "evidence": "Same Natick office, same PSC: Sherpa 6 'Research and development base year' 2024-02-29 and GSTWIX tasks 2023-02."
+  },
+  "FA259018C0001": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No MEECN sustainment follow-on found in candidates or keyword lookups."
+  },
+  "95332419C0056": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "One-time A-E services for the MCC Abidjan transport project."
+  },
+  "W9133L17C0035": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "W9133L23C3035",
+   "confidence": "high",
+   "evidence": "Same title 'NG ISR and C2 staff services', same office, same incumbent, 2023-08-07."
+  },
+  "FA702219C0002": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "FA702224F0014",
+   "confidence": "high",
+   "evidence": "USPDS OSEE O&M awarded to the same incumbent 2023-11-01, the day after the parent ended."
+  },
+  "1630J619C0002": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "OA/CTS for Idaho, Washington and Oregon: no follow-on found in candidates or keyword lookups."
+  },
+  "FA480118C0002": {
+   "batch": "a",
+   "outcome": "PENDING",
+   "followon": "FA480124C0005",
+   "confidence": "medium",
+   "evidence": "RPATS Holloman: two bridges to the incumbent (FA480123C0008, then 'Bridge2' FA480124C0005 to 2025-07); no full recompete seen."
+  },
+  "1630J318C0001": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "1605JE23C0011",
+   "winner": "COVENANT LEARNING SOLUTIONS LLC",
+   "confidence": "high",
+   "evidence": "Operation of Jacksonville Job Corps Center w/ OA CTS awarded to Covenant 2023-05-01."
+  },
+  "DTFACT16C00007": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "692M1523F00099",
+   "confidence": "high",
+   "evidence": "Custodial services at the WJHTC base year to the same incumbent 2023-04-26."
+  },
+  "1630DC18C0017": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "1605C223C0029",
+   "confidence": "high",
+   "evidence": "Operation of CTT programs at Job Corps centers awarded to HBI 2023-07-31, the day the parent ended."
+  },
+  "19AQMM18C0105": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "19AQMM23C0115",
+   "winner": "G4S DENMARK JV",
+   "confidence": "high",
+   "evidence": "Local guard services for Embassy Copenhagen awarded to G4S Denmark JV 2023-12-01, the day after the parent ended."
+  },
+  "1605DC18C0025": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "1605C323C0011",
+   "winner": "PARAGON TECHNICAL SERVICES, INC.",
+   "confidence": "high",
+   "evidence": "Same office: 'Resource center contract - effective 9/15/2023' to Paragon, the day after the DEEOIC resource-center contract ended."
+  },
+  "FA481918C6001": {
+   "batch": "a",
+   "outcome": "PENDING",
+   "followon": "FA481923C0013",
+   "confidence": "medium",
+   "evidence": "Tyndall BOS: a 13-month bridge to the incumbent (to 2024-06); no recompete found."
+  },
+  "N6134019C0006": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "N6134023F0358",
+   "confidence": "medium",
+   "attrs": [
+    "CONSOLIDATION"
+   ],
+   "evidence": "NAS JRB Fort Worth is a reserve-force site; same office awarded 'FTSS V - RESFOR COMS/CIS' to the incumbent 2023-07-01, two months before the parent ended."
+  },
+  "1630DC18C0015": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "1605C223C0032",
+   "confidence": "high",
+   "evidence": "Job Corps National Training Contract, transportation trades 2023, same union, starts the day the parent ended."
+  },
+  "HHSN273201700001C": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "75N96022C00005",
+   "confidence": "high",
+   "evidence": "Same title 'Bioinformatics support for DNTP & DIR' to Sciome 2022-09-24."
+  },
+  "697DCK18C00031": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "697DCK24C00028",
+   "winner": "UCSI GLOBAL, INC.",
+   "confidence": "medium",
+   "evidence": "Same FAA office: 'Arkansas facilities maintenance' to UCSI Global 2023-10-26 after the consolidated Arkansas services contract ended."
+  },
+  "HT940220C0001": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "NDAA FY2018 section 731 patient navigator pilot: a time-limited pilot, no follow-on."
+  },
+  "1630DC18C0010": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "1605C223C0026",
+   "confidence": "high",
+   "evidence": "Job Corps National Training Contract, carpentry trades 2023, same fund, starts the day the parent ended."
+  },
+  "HC102817C0001": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "No description, so the work cannot be matched."
+  },
+  "HQ014716C0040": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "HQ085823C0003",
+   "winner": "ROTHE ARES JV, LLC",
+   "attrs": [
+    "CONSOLIDATION"
+   ],
+   "confidence": "medium",
+   "evidence": "MDA cybersecurity engineering moved under TEAMS-Next: 'Cybersecurity compliance and risk management' to Rothe Ares JV 2023-10-06, nine days before the parent ended."
+  },
+  "1630J417C0008": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "1605JW23C0002",
+   "winner": "THE BIZZELL GROUP LLC",
+   "confidence": "high",
+   "evidence": "Guthrie Job Corps Center with OA/CTS awarded to Bizzell 2023-04-25."
+  },
+  "80GSFC18C0090": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "80GSFC23PA013",
+   "winner": "CHENEGA GLOBAL PROTECTION, LLC",
+   "attrs": [
+    "CONSOLIDATION"
+   ],
+   "confidence": "high",
+   "evidence": "Phase-in for 80GSFC23DA004 to perform protective services at Goddard, Chenega, 2023-05-02; NASA Protective Services Eastern Region orders follow."
+  },
+  "19AQMM18C0089": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "19AQMM23C0058",
+   "confidence": "high",
+   "evidence": "London UK local guard program to G4S UK JV 2023-08-01, the day after the parent ended."
+  },
+  "47QFLA18C0012": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No AISR sensor data transport A&AS follow-on found in candidates or keyword lookups."
+  },
+  "SECHQ116C0132": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "50310223F0094",
+   "confidence": "high",
+   "evidence": "Disgorgement and Penalty System support to CGI 2023-05-15, then DPS O&M 2024."
+  },
+  "SAQMMA16C0217": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "19AQMM23C0042",
+   "winner": "SECURITAS THAILAND - SCIS JV",
+   "confidence": "high",
+   "evidence": "Thailand local guard program to Securitas Thailand - SCIS JV 2023-07-01, the day after the parent ended."
+  },
+  "140R1020C0005": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "One-time replacement of five cranes at Hungry Horse Dam."
+  },
+  "HQ014716C0024": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No MDA environmental management follow-on found in candidates or keyword lookups."
+  },
+  "19AQMM18C0067": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "19AQMM23C0081",
+   "confidence": "high",
+   "evidence": "Local guard services for the US Mission Monrovia to Inter-Con 2023-06-01."
+  },
+  "HHSF223201710134C": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "75F40123F19003",
+   "attrs": [
+    "SPLIT"
+   ],
+   "confidence": "medium",
+   "evidence": "White Oak animal program task orders 1-3 to the incumbent starting 2023-04-03, the day the parent ended; the NCTR site went separately to Bionetics (75F40123C00099)."
+  },
+  "M6785417C9000": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "No description, so the work cannot be matched."
+  },
+  "SP330018C0001": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "SP330023C0003",
+   "winner": "TLS JOINT VENTURE LLC",
+   "confidence": "medium",
+   "evidence": "Same DLA Distribution office: 'Janitorial services for DDSP' to TLS JV 2023-03-16, a month before the parent ended (DDSP = New Cumberland, PA)."
+  },
+  "SAQMMA17C0075": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "19AQMM23C0027",
+   "confidence": "high",
+   "evidence": "Local guard program, US Mission Athens, to G4S GREECE JV 2023-07-01, the day after the parent ended."
+  },
+  "HQ014716C0037": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No MDA security programs support follow-on found in candidates or keyword lookups."
+  },
+  "HQ014716C0041": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No MDA logistics support follow-on found in candidates or keyword lookups."
+  },
+  "SS001660014": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "One-time demonstration study."
+  },
+  "PBGC01CT170002": {
+   "batch": "a",
+   "outcome": "KEPT",
+   "followon": "16PBGC24C0040",
+   "confidence": "high",
+   "evidence": "PBGC investment management to the same manager 2024-01-26."
+  },
+  "91990018C0019": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "attrs": [
+    "RESTRUCTURED"
+   ],
+   "evidence": "What Works Clearinghouse work was later bought as separate task orders (R G Research 2024, Abt 2025); no single follow-on for statistics, website and training."
+  },
+  "HQ027616C0001": {
+   "batch": "a",
+   "outcome": "EXCLUDED",
+   "confidence": "medium",
+   "evidence": "Aegis Ashore engineering agent: no follow-on found."
+  },
+  "75D30122C13531": {
+   "batch": "a",
+   "outcome": "LOST",
+   "followon": "75D30124C18357",
+   "winner": "VERILY HEALTH INC.",
+   "confidence": "high",
+   "evidence": "CDC 'Wastewater surveillance testing' to Verily 2023-11-09, then the full contract 75D30124C18440 2024-01."
+  },
+  "1630DC17H0007": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "1605JW22C0009",
+   "winner": "MANAGEMENT & TRAINING CORPORATION",
+   "confidence": "high",
+   "evidence": "'Operation of the New Orleans JCC' to MTC 2022-09-01, the day after the parent ended."
+  },
+  "HHSD200201793426C": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "75D30122C15517",
+   "confidence": "high",
+   "evidence": "WTCHP Clinical Center of Excellence to FDNY 2022-09-29."
+  },
+  "HQ014718C0001": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "Predictive engineering may have moved under TEAMS-Next, but no clear single follow-on."
+  },
+  "FA881816C0035": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "'STEC 14' names no scope that can be matched."
+  },
+  "1630DC17C0013": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "1605JW22C0014",
+   "confidence": "high",
+   "evidence": "Sierra Nevada Job Corps Center to MTC 2022-07-13 (to 2027-07-31)."
+  },
+  "HQ003417C0093": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "Only a one-month IPM bridge to the incumbent (HQ003423C0049); no follow-on after it."
+  },
+  "HSFE2017C0203": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No CDP armed guard follow-on found in candidates or keyword lookups."
+  },
+  "FA521518C8010": {
+   "batch": "b",
+   "outcome": "PENDING",
+   "followon": "FA521522C0006",
+   "confidence": "medium",
+   "evidence": "'Continued contract for PACAF RAP previously FA521518C8010' to the incumbent, 2022-07 to 2024-02; reads as a continuation, not a recompete."
+  },
+  "FA665617C0003": {
+   "batch": "b",
+   "outcome": "PENDING",
+   "followon": "FA665623C0001",
+   "confidence": "low",
+   "evidence": "Youngstown ARS BOS: a 17-month contract to the incumbent; no later recompete found."
+  },
+  "EPW16009": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No toxic substances economics follow-on found."
+  },
+  "N6274217C3580": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "N6274222C3507",
+   "winner": "AMENTUM SERVICES, INC.",
+   "confidence": "high",
+   "evidence": "POSC IV awarded to Amentum 2022-01; the incumbent ran two bridges (POSC III bridge, Bridge II) until 2024-08."
+  },
+  "75FCMC19C0013": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "75FCMC23F0158",
+   "winner": "NEXTSTEP TECHNOLOGY INC",
+   "confidence": "medium",
+   "evidence": "'Medical record review contractor for RADV' to Nextstep 2023-09-29."
+  },
+  "HQ014718C0003": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "HQ085823C0001",
+   "winner": "NTSI LLC",
+   "attrs": [
+    "CONSOLIDATION"
+   ],
+   "confidence": "medium",
+   "evidence": "MDA specialty engineering moved under TEAMS-Next: 'Specialized engineering analyses' to NTSI 2023-02-13, six weeks before the parent ended."
+  },
+  "47QFCA20C0006": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "47QFCA22F0036",
+   "confidence": "medium",
+   "evidence": "COMPASS bridge then 'operational and business support to the AAS' to Hive Group (2022-08-18, to 2027)."
+  },
+  "W81K0018C0003": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No case-management RN follow-on found in candidates or keyword lookups."
+  },
+  "SAQMMA16C0087": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "19AQMM22C0035",
+   "confidence": "medium",
+   "evidence": "The parent has no description, but the incumbent's 'Local guard program - US Mission Bern' (2022-06, $18.5M over 5 years) matches its size and term."
+  },
+  "N4008515C8739": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "high",
+   "evidence": "One-time design/bid/build construction project."
+  },
+  "EPC16012": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "OTAQ technical support was later bought as task orders on other vehicles; no single follow-on."
+  },
+  "FA702218C0002": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "Generic A&AS; no matching follow-on found."
+  },
+  "75FCMC19C0015": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "75FCMC23F0158",
+   "winner": "NEXTSTEP TECHNOLOGY INC",
+   "confidence": "medium",
+   "evidence": "RADV medical record review contractor role to Nextstep 2023-09-29."
+  },
+  "W81K0417C0005": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "medium",
+   "attrs": [
+    "POSSIBLE_AFFILIATE"
+   ],
+   "evidence": "ANAM/NCAT neurocognitive testing went to Cordova Central LLC (W81K0422C0013, 2022-06); Eyak is a Cordova, Alaska corporation, so the winner may be an affiliate. Not scored until verified."
+  },
+  "HDTRA117C0019": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No CBEP scientific support follow-on found."
+  },
+  "FA460018C0001": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No B1000 STRATCOM HQ maintenance follow-on found."
+  },
+  "HS002118C0005": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "HS002123F0002",
+   "confidence": "high",
+   "evidence": "Financial management support services to Frontier 2022-11-11."
+  },
+  "1630J119C0002": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "1605JE23C0002",
+   "winner": "THE BIZZELL GROUP LLC",
+   "confidence": "high",
+   "evidence": "Operations of the New Haven Job Corps Center to Bizzell 2022-11-01."
+  },
+  "36C10B19C0030": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No VDIF sustainment follow-on found."
+  },
+  "INF17PC00022": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "140F0422C0011",
+   "confidence": "high",
+   "evidence": "NCTC guest services to Aramark 2022-09-01, the day after the parent ended."
+  },
+  "FA302018C0003": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "FA302023C0002",
+   "confidence": "high",
+   "evidence": "Base supply, vehicle operations and maintenance at Sheppard to the same incumbent 2023-04-01, the day after the parent ended."
+  },
+  "1630J118C0008": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "1605JE23C0001",
+   "winner": "EDUCATION & TRAINING RESOURCES LLC",
+   "confidence": "high",
+   "evidence": "Westover Job Corps Center with OA/CTS to ETR 2022-11-01."
+  },
+  "FA877018C0008": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No DMAC sustainment follow-on found."
+  },
+  "SAQMMA16C0196": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No warehouse support follow-on of matching size found."
+  },
+  "80JSC017C0008": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "No JOIST follow-on found."
+  },
+  "HHSD200201793432C": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "75D30122C15522",
+   "confidence": "high",
+   "evidence": "WTCHP Clinical Centers of Excellence to the SUNY Research Foundation 2022-09-29."
+  },
+  "N0042117C0062": {
+   "batch": "b",
+   "outcome": "EXCLUDED",
+   "confidence": "low",
+   "evidence": "'Labor - APN-5' cannot be matched to one of the incumbent's several new labor orders."
+  },
+  "91990018C0002": {
+   "batch": "b",
+   "outcome": "KEPT",
+   "followon": "91990023C0003",
+   "confidence": "high",
+   "evidence": "REL 2022-2027 cycle (Southwest) to AIR 2022-11-30, the day after the parent ended."
+  },
+  "FA489017C0006": {
+   "batch": "b",
+   "outcome": "LOST",
+   "followon": "FA489023F0005",
+   "winner": "KT CONSULTING, INC.",
+   "confidence": "medium",
+   "evidence": "Same office FA4890: F-15E/F-16 contract aircrew training order to KT Consulting 2022-10-26, two months before the parent ended."
+  }
+ }
+}

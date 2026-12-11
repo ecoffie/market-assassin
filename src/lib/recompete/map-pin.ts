@@ -12,7 +12,11 @@ import { cleanNaicsCode } from './unverified-follow-on';
 export const RECOMPETE_PIN_COLS =
   'contract_id, piid, incumbent_name, incumbent_uei, awarding_agency, awarding_sub_agency, naics_code, naics_description, '
   + 'potential_total_value, total_obligation, period_of_performance_current_end, set_aside_type, contract_type, '
-  + 'place_of_performance_city, place_of_performance_state, map_lat, map_lng, map_loc_source, last_synced_at';
+  + 'place_of_performance_city, place_of_performance_state, map_lat, map_lng, map_loc_source, last_synced_at, '
+  // The stored competition label the Coming back competed-first ordering reads (#3176, orderCompetedFirst).
+  // competition_class is NOT listed: its column ships with 20261206_recompete_competition_fields.sql, which is not
+  // applied in production — selecting it now would fail every map read. Add it in the change that applies that migration.
+  + 'competition_type';
 
 export function money(n: number): string {
   if (!n || n <= 0) return '';

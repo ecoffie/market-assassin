@@ -69,13 +69,14 @@ import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, SEARCH_DIBBS } from '@/lib/chat/d
 import { makeReadWebPageTool, READ_WEB_PAGE_TOOL_DEF, READ_WEB_PAGE, urlsInText } from '@/lib/chat/read-web-page';
 import { makeGenerateDocumentTool, CREATE_DOCUMENT_TOOL_DEF, CREATE_DOCUMENT, isDocumentCreationRequest, parseCreateDocumentDeliverables, type CreateDocumentDeliverable } from '@/lib/chat/generate-document-tool';
 import { vaultDocEnabledFor } from '@/lib/vault/flags';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
 // Tools run ONLY through the chat tool executor (policy check at offer AND execution,
 // preflight, per-tool error capture, execution log). Never import runMcpTool here.
 import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/chat-tool-executor';
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
-import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
@@ -146,6 +147,7 @@ import { loadCompanyProfile } from '@/lib/ask-mindy/company-profile';
 import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from '@/lib/ask-mindy/intelligence-gate';
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
+import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -585,6 +587,8 @@ export async function POST(request: NextRequest) {
   // MI 2FA token, signed query token, and legacy cookie via the helper.
   // requireStrongAuth: the same verification the Vault routes use (since R1 every caller is strong-only; the flag only
   // changes the error text). Chat reads private pursuit documents (search_my_pursuit_documents), so it says so.
+  // Taken before auth and the multi-second turn, so create_document can tell a Vault deletion finished since.
+  const vaultEpoch = vaultDocEnabledFor('generate', email) ? await captureVaultEpoch(email) : undefined;
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
   // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
@@ -1268,9 +1272,7 @@ export async function POST(request: NextRequest) {
         const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
         const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : process.env;
-        const chatModelEarly = budgetDowngradeActive(modelEnv, overBudgetEarly)
-          ? (modelEnv.LLM_OPENAI_MODEL || 'gpt-4o-mini')
-          : (modelEnv.CHAT_OPENAI_MODEL || 'gpt-4o');
+        const chatModelEarly = resolveChatModel(modelEnv, budgetDowngradeActive(modelEnv, overBudgetEarly));
 
         // ── Mindy Chat v2: Data Core tool round (PRD-mindy-chat-data-core §5a) ──
         // ONE non-streamed pre-flight call offering the Data Core tools:
@@ -1458,6 +1460,7 @@ export async function POST(request: NextRequest) {
               callerEmail: auth.email!,
               request,
               chatSessionId: body.sessionId === sessionId ? turnSessionId : null,
+              ...(vaultEpoch ? { epoch: vaultEpoch } : {}),
               ...(requestedSections.length ? { requestedSections } : {}),
               // Research loops: a report missing its "How They Buy Now" section is refused once so the model can fix it.
               ...(researchTurn ? { retryForHeading: true } : {}),
@@ -1706,6 +1709,8 @@ export async function POST(request: NextRequest) {
                     model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                     messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
                   }, { timeout: 90_000, maxRetries: 0 });
+                  // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
+                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage });
                   return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
                 },
               });
@@ -1723,6 +1728,7 @@ export async function POST(request: NextRequest) {
                       model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                       messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
                     }, { timeout: 90_000, maxRetries: 0 });
+                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage });
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     if (t) text = t;
                   } catch { /* keep the grounded text; the correction lead below still applies */ }
@@ -1916,13 +1922,20 @@ export async function POST(request: NextRequest) {
                 const convo = plannerMessages
                   .filter((m) => m.role === 'user' || m.role === 'assistant')
                   .map((m) => ({ role: m.role, content: m.content }));
-                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model);
+                // Benchmark staging config (preview only): an explicit Claude effort means thinking is on, and forced
+                // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
+                const stagingClaudeEffort = staging?.config.claudeEffort;
+                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
                   messages: convo, tools: anthropicTools,
                   tool_choice: forced ? (forcedToolName ? { type: 'tool', name: forcedToolName } : { type: 'any' }) : { type: 'auto' },
                 };
                 if (/haiku-4-5|sonnet-4-|opus-4-[0-5]|claude-3/i.test(t.model)) cbody.temperature = 0;
+                if (stagingClaudeEffort) {
+                  cbody.output_config = { effort: stagingClaudeEffort };
+                  cbody.max_tokens = plannerMaxTokens + CLAUDE_THINKING_HEADROOM; // thinking counts against max_tokens
+                }
                 const cr = await fetch('https://api.anthropic.com/v1/messages', {
                   method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs),
                   headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -2975,6 +2988,7 @@ export async function POST(request: NextRequest) {
           if (evidenceNote) { messages.push({ role: 'system', content: evidenceNote }); turnTrace.notices.push('contract_evidence_note'); }
         }
         const chatModel = chatModelEarly;
+        const answerReasoningEffort = staging?.config.answerReasoningEffort ?? resolveAnswerReasoningEffort(modelEnv);
         const streamFrom = (url: string, key: string, model: string, msgs: unknown[], signal: AbortSignal) => fetch(url, {
           method: 'POST', signal,
           headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -2982,14 +2996,15 @@ export async function POST(request: NextRequest) {
           // chunk after the deltas. Without it, a streaming call returns NO usage
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
-          // reasoningEffort: undefined ('none') unless a preview staging config names one (#2970). Answer step only.
-          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: staging?.config.answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
+          // reasoningEffort: a preview staging config's (#2970), else CHAT_ANSWER_REASONING_EFFORT, else undefined ('none').
+          // Answer step only; the planner always sends 'none'.
+          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked
         // against the private-data approved list. Provider error text goes to recordProviderEvent
         // only; the customer sees a fixed message from customer-errors.ts.
-        const answerChain = resolveAnswerChain(modelEnv, { primaryModel: staging?.config.answerPrimary ?? chatModel })
+        const answerChain = resolveAnswerChain(modelEnv, { primaryModel: staging?.config.answerPrimary ?? chatModel, primaryProvider: staging?.config.answerProvider })
           .filter((t) => {
             if (providerApprovedForPrivate(t.provider)) return true;
             void recordProviderEvent({ kind: 'answer_failure', provider: t.provider, model: t.model, detail: 'answer model skipped: provider not on the approved list for private data', userEmail: auth.email! });
@@ -3053,7 +3068,14 @@ export async function POST(request: NextRequest) {
           answerAbort = ctrl;
           const connectTimer = setTimeout(() => ctrl.abort(new ChatTimeoutError('answer_connect', deadlines.answerConnectMs)), deadlines.answerConnectMs);
           try {
-            r = await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
+            r = t.provider === 'anthropic'
+              // Preview benchmark only (a staging config is the only way into the chain with 'anthropic').
+              ? await streamAnthropicAnswer(
+                new Anthropic({ apiKey: answerKey(modelEnv, t) || '' }),
+                anthropicAnswerParams(t.model, fit.messages, { maxTokens: MAX_TOKENS, effort: staging?.config.claudeEffort }),
+                ctrl.signal,
+              )
+              : await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
           } catch (e) {
             detail = String((e as Error)?.message || e).slice(0, 300);
           } finally {

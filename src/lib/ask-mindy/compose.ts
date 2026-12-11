@@ -206,13 +206,21 @@ type SamEntityLike = {
   naicsList?: unknown[]; pscList?: unknown[]; pointsOfContact?: unknown[];
 };
 
+/** "per Mindy's copy of SAM.gov from Nov 27, 2031"; an unknown or unreadable date is said, never invented. */
+export function samCopyAsOf(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "per Mindy's copy of SAM.gov; date of Mindy's copy unknown";
+  const d = new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  return `per Mindy's copy of SAM.gov from ${d}`;
+}
+
 const stepOf = (run: RecipeRun, id: string) => (run.status === 'ran' ? run.results[id] : undefined);
 
 /** Profile Setup: what is in place, missing, unknown or unavailable. Nothing is guessed. */
 export function composeProfileSetup(run: RecipeRun): ReadinessItem[] {
   const items: ReadinessItem[] = [];
   const sam = stepOf(run, 'sam');
-  const samValue = sam?.state === 'ok' ? (sam.value as { entity?: SamEntityLike | null; _meta?: { lookup_status?: string; points_of_contact_as_of?: string | null } }) : null;
+  const samValue = sam?.state === 'ok' ? (sam.value as { entity?: SamEntityLike | null; _meta?: { lookup_status?: string; points_of_contact_as_of?: string | null; registration_as_of?: string | null; as_of?: string | null } }) : null;
   const entity = samValue?.entity ?? null;
   const lookup = samValue?._meta?.lookup_status;
 
@@ -221,9 +229,15 @@ export function composeProfileSetup(run: RecipeRun): ReadinessItem[] {
   else if (!entity) items.push({ item: 'sam_registration', status: lookup === 'not_found' ? 'missing' : 'unknown', detail: lookup === 'not_found' ? 'No SAM.gov registration found for this UEI or name.' : 'Several or no exact matches; the registration was not identified.' });
   else {
     const active = entity.registrationStatus === 'Active';
+    // The expiry is Mindy's stored copy, not a live check: a customer who renewed after it was taken still reads the
+    // old date (sam-expiry-as-of-date, 2026-12-10). Every expiry statement says how old the copy is.
+    const asOf = samCopyAsOf(samValue?._meta?.registration_as_of ?? samValue?._meta?.as_of);
+    const soonDays = typeof entity.daysUntilExpiration === 'number' && entity.daysUntilExpiration <= 60 ? entity.daysUntilExpiration : null;
     const exp = entity.registrationExpirationDate ? ` until ${entity.registrationExpirationDate}` : '';
-    const soon = typeof entity.daysUntilExpiration === 'number' && entity.daysUntilExpiration <= 60 ? ` Renew soon: ${entity.daysUntilExpiration} days left.` : '';
-    items.push({ item: 'sam_registration', status: active ? 'ok' : 'missing', detail: active ? `Active${exp}.${soon}` : `Registration is ${entity.registrationStatus ?? 'not active'}.` });
+    const detail = soonDays !== null
+      ? `Active${exp}. Renew soon: ${soonDays} days left (${asOf}). If you renewed recently, check SAM.gov.`
+      : exp ? `Active${exp} (${asOf}).` : 'Active.';
+    items.push({ item: 'sam_registration', status: active ? 'ok' : 'missing', detail: active ? detail : `Registration is ${entity.registrationStatus ?? 'not active'}.` });
   }
 
   const listItem = (item: ReadinessItem['item'], list: unknown[] | undefined, what: string) => {

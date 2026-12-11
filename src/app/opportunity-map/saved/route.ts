@@ -595,11 +595,11 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     // "Open full report" that opens the hosted /reports/<id> page in a new tab, plus a quiet
     // copy-share-link (the flywheel). The card stops trying to BE the report.
     var s=d.summary||{};
-    var ag=(s.buying_agencies)||0, rc=(s.recompetes)||0, fc=(s.forecasts)||0;
+    var ag=s.buying_agencies, rc=s.recompetes, fc=s.forecasts;
     var parts=[];
-    parts.push(ag+' '+(ag===1?'agency':'agencies'));
-    parts.push(rc+' '+(rc===1?'recompete':'recompetes'));
-    parts.push(fc+' '+(fc===1?'forecast':'forecasts'));
+    parts.push(ag==null?'agencies unknown':(ag+' '+(ag===1?'agency':'agencies')));
+    parts.push(rc==null?'recompetes unknown':(rc+' '+(rc===1?'recompete':'recompetes')));
+    parts.push(fc==null?'forecasts unknown':(fc+' '+(fc===1?'forecast':'forecasts')));
     var deg = d.degraded ? '<div class="rptwarn">\\u26a0 One data axis came back thin for this search, so the report notes it rather than showing a fabricated number.</div>' : '';
     var hasUrl = !!d.url;
     box.innerHTML='<div class="top"></div><div class="in">'

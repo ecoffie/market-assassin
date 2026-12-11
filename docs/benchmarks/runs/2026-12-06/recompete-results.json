@@ -1,0 +1,138 @@
+{
+ "rows": [
+  {
+   "system": "Mindy (Haiku 5.5 + Mindy data, no web)",
+   "kind": "mindy",
+   "status": "scored",
+   "right": 1,
+   "made_up": 0,
+   "dont_know": 0,
+   "right_when_answered": 1,
+   "facts_graded": 480,
+   "challengers_named": 43,
+   "challengers_verified": 42,
+   "cost_usd": 0.047,
+   "p50_s": 3.4
+  },
+  {
+   "system": "GPT-6.1 Terra + web search",
+   "kind": "web",
+   "status": "scored (3 of 60 calls failed, counted as \"don't know\")",
+   "right": 0.581,
+   "made_up": 0.013,
+   "dont_know": 0.406,
+   "right_when_answered": 0.979,
+   "facts_graded": 480,
+   "challengers_named": 0,
+   "challengers_verified": 0,
+   "cost_usd": 0.238,
+   "p50_s": 4.7
+  },
+  {
+   "system": "Claude Haiku 5.5 + web search",
+   "kind": "web",
+   "status": "scored",
+   "right": 0.29,
+   "made_up": 0.031,
+   "dont_know": 0.679,
+   "right_when_answered": 0.903,
+   "facts_graded": 480,
+   "challengers_named": 21,
+   "challengers_verified": 13,
+   "cost_usd": 0.268,
+   "p50_s": 8.5
+  },
+  {
+   "system": "Claude Sonnet 5.5 + web search",
+   "kind": "web",
+   "status": "scored (5 of 60 calls failed, counted as \"don't know\")",
+   "right": 0.29,
+   "made_up": 0.027,
+   "dont_know": 0.683,
+   "right_when_answered": 0.914,
+   "facts_graded": 480,
+   "challengers_named": 18,
+   "challengers_verified": 6,
+   "cost_usd": 2.524,
+   "p50_s": 5.8
+  },
+  {
+   "system": "Claude Opus 5.5 + web search",
+   "kind": "web",
+   "status": "scored",
+   "right": 0.429,
+   "made_up": 0.035,
+   "dont_know": 0.535,
+   "right_when_answered": 0.924,
+   "facts_graded": 480,
+   "challengers_named": 50,
+   "challengers_verified": 24,
+   "cost_usd": 11.35,
+   "p50_s": 16.1
+  },
+  {
+   "system": "Gemini 4 Neon + web search",
+   "kind": "web",
+   "status": "scored (4 of 60 calls failed, counted as \"don't know\")",
+   "right": 0.642,
+   "made_up": 0.015,
+   "dont_know": 0.344,
+   "right_when_answered": 0.978,
+   "facts_graded": 480,
+   "challengers_named": 87,
+   "challengers_verified": 47,
+   "cost_usd": 2.956,
+   "p50_s": 24.9
+  },
+  {
+   "system": "Claude Haiku 5.5, no web (floor)",
+   "kind": "none",
+   "status": "scored",
+   "right": 0,
+   "made_up": 0,
+   "dont_know": 1,
+   "right_when_answered": null,
+   "facts_graded": 480,
+   "challengers_named": 0,
+   "challengers_verified": 0,
+   "cost_usd": 0.012,
+   "p50_s": 2.6
+  }
+ ],
+ "meta": [
+  {
+   "label": "Test",
+   "value": "Recompete facts test, prompt recompete-facts-v1: for each contract, give the incumbent, current and final end dates, potential value, whether it was competed, number of offers, set-aside, parent vehicle, and up to 5 likely challengers. null = don’t know."
+  },
+  {
+   "label": "Cases",
+   "value": "60 definitive contracts worth $1M–$500M whose current period of performance ends in 2027, seeded sample, at most 10 per agency."
+  },
+  {
+   "label": "Answer key",
+   "value": "Each award’s USAspending record, frozen 2026-12-06. Dates within 31 days and values within 10% count as right."
+  },
+  {
+   "label": "Challengers",
+   "value": "A named challenger counts as verified when USAspending shows it won a contract from the same department in the same NAICS since 2021."
+  },
+  {
+   "label": "Caveat",
+   "value": "Mindy’s data comes from USAspending too, so its facts score shows it finds the record, not that it checks it. The record-error test measures checking."
+  },
+  {
+   "label": "Run",
+   "value": "Through OpenRouter, temperature 0, 2026-12-06. Web search is OpenRouter’s web plugin (5 results); its fee is not in the cost. Cost from token counts times listed prices, not a bill."
+  },
+  {
+   "label": "Code",
+   "value": "scripts/recompete-eval and src/lib/evals/recompete in the market-assassin repository."
+  },
+  {
+   "label": "build-recompete.cjs",
+   "value": "// Builds recompete-results.json for the benchmarks dashboard from the recompete facts test's run files.\n// A system with more than 10% failed calls is shown as not scored, never as a score.\nconst fs = require('fs');\nconst dir = require('path').join(__dirname, '..', 'recompete-eval/out/runs');\nconst names = {\n  'mindy (haiku-5.5 + Mindy data)': ['Mindy (Haiku 5.5 + Mindy data, no web)', 'mindy'],\n  'gpt-6.1-terra + web': ['GPT-6.1 Terra + web search', 'web'],\n  'haiku-5.5 + web': ['Claude Haiku 5.5 + web search', 'web'],\n  'sonnet-5.5 + web': ['Claude Sonnet 5.5 + web search', 'web'],\n  'opus-5.5 + web': ['Claude Opus 5.5 + web search', 'web'],\n  'gemini-4-neon + web': ['Gemini 4 Neon + web search', 'web'],\n  'haiku-5.5 (no web)': ['Claude Haiku 5.5, no web (floor)', 'none'],\n};\nconst r3 = (v) => v == null ? null : Math.round(v * 1000) / 1000;\nconst runs = Object.fromEntries(fs.readdirSync(dir).map((f) => { const j = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8')); return [j.summary.system, j]; }));\nconst rows = Object.entries(names).map(([id, [label, kind]]) => {\n  const j = runs[id];\n  if (!j) return { system: label, kind, status: 'not run yet' };\n  const s = j.summary, failed = j.rows.filter((x) => !x.ok).length, n = j.rows.length;\n  if (failed / n > 0.1) return { system: label, kind, status: `not scored: ${failed} of ${n} calls failed` };\n  let g = 0, c = 0, w = 0, a = 0;\n  for (const f of Object.values(s.by_field)) { g += f.graded; c += f.correct; w += f.wrong; a += f.abstained; }\n  const costs = j.rows.map((x) => x.cost_usd).filter((x) => x != null);\n  return {\n    system: label, kind, status: failed ? `scored (${failed} of ${n} calls failed, counted as \"don't know\")` : 'scored',\n    right: r3(c / g), made_up: r3(w / g), dont_know: r3(a / g),\n    right_when_answered: c + w ? r3(c / (c + w)) : null,\n    facts_graded: g, challengers_named: s.challengers_named, challengers_verified: s.challengers_verified,\n    cost_usd: costs.length ? Math.round(costs.reduce((x, y) => x + y, 0) * 1000) / 1000 : null,\n    p50_s: Math.round(s.ms_p50 / 100) / 10,\n  };\n});\nconst meta = [\n  { label: 'Test', value: 'Recompete facts test, prompt recompete-facts-v1: for each contract, give the incumbent, current and final end dates, potential value, whether it was competed, number of offers, set-aside, parent vehicle, and up to 5 likely challengers. null = don’t know.' },\n  { label: 'Cases', value: '60 definitive contracts worth $1M–$500M whose current period of performance ends in 2027, seeded sample, at most 10 per agency.' },\n  { label: 'Answer key', value: 'Each award’s USAspending record, frozen 2026-12-06. Dates within 31 days and values within 10% count as right.' },\n  { label: 'Challengers', value: 'A named challenger counts as verified when USAspending shows it won a contract from the same department in the same NAICS since 2021.' },\n  { label: 'Caveat', value: 'Mindy’s data comes from USAspending too, so its facts score shows it finds the record, not that it checks it. The record-error test measures checking.' },\n  { label: 'Run', value: 'Through OpenRouter, temperature 0, 2026-12-06. Web search is OpenRouter’s web plugin (5 results); its fee is not in the cost. Cost from token counts times listed prices, not a bill.' },\n  { label: 'Code', value: 'scripts/recompete-eval and src/lib/evals/recompete in the market-assassin repository.' },\n  { label: 'build-recompete.cjs', value: fs.readFileSync(__filename, 'utf8'), type: 'code', lang: 'javascript' },\n];\nfs.mkdirSync(__dirname + '/out', { recursive: true });\nfs.writeFileSync(__dirname + '/out/recompete-results.json', JSON.stringify({ rows, meta }, null, 1));\nconsole.log(rows.map((r) => `${r.system} | ${r.status} | right ${r.right} madeup ${r.made_up} dk ${r.dont_know} chal ${r.challengers_verified}/${r.challengers_named}`).join('\\n'));\n",
+   "type": "code",
+   "lang": "javascript"
+  }
+ ]
+}

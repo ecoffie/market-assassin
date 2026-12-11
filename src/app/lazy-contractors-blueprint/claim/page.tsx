@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { Container, Section, Eyebrow, Heading, Standfirst } from '@/components/public-site/ui';
-import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, lazyBlueprintClaimState } from '@/lib/events/lazy-contractors-blueprint';
+import { ButtonLink, Container, Section, Eyebrow, Heading, Standfirst } from '@/components/public-site/ui';
+import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, lazyBlueprintClaimLastDayLabel, lazyBlueprintClaimState } from '@/lib/events/lazy-contractors-blueprint';
 import ClaimForm from './ClaimForm';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +13,26 @@ export const metadata: Metadata = {
 
 export default function ClaimPage() {
   const state = lazyBlueprintClaimState();
+  if (state === 'after') {
+    return (
+      <main>
+        <Section>
+          <Container width="prose">
+            <Eyebrow accent>{EVENT.title} · Claim closed</Eyebrow>
+            <Heading as="h1" variant="display">The Mindy Day credit bonus has ended</Heading>
+            <Standfirst style={{ marginTop: 18 }}>
+              The claim window for this event&apos;s {EVENT.claimCredits.toLocaleString('en-US')}-credit bonus
+              closed on {lazyBlueprintClaimLastDayLabel()}.
+            </Standfirst>
+            <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              <ButtonLink href="/pricing#plans">Start a 14-day free trial</ButtonLink>
+              <ButtonLink href="/pricing" variant="secondary">See pricing</ButtonLink>
+            </div>
+          </Container>
+        </Section>
+      </main>
+    );
+  }
   return (
     <main>
       <Section>

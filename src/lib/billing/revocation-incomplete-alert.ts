@@ -18,7 +18,7 @@ export const PERSISTENT_AFTER_SECONDS = 3600;
 
 export interface RevocationIncompleteInput {
   sb: SupabaseClient | null;
-  capability: 'alert_pro' | 'fhc_membership';
+  capability: 'alert_pro' | 'fhc_membership' | 'mindy_app' | 'membership_pro';
   subscriptionId: string;
   email: string;
   eventId: string;
@@ -26,6 +26,8 @@ export interface RevocationIncompleteInput {
   eventCreated: number;
   kvFailed: boolean;
   profileFailed: boolean;
+  /** What failed, when the failure is neither the KV delete nor the profile write (e.g. a combined revoke result). */
+  detail?: string;
   nowMs?: number;
 }
 
@@ -51,7 +53,7 @@ export async function alertRevocationIncomplete(
     if (!isPersistentFailure(input.eventCreated, nowMs)) return { alerted: false, reason: 'transient' };
 
     const key = `stripe_revocation_incomplete:${input.subscriptionId}`;
-    const failed = [input.kvFailed ? 'kv' : null, input.profileFailed ? 'profile' : null].filter(Boolean) as string[];
+    const failed = [input.kvFailed ? 'kv' : null, input.profileFailed ? 'profile' : null, input.detail ? 'revoke' : null].filter(Boolean) as string[];
     const day = new Date(nowMs).toISOString().slice(0, 10);
     const print = fingerprint([input.capability, ...failed, day]);
 
@@ -62,7 +64,7 @@ export async function alertRevocationIncomplete(
     const hours = Math.floor((nowMs / 1000 - input.eventCreated) / 3600);
     const delivery = await deps.sendOpsAlert({
       subject: `Stripe cancellation still not revoked after ${hours}h: ${input.capability} access may still be live`,
-      html: `<p>Subscription ${input.subscriptionId} (${input.email}) ended, but revoking ${input.capability} has failed for ${hours}h (${failed.join(' + ')} write failed). Stripe keeps redelivering; each attempt is idempotent.</p><p>Check KV and user_profiles for this email and revoke by hand if the next redelivery also fails.</p><p>Event: ${input.eventId}</p>`,
+      html: `<p>Subscription ${input.subscriptionId} (${input.email}) ended, but revoking ${input.capability} has failed for ${hours}h (${failed.join(' + ')} write failed${input.detail ? `: ${input.detail}` : ''}). Stripe keeps redelivering; each attempt is idempotent.</p><p>Check KV and user_profiles for this email and revoke by hand if the next redelivery also fails.</p><p>Event: ${input.eventId}</p>`,
       alertKey: 'stripe_revocation_incomplete',
       ...(input.sb ? { dedupe: { key, fingerprint: print } } : {}),
     });
