@@ -24,7 +24,7 @@ import {
 
 const SECRET = 'cron-secret-test-value';
 const OWNER: OperationApprover = { email: 'eric@govcongiants.com', aal: 'aal2' };
-const NOW = '2026-12-02T14:00:00.000Z';
+const NOW = '2025-06-02T14:00:00.000Z';
 const ORIGIN = 'http://127.0.0.1:9';
 const URL = `${ORIGIN}/api/cron/sync-gov-buyer-data?pull=entities`;
 const KEY = operationItemKey(SYNC_GOV_BUYER_ENTITIES_ID);

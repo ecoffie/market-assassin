@@ -76,10 +76,10 @@ describe('operation claim against Postgres', () => {
     const hung = new Promise<Response>((resolve) => { release = resolve; });
     const fetchImpl = vi.fn(() => hung);
     const first = runApprovedOperation(SYNC_GOV_BUYER_ENTITIES_ID, OWNER, { operationId: SYNC_GOV_BUYER_ENTITIES_ID }, {
-      store, fetch: fetchImpl, origin: 'http://127.0.0.1:9', now: () => '2026-12-02T14:00:00.000Z',
+      store, fetch: fetchImpl, origin: 'http://127.0.0.1:9', now: () => '2025-06-02T14:00:00.000Z',
     });
     const second = runApprovedOperation(SYNC_GOV_BUYER_ENTITIES_ID, OWNER, { operationId: SYNC_GOV_BUYER_ENTITIES_ID }, {
-      store, fetch: fetchImpl, origin: 'http://127.0.0.1:9', now: () => '2026-12-02T14:00:00.000Z',
+      store, fetch: fetchImpl, origin: 'http://127.0.0.1:9', now: () => '2025-06-02T14:00:00.000Z',
     });
     await expect(second).resolves.toMatchObject({ ok: false, code: 'in-flight' });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
