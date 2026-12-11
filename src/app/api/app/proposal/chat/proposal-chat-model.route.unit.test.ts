@@ -101,4 +101,30 @@ describe('proposal chat model isolation', () => {
     expect(openaiCalls()).toHaveLength(0);
     expect(calls.map((c) => c.url)).toEqual(['https://api.groq.com/openai/v1/chat/completions']);
   });
+
+  it('a GPT-6 proposal model gets the reasoning-family params (no temperature/max_tokens that would 400 and fall silently to Groq)', async () => {
+    vi.stubEnv('PROPOSAL_CHAT_OPENAI_MODEL', 'gpt-6-luna');
+    await ask();
+    expect(openaiCalls()).toHaveLength(1);
+    const body = openaiCalls()[0].body;
+    expect(body.model).toBe('gpt-6-luna');
+    expect(body.max_completion_tokens).toBe(4000);
+    expect(body.reasoning_effort).toBe('none');
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('max_tokens');
+    expect(body.stream).toBe(true);
+    expect(body.stream_options).toEqual({ include_usage: true });
+  });
+
+  it('the Groq fallback body is unchanged (temperature + groqChatParams, never the OpenAI reasoning params)', async () => {
+    budget.over = true;
+    vi.stubEnv('PROPOSAL_CHAT_OPENAI_MODEL', 'gpt-6-luna');
+    await ask();
+    const g = calls.find((c) => c.url.startsWith('https://api.groq.com'))!.body;
+    const { GROQ_FAST_MODEL, groqChatParams } = await import('@/lib/llm/groq-models');
+    expect(g.model).toBe(GROQ_FAST_MODEL);
+    expect(g.temperature).toBe(0.4);
+    expect({ max_tokens: g.max_tokens, reasoning_effort: g.reasoning_effort }).toEqual({ reasoning_effort: undefined, ...groqChatParams(GROQ_FAST_MODEL, 4000) });
+    expect(g).not.toHaveProperty('max_completion_tokens');
+  });
 });
