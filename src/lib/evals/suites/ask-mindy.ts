@@ -46,6 +46,7 @@ import { createHash } from 'node:crypto';
 export function requestedModels(cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; answerProvider?: string; claudeEffort?: string }): string[] | null {
   const out: string[] = [];
   if (cfg.env?.CHAT_OPENAI_MODEL) out.push(`openai:${cfg.env.CHAT_OPENAI_MODEL}`);
+  if (cfg.env?.ASK_MINDY_RESEARCH_MODEL) out.push(`research:anthropic:${cfg.env.ASK_MINDY_RESEARCH_MODEL}`);
   if (cfg.env?.CHAT_CLAUDE_ENABLED === 'true' && cfg.env.CHAT_CLAUDE_MODEL) out.push(`planner:anthropic:${cfg.env.CHAT_CLAUDE_MODEL}${cfg.claudeEffort ? `@${cfg.claudeEffort}` : ''}`);
   if (cfg.answerPrimary) out.push(`answer-primary:${cfg.answerProvider ? `${cfg.answerProvider}:` : ''}${cfg.answerPrimary}${cfg.answerProvider === 'anthropic' && cfg.claudeEffort ? `@${cfg.claudeEffort}` : ''}`);
   for (const t of (cfg.env?.CHAT_ANSWER_FALLBACKS ?? '').split(',').map((x) => x.trim()).filter(Boolean)) out.push(`fallback:${t}`);
