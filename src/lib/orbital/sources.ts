@@ -107,7 +107,7 @@ async function openPrs(withVerify: boolean): Promise<{ open: OpenPr[] | Unavaila
             appId: check.app?.id ?? null, appSlug: check.app?.slug ?? null, startedAt: check.started_at, id: check.id,
           }));
           const ownerApproval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
-          const merge = classifyMerge(files.map(({ filename, status, patch }) => ({ filename, status, patch })), (pull.labels ?? []).map((label) => label.name));
+          const merge = classifyMerge(files.map(({ filename, status, patch, previous_filename }) => ({ filename, status, patch, previous_filename })), (pull.labels ?? []).map((label) => label.name));
           const decision = decisionBucket({
             verify: open.verify, draft: open.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',
             changesRequested: unresolvedChangesRequested(reviews, p.headSha) !== null,

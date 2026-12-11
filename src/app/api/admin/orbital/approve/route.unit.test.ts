@@ -90,6 +90,17 @@ describe('POST /api/admin/orbital/approve rejects the password and the writer to
     expect((await POST(post({ authorization: `Bearer ${token('aal2')}` }, BODY))).status).toBe(409);
     expect(recordOwnerDecision).not.toHaveBeenCalled();
   });
+
+  it('a null or array JSON body is 400 and does not read the PR or create a check', async () => {
+    const { POST } = await import('./route');
+    for (const body of [null, [], [BODY]]) {
+      const r = await POST(post({ authorization: `Bearer ${token('aal2')}` }, body));
+      expect(r.status).toBe(400);
+      expect((await r.json()).message).toMatch(/JSON object/);
+    }
+    expect(loadPullForApproval).not.toHaveBeenCalled();
+    expect(recordOwnerDecision).not.toHaveBeenCalled();
+  });
 });
 
 describe('MFA claim and the app JWT', () => {
