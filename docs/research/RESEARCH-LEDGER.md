@@ -18,6 +18,7 @@ Status: **idea** → **measuring** → **drafted** → **proving in Mindy** → 
 | 7 | How often are public award records wrong? | parked | ~151 estimated errors in 1,500 FY2026 records; Mindy's checks don't clearly win yet (16/34 vs Haiku 27/34) | revisit after the record-check fixes | ledger T3 held-out |
 
 ## Log
+- 2026-12-11: Study 5 protocol v2 amendment 1 registered before any query (`protocol-v2-amendment-1.md`): a second registered pass identifies the 55 unmatched through the protested solicitation's `solicitation_identifier` in BigQuery (read-only Codex Local job, dry run first); fixed 100 unchanged; 47 of the 55 reachable in principle.
 - 2026-12-11: Study 5 v2 scored on the registered protocol: 36 decidable (21 YES / 15 NO), 58% extended or bridged during the protest or within 180 days of the decision (53% without option-only cases); target 50 not met; 11 of 12 agree with the pilot's hand reads.
 - 2026-12-11: Study 5 v2 protocol registered before collection (`docs/research/gao-protest-time/protocol-v2.md`): fixed population of the 100 verified incumbent protests; incumbent identified by the solicitation's office code; per-action end dates from USAspending's per-award download; YES / NO / NOT AT RISK / UNDECIDABLE with reasons; primary rate reported with and without option exercises; target 50+ decidable.
 - 2026-12-10: Study 2: an order naming its parent vehicle is now one award, not a shared ceiling (Codex review, #3188): single-contract 679 / $127.9B -> 759 / $131.2B; multiple-award 169 -> 89.
