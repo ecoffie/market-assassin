@@ -304,6 +304,32 @@ describe('findFollowOnAnyWinner', () => {
         expect(counts.some((f) => f.recipient_search_text && f.agencies)).toBe(true);
       });
 
+      // A narrowed pool shows presence, not absence: the incumbent's follow-on may sit outside the narrowing (a smaller
+      // first obligation, a changed code). On the 109 labels, every loss called from a narrowed pool was wrong (3 of 3).
+      it('never calls a LOSS from a narrowed pool (unknown instead); a narrowed KEPT stands', async () => {
+        const winner = { 'Award ID': '1605JE24C0011', 'Recipient Name': 'ARBOR E & T LLC', 'Recipient UEI': 'MSYFSPW9KMD3', 'Start Date': '2024-04-01', 'End Date': '2027-04-30',
+          'Award Amount': 40_000_000, 'Place of Performance State Code': 'ME', NAICS: { code: '611519' }, PSC: { code: 'U006' },
+          Description: 'OPERATION OF THE PENOBSCOT JOB CORPS CENTER WITH OUTREACH AND ADMISSIONS AND CAREER TRANSITION SERVICES.', generated_internal_id: 'CONT_W' };
+        // The Penobscot pool above (a LOSS to Arbor on a full search), as API rows, with the given row as the Penobscot award.
+        const apiRow = (c: FollowOnCandidate, i: number) => ({ 'Award ID': c.piid, 'Recipient Name': c.recipient_name, 'Recipient UEI': c.recipient_uei, 'Start Date': c.start, 'End Date': c.end,
+          'Award Amount': 40_000_000, 'Place of Performance State Code': c.place_state, NAICS: { code: c.naics_code }, PSC: { code: c.psc_code }, Description: c.description, generated_internal_id: `CONT_${i}` });
+        const fetchFor = (row: Record<string, unknown>): typeof fetch => async (url, init) => {
+          const body = JSON.parse(String(init?.body ?? '{}'));
+          const narrowedQuery = !!body.filters?.award_amounts;
+          const rows = [row, ...pool.slice(1).map(apiRow)];
+          if (String(url).includes('spending_by_award_count')) return Response.json({ results: { contracts: narrowedQuery ? rows.length : 9_000 } });
+          if (String(url).includes('/recipient/')) return Response.json({ parent_uei: null });
+          if (narrowedQuery) return Response.json({ results: rows, page_metadata: { hasNext: false } });
+          return Response.json({ results: Array.from({ length: 100 }, (_, i) => ({ 'Award ID': `BIG-${body.page}-${i}`, generated_internal_id: `B-${body.page}-${i}`, 'Award Amount': 10 })), page_metadata: { hasNext: true } });
+        };
+        const lost = await findFollowOnAnyWinner(sized, { fetchImpl: fetchFor(winner) });
+        expect(lost).toMatchObject({ status: 'ok', outcome: 'unknown' });
+        expect(lost.status === 'ok' && lost.reasons.join(' ')).toMatch(/narrowed search cannot show the incumbent lost/);
+        const keptRow = { ...winner, 'Recipient Name': 'CAREER SYSTEMS DEVELOPMENT CORPORATION', 'Recipient UEI': 'V6JEP5H4PGM8' };
+        const kept = await findFollowOnAnyWinner({ ...sized, incumbent_uei: 'V6JEP5H4PGM8' }, { fetchImpl: fetchFor(keptRow) });
+        expect(kept).toMatchObject({ status: 'ok', outcome: 'kept' });
+      });
+
       it('stays incomplete when even the narrowest search is too big', async () => {
         const { fetchImpl } = sizedBy(() => 9_000);
         expect(await findFollowOnAnyWinner(sized, { fetchImpl })).toEqual({ status: 'failed', error: 'USAspending search: incomplete candidate pool' });

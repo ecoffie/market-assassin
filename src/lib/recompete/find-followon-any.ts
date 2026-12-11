@@ -176,6 +176,12 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
   }
 
   const matched = (opts.matcher ?? matchFollowOn)(p, pool);
+  // A narrowed pool shows presence, not absence: the incumbent's follow-on may sit outside the narrowing (a smaller
+  // first obligation, a changed code, another state). It can confirm a KEPT; it cannot prove a LOSS, which needs the
+  // whole pool. On the 109 labels, every loss called from a narrowed pool was wrong (3 of 3).
+  const finish = (r: FollowOnMatch & { status: 'ok' }): FindAnyResult => (narrowed.length && r.outcome === 'lost'
+    ? { ...r, outcome: 'unknown', reasons: [...r.reasons, `narrowed search cannot show the incumbent lost (best other award: ${r.award?.piid ?? '-'})`] }
+    : r);
   const m = narrowed.length ? { ...matched, reasons: [...matched.reasons, `search narrowed to fit: ${[...new Set(narrowed)].join('; ')}`] } : matched;
   // A loss on name and UEI alone may still be the incumbent's parent company: check the winner's parent UEI once.
   if (m.outcome === 'lost' && m.award) {
@@ -188,14 +194,14 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
           const j = (await r.json()) as { parent_uei?: string | null };
           const withParent = { ...m.award, recipient_parent_uei: j.parent_uei ?? null };
           const fam = familyMatch(p, withParent);
-          if (fam) return { status: 'ok', ...m, award: withParent, outcome: 'kept', family: fam, reasons: [...m.reasons, 'winner shares the incumbent\'s parent company'] };
-          return { status: 'ok', ...m, award: withParent };
+          if (fam) return finish({ status: 'ok', ...m, award: withParent, outcome: 'kept', family: fam, reasons: [...m.reasons, 'winner shares the incumbent\'s parent company'] });
+          return finish({ status: 'ok', ...m, award: withParent });
         }
       } catch { /* parent lookup is a refinement; the match stands */ }
-      return { status: 'ok', ...m, reasons: [...m.reasons, 'winner parent company not checked (lookup failed)'] };
+      return finish({ status: 'ok', ...m, reasons: [...m.reasons, 'winner parent company not checked (lookup failed)'] });
     }
   }
-  return { status: 'ok', ...m };
+  return finish({ status: 'ok', ...m });
 }
 
 /**
