@@ -5,6 +5,11 @@
  * instructions as the system prompt, and the attached synthetic file pasted in the user turn, like a chat host would.
  * Usage: NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/run.mts scripts/eval/mcp-arm/systems.json <outDir> [--only B1,B4] [--systems id1,id2] [--budget 60] [--run N]
  * Writes <outDir>/<system>/<prompt>.r<N>.json in the baseline transcript shape (+ usage, cost, timing).
+ *
+ * Local models (Ollama, LM Studio, MLX on your own machine): give a system `base_url` (an OpenAI-compatible
+ * chat-completions endpoint, e.g. http://localhost:11434/v1) and no prices. Its cost is recorded as null (unknown,
+ * never $0). Outside the cloud sessions' proxy, set MINDY_MCP_API_KEY (a TEST account's Mindy key) for the Mindy tools,
+ * and OPENROUTER_API_KEY only if any system still uses OpenRouter. See systems-local.json.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -20,7 +25,8 @@ const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
 const MAX_ROUNDS = 14, RESULT_CHARS = 24000;
 
-type Sys = { id: string; model: string; price_in_per_m: number; price_out_per_m: number; extra_body?: Record<string, unknown> };
+type Sys = { id: string; model: string; price_in_per_m?: number; price_out_per_m?: number; base_url?: string; extra_body?: Record<string, unknown> };
+const bearer = (env: string | undefined) => `Bearer ${env ?? 'proxy-injected'}`; // in a cloud session the proxy injects the real key
 const systems: Sys[] = JSON.parse(readFileSync(systemsPath, 'utf8')).systems.filter((s: Sys) => !pick || pick.includes(s.id));
 const prompts = JSON.parse(readFileSync(join(FIX, 'prompts.json'), 'utf8')).prompts
   .filter((p: any) => /^B\d+$/.test(p.id) && (!only || only.includes(p.id)));
@@ -29,7 +35,7 @@ const files: Record<string, string> = { 'files/larkspur-capability-statement.txt
 let spent = 0;
 
 async function mcpSession() {
-  const h = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer proxy-injected' };
+  const h = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: bearer(process.env.MINDY_MCP_API_KEY) };
   const r = await fetch(MCP, { method: 'POST', headers: h, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mindy-bench', version: '1' } } }) });
   const init = parseRpc(await r.text());
   const hs: Record<string, string> = { ...h }; // the server is stateless: no session id
@@ -54,10 +60,11 @@ function parseRpc(text: string): any {
 
 async function chat(sys: Sys, messages: any[], tools: any[]) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const r = await fetch(OR, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer proxy-injected' },
-      body: JSON.stringify({ model: sys.model, messages, tools, temperature: sys.extra_body?.reasoning ? undefined : 0, max_tokens: 12000, usage: { include: true }, ...(sys.extra_body ?? {}) }),
-      signal: AbortSignal.timeout(400_000),
+    const local = !!sys.base_url;
+    const r = await fetch(local ? `${sys.base_url!.replace(/\/$/, '')}/chat/completions` : OR, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: local ? 'Bearer local' : bearer(process.env.OPENROUTER_API_KEY) },
+      body: JSON.stringify({ model: sys.model, messages, tools, temperature: sys.extra_body?.reasoning ? undefined : 0, max_tokens: 12000, ...(local ? {} : { usage: { include: true } }), ...(sys.extra_body ?? {}) }),
+      signal: AbortSignal.timeout(900_000), // local models on a laptop can be slow on long tool results
     });
     const j: any = await r.json().catch(() => ({}));
     if (r.ok && j.choices?.[0]) return j;
@@ -78,15 +85,17 @@ async function runOne(sys: Sys, p: any) {
     { role: 'user', content: p.prompt + att },
   ];
   const toolCalls: any[] = [];
-  let cost = 0, inTok = 0, outTok = 0, answer = '', rounds = 0, error: string | null = null;
+  let costKnown = true, cost = 0, inTok = 0, outTok = 0, answer = '', rounds = 0, error: string | null = null;
   const t0 = Date.now();
   try {
     for (; rounds < MAX_ROUNDS; rounds++) {
       const j = await chat(sys, messages, tools);
       const u = j.usage ?? {};
       inTok += u.prompt_tokens ?? 0; outTok += u.completion_tokens ?? 0;
-      const c = typeof u.cost === 'number' ? u.cost : ((u.prompt_tokens ?? 0) * sys.price_in_per_m + (u.completion_tokens ?? 0) * sys.price_out_per_m) / 1e6;
-      cost += c; spent += c;
+      // A local model or an unpriced system has an unknown cost: null, never $0.
+      const c = typeof u.cost === 'number' ? u.cost
+        : sys.price_in_per_m != null && sys.price_out_per_m != null ? ((u.prompt_tokens ?? 0) * sys.price_in_per_m + (u.completion_tokens ?? 0) * sys.price_out_per_m) / 1e6 : null;
+      if (c === null) costKnown = false; else { cost += c; spent += c; }
       const m = j.choices[0].message;
       messages.push({ role: 'assistant', content: m.content ?? '', ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}), ...(m.reasoning_details ? { reasoning_details: m.reasoning_details } : {}) });
       if (!m.tool_calls?.length) { answer = m.content ?? ''; break; }
@@ -107,10 +116,10 @@ async function runOne(sys: Sys, p: any) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({
     id: p.id, run: Number(runNo), prompt_set_version: 1, run_date: new Date().toISOString().slice(0, 10), system: sys.id, model: sys.model,
-    connector: MCP, answer, tool_calls: toolCalls, rounds, input_tokens: inTok, output_tokens: outTok, cost_usd: cost,
+    connector: MCP, answer, tool_calls: toolCalls, rounds, input_tokens: inTok, output_tokens: outTok, cost_usd: costKnown ? cost : null, host: sys.base_url ? 'local' : 'openrouter',
     seconds: Math.round((Date.now() - t0) / 1000), error,
   }, null, 1));
-  console.log(`${sys.id} ${p.id}: ${error ? 'ERROR ' + error.slice(0, 120) : 'ok'} tools=${toolCalls.length} $${cost.toFixed(3)} ${Math.round((Date.now() - t0) / 1000)}s (spent $${spent.toFixed(2)})`);
+  console.log(`${sys.id} ${p.id}: ${error ? 'ERROR ' + error.slice(0, 120) : 'ok'} tools=${toolCalls.length} ${costKnown ? `$${cost.toFixed(3)}` : 'cost unknown (local)'} ${Math.round((Date.now() - t0) / 1000)}s (spent $${spent.toFixed(2)})`);
 }
 
 // Systems in parallel, prompts in order within a system.
