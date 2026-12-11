@@ -2,10 +2,17 @@
  * Classification for DOE / NNSA management-and-operating (M&O) and government-owned,
  * contractor-operated (GOCO) national laboratory procurement contacts.
  *
- * Buyers at M&O-operated facilities (@ornl.gov, @srs.gov, @lbl.gov, @lanl.gov, etc.) work for
+ * Buyers at M&O-operated facilities (@ornl.gov, @lbl.gov, @lanl.gov, etc.) work for
  * the prime contractor operating the facility, NOT as federal contracting officers. Genuine
  * federal DOE offices (e.g. netl.doe.gov — the lone GOGO lab — wapa.gov, sepa.doe.gov,
- * hq.doe.gov, nnsa.doe.gov) are NOT matched here and remain federal government buyers.
+ * hq.doe.gov, nnsa.doe.gov) remain federal government buyers.
+ *
+ * Shared DOE site domains (@srs.gov, @hanford.gov) serve BOTH federal DOE field offices
+ * (Savannah River Operations Office, Richland Operations Office, Office of River Protection)
+ * AND site M&O contractors (SRNS, SRMC, HMIS, CPCCo, WRPS). Per docs/agents/data-integrity.md,
+ * those shared domains require corroborating metadata (office / sub_tier / title / solicitation
+ * prefix) before claiming either federal or M&O contractor affiliation; inconclusive rows are
+ * marked buyer_type="unknown" with a plain-words verification note.
  *
  * Shared by the MCP tool (src/lib/gov-contacts/contact-roster.ts) and the app route
  * (src/app/api/app/federal-contacts/route.ts) for cross-surface parity (CLAUDE.md rule 9).
@@ -13,16 +20,32 @@
 
 export const MO_CONTRACTOR_ROLE_LABEL = 'M&O contractor procurement' as const;
 
+export type DoeBuyerType = 'federal_government' | 'mo_contractor' | 'unknown';
+
 export interface MoContractorMatch {
   label: typeof MO_CONTRACTOR_ROLE_LABEL;
   facility: string;
   domain: string;
 }
 
-/** Authoritative domain map for DOE / NNSA GOCO national laboratories and M&O sites. */
+export interface BuyerAffiliationContext {
+  contact_title?: string | null;
+  office?: string | null;
+  sub_tier?: string | null;
+  solicitation_number?: string | null;
+}
+
+export interface BuyerAffiliationResult {
+  buyerType: DoeBuyerType;
+  label?: typeof MO_CONTRACTOR_ROLE_LABEL;
+  facility?: string;
+  domain?: string;
+  note?: string;
+}
+
+/** Authoritative domain map for unambiguously contractor-operated DOE / NNSA GOCO labs and M&O facilities. */
 const MO_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
   'ornl.gov': 'Oak Ridge National Laboratory',
-  'srs.gov': 'Savannah River Site',
   'srnl.doe.gov': 'Savannah River National Laboratory',
   'lbl.gov': 'Lawrence Berkeley National Laboratory',
   'y12nsc.doe.gov': 'Y-12 National Security Complex',
@@ -30,7 +53,6 @@ const MO_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
   'cns.doe.gov': 'Consolidated Nuclear Security (Pantex / Y-12)',
   'fnal.gov': 'Fermi National Accelerator Laboratory',
   'rl.gov': 'Hanford Site (Richland)',
-  'hanford.gov': 'Hanford Site',
   'slac.stanford.edu': 'SLAC National Accelerator Laboratory',
   'inl.gov': 'Idaho National Laboratory',
   'lanl.gov': 'Los Alamos National Laboratory',
@@ -48,7 +70,32 @@ const MO_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
   'nnss.gov': 'Nevada National Security Site',
 };
 
+/**
+ * DOE site domains shared by BOTH federal DOE oversight offices and site M&O contractors
+ * (e.g. Savannah River Operations Office + SRNS/SRMC on @srs.gov; Richland Operations Office +
+ * site contractors on @hanford.gov). Never blindly classified as M&O contractor without context.
+ */
+const SHARED_SITE_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
+  'srs.gov': 'Savannah River Site',
+  'hanford.gov': 'Hanford Site',
+};
+
 const MO_DOMAIN_ENTRIES = Object.entries(MO_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
+const SHARED_DOMAIN_ENTRIES = Object.entries(SHARED_SITE_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
+
+/** Domains excluded during a supplemental federal-first query to prevent M&O lab starvation. */
+export const MO_AND_SHARED_DOMAINS: readonly string[] = [
+  ...Object.keys(MO_FACILITY_BY_DOMAIN),
+  ...Object.keys(SHARED_SITE_FACILITY_BY_DOMAIN),
+];
+
+/** Explicit M&O contractor operator or subcontracting-office cues for shared site domains. */
+const SHARED_DOMAIN_MO_RE =
+  /\b(?:savannah river nuclear solutions|srns|savannah river mission completion|srmc|savannah river national lab(?:oratory)?|srnl|battelle|hanford mission integration|hmis|central plateau cleanup|cpcco|washington river protection|wrps|bechtel|m&o|management\s+and\s+operating|subcontract\w*|procurement specialist|supply chain|purchasing|buyer)\b/i;
+
+/** Explicit federal DOE field-office or warranted federal acquisition role cues for shared site domains. */
+const SHARED_DOMAIN_FEDERAL_RE =
+  /\b(?:savannah river operations office|richland operations office|office of river protection|office of environmental management|doe-sr|doe-rl|contracting officer|contract specialist|small business program|osdbu|osbp)\b/i;
 
 export function extractEmailDomain(email: string | null | undefined): string | null {
   const s = String(email ?? '').trim().toLowerCase();
@@ -58,22 +105,102 @@ export function extractEmailDomain(email: string | null | undefined): string | n
   return domain || null;
 }
 
-/**
- * Identify whether an email belongs to an M&O / GOCO contractor purchasing office.
- * Matches exact domain or subdomain (e.g. mail.ornl.gov -> ornl.gov).
- * Federal DOE domains (netl.doe.gov, wapa.gov, sepa.doe.gov, hq.doe.gov, etc.) return null.
- */
-export function classifyMoContractorContact(email: string | null | undefined): MoContractorMatch | null {
-  const host = extractEmailDomain(email);
-  if (!host) return null;
-  for (const [domain, facility] of MO_DOMAIN_ENTRIES) {
-    if (host === domain || host.endsWith(`.${domain}`)) {
-      return { label: MO_CONTRACTOR_ROLE_LABEL, facility, domain };
-    }
-  }
-  return null;
+export function moContractorNote(match: Pick<MoContractorMatch, 'facility'>): string {
+  return `Contractor-operated facility (${match.facility}): M&O prime contractor purchasing office, not a federal contracting officer.`;
 }
 
-export function moContractorNote(match: MoContractorMatch): string {
-  return `Contractor-operated facility (${match.facility}): M&O prime contractor purchasing office, not a federal contracting officer.`;
+export function sharedSiteNote(facility: string): string {
+  return `Shared DOE site domain (${facility}) used by both federal DOE field offices and site M&O contractors — verify affiliation before treating as a federal contracting officer.`;
+}
+
+/**
+ * Classify a contact's DOE buyer affiliation:
+ * - Unambiguous M&O / GOCO lab domains → 'mo_contractor'
+ * - Shared DOE site domains (@srs.gov, @hanford.gov):
+ *   - Explicit M&O contractor cue → 'mo_contractor'
+ *   - Explicit federal DOE field-office / federal CO / DOE PIID cue → 'federal_government'
+ *   - Otherwise (inconclusive metadata) → 'unknown' (honest, never guessed either way)
+ * - All other domains (including federal DOE: netl.doe.gov, wapa.gov, sepa.doe.gov, hq.doe.gov) → 'federal_government'
+ */
+export function classifyDoeBuyerAffiliation(
+  email: string | null | undefined,
+  ctx?: BuyerAffiliationContext,
+): BuyerAffiliationResult {
+  const host = extractEmailDomain(email);
+  if (!host) return { buyerType: 'federal_government' };
+
+  for (const [domain, facility] of MO_DOMAIN_ENTRIES) {
+    if (host === domain || host.endsWith(`.${domain}`)) {
+      return {
+        buyerType: 'mo_contractor',
+        label: MO_CONTRACTOR_ROLE_LABEL,
+        facility,
+        domain,
+        note: moContractorNote({ facility }),
+      };
+    }
+  }
+
+  for (const [domain, facility] of SHARED_DOMAIN_ENTRIES) {
+    if (host === domain || host.endsWith(`.${domain}`)) {
+      const hay = [ctx?.office, ctx?.sub_tier, ctx?.contact_title].filter(Boolean).join(' ');
+      const hasMoCue = SHARED_DOMAIN_MO_RE.test(hay);
+      const hasFedCue = SHARED_DOMAIN_FEDERAL_RE.test(hay);
+      if (hasMoCue && !hasFedCue) {
+        return {
+          buyerType: 'mo_contractor',
+          label: MO_CONTRACTOR_ROLE_LABEL,
+          facility,
+          domain,
+          note: moContractorNote({ facility }),
+        };
+      }
+      if (hasFedCue && !hasMoCue) {
+        return { buyerType: 'federal_government', facility, domain };
+      }
+      return {
+        buyerType: 'unknown',
+        facility,
+        domain,
+        note: sharedSiteNote(facility),
+      };
+    }
+  }
+
+  return { buyerType: 'federal_government' };
+}
+
+/**
+ * Convenience helper returning a MoContractorMatch only when the contact is established
+ * as an M&O / GOCO contractor purchasing office.
+ */
+export function classifyMoContractorContact(
+  email: string | null | undefined,
+  ctx?: BuyerAffiliationContext,
+): MoContractorMatch | null {
+  const res = classifyDoeBuyerAffiliation(email, ctx);
+  if (res.buyerType !== 'mo_contractor' || !res.facility || !res.domain) return null;
+  return { label: MO_CONTRACTOR_ROLE_LABEL, facility: res.facility, domain: res.domain };
+}
+
+/** Sort key for federal-first ordering: confirmed federal staff -> unverified shared site -> M&O contractor. */
+export function buyerTypePriority(buyerType: DoeBuyerType | undefined): number {
+  if (buyerType === 'mo_contractor') return 2;
+  if (buyerType === 'unknown') return 1;
+  return 0;
+}
+
+/**
+ * Append PostgREST `.not('contact_email', 'ilike', ...)` predicates excluding M&O and shared-site
+ * domains, used for supplemental federal-first fetches when recent M&O lab rows crowd the top slice.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function applyExcludeMoDomains<T extends { not: (col: string, op: string, val: string) => any }>(query: T): T {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let q: any = query;
+  for (const domain of MO_AND_SHARED_DOMAINS) {
+    q = q.not('contact_email', 'ilike', `%@${domain}`);
+    q = q.not('contact_email', 'ilike', `%.${domain}`);
+  }
+  return q as T;
 }

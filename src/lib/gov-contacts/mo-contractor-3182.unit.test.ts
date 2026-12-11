@@ -1,20 +1,41 @@
 /**
  * Regression tests for #3182 — DOE M&O national-lab contractor buyers must be labeled as
- * "M&O contractor procurement" (contractor-operated, not federal contracting officers) and
- * separated behind federal agency staff.
+ * "M&O contractor procurement" (contractor-operated, not federal contracting officers),
+ * shared DOE site domains (@srs.gov, @hanford.gov) must not misclassify federal DOE staff,
+ * and federal DOE staff past the initial limit*4 recency slice must still surface ahead of M&O buyers.
  */
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 
 const queryRows = vi.hoisted(() => ({ data: [] as Array<Record<string, unknown>>, count: 0 }));
 
+function ilikeMatch(val: string, pattern: string): boolean {
+  const re = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`, 'i');
+  return re.test(val);
+}
+
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => {
     const chain = (): Record<string, unknown> => {
+      const notIlike: Array<{ col: string; pat: string }> = [];
+      let sliceRange: [number, number] | null = null;
       const b: Record<string, unknown> = {};
-      for (const m of ['from', 'select', 'not', 'eq', 'or', 'ilike', 'order', 'range', 'neq', 'is', 'in', 'limit']) {
+      for (const m of ['from', 'select', 'eq', 'or', 'ilike', 'order', 'neq', 'is', 'in', 'limit']) {
         b[m] = () => b;
       }
-      b.then = (resolve: (v: unknown) => unknown) => resolve({ data: queryRows.data, count: queryRows.count, error: null });
+      b.not = (col: string, op: string, val: string) => {
+        if (op === 'ilike') notIlike.push({ col, pat: val });
+        return b;
+      };
+      b.range = (from: number, to: number) => {
+        sliceRange = [from, to];
+        return b;
+      };
+      b.then = (resolve: (v: unknown) => unknown) => {
+        let rows = queryRows.data.filter((r) => notIlike.every(({ col, pat }) => !ilikeMatch(String(r[col] ?? ''), pat)));
+        const count = queryRows.count || rows.length;
+        if (sliceRange) rows = rows.slice(sliceRange[0], sliceRange[1] + 1);
+        return resolve({ data: rows, count, error: null });
+      };
       return b;
     };
     return chain();
@@ -41,6 +62,7 @@ vi.mock('@/lib/utils/command-info', () => ({
 }));
 
 import { queryFederalContacts } from './contact-roster';
+import { classifyDoeBuyerAffiliation } from './mo-contractor';
 import { searchFederalContacts } from '@/mcp/tools/federal-contacts';
 
 const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -64,7 +86,14 @@ beforeEach(() => {
   queryRows.count = 0;
 });
 
-const mkRow = (id: string, name: string, email: string, title = 'Contracting Officer', posted = '2026-12-08') => ({
+const mkRow = (
+  id: string,
+  name: string,
+  email: string,
+  title = 'Contracting Officer',
+  posted = '2026-12-08',
+  extra: Record<string, unknown> = {},
+) => ({
   id,
   contact_fullname: name,
   contact_title: title,
@@ -76,11 +105,11 @@ const mkRow = (id: string, name: string, email: string, title = 'Contracting Off
   role_category: 'contracting',
   solicitation_number: `89243027Q${id}`,
   posted_date: posted,
+  ...extra,
 });
 
-const MO_DOMAINS = [
+const UNAMBIGUOUS_MO_DOMAINS = [
   'ornl.gov',
-  'srs.gov',
   'lbl.gov',
   'y12nsc.doe.gov',
   'fnal.gov',
@@ -95,15 +124,15 @@ const MO_DOMAINS = [
 const FEDERAL_DOE_DOMAINS = ['netl.doe.gov', 'wapa.gov', 'sepa.doe.gov', 'hq.doe.gov'];
 
 describe('#3182 DOE M&O contractor procurement contacts', () => {
-  it('labels all DOE M&O / national-lab contractor buyers as "M&O contractor procurement" and keeps federal DOE staff as federal buyers', async () => {
-    const moRows = MO_DOMAINS.map((d, i) => mkRow(`MO${i}`, `Lab Buyer ${i}`, `buyer${i}@${d}`, 'Primary Contact', '2026-12-09'));
+  it('labels unambiguous DOE M&O lab buyers as "M&O contractor procurement" and keeps federal DOE staff as federal buyers', async () => {
+    const moRows = UNAMBIGUOUS_MO_DOMAINS.map((d, i) => mkRow(`MO${i}`, `Lab Buyer ${i}`, `buyer${i}@${d}`, 'Primary Contact', '2026-12-09'));
     const fedRows = FEDERAL_DOE_DOMAINS.map((d, i) => mkRow(`FED${i}`, `Federal Officer ${i}`, `officer${i}@${d}`, 'Contracting Officer', '2026-12-01'));
     queryRows.data = [...moRows, ...fedRows];
     queryRows.count = queryRows.data.length;
 
     const res = await queryFederalContacts({ agency: 'Department of Energy', limit: 25 });
 
-    for (const d of MO_DOMAINS) {
+    for (const d of UNAMBIGUOUS_MO_DOMAINS) {
       const c = res.contacts.find((x) => x.contact_email?.endsWith(`@${d}`));
       expect(c, `expected contact for ${d}`).toBeDefined();
       expect(c!.role_category_label).toBe('M&O contractor procurement');
@@ -126,10 +155,58 @@ describe('#3182 DOE M&O contractor procurement contacts', () => {
     expect(lastFedIdx).toBeLessThan(firstMoIdx);
   });
 
+  it('handles shared DOE site domains (@srs.gov, @hanford.gov) honestly: federal oversight stays federal, M&O contractor cues label M&O, inconclusive stays unknown', () => {
+    // Real DOE forecast examples: Savannah River Operations Office on @srs.gov and Richland Operations Office on @hanford.gov
+    expect(
+      classifyDoeBuyerAffiliation('jamel.hooker@srs.gov', { office: 'Savannah River Operations Office', contact_title: 'Contracting Officer' }),
+    ).toMatchObject({ buyerType: 'federal_government' });
+    expect(
+      classifyDoeBuyerAffiliation('tara.coleman@hanford.gov', { office: 'Richland Operations Office', contact_title: 'Primary Contact' }),
+    ).toMatchObject({ buyerType: 'federal_government' });
+
+    // Corroborated site M&O contractor rows on shared domains
+    expect(
+      classifyDoeBuyerAffiliation('buyer@srs.gov', { office: 'Savannah River Nuclear Solutions', contact_title: 'Subcontract Administrator' }),
+    ).toMatchObject({ buyerType: 'mo_contractor', label: 'M&O contractor procurement' });
+    expect(
+      classifyDoeBuyerAffiliation('buyer@hanford.gov', { office: 'Hanford Mission Integration Solutions', contact_title: 'Procurement Specialist' }),
+    ).toMatchObject({ buyerType: 'mo_contractor', label: 'M&O contractor procurement' });
+
+    // Inconclusive bare shared-domain contact with no federal or contractor corroboration -> unknown (never fabricated)
+    const unverified = classifyDoeBuyerAffiliation('jane.doe@srs.gov', { office: 'DOE Office', contact_title: 'Primary Contact' });
+    expect(unverified.buyerType).toBe('unknown');
+    expect(unverified.note).toMatch(/Shared DOE site domain/i);
+  });
+
+  it('surfaces federal DOE staff beyond the initial limit*4 recency cutoff via supplemental federal query', async () => {
+    // 25 newer M&O lab rows exceed limit*4 (5*4 = 20), pushing federal DOE COs past the initial range(0, 19) slice.
+    const newerMo = Array.from({ length: 25 }, (_, i) =>
+      mkRow(`MO${i}`, `ORNL Buyer ${i}`, `ornl-buyer-${i}@ornl.gov`, 'Primary Contact', '2026-12-09'),
+    );
+    const olderFed = [
+      mkRow('FED1', 'NETL Officer', 'co1@netl.doe.gov', 'Contracting Officer', '2026-11-15'),
+      mkRow('FED2', 'WAPA Officer', 'co2@wapa.gov', 'Contracting Officer', '2026-11-10'),
+      mkRow('FED3', 'SEPA Officer', 'co3@sepa.doe.gov', 'Contracting Officer', '2026-11-05'),
+    ];
+    queryRows.data = [...newerMo, ...olderFed];
+    queryRows.count = queryRows.data.length;
+
+    const res = await queryFederalContacts({ agency: 'Department of Energy', limit: 5 });
+    const emails = res.contacts.map((c) => c.contact_email);
+    // OSDBU + all 3 federal DOE COs (fetched past row 20) must occupy slots 0..3 ahead of M&O lab buyers!
+    expect(emails.slice(0, 4)).toEqual([
+      'smallbusiness@hq.doe.gov',
+      'co1@netl.doe.gov',
+      'co2@wapa.gov',
+      'co3@sepa.doe.gov',
+    ]);
+    expect(res.contacts[4].buyer_type).toBe('mo_contractor');
+  });
+
   it('surfaces mo_contractor_count in search_federal_contacts _meta so hosts distinguish M&O buyers from federal COs', async () => {
     queryRows.data = [
       mkRow('1', 'Oak Ridge Buyer', 'buyer@ornl.gov', 'Primary Contact'),
-      mkRow('2', 'Savannah River Buyer', 'buyer@srs.gov', 'Subcontract Administrator'),
+      mkRow('2', 'Savannah River Buyer', 'buyer@srs.gov', 'Subcontract Administrator', '2026-12-08', { office: 'Savannah River Nuclear Solutions' }),
       mkRow('3', 'NETL Officer', 'co@netl.doe.gov', 'Contracting Officer'),
     ];
     queryRows.count = 3;
