@@ -569,7 +569,7 @@ export async function expiringContracts(
         ...v,
         orders: kept,
         orders_in_result: kept.length,
-        orders_obligated_in_result: kept.reduce((n, o) => n + (Number(o.total_obligation) || 0), 0),
+        orders_obligated_in_result: kept.reduce((n, o) => n + (Number(o.total_obligation) || 0), 0), // zero-ok: matches vehicle-rollup.ts sum of known retained order obligations
         holders_in_result: Array.from(new Set(kept.map((o) => (o.incumbent_name || '').trim()).filter(Boolean))),
       };
     })
