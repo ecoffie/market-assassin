@@ -238,8 +238,10 @@ export const ACCOUNT_MENU_JS = '<script>'
   // 14-day trial vs Pro). Display only, from data the app already serves: /api/app/me plan (the same
   // verdict as the Pro badge above) and its per-user trialEndsAt; for Pro/Team, the FIRST menu open
   // reads /api/app/billing/subscriptions (Stripe trial_end, as Settings > Billing shows since #3163)
-  // once, and only a trial whose product tier matches the resolved plan (a Team seat member's personal Pro
-  // trial must not read "Team trial"; an unrecognised tier name falls back to "<plan> plan").
+  // once, and only a trial whose server-resolved appTier (Mindy app subscriptions only; Pro and Team share one
+  // Stripe product name) equals the resolved plan. A Team seat member's personal Pro trial must not read "Team
+  // trial", a non-Mindy trial (appTier null) never reads as a Mindy trial, a pooled Team seat never shows a
+  // personal Pro trial, and an active subscription of the same tier suppresses a trialing one. Else "<plan> plan".
   // Unknown plan shows no line. No credits here (owner 2026-12-03: credits live in Settings).
   + 'var planD=null,subsAsked=false;'
   + 'function fmtDay(iso){var d=new Date(iso);if(isNaN(d.getTime()))return "";return d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});}'
@@ -248,7 +250,7 @@ export const ACCOUNT_MENU_JS = '<script>'
   + 'function trialLine(n,iso){var day=iso?fmtDay(iso):"";return day?n+" trial \u00b7 ends "+day:"";}'
   + 'function paintPlanLine(d){planD=d;var n=planName(d);setPlanLine(n?(trialLine(n,d.trialEndsAt)||n+" plan"):"");if(menu.classList.contains("open"))checkTrial();}'
   + 'function checkTrial(){if(subsAsked||!planD||planD.trialEndsAt)return;var n=planName(planD);if(n!=="Pro"&&n!=="Team")return;subsAsked=true;'
-  +   'fetch("/api/app/billing/subscriptions?email="+encodeURIComponent(em),{credentials:"same-origin",headers:{"x-mi-auth-token":t,"x-user-email":em}}).then(function(r){return r.ok?r.json():null;}).then(function(s){if(!s||!Array.isArray(s.subscriptions))return;var tr=s.subscriptions.filter(function(x){if(!x||x.kind!=="app"||x.status!=="trialing")return false;var pn=String(x.planName||"").toLowerCase();var tm=pn.indexOf("team")>=0,en=pn.indexOf("enterprise")>=0;return n==="Team"?(tm&&!en):(!tm&&!en);})[0];var line=tr?trialLine(n,tr.trialEnd||tr.currentPeriodEnd):"";if(line)setPlanLine(line);}).catch(function(){});}'
+  +   'fetch("/api/app/billing/subscriptions?email="+encodeURIComponent(em),{credentials:"same-origin",headers:{"x-mi-auth-token":t,"x-user-email":em}}).then(function(r){return r.ok?r.json():null;}).then(function(s){if(!s||!Array.isArray(s.subscriptions))return;if(n==="Pro"&&s.teamPool)return;var tier=n==="Team"?"team":"pro";var mine=s.subscriptions.filter(function(x){return x&&x.kind==="app"&&x.appTier===tier;});if(mine.some(function(x){return x.status==="active";}))return;var tr=mine.filter(function(x){return x.status==="trialing";})[0];var line=tr?trialLine(n,tr.trialEnd||tr.currentPeriodEnd):"";if(line)setPlanLine(line);}).catch(function(){});}'
   // Login streak + UEI ranking chips (owner, 2026-11-19), just before the credits pill. The streak
   // POST also records today's visit (server picks the day; idempotent). Each chip shows only on a real
   // answer: an unreadable streak or ranking shows nothing, never a fake "0" or "#1". No UEI → "Get

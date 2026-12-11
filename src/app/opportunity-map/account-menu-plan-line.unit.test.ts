@@ -54,7 +54,7 @@ describe('account menu header shows the plan', () => {
   it('active Pro: "Pro plan" after open when no subscription is trialing', async () => {
     const r = await mount({ plan: 'pro', proFeatures: true }, {
       success: true,
-      subscriptions: [{ kind: 'app', status: 'active', trialEnd: null, currentPeriodEnd: '2031-02-01T00:00:00Z' }],
+      subscriptions: [{ kind: 'app', status: 'active', planName: 'Mindy Ai', appTier: 'pro', trialEnd: null, currentPeriodEnd: '2031-02-01T00:00:00Z' }],
     });
     expect(r.line()?.textContent).toBe('Pro plan');
     await r.open();
@@ -65,7 +65,7 @@ describe('account menu header shows the plan', () => {
   it('Stripe trial: "Pro trial · ends <date>" from trial_end, fetched once on first open', async () => {
     const r = await mount({ plan: 'pro', proFeatures: true }, {
       success: true,
-      subscriptions: [{ kind: 'app', status: 'trialing', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
+      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Ai', appTier: 'pro', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
     });
     await r.open();
     expect(r.line()?.textContent).toBe('Pro trial · ends Mar 20, 2031');
@@ -90,7 +90,7 @@ describe('account menu header shows the plan', () => {
   it('Team seat member with a personal Pro trial: "Team plan", never "Team trial"', async () => {
     const r = await mount({ plan: 'team', proFeatures: true }, {
       success: true,
-      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Pro', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
+      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Ai', appTier: 'pro', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
     });
     await r.open();
     expect(r.subsCalls()).toBe(1);
@@ -101,8 +101,8 @@ describe('account menu header shows the plan', () => {
     const r = await mount({ plan: 'team', proFeatures: true }, {
       success: true,
       subscriptions: [
-        { kind: 'app', status: 'trialing', planName: 'Mindy Pro', trialEnd: '2031-01-10T15:00:00Z', currentPeriodEnd: '2031-01-10T15:00:00Z' },
-        { kind: 'app', status: 'trialing', planName: 'Mindy Team', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' },
+        { kind: 'app', status: 'trialing', planName: 'Mindy Ai', appTier: 'pro', trialEnd: '2031-01-10T15:00:00Z', currentPeriodEnd: '2031-01-10T15:00:00Z' },
+        { kind: 'app', status: 'trialing', planName: 'Mindy Ai', appTier: 'team', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' },
       ],
     });
     await r.open();
@@ -112,7 +112,7 @@ describe('account menu header shows the plan', () => {
   it('Enterprise with a personal Pro trial: "Enterprise plan", never asks Stripe', async () => {
     const r = await mount({ plan: 'enterprise', proFeatures: true }, {
       success: true,
-      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Pro', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
+      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Ai', appTier: 'pro', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
     });
     await r.open();
     expect(r.subsCalls()).toBe(0);
@@ -122,7 +122,7 @@ describe('account menu header shows the plan', () => {
   it('Pro with only a Team-tier trialing subscription: stays "Pro plan"', async () => {
     const r = await mount({ plan: 'pro', proFeatures: true }, {
       success: true,
-      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Team', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
+      subscriptions: [{ kind: 'app', status: 'trialing', planName: 'Mindy Ai', appTier: 'team', trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z' }],
     });
     await r.open();
     expect(r.line()?.textContent).toBe('Pro plan');
@@ -137,5 +137,71 @@ describe('account menu header shows the plan', () => {
   it('adds no menu item', async () => {
     const r = await mount({ plan: 'free', proFeatures: false });
     expect(r.menuLinks()).toBe(ACCOUNT_MENU_ITEMS.length);
+  });
+
+  const trialing = (appTier: 'pro' | 'team' | null, planName = 'Mindy Ai') => ({
+    kind: 'app', status: 'trialing', planName, appTier, trialEnd: '2031-03-20T15:00:00Z', currentPeriodEnd: '2031-03-20T15:00:00Z',
+  });
+
+  it('Team trial on the shared "Mindy Ai" product (appTier team): "Team trial"', async () => {
+    const r = await mount({ plan: 'team', proFeatures: true }, { success: true, subscriptions: [trialing('team')] });
+    await r.open();
+    expect(r.line()?.textContent).toBe('Team trial · ends Mar 20, 2031');
+  });
+
+  it('Pro with a non-Mindy trial (appTier null, e.g. FHC): stays "Pro plan"', async () => {
+    const r = await mount({ plan: 'pro', proFeatures: true }, {
+      success: true,
+      subscriptions: [trialing(null, 'Pro Member Group (Free Trial) - Monthly'), trialing(null, 'Mindy subscription')],
+    });
+    await r.open();
+    expect(r.subsCalls()).toBe(1);
+    expect(r.line()?.textContent).toBe('Pro plan');
+  });
+
+  it('a row with no appTier at all (older payload) never reads as a trial', async () => {
+    const r = await mount({ plan: 'pro', proFeatures: true }, {
+      success: true,
+      subscriptions: [{ kind: 'app', status: 'trialing', trialEnd: '2031-03-20T15:00:00Z' }],
+    });
+    await r.open();
+    expect(r.line()?.textContent).toBe('Pro plan');
+  });
+
+  it('Team with only a null-tier trial: stays "Team plan"', async () => {
+    const r = await mount({ plan: 'team', proFeatures: true }, { success: true, subscriptions: [trialing(null)] });
+    await r.open();
+    expect(r.line()?.textContent).toBe('Team plan');
+  });
+
+  it('pooled Team seat (teamPool) never shows a personal Pro trial', async () => {
+    const r = await mount({ plan: 'pro', proFeatures: true }, {
+      success: true,
+      teamPool: { seats: 3, balance: 100 },
+      subscriptions: [trialing('pro')],
+    });
+    await r.open();
+    expect(r.subsCalls()).toBe(1);
+    expect(r.line()?.textContent).toBe('Pro plan');
+  });
+
+  it('an active subscription of the same tier suppresses a trialing one', async () => {
+    const active = { kind: 'app', status: 'active', planName: 'Mindy Ai', appTier: 'pro', trialEnd: null, currentPeriodEnd: '2031-02-01T00:00:00Z' };
+    const r = await mount({ plan: 'pro', proFeatures: true }, { success: true, subscriptions: [trialing('pro'), active] });
+    await r.open();
+    expect(r.line()?.textContent).toBe('Pro plan');
+    const t = await mount({ plan: 'team', proFeatures: true }, {
+      success: true,
+      subscriptions: [trialing('team'), { ...active, appTier: 'team' }],
+    });
+    await t.open();
+    expect(t.line()?.textContent).toBe('Team plan');
+  });
+
+  it('an active Pro subscription does not suppress a Team trial', async () => {
+    const active = { kind: 'app', status: 'active', planName: 'Mindy Ai', appTier: 'pro', trialEnd: null, currentPeriodEnd: '2031-02-01T00:00:00Z' };
+    const r = await mount({ plan: 'team', proFeatures: true }, { success: true, subscriptions: [active, trialing('team')] });
+    await r.open();
+    expect(r.line()?.textContent).toBe('Team trial · ends Mar 20, 2031');
   });
 });
