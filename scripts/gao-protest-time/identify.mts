@@ -37,7 +37,7 @@ interface Candidate { piid: string; generated_id: string; recipient: string; sta
 async function candidates(name: string, from: string, to: string): Promise<{ ok: boolean; list: Candidate[] }> {
   const list: Candidate[] = [];
   for (const [type, codes] of [['contract', ['A', 'B', 'C', 'D']], ['idv', ['IDV_A', 'IDV_B', 'IDV_B_A', 'IDV_B_B', 'IDV_B_C', 'IDV_C', 'IDV_D', 'IDV_E']]] as const) {
-    for (let page = 1; page <= 5; page++) {
+    for (let page = 1; page <= 30; page++) {
       const j = await cachedPost('/search/spending_by_award/', {
         filters: { recipient_search_text: [normName(name)], award_type_codes: codes, time_period: [{ start_date: from, end_date: to }] },
         fields: ['Award ID', 'Recipient Name', 'Start Date', 'End Date', 'generated_internal_id'], limit: 100, page, sort: 'Award ID', order: 'asc',
@@ -45,7 +45,7 @@ async function candidates(name: string, from: string, to: string): Promise<{ ok:
       if (j._error) return { ok: false, list };
       for (const r of j.results ?? []) list.push({ piid: r['Award ID'], generated_id: r.generated_internal_id, recipient: r['Recipient Name'] ?? '', start: r['Start Date'], end: r['End Date'], type });
       if (!j.page_metadata?.hasNext) break;
-      if (page === 5) return { ok: false, list }; // capped: identification incomplete
+      if (page === 30) return { ok: false, list }; // capped at 3,000 awards: identification incomplete
     }
   }
   return { ok: true, list };
