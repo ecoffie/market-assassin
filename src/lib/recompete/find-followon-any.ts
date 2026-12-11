@@ -9,6 +9,7 @@ import { matchFollowOn, familyMatch, parentYearlyValue, MIN_YEARLY_SHARE, type F
 import { parseUsaspendingNaics, type CapturedFollowOn } from './find-followon';
 import { geocodeCity } from '@/lib/geo/city-geocode';
 import { reportedAmount } from '@/lib/usaspending/award-detail';
+import { CAPTURED_FOLLOW_ON_SOURCE_V2 } from './unverified-follow-on';
 
 const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const COUNT = 'https://api.usaspending.gov/api/v2/search/spending_by_award_count/';
@@ -239,7 +240,8 @@ export function followOnRow(
     place_of_performance_state: a.place_state,
     place_of_performance_city: null,
     contract_type: null,
-    data_source: 'usaspending_followon',
+    // Its own source (step 1, Eric 2026-12-11): measured and verified apart from the legacy cohort; unverified until then.
+    data_source: CAPTURED_FOLLOW_ON_SOURCE_V2,
     source_url: a.source_url ?? '',
     last_synced_at: nowIso,
     predecessor_piid: p.piid,

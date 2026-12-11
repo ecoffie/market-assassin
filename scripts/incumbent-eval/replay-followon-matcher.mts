@@ -186,7 +186,8 @@ async function main() {
   const resultsPath = argOf('write-results');
   if (resultsPath) {
     const byOld = new Map(results[oldName].map((r) => [r.piid, r]));
-    const compact = (r: CaseResult) => ({ outcome: r.outcome, found: r.found });
+    // exact_piid: the named follow-on is the labelled one; winner_ok: the named winner is the labelled winner (losses).
+    const compact = (r: CaseResult) => ({ outcome: r.outcome, found: r.found, exact_piid: r.exact_piid, winner_ok: r.winner_ok });
     mkdirSync(dirname(resolve(resultsPath)), { recursive: true });
     writeFileSync(resolve(resultsPath), JSON.stringify({
       meta: { baseline_ref: baselineRef, labels: argOf('labels') ?? 'followon-labels-109.json', source: 'public USAspending API v2, replayed through findFollowOnAnyWinner (same pool, same three-page guard)' },
