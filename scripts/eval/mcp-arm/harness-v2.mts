@@ -97,6 +97,7 @@ export function promptRequirementsV2(reqs: Req[]): string {
     ...core.map((x) => `- required: ${x.need}`),
     ...extra.map((x) => `- if useful: ${x.need}`),
     'Lead the answer with the specific records you find (notice titles and numbers, incumbents, end dates, amounts, set-asides, named offices or contacts). Context comes after the records.',
+    'Name only companies, offices, installations and programs that appear in the tool results. Do not add a name from memory, even a well-known one.',
   ].join('\n');
 }
 
@@ -118,7 +119,7 @@ export function continuationV2(st: ReturnType<typeof statusV2>, draft: string): 
 export function finalStepV2(st: ReturnType<typeof statusV2>, draft: string): string {
   const open = st.filter((s) => s.status !== 'confirmed');
   return [
-    'Write the final answer. Start from your draft below and keep every specific record in it.',
+    'Write the final answer. Start from your draft below and keep every specific record in it. Remove any company, office, installation or program name that does not appear in the tool results.',
     open.length ? `Close with at most three short lines on what could not be established: ${open.map((s) => `${s.need} (${s.status.replace('_', ' ')})`).join('; ')}.` : 'Every required part has evidence; no closing section is needed.',
     '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
   ].join('\n');
