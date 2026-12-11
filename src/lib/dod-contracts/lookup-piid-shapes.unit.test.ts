@@ -5,15 +5,17 @@
  * array overlap, so the award could not be found by contract number in any spelling.
  */
 import { describe, it, expect } from 'vitest';
-import { canonicalPiid } from './archive';
+import { canonicalPiid, mapRawPages } from './archive';
 import { contractNumberCandidates, lookupAnnouncedByContractNumber, type DodAwardDbRow, type DodAwardsSource } from './lookup';
-import { hyphenatedContractNumber } from './parse';
+import { hyphenatedContractNumber, otherContractNumbers } from './parse';
 
 const SHAPES: Array<[string, string[]]> = [
   ['digit-leading GSA code', ['47QTCK-24-F-0001', '47QTCK24F0001', '47qtck-24-f-0001', '47QTCK 24 F 0001']],
   ['all-letter DoDAAC', ['SPMELX-16-D-0009', 'SPMELX16D0009', 'spmelx16d0009']],
   ['letter in the serial', ['47QRAA-20-D-006C', '47QRAA-20-D006C', '47QRAA20D006C']],
   ['5-character serial', ['W912DY-26-C-00012', 'W912DY26C00012']],
+  ['5-character serial with a letter', ['FA2291-24-C-B0008', 'FA229124CB0008']],
+  ['5-character order serial', ['N00019-24-F-50291', 'N0001924F50291']],
   ['ordinary DoD number (unchanged)', ['SP4701-26-D-0035', 'SP470126D0035']],
 ];
 
@@ -54,5 +56,52 @@ describe('archive loader and lookup agree on contract-number spelling', () => {
     // An all-digit run of the same length is an amount, not a contract number (one appears in the archive CSV).
     expect(hyphenatedContractNumber('49000000000000')).toBeNull();
     expect(hyphenatedContractNumber('')).toBeNull();
+    // Two numbers glued together: the serial would be 17 characters, past FAR 4.1603's 8.
+    expect(hyphenatedContractNumber('47QRAD20D3050-H9224124F0044')).toBeNull();
+  });
+
+  it('otherContractNumbers finds only the shapes contractNumbers skips', () => {
+    const text = 'Order 47QTCK-18-D-0009 and SPMELX16D0009 under SP4701-26-D-0035, task order FA2291-24-C-B0008, $1,250,000.';
+    expect(otherContractNumbers(text)).toEqual(['47QTCK-18-D-0009', 'SPMELX-16-D-0009', 'FA2291-24-C-B0008']);
+    expect(otherContractNumbers('Total $49,000,000,000,000 over 202503311234 days.')).toEqual([]);
+    // Lines the archive glued together are not contract numbers.
+    expect(otherContractNumbers('Sample LLC (W912LM-16-D-000122192-1214Hamline Construction, Inc.)')).toEqual([]);
+    expect(otherContractNumbers('Sample Inc., Huntsville, Alabama (W56HZV-15-D-ER16URS Federal Services Inc.)')).toEqual([]);
+  });
+});
+
+describe('archive page path (mapRawPages) stores the skipped shapes', () => {
+  const page = {
+    date: '2025-03-31', article_id: '4100001',
+    paragraphs: [
+      'DEFENSE LOGISTICS AGENCY',
+      'Sample Federal Services,* Sample City, Virginia, has been awarded a maximum $9,800,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for valves. This was a competitive acquisition with three responses received. Location of performance is Virginia, with a March 31, 2028, ordering period end date. Defense Logistics Agency Land and Maritime, Columbus, Ohio, is the contracting activity (SPMELX-16-D-0009).',
+      'Sample Systems Inc., Sample Town, Maryland, has been awarded a $4,500,000 firm-fixed-price order (47QTCK-18-D-0009) for spare parts. Work will be performed in Sample Town, Maryland, and is expected to be completed by March 2027. Defense Logistics Agency Aviation, Richmond, Virginia, is the contracting activity.',
+      'AIR FORCE',
+      'Sample Aerospace LLC, Sample Springs, Colorado, has been awarded a $2,100,000 cost-plus-fixed-fee contract for test support. Work will be performed at Sample Springs, Colorado, and is expected to be completed by March 31, 2027. Air Force Test Center, Edwards Air Force Base, California, is the contracting activity (FA2291-24-C-B0008).',
+    ],
+  };
+  const awards = () => [...mapRawPages([page]).awardsByAnnouncement.values()].flat();
+
+  it('each paragraph keeps its number in the hyphenated form, as primary when it closes the paragraph', () => {
+    const got = awards().map((a) => [a.contract_numbers, a.primary_contract_number, a.parse_status]);
+    expect(got).toEqual([
+      [['SPMELX-16-D-0009'], 'SPMELX-16-D-0009', 'parsed'],
+      [['47QTCK-18-D-0009'], null, 'parsed'],
+      [['FA2291-24-C-B0008'], 'FA2291-24-C-B0008', 'parsed'],
+    ]);
+  });
+
+  it.each([
+    ['SPMELX-16-D-0009', 'SPMELX16D0009', 'spmelx-16-d-0009'],
+    ['47QTCK-18-D-0009', '47QTCK18D0009', '47QTCK 18 D 0009'],
+    ['FA2291-24-C-B0008', 'FA229124CB0008'],
+  ])('a loaded award is found by any spelling of %s', async (...spellings) => {
+    const loaded = awards().map((a) => ({ ...row(a.contract_numbers), raw_text: a.raw_text }));
+    const source = overlapSource(loaded);
+    for (const typed of spellings) {
+      const r = await lookupAnnouncedByContractNumber(source, typed);
+      expect(r.state, typed).toBe('found');
+    }
   });
 });

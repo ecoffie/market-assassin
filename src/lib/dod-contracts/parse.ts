@@ -126,8 +126,32 @@ export const isSolicitationNumber = (id: string) => /^[A-Z0-9]{6}\d{2}[BQRT][A-Z
 export function hyphenatedContractNumber(s: string): string | null {
   const c = String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   // A contract number always carries a letter; an all-digit run of the same length is an amount or a phone number.
-  const m = /[A-Z]/.test(c) ? /^([A-Z0-9]{6})(\d{2})([A-Z0-9])([A-Z0-9]{4,})$/.exec(c) : null;
+  // FAR 4.1603: the serial is 4 to 8 characters, so two numbers glued together ("47QRAD20D3050-H9224124F0044") are not one.
+  const m = /[A-Z]/.test(c) ? /^([A-Z0-9]{6})(\d{2})([A-Z0-9])([A-Z0-9]{4,8})$/.exec(c) : null;
   return m ? `${m[1]}-${m[2]}-${m[3]}-${m[4]}` : null;
+}
+
+// Whole tokens only: not inside a longer run ("W912LM-16-D-000122192-1214Hamline", where the archive glued two lines).
+const ANY_PIID = /(?<![A-Za-z0-9])(?<![A-Za-z0-9]-)[A-Z0-9]{6}-?\d{2}-?[A-Z0-9]-?[A-Z0-9]{4,8}(?![A-Za-z0-9])/g;
+
+/**
+ * The contract numbers in `text` that `contractNumbers` skips, hyphenated: all-letter or digit-leading office codes
+ * (SPMELX-16-D-0009, 47QTCK-18-D-0009) and 5- to 8-character serials (FA2291-24-C-B0008, N00019-24-F-50291).
+ * Numbers `contractNumbers` already finds are left out, compared without hyphens.
+ */
+export function otherContractNumbers(text: string): string[] {
+  const squash = (x: string) => x.replace(/-/g, '');
+  const known = new Set(contractNumbers(text).map(squash));
+  const out: string[] = [];
+  for (const m of String(text ?? '').matchAll(ANY_PIID)) {
+    const id = hyphenatedContractNumber(m[0]);
+    if (!id || known.has(squash(id)) || out.includes(id)) continue;
+    // A long serial carries at most two letters (B0008, WS004, 0001U); "ER16URS" is a number glued to the next firm's name.
+    const serial = id.split('-')[3];
+    if (serial.length > 4 && (serial.match(/[A-Z]/g) ?? []).length > 2) continue;
+    out.push(id);
+  }
+  return out;
 }
 
 export function contractNumbers(s: string): string[] {

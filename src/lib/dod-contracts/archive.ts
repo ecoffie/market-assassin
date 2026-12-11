@@ -15,7 +15,7 @@
  * multiple-award row whose firms are not named keeps `contractors` empty.
  */
 import { createHash } from 'node:crypto';
-import { contractNumbers, hyphenatedContractNumber, isSolicitationNumber, parseParagraph, PARSER_VERSION, type Contractor } from './parse';
+import { contractNumbers, hyphenatedContractNumber, isSolicitationNumber, otherContractNumbers, parseParagraph, PARSER_VERSION, type Contractor } from './parse';
 import type { AnnouncementRow, AwardRow } from './ingest';
 
 export const ARCHIVE_CSV_VERSION = 'dod-archive-csv-v1';
@@ -73,6 +73,34 @@ export function contractorFromCsv(company: string): { contractors: Contractor[];
   return { contractors: [{ name: t.replace(/\*+/g, '').trim(), small_business: /\*/.test(t), location: null }], multiple: false };
 }
 
+type ParsedParagraph = ReturnType<typeof parseParagraph>;
+
+/**
+ * parse.ts's contract numbers plus the shapes it skips (from the paragraph text, then the CSV's `all_piids`), all in the
+ * hyphenated form the lookup searches. Merged, never only used when the parsed list is empty. A paragraph parse.ts could
+ * not read at all (`unparsed`) gets no numbers from its text, as before; the CSV's still apply. When parse.ts found no
+ * primary, it is the last skipped-shape number in the closing parentheses (parse.ts's own rule), then the CSV's `piid`;
+ * never a solicitation number, and unknown stays null. parse_status is recomputed from the merged fields.
+ */
+export function withAllContractNumbers(p: ParsedParagraph, extra: { primary?: string | null; amount?: number | null; numbers?: string[] } = {}): ParsedParagraph {
+  const squash = (x: string) => x.replace(/-/g, '');
+  const contract_numbers = [...p.contract_numbers];
+  const seen = new Set(contract_numbers.map(squash));
+  const readable = p.parse_status !== 'unparsed';
+  for (const n of [...(readable ? otherContractNumbers(p.raw_text) : []), ...(extra.numbers ?? [])]) {
+    if (seen.has(squash(n))) continue;
+    seen.add(squash(n));
+    contract_numbers.push(n);
+  }
+  const closing = readable ? p.raw_text.replace(/\s+/g, ' ').trim().match(/\(([^()]*)\)\s*\.?\s*$/) : null;
+  const closingPrimary = closing ? otherContractNumbers(closing[1]).filter((n) => !isSolicitationNumber(n)).at(-1) ?? null : null;
+  const primary_contract_number = p.primary_contract_number ?? closingPrimary ?? extra.primary ?? null;
+  const amount_usd = p.amount_usd ?? extra.amount ?? null;
+  const have = [p.contractors.length > 0, amount_usd != null, contract_numbers.length > 0];
+  const parse_status = p.parse_status === 'unparsed' && !have.some(Boolean) ? 'unparsed' : have.every(Boolean) ? 'parsed' : 'partial';
+  return { ...p, contract_numbers, primary_contract_number, amount_usd, parse_status };
+}
+
 function awardFrom(row: ArchiveCsvRow, announcementId: string, raw: string | undefined): AwardRow {
   const ordinal = Number(row.para);
   const component = row.service.trim() || null;
@@ -84,12 +112,8 @@ function awardFrom(row: ArchiveCsvRow, announcementId: string, raw: string | und
   const amount = csvAmount != null && Number.isFinite(csvAmount) ? csvAmount : null;
   const common = { id: archiveAwardId(announcementId, ordinal), announcement_id: announcementId, announcement_date: row.date };
   if (raw && raw.trim()) {
-    const p = parseParagraph(raw, component, ordinal);
-    const contract_numbers = p.contract_numbers.length ? p.contract_numbers : csvNumbers;
-    const merged = { ...p, contract_numbers, primary_contract_number: p.primary_contract_number ?? csvPrimary, amount_usd: p.amount_usd ?? amount };
-    const have = [merged.contractors.length > 0, merged.amount_usd != null, merged.contract_numbers.length > 0];
-    const parse_status = p.parse_status === 'unparsed' && !have.some(Boolean) ? 'unparsed' : have.every(Boolean) ? 'parsed' : 'partial';
-    return { ...merged, ...common, parse_status, parser_version: ARCHIVE_RAW_VERSION };
+    const merged = withAllContractNumbers(parseParagraph(raw, component, ordinal), { primary: csvPrimary, amount, numbers: csvNumbers });
+    return { ...merged, ...common, parser_version: ARCHIVE_RAW_VERSION };
   }
   const { contractors, multiple } = contractorFromCsv(row.company);
   const have = [contractors.length > 0, amount != null, csvNumbers.length > 0];
@@ -183,7 +207,7 @@ export function mapRawPages(pages: Iterable<ArchivedPage>, opts: { since?: strin
       if (isArchiveHeading(p)) { heading = p.replace(/\s+/g, ' ').trim(); return; }
       if (!isArchiveAward(p)) return;
       awards.push({
-        ...parseParagraph(p, heading, ordinal),
+        ...withAllContractNumbers(parseParagraph(p, heading, ordinal)),
         id: archiveAwardId(id, ordinal), announcement_id: id, announcement_date: pg.date, parser_version: ARCHIVE_RAW_VERSION,
       });
     });
