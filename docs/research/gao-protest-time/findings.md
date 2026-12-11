@@ -1,0 +1,64 @@
+# Does a GAO protest buy the losing incumbent time? (Mindy research study #5)
+
+Status: **pilot (measuring)**. Not publishable: too few cases can be decided.
+
+## Verified recount (2026-12-10, supersedes the Results headline below)
+
+The first pass counted matches that cannot be checked. Recounted on matches where the contract number is complete
+(9+ characters, so the award can be looked up) **and** the protester's name matches the USAspending recipient:
+
+- **38 of 100** incumbent contracts verifiably identified (dropped from 56: 15 matches whose "contract number" is a
+  4-character order number without its parent contract, e.g. `KY01`, `0002`; and 3 whose recipient is another firm,
+  e.g. SRA International's protest matched to a General Dynamics award, which is the winner, not the incumbent).
+- Of the 38: **8 extended** after the protest was filed, **10 not extended**, **20 cannot be told** (post-filing
+  modifications without extension wording; the API does not give the end date before each modification).
+- The 8 extensions were read by hand: "extend the current contract", a "COMBS bridge", repeated "no-cost extension",
+  FAR 52.217-8 "extension of services", and two bridge-style new awards. Months added are stated for 4 (2.0, 3.0, 3.9,
+  8.8; median 3.45).
+- **Reading:** at least 8 of 38 (21%) protesting incumbents verifiably kept working under an extension or bridge; 10 of
+  the 18 decidable cases did not. With 18 decidable cases this is a pilot, not a rate. Denied 35 / sustained 3 cannot
+  be compared.
+- **To finish:** pull the decision PDFs for the contract or solicitation number (most name the solicitation, which
+  links to the follow-on, and many name the incumbent contract), resolve order numbers to their parent IDV, and use
+  BigQuery transaction history (via Codex Local, read-only) to get the end date before and after each post-filing
+  modification, which turns the 20 unknowns into yes/no. Target: 50+ decidable cases.
+
+The original first-pass figures follow, unchanged, for the record.
+ Every number below is a count or median over `cases.csv` (100 rows; script `run.py`).
+
+## What was done
+- 100 hand-verified GAO decisions where the protester was the incumbent (`scripts/gao-incumbent-eval/labels.json`; 85 denied, 11 sustained, 4 dismissed).
+- For each, `run.py` looked for the incumbent contract on USAspending (recipient name + awarding agency parsed from the decision text, contract live around the estimated filing date), pulled the award's transactions and period of performance, and looked for modifications dated on or after the estimated filing date.
+
+## Results
+- Identified (confidence "medium"): **56 of 100**. Unresolved: **44** (no matching contract, or several indistinguishable candidates). Zero cases reached "high": no decision text named the incumbent contract number.
+- Of the 56 identified, **12 extended** (wording in a post-filing modification, or a new bridge/extension-style award to the same firm), **13 no** (no modification after the filing date, or contract end date within 30 days of it), **31 unknown** (post-filing modifications exist but carry no extension wording, and the API does not give the contract's end date before each modification, so extension cannot be confirmed or ruled out).
+- Of the 12 extended: 10 from modification text (extend, bridge, 52.217-8, no-cost extension), 2 from a bridge-style new award.
+- Ceiling-to-floor reading: 12/56 = 21% are confirmed extensions; at most 43/56 (12 + 31 unknown) could be. 13/56 = 23% clearly were not. These are not estimates of the true rate.
+
+By outcome (identified cases only):
+
+| Outcome | Identified | Extended | No | Unknown | Months added (stated cases) |
+|---|---|---|---|---|---|
+| denied | 49 | 10 | 12 | 27 | 8.8, 3.0, 3.9 (median 3.9) |
+| sustained | 6 | 2 | 1 | 3 | 2.0 |
+| dismissed | 1 | 0 | 0 | 1 | none |
+| all | 56 | 12 | 13 | 31 | 2.0, 3.0, 3.9, 8.8 (median 3.45) |
+
+**Months added is known for only 4 of the 12 extended cases** (explicit durations in modification text or the length of the bridge award). The other 8 do not state a duration, so no median over all extensions can be given. Sustained vs denied cannot be compared: 6 vs 49 identified cases, 2 vs 10 extensions.
+
+Answer supported by this data: extensions after an incumbent protest do occur (12 confirmed cases, including 52.217-8 extension-of-services mods and "bridge" modifications), but the data cannot say how often, or how long, with any precision.
+
+## Caveats
+- **Identification is heuristic.** Contracts were matched by recipient name, agency, live dates and word overlap with the decision text; 44 cases failed. A medium match can be the wrong contract for a large vendor with many awards. Spot-checked a dozen: recipient, agency and dates were plausible, but this is not proof. Successor entities appear (e.g. a firm later renamed).
+- **Filing dates are estimates** (published_date minus 100 days, flagged per row in `filing_date_source`). Protests resolved early (dismissals) or decisions near day 100 shift the window by weeks.
+- **Cannot see end dates per modification.** USAspending's API exposes only the current end date, so months added is taken from wording, not computed. "Unknown" is not "no".
+- **Extension types mixed.** Option exercises are counted separately (`option_exercised_post_filing`: 23 of 56 identified rows); an option exercise is not counted as an extension. 52.217-8 extensions, "bridge" modifications and no-cost extensions are all counted as "yes", with no way to tell protest-caused from already-planned extensions. A protest-driven stay is not the same as an agency choosing to extend; text-matching cannot show causation.
+- **Bridge-style new awards** (2 cases) are matched on description words (bridge, interim, extension, short-term, stop-gap) to the same recipient and agency after filing; they are not mods of the incumbent contract.
+- **Survivorship.** Only protests that GAO decided on the merits with a clear incumbent are included; the sample skews to denied (85%), and USAspending coverage skews to better-identified, larger contractors.
+- No claims about any individual competitor.
+
+## Reproduce
+`GAO_EVAL_DIR=<checkout with out/cases.json> python3 run.py` (about 40 minutes uncached; `out/cases.json` is rebuilt by `scripts/gao-incumbent-eval/build-cases.mts`).
+
+A failed or incomplete USAspending fetch (award detail, any transactions page, more than 10 pages, or the bridge-award search) leaves `extended` as unknown, never "no"; the reason is written in `evidence`. Re-run from scratch on 2026-12-11 after this guard was added: `cases.csv` unchanged, no fetch failed, so the verified recount (8 yes / 10 no / 20 unknown of 38) and the first-pass figures (12 / 13 / 31 of 56) both stand.

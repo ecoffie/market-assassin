@@ -38,13 +38,30 @@ export function dedupe<T extends { piid: string; amount: string | number }>(rows
   return out;
 }
 
+/** DoD PIID instrument type: the 9th character (DoDAAC 6 + FY 2), e.g. F = order, D = IDIQ, A = BOA, G = BOA/ordering agreement. */
+const instrumentType = (piid: string) => (piid.length >= 9 ? piid[8].toUpperCase() : '');
+
+/**
+ * A row's amount is a shared multiple-award ceiling only when it names several awards. An order that also names its
+ * parent vehicle (exactly two numbers: one order, one D/A/G vehicle) is one award, not a shared ceiling.
+ */
+export function isSharedCeiling(allPiids: string): boolean {
+  const ps = allPiids.split(/\s+/).filter(Boolean);
+  if (ps.length <= 1) return false;
+  if (ps.length === 2) {
+    const types = ps.map(instrumentType);
+    if (types.filter((t) => t === 'F').length === 1 && types.some((t) => t === 'D' || t === 'A' || t === 'G')) return false;
+  }
+  return true;
+}
+
 /** Join unique rows to the warehouse match by row index; label visible / multiple-award. */
 export function classify(rows: AwardRow[], matches: MatchRow[]): Award[] {
   const m = new Map(matches.map((x) => [Number(x.ann_row), x]));
   return dedupe(rows).map((r) => {
     const x = m.get(r.row);
     const g = x && x.nearest_gap_days !== '' && x.nearest_gap_days != null ? Number(x.nearest_gap_days) : null;
-    return { ...r, visible: !!x && Number(x.n_txn_30d) > 0, txnOutsideWindow: !!x && Number(x.n_txn_30d) === 0 && Number(x.n_txn ?? 0) > 0, multiple: (r.all_piids ?? '').split(/\s+/).filter(Boolean).length > 1, gap: g, amountNum: Number(r.amount) || 0 };
+    return { ...r, visible: !!x && Number(x.n_txn_30d) > 0, txnOutsideWindow: !!x && Number(x.n_txn_30d) === 0 && Number(x.n_txn ?? 0) > 0, multiple: isSharedCeiling(r.all_piids ?? ''), gap: g, amountNum: Number(r.amount) || 0 };
   });
 }
 
@@ -68,7 +85,7 @@ export function summarize(awards: Award[], opts: { since: string; totalRowsWithP
   };
   const gaps = awards.filter((r) => r.visible && r.gap != null && fyOf(r.date) >= 2016 && fyOf(r.date) <= 2025).map((r) => Math.abs(r.gap!));
   return {
-    rules: 'dedupe first (piid, amount); multiple-award = all_piids > 1 token, ceiling never summed (row count only); FY Oct-Sep; visible = n_txn_30d > 0; dollars are announced face value, not obligations',
+    rules: 'dedupe first (piid, amount); multiple-award = several awards named (an order plus its parent vehicle is one award), ceiling never summed (row count only); FY Oct-Sep; visible = n_txn_30d > 0; dollars are announced face value, not obligations',
     rows_with_piid: opts.totalRowsWithPiid, unique_rows: awards.length,
     since: opts.since,
     match_window_days: MATCH_WINDOW_DAYS,
