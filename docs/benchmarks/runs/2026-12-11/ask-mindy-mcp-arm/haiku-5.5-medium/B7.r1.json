@@ -1,0 +1,24 @@
+{
+ "id": "B7",
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "haiku-5.5-medium",
+ "model": "anthropic/claude-haiku-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "I couldn't find a verified small business office contact for Fort Bragg in Mindy's directory, so the greeting and address are placeholders. Check the Army installation's small business page or SAM before sending.\n\n**Subject:** Introduction: Larkspur Field Services LLC, facilities and grounds support, Fayetteville\n\nDear [Name or \"Small Business Office Team\"],\n\nMy name is [Your Name], and I am [Title] at Larkspur Field Services LLC, a Fayetteville, North Carolina company founded in 2017 with 42 employees. We provide facilities operations and maintenance (HVAC, electrical, plumbing), grounds maintenance and snow removal, and minor construction and renovation under $2 million.\n\nOur recent work includes county government facilities maintenance (2021\u20132024, $1.2 million) and a regional hospital HVAC replacement (2023, $640,000). We also supported base grounds maintenance as a subcontractor to a prime (2022\u20132023). Our supervisors are OSHA 30 certified, and we offer 24-hour emergency response within 60 miles of Fayetteville.\n\nI would welcome a short call to learn how the installation's small business program identifies upcoming facilities and grounds requirements, and whether our capabilities fit any current or planned needs. I have attached our capability statement for your reference.\n\nThank you for your time.\n\nRespectfully,\n\n[Your Name]\n[Title], Larkspur Field Services LLC\ninfo@larkspur.example.com\n[Phone]\n\n**Before you send:**\n- **Socioeconomic status:** The capability statement lists SDVOSB as \"as written by the company.\" Confirm your SDVOSB status in SAM before including it in the email or any attachment. I left it out of the body.\n- **Test data:** The file is marked as a synthetic test company. Replace the sample past performance figures with your real records.\n- **Recipient:** Find the current small business specialist's name and verified email on the installation's or Army's small business page, or in SAM, rather than sending to a general inbox.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 82530 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 76643,
+ "output_tokens": 1319,
+ "cost_usd": 0.0083238,
+ "seconds": 10,
+ "error": null
+}

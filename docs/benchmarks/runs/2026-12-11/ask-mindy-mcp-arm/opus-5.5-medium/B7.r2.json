@@ -1,0 +1,32 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "opus-5.5-medium",
+ "model": "anthropic/claude-opus-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Here's a draft. I couldn't find a contact for the Fort Bragg small business office in Mindy's directory (I searched both \"Fort Bragg\" and the Army contracting command that buys for the installation). So the recipient name and address are left as placeholders rather than guessed.\n\n---\n\n**Subject:** Introduction: Larkspur Field Services, Fayetteville-based SDVOSB for facilities maintenance and minor construction\n\nDear [Small Business Specialist Name],\n\nI'm [Your Name], [Title] at Larkspur Field Services LLC, a Service-Disabled Veteran-Owned Small Business based in Fayetteville, North Carolina. We'd like to introduce ourselves as a local resource for facilities support work at Fort Bragg.\n\nSince 2017, our 42-person team has provided:\n\n- **Facilities operations and maintenance:** HVAC, electrical and plumbing\n- **Grounds maintenance and snow removal**\n- **Minor construction and renovation** up to $2 million, backed by $3M single / $8M aggregate bonding\n\nOur recent work includes a $1.2M county government facilities maintenance contract (2021\u20132024), a $640K regional hospital HVAC replacement (2023), and grounds maintenance on a military base as a subcontractor (2022\u20132023). Our supervisors are OSHA 30 certified, and we offer 24-hour emergency response within 60 miles of Fayetteville.\n\nWe would welcome 15 minutes to learn about upcoming facilities, grounds or minor construction needs at Fort Bragg, and how small businesses can best support them. Our capability statement is attached.\n\nThank you for your time.\n\nRespectfully,\n[Your Name]\n[Title], Larkspur Field Services LLC\ninfo@larkspur.example.com | [Phone]\n[UEI] | [CAGE]\n\n---\n\n**Before you send:**\n- **Check that your SDVOSB status is certified.** Your capability statement says you're SDVOSB, but that's your own description. Before you claim it in the email, make sure the certification is current with the SBA and shows on your SAM.gov registration. Buyers can only count you toward SDVOSB goals if it is.\n- **Don't add a location to the base subcontract.** The statement doesn't say which installation that grounds job was on. If it was at Fort Bragg, say so, because local past performance is your strongest point. If it wasn't, leave the wording general as I have.\n- **Fill in the recipient.** Fort Bragg's contracting office posts its small business staff on its official Army web page. Use the name and email listed there.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 81640 remaining \u00b7 this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Mission and Installation Contracting Command"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 81635 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 2,
+ "input_tokens": 115010,
+ "output_tokens": 1268,
+ "cost_usd": 0.48540000000000005,
+ "seconds": 19,
+ "error": null
+}

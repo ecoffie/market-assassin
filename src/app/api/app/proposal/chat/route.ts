@@ -28,6 +28,7 @@ import { loadSolicitationFactsBlock, type FactsDb } from '@/lib/chat/selected-no
 import { resolveChatActingScope, vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile, VaultContext } from '@/lib/proposal/types';
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqChatParams, isGptOss } from '@/lib/llm/groq-models';
+import { openAiChatParams } from '@/lib/chat/planner-config';
 
 // RAG-as-standard: Manual Drive answers are informed by Mindy's real proposal
 // corpus (winning technical/pricing/past-perf volumes, templates, cap
@@ -285,13 +286,21 @@ export async function POST(request: NextRequest) {
         // temperature/max_tokens and falls silently to Groq on any rejection, so an
         // Ask Mindy model switch must never move it (2026-11-15, B2 step 2 hold).
         const chatModel = process.env.PROPOSAL_CHAT_OPENAI_MODEL || 'gpt-4o';
+        // OpenAI params come from openAiChatParams (Ask Mindy's B2 helper): a GPT-5/6 model gets
+        // max_completion_tokens + reasoning_effort and no temperature. Raw temperature/max_tokens
+        // would be a 400 there, and this route falls silently to Groq on any non-OK response.
+        // gpt-4o / gpt-4o-mini get the same temperature + max_tokens as before.
+        const params = (provider: 'openai' | 'groq', model: string): Record<string, unknown> =>
+          provider === 'openai'
+            ? openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS })
+            // Groq's gpt-oss reasons first: groqChatParams adds low effort + reasoning headroom (groq-models.ts).
+            : { temperature: TEMPERATURE, ...(isGptOss(model) ? groqChatParams(model, MAX_TOKENS) : { max_tokens: MAX_TOKENS }) };
         const streamFrom = (url: string, key: string, model: string) => fetch(url, {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           // include_usage → provider emits a final usage-only chunk so streaming
           // cost attribution isn't logged at $0. Parser already tolerates the frame.
-          // Groq's gpt-oss reasons first: groqChatParams adds low effort + reasoning headroom (groq-models.ts).
-          body: JSON.stringify({ model, messages, temperature: TEMPERATURE, ...(isGptOss(model) ? groqChatParams(model, MAX_TOKENS) : { max_tokens: MAX_TOKENS }), stream: true, stream_options: { include_usage: true } }),
+          body: JSON.stringify({ model, messages, ...params(url.startsWith('https://api.openai.com/') ? 'openai' : 'groq', model), stream: true, stream_options: { include_usage: true } }),
         });
         let groqRes: Response | null = null;
         // Track which provider/model actually served the direct-fetch stream for

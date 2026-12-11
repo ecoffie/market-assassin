@@ -1,0 +1,25 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "sonnet-5.5-medium",
+ "model": "anthropic/claude-sonnet-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "I couldn't find a verified small business office contact for Fort Bragg in the directory, so I left the recipient blank. I didn't guess a name or an email address. Here is the draft:\n\n---\n\n**To:** [Fort Bragg small business contact. Verify before sending.]\n**Subject:** Introduction: Larkspur Field Services, a Fayetteville SDVOSB (facilities O&M, grounds, minor construction)\n\nGood morning,\n\nI'm writing to introduce Larkspur Field Services LLC, a Service-Disabled Veteran-Owned Small Business based in Fayetteville. We'd like to be considered for facilities and grounds work at Fort Bragg.\n\n**What we do**\n- Facilities operations and maintenance (HVAC, electrical, plumbing)\n- Grounds maintenance and snow removal\n- Minor construction and renovation under $2 million\n\n**Relevant experience**\n- County government facilities maintenance, 2021\u20132024 ($1.2M)\n- Regional hospital HVAC replacement, 2023 ($640K)\n- Subcontract grounds maintenance on a military base, 2022\u20132023 ($310K)\n\n**Company snapshot**\n- Founded 2017, 42 employees, headquartered in Fayetteville\n- NAICS 561210, 238220 and 561730\n- Bonding: $3M single / $8M aggregate\n- OSHA 30 certified supervisors\n- 24-hour emergency response within 60 miles of Fayetteville\n\nI have three requests:\n1. Please tell us which office handles installation facilities and grounds requirements, and who the right contact is there.\n2. Please let us know about any upcoming industry days, sources-sought notices, or small business outreach events.\n3. If it's helpful, we'd welcome a 20-minute call or a visit to the installation. I've attached our capability statement.\n\nThank you for your time.\n\nRespectfully,\n[Name]\n[Title], Larkspur Field Services LLC\ninfo@larkspur.example.com | [phone]\n\n---\n\nBefore you send it:\n- **Verify the SDVOSB status.** Your capability statement says SDVOSB, but that is a self-description. If you want to claim it, confirm your SAM.gov registration and any VA certification (SBA VetCert) are current. I can run a SAM lookup if you'd like.\n- **Past performance wording.** I wrote \"military base\" for the grounds subcontract because your statement says \"base.\" Change it if you can name the installation.\n- **Finding the recipient.** Fort Bragg is an Army installation, so the usual route is the Mission and Installation Contracting Command (MICC) office there, plus the installation or Army small business specialist. I can search for named contracting contacts. I can also check open Fort Bragg facilities and grounds opportunities, so the email can mention a specific requirement.\n\nDo you want me to look for the contacts first, or find open opportunities to reference in the email?",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 81020 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 76373,
+ "output_tokens": 1163,
+ "cost_usd": 0.164376,
+ "seconds": 12,
+ "error": null
+}

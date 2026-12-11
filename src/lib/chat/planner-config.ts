@@ -61,12 +61,26 @@ export function budgetDowngradeActive(env: Env, overBudget: boolean): boolean {
   return overBudget && env.CHAT_BUDGET_DOWNGRADE === 'true';
 }
 
+/**
+ * Code defaults for Ask Mindy's OpenAI models, used when the env var is unset (it is unset in Production, so these
+ * are what runs). ONE constant each: the planner chain and the chat route both resolve through resolveChatModel, so a
+ * default can never be changed in one place and left on the old model in another.
+ * Retirement: see RETIRING_MODELS / defaultsOnRetiringModels below. Choosing replacements is Eric's decision
+ * (tasks/gpt-4o-retirement-dependencies-2026-11-15.md rows A1–A4); this file only names them.
+ */
+/** A1: planner + answer primary for normal users (env CHAT_OPENAI_MODEL). */
+export const DEFAULT_CHAT_MODEL = 'gpt-4o';
+/** A2: planner + answer primary for an over-budget user with CHAT_BUDGET_DOWNGRADE=true (env LLM_OPENAI_MODEL). */
+export const DEFAULT_DOWNGRADE_MODEL = 'gpt-4o-mini';
+
+/** The OpenAI planner/answer primary model for a turn. */
+export function resolveChatModel(env: Env, downgrade: boolean): string {
+  return downgrade ? env.LLM_OPENAI_MODEL || DEFAULT_DOWNGRADE_MODEL : env.CHAT_OPENAI_MODEL || DEFAULT_CHAT_MODEL;
+}
+
 export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): PlannerTarget[] {
   const downgrade = budgetDowngradeActive(env, opts.overBudget);
-  const openaiPrimary: PlannerTarget = {
-    provider: 'openai',
-    model: downgrade ? env.LLM_OPENAI_MODEL || 'gpt-4o-mini' : env.CHAT_OPENAI_MODEL || 'gpt-4o',
-  };
+  const openaiPrimary: PlannerTarget = { provider: 'openai', model: resolveChatModel(env, downgrade) };
   const chain: PlannerTarget[] = [];
   const claudeEnabled = env.CHAT_CLAUDE_ENABLED === 'true' && !!env.ANTHROPIC_API_KEY && !downgrade;
   if (claudeEnabled) chain.push({ provider: 'anthropic', model: env.CHAT_CLAUDE_MODEL || 'claude-sonnet-5' });
@@ -107,7 +121,29 @@ export function anthropicSupportsForcedToolChoice(model: string): boolean {
 export type AnswerProvider = 'openai' | 'groq';
 export interface AnswerTarget { provider: AnswerProvider; model: string }
 
+/** A3: the answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
 export const DEFAULT_ANSWER_FALLBACK: AnswerTarget = { provider: 'openai', model: 'gpt-4o-mini' };
+
+/**
+ * OpenAI models with an announced shutdown (OpenAI deprecations page; tasks/gpt-4o-retirement-dependencies-2026-11-15.md).
+ * Data, not a switch: nothing here changes routing.
+ */
+export const RETIRING_MODELS: Readonly<Record<string, { shutdown: string }>> = {
+  'gpt-4o': { shutdown: '2027-01-14' },
+  'gpt-4o-mini': { shutdown: '2027-01-14' },
+};
+
+export interface RetiringDefault { row: 'A1' | 'A2' | 'A3'; name: string; model: string; shutdown: string }
+
+/** Code defaults that still point at a model with an announced shutdown (empty once every replacement has landed). */
+export function defaultsOnRetiringModels(): RetiringDefault[] {
+  const defaults: Array<Omit<RetiringDefault, 'shutdown'>> = [
+    { row: 'A1', name: 'DEFAULT_CHAT_MODEL', model: DEFAULT_CHAT_MODEL },
+    { row: 'A2', name: 'DEFAULT_DOWNGRADE_MODEL', model: DEFAULT_DOWNGRADE_MODEL },
+    { row: 'A3', name: 'DEFAULT_ANSWER_FALLBACK', model: DEFAULT_ANSWER_FALLBACK.model },
+  ];
+  return defaults.flatMap((d) => (RETIRING_MODELS[d.model] ? [{ ...d, shutdown: RETIRING_MODELS[d.model].shutdown }] : []));
+}
 
 export const ANSWER_ENDPOINTS: Record<AnswerProvider, string> = {
   openai: 'https://api.openai.com/v1/chat/completions',

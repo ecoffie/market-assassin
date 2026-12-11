@@ -1,0 +1,25 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "haiku-5.5-medium",
+ "model": "anthropic/claude-haiku-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "I couldn't find a Fort Bragg small business office in the Mindy directory, so I didn't include a name or address. Fill in the recipient from the installation's website or SAM.gov before sending.\n\n**To:** [Small Business Office contact name / address, Fort Bragg]\n**Subject:** Introduction: Larkspur Field Services LLC, Fayetteville-based facilities support\n\nDear [Name],\n\nMy name is [Your Name], and I am [Title] at Larkspur Field Services LLC, a Fayetteville, North Carolina company founded in 2017 with 42 employees. We provide facilities operations and maintenance (HVAC, electrical, plumbing), grounds maintenance and snow removal, and minor construction and renovation under $2 million.\n\nRecent work includes county government facilities maintenance (2021\u20132024, $1.2 million) and a regional hospital HVAC replacement (2023, $640,000). We also served as a subcontractor on base grounds maintenance (2022\u20132023). We offer 24-hour emergency response within 60 miles of Fayetteville, and our supervisors are OSHA 30 certified.\n\nI would welcome a short call to learn how your office works with local small businesses and to be pointed to upcoming facilities and grounds requirements that fit our capabilities. I have attached our capability statement for your reference.\n\nThank you for your time.\n\nRespectfully,\n\n[Your Name]\n[Title], Larkspur Field Services LLC\ninfo@larkspur.example.com\n[Phone]\n\n---\n\nBefore sending:\n- **Remove the \"synthetic test company\" label** from the capability statement if this is going to a real buyer.\n- **Verify the SDVOSB status in SAM.gov** before the email claims it. The capability statement lists it as \"as written by the company,\" so it is self-reported, not confirmed. I haven't checked it yet. If you give me the UEI, I can run a SAM registration lookup.\n- The email leaves out the bonding figures and NAICS codes on purpose. Add them if the office asks.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 81735 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 76382,
+ "output_tokens": 1278,
+ "cost_usd": 0.008277199999999998,
+ "seconds": 10,
+ "error": null
+}

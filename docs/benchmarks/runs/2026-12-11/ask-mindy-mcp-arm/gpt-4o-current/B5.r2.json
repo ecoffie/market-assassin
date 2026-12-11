@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-4o-current",
+ "model": "openai/gpt-4o",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Here's a draft capability statement for Larkspur Field Services LLC, tailored for Army facilities buyers:\n\n---\n\n**LARKSPUR FIELD SERVICES LLC**\n\n**Capability Statement**\n\n**Core Competencies:**\n- Comprehensive facilities operations and maintenance, including HVAC, electrical, and plumbing services.\n- Expert grounds maintenance and snow removal services.\n- Specialized in minor construction and renovation projects under $2 million.\n\n**Company Data:**\n- **Founded:** 2017\n- **Employees:** 42\n- **Headquarters:** Fayetteville, North Carolina\n- **Socioeconomic Status:** Service-Disabled Veteran-Owned Small Business (SDVOSB)\n- **NAICS Codes:** \n  - 561210: Facilities Support Services\n  - 238220: Plumbing, Heating, and Air-Conditioning Contractors\n  - 561730: Landscaping Services\n- **Bonding Capacity:** \n  - Single: $3 million\n  - Aggregate: $8 million\n\n**Past Performance:**\n- Successfully managed county government facilities maintenance from 2021 to 2024, valued at $1.2 million.\n- Completed a regional hospital HVAC replacement in 2023, valued at $640,000.\n- Served as a subcontractor for base grounds maintenance from 2022 to 2023, valued at $310,000.\n\n**Differentiators:**\n- 24-hour emergency response capability within a 60-mile radius of Fayetteville, ensuring rapid and reliable service.\n- OSHA 30 certified supervisors, ensuring adherence to the highest safety standards.\n\n**Contact Information:**\n- **Email:** info@larkspur.example.com\n\n---\n\nThis capability statement highlights Larkspur Field Services LLC's strengths and past performance, emphasizing their readiness and reliability for Army facilities projects.",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19406,
+ "output_tokens": 357,
+ "cost_usd": 0.029365,
+ "seconds": 3,
+ "error": null
+}
