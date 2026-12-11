@@ -32,7 +32,7 @@ const guardedWrite = (id: string, pinned: boolean, receivedAt: string) => db.que
 beforeAll(async () => {
   await db.exec('CREATE TABLE public.schema_migrations (version text PRIMARY KEY, checksum text, applied_at timestamptz DEFAULT now(), baselined boolean DEFAULT false)');
   await db.exec(`CREATE TABLE public.mindy_chat_sessions (id uuid PRIMARY KEY, user_email text NOT NULL, title text, message_count int, updated_at timestamptz DEFAULT now(), pinned_at timestamptz)`);
-  await db.query(`INSERT INTO public.mindy_chat_sessions (id, user_email, title, pinned_at) VALUES ($1, 'pro@example.com', 'pinned before', '2026-12-01T00:00:00Z'), ($2, 'pro@example.com', 'plain', NULL)`, [S1, S2]);
+  await db.query(`INSERT INTO public.mindy_chat_sessions (id, user_email, title, pinned_at) VALUES ($1, 'pro@example.com', 'pinned before', '2025-06-01T00:00:00Z'), ($2, 'pro@example.com', 'plain', NULL)`, [S1, S2]);
 });
 
 describe('PostgREST sees the change', () => {
@@ -49,21 +49,21 @@ describe('20261211 mindy_chat_sessions.pin_changed_at', () => {
     await db.exec(read(FWD_PATH));
     await db.query('INSERT INTO public.schema_migrations (version) VALUES ($1)', [LEDGER_ROW]);
     expect((await columns()).filter((c) => !before.includes(c))).toEqual(['pin_changed_at']);
-    expect(await pinnedAt(S1)).toBe('2026-12-01 00:00:00+00');
+    expect(await pinnedAt(S1)).toBe('2025-06-01 00:00:00+00');
     const stamps = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM public.mindy_chat_sessions WHERE pin_changed_at IS NOT NULL');
     expect(stamps.rows[0].n).toBe(0);
   });
 
   it('the guarded write: first change applies, a late original (older stamp) matches no row, in-order writes apply', async () => {
     // S2: original pin received at :00 (still queued), retry at :10, unpin at :20, then the original runs.
-    expect((await guardedWrite(S2, true, '2026-12-11T10:00:10Z')).rows).toHaveLength(1);   // retry (first guarded write: NULL stamp)
-    expect((await guardedWrite(S2, false, '2026-12-11T10:00:20Z')).rows).toHaveLength(1);  // unpin
-    expect((await guardedWrite(S2, true, '2026-12-11T10:00:00Z')).rows).toHaveLength(0);   // late original
+    expect((await guardedWrite(S2, true, '2025-06-11T10:00:10Z')).rows).toHaveLength(1);   // retry (first guarded write: NULL stamp)
+    expect((await guardedWrite(S2, false, '2025-06-11T10:00:20Z')).rows).toHaveLength(1);  // unpin
+    expect((await guardedWrite(S2, true, '2025-06-11T10:00:00Z')).rows).toHaveLength(0);   // late original
     expect(await pinnedAt(S2)).toBeNull();
-    expect((await guardedWrite(S2, true, '2026-12-11T10:00:30Z')).rows).toHaveLength(1);   // a genuinely newer pin still works
-    expect(await pinnedAt(S2)).toBe('2026-12-11 10:00:30+00');
+    expect((await guardedWrite(S2, true, '2025-06-11T10:00:30Z')).rows).toHaveLength(1);   // a genuinely newer pin still works
+    expect(await pinnedAt(S2)).toBe('2025-06-11 10:00:30+00');
     // the same instant is not "newer"
-    expect((await guardedWrite(S2, false, '2026-12-11T10:00:30Z')).rows).toHaveLength(0);
+    expect((await guardedWrite(S2, false, '2025-06-11T10:00:30Z')).rows).toHaveLength(0);
   });
 
   it('rollback drops only the column, keeps every pin, removes the ledger row, and is re-runnable', async () => {

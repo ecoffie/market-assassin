@@ -331,10 +331,10 @@ export async function PATCH(request: NextRequest) {
     if (!guarded) return NextResponse.json({ error: 'conversation not found' }, { status: 404 });
     const { data: current, error: currentErr } = await supabase
       .from('mindy_chat_sessions')
+      // truncation-ok: keyed by the primary key `id`, so this returns at most one row.
       .select(PIN_COLUMNS)
       .eq('id', sessionId)
       .eq('user_email', userEmail)
-      // truncation-ok: keyed by the primary key `id`, so this returns at most one row.
       .limit(1);
     if (currentErr) return NextResponse.json({ error: currentErr.message }, { status: 500 });
     const row = Array.isArray(current) ? (current[0] as SessionRow | undefined) : undefined;
