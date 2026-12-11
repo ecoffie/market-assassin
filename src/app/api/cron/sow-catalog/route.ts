@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
     : countQ.is('sow_checked_at', null);
   const { count: remainingTotal } = await countQ;
 
-  let processed = 0, sowFound = 0, withText = 0, failed = 0, skippedUnreached = 0;
+  let processed = 0, sowFound = 0, withText = 0, failed = 0, skippedUnreached = 0, oversizeSkipped = 0;
   let allKeysExhausted = false;
   const checkedAt = new Date().toISOString();
 
@@ -159,6 +159,7 @@ export async function GET(request: NextRequest) {
       processed++;
       if (scan.hasSowDoc) sowFound++;
       if (scan.text) withText++;
+      oversizeSkipped += scan.oversizeSkipped;  // stamped, text not extracted (over MAX_ATTACHMENT_BYTES)
     } catch {
       // An unexpected throw (not a fetch failure — those are swallowed inside the scan) → do NOT stamp;
       // leave for retry. (The old code stamped here, which is how transient failures became permanent.)
@@ -204,6 +205,7 @@ export async function GET(request: NextRequest) {
     phase,                 // 'active' (biddable now) or 'inactive' (recompete corpus)
     processed, sowFound, withText, failed,
     skippedUnreached,      // rows NOT stamped because the check couldn't reach SAM (retry, not "no SOW")
+    oversizeSkipped,       // attachments over the size cap: row stamped, scope text not extracted
     allKeysExhausted,      // EVERY SAM key 429'd → run stopped early; unstamped rows retry after reset
     keysAvailable: samKeys.length,
     // Which quota this run spent. If this reads false in production the backfill is
