@@ -159,7 +159,7 @@ const IT_ACRONYM = new RegExp(
 // "network" only in its IT sense: a ROAD network ("road network maintenance", any spacing) is civil work and keeps the
 // pin. Network HARDWARE is IT beside any word: "bridge network cable replacement", "network switch replacement for
 // highway offices" (Codex on #3044, issue #3068).
-const IT_NETWORK = /(?<!\b(?:road|roadway|highway|street|bridge|transportation)\s+)\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\bnetwork\s+(?:switch(?:es)?|routers?|firewalls?|cables?|cabling|hardware|access\s+points?)\b|\b(?:wireless\s+)?access\s+points?\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*|ethernet|LAN|local\s+area)\s+networks?\b/i;
+const IT_NETWORK = /(?<!\b(?:road|roadway|highway|street|bridge|transportation)\s+)\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\bnetwork\s+(?:switch(?:es)?|routers?|firewalls?|cables?|cabling|hardware|access\s+points?)\b|\b(?:network|wireless|wi-?fi)\s+access\s+points?\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*|ethernet|LAN|local\s+area)\s+networks?\b/i;
 const NOT_CIVIL_WORKS = { test: (s: string) => NOT_CIVIL_WORKS_WORDS.test(s) || IT_ACRONYM.test(s) || IT_NETWORK.test(s) };
 export function namesRoadBridgeWork(phrase: string): boolean {
   const s = phrase.replace(ROAD_AGENCY_NAME, ' ');
