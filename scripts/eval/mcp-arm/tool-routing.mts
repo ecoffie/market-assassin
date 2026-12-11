@@ -85,6 +85,10 @@ async function chat(sys: Sys, messages: any[], tools: any[]) {
 }
 
 const { instructions, tools: mcpTools } = await connector();
+// --override <file>: { tool: { description, parameters } } replaces the live definition, to test new wording before deploy.
+const oi = process.argv.indexOf('--override');
+const override: Record<string, { description: string; parameters: any }> = oi > 0 ? JSON.parse(readFileSync(process.argv[oi + 1], 'utf8')) : {};
+for (const t of mcpTools) if (override[t.name]) { t.description = override[t.name].description; t.inputSchema = override[t.name].parameters; }
 const toolDefs = mcpTools.map((t) => ({ type: 'function', function: { name: t.name, description: (t.description ?? '').slice(0, 1024), parameters: t.inputSchema ?? { type: 'object', properties: {} } } }));
 const schemaOf = new Map(mcpTools.map((t) => [t.name, t.inputSchema]));
 mkdirSync(outDir, { recursive: true });
