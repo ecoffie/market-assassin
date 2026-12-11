@@ -439,11 +439,6 @@
     },
     {
       "file": "src/lib/billing/trial-onboarding-emails.ts",
-      "pattern": "const amount = (item?.price?.unit_amount ?? 0) / 100;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/billing/trial-onboarding-emails.ts",
       "pattern": "opportunitiesMatched: rows.reduce((s, r) => s + (Number(r.opportunities_count) || 0), 0),",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
@@ -2068,11 +2063,6 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/app/api/cron/grant-mcp-pro-credits/route.ts",
-      "pattern": "const amt = s.items.data[0]?.price?.unit_amount ?? 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/app/api/cron/rebuild-capability-profiles/route.ts",
       "pattern": "queues: { total: total ?? 0, needLabel: needLabel ?? 0, needEmbed: needEmbed ?? 0 },",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
@@ -2490,11 +2480,6 @@
     {
       "file": "src/app/api/stripe-webhook/route.ts",
       "pattern": "const grossCents = invoice.amount_paid ?? 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/stripe-webhook/route.ts",
-      "pattern": "const amount = (item?.price?.unit_amount ?? 0) / 100;",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {

@@ -33,6 +33,18 @@ vi.mock('stripe', () => {
     { id: 'sub_member_nodate', items: { data: [{ price: { unit_amount: 9900, product: 'prod_TaiXlKb350EIQs' } }] }, customer: { email: 'nodate.member@example.com', deleted: false } },
     // A $99 price on any OTHER product (e.g. an MCP credit plan) is not a Pro source.
     { id: 'sub_mcp99', items: { data: [{ price: { unit_amount: 9900, product: 'prod_some_mcp_plan' } }] }, customer: { email: 'mcp.plan@example.com', deleted: false } },
+    // Pro + credit add-on (two items, add-on listed first): still finds Pro and grants Pro allowance.
+    {
+      id: 'sub_pro_addon',
+      items: { data: [{ price: { id: 'price_1TuxApK5zyiZ50PBPV40eCvG', unit_amount: 24900 } }, { price: { id: 'price_pro', unit_amount: 14900 } }] },
+      customer: { email: 'pro.addon@example.com', deleted: false },
+    },
+    // Missing/unknown unit_amount: must skip (never coerce unknown to $0).
+    {
+      id: 'sub_unknown_price',
+      items: { data: [{ price: { id: 'price_missing_amount', unit_amount: null } }] },
+      customer: { email: 'unknown.amount@example.com', deleted: false },
+    },
   ];
   class StripeMock {
     subscriptions = {
@@ -124,7 +136,18 @@ describe('grant-mcp-pro-credits audience', () => {
     expect(targets.map((t) => t.email)).not.toContain(BETA_PREVIEW_PRO);
     // The route always adds two hard-coded staff accounts (group 'internal'); every
     // other target must come from a paid or named entitlement.
-    expect(targets.filter((t) => t.group !== 'internal').map((t) => t.email).sort()).toEqual([ACTIVE_PRO_SUB, 'paying.member@example.com'].sort());
+    expect(targets.filter((t) => t.group !== 'internal').map((t) => t.email).sort()).toEqual([
+      ACTIVE_PRO_SUB,
+      'paying.member@example.com',
+      'pro.addon@example.com',
+    ].sort());
+  });
+
+  it('grants Pro allowance on a two-item Pro + add-on sub (even when add-on is item 0) and skips missing unit_amount', async () => {
+    const { PRO_MONTHLY_CREDITS } = await import('@/lib/mcp/packages');
+    const { targets } = await preview();
+    expect(targets.find((t) => t.email === 'pro.addon@example.com')).toMatchObject({ group: 'pro-sub', amount: PRO_MONTHLY_CREDITS });
+    expect(targets.map((t) => t.email)).not.toContain('unknown.amount@example.com');
   });
 
   it('an active GRANDFATHERED $99 Pro Member gets the same Pro allowance as a $149 subscriber; a $99 price on another product does not', async () => {

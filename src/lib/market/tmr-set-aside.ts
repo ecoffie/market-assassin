@@ -32,8 +32,12 @@
 export interface TmrSetAsideInput {
   /** The row names a specific contracting office (not a sub-agency/department rollup). */
   isOfficeLevel: boolean;
-  /** The row's own total (a subset can never exceed the whole). */
-  totalSpending: number;
+  /**
+   * The row's established parent total (`null` when not established, e.g. set-aside-only buyers
+   * outside the top-100 total pass). A subset can never exceed the whole: when both are known and
+   * `categorySetAside > totalSpending`, the inconsistency is logged and resolved as `null` (unknown).
+   */
+  totalSpending: number | null;
   /** Value from the set-aside category pass for this row's key; undefined = absent, finite number = reported. */
   categorySetAside: number | undefined;
   /** The set-aside category pass ran and returned HTTP 200. */
@@ -42,6 +46,8 @@ export interface TmrSetAsideInput {
   passComplete: boolean;
   /** The row's key comes from the same awarding_subagency category (absence can mean 0). */
   keyIsCategoryKey: boolean;
+  /** Optional buyer identifier included in inconsistency warnings. */
+  buyerLabel?: string;
 }
 
 export function resolveTmrSetAside(input: TmrSetAsideInput): number | null {
@@ -52,9 +58,103 @@ export function resolveTmrSetAside(input: TmrSetAsideInput): number | null {
   // buyer, <= 0 is an established $0 net set-aside even on a truncated/non-category pass.
   if (typeof input.categorySetAside === 'number' && Number.isFinite(input.categorySetAside)) {
     if (input.categorySetAside <= 0) return 0;
-    return input.totalSpending > 0 ? Math.min(input.totalSpending, input.categorySetAside) : input.categorySetAside;
+    // Set-aside spend can NEVER exceed its parent total. When the data says otherwise,
+    // log the inconsistency and return unknown (`null`) — never clamp to 100% and never
+    // return a set-aside larger than the total it belongs to (Issue #3173).
+    if (
+      typeof input.totalSpending === 'number'
+      && Number.isFinite(input.totalSpending)
+      && input.totalSpending >= 0
+      && input.categorySetAside > input.totalSpending
+    ) {
+      console.warn(
+        `[tmr-set-aside] inconsistent set-aside spend exceeds parent total (${input.buyerLabel || 'unknown buyer'}): setAside=${input.categorySetAside} > total=${input.totalSpending} — treating as unknown`,
+      );
+      return null;
+    }
+    return input.categorySetAside;
   }
   return input.passComplete && input.keyIsCategoryKey ? 0 : null;
+}
+
+export type TotalSpendStatus = 'verified' | 'sampled' | 'unverified' | 'unknown';
+
+export interface PopupSpendRow {
+  id?: string;
+  name?: string;
+  contractingOffice?: string;
+  totalSpending?: number | null;
+  savedTotalSpending?: number | null;
+  sampledTotalSpending?: number | null;
+  setAsideSpending?: number | null;
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+  snapshot_has_total?: boolean;
+  spend_scope_label?: string | null;
+  /** True when spending was distributed by a static formula rather than sampled from awards. */
+  isEstimated?: boolean;
+}
+
+export interface ClassifiedTotalSpend {
+  amount: number | null;
+  status: TotalSpendStatus;
+}
+
+const finitePositive = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+
+const finiteNonNegative = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+
+/**
+ * Classify both the displayed Total Spend amount AND its honest provenance status for the
+ * Market Research pop-ups (AgencyDrawer + StartTrackingModal):
+ * - `verified`   — authoritative `agency_category` tier total (`savedTotalSpending`).
+ * - `sampled`    — genuinely sampled from awards (`office_sampled` without `isEstimated`,
+ *                  or `agency_sampled` with a positive `sampledTotalSpending`).
+ * - `unverified` — figure whose provenance is unverified (missing/null `totalSpendingBasis`
+ *                  or formula-estimated `isEstimated: true`); must NEVER be labeled as a sample.
+ * - `unknown`    — no established total (`null`, renders "—").
+ */
+export function classifyTotalSpending(row: PopupSpendRow): ClassifiedTotalSpend {
+  if (row.isEstimated === true) {
+    const est = finitePositive(row.totalSpending) ?? finitePositive(row.sampledTotalSpending);
+    return est !== null ? { amount: est, status: 'unverified' } : { amount: null, status: 'unknown' };
+  }
+
+  if (row.totalSpendingBasis === 'agency_category') {
+    if (row.savedTotalSpending === null) {
+      return { amount: null, status: 'unknown' };
+    }
+    const verified = finiteNonNegative(row.savedTotalSpending);
+    if (verified !== null) return { amount: verified, status: 'verified' };
+    if (row.savedTotalSpending === undefined) {
+      const fallback = finiteNonNegative(row.totalSpending);
+      if (fallback !== null) return { amount: fallback, status: 'verified' };
+      if (row.totalSpending === null) return { amount: null, status: 'unknown' };
+      // Metadata-only hint call (no amount fields provided) with verified basis.
+      return { amount: null, status: 'verified' };
+    }
+    return { amount: null, status: 'unknown' };
+  }
+
+  if (row.totalSpendingBasis === 'agency_sampled') {
+    const sampled = finitePositive(row.sampledTotalSpending);
+    return sampled !== null ? { amount: sampled, status: 'sampled' } : { amount: null, status: 'unknown' };
+  }
+
+  if (row.totalSpendingBasis === 'office_sampled') {
+    const sampled = finitePositive(row.sampledTotalSpending) ?? finitePositive(row.totalSpending);
+    if (sampled !== null) return { amount: sampled, status: 'sampled' };
+    if (row.totalSpending === undefined && row.sampledTotalSpending === undefined) {
+      return { amount: null, status: 'sampled' };
+    }
+    return { amount: null, status: 'unknown' };
+  }
+
+  // Missing / null / unrecognized basis: never label as sampled or verified.
+  const amount = finitePositive(row.savedTotalSpending) ?? finitePositive(row.totalSpending);
+  if (amount !== null) return { amount, status: 'unverified' };
+  return { amount: null, status: 'unknown' };
 }
 
 /**
@@ -64,25 +164,56 @@ export function resolveTmrSetAside(input: TmrSetAsideInput): number | null {
  * - Rollup whose tier/parent check rejected the merged category total (`totalSpendingBasis === 'agency_sampled'`):
  *   ONLY the row's own award sample (`sampledTotalSpending`) when positive, or `null` ("—", unknown)
  *   when unsampled — never the rejected merged category total (`totalSpending`) labelled as sampled.
- * - Office rows (`office_sampled`) or legacy rows without a basis: `totalSpending`.
+ * - Office rows (`office_sampled`) or legacy rows without a basis: positive `totalSpending`, or `null`.
  */
-export function displayTotalSpending(row: {
-  totalSpending?: number | null;
-  savedTotalSpending?: number | null;
-  sampledTotalSpending?: number | null;
-  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
-}): number | null {
-  if (row.savedTotalSpending != null) return row.savedTotalSpending;
-  if (row.totalSpendingBasis === 'agency_sampled') {
-    return typeof row.sampledTotalSpending === 'number'
-      && Number.isFinite(row.sampledTotalSpending)
-      && row.sampledTotalSpending > 0
-      ? row.sampledTotalSpending
+export function displayTotalSpending(row: PopupSpendRow): number | null {
+  return classifyTotalSpending(row).amount;
+}
+
+export interface ReconciledPopupSpend {
+  totalSpending: number | null;
+  totalStatus: TotalSpendStatus;
+  setAsideSpending: number | null;
+  setAsideInconsistent: boolean;
+}
+
+/**
+ * Reconcile Total Spending and Set-Aside Spending for Market Research pop-ups (AgencyDrawer
+ * and StartTrackingModal). Set-aside spend can NEVER exceed its parent total: when the data
+ * says otherwise, log the inconsistency and present set-aside as unknown (`null` → "—"),
+ * never displaying both numbers side-by-side (Issue #3173).
+ */
+export function reconcilePopupSpend(row: PopupSpendRow): ReconciledPopupSpend {
+  const { amount: totalSpending, status: totalStatus } = classifyTotalSpending(row);
+  const rawSetAside =
+    typeof row.setAsideSpending === 'number' && Number.isFinite(row.setAsideSpending)
+      ? row.setAsideSpending
       : null;
+
+  const parentBound =
+    totalSpending !== null
+      ? totalSpending
+      : (row.totalSpending === 0 && row.totalSpendingBasis !== 'agency_sampled' ? 0 : null);
+
+  if (parentBound !== null && rawSetAside !== null && rawSetAside > parentBound) {
+    const buyer = row.contractingOffice || row.name || row.id || 'unknown buyer';
+    console.warn(
+      `[market-research] inconsistent spend in pop-up (${buyer}): setAsideSpending=${rawSetAside} exceeds totalSpending=${parentBound} (basis=${row.totalSpendingBasis ?? 'unverified'}) — showing set-aside as unknown`,
+    );
+    return {
+      totalSpending,
+      totalStatus,
+      setAsideSpending: null,
+      setAsideInconsistent: true,
+    };
   }
-  return typeof row.totalSpending === 'number' && Number.isFinite(row.totalSpending)
-    ? row.totalSpending
-    : null;
+
+  return {
+    totalSpending,
+    totalStatus,
+    setAsideSpending: rawSetAside,
+    setAsideInconsistent: false,
+  };
 }
 
 /**

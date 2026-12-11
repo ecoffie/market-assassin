@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   ilikeCalled: false,
   countNull: false,
   claimedError: null as string | null,
+  selectError: null as string | null,
   injectForeignRowOnSelect: null as Row | null,
 }));
 
@@ -50,6 +51,9 @@ vi.mock('@supabase/supabase-js', () => ({
       let headCount = false;
       const preds: Array<(r: Row) => boolean> = [];
       const exec = () => {
+        if (op === 'select' && !headCount && state.selectError) {
+          return { data: null, error: { message: state.selectError } };
+        }
         const matched = state.rows.filter((r) => preds.every((fn) => fn(r)));
         if (op === 'delete') {
           state.rows = state.rows.filter((r) => !preds.every((fn) => fn(r)));
@@ -117,6 +121,7 @@ beforeEach(() => {
   state.ilikeCalled = false;
   state.countNull = false;
   state.claimedError = null;
+  state.selectError = null;
   state.injectForeignRowOnSelect = null;
 });
 
@@ -168,5 +173,12 @@ describe('linked-emails exact owner matching (no SQL wildcard leakage)', () => {
     const emails = await getLinkedEmails('sam_lee@example.com');
     expect(emails).toEqual(['sam_lee@example.com', 'own-billing@example.com']);
     expect(emails).not.toContain('stranger@example.com');
+  });
+
+  it('getLinkedEmails with requireComplete throws on lookup error instead of silently returning only owner', async () => {
+    state.selectError = 'postgres connection reset by peer';
+    await expect(getLinkedEmails('sam_lee@example.com', { requireComplete: true }))
+      .rejects.toThrow('Linked billing addresses unavailable');
+    await expect(getLinkedEmails('sam_lee@example.com')).resolves.toEqual(['sam_lee@example.com']);
   });
 });

@@ -12,12 +12,20 @@ describe('totalSpendingHint', () => {
     expect(totalSpendingHint({ totalSpendingBasis: 'agency_category', spend_scope_label: 'PSC 1385, 1386 (from term "EOD")' }))
       .toBe('All contracts in PSC 1385, 1386 (from term "EOD") (no set-aside filter)');
   });
-  it('an office or a sampled rollup is described as sampled, never "all contracts"', () => {
-    for (const basis of ['office_sampled', 'agency_sampled', undefined] as const) {
-      const hint = totalSpendingHint({ totalSpendingBasis: basis, spend_scope_label: 'NAICS 484230' });
-      expect(hint).toBe('Sampled from awards in NAICS 484230, not a complete total');
-      expect(hint).not.toMatch(/All contracts/);
-    }
+  it('an office or a sampled rollup with an award sample is described as sampled, never "all contracts"', () => {
+    expect(totalSpendingHint({ totalSpendingBasis: 'office_sampled', spend_scope_label: 'NAICS 484230' }))
+      .toBe('Sampled from awards in NAICS 484230, not a complete total');
+    expect(totalSpendingHint({ totalSpendingBasis: 'agency_sampled', sampledTotalSpending: 1_500_000, spend_scope_label: 'NAICS 484230' }))
+      .toBe('Sampled from awards in NAICS 484230, not a complete total');
+  });
+  it('an unverified total (missing basis) or unsampled agency_sampled row is never labeled as sampled', () => {
+    const unverified = totalSpendingHint({ totalSpendingBasis: undefined, totalSpending: 900e6, spend_scope_label: 'NAICS 484230' });
+    expect(unverified).toBe('Unverified total in NAICS 484230');
+    expect(unverified).not.toMatch(/Sampled from awards|All contracts/);
+
+    const unsampled = totalSpendingHint({ totalSpendingBasis: 'agency_sampled', spend_scope_label: 'NAICS 484230' });
+    expect(unsampled).toBe('Not established for this buyer in NAICS 484230');
+    expect(unsampled).not.toMatch(/Sampled from awards|All contracts/);
   });
   it('promises saving only when the snapshot carries the total', () => {
     expect(totalSpendingHint({ totalSpendingBasis: 'agency_category', spend_scope_label: 'NAICS 484230', snapshot_has_total: true }))

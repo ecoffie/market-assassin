@@ -19,6 +19,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireGovBuyer } from '@/lib/gov-buyer/auth';
 import { measuredCapableDepth } from '@/lib/gov-buyer/capable-depth';
+import { DEFAULT_EVALUATION_LIMIT } from '@/lib/gov-buyer/evaluation-bound';
 import { runMarketResearch } from '@/lib/gov-buyer/market-research';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,14 @@ export async function GET(request: NextRequest) {
   const state = sp.get('state') || undefined;
   const setAside = sp.get('setAside') || undefined;
   const includeEmerging = sp.get('includeEmerging') !== 'false';
-  const limit = Math.min(Number(sp.get('limit')) || 200, 500);
+  const rawLimit = Number(sp.get('limit'));
+  const displayLimit = Math.min(
+    Math.max(1, Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : DEFAULT_EVALUATION_LIMIT),
+    500,
+  );
+  // Decouple evaluation sample from a smaller display limit (#3181) while still
+  // allowing wider requests (e.g. limit=500 from the gov-buyer UI / memo export).
+  const evaluationLimit = Math.max(DEFAULT_EVALUATION_LIMIT, displayLimit);
 
   const auth = await requireGovBuyer(request, email);
   if (!auth.ok) return auth.response;
@@ -43,8 +51,22 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const result = await runMarketResearch({ naics, state, setAside, includeEmerging, limit });
-    return NextResponse.json({ success: true, ...result, capableDepth: measuredCapableDepth(result) });
+    const result = await runMarketResearch({
+      naics,
+      state,
+      setAside,
+      includeEmerging,
+      limit: evaluationLimit,
+    });
+    const businesses = Array.isArray(result.businesses)
+      ? result.businesses.slice(0, displayLimit)
+      : result.businesses;
+    return NextResponse.json({
+      success: true,
+      ...result,
+      businesses,
+      capableDepth: measuredCapableDepth(result),
+    });
   } catch (err) {
     console.error('[gov-buyer/market-research]', err);
     return NextResponse.json(

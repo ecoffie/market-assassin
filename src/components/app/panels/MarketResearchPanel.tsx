@@ -39,7 +39,7 @@ import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
 
-import { displayTotalSpending } from '@/lib/market/tmr-set-aside';
+import { classifyTotalSpending, displayTotalSpending, reconcilePopupSpend, type PopupSpendRow } from '@/lib/market/tmr-set-aside';
 import { locationWideningNote } from '@/lib/market/location-widening-note';
 export { displayTotalSpending };
 import { mapLinkForOpportunity } from '@/lib/maps/map-links';
@@ -4194,6 +4194,8 @@ interface AgencyTableRow {
   spend_scope_label?: string | null;
   /** Server: how totalSpending was measured (only 'agency_category' is a complete total). */
   totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+  /** True when spending was distributed by a static formula rather than sampled from awards. */
+  isEstimated?: boolean;
 }
 
 // Sort lenses surfaced to the user. Slimmed May 23, 2026 per Eric:
@@ -4636,7 +4638,7 @@ export function AgencyTable({
           office_code: row.officeId || null,
           office_name: officeName,
           location: row.location || null,
-          set_aside_spending: row.setAsideSpending,
+          set_aside_spending: reconcilePopupSpend(row).setAsideSpending,
           contract_count: row.contractCount,
           sat_ratio: row.satRatio,
           pain_point_count: row.painPointCount,
@@ -4859,6 +4861,8 @@ export function AgencyTable({
         savedTotalSpending: r.savedTotalSpending ?? null,
         sampledTotalSpending: r.sampledTotalSpending ?? null,
         totalSpendingBasis: r.totalSpendingBasis ?? null,
+        spend_scope_label: r.spend_scope_label ?? null,
+        ...(r.isEstimated === true ? { isEstimated: true } : {}),
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
 
@@ -5289,7 +5293,15 @@ export function AgencyTable({
                     )}
                   </td>
                   <td className="text-right px-4 py-2 text-white font-bold">{formatRowCurrency(row.totalSpending)}</td>
-                  <td className="text-right px-4 py-2 text-emerald-400 font-semibold">{formatRowCurrency(row.setAsideSpending)}</td>
+                  <td className="text-right px-4 py-2 text-emerald-400 font-semibold">
+                    {formatRowCurrency(
+                      row.totalSpending !== null
+                      && row.setAsideSpending !== null
+                      && row.setAsideSpending > row.totalSpending
+                        ? null
+                        : row.setAsideSpending,
+                    )}
+                  </td>
                   <td className="text-right px-4 py-2">
                     {row.id?.startsWith('cat:') && row.contractCount === 0
                       ? <span className="text-slate-600" title="Authoritative spend total; this buyer's individual awards weren't sampled, so the contract count isn't available">—</span>
@@ -5609,6 +5621,11 @@ function AgencyDrawer({
   // toptier_code lookup we don't have inline here.
   const usaSpendingUrl = `https://www.usaspending.gov/search?keywords=${encodeURIComponent(row.parentAgency || row.contractingOffice || row.name)}`;
 
+  // Reconcile Total vs Set-Aside once per selected row so inconsistent figures
+  // (set-aside > displayed total) are logged once and rendered as unknown ("—"),
+  // never showing both numbers side-by-side (Issue #3173).
+  const popupSpend = useMemo(() => reconcilePopupSpend(row), [row]);
+
   // Close on Escape key — accessibility nicety matching the legacy
   // modal behavior. Cleanup on unmount + selection change so the
   // listener doesn't leak.
@@ -5662,11 +5679,15 @@ function AgencyDrawer({
             />
             <DrawerStat
               label="Set-Aside Spending"
-              value={formatRowCurrency(row.setAsideSpending)}
+              value={formatRowCurrency(popupSpend.setAsideSpending)}
               tone="emerald"
-              hint={row.setAsideSpending === null
-                ? 'Not established for this office — set-aside $ is measured at the agency level'
-                : 'Filtered to contracts matching your business type'}
+              hint={popupSpend.setAsideInconsistent
+                ? 'Not established — set-aside figure exceeds the displayed total'
+                : popupSpend.setAsideSpending === null
+                  ? (row.isRollup
+                    ? 'Not established for this buyer'
+                    : 'Not established for this office — set-aside $ is measured at the agency level')
+                  : 'Filtered to contracts matching your business type'}
             />
             <DrawerStat
               label="Total Contracts"
@@ -6653,27 +6674,16 @@ function ReportViewer({
  * assuming NAICS, and promises "saved if you track it" only when the row's signed snapshot actually
  * carries that total (snapshot_has_total, set by the server).
  */
-export function totalSpendingHint(row: {
-  spend_scope_label?: string | null;
-  snapshot_has_total?: boolean;
-  totalSpending?: number | null;
-  savedTotalSpending?: number | null;
-  sampledTotalSpending?: number | null;
-  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
-}): string {
+export function totalSpendingHint(row: PopupSpendRow): string {
   const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
-  // An agency_sampled rollup with explicitly no award sample (sampledTotalSpending === null, e.g.
-  // ambiguous category collision on a cat: row) or a set-aside-only buyer (totalSpending === null)
-  // displays "—" (unknown), never "Sampled from awards".
-  if (
-    (row.totalSpendingBasis === 'agency_sampled' && row.sampledTotalSpending === null)
-    || (row.totalSpending === null && row.savedTotalSpending == null)
-  ) {
+  const { status } = classifyTotalSpending(row);
+  if (status === 'unknown') {
     return `Not established for this buyer in ${scope}`;
   }
-  // Only an authoritative rollup (spending_by_category) is "all contracts". An office's figure and a
-  // rollup with no category match are built from the award SAMPLE (capped, possibly the set-aside pass).
-  const base = row.totalSpendingBasis === 'agency_category'
+  if (status === 'unverified') {
+    return `Unverified total in ${scope}`;
+  }
+  const base = status === 'verified'
     ? `All contracts in ${scope} (no set-aside filter)`
     : `Sampled from awards in ${scope}, not a complete total`;
   return row.snapshot_has_total ? `${base}. This is the total saved if you track it.` : base;
