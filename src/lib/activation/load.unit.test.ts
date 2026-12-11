@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { loadActivationData, isExcludedAccount, isEmailClick, isSuccessfulMainChatAnswer, OPEN_OPPORTUNITY_TOOLS } from './load';
 
 type Row = Record<string, unknown>;
@@ -204,7 +204,10 @@ describe('activation loader', () => {
   it('exclusions', () => {
     expect(isExcludedAccount('demo@getmindy.ai')).toBe(true);
     expect(isExcludedAccount('someone@govcongiants.com')).toBe(true);
-    expect(isExcludedAccount('westover105@gmail.com')).toBe(true); // advocate
+    // advocate (from the private registry, stubbed here: no real address in this public repo)
+    vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', JSON.stringify({ advocates: [{ email: 'advocate@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'] }));
+    expect(isExcludedAccount('advocate@example.org')).toBe(true);
+    vi.unstubAllEnvs();
     expect(isExcludedAccount('x@example.com')).toBe(true);
     expect(isExcludedAccount('buyer@acme.io')).toBe(false);
   });

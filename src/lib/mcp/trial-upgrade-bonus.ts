@@ -27,6 +27,7 @@ import { applyCreditOnce } from './credits';
 import { UPGRADE_BONUS_CREDITS } from './packages';
 import { subscriptionIdFromInvoice } from './team-pools';
 import { resolveInvoiceEmail, appTierForAmount } from './app-tier-subscription';
+import { appTierInvoiceLine } from '@/lib/billing/subscription-items';
 import { getStripe } from '@/lib/stripe';
 
 /** Subscription metadata key set by the trial-upgrade endpoint. */
@@ -73,10 +74,13 @@ export interface TrialUpgradeBonusDeps {
   apply?: typeof applyCreditOnce;
 }
 
-/** The Pro/Team price on the invoice's first line, else the amount paid. */
+/** The Pro/Team price on the invoice (any line), falling back to amount_paid only on a single-line invoice. */
 function invoiceTier(invoice: Stripe.Invoice): 'pro' | 'team' | null {
-  const line = invoice.lines?.data?.[0] as unknown as { price?: { unit_amount?: number | null } } | undefined;
-  return appTierForAmount(line?.price?.unit_amount ?? null) ?? appTierForAmount(invoice.amount_paid ?? null);
+  const appLine = appTierInvoiceLine(invoice);
+  if (appLine) return appTierForAmount(appLine.price?.unit_amount ?? null);
+  const lines = invoice.lines?.data ?? [];
+  if (lines.length <= 1) return appTierForAmount(invoice.amount_paid ?? null);
+  return null;
 }
 
 async function stripeHasEarlierPaidInvoice(invoice: Stripe.Invoice): Promise<boolean> {

@@ -49,9 +49,6 @@ function evidenceWeaveEnabledFor(email: string): boolean {
 const EVIDENCE_WEAVE_MAX_REQS = parseInt(process.env.EVIDENCE_WEAVE_MAX_REQS || '20', 10);
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
-// Fallback when the primary (70B, small daily quota) is rate-limited.
-const PROPOSAL_FALLBACK_MODEL = process.env.PROPOSAL_FALLBACK_MODEL || 'llama-3.1-8b-instant';
 const MAX_INPUT_CHARS = 40000;
 
 // ---- Prompt builder -------------------------------------------------

@@ -1,3 +1,4 @@
+import { competitionUpdateFor } from '@/lib/recompete/competition-backfill';
 /**
  * get_expiring_contracts: each returned award carries how it was competed, from its own record. The row columns
  * competition_type / number_of_offers are 0% filled by the sync (15/15 VA HVAC rows empty, 2026-11-27).
@@ -39,6 +40,16 @@ beforeEach(() => {
 });
 
 describe('competition on expiring contracts', () => {
+  it('ranks a backfilled 8(a) sole-source award first and matches it without a lookup', () => {
+    const stored = competitionUpdateFor('Z', {
+      award_id: 'Z', extent_competed_code: null, extent_competed: null,
+      set_aside: '8(A) SOLE SOURCE', number_of_offers_received: null,
+      fair_opportunity_limited_sources: null,
+    }, '2020-01-15T00:00:00Z');
+    expect(stored.competition_type).toBe('8(a) sole source');
+    expect(orderLookupCandidates([row('A'), { ...row('Z'), ...stored }], [], 'not_competed')[0]).toBe('Z');
+    expect(intentMatch(stored, { competition: 'not_competed' })).toBe('match');
+  });
   it('attaches each award\'s competition; offers null = not reported; a miss is unknown', async () => {
     queryMock.mockResolvedValue({ contracts: ['A', 'B', 'C', 'D'].map(row), total: 4, count: 4, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     const r = await expiringContracts({ naics: '238220', state: 'DC' }, opts);
@@ -53,7 +64,7 @@ describe('competition on expiring contracts', () => {
   it('rows past the cap are NOT looked up: competition null + counted not_checked (never unknown/zero)', async () => {
     const ids = Array.from({ length: COMPETITION_LOOKUP_CAP + 3 }, (_, i) => `R${i}`);
     queryMock.mockResolvedValue({ contracts: ids.map(row), total: ids.length, count: ids.length, duplicates_collapsed: 0, degraded: false, window: WINDOW });
-    const r = await expiringContracts({ naics: '238220' }, opts);
+    const r = await expiringContracts({ naics: '238220', limit: 60 }, opts);
     expect(lookup).toHaveBeenCalledTimes(COMPETITION_LOOKUP_CAP);
     // Equal set-aside and end date → the contract_id tie-break decides; exactly 3 rows are not checked.
     const unchecked = r.contracts.filter((c) => c.competition_status === 'not_checked');
@@ -205,7 +216,7 @@ describe('D1c: which rows get the capped lookup (order only; cap and budget unch
     const late = { ...row('36C24823P1069'), set_aside_type: 'SDVOSB', period_of_performance_current_end: '2027-04-30' };
     queryMock.mockResolvedValue({ contracts: [...early, late], total: 51, count: 51, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     const seen: string[] = [];
-    const res = await expiringContracts({ naics: '238220', eligible_set_asides: ['SDVOSB'] }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => { seen.push(id); return { extent_competed: 'A' }; } } });
+    const res = await expiringContracts({ naics: '238220', eligible_set_asides: ['SDVOSB'], limit: 60 }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => { seen.push(id); return { extent_competed: 'A' }; } } });
     expect(seen).toHaveLength(COMPETITION_LOOKUP_CAP);
     expect(seen[0]).toBe('36C24823P1069');
     expect(res.contracts.find((c) => c.contract_id === '36C24823P1069')!.competition_status).toBe('checked');

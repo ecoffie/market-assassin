@@ -58,8 +58,9 @@ import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info'
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { excludeDodRows, type CategoryRowIdentity } from '@/lib/market/category-dod-filter';
-import { countCategoryActivityRows, emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
-import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
+import { countCategoryActivityRows, emptyMarketResponse, isUsableCategoryRow, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
+import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap, getStateFromZip } from '@/lib/utils/usaspending-helpers';
+import { pickLocationWidening } from '@/lib/market/location-widening-note';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
 // Bounded per-agency contract-count calls (anchored rows, cache-miss only) push the
@@ -286,6 +287,7 @@ interface FindAgenciesAgency {
   subAgency?: string;
   parentAgency?: string;
   hasSpecificOffice?: boolean;
+  isEstimated?: boolean;
   agencyCode?: string;
   subAgencyCode?: string;
   officeId?: string;
@@ -388,6 +390,8 @@ interface TargetMarketResearchRow {
   isRollup?: boolean;
   /** True when satSpending was established (SAT category pass succeeded/covered this buyer, or sampled awards had SAT). */
   satEstablished?: boolean;
+  /** True when spending was distributed by a static formula (expandGenericDoDAgency) rather than sampled from awards. */
+  isEstimated?: boolean;
   satRatio: number;                // 0..1, for the "Easy Entry" badge
   /** Office row whose sub-agency ALSO has a rollup row here. Sum one or the other, never both. */
   coveredByRollup?: boolean;
@@ -408,6 +412,9 @@ interface FindAgenciesPayload {
   message?: string;
   /** At least one USAspending request errored: an empty `agencies` is unconfirmed. */
   upstream_failed?: boolean;
+  /** 1 = state only, 2 = + bordering, 3 = + extended region, 4 = nationwide. */
+  locationTier?: number;
+  searchedState?: string | null;
 }
 
 export async function POST(request: NextRequest) {
@@ -551,6 +558,13 @@ export async function POST(request: NextRequest) {
     const normStates = (Array.isArray(locationStates) ? locationStates : [])
       .map((s) => String(s).trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)).sort();
     const stateSuffix = normStates.length ? `|st:${normStates.join(',')}` : '';
+    // A ZIP with no States filter scopes find-agencies to the ZIP's state (then widens it
+    // when results are thin), so the ZIP's state is a different market too. Without it a
+    // ZIP search could be served another location's cached rows (and widening note).
+    const zipState = !normStates.length && typeof zipCode === 'string' && zipCode.trim()
+      ? getStateFromZip(zipCode)
+      : null;
+    const zipSuffix = zipState ? `|zip:${zipState}` : '';
 
     // SINGLE SOURCE OF TRUTH for the market scope. Every USASpending call below
     // derives its filter from THIS object — the $116B/FERC bug was the `states`
@@ -649,7 +663,10 @@ export async function POST(request: NextRequest) {
     // sv23 = rows carry sampledTotalSpending (own award sample, never the merged category total) so
     // agency_sampled rollups never show a rejected merged total, and setAsideSpending is capped against
     // the reconciled display total (tierTotal when established) so set-aside never exceeds displayed total.
-    const SPEND_SCHEMA_VERSION = 'sv23';
+    // sv24 = inconsistent set-aside > parent total resolves to null (unknown) and logs instead of
+    // silently clamping or exceeding the displayed sample total; formula-estimated DoD commands carry
+    // isEstimated so pop-ups never label them as award samples (Issue #3173).
+    const SPEND_SCHEMA_VERSION = 'sv24';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -664,7 +681,7 @@ export async function POST(request: NextRequest) {
     // so it splits the key the same way states do (no column — folded into the string).
     const dodSuffix = excludeDOD ? '|xdod' : '';
     const cacheKey = {
-      naics_code: `${cacheToken}${stateSuffix}${dodSuffix}|${SPEND_SCHEMA_VERSION}`,
+      naics_code: `${cacheToken}${stateSuffix}${zipSuffix}${dodSuffix}|${SPEND_SCHEMA_VERSION}`,
       psc_code: psc,
       business_type: effectiveBusinessType,
       veteran_status: veteranStatus || '',
@@ -728,6 +745,9 @@ export async function POST(request: NextRequest) {
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
             set_aside_complete: cacheRow.source_versions?.set_aside_complete === true,
+            // How far find-agencies widened a ZIP search (null on entries written before this field).
+            location_tier: typeof cacheRow.source_versions?.location_tier === 'number' ? cacheRow.source_versions.location_tier : null,
+            searched_state: typeof cacheRow.source_versions?.searched_state === 'string' ? cacheRow.source_versions.searched_state : null,
             cached: true,
             cache_age_ms: age,
             free_tier_limited: isFree && rows.length > FREE_TIER_ROW_LIMIT,
@@ -794,6 +814,8 @@ export async function POST(request: NextRequest) {
     const findData = await safeJson(findRes);
     const totalData = await safeJson(totalRes);
     const findAgenciesMs = Date.now() - findAgenciesStart;
+    // How far find-agencies widened a ZIP-only search (state → bordering → region → nationwide).
+    const locationWidening = pickLocationWidening(findData, totalData);
 
     // Upstream (find-agencies) timed out on a market too big to break down in the
     // budget. Tell the user how to make it succeed rather than dead-ending. The
@@ -933,7 +955,7 @@ export async function POST(request: NextRequest) {
     let departmentOutcome: RosterOutcome = 'not_fetched';
     // Bounded fetch helper with one retry for a slow/5xx category call. The
     // department total is the headline, so it's worth a second attempt.
-    const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number } & CategoryRowIdentity> | null> => {
+    const fetchCategory = async (category: string, retries = 0): Promise<{ results: Array<{ name: string; amount: number } & CategoryRowIdentity>; complete: boolean } | null> => {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
           const res = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_category', {
@@ -946,7 +968,11 @@ export async function POST(request: NextRequest) {
             // A 200 without a results ARRAY is not an answer — leave it null (failed)
             // so a malformed response can never count as a confirmed-empty roster.
             const payload = await res.json().catch(() => null);
-            if (Array.isArray(payload?.results)) return payload.results as Array<{ name: string; amount: number } & CategoryRowIdentity>;
+            if (Array.isArray(payload?.results)) {
+              const results = payload.results as Array<{ name: string; amount: number } & CategoryRowIdentity>;
+              const hasNext = payload?.page_metadata?.hasNext === true;
+              return { results, complete: results.length < 100 && !hasNext };
+            }
           }
         } catch { /* fall through to retry / null */ }
       }
@@ -962,22 +988,30 @@ export async function POST(request: NextRequest) {
           // Retry ONLY the department total (the headline). The sub-agency roster
           // enriches rows and can degrade gracefully, but a missing headline is the
           // silent-wrong-number bug — so give it a second chance.
-          const rawCatResults = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
-          if (!rawCatResults) continue;
+          const catResponse = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
+          if (!catResponse) continue;
+          const { results: rawCatResults, complete: catComplete } = catResponse;
+          // Assess row usability BEFORE Exclude-DoD filtering: any unusable/unparsed row
+          // (even a DoD-tagged one) means the response cannot confirm an empty market.
+          const allRawRowsUsable = rawCatResults.every(isUsableCategoryRow);
           // "Exclude DoD" applies to the category evidence too (USAspending has no
           // negation filter), so the roster, the department total and the
           // confirmed-empty decision describe the market the user selected.
           const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
           const tierMap = category === 'awarding_subagency' ? subagencyTierByKey : departmentTierByKey;
           for (const r of catResults) {
-            if (!r || typeof r !== 'object') continue;
-            const k = normalizeAgencyKey(r.name || '');
+            if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+            const rawName = typeof r.name === 'string' ? r.name : '';
+            const k = normalizeAgencyKey(rawName);
             if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0);
             if (k && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
               const slot = `${category}|${k}`;
               const identity = JSON.stringify([
-                (r.name || '').trim(), (r.code || '').trim(),
-                (r.agency_abbreviation || r.agency_slug || r.agency_name || '').trim(),
+                rawName.trim(), (typeof r.code === 'string' ? r.code : '').trim(),
+                (typeof r.agency_abbreviation === 'string' && r.agency_abbreviation.trim())
+                  || (typeof r.agency_slug === 'string' && r.agency_slug.trim())
+                  || (typeof r.agency_name === 'string' && r.agency_name.trim())
+                  || '',
               ]);
               if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierIdentityByKey.set(slot, identity); tierEntryByKey.set(slot, r); }
               else if (tierIdentityByKey.get(slot) !== identity) tierMap.set(k, null); // ambiguous buyer
@@ -987,24 +1021,28 @@ export async function POST(request: NextRequest) {
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
             for (const r of catResults) {
-              if (r && r.name && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
-                subagencyCategoryTotals.push({ name: r.name, amount: r.amount, parentAgency: r.agency_name || '' });
+              if (isUsableCategoryRow(r) && r.amount > 0) {
+                subagencyCategoryTotals.push({ name: r.name, amount: r.amount, parentAgency: typeof r.agency_name === 'string' ? r.agency_name : '' });
               }
             }
             // Assess emptiness from raw category rows (post Exclude-DoD), never the
-            // display-filtered roster: unnamed rows with spend, unparsed/missing amounts,
-            // and negative net obligations are NOT evidence of an empty market.
-            rosterOutcome = { count: countCategoryActivityRows(catResults) };
+            // display-filtered roster: unusable/unparsed rows, unnamed rows, negative
+            // net obligations, or a truncated page cannot confirm an empty market.
+            const activityCount = countCategoryActivityRows(catResults);
+            rosterOutcome = !allRawRowsUsable || (!catComplete && activityCount === 0)
+              ? 'failed'
+              : { count: activityCount };
           }
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
-            // Same raw-row emptiness rule: only explicit finite $0 rows leave it empty.
+            // Same raw-row emptiness rule: only complete, usable finite $0 rows leave it empty.
             departmentOutcome = { count: countCategoryActivityRows(catResults) };
+            if (!allRawRowsUsable || (!catComplete && departmentOutcome.count === 0)) {
+              departmentOutcome = 'failed';
+            }
             // Only mark the department total authoritative when EVERY row had a usable finite
             // amount; a malformed/null row mixed with valid rows leaves the subtotal partial.
-            const allDeptRowsValid = catResults.every(
-              (r) => Boolean(r && typeof r === 'object' && typeof r.amount === 'number' && Number.isFinite(r.amount)),
-            );
+            const allDeptRowsValid = allRawRowsUsable;
             // Discard malformed department aggregates entirely so a partial subtotal is never
             // promoted as an unqualified Relevant Spending headline.
             authoritativeMarketTotal = allDeptRowsValid
@@ -1537,23 +1575,28 @@ export async function POST(request: NextRequest) {
       // authoritative per-office set-aside source (FPDS rows carry unfiltered
       // obligations, static-expanded commands are a weighted split, sampled rows may
       // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
-      // Cap set-aside against the tier-specific total when established (never solely the
-      // larger merged department/category total), so Set-Aside Spend can never exceed the
-      // tier-specific Total Spend displayed in the drawer/modal. When no tier total is
-      // established, do NOT cap the verified aggregate down to an incomplete award sample
-      // (that would understate Set-Aside ranking).
-      const setAsideTotalCap = isOfficeLevel
-        ? totalSpending
-        : (tierTotal !== null ? tierTotal : totalSpending);
+      // Validate set-aside against this row's own displayed parent total:
+      // - verified tier total (`tierTotal`) when established;
+      // - else the row's own award sample (`officeOwnTotal`) when positive (what pop-ups display);
+      // - else `accurateTotal` when positive (what the main table cell shows when unsampled);
+      // - else `null` (parent total not established).
+      // When categorySetAside exceeds that parent total, resolveTmrSetAside logs the inconsistency and
+      // returns `null` (unknown) — never clamping to 100% and never returning set-aside > total.
+      const setAsideParentTotal = isOfficeLevel
+        ? (officeOwnTotal > 0 ? officeOwnTotal : null)
+        : (tierTotal !== null
+          ? tierTotal
+          : (officeOwnTotal > 0 ? officeOwnTotal : (accurateTotal > 0 ? accurateTotal : null)));
       const resolvedSetAside = resolveTmrSetAside({
         isOfficeLevel,
-        totalSpending: setAsideTotalCap,
+        totalSpending: setAsideParentTotal,
         categorySetAside: accurateSetAside,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
         // A findAgencies row's key may be a department name that never appears as an
         // awarding_subagency key, so its absence there proves nothing.
         keyIsCategoryKey: false,
+        buyerLabel: a.contractingOffice || a.subAgency || a.name,
       });
       // Keyword searches: ONLY USAspending category totals for this keyword — never
       // the NAICS-sample setAsideSpending (Eric: DOE $2B / NASA $6B on Set-Aside lens
@@ -1626,6 +1669,7 @@ export async function POST(request: NextRequest) {
         isSubAgency: !!a.subAgency && a.subAgency !== a.parentAgency,
         isRollup: isRollupRow,
         satEstablished: (typeof a.satSpending === 'number' && a.satSpending > 0) || (typeof a.satContractCount === 'number' && a.satContractCount > 0),
+        ...(a.isEstimated === true ? { isEstimated: true } : {}),
         satRatio,
       };
       if (isOfficeLevel) officeLevelRows.add(row);
@@ -1703,7 +1747,7 @@ export async function POST(request: NextRequest) {
       // Verify the set-aside entry's buyer identity agrees with this roster row so a same-named
       // sub-agency under another department cannot supply its spend or $0 to this buyer.
       // For a set-aside-only buyer (outside top-100 total, amount === null), its own set-aside
-      // entry is the source: require only that the set-aside key is unambiguous, and pass 0 as
+      // entry is the source: require only that the set-aside key is unambiguous, and pass null as
       // totalSpending cap so resolveTmrSetAside keeps the measured set-aside figure uncapped.
       const rosterEntry = tierEntryByKey.get(`awarding_subagency|${key}`);
       const setAsideEntry = setAsideEntryByKey.get(key);
@@ -1715,11 +1759,12 @@ export async function POST(request: NextRequest) {
           && categoryEntriesMatch(rosterEntry, setAsideEntry);
       const setAsideSpending = resolveTmrSetAside({
         isOfficeLevel: false,
-        totalSpending: amount !== null ? (subagencyTierByKey.get(key) ?? amount) : 0,
+        totalSpending: amount !== null ? (subagencyTierByKey.get(key) ?? null) : null,
         categorySetAside: setAsideIdentityOk ? setAsideCatByKey[key] : undefined,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
         keyIsCategoryKey: setAsideIdentityOk, // unambiguous, identity-compatible awarding_subagency key
+        buyerLabel: name,
       });
       const satEstablished = satPassEstablished
         && (satPassComplete || Object.prototype.hasOwnProperty.call(satCatByKey, key));
@@ -1928,6 +1973,8 @@ export async function POST(request: NextRequest) {
             set_aside_complete: setAsideComplete,
             // What the stored totals were measured for: a cache hit signs snapshots with THIS scope.
             spend_scope: spendScope,
+            location_tier: locationWidening.location_tier,
+            searched_state: locationWidening.searched_state,
           },
         }, { onConflict: 'naics_code,psc_code,business_type,veteran_status' });
     } catch (cacheWriteErr) {
@@ -1963,6 +2010,9 @@ export async function POST(request: NextRequest) {
       // panel show coverage instead of asking the user to manage codes. Built once
       // above (keywordCoveragePayload) so the cache write persists the same shape.
       keyword_coverage: keywordCoveragePayload,
+      // find-agencies locationTier: 1 = ZIP's state only, 2 = + bordering, 3 = + region, 4 = nationwide.
+      location_tier: locationWidening.location_tier,
+      searched_state: locationWidening.searched_state,
       cached: false,
       generation_ms: Date.now() - startedAt,
       source_versions: {

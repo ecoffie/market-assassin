@@ -155,6 +155,56 @@ describe('Q3: confirmed-empty inspects raw category rows, never display-filtered
     expect(json.empty_confirmed).toBe(true);
     expect(json.total_count).toBe(0);
   });
+
+  it('unusable unnamed/null-name roster or department rows with $0 → unknown, NEVER confirmed empty', async () => {
+    stubUpstreams({
+      roster: [{ name: '', amount: 0 }],
+      department: [],
+    });
+    const json1 = await call();
+    expect(json1.empty_confirmed).toBe(false);
+    expect(json1.total_count).toBeNull();
+
+    stubUpstreams({
+      roster: [],
+      department: [{ name: null, amount: 0 }],
+    });
+    const json2 = await call();
+    expect(json2.empty_confirmed).toBe(false);
+    expect(json2.total_count).toBeNull();
+  });
+
+  it('Exclude DoD: a malformed/unusable DoD-tagged roster row still makes the result unknown, NEVER confirmed empty', async () => {
+    stubUpstreams({
+      roster: [{ name: 'Department of the Army', agency_abbreviation: 'DOD', amount: null }],
+      department: [],
+    });
+    const json = await call({ excludeDOD: true });
+    expect(json.empty_confirmed).toBe(false);
+    expect(json.total_count).toBeNull();
+  });
+
+  it('Exclude DoD: a truncated page-1 roster of DoD rows (hasNext: true) is NOT confirmed empty', async () => {
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      const body = JSON.parse(String(init?.body || '{}'));
+      if (u.includes('/api/usaspending/find-agencies')) return ok(EMPTY_OK);
+      if (u.includes('spending_by_category')) {
+        if (body.category === 'awarding_subagency' && !body.filters?.set_aside_type_codes && !body.filters?.award_amounts) {
+          return ok({
+            results: [{ name: 'Department of the Army', agency_abbreviation: 'DOD', amount: 5_000_000 }],
+            page_metadata: { hasNext: true },
+          });
+        }
+        return ok({ results: [], page_metadata: { hasNext: false } });
+      }
+      return ok({ results: [] });
+    }));
+    const json = await call({ excludeDOD: true });
+    expect(json.empty_confirmed).toBe(false);
+    expect(json.total_count).toBeNull();
+  });
 });
 
 describe('Q3: resolveTmrSetAside distinguishes reported non-positive obligations from absence', () => {
@@ -227,8 +277,8 @@ describe('Q3b: pop-up/drawer totals reconcile with their source and set-aside ca
     expect(row.totalSpendingBasis).toBe('agency_sampled');
     // Drawer must show the row's own sample ($1.5M), never the rejected $50M merged category total.
     expect(displayTotalSpending(row)).toBe(1_500_000);
-    // Verified set-aside aggregate ($5M) stays intact for ranking rather than being truncated to the partial award sample.
-    expect(row.setAsideSpending).toBe(5_000_000);
+    // Set-aside ($5M) exceeds the row's displayed total ($1.5M) → inconsistency is unknown (null), never displayed > total.
+    expect(row.setAsideSpending).toBeNull();
   });
 
   it('a same-named buyer under a different department in the set-aside pass never establishes $0 or spend for this row', async () => {
@@ -268,7 +318,7 @@ describe('Q3b: pop-up/drawer totals reconcile with their source and set-aside ca
     expect(totalSpendingHint(row)).not.toMatch(/Sampled from awards|All contracts/);
   });
 
-  it('set-aside on a tier-matched sub-agency rollup is capped at its tier-specific displayed total, never the merged department total', async () => {
+  it('set-aside exceeding a tier-matched sub-agency rollup total is treated as unknown (null), never clamped or left larger', async () => {
     stubUpstreams({
       primary: { success: true, agencies: [energySubRow], upstream_failed: false, totalSpending: 1_000_000 },
       unrestricted: { success: true, agencies: [{ ...energySubRow, setAsideSpending: 1_500_000 }], upstream_failed: false, totalSpending: 1_500_000 },
@@ -281,8 +331,7 @@ describe('Q3b: pop-up/drawer totals reconcile with their source and set-aside ca
     expect(row).toBeTruthy();
     expect(row.savedTotalSpending).toBe(2_000_000);
     expect(displayTotalSpending(row)).toBe(2_000_000);
-    // Set-aside ($5M raw) MUST be capped at the displayed tier total ($2M), never the merged $50M!
-    expect(row.setAsideSpending).toBe(2_000_000);
-    expect(row.setAsideSpending).toBeLessThanOrEqual(displayTotalSpending(row)!);
+    // Set-aside ($5M raw) exceeds the displayed tier total ($2M) → unknown (null), never clamped to $2M or left at $5M.
+    expect(row.setAsideSpending).toBeNull();
   });
 });

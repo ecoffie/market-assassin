@@ -32,6 +32,7 @@ import { readAllPages } from '@/lib/paged-read';
 import { CHANGE_FIELD_LABEL, classifyLeaderboardMovement, type RankRow } from '@/lib/data-core/observation';
 import { readUeiCoverage, UEI_COVERAGE_BASIS, UEI_COVERAGE_KEYS } from '@/lib/data-core/uei-coverage';
 import { AWARDS_INGEST_STALE_DAYS, classifyFreshness, resolveAwardsIngestClocks } from '@/lib/awards-ingest/clocks';
+import { describeLaggardDebt, openLaggardDebt } from '@/lib/awards-ingest/laggard-debt';
 import {
   computeTotals,
   countUpstreamPublishers,
@@ -83,6 +84,7 @@ const CRON_JOBS = {
   contractorJobs: ['sync-contractor-jobs'],
   research: ['snapshot-multisite-nih', 'snapshot-multisite-darpa', 'snapshot-multisite-nsf'],
   gao: ['institute-gao-sync'],
+  gaoProtests: ['sync-gao-protests'],
   legislation: ['institute-legislation-sync'],
   dodSbir: ['sync-dod-sbir'],
   budgetIntel: ['sync-budget-intel'],
@@ -201,6 +203,8 @@ export async function GET(request: NextRequest) {
         ['events', hc('sam_events')],
         ['dodaac', hc('dodaac_directory')],
         ['dibbs', hc('dibbs_rfqs')],
+        ['gaoProtests', hc('gao_protest_decisions')],
+        ['gaoProtestsDecisionFound', hc('gao_protest_decisions', (q) => q.eq('text_status', 'decision_found'))],
         ['grants', hc('grants_cache')],
         ['jobPostings', hc('contractor_job_postings')],
         ['jobPostingsJsearch', hc('contractor_job_postings', (q) => q.eq('source', 'jsearch'))],
@@ -248,6 +252,8 @@ export async function GET(request: NextRequest) {
         ['forecasts', edgeValue(sb, 'agency_forecasts', 'updated_at')],
         ['events', edgeValue(sb, 'sam_events', 'extracted_at')],
         ['dibbs', edgeValue(sb, 'dibbs_rfqs', 'synced_at')],
+        ['gaoProtests', edgeValue(sb, 'gao_protest_decisions', 'loaded_at')],
+        ['gaoProtestsPubMax', edgeValue(sb, 'gao_protest_decisions', 'published_date')],
         ['grants', edgeValue(sb, 'grants_cache', 'synced_at')],
         ['jobPostings', edgeValue(sb, 'contractor_job_postings', 'last_seen_at')],
         ['dodaac', edgeValue(sb, 'dodaac_directory', 'updated_at')],
@@ -326,10 +332,14 @@ export async function GET(request: NextRequest) {
   // notes, so the warehouse's data date is read without scanning 65M BigQuery rows.
   const awardClocks = resolveAwardsIngestClocks({ notes: bqAwardsRow?.notes, lastBuilt: bqAwardsBuilt });
   const awardFreshness = classifyFreshness({ clocks: awardClocks, now: now.toISOString() });
+  // An uncovered laggard cohort (#3142) is a known hole recorded by the failed weekly run. While it is open the
+  // warehouse cannot read CURRENT, even when the clocks of an earlier run are still inside their window.
+  const laggardDebt = openLaggardDebt(bqAwardsRow?.notes, awardClocks);
   const awardState: FreshnessState =
-    awardFreshness.status === 'healthy' ? 'CURRENT'
-      : awardFreshness.status === 'unmeasured' ? 'UNKNOWN'
-        : 'STALE'; // upstream_stale and ingest_broken both mean the data is behind
+    laggardDebt ? 'STALE'
+      : awardFreshness.status === 'healthy' ? 'CURRENT'
+        : awardFreshness.status === 'unmeasured' ? 'UNKNOWN'
+          : 'STALE'; // upstream_stale and ingest_broken both mean the data is behind
 
   // ── Control-plane helpers ─────────────────────────────────────────────────────
   const instances = controlPlane.instances ?? [];
@@ -529,7 +539,9 @@ export async function GET(request: NextRequest) {
           runAgeDays: awardFreshness.runAgeDays,
           staleAfterDays: AWARDS_INGEST_STALE_DAYS,
         },
+        ...(laggardDebt ? { laggardDebt } : {}),
         detail: [
+          ...(laggardDebt ? [describeLaggardDebt(laggardDebt)] : []),
           `ingest: ${awardFreshness.status}`
             + (awardFreshness.sourceAgeDays != null ? ` · source ${awardFreshness.sourceAgeDays}d behind` : '')
             + (awardFreshness.runAgeDays != null ? ` · last run ${awardFreshness.runAgeDays}d ago` : ''),
@@ -757,6 +769,16 @@ export async function GET(request: NextRequest) {
         detail: e.gaoPubMin && e.gaoPubMax ? `publication range ${e.gaoPubMin} → ${e.gaoPubMax}` : undefined }),
       surface: { state: 'customer_readable', tools: ['get_agency_intel', 'understand_customer'], note: 'reached as cited evidence behind sourced pain points' },
       upstreams: ['gao'], provenance: 'GAO reports RSS → institute_sources. Every row carries the GAO document number and URL.',
+    },
+    {
+      key: 'gao_protest_decisions', label: 'GAO bid protest decisions (published)', kind: 'source_corpus',
+      stored: c.gaoProtests, unit: 'decisions',
+      breakdown: [{ label: 'with the decision text located ("Matter of:")', count: c.gaoProtestsDecisionFound }],
+      headlineContribution: c.gaoProtests,
+      freshness: fresh({ asOf: e.gaoProtests, cadenceHours: 24, basis: 'MAX(gao_protest_decisions.loaded_at)', jobs: CRON_JOBS.gaoProtests,
+        detail: `Seeded from the KMisener90 CC-BY dataset (2009-05-04 → 2025-12-22); sync-gao-protests adds newly published decisions from gao.gov, one request per run. Newest published: ${e.gaoProtestsPubMax ?? 'unmeasured'}. Unmeasured until migration 20261204_gao_protest_decisions.sql is applied.` }),
+      surface: { state: 'internal_only', tools: [], note: 'no reader yet; planned for proposal evaluation' },
+      upstreams: ['gao'], provenance: 'Published GAO bid protest decisions only (unpublished dismissals are absent). Dataset rows cite repo + commit; collector rows cite gao.gov and the fetch date.',
     },
     {
       key: 'gao_historical', label: 'GAO testimonies — historical (1993–2000)', kind: 'source_corpus',

@@ -33,6 +33,8 @@ vi.mock('@/lib/app/workspace', () => ({
   resolveActiveWorkspace: async () => ({ workspaceId: state.workspace, asClient: false }),
   // The pursuit's author is a real (invited / team) member of its workspace in these scenarios.
   isUsableMemberOf: async () => true,
+  memberUsabilityOf: async () => 'usable',
+  WorkspaceAccessUnknownError: class extends Error {},
 }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({

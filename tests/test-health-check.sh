@@ -2,8 +2,8 @@
 # Daily Health Check - Automated Tests
 # Usage: ./test-health-check.sh
 
-BASE_URL="https://tools.govcongiants.org"
-PASSWORD="$ADMIN_PASSWORD"
+BASE_URL="https://getmindy.ai"
+: "${CRON_SECRET:?Set CRON_SECRET for the authenticated health checks}"
 PASS=0
 FAIL=0
 SKIP=0
@@ -30,7 +30,7 @@ echo ""
 
 # Test HC-01: Health check endpoint responds
 echo -n "HC-01 Endpoint responds... "
-RESULT=$(curl -s "$BASE_URL/api/cron/health-check?password=$PASSWORD" 2>/dev/null)
+RESULT=$(curl -s -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/health-check" 2>/dev/null)
 if echo "$RESULT" | jq -e '.results' > /dev/null 2>&1; then
   echo -e "${GREEN}PASS${NC}"
   ((PASS++))
@@ -41,7 +41,7 @@ fi
 
 # Test HC-02: Returns test results array
 echo -n "HC-02 Returns test results... "
-RESULT=$(curl -s "$BASE_URL/api/cron/health-check?password=$PASSWORD" 2>/dev/null)
+RESULT=$(curl -s -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/health-check" 2>/dev/null)
 COUNT=$(echo "$RESULT" | jq -r '.results | length')
 if [ "$COUNT" -gt 0 ]; then
   echo -e "${GREEN}PASS${NC} ($COUNT tests)"
@@ -53,7 +53,7 @@ fi
 
 # Test HC-03: Pass rate calculated
 echo -n "HC-03 Pass rate calculated... "
-RESULT=$(curl -s "$BASE_URL/api/cron/health-check?password=$PASSWORD" 2>/dev/null)
+RESULT=$(curl -s -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/health-check" 2>/dev/null)
 PASS_RATE=$(echo "$RESULT" | jq -r '.passRate // "0"')
 if [ "$PASS_RATE" != "0" ] && [ "$PASS_RATE" != "null" ]; then
   echo -e "${GREEN}PASS${NC} ($PASS_RATE)"
@@ -65,7 +65,7 @@ fi
 
 # Test HC-04: Critical flows tested
 echo -n "HC-04 Critical flows included... "
-RESULT=$(curl -s "$BASE_URL/api/cron/health-check?password=$PASSWORD" 2>/dev/null)
+RESULT=$(curl -s -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/health-check" 2>/dev/null)
 HAS_CRITICAL=$(echo "$RESULT" | jq -r '.results[] | select(.category == "Critical Flows") | .name' | head -1)
 if [ -n "$HAS_CRITICAL" ]; then
   echo -e "${GREEN}PASS${NC}"
@@ -77,7 +77,7 @@ fi
 
 # Test HC-05: Access control tested
 echo -n "HC-05 Access control tests... "
-RESULT=$(curl -s "$BASE_URL/api/cron/health-check?password=$PASSWORD" 2>/dev/null)
+RESULT=$(curl -s -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/health-check" 2>/dev/null)
 HAS_ACCESS=$(echo "$RESULT" | jq -r '.results[] | select(.category == "Access Control") | .name' | head -1)
 if [ -n "$HAS_ACCESS" ]; then
   echo -e "${GREEN}PASS${NC}"
@@ -89,7 +89,7 @@ fi
 
 # Test HC-06: HTML format works
 echo -n "HC-06 HTML format output... "
-RESULT=$(curl -s "$BASE_URL/api/cron/health-check?password=$PASSWORD&format=html" 2>/dev/null)
+RESULT=$(curl -s -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/health-check?format=html" 2>/dev/null)
 if echo "$RESULT" | grep -q "<!DOCTYPE html>"; then
   echo -e "${GREEN}PASS${NC}"
   ((PASS++))

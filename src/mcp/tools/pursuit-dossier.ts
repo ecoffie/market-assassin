@@ -227,7 +227,8 @@ export async function buildPursuitDossier(input: PursuitDossierInput): Promise<P
       : Promise.resolve({ value: null, degraded: false as boolean }),
   ]);
 
-  const degraded = [anchor, docs, depth, pricing, contacts, financials].some((s) => s.degraded);
+  const degraded = [anchor, docs, depth, pricing, contacts, financials].some((s) => s.degraded)
+    || depth.value?._meta?.degraded === true;
 
   // ── CONTACT: the people named in THIS solicitation outrank the directory ──
   // Measured on 36C24226Q0857: the CO (Jane.Doe@agency.example) is named 8x in

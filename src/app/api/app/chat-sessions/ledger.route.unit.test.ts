@@ -24,6 +24,7 @@ function builder(table: string) {
   q.select = () => q;
   q.delete = () => { deleting = true; return q; };
   q.eq = (k: string, v: unknown) => { f[k] = v; return q; };
+  q.or = () => q;
   q.in = () => q; q.limit = () => q; q.order = () => q; q.range = () => q;
   q.maybeSingle = async () => ({ data: state.sessions.find((s) => s.id === f.id) ?? null, error: null });
   q.then = (res: (v: unknown) => unknown) => {

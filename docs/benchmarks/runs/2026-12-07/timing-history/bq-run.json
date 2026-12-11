@@ -1,0 +1,12 @@
+{
+  "identity": "mindy-bigquery-read-only",
+  "run_at": "2026-12-07T08:31:01.933123+00:00",
+  "q1": {
+    "bytes_processed": 9050054865,
+    "bytes_billed": 9050259456,
+    "rows": 2691,
+    "job_id": "job_FniLF8gm8UOsEkBcHYkw1-P0BYbr"
+  },
+  "awards_found": 82,
+  "awards_missing": []
+}

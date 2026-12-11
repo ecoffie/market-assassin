@@ -16,6 +16,7 @@
  * access lasts exactly as long as the trial they were given.
  */
 import type Stripe from 'stripe';
+import { ADVOCATE_REGISTRY_UNAVAILABLE } from '@/lib/mindy/advocate-accounts';
 
 /** The Stripe product behind every Mindy app plan (Pro and Team, monthly/annual, trial links). */
 export const MINDY_APP_PRODUCT = 'prod_UI5RXVGKsdywuf';
@@ -103,7 +104,8 @@ export interface EndAccessDeps {
   listSubscriptionsForEmail(email: string): Promise<Stripe.Subscription[]>;
   /** Rows from the purchases table for this email. */
   listPurchases(email: string): Promise<Array<{ product_id: string | null; product_name: string | null }>>;
-  isAdvocate(email: string): boolean;
+  /** true / false, or null when the advocate registry is unavailable (then access is KEPT: check_failed). */
+  isAdvocate(email: string): boolean | null;
   revokePro(email: string): Promise<{ ok: boolean; failures: string[] }>;
   revokeTeam(email: string): Promise<{ ok: boolean; failure?: string }>;
 }
@@ -114,6 +116,8 @@ export interface EndAccessResult {
   revokedTeam: boolean;
   keep?: KeepReason;
   detail?: string;
+  /** A Pro/Team revocation write failed (as opposed to a lookup failing): the caller must not acknowledge the event. */
+  revokeFailed?: boolean;
 }
 
 /**
@@ -129,7 +133,9 @@ export async function endAppAccessIfNoOtherSource(
     return { action: 'not_applicable', ...none };
   }
   const normalized = email.toLowerCase().trim();
-  if (deps.isAdvocate(normalized)) return { action: 'kept', ...none, keep: 'advocate' };
+  const advocate = deps.isAdvocate(normalized);
+  if (advocate === null) return { action: 'kept', ...none, keep: 'check_failed', detail: ADVOCATE_REGISTRY_UNAVAILABLE };
+  if (advocate) return { action: 'kept', ...none, keep: 'advocate' };
 
   let subs: Stripe.Subscription[];
   let purchases: Array<{ product_id: string | null; product_name: string | null }>;
@@ -152,19 +158,21 @@ export async function endAppAccessIfNoOtherSource(
   // Team access goes when the Team sub ends and no other Team sub is live (Pro may still stay).
   let revokedTeam = false;
   let teamFailure: string | undefined;
+  let teamFailed = false;
   if (endedWasTeam && !otherTeam) {
     const r = await deps.revokeTeam(normalized);
     revokedTeam = r.ok;
-    if (!r.ok) teamFailure = r.failure;
+    if (!r.ok) { teamFailure = r.failure; teamFailed = true; }
   }
 
+  const teamFlag = teamFailed ? { revokeFailed: true as const } : {};
   if (others.length > 0) {
-    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'other_live_app_subscription', detail: teamFailure };
+    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'other_live_app_subscription', detail: teamFailure, ...teamFlag };
   }
   if (liveMembership) {
-    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'live_membership', detail: teamFailure };
+    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'live_membership', detail: teamFailure, ...teamFlag };
   }
-  if (lifetime) return { action: 'kept', revokedPro: false, revokedTeam, keep: 'lifetime_purchase', detail: teamFailure };
+  if (lifetime) return { action: 'kept', revokedPro: false, revokedTeam, keep: 'lifetime_purchase', detail: teamFailure, ...teamFlag };
 
   const r = await deps.revokePro(normalized);
   return {
@@ -173,5 +181,6 @@ export async function endAppAccessIfNoOtherSource(
     revokedTeam,
     ...(r.ok ? {} : { keep: 'check_failed' as const }),
     detail: [teamFailure, ...r.failures].filter(Boolean).join('; ') || undefined,
+    ...(r.ok && !teamFailed ? {} : { revokeFailed: true as const }),
   };
 }

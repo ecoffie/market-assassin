@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { emptyMarketResponse, isConfirmedEmpty, isMarketConfirmedEmpty, UNCONFIRMED_EMPTY_MESSAGE } from './find-agencies-outcome';
+import {
+  countCategoryActivityRows,
+  emptyMarketResponse,
+  isConfirmedEmpty,
+  isMarketConfirmedEmpty,
+  UNCONFIRMED_EMPTY_MESSAGE,
+} from './find-agencies-outcome';
 
 const EMPTY_OK = { success: true, agencies: [], upstream_failed: false };
 
@@ -29,8 +35,9 @@ describe('emptyMarketResponse — 0 only when every source confirms an empty mar
 });
 
 describe('isConfirmedEmpty — needs an explicit all-answered flag', () => {
-  it('only success + empty + upstream_failed === false confirms', () => {
+  it('only success + empty array + upstream_failed === false confirms', () => {
     expect(isConfirmedEmpty({ success: true, agencies: [], upstream_failed: false })).toBe(true);
+    expect(isConfirmedEmpty({ success: true, upstream_failed: false })).toBe(false); // missing agencies array is not confirmation
     expect(isConfirmedEmpty({ success: true, agencies: [] })).toBe(false); // missing flag is not confirmation
     expect(isConfirmedEmpty({ success: true, agencies: [], upstream_failed: true })).toBe(false);
     expect(isConfirmedEmpty({ success: false, agencies: [] })).toBe(false);
@@ -38,5 +45,21 @@ describe('isConfirmedEmpty — needs an explicit all-answered flag', () => {
   });
   it('the outage message cannot read as an empty market', () => {
     expect(UNCONFIRMED_EMPTY_MESSAGE).not.toMatch(/no matching agencies|no agencies/i);
+  });
+});
+
+describe('countCategoryActivityRows — unusable/unparsed rows never confirm empty', () => {
+  it('counts unnamed, blank, null, or non-string-name rows even when amount is 0', () => {
+    expect(countCategoryActivityRows([{ name: '', amount: 0 }])).toBe(1);
+    expect(countCategoryActivityRows([{ name: '   ', amount: 0 }])).toBe(1);
+    expect(countCategoryActivityRows([{ name: null, amount: 0 }])).toBe(1);
+    expect(countCategoryActivityRows([{ amount: 0 }])).toBe(1);
+    expect(countCategoryActivityRows([{ name: 123, amount: 0 }])).toBe(1);
+    expect(countCategoryActivityRows([Object.assign([], { name: 'Forest Service', amount: 0 })])).toBe(1);
+  });
+
+  it('only usable named rows with explicit finite amount === 0 leave count at 0', () => {
+    expect(countCategoryActivityRows([])).toBe(0);
+    expect(countCategoryActivityRows([{ name: 'Forest Service', amount: 0 }])).toBe(0);
   });
 });

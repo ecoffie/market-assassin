@@ -273,8 +273,9 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     var topCo=((sec.competition&&sec.competition.contractors)||[])[0]||null;
     var topAg=((sec.top_agencies)||[])[0]||null;
     var contacts=sec.contacts||null;
+    var agLabel = s.buying_agencies == null ? 'Unknown' : s.buying_agencies;
     var k1 = topCo ? '<div class="c"><div class="k">Top incumbent</div><div class="v g">'+mnum(topCo.total_obligated)+'</div><div class="n">'+h((topCo.recipient_name||'').split(' ').slice(0,2).join(' '))+'</div></div>'
-                   : '<div class="c"><div class="k">Buying agencies</div><div class="v">'+((s.buying_agencies)||0)+'</div><div class="n">in this market</div></div>';
+                   : '<div class="c"><div class="k">Buying agencies</div><div class="v">'+agLabel+'</div><div class="n">in this market</div></div>';
     var k4 = (contacts&&contacts.people&&contacts.people.length)
       ? '<div class="c"><div class="k">Who to call</div><div class="v">'+(s.contacts||contacts.people.length)+'</div><div class="n">'+h((contacts.agency||'').split(',')[0])+'</div></div>'
       : (topAg?('<div class="c"><div class="k">Top buyer</div><div class="v m">'+h((topAg.name||topAg.agency||'').split(',')[0])+'</div><div class="n">'+mnum(topAg.amount||topAg.total)+'</div></div>')
@@ -289,14 +290,16 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
         + '</div>';
     }
     var deg = d.degraded ? '<div class="rptwarn">\\u26a0 One data axis came back thin for this search, so the report notes it rather than showing a fabricated number. For a precise market total, search a 6-digit NAICS on the map.</div>' : '';
-    var fcCount=(s.forecasts)||0;
+    var fcCount = s.forecasts == null ? 0 : s.forecasts;
+    var fcLabel = s.forecasts == null ? 'Unknown' : s.forecasts;
+    var rcLabel = s.recompetes == null ? 'Unknown' : s.recompetes;
     body.innerHTML='<div class="rptbox"><div class="top"></div><div class="in">'
       + '<div class="rpthd">Market report \\u00b7 '+h(d.subject||'market')+'</div>'
       + '<div class="rptkpi">'+k1
-      +   '<div class="c"><div class="k">Coming Back</div><div class="v">'+((s.recompetes)||0)+'</div><div class="n">expiring primes</div></div>'
+      +   '<div class="c"><div class="k">Coming Back</div><div class="v">'+rcLabel+'</div><div class="n">expiring primes</div></div>'
       // Forecasts KPI is CLICKABLE — expands the actual matching upcoming buys inline (incl. the
       // location-less ones), so "coming work" is real rows, not just a count (Eric 2026-08-02).
-      +   '<button class="c ce" id="fcCard"'+(fcCount?'':' disabled')+'><div class="k">Coming Soon</div><div class="v">'+fcCount+'</div><div class="n">coming work'+(fcCount?' \\u00b7 show \\u25be':'')+'</div></button>'
+      +   '<button class="c ce" id="fcCard"'+(fcCount?'':' disabled')+'><div class="k">Coming Soon</div><div class="v">'+fcLabel+'</div><div class="n">coming work'+(fcCount?' \\u00b7 show \\u25be':'')+'</div></button>'
       +   k4
       + '</div>'
       + '<div id="fcList"></div>'

@@ -1,5 +1,7 @@
 import { resolvePlan, readCreditBalance } from '@/lib/access/current-plan';
 import { isProEmail } from '@/lib/access/require-pro';
+import { resolveAccessTriState } from '@/lib/access/resolve-access';
+import { resolvePayer } from '@/lib/mcp/payer';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserSession } from '@/lib/api-auth';
@@ -112,19 +114,52 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const [profile, plan, credits, proFeatures] = await Promise.all([
+  const [profile, plan, credits, proFeatures, accessTri, teamSeat] = await Promise.all([
     resolveProfile(email),
     resolvePlan(email).catch(() => null),
     readCreditBalance(email),
     isProEmail(email).catch(() => null),
+    resolveAccessTriState(email).catch(() => ({ level: 'unknown' as const, source: 'unknown' as const, trialEndsAt: null })),
+    resolvePayer(email)
+      .then((p) =>
+        p.kind === 'pool' || p.kind === 'selection_required' || p.kind === 'pool_unavailable'
+          ? true
+          : p.kind === 'personal'
+            ? false
+            : null,
+      )
+      .catch(() => null),
   ]);
+
+  // Fail-closed eligibility for the repeat-trial guard: true ONLY when every entitlement and trial
+  // source (KV, user_profiles, user_notification_settings, pooled Team seats) was read cleanly with
+  // zero errors and confirmed Free; false when confirmed paid/trial/team; null when ANY source
+  // could not be read (unknown is never "free").
+  const isConfirmedPaidOrTrial =
+    (plan !== null && plan !== 'free') ||
+    proFeatures === true ||
+    accessTri.level === 'pro' ||
+    teamSeat === true;
+  const trialCheckoutEligible: boolean | null = isConfirmedPaidOrTrial
+    ? false
+    : plan === 'free' && proFeatures === false && accessTri.level === 'free' && teamSeat === false
+      ? true
+      : null;
 
   // plan/credits power the signed-in header chip ("1,240 credits · Upgrade") and the pricing
   // page's "current plan". null = could not be read; the client shows nothing rather than 0.
   return NextResponse.json(
     // proFeatures = the SAME verdict the server's requirePro gate uses (Pro, Team, trial, staff), so
     // the map's __proGate lock never disagrees with the endpoint it fronts. null = unknown.
-    { email, name: profile.name, picture: profile.picture, plan, credits, proFeatures },
+    // trialEndsAt: the per-user (no-card) trial end from resolveAccessTriState, for the menu's plan
+    // line. null otherwise; a Stripe card trial's end is read from /api/app/billing/subscriptions.
+    // A pooled Team seat or a team/enterprise plan outranks a leftover Pro trial: invited members
+    // have no user_profiles.access_team, so the trial row alone would label a paying member "trial".
+    { email, name: profile.name, picture: profile.picture, plan, credits, proFeatures, trialCheckoutEligible,
+      trialEndsAt:
+        accessTri.source === 'trial' && teamSeat !== true && plan !== 'team' && plan !== 'enterprise'
+          ? accessTri.trialEndsAt
+          : null },
     { headers: { 'cache-control': 'no-store' } }
   );
 }

@@ -49,6 +49,13 @@ describe('endAppAccessIfNoOtherSource', () => {
     expect(d.revokePro).not.toHaveBeenCalled();
   });
 
+  it('advocate registry unavailable (isAdvocate null) keeps access as check_failed, never revokes', async () => {
+    const d = deps({ isAdvocate: () => null });
+    const r = await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), d);
+    expect(r).toMatchObject({ action: 'kept', keep: 'check_failed', detail: 'advocate registry unavailable' });
+    expect(d.revokePro).not.toHaveBeenCalled();
+  });
+
   it('keeps access when a lookup fails (never locks out a payer on an error)', async () => {
     const d = deps({ listPurchases: vi.fn(async () => { throw new Error('db down'); }) });
     expect(await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), d)).toMatchObject({ action: 'kept', keep: 'check_failed' });
@@ -62,5 +69,21 @@ describe('endAppAccessIfNoOtherSource', () => {
     const d2 = deps({ listSubscriptionsForEmail: vi.fn(async () => [sub('p1', 'active')]) });
     const r2 = await endAppAccessIfNoOtherSource('a@x.com', sub('t1', 'unpaid', { tier: 'team_monthly', amount: 49900 }), d2);
     expect(r2).toMatchObject({ revokedTeam: true, revokedPro: false, keep: 'other_live_app_subscription' });
+  });
+});
+
+describe('a failed revocation WRITE is reported, not kept as a lookup failure', () => {
+  it('revokePro failing sets revokeFailed; a lookup failure does not', async () => {
+    const failed = await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), deps({ revokePro: vi.fn(async () => ({ ok: false, failures: ['profile update failed: db down'] })) }));
+    expect(failed).toMatchObject({ action: 'kept', revokedPro: false, revokeFailed: true });
+    const lookup = await endAppAccessIfNoOtherSource('a@x.com', sub('s1', 'canceled'), deps({ listPurchases: vi.fn(async () => { throw new Error('boom'); }) }));
+    expect(lookup).toMatchObject({ action: 'kept', keep: 'check_failed' });
+    expect(lookup.revokeFailed).toBeUndefined();
+  });
+
+  it('a failed Team revoke is reported even when Pro is kept by another source', async () => {
+    const teamSub = sub('s_team', 'canceled', { tier: 'team' });
+    const r = await endAppAccessIfNoOtherSource('a@x.com', teamSub, deps({ revokeTeam: vi.fn(async () => ({ ok: false, failure: 'db down' })), listPurchases: vi.fn(async () => [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle' }]) }));
+    expect(r.revokeFailed).toBe(true);
   });
 });

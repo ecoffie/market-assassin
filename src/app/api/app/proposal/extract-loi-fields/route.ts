@@ -5,12 +5,13 @@ import { logToolError, ToolNames, AIProviders, classifyError } from '@/lib/tool-
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import type { LoiFields } from '@/lib/proposal/loi-fields';
 import { LOI_FIELDS_KEYS, dropPlaceholderRecipients } from '@/lib/proposal/loi-fields';
+import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 // Same cap as the compliance route — 50K chars (~12K tokens) is plenty for a
 // Sources Sought / RFI notice, which is short relative to a full RFP.
@@ -163,7 +164,7 @@ export async function POST(request: NextRequest) {
           },
         ],
         temperature: 0.1,
-        max_tokens: 2000,
+        ...groqChatParams(GROQ_MODEL, 2000),
         response_format: { type: 'json_object' },
       }),
     });

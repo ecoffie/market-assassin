@@ -23,6 +23,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { loadVaultContext, loadBidderProfileResult, filterRealRows } from '@/lib/proposal/loaders';
 import { embedVaultRow } from '@/lib/vault/embed-evidence';
 import { invalidateCapabilityVector } from '@/lib/alerts/capability-vector';
+import { acquireVaultWriteLease, captureVaultEpoch } from '@/lib/vault/write-fence';
 
 let _sb: SupabaseClient | null = null;
 function sb(): SupabaseClient {
@@ -232,6 +233,7 @@ export function buildPastPerformanceRow(input: SavePastPerformanceInput):
 }
 
 export async function savePastPerformance(input: SavePastPerformanceInput): Promise<SavePastPerformanceResult> {
+  const epoch = await captureVaultEpoch(input.userEmail);
   const built = buildPastPerformanceRow(input);
   if (!built.ok) {
     return { saved: false, error: built.error, ...(built.missing_fields ? { missing_fields: built.missing_fields } : {}), _meta: { grounded: false, degraded: false } };
@@ -239,11 +241,23 @@ export async function savePastPerformance(input: SavePastPerformanceInput): Prom
   // Writes go to the caller's OWN record only, never a coach's client workspace (vaultEmail is ignored).
   const owner = input.userEmail;
   const client = sb();
-  const { data, error } = await client
-    .from('user_past_performance')
-    .insert({ ...built.row, user_email: owner })
-    .select('id, contract_title, agency, scope_description, outcomes, role, relevance_keywords, naics_codes')
-    .maybeSingle();
+  // Same owner fence as the app's Vault routes: no row may be created while (or after, for a request
+  // that began before it) a complete Vault deletion runs.
+  const lease = await acquireVaultWriteLease(owner, epoch);
+  if (!lease.ok) {
+    return { saved: false, error: 'Could not save right now. Nothing was saved; retry shortly.', _meta: { grounded: false, degraded: true } };
+  }
+  let inserted;
+  try {
+    inserted = await client
+      .from('user_past_performance')
+      .insert({ ...built.row, user_email: owner })
+      .select('id, contract_title, agency, scope_description, outcomes, role, relevance_keywords, naics_codes')
+      .maybeSingle();
+  } finally {
+    await lease.release();
+  }
+  const { data, error } = inserted;
   if (error || !data) {
     console.error('[mcp/save_past_performance] insert failed:', error?.message);
     return { saved: false, error: 'Could not save right now. Nothing was saved; retry shortly.', _meta: { grounded: false, degraded: true } };

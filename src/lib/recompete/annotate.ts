@@ -15,6 +15,8 @@
  *   location — `place_of_performance_state` is USASpending's reported place of performance,
  *              exposed AS REPORTED (Eric, 2026-09-22: no free-text override, no alternate PoP
  *              authority). The source note says exactly that.
+ *   follow-on — a stored follow-on link (`predecessor_piid`, `followon_captured_at`) is withheld and a corrupt
+ *              NAICS reads as unknown: ~84% of stored links are wrong (#3153, unverified-follow-on.ts).
  *   value    — `potential_total_value` is the award CEILING only when a source reported one; the
  *              USASpending sync stores the obligated amount in that column, so an equal value is not
  *              a ceiling and is exposed as null with `ceiling_basis: 'not_established'`.
@@ -27,6 +29,7 @@ import { overlayRecompeteTiming, CAPTURE_START_BASIS } from './timing';
 import { parseAwardLineage, type AwardKind } from './award-lineage';
 import { isOneTimeConstruction, NOT_RECURRING, ONE_TIME_BASIS } from './one-time-project';
 import { contractCeiling, type CeilingBasis } from './contract-value';
+import { withholdUnverifiedFollowOn } from './unverified-follow-on';
 
 export const POP_SOURCE_NOTE = 'Place of performance as reported by USASpending.' as const;
 
@@ -87,7 +90,12 @@ export function recompeteRowAnnotations(row: AnnotatableRow, now: Date = new Dat
   };
 }
 
-/** Row + annotations. place_of_performance_state is passed through exactly as stored. */
+/**
+ * Row + annotations. place_of_performance_state is passed through exactly as stored. An unverified stored
+ * follow-on link never leaves this function (unverified-follow-on.ts): every customer surface that reads a
+ * recompete row through here inherits the guard.
+ */
 export function annotateRecompeteRow<T extends AnnotatableRow>(row: T, now: Date = new Date()): T & RecompeteRowAnnotations {
-  return { ...row, ...recompeteRowAnnotations(row, now) };
+  const shown = withholdUnverifiedFollowOn(row);
+  return { ...shown, ...recompeteRowAnnotations(shown, now) };
 }

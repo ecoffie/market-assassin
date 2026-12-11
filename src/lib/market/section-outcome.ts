@@ -26,7 +26,9 @@ export type SectionStatus =
   /** Timeout / upstream / query failure. The answer is UNKNOWN, never zero. */
   | 'failed'
   /** Not attempted because no defensible subject existed (P0 RC-2 rule). */
-  | 'withheld_no_subject';
+  | 'withheld_no_subject'
+  /** Could not be measured (no scope, unconfirmed count, or empty breakdown under a positive market total). Never zero. */
+  | 'not_measured';
 
 /** Why a section failed — for diagnostics, never for customer HTML. */
 export type SectionFailureKind = 'timeout' | 'upstream_error' | 'unknown';

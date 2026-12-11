@@ -387,6 +387,21 @@ describe('projection — shape fixtures for the other tools', () => {
     expect(p._meta).toEqual({ grounded: true, degraded: false, count: 1, total: 1, state_scope: 'pop', field_status: { naics: 'ok' } });
   });
 
+  it('lookup_sam_entity: registration_as_of and the dated-expiry host rule both reach ChatGPT (sam-expiry-as-of-date)', () => {
+    const raw = {
+      entity: { ueiSAM: 'ABC123DEF456', registrationStatus: 'Active', registrationExpirationDate: '2032-01-15', daysUntilExpiration: 40 },
+      host_rules: ['When you state the SAM registration expiry or days left, say it is per Mindy\'s copy of SAM.gov as of _meta.registration_as_of.'],
+      _meta: { grounded: true, degraded: false, mode: 'uei', source: 'local_registry', as_of: '2031-11-20T00:00:00Z', registration_as_of: '2031-11-20T00:00:00Z', lookup_status: 'found', timing_ms: 12 },
+    };
+    const p = projectChatgptResult('lookup_sam_entity', raw);
+    expect((p._meta as Record<string, unknown>).registration_as_of).toBe('2031-11-20T00:00:00Z');
+    expect(p.host_rules).toEqual(raw.host_rules);
+    expect(p._meta).not.toHaveProperty('timing_ms');
+    // Unknown stays null on ChatGPT too, so the host says "date of Mindy's copy unknown".
+    const unknown = projectChatgptResult('lookup_sam_entity', { ...raw, _meta: { ...raw._meta, registration_as_of: null } });
+    expect(unknown._meta).toHaveProperty('registration_as_of', null);
+  });
+
   it('get_solicitation_documents: the continuation token and scope_document reach ChatGPT unchanged (blocker #2)', () => {
     const raw = load('get_solicitation_documents');
     const withToken = {

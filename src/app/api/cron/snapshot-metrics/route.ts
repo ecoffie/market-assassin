@@ -31,6 +31,7 @@ import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { computeUeiCoverage } from '@/lib/data-core/uei-coverage';
 import { fetchAllStrict } from '@/lib/supabase/fetch-all-strict';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -70,6 +71,9 @@ export async function GET(request: NextRequest) {
   // dispatcher sends runs this job; a caller-set header never does.
   const auth = await authorizeCronRequest(request, { isTest: false });
   if (!auth.ok) return auth.response;
+  // Registry outage: no snapshot (an error the run log shows), never a snapshot with wrong customer counts.
+  const registryGate = metricsRegistryUnavailable();
+  if (registryGate) return registryGate;
   const supabase = sbRead();
   const url = new URL(request.url);
 

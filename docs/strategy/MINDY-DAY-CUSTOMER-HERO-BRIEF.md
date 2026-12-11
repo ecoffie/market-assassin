@@ -20,14 +20,13 @@ Ranked for hero fit. All are real external users (staff/test/advocate excluded).
 
 | Rank | Email | The story | Real signals |
 |------|-------|-----------|--------------|
-| **1 ⭐** | **hello@eganrose.com** | **8(a) firm actively PURSUING 14 contracts via Mindy** | 19 pursuits (14 "pursuing", not just tracking), 71 events, NAICS 5411xx (consulting) |
-| 2 | **proposals@griffincpl.com** | **WOSB running its whole BD pipeline on Mindy** | 62 pursuits tracked (most of any user), 144 events, NAICS 484/488/493/518210 (logistics/IT) |
-| 3 | **candice@capglobalworks.com** | Media/consulting firm, heavy daily use | 18 pursuits, 143 events, NAICS 5121xx/5411xx |
-| 4 | **david.elliott@oscedge.com** | **Native-American/Tribal firm, deepest engagement** | 205 events (highest!), 7 pursuits, NAICS 518210/5411xx (IT) |
+| **1 ⭐** | **customer K, address removed** | **8(a) firm actively PURSUING 14 contracts via Mindy** | 19 pursuits (14 "pursuing", not just tracking), 71 events, NAICS 5411xx (consulting) |
+| 2 | **customer L, address removed** | **WOSB running its whole BD pipeline on Mindy** | 62 pursuits tracked (most of any user), 144 events, NAICS 484/488/493/518210 (logistics/IT) |
+| 3 | **customer N, address removed** | Media/consulting firm, heavy daily use | 18 pursuits, 143 events, NAICS 5121xx/5411xx |
+| 4 | **customer M, address removed** | **Native-American/Tribal firm, deepest engagement** | 205 events (highest!), 7 pursuits, NAICS 518210/5411xx (IT) |
 
-**Recommended #1: eganrose** — "pursuing 14" shows real intent/action (the strongest
-true narrative), and the **8(a) angle resonates with the small-biz audience.** Griffin
-CPL (#2) is the volume story; OSCedge (#4) is the engagement + Tribal-cert story. All
+**Recommended #1: customer K** — "pursuing 14" shows real intent/action (the strongest
+true narrative), and the **8(a) angle resonates with the small-biz audience.** Customer L (#2) is the volume story; customer M (#4) is the engagement + Tribal-cert story. All
 three diversity certs (8(a), WOSB, Tribal) play well to the room.
 
 **Outreach order:** hit #1, #2, #4 in parallel (different stories, any one works). First

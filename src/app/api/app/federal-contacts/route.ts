@@ -24,6 +24,15 @@ import { osbpContactForAgency } from '@/lib/utils/command-info';
 import { isUsableContactCard, placeholderNameFilter, displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { withDodaacPrefix, dodaacPrefixOrExpr } from '@/lib/gov-contacts/dodaac-prefix';
 import { governmentBuyersOnly } from '@/lib/gov-contacts/contact-kind';
+import {
+  buyerTypePriority,
+  classifyDoeBuyerAffiliation,
+  isDoeContactQuery,
+  nonMoAndSharedDomainOrExpr,
+  sharedSiteDomainOrExpr,
+  unambiguousMoDomainOrExpr,
+  type DoeBuyerType,
+} from '@/lib/gov-contacts/mo-contractor';
 
 export const dynamic = 'force-dynamic';
 
@@ -305,24 +314,37 @@ export async function GET(request: NextRequest) {
     // back to the distinctive department keyword. (Eric, Jun 25 — same office
     // anchoring as the contacts directory.)
     const rosterCodes = await dodaacCodesForAgency(facetAgency);
-    let rosterQuery = sb
-      .from('federal_contacts')
-      .select('contact_fullname, contact_email, contact_phone, contact_title, role_category, solicitation_number, office, department_ind_agency')
-      .limit(8000);
-    if (rosterCodes.length > 0 && dodaacPrefixOrExpr(rosterCodes)) {
-      // DoD: need the DoDAAC in the solicitation number to decode the office.
-      // Shared trigram-indexed prefix predicate (dodaac-prefix.ts); '' = no valid code.
-      rosterQuery = rosterQuery
-        .not('solicitation_number', 'is', null)
-        .or(dodaacPrefixOrExpr(rosterCodes));
-    } else {
-      // Civilian: group by SAM's `office` column → require it, not a sol number.
-      const agencyKeyword = facetAgency.replace(/department of|dept of|the|,/gi, '').trim().split(/\s+/)[0] || facetAgency;
-      rosterQuery = rosterQuery
-        .not('office', 'is', null)
-        .ilike('department_ind_agency', `%${agencyKeyword}%`);
+    const useRosterDodaac = rosterCodes.length > 0 && !!dodaacPrefixOrExpr(rosterCodes);
+    const agencyKeyword = facetAgency.replace(/department of|dept of|the|,/gi, '').trim().split(/\s+/)[0] || facetAgency;
+    const ROSTER_PAGE = 1000;
+    const data: Record<string, string | null>[] = [];
+    for (let from = 0; from < 8000; from += ROSTER_PAGE) {
+      let rosterQuery = sb
+        .from('federal_contacts')
+        .select('contact_fullname, contact_email, contact_phone, contact_title, role_category, solicitation_number, office, sub_tier, department_ind_agency')
+        .order('id', { ascending: true })
+        .range(from, from + ROSTER_PAGE - 1);
+      if (useRosterDodaac) {
+        // DoD: need the DoDAAC in the solicitation number to decode the office.
+        // Shared trigram-indexed prefix predicate (dodaac-prefix.ts); '' = no valid code.
+        rosterQuery = rosterQuery
+          .not('solicitation_number', 'is', null)
+          .or(dodaacPrefixOrExpr(rosterCodes));
+      } else {
+        // Civilian: group by SAM's `office` column → require it, not a sol number.
+        rosterQuery = rosterQuery
+          .not('office', 'is', null)
+          .ilike('department_ind_agency', `%${agencyKeyword}%`);
+      }
+      const { data: page, error: pageErr } = await rosterQuery;
+      if (pageErr) {
+        console.error('[federal-contacts] office-roster page error:', pageErr.message);
+        break;
+      }
+      if (!page || page.length === 0) break;
+      data.push(...(page as Record<string, string | null>[]));
+      if (page.length < ROSTER_PAGE) break;
     }
-    const { data } = await rosterQuery;
     // Group contacts by decoded office, dropping overseas + dupes.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const byOffice = new Map<string, any[]>();
@@ -343,13 +365,26 @@ export async function GET(request: NextRequest) {
       const { role, pocLabel, roleCategory } = normalizeTitle(r.contact_title);
       // FM-07: fall back to the DB role_category when the title gave no specific bucket.
       const roleCategoryLabel = roleCategory || roleCategoryLabelFromDb(r.role_category);
+      const affiliation = classifyDoeBuyerAffiliation(r.contact_email, {
+        contact_title: r.contact_title,
+        office: r.office,
+        sub_tier: r.sub_tier,
+        solicitation_number: r.solicitation_number,
+      });
       const list = byOffice.get(office) || [];
-      list.push({
+      const card = {
         contact_fullname: displayContactName(r.contact_fullname) ?? r.contact_fullname, contact_email: r.contact_email,
         contact_phone: r.contact_phone, role, pocLabel, roleCategory: roleCategoryLabel,
         dodaac: dod?.dodaac || null,
-      });
+        buyerType: affiliation.buyerType as DoeBuyerType,
+        ...(affiliation.note ? { buyerTypeNote: affiliation.note } : {}),
+      };
+      if (affiliation.label) card.roleCategory = affiliation.label;
+      list.push(card);
       byOffice.set(office, list);
+    }
+    for (const list of byOffice.values()) {
+      list.sort((a, b) => buyerTypePriority(a.buyerType) - buyerTypePriority(b.buyerType));
     }
     // Offices with a real roster (3+), sorted by size.
     const offices = Array.from(byOffice.entries())
@@ -426,130 +461,190 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  let q = governmentBuyersOnly(placeholderNameFilter(sb
-    .from('federal_contacts')
-    .select(
-      'id, contact_fullname, contact_title, contact_email, contact_phone, department_ind_agency, office, sub_tier, role_category, solicitation_number',
-      { count: 'exact' },
-    )
-    // GOVERNMENT decision makers only. federal_contacts also holds ~82K
-    // private-entity registrant rows (a company name in sub_tier, NO federal
-    // agency, and — verified — ZERO of them carry an email). They surfaced junk
-    // like "DIANE FOREST → ASMPT NEXX, INC" on a name search. A real POC always
-    // has a department; requiring one drops the junk and loses no reachable
-    // contact.
-    .not('department_ind_agency', 'is', null)));
-  // Ghost-card guard: rows carrying a real email + agency whose contact_fullname is a SAM
-  // placeholder ("Telephone: 7175503112", "ELECTRONIC MAIL: x@y.gov", "Facsimile: 000...").
-  // Excluded IN THE QUERY by placeholderNameFilter above so `count` stays honest for the
-  // "N of M" label; isUsableContactCard below is the belt-and-suspenders for shapes the
-  // prefix match cannot express (bare role labels, unlabelled digit strings).
-
-  if (search) {
-    // Strip PostgREST .or() metacharacters so a stray comma/paren can't break the
-    // whole expression (or a value like "USDA-FAS" splitting on the dash is fine).
-    const safe = search.replace(/[,()%]/g, ' ').trim();
-    // name OR title — PLUS the agency AND the sub_tier (bureau) columns. sub_tier
-    // is how a bare bureau word actually lands: "forest" matches sub_tier
-    // "FOREST SERVICE" → the 585 real USDA Forest Service POCs (not just people
-    // surnamed Forest).
-    const parts = [
-      `contact_fullname.ilike.%${safe}%`,
-      `contact_title.ilike.%${safe}%`,
-      `department_ind_agency.ilike.%${safe}%`,
-      `sub_tier.ilike.%${safe}%`,
-    ];
-    // Acronym/sub-agency resolution: "usda" / "forest service" / "usfs" →
-    // department_ind_agency ILIKE %Agriculture% (federal_contacts keys civilian
-    // POCs by PARENT department, so the acronym never matched the raw text).
-    // dept AND sub_tier targets. A sub_tier hit (DLA/DHA/DISA) returns dept:[] on
-    // purpose — "dla" used to alias to "Department of Defense" -> keyword "Defense"
-    // -> ALL 56,521 DoD contacts (Air Force/Navy/Army rows for a DLA search).
-    const targets = agencySearchTargets(safe);
-    for (const kw of targets.dept) parts.push(`department_ind_agency.ilike.%${kw}%`);
-    for (const kw of targets.subTier) parts.push(`sub_tier.ilike.%${kw}%`);
-    q = q.or(parts.join(','));
-  }
-  // DoDAAC ANCHORING (the factual fix): DoD POCs in federal_contacts are ALL
-  // tagged "DEPT OF DEFENSE", so a sub-agency (DARPA, MDA, NAVAIR…) collapses to
-  // the whole department and shows the same DoD-wide people — the wrong contacts
-  // (@dla.mil under DARPA). But the solicitation_number's DoDAAC prefix
-  // identifies the REAL office (DARPA = HR0011, MDA = HQ08xx). When the target
-  // agency resolves to office codes in dodaac_directory, filter by those prefixes
-  // instead of the broad department label. (Eric, Jun 25 — competitors anchor on
-  // the office, not the department.)
-  let anchoredByDodaac = false;
-  // Most precise path: an explicit office DoDAAC anchors directly on it. This is
-  // how a USACE district card surfaces its own engineers instead of dept-wide DoD.
-  if (validDodaac) {
-    // Shared trigram-indexed prefix predicate (src/lib/gov-contacts/dodaac-prefix.ts).
-    q = withDodaacPrefix(q, validDodaac);
-    anchoredByDodaac = true;
-  }
-  if (agency && !anchoredByDodaac) {
-    const dodaacCodes = await dodaacCodesForAgency(agency);
-    // solicitation_number STARTS WITH a 6-char DoDAAC. Match any of the
-    // sub-agency's codes via the shared indexed predicate ('' = no valid code).
-    const orExpr = dodaacPrefixOrExpr(dodaacCodes);
-    if (orExpr) {
+  const dodaacCodes = !validDodaac && agency ? await dodaacCodesForAgency(agency) : [];
+  const orExpr = dodaacPrefixOrExpr(dodaacCodes);
+  const buildMainQuery = (opts: { partition?: 'fed' | 'shared' | 'mo'; head?: boolean } = {}) => {
+    let q = governmentBuyersOnly(placeholderNameFilter(sb
+      .from('federal_contacts')
+      .select(
+        opts.head
+          ? 'id'
+          : 'id, contact_fullname, contact_title, contact_email, contact_phone, department_ind_agency, office, sub_tier, role_category, solicitation_number',
+        opts.head ? { count: 'exact', head: true } : { count: 'exact' },
+      )
+      .not('department_ind_agency', 'is', null)));
+    if (search) {
+      const safe = search.replace(/[,()%]/g, ' ').trim();
+      const parts = [
+        `contact_fullname.ilike.%${safe}%`,
+        `contact_title.ilike.%${safe}%`,
+        `department_ind_agency.ilike.%${safe}%`,
+        `sub_tier.ilike.%${safe}%`,
+      ];
+      const targets = agencySearchTargets(safe);
+      for (const kw of targets.dept) parts.push(`department_ind_agency.ilike.%${kw}%`);
+      for (const kw of targets.subTier) parts.push(`sub_tier.ilike.%${kw}%`);
+      q = q.or(parts.join(','));
+    }
+    let anchoredByDodaac = false;
+    if (validDodaac) {
+      q = withDodaacPrefix(q, validDodaac);
+      anchoredByDodaac = true;
+    }
+    if (agency && !anchoredByDodaac && orExpr) {
       q = q.or(orExpr);
       anchoredByDodaac = true;
     }
-  }
-  if (agency && !anchoredByDodaac) {
-    // Fallback (civilian agencies, or DoD sub-agencies not in the directory):
-    // federal_contacts stores by PARENT department ("INTERIOR, DEPARTMENT OF"),
-    // but a target may be a SUB-agency ("Bureau of Land Management" → 0 matches).
-    // Map common sub-agencies to their parent keyword first.
-    const parentKeyword = subAgencyToParent(agency);
-    // Otherwise reconcile name formats: drop the generic "department of/the"
-    // words and match on the distinctive keyword.
-    const keyword = parentKeyword || agency
-      .replace(/\b(department|dept|of|the|agency|administration|us|u\.s\.|,)\b/gi, ' ')
-      .replace(/\s{2,}/g, ' ').trim();
-    q = keyword.length >= 3
-      ? q.ilike('department_ind_agency', `%${keyword}%`)
-      : q.ilike('department_ind_agency', `%${agency}%`);
-  }
-  // The SAM `office` column is almost always NULL for POCs, so a hard ILIKE on it
-  // EXCLUDES the very contacts we want. When a valid DoDAAC pins the office we
-  // skip this filter (the prefix is doing the narrowing instead).
-  if (office && !validDodaac) q = q.ilike('office', `%${office}%`);
-  if (role) q = q.eq('role_category', role);
-  // subAgency is DERIVED (from email domain / solicitation prefix), not a
-  // column — so it's filtered in JS below. When set, pull a wider window so
-  // the page still fills after filtering.
+    if (agency && !anchoredByDodaac) {
+      const parentKeyword = subAgencyToParent(agency);
+      const keyword = parentKeyword || agency
+        .replace(/\b(department|dept|of|the|agency|administration|us|u\.s\.|,)\b/gi, ' ')
+        .replace(/\s{2,}/g, ' ').trim();
+      q = keyword.length >= 3
+        ? q.ilike('department_ind_agency', `%${keyword}%`)
+        : q.ilike('department_ind_agency', `%${agency}%`);
+    }
+    if (office && !validDodaac) q = q.ilike('office', `%${office}%`);
+    if (role) q = q.eq('role_category', role);
+    if (opts.partition === 'fed') q = q.or(nonMoAndSharedDomainOrExpr());
+    else if (opts.partition === 'shared') q = q.or(sharedSiteDomainOrExpr());
+    else if (opts.partition === 'mo') q = q.or(unambiguousMoDomainOrExpr());
+    return q;
+  };
   const fetchLimit = subAgency ? Math.min(limit * 8, 1000) : limit;
 
-  // Order by MOST RECENT posting (Eric: alphabetical-by-email made every result
-  // start with "A" — useless). Recency surfaces active, relevant POCs + gives a
-  // varied set, not the A-front. Reachable (has email) still preferred via the
-  // posted_date sort landing real contacts first.
-  q = q
-    .order('posted_date', { ascending: false, nullsFirst: false })
-    .range(offset, offset + fetchLimit - 1);
+  // #3182: For DOE/national-lab queries, count THREE exact disjoint SQL partitions FIRST
+  // (Partition 1: non-M&O/non-shared federal incl. null email; Partition 2: shared DOE site
+  // domains @srs.gov/@hanford.gov, ordered federal -> unknown -> mo_contractor; Partition 3:
+  // unambiguous M&O lab domains). Counting first avoids PostgREST 416/PGRST103 out-of-range
+  // errors when an offset starts inside a later partition and ensures every page is complete,
+  // duplicate-free, and federal-first. Non-DOE agencies stay on the single posted_date query.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let data: any[] | null = null;
+  let error: { message?: string } | null = null;
+  let count: number | null = null;
 
-  const { data, error, count } = await q;
+  if (isDoeContactQuery(agency, search) && !validDodaac) {
+    const [fedHead, sharedHead, moHead] = await Promise.all([
+      buildMainQuery({ partition: 'fed', head: true }),
+      buildMainQuery({ partition: 'shared', head: true }),
+      buildMainQuery({ partition: 'mo', head: true }),
+    ]);
+    if (fedHead.error || sharedHead.error || moHead.error) {
+      error = fedHead.error || sharedHead.error || moHead.error;
+    } else if (fedHead.count === null || sharedHead.count === null || moHead.count === null) {
+      // Unknown partition size: never treat null count as 0 — fall back to plain query (keeping count null if unknown).
+      const plain = await buildMainQuery()
+        .order('posted_date', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + fetchLimit - 1);
+      data = plain.data;
+      error = plain.error;
+      count = plain.count;
+    } else {
+      const fedCount = fedHead.count;
+      const sharedCount = sharedHead.count;
+      const moCount = moHead.count;
+      count = fedCount + sharedCount + moCount;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const merged: any[] = [];
+      let remaining = fetchLimit;
+
+      // Partition 1: confirmed non-M&O / non-shared federal staff (including null-email officers)
+      if (remaining > 0 && offset < fedCount) {
+        const end = Math.min(offset + remaining - 1, fedCount - 1);
+        const fedRes = await buildMainQuery({ partition: 'fed' })
+          .order('posted_date', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true })
+          .range(offset, end);
+        if (fedRes.error) {
+          error = fedRes.error;
+        } else if (fedRes.data) {
+          merged.push(...fedRes.data);
+          remaining = Math.max(0, fetchLimit - merged.length);
+        }
+      }
+
+      // Partition 2: shared DOE site domains (@srs.gov, @hanford.gov) — small slice ordered
+      // federal -> unknown -> mo_contractor before paging so SRNS/contractor rows never displace
+      // confirmed federal staff and paging stays duplicate-free across offsets.
+      const sharedOffset = Math.max(0, offset - fedCount);
+      if (!error && remaining > 0 && sharedOffset < sharedCount) {
+        const SHARED_ORDER_CAP = 500;
+        if (sharedCount <= SHARED_ORDER_CAP) {
+          const shRes = await buildMainQuery({ partition: 'shared' })
+            .order('posted_date', { ascending: false, nullsFirst: false })
+            .order('id', { ascending: true })
+            .range(0, sharedCount - 1);
+          if (shRes.error) {
+            error = shRes.error;
+          } else if (shRes.data) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const orderedShared = [...shRes.data].sort((a: any, b: any) => {
+              const pa = buyerTypePriority(classifyDoeBuyerAffiliation(a.contact_email, {
+                contact_title: a.contact_title, office: a.office, sub_tier: a.sub_tier, solicitation_number: a.solicitation_number,
+              }).buyerType);
+              const pb = buyerTypePriority(classifyDoeBuyerAffiliation(b.contact_email, {
+                contact_title: b.contact_title, office: b.office, sub_tier: b.sub_tier, solicitation_number: b.solicitation_number,
+              }).buyerType);
+              return pa - pb;
+            });
+            merged.push(...orderedShared.slice(sharedOffset, sharedOffset + remaining));
+            remaining = Math.max(0, fetchLimit - merged.length);
+          }
+        } else {
+          const end = Math.min(sharedOffset + remaining - 1, sharedCount - 1);
+          const shRes = await buildMainQuery({ partition: 'shared' })
+            .order('posted_date', { ascending: false, nullsFirst: false })
+            .order('id', { ascending: true })
+            .range(sharedOffset, end);
+          if (shRes.error) {
+            error = shRes.error;
+          } else if (shRes.data) {
+            merged.push(...shRes.data);
+            remaining = Math.max(0, fetchLimit - merged.length);
+          }
+        }
+      }
+
+      // Partition 3: unambiguous M&O lab domains (@ornl.gov, @lanl.gov, @bnl.gov, ...)
+      const moOffset = Math.max(0, offset - fedCount - sharedCount);
+      if (!error && remaining > 0 && moOffset < moCount) {
+        const end = Math.min(moOffset + remaining - 1, moCount - 1);
+        const moRes = await buildMainQuery({ partition: 'mo' })
+          .order('posted_date', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true })
+          .range(moOffset, end);
+        if (moRes.error) {
+          error = moRes.error;
+        } else if (moRes.data) {
+          merged.push(...moRes.data);
+        }
+      }
+
+      if (!error) data = merged;
+    }
+  } else {
+    const plain = await buildMainQuery()
+      .order('posted_date', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + fetchLimit - 1);
+    data = plain.data;
+    error = plain.error;
+    count = plain.count;
+  }
   if (error) {
     console.error('[federal-contacts]', error);
     return NextResponse.json({ success: false, error: 'Query failed' }, { status: 500 });
   }
 
-  // The table has duplicate people (same person named on multiple
-  // solicitations). Dedupe this page by email (fallback name+agency) so the
-  // directory doesn't show the same contact 5 times.
-  // Load the DoDAAC directory (code → office NAME) so users see
-  // "10th Contracting Squadron", not "FA7000". Cached in-process.
   const dodaacNames = await loadDodaacNames();
   const seen = new Set<string>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let contacts = (data || []).filter((r: any) => {
-    // Drop OVERSEAS contacts entirely (Eric: "why are Japan/Europe offices in my
-    // list?") — a US small business won't bid these. Check office + email host.
     const hay = `${r.office || ''} ${r.sub_tier || ''} ${r.contact_email || ''}`;
     if (FOREIGN_OFFICE_RE.test(hay)) return false;
-    // Belt-and-suspenders (see the query-level ILIKE exclusion above): drop a
-    // card too incomplete to be useful — a garbage/placeholder name, or a name
-    // with no org and no contactable field.
     if (!isUsableContactCard(r)) return false;
     const key = (r.contact_email || `${r.contact_fullname}|${r.department_ind_agency}`).toLowerCase();
     if (seen.has(key)) return false;
@@ -557,45 +652,38 @@ export async function GET(request: NextRequest) {
     return true;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   }).map((r: any) => {
-    // Decode the DoDAAC from the solicitation number → the specific contracting
-    // OFFICE (N00104 = NAVSUP WSS), fiscal year, and instrument type. This is
-    // the office-level granularity SAM doesn't store (Eric 2026-06-05).
     const dod = decodeDodaac(r.solicitation_number);
-    // Name resolution order: directory table > in-code map > raw code, then
-    // expand terse military abbreviations ("87 CONS PK" → "87 Contracting
-    // Squadron") so it reads like a name.
     const rawOffice = dod?.dodaac
       ? (dodaacNames.get(dod.dodaac) || dod.officeName || dod.dodaac)
       : null;
     let officeName = rawOffice ? normalizeOfficeName(rawOffice, { mode: 'expand' }) : null;
-    // Fallback: if no DoDAAC office, try the raw `office` column — but it's messy
-    // SAM POC data (often a foreign CITY like "CONSTANTA, ROMANIA" or a bare
-    // base code). Expand what we can; reject obvious junk so the UI shows the
-    // clean sub-agency instead of garbage (Eric QC: office codes/cities showing).
     if (!officeName && r.office) {
       const cleaned = cleanRawOffice(String(r.office));
       if (cleaned) officeName = normalizeOfficeName(cleaned, { mode: 'expand' });
     }
     const nt = normalizeTitle(r.contact_title);
-    return {
+    const affiliation = classifyDoeBuyerAffiliation(r.contact_email, {
+      contact_title: r.contact_title,
+      office: r.office,
+      sub_tier: r.sub_tier,
+      solicitation_number: r.solicitation_number,
+    });
+    const out = {
       ...r,
       ...nt,
       // FM-07: role_category falls back to the DB role_category when the title gave none.
       roleCategory: nt.roleCategory || roleCategoryLabelFromDb((r as { role_category?: string }).role_category),
-      // Derived command/branch within the broad parent agency (e.g. "Air Force"
-      // under DEPT OF DEFENSE).
       subAgency: deriveSubAgency(r.contact_email, r.solicitation_number),
       derivedOffice: officeName,
       dodaac: dod?.dodaac || null,
       instrumentType: dod?.instrumentType || null,
+      buyerType: affiliation.buyerType as DoeBuyerType,
+      ...(affiliation.note ? { buyerTypeNote: affiliation.note } : {}),
     };
-  });
-
-  // SECOND-PASS foreign filter (QA caught: the overseas signal is in the
-  // DoDAAC-DECODED office name "NAVSUP FLT LOG CTR YOKOSUKA" / "DISA/DITCO EUROPE",
-  // which only exists AFTER the map — the raw r.office is null. Drop them here.)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  contacts = contacts.filter((c: any) => !FOREIGN_OFFICE_RE.test(c.derivedOffice || ''));
+    if (affiliation.label) out.roleCategory = affiliation.label;
+    return out;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  }).filter((c: any) => !FOREIGN_OFFICE_RE.test(c.derivedOffice || ''));
 
   // Filter by derived sub-agency (JS, since it's not a column). Fuzzy + case-
   // insensitive so a stored "National Park Service" matches the derived label.

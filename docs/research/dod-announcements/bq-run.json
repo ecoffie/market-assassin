@@ -1,0 +1,27 @@
+{
+  "identity": "mindy-bigquery-read-only",
+  "maximum_bytes_billed_per_query": 10737418240,
+  "run_started_at": "2026-12-07T21:18:32.656000+00:00",
+  "run_finished_at": "2026-12-07T21:41:02.190000+00:00",
+  "q1": {
+    "dry_run_bytes": 2381405924,
+    "job_id": "mindy_codex_3158_q1_7249191ea4c7459fa5dea7f88f659715",
+    "location": "US",
+    "started_at": "2026-12-07T21:18:32.656000+00:00",
+    "finished_at": "2026-12-07T21:41:02.190000+00:00",
+    "bytes_processed": 2381405924,
+    "bytes_billed": 2382364672,
+    "rows": 41188,
+    "unmatched_announcements": 2422
+  },
+  "q2": {
+    "dry_run_bytes": 269221704,
+    "job_id": "mindy_codex_3158_q2_5c4569089f1c4c0197bc1e949732952c",
+    "location": "US",
+    "started_at": "2026-12-07T21:40:19.530000+00:00",
+    "finished_at": "2026-12-07T21:40:19.916000+00:00",
+    "bytes_processed": 269221704,
+    "bytes_billed": 269484032,
+    "rows": 27
+  }
+}

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import type { Dataset, FreshnessState, InventoryData, Observation, SurfaceState } from './types';
 import { attentionItems } from '@/lib/data-core/inventory-attention';
+import { coverageTotals } from '@/lib/data-core/inventory-coverage';
 
 // ── Tokens ──────────────────────────────────────────────────────────────────────
 export const BLUE = '#3987e5';
@@ -254,12 +255,12 @@ export function CustomerCoverageChart({ datasets }: { datasets: Dataset[] }) {
     s, items: datasets.filter((d) => pred(d) && d.surface.state === s),
   }));
   const all = byState(() => true);
-  const recordSources = datasets.filter((d) => d.kind === 'source_corpus' && d.grain !== 'transaction');
-  const recs = SURFACE_ORDER.filter((s) => s !== 'passthrough').map((s) => ({
-    s, v: recordSources.filter((d) => d.surface.state === s).reduce((t, d) => t + (d.headlineContribution ?? 0), 0),
-  }));
-  const recTotal = recs.reduce((t, r) => t + r.v, 0);
-  const readable = recs.find((r) => r.s === 'customer_readable')?.v ?? 0;
+  // Unmeasured datasets are UNKNOWN, never counted as 0: totals that include one are lower bounds (named below).
+  const cov = coverageTotals(datasets);
+  const recs = cov.bySurface.map((r) => ({ s: r.s as SurfaceState, v: r.measured, unmeasured: r.unmeasured }));
+  const recTotal = cov.measuredTotal;
+  const readable = cov.readableMeasured;
+  const atLeast = (n: number, lower: boolean) => `${lower ? 'at least ' : ''}${fmt(n)}`;
   return (
     <Panel title="Customer coverage" question="How much of the data is usable by customers?">
       <div className="mb-1 text-[11px] text-muted">By dataset ({datasets.length})</div>
@@ -283,14 +284,20 @@ export function CustomerCoverageChart({ datasets }: { datasets: Dataset[] }) {
       </div>
       <StackedBar label="Owned source records by customer surface" parts={recs.map((r) => ({
         key: r.s, value: r.v, color: SURFACE_META[r.s].color, title: SURFACE_META[r.s].label,
-        lines: [[fmt(r.v), 'records'], [`${pct(r.v, recTotal)}%`, 'of owned source records']],
+        lines: [[atLeast(r.v, r.unmeasured.length > 0), 'records'], [`${pct(r.v, recTotal)}%`, 'of measured owned source records'],
+          ...r.unmeasured.map((l) => ['?', `${l} (unmeasured)`] as [string, string])],
       }))} />
       <p className="mt-2 text-sm text-white">
-        <span className="font-semibold">{fmt(readable)}</span>
-        <span className="text-ink-soft"> of {fmt(recTotal)} owned source records reach a customer surface</span>
+        <span className="font-semibold">{atLeast(readable, cov.readableIsLowerBound)}</span>
+        <span className="text-ink-soft"> of {atLeast(recTotal, cov.unmeasured.length > 0)} owned source records reach a customer surface</span>
       </p>
+      {cov.unmeasured.length > 0 && (
+        <p className="text-[11px] text-amber-300" data-testid="coverage-unmeasured">
+          Unmeasured (not counted as 0): {cov.unmeasured.join(' · ')}
+        </p>
+      )}
       <p className="text-[11px] text-faint">
-        Not customer-readable: {recs.filter((r) => r.s !== 'customer_readable').map((r) => `${fmt(r.v)} ${SURFACE_META[r.s].label.toLowerCase()}`).join(' · ')}
+        Not customer-readable: {recs.filter((r) => r.s !== 'customer_readable').map((r) => `${atLeast(r.v, r.unmeasured.length > 0)} ${SURFACE_META[r.s].label.toLowerCase()}`).join(' · ')}
       </p>
     </Panel>
   );
@@ -502,6 +509,7 @@ export function AwardWarehouseCard({ d }: { d: Dataset | undefined }) {
   const span = limit * 2;
   const lag = ing?.sourceAgeDays ?? null;
   const healthy = ing?.status === 'healthy';
+  const debt = d.freshness.laggardDebt;
   return (
     <Panel title="Award warehouse" question="How large and fresh is the USASpending transaction warehouse?">
       <div className="text-3xl font-bold text-white">{compact(d.stored)}</div>
@@ -527,6 +535,20 @@ export function AwardWarehouseCard({ d }: { d: Dataset | undefined }) {
           <div aria-hidden className="absolute inset-y-[-3px] w-[2px] bg-ink-soft" style={{ left: `${(limit / span) * 100}%` }} />
         </div>
       </div>
+      {debt && (
+        <div role="alert" className="mt-3 rounded border border-red-500/40 bg-red-950/30 p-2 text-[11px] text-red-200">
+          <div className="font-semibold">Laggard debt — uncovered cohort, last weekly run ended non-green</div>
+          <ul className="mt-1 list-disc pl-4">
+            {debt.cohorts.map((c) => (
+              <li key={c.cohort}>
+                cohort {c.cohort}: frontier {c.frontier ?? 'unmeasured'}
+                {c.daysUncovered != null ? `, ${c.daysUncovered} days uncovered (cap ${debt.maxCatchUpDays})` : ''}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 text-red-200/80">recorded {day(debt.runAt)}; stays open until a later run stamps its clocks.</div>
+        </div>
+      )}
       <p className="mt-3 rounded border border-amber-500/30 bg-amber-950/20 p-2 text-[11px] text-amber-200/90">
         Recency is not completeness. Per-agency monthly cohort completeness is checked separately by
         <code className="mx-1">npm run verify:oracles -- --only freshness</code>and can fail while this reads healthy.

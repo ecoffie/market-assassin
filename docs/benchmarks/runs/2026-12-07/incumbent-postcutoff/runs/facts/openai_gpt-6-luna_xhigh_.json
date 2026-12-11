@@ -1,0 +1,237 @@
+{
+  "model": {
+    "id": "openai/gpt-6-luna (xhigh)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-6-luna",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "xhigh"
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "64a79745e79d84d1",
+  "summary": {
+    "system": "openai/gpt-6-luna (xhigh)",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 22,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.6068376068376068,
+    "auc_lo": 0.3333333333333333,
+    "auc_hi": 0.8333333333333334,
+    "brier": 0.22359090909090915,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": 0.07505982905982878,
+    "accuracy": 0.6363636363636364,
+    "cost_usd": 0.006683100000000001,
+    "p50_s": 3.754,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.64,
+      "reason": "CoventBridge’s specialized experience and operational continuity in retailer investigations favor retention, though the full-and-open competition and three offers leave meaningful risk of a challenger winning.",
+      "ms": 3002,
+      "cost_usd": 0.00022730000000000002,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.82,
+      "reason": "The incumbent’s specialized Job Corps heavy-construction training role and the single offer under full-and-open competition suggest a strong position on the follow-on, though a future competition could attract new bidders.",
+      "ms": 2081,
+      "cost_usd": 0.00015419999999999998,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.88,
+      "reason": "NORC is well positioned to retain this specialized, continuity-sensitive survey work, and the current award drew only one offer despite full and open competition.",
+      "ms": 2846,
+      "cost_usd": 0.0001851,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "ETR’s experience operating this Job Corps center gives it a meaningful incumbent advantage, but the small-business set-aside and 11 offers at the prior competition indicate substantial competition at recompete.",
+      "ms": 3390,
+      "cost_usd": 0.0002591,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "ETR’s established Job Corps operating experience gives it a continuity advantage at Iroquois, though the prior full-and-open competition with five offers makes retention uncertain.",
+      "ms": 3491,
+      "cost_usd": 0.00027160000000000004,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "Serrato has an incumbent advantage and experience operating Job Corps centers, though the four offers received in a competitive HUBZone set-aside make a change of operator plausible.",
+      "ms": 4135,
+      "cost_usd": 0.0003085,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "Dynamic Educational Systems has an incumbent advantage and Job Corps operating experience, but the nine offers at the prior competition indicate substantial competition for this small-business set-aside.",
+      "ms": 5268,
+      "cost_usd": 0.00027539999999999997,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "The incumbent’s operational continuity and success in winning the current award support retention, though the eight offers indicate meaningful competition at the next set-aside recompete.",
+      "ms": 5292,
+      "cost_usd": 0.00041210000000000004,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent has an advantage from operating these facilities, but the SDVOSB competition drew five offers, making retention far from certain.",
+      "ms": 4804,
+      "cost_usd": 0.0003331,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.58,
+      "reason": "EY’s specialized experience operating the entity-validation service gives it a meaningful incumbent advantage, but the original full-and-open competition drew seven offers, leaving substantial risk of displacement at recompete.",
+      "ms": 4378,
+      "cost_usd": 0.000288,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.62,
+      "reason": "The specialized, continuity-sensitive pharmaceutical and medical-supply logistics work and the incumbent’s substantial experience favor retention, though the original full-and-open competition with three offers leaves a meaningful chance of displacement.",
+      "ms": 6529,
+      "cost_usd": 0.00048530000000000003,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.66,
+      "reason": "Life Science Logistics has an incumbent advantage in this specialized medical-supply warehousing and support work, and the original full-and-open competition drew only two offers, though the unrestricted follow-on still leaves meaningful competition risk.",
+      "ms": 3210,
+      "cost_usd": 0.00020480000000000002,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Verily’s incumbent experience gives it an advantage, but the full-and-open competition with nine offers makes retention uncertain.",
+      "ms": 2593,
+      "cost_usd": 0.0002019,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.58,
+      "reason": "Truveta’s specialized health-data platform and incumbent experience support continuity, but the prior small-business competition drew five offers, leaving meaningful risk of a replacement on recompete.",
+      "ms": 5515,
+      "cost_usd": 0.00038730000000000004,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.78,
+      "reason": "The incumbent has a strong position because the contract was set aside for small businesses and attracted only one offer, though the follow-on could still draw new competition.",
+      "ms": 2906,
+      "cost_usd": 0.0002288,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.75,
+      "reason": "UNOS’s deep operational experience and sole offer in the prior full-and-open competition favor retention, though HRSA’s reforms and possible splitting of OPTN functions create meaningful uncertainty.",
+      "ms": 4627,
+      "cost_usd": 0.000361,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "The incumbent has valuable site-specific staffing knowledge and continuity advantages, but the original 8(a) competition drew 14 offers, making a repeat win far from assured.",
+      "ms": 10908,
+      "cost_usd": 0.0008267000000000001,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "Montech’s familiarity with security operations and the customer favors continuity, but the WOSB competition drew nine offers, making the recompete meaningfully uncertain.",
+      "ms": 4759,
+      "cost_usd": 0.00034260000000000003,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "Olgoonik has a continuity advantage on this specialized, long-running support effort, but the competed 8(a) award and three offers leave meaningful risk of another eligible small business winning the follow-on.",
+      "ms": 3596,
+      "cost_usd": 0.0002129,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.82,
+      "reason": "The incumbent’s decade-long role in operating a specialized on-base gas distribution system, combined with only one offer at the original competition, suggests limited competition and a strong likelihood of retention.",
+      "ms": 3754,
+      "cost_usd": 0.00030930000000000004,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.67,
+      "reason": "UnitedHealthcare’s incumbency and the limited two-offer field favor retention, though the full-and-open recompete and long contract term leave meaningful room for a challenger.",
+      "ms": 2886,
+      "cost_usd": 0.0001781,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has an advantage on this specialized, multi-year medical-physics effort, and the small-business set-aside plus only two offers at the original competition suggest a limited bidder pool, though a recompete could still draw a stronger challenger.",
+      "ms": 3260,
+      "cost_usd": 0.00023,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-07T07:48:19.061Z"
+}

@@ -1,0 +1,1991 @@
+{
+  "model": {
+    "id": "gemini-4-neon + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "google/gemini-4-neon",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 3,
+    "price_out_per_m": 15,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "plugins": [
+        {
+          "id": "web",
+          "max_results": 5
+        }
+      ]
+    }
+  },
+  "prompt_version": "incumbent-followon-find-v1",
+  "summary": {
+    "system": "gemini-4-neon + web",
+    "cases": 109,
+    "answered": 108,
+    "found_rate": 0.6697247706422018,
+    "keep_call": 0.6697247706422018,
+    "keep_call_lost": 0.5945945945945946,
+    "winner": 0.6422018348623854,
+    "piid": 0.5229357798165137,
+    "cost_usd": null,
+    "p50_s": 12.917
+  },
+  "rows": [
+    {
+      "id": "1231ME18C0005",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10549,
+      "cost_usd": 0.026052,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1305M319CNFFS0013",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 17266,
+      "cost_usd": 0.036855,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "A.I.S., Inc.",
+        "incumbent_kept": true,
+        "source": "https://aisobservers.com/ais-inc-ais-awarded-five-year-idiq-contract-to-provide-fishery-observer-support-services-for-the-alaska-fisheries-science-center-north-pacific-observe"
+      }
+    },
+    {
+      "id": "15DDHQ18C00000009",
+      "kept": true,
+      "keep_call": true,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 13661,
+      "cost_usd": 0.030639,
+      "answer": {
+        "found": true,
+        "followon_piid": "15DDHQ24C00000010",
+        "winner": "TATITLEK MANAGEMENT SERVICES, LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_15DDHQ24C00000010_1524_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "15M30019CA3700001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10783,
+      "cost_usd": 0.026217,
+      "answer": {
+        "found": true,
+        "followon_piid": "15M30023PA3700014",
+        "winner": "AAR AIRCRAFT SERVICES, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_15M30023PA3700014_1544_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "1605JE20C0009",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12233,
+      "cost_usd": 0.027837,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE23F00003",
+        "winner": "ADAMS AND ASSOCIATES INC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_1605JE23F00003_1605_1605JE22D0011_1605"
+      }
+    },
+    {
+      "id": "1605JE22C0001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14264,
+      "cost_usd": 0.030024,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE23F00001",
+        "winner": "Adams and Associates, Inc.",
+        "incumbent_kept": false,
+        "source": "https://www.highergov.com/contract/1605JE22D0011-1605JE23F00001/"
+      }
+    },
+    {
+      "id": "1630DC18C0013",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 13598,
+      "cost_usd": 0.032817,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1630DC18C0016",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12538,
+      "cost_usd": 0.031131,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605C223C0030",
+        "winner": "NATIONAL PLASTERING INDUSTRYS JOINT APPRENTICESHIP TRUST FUND",
+        "incumbent_kept": true,
+        "source": "https://www.fed-sub.com/companies/e98a23ea-9783-4933-8604-803230cde6e8"
+      }
+    },
+    {
+      "id": "1630DC18C0037",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12312,
+      "cost_usd": 0.029094,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1630J119C0003",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9641,
+      "cost_usd": 0.024018,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1630J119C0004",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11236,
+      "cost_usd": 0.026388,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE24C0011",
+        "winner": "Arbor E & T LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-1605je24c0011"
+      }
+    },
+    {
+      "id": "1630J119C0006",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11519,
+      "cost_usd": 0.029127,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE24C0007",
+        "winner": "ADAMS AND ASSOCIATES INC",
+        "incumbent_kept": true,
+        "source": "https://orangeslices.ai/contract-award-74m-dol-grafton-job-corps-center-operation-support-services/"
+      }
+    },
+    {
+      "id": "1630J219C0001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 13706,
+      "cost_usd": 0.029601,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1630J319C0001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 39055,
+      "cost_usd": 0.080553,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1630J319C0002",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "Unexpected end of JSON input"
+    },
+    {
+      "id": "1630J319C0003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12530,
+      "cost_usd": 0.030675,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1630J519C0002",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 8445,
+      "cost_usd": 0.022812,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1630J619C0001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 20700,
+      "cost_usd": 0.039567,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JW24C0001",
+        "winner": "CHUGACH TRAINING AND EDUCATIONAL SOLUTIONS, LLC",
+        "incumbent_kept": true,
+        "source": "https://sam.gov/workspace/contract/opp/4856e039011c4d39a4a2c0af96a2e679/view"
+      }
+    },
+    {
+      "id": "1630J619C0006",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13541,
+      "cost_usd": 0.029196,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JW25C0003",
+        "winner": "ADAMS AND ASSOCIATES INC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_1605JW25C0003_1605_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "16PBGC20C0011",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10547,
+      "cost_usd": 0.025992,
+      "answer": {
+        "found": true,
+        "followon_piid": "16PBGC25C0053",
+        "winner": "BAE SYSTEMS TECHNOLOGY SOLUTIONS & SERVICES INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_16PBGC25C0053_1665_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "19AQMM18C0012",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 16656,
+      "cost_usd": 0.023787,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "19AQMM18C0115",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12099,
+      "cost_usd": 0.027192,
+      "answer": {
+        "found": true,
+        "followon_piid": "19AQMM24C0025",
+        "winner": "G4S Ivory Coast JV",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-19aqmm24c0025"
+      }
+    },
+    {
+      "id": "19AQMM18C0220",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10369,
+      "cost_usd": 0.026214,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "19AQMM18C0237",
+      "kept": true,
+      "keep_call": true,
+      "winner": false,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 77522,
+      "cost_usd": 0.134217,
+      "answer": {
+        "found": true,
+        "followon_piid": "19AQMM24F1288",
+        "winner": null,
+        "incumbent_kept": true,
+        "source": "https://www.fed-sub.com/companies/567ab14f-59e6-4489-9b00-4fb0fabf7b0e"
+      }
+    },
+    {
+      "id": "2032H818C00021",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12146,
+      "cost_usd": 0.025047,
+      "answer": {
+        "found": true,
+        "followon_piid": "2032H824C00001",
+        "winner": "AMENTUM SERVICES, INC.",
+        "incumbent_kept": true,
+        "source": "https://leadpulseai.net/contract/2032h824c00001"
+      }
+    },
+    {
+      "id": "20342821C00001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 111126,
+      "cost_usd": 0.203982,
+      "answer": {
+        "found": true,
+        "followon_piid": "20342824F00019",
+        "winner": "Sikich CPA LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/delivery-order-gs00f279da-20342824f00019"
+      }
+    },
+    {
+      "id": "2082AA19C00001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13777,
+      "cost_usd": 0.032904,
+      "answer": {
+        "found": true,
+        "followon_piid": "2082AA24C00002",
+        "winner": "ASPEN DISTRIBUTION INC",
+        "incumbent_kept": true,
+        "source": "https://awards.publicdato.com/psc/x1gz"
+      }
+    },
+    {
+      "id": "24322619C0007",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 14998,
+      "cost_usd": 0.029565,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "28321318C00060088",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 15603,
+      "cost_usd": 0.033609,
+      "answer": {
+        "found": true,
+        "followon_piid": "28321323C00060017",
+        "winner": "LIFEBRIDGE HEALTH, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_28321323C00060017_2800_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "36C10G18C0106",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11771,
+      "cost_usd": 0.024462,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "36C10G20C0004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13364,
+      "cost_usd": 0.031554,
+      "answer": {
+        "found": true,
+        "followon_piid": "36C10G25C0006",
+        "winner": "MILLIMAN, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_36C10G25C0006_3600_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "36C24519C0074",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13565,
+      "cost_usd": 0.02829,
+      "answer": {
+        "found": true,
+        "followon_piid": "36C24526C0002",
+        "winner": "RTW MANAGEMENT LLC",
+        "incumbent_kept": true,
+        "source": "https://govcontractfinder.com/contracts/v212-vamhcs-shuttle-transportation-36c24526c0002"
+      }
+    },
+    {
+      "id": "47QFCA18C0040",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 15847,
+      "cost_usd": 0.03378,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "47QFWA18C0008",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10567,
+      "cost_usd": 0.026694,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "50310219C0091",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 36485,
+      "cost_usd": 0.069954,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "Casepoint",
+        "incumbent_kept": false,
+        "source": "https://www.casepoint.com/press/casepoint-sec-contract-extension-for-ai-powered-data-discovery-platform/"
+      }
+    },
+    {
+      "id": "693JK419C500009",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12096,
+      "cost_usd": 0.029397,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "693KA818C00010",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10043,
+      "cost_usd": 0.025476,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "697DCK18C00026",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10269,
+      "cost_usd": 0.025188,
+      "answer": {
+        "found": true,
+        "followon_piid": "697DCK23C00346",
+        "winner": "CULPEPPER & ASSOCIATES SECURITY SERVICES INC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_697DCK23C00346_6920_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "70B03C20C00000007",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14739,
+      "cost_usd": 0.028455,
+      "answer": {
+        "found": true,
+        "followon_piid": "70B03C24C00000017",
+        "winner": "CHENEGA GOVERNMENT MISSION SOLUTIONS, LLC",
+        "incumbent_kept": false,
+        "source": "https://www.highergov.com/contract/70B03C24C00000017/"
+      }
+    },
+    {
+      "id": "70CTD018C00000001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13950,
+      "cost_usd": 0.030123,
+      "answer": {
+        "found": true,
+        "followon_piid": "70CMSD23C00000001",
+        "winner": "U.S. BANCORP",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/opportunity/federal-contract-opportunity/award-notice-i-901-fee-system-operation-maintenance-support-70cmsd23c00000001"
+      }
+    },
+    {
+      "id": "70FA2019C00000001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12432,
+      "cost_usd": 0.029544,
+      "answer": {
+        "found": true,
+        "followon_piid": "70FA2024F00000009",
+        "winner": "Potawatomi Training LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/delivery-order-47qreb21d0032-70fa2024f00000009"
+      }
+    },
+    {
+      "id": "70LGLY18CGLB00003",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 25917,
+      "cost_usd": 0.042348,
+      "answer": {
+        "found": true,
+        "followon_piid": "70LGLY25CGLB00002",
+        "winner": "T47 International Inc.",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/file/government-file/ja-bo-dorms-bridge-jan-jun-2025-redacted-dot-pdf"
+      }
+    },
+    {
+      "id": "70LGLY20CGLB00002",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 14455,
+      "cost_usd": 0.030303,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "70RHAD18C00000003",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11206,
+      "cost_usd": 0.027807,
+      "answer": {
+        "found": true,
+        "followon_piid": "70RWMD24F00000001",
+        "winner": "AMENTUM SERVICES, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_70RWMD24F00000001_7001_GS00F046CA_4732"
+      }
+    },
+    {
+      "id": "70Z02320CM0200600",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13868,
+      "cost_usd": 0.030714,
+      "answer": {
+        "found": true,
+        "followon_piid": "70Z02325CBSX20001",
+        "winner": "PROFESSIONALS HIR LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_70Z02325CBSX20001_7008_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "75A50119C00079",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13905,
+      "cost_usd": 0.03087,
+      "answer": {
+        "found": true,
+        "followon_piid": "75A50224F80034",
+        "winner": "DELOITTE CONSULTING LLP",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75A50224F80034_7505_GS02Q16DCR0046_4732"
+      }
+    },
+    {
+      "id": "75D30119C05226",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 15377,
+      "cost_usd": 0.033897,
+      "answer": {
+        "found": true,
+        "followon_piid": "75D30124C19450",
+        "winner": "OAK RIDGE ASSOCIATED UNIVERSITIES, INCORPORATED",
+        "incumbent_kept": true,
+        "source": "https://captivaq.com/vendors/oak-ridge-associated-universities-incorporated-jw7mlw3rrk34"
+      }
+    },
+    {
+      "id": "75D30122C14933",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 13509,
+      "cost_usd": 0.0327,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75FCMC18C0036",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 45362,
+      "cost_usd": 0.066147,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "FEDPATH SOLUTIONS LLC",
+        "incumbent_kept": false,
+        "source": "https://matchawards.com/department_of_health_and_human_services/posts/111135467896671109"
+      }
+    },
+    {
+      "id": "75FCMC18C0055",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 31366,
+      "cost_usd": 0.06174,
+      "answer": {
+        "found": true,
+        "followon_piid": "75FCMC23F0134",
+        "winner": "THIRDPACKET TECHNOLOGIES LLC",
+        "incumbent_kept": true,
+        "source": "https://awards.publicdato.com/recipient/thirdpacket-technologies-llc-mhkszc69v2q3"
+      }
+    },
+    {
+      "id": "75FCMC20C0001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11040,
+      "cost_usd": 0.025509,
+      "answer": {
+        "found": true,
+        "followon_piid": "75FCMC25CJ001",
+        "winner": "ANALYTICA LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75FCMC25CJ001_7530_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "75H71119C00001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11320,
+      "cost_usd": 0.026064,
+      "answer": {
+        "found": true,
+        "followon_piid": "75H71124C00002",
+        "winner": "OKLAHOMA STATE UNIVERSITY",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75H71124C00002_7527_-NONE-_-NONE-/"
+      }
+    },
+    {
+      "id": "75N90019C00009",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13067,
+      "cost_usd": 0.029265,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N90025C00004",
+        "winner": "MEDICAL RECORDS CORP. OF MARYLAND",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75N90025C00004_7529_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "75N91019C00001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13001,
+      "cost_usd": 0.02778,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N91024F00002",
+        "winner": "Westat, Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/delivery-order-75n91022d00006-75n91024f00002"
+      }
+    },
+    {
+      "id": "75N91019C00008",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13449,
+      "cost_usd": 0.027516,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N91024C00024",
+        "winner": "THE EMMES COMPANY, LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75N91024C00024_7529_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "75N93018C00014",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11338,
+      "cost_usd": 0.025491,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N93024C00003",
+        "winner": "CHARLES RIVER LABORATORIES, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75N93024C00003_7529_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "75N94019C00013",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11437,
+      "cost_usd": 0.026904,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N94024F00001",
+        "winner": "LEIDOS, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75N94024F00001_7529_HHSN316201200044W_7529"
+      }
+    },
+    {
+      "id": "75N95019C00023",
+      "kept": false,
+      "keep_call": true,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 13057,
+      "cost_usd": 0.028296,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N95024C00022",
+        "winner": "N4 SOLUTIONS, LLC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75N95024C00022_7529_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "75N96018C00006",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11110,
+      "cost_usd": 0.025653,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N96024C00002",
+        "winner": "Experimental Pathology Laboratories, Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-75n96024c00002"
+      }
+    },
+    {
+      "id": "75Q80119C00006",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13721,
+      "cost_usd": 0.028884,
+      "answer": {
+        "found": true,
+        "followon_piid": "75Q80125F80001",
+        "winner": "Most Investments, LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/delivery-order-47qtca23d006f-75q80125f80001"
+      }
+    },
+    {
+      "id": "80AFRC18C0024",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 37268,
+      "cost_usd": 0.071796,
+      "answer": {
+        "found": true,
+        "followon_piid": "80AFRC24FA013",
+        "winner": "CHENEGA GLOBAL PROTECTION, LLC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_80AFRC24FA013_8000_80GSFC23DA004_8000"
+      }
+    },
+    {
+      "id": "80GSFC17C0015",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 15824,
+      "cost_usd": 0.034896,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "ARES Technical Services",
+        "incumbent_kept": false,
+        "source": "https://www.nasa.gov/news-release/nasa-selects-goddard-safety-and-mission-assurance-contractor/"
+      }
+    },
+    {
+      "id": "80JSC019C0007",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12945,
+      "cost_usd": 0.027942,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "89233119CNA000072",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 12989,
+      "cost_usd": 0.029463,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "Yulista Solutions, LLC",
+        "incumbent_kept": false,
+        "source": "https://yulista.com/yulista-solutions-awarded-nnsa-aircraft-maintenance-support-services-contract/"
+      }
+    },
+    {
+      "id": "89243118CSC000013",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 45585,
+      "cost_usd": 0.092469,
+      "answer": {
+        "found": true,
+        "followon_piid": "89243124CSC000170",
+        "winner": "SIMMONS & GOLDEN SECURITY LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_89243124CSC000170_8900_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "91990019C0043",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 15662,
+      "cost_usd": 0.03618,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "EDUCATIONAL TESTING SERVICE",
+        "incumbent_kept": true,
+        "source": "https://www.ets.org/newsroom/ets-wins-naep-contract.html"
+      }
+    },
+    {
+      "id": "91990019C0045",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 14060,
+      "cost_usd": 0.030855,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "Educational Testing Service",
+        "incumbent_kept": true,
+        "source": "https://www.ets.org/newsroom/ets-wins-naep-contract.html"
+      }
+    },
+    {
+      "id": "91990019C0046",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12477,
+      "cost_usd": 0.026727,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "91990019C0048",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11940,
+      "cost_usd": 0.02736,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "91990019C0049",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12917,
+      "cost_usd": 0.029001,
+      "answer": {
+        "found": true,
+        "followon_piid": "91990025C0005",
+        "winner": "NCS PEARSON INC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_91990025C0005_9100_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "91990019C0051",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 12042,
+      "cost_usd": 0.027426,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "Educational Testing Service",
+        "incumbent_kept": true,
+        "source": "https://www.ets.org/newsroom/ets-wins-naep-contract.html"
+      }
+    },
+    {
+      "id": "95332A20C0002",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11939,
+      "cost_usd": 0.02541,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "FA255019CA012",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 17378,
+      "cost_usd": 0.03567,
+      "answer": {
+        "found": true,
+        "followon_piid": "FA283524F0034",
+        "winner": "SHIELDS POINT LLC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_FA283524F0034_9700_47QSWA22D001Q_4732"
+      }
+    },
+    {
+      "id": "FA300218C0003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9281,
+      "cost_usd": 0.022656,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "FA461018C0001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11759,
+      "cost_usd": 0.030258,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "FA481417C0002",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10027,
+      "cost_usd": 0.02394,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "FA489019CA004",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12708,
+      "cost_usd": 0.028125,
+      "answer": {
+        "found": true,
+        "followon_piid": "FA489024C0003",
+        "winner": "JP Logistics & Consulting, LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-fa489024c0003"
+      }
+    },
+    {
+      "id": "FA489019CA005",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12108,
+      "cost_usd": 0.028692,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "FA820120C0005",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 17884,
+      "cost_usd": 0.036204,
+      "answer": {
+        "found": true,
+        "followon_piid": "FA820124C0024",
+        "winner": "UTAH DEPARTMENT OF WORKFORCE SERVICES",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_FA820124C0024_9700_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "FA860119CA033",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12508,
+      "cost_usd": 0.029397,
+      "answer": {
+        "found": true,
+        "followon_piid": "FA860125C0002",
+        "winner": "T SQUARE LOGISTICS SERVICES CORPORATION",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/opportunity/federal-contract-opportunity/logistics-support-services-lss-fa860125c0002"
+      }
+    },
+    {
+      "id": "H9223919C0002",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14773,
+      "cost_usd": 0.033519,
+      "answer": {
+        "found": true,
+        "followon_piid": "H9223924C0002",
+        "winner": "NISGA'A CIOPS LLC",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_H9223924C0002_9700_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "H9223919C0004",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9763,
+      "cost_usd": 0.024087,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "H9821019C0004",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 13340,
+      "cost_usd": 0.028752,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "HDEC0821C0040",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11522,
+      "cost_usd": 0.027489,
+      "answer": {
+        "found": true,
+        "followon_piid": "HQC00824C0009",
+        "winner": "Ponderful, LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-hqc00824c0009"
+      }
+    },
+    {
+      "id": "HDTRA117C0027",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12575,
+      "cost_usd": 0.029079,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "HDTRA117C0039",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 24522,
+      "cost_usd": 0.047985,
+      "answer": {
+        "found": true,
+        "followon_piid": "HDTRA123C0061",
+        "winner": "K2 Group, Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/k2-group-inc-dot-3zxp9"
+      }
+    },
+    {
+      "id": "HE125419C1006",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 11574,
+      "cost_usd": 0.028089,
+      "answer": {
+        "found": true,
+        "followon_piid": "HE125424D1001",
+        "winner": "CUSTODIAL ENTERPRISES GMBH",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_IDV_HE125424D1001_9700"
+      }
+    },
+    {
+      "id": "HHSF223201710133C",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10770,
+      "cost_usd": 0.025623,
+      "answer": {
+        "found": true,
+        "followon_piid": "75F40123C00099",
+        "winner": "THE BIONETICS CORP",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-75f40123c00099"
+      }
+    },
+    {
+      "id": "HHSM500201700044C",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11789,
+      "cost_usd": 0.028119,
+      "answer": {
+        "found": true,
+        "followon_piid": "75FCMC23C0023",
+        "winner": "CAPITOL BRIDGE, LLC",
+        "incumbent_kept": true,
+        "source": "https://ueilookup.com/contractor/capitol-bridge-llc-x5fdxgdachf5/"
+      }
+    },
+    {
+      "id": "HHSN261201800001C",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13303,
+      "cost_usd": 0.029493,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N91023F00001",
+        "winner": "Westat, Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/delivery-order-75n91022d00006-75n91023f00001"
+      }
+    },
+    {
+      "id": "HHSN272201800009C",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12954,
+      "cost_usd": 0.028629,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "HQ014718C0012",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12137,
+      "cost_usd": 0.023253,
+      "answer": {
+        "found": true,
+        "followon_piid": "HQ085823C0003",
+        "winner": "Rothe Ares JV, LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-hq085823c0003"
+      }
+    },
+    {
+      "id": "HQ042320C0002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12323,
+      "cost_usd": 0.02739,
+      "answer": {
+        "found": true,
+        "followon_piid": "HQ042324C0006",
+        "winner": "PROFESSIONAL SOFTWARE CONSORTIUM INC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-hq042324c0006"
+      }
+    },
+    {
+      "id": "HQ072721C0006",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 12559,
+      "cost_usd": 0.02925,
+      "answer": {
+        "found": true,
+        "followon_piid": "HQ072723D0002",
+        "winner": "BlackWatch International Corporation",
+        "incumbent_kept": true,
+        "source": "https://www.war.gov/News/Contracts/Contract/Article/3499682/contracts-for-aug-21-2023/"
+      }
+    },
+    {
+      "id": "HR001118C0151",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12348,
+      "cost_usd": 0.025599,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "HR001118C0152",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11723,
+      "cost_usd": 0.024954,
+      "answer": {
+        "found": true,
+        "followon_piid": "HR001123F0032",
+        "winner": "GENTECH ASSOCIATES, INC.",
+        "incumbent_kept": true,
+        "source": "https://orangeslices.ai/contract-award-30m-darpa-audit-readiness-support-services/"
+      }
+    },
+    {
+      "id": "HSCG2317CP1C006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12315,
+      "cost_usd": 0.026532,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "HTC71120CC002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11739,
+      "cost_usd": 0.025179,
+      "answer": {
+        "found": true,
+        "followon_piid": "HTC71123CC004",
+        "winner": "VGS AIRCRAFT SERVICES, INC.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-htc71123cc004"
+      }
+    },
+    {
+      "id": "N0018919CZ065",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13347,
+      "cost_usd": 0.027771,
+      "answer": {
+        "found": true,
+        "followon_piid": "N0018924CZ084",
+        "winner": "Serco Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/lifehealth-llc-5wmg8"
+      }
+    },
+    {
+      "id": "N0042118C0010",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14159,
+      "cost_usd": 0.028215,
+      "answer": {
+        "found": true,
+        "followon_piid": "N0042123F3003",
+        "winner": "PERATON INC.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/delivery-order-n0017819d8284-n0042123f3003"
+      }
+    },
+    {
+      "id": "N4215821CS001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 31830,
+      "cost_usd": 0.063126,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "SP330018C5001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13022,
+      "cost_usd": 0.029103,
+      "answer": {
+        "found": true,
+        "followon_piid": "SP330023C5001",
+        "winner": "Valiant Technical Services Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/alliance-technical-services-inc-dot-019q0"
+      }
+    },
+    {
+      "id": "SPE60320C5002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 22967,
+      "cost_usd": 0.048855,
+      "answer": {
+        "found": true,
+        "followon_piid": "SPE60325C5003",
+        "winner": "STAR ENERGY RESOURCES LTD",
+        "incumbent_kept": true,
+        "source": "https://awards.publicdato.com/award/SPE60320C5002"
+      }
+    },
+    {
+      "id": "W52P1J19C5009",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10127,
+      "cost_usd": 0.025854,
+      "answer": {
+        "found": true,
+        "followon_piid": "W519TC25CA004",
+        "winner": "RYAN & ASSOCIATES, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_W519TC25CA004_9700_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "W56KGY18C0008",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 8850,
+      "cost_usd": 0.020412,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "W81XWH18C0337",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13885,
+      "cost_usd": 0.031287,
+      "answer": {
+        "found": true,
+        "followon_piid": "HT942523C0075",
+        "winner": "THE HENRY M. JACKSON FOUNDATION FOR THE ADVANCEMENT OF MILITARY MEDICINE, INC.",
+        "incumbent_kept": true,
+        "source": "https://awards.publicdato.com/award/HT942523C0075"
+      }
+    },
+    {
+      "id": "W900KK19C0017",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12668,
+      "cost_usd": 0.028092,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "W911S720C0003",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12711,
+      "cost_usd": 0.032211,
+      "answer": {
+        "found": true,
+        "followon_piid": "W911S725C0003",
+        "winner": "DAWSON MCG, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_W911S725C0003_9700_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "W911SD19C0004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12079,
+      "cost_usd": 0.027474,
+      "answer": {
+        "found": true,
+        "followon_piid": "W911SD24C0007",
+        "winner": "DONATO MARANGI, INC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_W911SD24C0007_9700_-NONE-_-NONE-"
+      }
+    }
+  ],
+  "ran_at": "2026-12-06T23:45:56.650Z"
+}

@@ -1,0 +1,416 @@
+{
+  "model": {
+    "id": "sonnet-5.5 + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-sonnet-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 2,
+    "price_out_per_m": 10,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      },
+      "plugins": [
+        {
+          "id": "web",
+          "max_results": 5
+        }
+      ]
+    }
+  },
+  "prompt_version": "incumbent-followon-find-v1",
+  "summary": {
+    "system": "sonnet-5.5 + web",
+    "cases": 22,
+    "answered": 19,
+    "found_rate": 0.5454545454545454,
+    "keep_call": 0.5,
+    "keep_call_lost": 0.5555555555555556,
+    "winner": 0.5,
+    "piid": 0.3181818181818182,
+    "cost_usd": null,
+    "p50_s": 7.441
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 7569,
+      "cost_usd": 0.0712,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": "https://govtribe.com/opportunity/federal-contract-opportunity/12319826r5000-retailer-investigations-12319826r5000"
+      }
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 7928,
+      "cost_usd": 0.073684,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 7441,
+      "cost_usd": 0.045854,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605C523D0001",
+        "winner": "National Opinion Research Center (NORC at the University of Chicago)",
+        "incumbent_kept": true,
+        "source": "https://orangeslices.ai/norc-wins-33m-dol-bureau-of-labor-statistics-national-longitudinal-surveys-nls-contract/"
+      }
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 3904,
+      "cost_usd": 0.029458,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26C0002",
+        "winner": "Education & Training Resources LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-1605je26c0002"
+      }
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 9982,
+      "cost_usd": 0.12681,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26C0004",
+        "winner": "Education & Training Resources LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/foxmar-inc-dot-education-training-resources-098e7"
+      }
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 5055,
+      "cost_usd": 0.065522,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JW26F00010",
+        "winner": "Serrato Corporation",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/serrato-corporation-3cuc2"
+      }
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 21331,
+      "cost_usd": 0.265564,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26F00006",
+        "winner": "Arbor E & T LLC (dba ResCare / RWS Employer Solutions)",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/vendors/arbor-et-llc-rescare-7bw92"
+      }
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 3775,
+      "cost_usd": 0.03026,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 9674,
+      "cost_usd": 0.06749,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "Superior Keystone LLC",
+        "incumbent_kept": false,
+        "source": "https://console.sweetspotgov.com/federal-contracts/f0662339-11d6-5921-b058-c2b98947d1e7"
+      }
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 3580,
+      "cost_usd": 0.036296,
+      "answer": {
+        "found": true,
+        "followon_piid": "47QPCA26F0022",
+        "winner": "Ernst & Young LLP",
+        "incumbent_kept": true,
+        "source": "https://orangeslices.ai/contract-award-61-7m-federal-acquisition-service-ernst-young-llp/"
+      }
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 14827,
+      "cost_usd": 0.10652,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 5745,
+      "cost_usd": 0.032296,
+      "answer": {
+        "found": true,
+        "followon_piid": "47QFCA26C0002",
+        "winner": "Integrated Quality Solutions, LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/vendors/integrated-quality-solutions-llc-6xql5"
+      }
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 3692,
+      "cost_usd": 0.038972,
+      "answer": {
+        "found": true,
+        "followon_piid": "75D30126F00001 (initial task order under contract 75D30126D21689)",
+        "winner": "Verily Health Inc.",
+        "incumbent_kept": true,
+        "source": "https://thealignmentarchive.substack.com/p/your-sewage-their-surveillance-follow"
+      }
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 6509,
+      "cost_usd": 0.072354,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 6200,
+      "cost_usd": 0.082842,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 10463,
+      "cost_usd": 0.092218,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "United Network for Organ Sharing (UNOS)",
+        "incumbent_kept": true,
+        "source": "https://unos.org/media-resources/releases/unos-reaches-contract-agreement-with-hrsa/"
+      }
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 9090,
+      "cost_usd": 0.09143,
+      "answer": {
+        "found": true,
+        "followon_piid": "88310327F00004",
+        "winner": "Island Empire Technology Systems, LLC (Island Empire subsidiary)",
+        "incumbent_kept": false,
+        "source": "https://orangeslices.ai/island-empire-subsidiary-beats-out-four-to-win-62m-nara-federal-records-center-support-contract/"
+      }
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "sonnet-5.5 + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\",\"r"
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "sonnet-5.5 + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\",\"r"
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": false,
+      "ms": 0,
+      "cost_usd": null,
+      "error": "sonnet-5.5 + web: HTTP 402 {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\",\"r"
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 7142,
+      "cost_usd": 0.101034,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "VISION SERVICE PLAN INSURANCE CO.",
+        "incumbent_kept": false,
+        "source": "https://www.bidcatch.co/awards/qualified-insurance-carrier-to-provide-underwriting-and-admi-efb85c356ecef47d"
+      }
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 8129,
+      "cost_usd": 0.132596,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    }
+  ],
+  "ran_at": "2026-12-07T07:57:25.820Z"
+}

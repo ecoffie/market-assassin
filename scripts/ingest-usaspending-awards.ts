@@ -68,6 +68,9 @@ import {
   LAGGARD_CONTINUITY_SLACK_DAYS,
   MAX_LAGGARD_EXTENSION_DAYS,
   resolveIdvIdentityColumnsMode,
+  resolveCompetitionColumnsMode,
+  COMPETITION_COLUMNS,
+  COMPETITION_COLUMNS_REQUIRED,
   awardsColumnsQuery,
   IDV_IDENTITY_REQUIRED,
   resolveIngestWindowStart,
@@ -77,6 +80,10 @@ import {
   resolveDenseFrontier,
   encodeAwardsIngestClocks,
   encodeAdvancement,
+  buildLaggardDebt,
+  writeLaggardDebt,
+  type LaggardDebtStore,
+  MAX_LAGGARD_CATCHUP_DAYS,
   dodLagDays,
   type AwardsIngestAdvancement,
   formatStagingLoadFailure,
@@ -144,17 +151,19 @@ async function currentWatermarks(): Promise<{ global: string; dod: string | null
 }
 
 /**
- * Does the live `awards` schema already carry the IDV identity columns? Reads names AND data
- * types (see merge-sql.ts `resolveIdvIdentityColumnsMode`): refuses on a partial DDL, a type
- * mismatch or a missing legacy column.
+ * Which optional column groups does the live `awards` schema carry — the 7 IDV identity columns
+ * and the 9 competition columns (tasks/competition-fields/)? Reads names AND data types once (see
+ * merge-sql.ts `resolveIdvIdentityColumnsMode` / `resolveCompetitionColumnsMode`): refuses on a
+ * partial DDL of either group, a type mismatch or a missing legacy column.
  *
  * A failed or empty metadata read is UNMEASURED:
- *   * while IDV_IDENTITY_REQUIRED is false → the legacy 41-column MERGE (valid against either
- *     schema — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
- *   * once IDV_IDENTITY_REQUIRED is true → the ingest REFUSES. Falling back to 41 columns then
- *     would silently stop writing columns the product depends on.
+ *   * while neither group is REQUIRED → the legacy 41-column MERGE (valid against any of the
+ *     schemas — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
+ *   * once IDV_IDENTITY_REQUIRED or COMPETITION_COLUMNS_REQUIRED is true → the ingest REFUSES.
+ *     Falling back to 41 columns then would silently stop writing columns the product depends on.
  */
-async function idvIdentityColumnsPresent(): Promise<boolean> {
+async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competition: boolean }> {
+  const anyRequired = IDV_IDENTITY_REQUIRED || COMPETITION_COLUMNS_REQUIRED;
   let live: Array<{ name: string; dataType: string }>;
   try {
     const rows = await bqQuery<{ column_name: string; data_type: string }>({
@@ -163,20 +172,23 @@ async function idvIdentityColumnsPresent(): Promise<boolean> {
     live = (rows ?? []).map((r) => ({ name: r.column_name, dataType: r.data_type }));
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
-    if (IDV_IDENTITY_REQUIRED) {
-      throw new Error(`awards schema read failed (${why}) and IDV identity columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
+    if (anyRequired) {
+      throw new Error(`awards schema read failed (${why}) and IDV identity / competition columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
     }
     log(`WARNING: awards schema read failed (${why}) — using the legacy MERGE`);
-    return false;
+    return { idv: false, competition: false };
   }
   if (live.length === 0) {
-    if (IDV_IDENTITY_REQUIRED) {
-      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity columns are REQUIRED — refusing to run');
+    if (anyRequired) {
+      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity / competition columns are REQUIRED — refusing to run');
     }
     log('WARNING: INFORMATION_SCHEMA returned no columns for awards — using the legacy MERGE');
-    return false;
+    return { idv: false, competition: false };
   }
-  return resolveIdvIdentityColumnsMode(live) === 'present';
+  return {
+    idv: resolveIdvIdentityColumnsMode(live) === 'present',
+    competition: resolveCompetitionColumnsMode(live) === 'present',
+  };
 }
 
 async function main() {
@@ -223,12 +235,17 @@ async function main() {
       log(`WARNING: laggard cohort(s) ${window.unmeasuredLaggards.join(', ')} have no measurable dense frontier — window anchored on the global watermark only`);
     }
   }
-  const writeIdvIdentity = await idvIdentityColumnsPresent();
+  const hasUncoveredLaggards = uncoveredLaggards.length > 0;
+  const optionalGroups = await optionalColumnGroupsPresent();
+  const writeIdvIdentity = optionalGroups.idv;
+  const writeCompetition = optionalGroups.competition;
 
   log(`BQ awards watermark (current MAX action_date): ${watermark}`);
   log(`DoD (${DOD_AWARDING_AGENCY_CODE}) dense frontier: ${watermarks.dod ?? 'UNMEASURED'} · window anchor: ${windowAnchor}`);
   log(`IDV identity columns (${IDV_IDENTITY_COLUMNS.map((c) => c.target).join(', ')}): ` +
     (writeIdvIdentity ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE keeps the legacy 41 columns'));
+  log(`competition columns (${COMPETITION_COLUMNS.map((c) => c.target).join(', ')}): ` +
+    (writeCompetition ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE leaves them out'));
   log(`today: ${today}`);
   log(`staleness: ${Math.round((Date.parse(today) - Date.parse(watermark)) / 86400000)} days behind`);
   log(`award types: ${IDV_ONLY ? 'IDV only (--idv-only)' : 'contracts + IDVs'}`);
@@ -422,6 +439,7 @@ async function main() {
       stagingFq,
       plan: mergePlan,
       idvIdentityColumns: writeIdvIdentity,
+      competitionColumns: writeCompetition,
     });
     try {
       execFileSync('bq', ['--project_id=' + PROJECT, `--job_id=${jobIds.script}`, 'query', '--nouse_legacy_sql'],
@@ -472,6 +490,31 @@ async function main() {
         if (updErr || !upd) throw new Error(updErr?.message || 'advancement update touched no row');
       } catch (e) {
         log(`ERROR: advancement record NOT written (${e instanceof Error ? e.message : e}) — if this run stamps its clocks, the watchdog reports missing_record`);
+      }
+    }
+
+    // LAGGARD DEBT (#3142): an uncovered cohort is a known hole. The run ends NON-GREEN at the capped-laggard gate below
+    // (before any clock stamp); this is the lasting trace, written HERE so a later gate failure cannot skip it. It goes on
+    // the existing data_sources[bq_awards] notes (versioned block, src/lib/awards-ingest/laggard-debt.ts), which the admin
+    // inventory reads. A failed write is logged loudly and never replaces the throw.
+    if (hasUncoveredLaggards) {
+      try {
+        const debt = buildLaggardDebt({
+          uncovered: uncoveredLaggards,
+          laggardMaxes: { [DOD_AWARDING_AGENCY_CODE]: watermarks.dod },
+          windowStart: startDate,
+          slackDays: LAGGARD_CONTINUITY_SLACK_DAYS,
+          maxCatchUpDays: MAX_LAGGARD_CATCHUP_DAYS,
+          runAt: new Date().toISOString(),
+        });
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!url || !key) throw new Error('Supabase env missing');
+        const { createClient } = await import('@supabase/supabase-js');
+        await writeLaggardDebt(createClient(url, key) as unknown as LaggardDebtStore, debt); // structural slice of the client; the full generic type is too deep for tsc
+        log(`laggard debt recorded on data_sources[bq_awards]: cohort ${debt.cohorts[0].cohort} frontier ${debt.cohorts[0].frontier ?? 'UNMEASURED'} (${debt.cohorts[0].daysUncovered ?? '?'} days uncovered)`);
+      } catch (e) {
+        log(`ERROR: laggard debt record NOT written (${e instanceof Error ? e.message : e}) — the run still ends non-green at the capped-laggard gate`);
       }
     }
 

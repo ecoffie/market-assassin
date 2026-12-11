@@ -26,7 +26,7 @@ import PricingInAction from '@/components/public-site/pricing/PricingInAction';
 import { appPricingFaqs } from '@/components/public-site/pricing/faqs';
 // Server component, so the credit constants are imported directly — the same values
 // /api/mcp/catalog serves as `tierCredits` and the grant cron actually pays out.
-import { PRO_MONTHLY_CREDITS, SUBSCRIPTION_PLANS, TEAM_MONTHLY_CREDITS } from '@/lib/mcp/packages';
+import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 // Corpus counts come from ONE place — see the file header for why (they were hand-typed
 // in 32 spots and every one understated the real table by 4.3x).
 import { forecastsLabel } from '@/lib/marketing-stats';
@@ -41,14 +41,6 @@ export const revalidate = 300;
 // FAQ is mirrored in JSON-LD below — same list the page renders.
 const faqs = appPricingFaqs({ proCredits: PRO_MONTHLY_CREDITS, teamCredits: TEAM_MONTHLY_CREDITS });
 
-// Credit-only plans for the "Only need Mindy in your AI?" dropdown — the same ladder
-// /mcp/pricing sells (Agency is not advertised there either).
-const creditPlans = SUBSCRIPTION_PLANS.filter((p) => p.id !== 'agency').map((p) => ({
-  id: p.id, label: p.label, credits: p.creditsPerMonth,
-  monthlyUsd: p.monthly.usd, monthlyHref: p.monthly.checkoutUrl,
-  annualPerMonthUsd: p.annual?.usdPerMonth ?? null, annualHref: p.annual?.checkoutUrl ?? null,
-}));
-
 // Team's entry price: the 2-user seat plan when the seat picker is on, else the old $499 Team.
 const TEAM_FROM_USD = teamSeatPlan(2)?.monthlyUsd ?? 249;
 const TEAM_LD_USD = isTeamSeatPricingEnabled() ? TEAM_FROM_USD : 499;
@@ -56,7 +48,6 @@ const TEAM_LD_USD = isTeamSeatPricingEnabled() ? TEAM_FROM_USD : 499;
 const PRICING_SHARE_TITLE = 'Mindy Pricing — Pro, Team and Enterprise. 14-day free trial.';
 const PRICING_SHARE_DESCRIPTION =
   'Same federal market intelligence as the $15K/yr enterprise tools, at a price small business can actually pay.';
-
 export const metadata: Metadata = {
   title: 'Pricing — Pro, Team and Enterprise | Mindy',
   // Search snippet follows what /pricing actually shows: with the Team seat picker on, Team starts
@@ -164,7 +155,7 @@ export default function PricingPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <SimplePricing proCredits={PRO_MONTHLY_CREDITS} teamCredits={TEAM_MONTHLY_CREDITS} forecastsLabel={forecastsLabel} faqs={faqs} creditPlans={creditPlans} promoLine={promoLine} />
+      <SimplePricing proCredits={PRO_MONTHLY_CREDITS} teamCredits={TEAM_MONTHLY_CREDITS} forecastsLabel={forecastsLabel} faqs={faqs} promoLine={promoLine} />
       <PricingInAction />
     </>
   );

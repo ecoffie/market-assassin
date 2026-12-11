@@ -6077,7 +6077,7 @@ const SAVE_JS = `<script>
       return;
     }
     var aid=_anonKey(); if(!aid)return;
-    fetch('/api/app/shortlist?anonId='+encodeURIComponent(aid))
+    fetch('/api/app/shortlist',{headers:{'x-mindy-anon-id':aid}})
       .then(function(r){return r.json();}).then(function(d){
         if(!d||!d.success)return;  // a failed read is UNKNOWN, not empty
         // The API returns CANONICAL sam_opportunities.notice_id values. The Map
@@ -12571,12 +12571,14 @@ const ASK_MINDY_JS = `<script>(function(){
     if(ctrl){ stopBtn=document.createElement('button'); stopBtn.type='button'; stopBtn.className='amk-stop'; stopBtn.setAttribute('data-testid','amk-stop'); stopBtn.textContent='Stop';
       stopBtn.onclick=function(){ stopped=true; try{ ctrl.abort(); }catch(e){} }; aEl.appendChild(stopBtn); }
     function stoppedEnd(){
-      if(acc){ paint(bub,acc); history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); if(turnTag) history[history.length-1].tag=turnTag; }
+      if(privateDocsLockLost){ sessionId=null; history=[]; }
+      else if(acc){ paint(bub,acc); history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); if(turnTag) history[history.length-1].tag=turnTag; }
       else bub.textContent='';
+      if(privateDocsLockLost&&acc) paint(bub,acc);
       var sn=document.createElement('div'); sn.className='amk-credits'; sn.setAttribute('data-testid','amk-stopped'); sn.textContent=acc?'You stopped this answer, so it may be incomplete.':'You stopped this answer.'; aEl.appendChild(sn);
       saveView(); release(); body.scrollTop=body.scrollHeight;
     }
-    var acc='', started=false, gotDone=false, gotError=false, ledger=null, turnDoc=false, turnFiles=null, turnReport=null;
+    var acc='', started=false, gotDone=false, gotError=false, privateDocsLockLost=false, ledger=null, turnDoc=false, turnFiles=null, turnReport=null;
     var actTurn={count:0,noted:false};
     // Research steps ('progress' events): a calm panel, not warnings. Timer, current step, count, Show steps, and a
     // "still working" line after 20 s of quiet. Collapses to "Researched · N steps · m:ss" once the answer starts
@@ -12686,7 +12688,7 @@ const ASK_MINDY_JS = `<script>(function(){
             // Server status lines (a data source unavailable, a lookup failed, a long step under way): shown under
             // the answer, as the old chat does, instead of only typing dots.
             else if(ev.type==='progress'&&typeof ev.message==='string'){ rpStep(ev); }
-            else if(ev.type==='notice'&&typeof ev.message==='string'&&ev.message.trim()){ addNotice(aEl,ev.message); }
+            else if(ev.type==='notice'&&typeof ev.message==='string'&&ev.message.trim()){ addNotice(aEl,ev.message); if(ev.code==='private_docs_marker_unpersisted'){ privateDocsLockLost=true; sessionId=null; history=[]; } }
             else if(ev.type==='done'){ gotDone=true; }
             else if(ev.type==='replayed'){ var rd=document.createElement('div'); rd.className='amk-credits'; rd.textContent='Saved answer \\u00b7 no extra credits'; aEl.appendChild(rd); }
             else if(ev.type==='citations'&&oppCtx&&Array.isArray(ev.sources)&&ev.sources.length){ var sd=document.createElement('div'); sd.className='amk-src'; var s0=ev.sources[0]; sd.innerHTML='Source: '+(s0.url?'<a href="'+esc(s0.url)+'" target="_blank" rel="noopener">'+esc(s0.title||'SAM.gov notice')+'</a>':esc(s0.title||'SAM.gov notice')); aEl.appendChild(sd); }
@@ -12702,10 +12704,13 @@ const ASK_MINDY_JS = `<script>(function(){
           if(turnId&&!gotDone){ if(oppCtx===cardAtSend){ offerRetry(acc?'The connection dropped before the answer finished.':'The connection dropped before the answer arrived.'); } release(); body.scrollTop=body.scrollHeight; return; }
           if(turnId&&oppCtx===cardAtSend){ pendingTurn=null; }
           if(!started&&!acc&&!gotError)bub.textContent='Mindy had no answer for that \\u2014 try rephrasing.';
-          if(!(turnId&&gotError&&!acc)){ history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); }
-          if(turnFiles&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].files=turnFiles;
-          if(turnTag&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].tag=turnTag;
-          if(turnReport&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].report=turnReport;
+          if(privateDocsLockLost){ sessionId=null; history=[]; }
+          else {
+            if(!(turnId&&gotError&&!acc)){ history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); }
+            if(turnFiles&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].files=turnFiles;
+            if(turnTag&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].tag=turnTag;
+            if(turnReport&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].report=turnReport;
+          }
           saveCard(); saveView(); if(acc)paint(bub,acc);
           // Follow-ups only after a real outcome (report/files) or a finished Q&A answer — never mid-gather.
           if(acc&&!oppCtx&&(turnDoc||String(acc).trim().length>=80))followups(aEl,q,acc);

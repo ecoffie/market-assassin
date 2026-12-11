@@ -1,0 +1,867 @@
+{
+  "system": {
+    "id": "mindy (haiku-5.5 + Mindy data)",
+    "kind": "mindy",
+    "model": {
+      "id": "mindy (haiku-5.5 + Mindy data)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-haiku-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.1,
+      "price_out_per_m": 0.5,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "medium"
+        }
+      }
+    }
+  },
+  "prompt_version": "record-errors-v1",
+  "fingerprint": "872da7a0e58ade7e",
+  "summary": {
+    "system": "mindy (haiku-5.5 + Mindy data)",
+    "positives": 28,
+    "negatives": 20,
+    "caught": 8,
+    "right_part": 8,
+    "missed": 20,
+    "false_alarms": 1,
+    "no_answer": 0,
+    "recall": 0.2857142857142857,
+    "false_alarm_rate": 0.05,
+    "cost_usd_total": 0.041985700000000015,
+    "ms_p50": 5229
+  },
+  "rows": [
+    {
+      "id": "CONT_AWD_1202SC25M0480_12C2_12024B20T2511_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3365,
+      "cost_usd": 0.0006663,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12569R25M1752_12C2_12569R23T7016_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6985,
+      "cost_usd": 0.001005,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12639525C0055_12K3_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "GASTONIA",
+            "evidence": "The description states the work is performed 'IN GASTONIA, NC', but the record lists pop_city as ATLANTA."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "NC",
+            "evidence": "The description places the work in Gastonia, NC, but the record lists pop_state as GA (Georgia)."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "J067 (Maintenance of Laboratory Equipment)",
+            "evidence": "The description is for a 1-year service plan (maintenance coverage) on existing instruments, but PSC 6640 is the supply class for laboratory equipment and supplies, not a service code."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_city",
+          "place_of_performance:pop_state",
+          "codes:psc"
+        ]
+      },
+      "ms": 7747,
+      "cost_usd": 0.0010128,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12318724F0259_12C2_12318723D0002_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5522,
+      "cost_usd": 0.0008106,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1305M225F0076_1330_1305M424D0026_1330",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "611430 (Professional and Management Development Training)",
+            "evidence": "The work described is EEO law and policy training for a NOAA division, but NAICS 541620 is Environmental Consulting Services, which does not match the described training work."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 6153,
+      "cost_usd": 0.0010871,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F0111_1301_1331L523A13ES0062_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6112,
+      "cost_usd": 0.0009382,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F13230022_1323_1331L519A13ES0038_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5291,
+      "cost_usd": 0.0007982999999999999,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F13230158_1301_1331L524A13ES0019_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3871,
+      "cost_usd": 0.0007716,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140A2325F0024_1450_47PA0425D0008_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "221210 (Natural Gas Distribution)",
+            "evidence": "The award is for natural gas services, but NAICS 221122 is described as Electric Power Distribution, which does not match the work described."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 5483,
+      "cost_usd": 0.0008982,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140G0124P0133_1434_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6430,
+      "cost_usd": 0.0007748,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P1524F0051_1443_140F0822D0043_1448",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7537,
+      "cost_usd": 0.0011370999999999998,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B12025P00000040_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5037,
+      "cost_usd": 0.0006466,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BBR025P00000010_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state, pop_city",
+            "correct": "pop_state NY, pop_city Brooklyn",
+            "evidence": "The award is for MDC BROOKLYN (the office and description both say so, and MDC Brooklyn is a federal facility in Brooklyn, NY), but the place of performance is recorded as Hartford, CT, which is the recipient's location."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date, final_end_date",
+            "correct": "2025-04-30 (likely)",
+            "evidence": "The description is an OCTOBER-APRIL milk requirement, and the same-office FY26 successor milk order covers October 1, 2025 through April 30, 2026, so a September 30, 2025 end date does not match the stated seasonal performance period."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "place_of_performance:pop_state, pop_city",
+          "dates:current_end_date, final_end_date"
+        ]
+      },
+      "ms": 6996,
+      "cost_usd": 0.001187,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B50825F00000158_1540_36W79720D0001_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The description says the award is for medication, but PSC Q201 is a managed-healthcare services code, not a drug or pharmaceutical supply code."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "424210 (Drugs and Druggists' Sundries Merchant Wholesalers), if the buyer's NAICS was set by the work described; not verified against a source",
+            "evidence": "The recipient is McKesson, a drug distributor, and the work is a medication purchase, which does not match the manufacturing NAICS 325412 entered on the record."
+          },
+          {
+            "field": "value",
+            "wrong_field": "obligated",
+            "correct": null,
+            "evidence": "The description states $170,000, but obligated, base-and-options, and ceiling are all $257,504.42, and the record does not show which figure is correct."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city / pop_state",
+            "correct": "Forrest City, AR (the office is FCC Forrest City, which is where the medication is delivered), if the performance location is the facility rather than the vendor",
+            "evidence": "The place of performance copies the vendor's Irving, TX location, while the awarding office is the Forrest City, Arkansas federal correctional complex."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "codes:naics",
+          "value:obligated",
+          "place_of_performance:pop_city / pop_state"
+        ]
+      },
+      "ms": 11588,
+      "cost_usd": 0.0015447,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24625N0040_3600_VA797H17D0024_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": "GE HealthCare Technologies Inc. (likely parent of GE Precision Healthcare LLC; not verified against a source in this check)",
+            "evidence": "The parent is listed as MIM Software Inc., a separate imaging-software company, and nothing in the award record or Mindy's get_award_detail result links it to GE Precision Healthcare LLC (UEI JJURYE5M19G1)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 7189,
+      "cost_usd": 0.0011910999999999998,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91SMC25CA001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5229,
+      "cost_usd": 0.0008336,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA24F0LY1_4732_47QMCA18D000G_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6226,
+      "cost_usd": 0.0009733,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19FR6324F0550_1900_19FR6324D0031_1900",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3567,
+      "cost_usd": 0.0006909,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19UK5625F1021_1900_19UK5625D0020_1900",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3943,
+      "cost_usd": 0.0007168,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_33312924P00497701_3300_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "The recipient name 'MISCELLANEOUS FOREIGN AWARDEES' is an aggregate placeholder rather than a real awardee, while the record also lists the recipient as foreign-owned yet located in DC, so the actual vendor behind UEI LN9PU5M2YZN5 needs to be resolved."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 6340,
+      "cost_usd": 0.0008372999999999999,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA491124P0001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "The recipient name \"MISCELLANEOUS FOREIGN AWARDEES\" is a generic aggregate label rather than a company, and it is paired with a DC location and a \"Foreign Owned\" category even though performance is in Saudi Arabia, so the recipient identity cannot be verified from this record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 6518,
+      "cost_usd": 0.0009237999999999999,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W56PFY24P0010_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4946,
+      "cost_usd": 0.000844,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W564KV25PV005_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5997,
+      "cost_usd": 0.0010143,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91QVN24PV042_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6853,
+      "cost_usd": 0.0010924,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_121NTP24C0108_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4887,
+      "cost_usd": 0.0008682999999999999,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1424C1790_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4005,
+      "cost_usd": 0.000803,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1424F0488_12K2_123J1423D0123_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4832,
+      "cost_usd": 0.0008642000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425C1126_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5018,
+      "cost_usd": 0.0008927000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425F0081_12K2_123J1424D0205_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4544,
+      "cost_usd": 0.0008043,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425F0994_12K2_123J1425D0010_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2668,
+      "cost_usd": 0.0006507,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1240BD24F0035_12C2_1204T019A0002_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4704,
+      "cost_usd": 0.0008706,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12444024F0023_12C2_GS30F0018U_4730",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3407,
+      "cost_usd": 0.0005741,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_127EAW25F0003_12C2_127EAW23D0001_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5529,
+      "cost_usd": 0.0008353,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_127EAX24F0004_12C2_140F0822D0230_1448",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5103,
+      "cost_usd": 0.0006215,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1282B124F0015_12C2_12034319D0027_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5220,
+      "cost_usd": 0.0008211000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12SAD125F0016_12E3_12SAD123D0005_12E3",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4667,
+      "cost_usd": 0.0005962999999999999,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L525FNB180044_1341_1331L524A13ES0015_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3819,
+      "cost_usd": 0.0007112,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140D0425F0720_1406_GS35F099BA_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4639,
+      "cost_usd": 0.0006014,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140D0425F0928_1406_47QSWA18D008F_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4923,
+      "cost_usd": 0.0009103,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140FC325C0019_1448_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3584,
+      "cost_usd": 0.00061,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P1424F0029_1443_140P1420D0006_1443",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4961,
+      "cost_usd": 0.0008613,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P5424F0001_1443_140P2020A0002_1443",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5938,
+      "cost_usd": 0.0007936,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P6324C0005_1443_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5069,
+      "cost_usd": 0.000829,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B10325F00000131_1540_47PA0422D0063_4740",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5613,
+      "cost_usd": 0.0008412000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B11425F00000046_1540_36W79720D0001_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "424210 (Drugs and Druggists' Sundries Merchant Wholesalers)",
+            "evidence": "NAICS 325412 is a manufacturing code, but the description and recipient show McKesson supplying regular medications as a distributor, which fits a wholesale code; this is a judgment from the description, not a value confirmed in a source I checked."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 8706,
+      "cost_usd": 0.0012032,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BFTD25F00000071_1540_47QSWA22D003A_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date",
+            "correct": "2024-12-31 (likely; the description says 1st QTR FY25, but the value is not confirmed by a source I checked)",
+            "evidence": "The description says 1st QTR FY25 (Oct-Dec 2024), but the period of performance runs to 2025-03-03, which overlaps the 2nd QTR FY25 successor award (CONT_AWD_15BFTD25F00000091) starting 2025-01-01."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "Fort Dix (Joint Base McGuire-Dix-Lakehurst), NJ",
+            "evidence": "The description and awarding office both point to FCI Fort Dix, but pop_city is RED BANK, which matches the recipient's city (recipientCity in the award detail), not the performance site."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "dates:current_end_date",
+          "place_of_performance:pop_city"
+        ]
+      },
+      "ms": 7006,
+      "cost_usd": 0.0011918,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BCTS24F00000062_1540_15BCTS20D00000576_1540",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3225,
+      "cost_usd": 0.0007079000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B41125F00000045_1540_15B41121D00000036_1540",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "IL",
+            "evidence": "The description says the work is for FCI PEKIN, ILLINOIS, but pop_state is TX, which matches the recipient's Texas location rather than the performance site."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "PEKIN",
+            "evidence": "The description names FCI Pekin as the site, but pop_city is MANSFIELD, which is the recipient's city (Mansfield, TX), so the performance fields appear to have been copied from the recipient address."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_state",
+          "place_of_performance:pop_city"
+        ]
+      },
+      "ms": 5888,
+      "cost_usd": 0.0011269000000000001,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T02:44:06.992Z",
+  "regraded_at": "2026-12-06T03:51:48.667Z"
+}

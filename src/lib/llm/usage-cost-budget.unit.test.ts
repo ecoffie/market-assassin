@@ -1,3 +1,4 @@
+import { INTERNAL_TEAM_EMAILS } from '@/lib/access/staff-role';
 /**
  * Monthly LLM spend: every row of the month is summed (paged past PostgREST's 1,000-row response cap), and admin,
  * staff and the internal team are never held to the monthly dollar limit (Eric, 2026-11-25).
@@ -44,7 +45,10 @@ describe('isUserOverBudget', () => {
     const { isUserOverBudget } = await import('./usage-cost');
     expect(await isUserOverBudget('customer@example.com')).toBe(true);
     expect(await isUserOverBudget('eric@govcongiants.com')).toBe(false);
-    expect(await isUserOverBudget('evankoffdev@gmail.com')).toBe(false); // internal team
+    expect(INTERNAL_TEAM_EMAILS.size).toBeGreaterThan(0);
+    for (const email of INTERNAL_TEAM_EMAILS) {
+      expect(await isUserOverBudget(email)).toBe(false);
+    }
   });
 });
 

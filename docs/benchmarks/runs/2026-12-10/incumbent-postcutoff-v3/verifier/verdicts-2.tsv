@@ -1,0 +1,11 @@
+1605JW20C0004|REJECT|Follow-on is 7.8% of parent value and the description does not show it is the full requirement.
+1605JE20C0007|CONFIRM|Same B.L. Hooks center, same UEI, 12 months, 15% of parent value.
+1605JW21C0006|CONFIRM|Same Hubert Humphrey center, same UEI, 12 months, 11.6% of parent value.
+75N90025C00004|CONFIRM|Same health information management scope, same UEI, 5-year award at 46% of parent value.
+47QFCA22C0006|REJECT|Parent is Site L but the follow-on is Site G; the shared scope rests on the labeller's claim alone.
+75R60219C00001|REJECT|Follow-on is only 5.6% of parent value and about 7.9 months, covering just the policy and committee slice.
+89233121CNA000172|REJECT|Follow-on is a single-complex (JAGAC) award with no matching location in the parent description; low-confidence scope match.
+TCC17HQC0006|CONFIRM|Same OCC vision insurance program, unrelated carrier VSP, 16 months; the description covers the whole program.
+W81K0021C3001|REJECT|Follow-on is a $0.00M order for one site (BAMC) and does not show it is the full requirement.
+47QFCA20C0003|REJECT|Same Site G consolidated award; the parent's site is not shown and the evidence only says it is not independent of the other case.
+89243321CAU000003|CONFIRM|Same AU office scope and title, same UEI, 18 months.

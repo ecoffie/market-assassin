@@ -17,27 +17,16 @@
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
-import { cache } from 'react';
-import { getOfficeHubEntries, groupOfficesForHub, type OfficeHubEntry } from '@/lib/seo/offices';
+import { groupOfficesForHub } from '@/lib/seo/offices';
+import { loadOfficeHub as loadHub } from '@/lib/seo/offices-hub-load';
 import { OFFICE_MIN_ACTIVE_NOTICES } from '@/lib/seo/office-gate';
 
 const SITE_URL = 'https://getmindy.ai';
 const DOD_AGENCY_SLUG = 'department-of-defense'; // src/data/agencies-seo.ts
 
-// The office set moves daily; the read drains active notices, so cache for 6 hours. A failed read
-// renders noindex and is replaced at the next revalidation.
-export const revalidate = 21600;
-
-type HubLoad = { ok: true; offices: OfficeHubEntry[] } | { ok: false };
-
-const loadHub = cache(async (): Promise<HubLoad> => {
-  try {
-    return { ok: true, offices: await getOfficeHubEntries() };
-  } catch (e) {
-    console.error('[offices hub] read failed:', (e as Error).message);
-    return { ok: false };
-  }
-});
+// Never prerender: the hub drains every active notice, which blew the 60 s build limit. The read is
+// cached for 6 h at runtime in loadOfficeHub; a failed read is not cached (see offices-hub-load.ts).
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const hub = await loadHub();

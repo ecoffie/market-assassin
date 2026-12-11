@@ -18,8 +18,8 @@ import type Stripe from 'stripe';
 import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/access';
 import { provisionTeamWorkspace } from '@/lib/app/workspace';
 import { enableBriefingsDelivery } from '@/lib/supabase/briefings-entitlement';
-import { isAdvocateAccount, getAdvocateName } from '@/lib/mindy/advocate-accounts';
-import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
+import { advocateStatus, getAdvocateName } from '@/lib/mindy/advocate-accounts';
+import { compStatus } from '@/lib/mindy/campaign-exclusions';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
 
 export type GrantTier = 'pro' | 'team';
@@ -66,8 +66,9 @@ export interface MemberVerdict {
  */
 export interface SpecialAccount {
   isSpecial: boolean;
-  kind: 'comp' | 'advocate' | 'partner' | null;
-  label: string | null;   // human label, e.g. "Advocate — Sue Kranes"
+  /** 'unknown' = the private comp/advocate registry is unavailable: the operator cannot tell, so it is never "not special". */
+  kind: 'comp' | 'advocate' | 'partner' | 'unknown' | null;
+  label: string | null;   // human label, e.g. "Advocate — <name>"
   name: string | null;
 }
 
@@ -75,15 +76,20 @@ export interface SpecialAccount {
 export function classifySpecialAccount(email: string | null | undefined): SpecialAccount {
   const normalized = (email || '').toLowerCase().trim();
   if (!normalized) return { isSpecial: false, kind: null, label: null, name: null };
-  if (COMP_TESTIMONIAL_EMAILS.has(normalized)) {
+  const comp = compStatus(normalized);
+  const advocate = advocateStatus(normalized);
+  if (comp === true) {
     return { isSpecial: true, kind: 'comp', label: 'Comp / testimonial', name: null };
   }
-  if (isAdvocateAccount(normalized)) {
+  if (advocate === true) {
     const name = getAdvocateName(normalized) || null;
     return { isSpecial: true, kind: 'advocate', label: name ? `Advocate — ${name}` : 'Advocate', name };
   }
   if (isPartnerContactEmail(normalized)) {
     return { isSpecial: true, kind: 'partner', label: 'Partner contact', name: null };
+  }
+  if (comp === null || advocate === null) {
+    return { isSpecial: false, kind: 'unknown', label: 'Comp/advocate registry unavailable: cannot tell whether this is a complimentary account', name: null };
   }
   return { isSpecial: false, kind: null, label: null, name: null };
 }
@@ -226,11 +232,13 @@ async function applyProfileFlags(
   email: string,
   updates: Record<string, boolean | string>,
 ): Promise<{ error?: string; softSkip?: string }> {
-  const { data: existing } = await supabase
+  const { data: existing, error: selectError } = await supabase
     .from('user_profiles')
     .select('email')
     .eq('email', email)
     .maybeSingle();
+  // A failed read is UNKNOWN, never "no row, nothing to revoke": a revoke that cannot see the row has not revoked.
+  if (selectError) return { error: `profile lookup failed: ${selectError.message}` };
 
   if (existing) {
     const { error } = await supabase
@@ -306,7 +314,7 @@ async function recordGrant(entry: {
   const supabase = getSupabase();
   if (!supabase) return;
   try {
-    await supabase.from('mi_admin_grants').insert({
+    const { error } = await supabase.from('mi_admin_grants').insert({
       target_email: entry.targetEmail,
       actor_email: entry.actorEmail,
       action: entry.action,
@@ -315,6 +323,8 @@ async function recordGrant(entry: {
       grant_source: entry.grantSource ?? null,
       note: entry.note ?? null,
     });
+    // The ambassador term job reads this log to tell its own grant from others, so a lost row matters: say so loudly.
+    if (error) console.error('[member-grants] failed to record audit row:', error.message);
   } catch (err) {
     console.error('[member-grants] failed to record audit row:', err);
   }
@@ -394,21 +404,33 @@ export async function applyMemberGrant(opts: {
   try {
     if (opts.tier === 'pro') {
       if (granting) await grantBriefingsAccess(email);
-      else await revokeBriefingsAccess(email);
+      else await revokeBriefingsAccess(email, { throwOnFailure: true });
     } else if (opts.tier === 'team' && granting) {
       await grantBriefingsAccess(email);
     }
     // Team revoke intentionally leaves the briefings KV alone (see updates above).
   } catch (err) {
     kvError = err instanceof Error ? err.message : String(err);
-    console.error('[member-grants] KV briefings grant FAILED (fatal):', err);
+    console.error(`[member-grants] KV briefings ${opts.action} FAILED (fatal):`, err);
   }
 
   if (kvError) {
     const status = await getMemberStatus(email);
     return {
       success: false, email, tier: opts.tier, action: opts.action, status,
-      welcomeEmailSent: false, message: `Failed to grant access: ${kvError}`, error: kvError,
+      welcomeEmailSent: false, message: `Failed to ${opts.action} access: ${kvError}`, error: kvError,
+    };
+  }
+
+  // A REVOKE whose profile write failed is not a revoke. hasBriefingsAccess() falls back to user_profiles.access_briefings
+  // and Team has no KV gate at all, so reporting success here would leave a cancelled customer with live access. Both stores
+  // were attempted above (idempotent, so a retry converges); report failure and write NO 'revoke' audit row, or a replay
+  // would read the account as already revoked.
+  if (!granting && flagError) {
+    const status = await getMemberStatus(email);
+    return {
+      success: false, email, tier: opts.tier, action: opts.action, status,
+      welcomeEmailSent: false, message: `Failed to revoke access: profile flags not written (${flagError})`, error: flagError,
     };
   }
 
@@ -516,6 +538,100 @@ export async function applyMemberGrant(opts: {
       ? `${tierLabel} access GRANTED to ${email}.${welcomeEmailSent ? ' Welcome email sent.' : ''}${warning ? ` (${warning})` : ''} They'll see it on next sign-in / refresh.`
       : `${tierLabel} access REVOKED for ${email}. Takes effect on their next page load.`,
   };
+}
+
+/** The audit note the ambassador approval writes on its Pro grant. The term job revokes ONLY a grant with this note. */
+export const AMBASSADOR_GRANT_NOTE = 'Mindy Ambassador';
+
+type GrantLogRow = Pick<GrantLogEntry, 'action' | 'tier' | 'created_at' | 'note' | 'grant_source' | 'actor_email'> & { id?: string };
+
+const GRANT_HISTORY_PAGE_SIZE = 1000;
+const GRANT_HISTORY_MAX_PAGES = 20;
+
+export interface LiveGrantHistoryOptions {
+  pageSize?: number;
+  maxPages?: number;
+}
+
+/**
+ * Walk an account's grant log oldest → newest (tie-breaking equal timestamps by row id) and return the grants still
+ * live that are NOT the ambassador grant. Only a PRO revoke clears the Pro gate (access_briefings + KV), so only it
+ * clears the grants before it. A Team revoke drops access_team alone and leaves Pro on (Team grants also set
+ * access_briefings), so it clears nothing.
+ * Example: ambassador grant, then a staff grant, no Pro revoke since → the staff grant is live; the term must not revoke.
+ */
+export function liveNonAmbassadorGrantsFromLog(entries: GrantLogRow[]): GrantLogRow[] {
+  let live: GrantLogRow[] = [];
+  const ordered = [...entries].sort(
+    (a, b) => (a.created_at || '').localeCompare(b.created_at || '') || (a.id || '').localeCompare(b.id || ''),
+  );
+  for (const e of ordered) {
+    // tier-display-ok: matches the audit row's tier label (which gate a revoke cleared), not a capability gate.
+    if (e.action === 'revoke') { if (e.tier === 'pro') live = []; continue; }
+    if (e.action === 'grant' && e.note !== AMBASSADOR_GRANT_NOTE) live.push(e);
+  }
+  return live;
+}
+
+/**
+ * The account's live grants from a source other than the ambassador term (staff, manual, comp, paid, bundle…).
+ * Pages through the FULL grant history with stable (created_at, id) ordering until an empty page is observed.
+ * THROWS on any read error, missing exact count, truncated response, unorderable row, or page-cap overflow:
+ * the caller must treat incomplete or unreadable history as unknown and revoke nothing.
+ */
+export async function liveNonAmbassadorGrants(
+  email: string,
+  opts: LiveGrantHistoryOptions = {},
+): Promise<GrantLogRow[]> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('grant log unavailable (no database client)');
+  const pageSize = Math.max(1, Math.min(opts.pageSize ?? GRANT_HISTORY_PAGE_SIZE, GRANT_HISTORY_PAGE_SIZE));
+  const maxPages = Math.max(1, opts.maxPages ?? GRANT_HISTORY_MAX_PAGES);
+  const target = normalize(email);
+
+  const seenIds = new Set<string>();
+  const allRows: GrantLogRow[] = [];
+  let expectedCount: number | null = null;
+  let offset = 0;
+
+  for (let page = 0; page < maxPages; page++) {
+    const { data, count, error } = await supabase
+      .from('mi_admin_grants')
+      .select('id, action, tier, created_at, note, grant_source, actor_email', { count: 'exact' })
+      .eq('target_email', target)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw new Error(`grant log read failed: ${error.message}`);
+    if (!Array.isArray(data)) throw new Error('grant log read returned unreadable data');
+    if (typeof count !== 'number') throw new Error('grant log read returned unknown count');
+    expectedCount = expectedCount === null ? count : Math.max(expectedCount, count);
+
+    if (data.length === 0) {
+      if (allRows.length < expectedCount) {
+        throw new Error(`grant log history incomplete (read ${allRows.length} of ${expectedCount} rows)`);
+      }
+      return liveNonAmbassadorGrantsFromLog(allRows);
+    }
+
+    for (const raw of data as GrantLogRow[]) {
+      if (!raw.id || !raw.created_at) {
+        throw new Error('grant log history incomplete (row missing id or created_at)');
+      }
+      if (seenIds.has(raw.id)) continue;
+      seenIds.add(raw.id);
+      allRows.push(raw);
+    }
+    offset += data.length;
+    // Stop as soon as every counted row has been read so we never issue an out-of-range request
+    // (PostgREST responds HTTP 416 / PGRST103 when `offset >= total` on non-empty tables).
+    if (allRows.length >= expectedCount) {
+      return liveNonAmbassadorGrantsFromLog(allRows);
+    }
+  }
+
+  throw new Error(`grant log history incomplete (exceeded ${maxPages} pages / ${allRows.length} rows)`);
 }
 
 /** Recent grant/revoke activity for the audit panel. */
@@ -709,6 +825,17 @@ export function computeVerdict(
       headline: `One-time Stripe payment · $${(stripe.totalPaid || 0).toLocaleString()}`,
       detail: 'Paid in Stripe (no active subscription). Safe to grant the matching tier.',
       requiresReason: false,
+    };
+  }
+  // Comp/advocate registry unavailable: do not present "no Stripe payment" as an ordinary non-complimentary account.
+  if (special?.kind === 'unknown') {
+    return {
+      level: 'warn',
+      headline: 'Comp/advocate registry unavailable — no Stripe payment on file',
+      detail: status.tier !== 'free'
+        ? `Holds ${status.tier.toUpperCase()} access with no Stripe payment, and the comp/advocate registry is unavailable — cannot tell whether this is a complimentary account. Verify before revoking or pick a source.`
+        : 'No Stripe record, and the comp/advocate registry is unavailable — cannot tell whether this is a complimentary account. Verify before acting or pick a source + note.',
+      requiresReason: true,
     };
   }
   // No Stripe payment found — the off-link case. Allowed, but needs a reason.

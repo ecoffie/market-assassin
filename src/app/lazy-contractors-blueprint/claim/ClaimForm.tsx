@@ -32,8 +32,10 @@ export default function ClaimForm({ initialState, credits }: { initialState: Sta
   if (initialState === 'after') {
     return (
       <div className="mp-panel">
-        <p className="mp-label">The live event has ended</p>
-        <p className="mp-standfirst" style={{ marginTop: 10 }}>This bonus was for live attendees only.</p>
+        <p className="mp-label">The claim window has closed</p>
+        <p className="mp-standfirst" style={{ marginTop: 10 }}>
+          New to Mindy? <a className="mp-link" href="/pricing#plans">Start a 14-day free trial</a>.
+        </p>
       </div>
     );
   }

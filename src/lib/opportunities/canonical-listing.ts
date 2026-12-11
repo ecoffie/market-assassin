@@ -34,9 +34,11 @@ export interface CanonicalRow {
  *
  * This is the shared key the pin dedupe AND the unique-count both use — never invent a second one.
  */
+const PLACEHOLDER_SOL_RE = /^(?:n\/?a|none|null|tbd|unknown|0+|-+)$/i;
+
 export function canonicalListingKey(row: CanonicalRow): string {
   const sol = String(row.solicitation_number ?? '').trim().toUpperCase();
-  if (sol) return `sol:${sol}`;
+  if (sol && !PLACEHOLDER_SOL_RE.test(sol)) return `sol:${sol}`;
   const nid = String(row.notice_id ?? '').trim();
   if (nid) return `nid:${nid}`; // stable per-row fallback — keeps solicitation-less notices distinct
   return '';

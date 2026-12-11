@@ -9,9 +9,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import type { ChatMessage, ChatContext, ChatResponse, BriefingSnapshot, BriefingItemSummary } from './types';
+import { GROQ_LARGE_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const CHAT_MODEL = 'llama-3.1-70b-versatile';
+const CHAT_MODEL = GROQ_LARGE_MODEL;
 const MAX_CONTEXT_DAYS = 7;
 const MAX_ITEMS_IN_CONTEXT = 30;
 
@@ -52,7 +53,7 @@ export async function generateChatResponse(
         model: CHAT_MODEL,
         messages,
         temperature: 0.7,
-        max_tokens: 400, // SMS-friendly length
+        ...groqChatParams(CHAT_MODEL, 400), // SMS-friendly length
       }),
     });
 

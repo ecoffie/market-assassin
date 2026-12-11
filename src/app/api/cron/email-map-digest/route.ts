@@ -21,6 +21,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { computeEmailMapConverter, type EmailMapConverter } from '@/lib/analytics/email-map-converter';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -36,6 +37,8 @@ function authorized(req: NextRequest): boolean {
 
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const registryGate = metricsRegistryUnavailable(); // no digest with wrong customer counts
+  if (registryGate) return registryGate;
 
   const token = process.env.SLACK_BOT_TOKEN;
   const channel = process.env.SEO_SLACK_CHANNEL || '#seo';

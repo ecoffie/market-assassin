@@ -20,11 +20,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { GROQ_LARGE_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = GROQ_LARGE_MODEL;
 const TEMPERATURE = 0.2;
 
 interface ExtractRequest {
@@ -146,7 +147,7 @@ export async function POST(request: NextRequest) {
       ],
       response_format: { type: 'json_object' },
       temperature: TEMPERATURE,
-      max_tokens: 800,
+      ...groqChatParams(GROQ_MODEL, 800),
     }),
   });
 

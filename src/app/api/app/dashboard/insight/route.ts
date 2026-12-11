@@ -33,6 +33,7 @@ import {
   type DailyInsightSource,
   type LessonCandidate,
 } from '@/lib/dashboard/insight-pulse-lesson';
+import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,7 +50,7 @@ function getSupabase() {
 }
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 // Mindy palette themes — single layout, themes cycle by day-of-week.
 // Index 0-6 maps Sun-Sat. Frontend uses this to pick gradient + accent.
@@ -362,7 +363,7 @@ Extract ONE shareable insight as JSON.`;
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.7,
-        max_tokens: 200,
+        ...groqChatParams(GROQ_MODEL, 200),
         response_format: { type: 'json_object' },
       }),
     });
