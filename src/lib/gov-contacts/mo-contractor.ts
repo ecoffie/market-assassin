@@ -83,11 +83,41 @@ const SHARED_SITE_FACILITY_BY_DOMAIN: Readonly<Record<string, string>> = {
 const MO_DOMAIN_ENTRIES = Object.entries(MO_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
 const SHARED_DOMAIN_ENTRIES = Object.entries(SHARED_SITE_FACILITY_BY_DOMAIN).sort((a, b) => b[0].length - a[0].length);
 
+/** Unambiguous DOE / NNSA M&O contractor lab domains (disjoint SQL partition for DOE paging). */
+export const UNAMBIGUOUS_MO_DOMAINS: readonly string[] = Object.keys(MO_FACILITY_BY_DOMAIN);
+
 /** Domains excluded during a supplemental federal-first query to prevent M&O lab starvation. */
 export const MO_AND_SHARED_DOMAINS: readonly string[] = [
-  ...Object.keys(MO_FACILITY_BY_DOMAIN),
+  ...UNAMBIGUOUS_MO_DOMAINS,
   ...Object.keys(SHARED_SITE_FACILITY_BY_DOMAIN),
 ];
+
+const DOE_AGENCY_RE = /\b(?:doe|energy|nnsa|nuclear security|ferc)\b/i;
+const DOE_SEARCH_RE =
+  /\b(?:doe|energy|nnsa|ornl|oak ridge|savannah river|hanford|los alamos|lanl|sandia|argonne|fermilab|fnal|brookhaven|bnl|livermore|llnl|berkeley lab|lbl|idaho national|inl|pnnl|slac|nrel|nlr|y-?12)\b/i;
+
+/** True when a directory query targets DOE / NNSA or its national labs and should partition federal staff ahead of M&O lab buyers. */
+export function isDoeContactQuery(agency?: string | null, search?: string | null): boolean {
+  return DOE_AGENCY_RE.test(agency || '') || DOE_SEARCH_RE.test(search || '');
+}
+
+/** PostgREST `.or()` predicate matching ONLY unambiguous M&O contractor lab email domains (Partition B). */
+export function unambiguousMoDomainOrExpr(): string {
+  return UNAMBIGUOUS_MO_DOMAINS
+    .flatMap((d) => [`contact_email.ilike.%@${d}`, `contact_email.ilike.%.${d}`])
+    .join(',');
+}
+
+/**
+ * PostgREST `.or()` predicate matching the exact complement of `unambiguousMoDomainOrExpr()`
+ * (Partition A: null emails + all non-M&O domains, including federal DOE and shared site domains).
+ */
+export function nonUnambiguousMoDomainOrExpr(): string {
+  const notAll = UNAMBIGUOUS_MO_DOMAINS
+    .flatMap((d) => [`contact_email.not.ilike.%@${d}`, `contact_email.not.ilike.%.${d}`])
+    .join(',');
+  return `contact_email.is.null,and(${notAll})`;
+}
 
 /** Explicit M&O contractor operator or subcontracting-office cues for shared site domains. */
 const SHARED_DOMAIN_MO_RE =

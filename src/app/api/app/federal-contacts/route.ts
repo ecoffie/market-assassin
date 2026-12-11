@@ -25,9 +25,11 @@ import { isUsableContactCard, placeholderNameFilter, displayContactName } from '
 import { withDodaacPrefix, dodaacPrefixOrExpr } from '@/lib/gov-contacts/dodaac-prefix';
 import { governmentBuyersOnly } from '@/lib/gov-contacts/contact-kind';
 import {
-  applyExcludeMoDomains,
   buyerTypePriority,
   classifyDoeBuyerAffiliation,
+  isDoeContactQuery,
+  nonUnambiguousMoDomainOrExpr,
+  unambiguousMoDomainOrExpr,
   type DoeBuyerType,
 } from '@/lib/gov-contacts/mo-contractor';
 
@@ -446,12 +448,14 @@ export async function GET(request: NextRequest) {
 
   const dodaacCodes = !validDodaac && agency ? await dodaacCodesForAgency(agency) : [];
   const orExpr = dodaacPrefixOrExpr(dodaacCodes);
-  const buildMainQuery = (excludeMoDomains = false) => {
+  const buildMainQuery = (opts: { partition?: 'non_mo' | 'mo'; head?: boolean } = {}) => {
     let q = governmentBuyersOnly(placeholderNameFilter(sb
       .from('federal_contacts')
       .select(
-        'id, contact_fullname, contact_title, contact_email, contact_phone, department_ind_agency, office, sub_tier, role_category, solicitation_number',
-        { count: 'exact' },
+        opts.head
+          ? 'id'
+          : 'id, contact_fullname, contact_title, contact_email, contact_phone, department_ind_agency, office, sub_tier, role_category, solicitation_number',
+        opts.head ? { count: 'exact', head: true } : { count: 'exact' },
       )
       .not('department_ind_agency', 'is', null)));
     if (search) {
@@ -487,13 +491,69 @@ export async function GET(request: NextRequest) {
     }
     if (office && !validDodaac) q = q.ilike('office', `%${office}%`);
     if (role) q = q.eq('role_category', role);
-    if (excludeMoDomains) q = applyExcludeMoDomains(q);
+    if (opts.partition === 'non_mo') q = q.or(nonUnambiguousMoDomainOrExpr());
+    else if (opts.partition === 'mo') q = q.or(unambiguousMoDomainOrExpr());
     return q;
   };
   const fetchLimit = subAgency ? Math.min(limit * 8, 1000) : limit;
-  const { data, error, count } = await buildMainQuery(false)
-    .order('posted_date', { ascending: false, nullsFirst: false })
-    .range(offset, offset + fetchLimit - 1);
+
+  // #3182: For DOE/national-lab queries, page over TWO exact disjoint SQL partitions —
+  // Partition A (federal DOE + shared-site + null-email) followed by Partition B (unambiguous
+  // M&O lab domains), each ordered by (posted_date DESC, id ASC). This keeps every page
+  // contiguous, complete, and duplicate-free across offsets while surfacing federal DOE staff
+  // ahead of M&O lab buyers. Non-DOE agencies stay on the single posted_date query untouched.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let data: any[] | null = null;
+  let error: { message?: string } | null = null;
+  let count: number | null = null;
+
+  if (isDoeContactQuery(agency, search) && !validDodaac) {
+    const fedRes = await buildMainQuery({ partition: 'non_mo' })
+      .order('posted_date', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + fetchLimit - 1);
+    if (fedRes.error) {
+      error = fedRes.error;
+    } else if (fedRes.count === null) {
+      // Unknown partition size: never treat null count as 0 — fall back to the plain single query.
+      const plain = await buildMainQuery()
+        .order('posted_date', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + fetchLimit - 1);
+      data = plain.data;
+      error = plain.error;
+      count = plain.count;
+    } else {
+      const fedRows = fedRes.data || [];
+      const fedCount = fedRes.count;
+      const remaining = Math.max(0, fetchLimit - fedRows.length);
+      if (remaining > 0) {
+        const moOffset = Math.max(0, offset - fedCount);
+        const moRes = await buildMainQuery({ partition: 'mo' })
+          .order('posted_date', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true })
+          .range(moOffset, moOffset + remaining - 1);
+        if (moRes.error) {
+          error = moRes.error;
+        } else {
+          data = [...fedRows, ...(moRes.data || [])];
+          count = moRes.count !== null ? fedCount + moRes.count : null;
+        }
+      } else {
+        const moHead = await buildMainQuery({ partition: 'mo', head: true });
+        data = fedRows;
+        count = !moHead.error && moHead.count !== null ? fedCount + moHead.count : null;
+      }
+    }
+  } else {
+    const plain = await buildMainQuery()
+      .order('posted_date', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + fetchLimit - 1);
+    data = plain.data;
+    error = plain.error;
+    count = plain.count;
+  }
   if (error) {
     console.error('[federal-contacts]', error);
     return NextResponse.json({ success: false, error: 'Query failed' }, { status: 500 });
@@ -502,7 +562,7 @@ export async function GET(request: NextRequest) {
   const dodaacNames = await loadDodaacNames();
   const seen = new Set<string>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mapDirectoryRows = (rows: any[]) => rows.filter((r: any) => {
+  let contacts = (data || []).filter((r: any) => {
     const hay = `${r.office || ''} ${r.sub_tier || ''} ${r.contact_email || ''}`;
     if (FOREIGN_OFFICE_RE.test(hay)) return false;
     if (!isUsableContactCard(r)) return false;
@@ -544,28 +604,6 @@ export async function GET(request: NextRequest) {
     return out;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   }).filter((c: any) => !FOREIGN_OFFICE_RE.test(c.derivedOffice || ''));
-
-  let contacts = mapDirectoryRows(data || []);
-  // #3182: On page 1, if M&O / shared-site contacts appeared before filling `limit` federal staff,
-  // run a supplemental query excluding M&O/shared domains so federal staff surface ahead of lab buyers.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fedFound = contacts.filter((c: any) => c.buyerType === 'federal_government').length;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const hasNonFed = contacts.some((c: any) => c.buyerType !== 'federal_government');
-  if (offset === 0 && hasNonFed && fedFound < limit) {
-    try {
-      const sup = await buildMainQuery(true)
-        .order('posted_date', { ascending: false, nullsFirst: false })
-        .range(0, fetchLimit - 1);
-      if (!sup.error && Array.isArray(sup.data) && sup.data.length > 0) {
-        contacts = [...contacts, ...mapDirectoryRows(sup.data)];
-      }
-    } catch { /* supplemental federal-first query is best-effort */ }
-  }
-  // #3182: Federal government staff first, then unverified shared-site, then M&O contractor buyers.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  contacts = [...contacts].sort((a: any, b: any) => buyerTypePriority(a.buyerType) - buyerTypePriority(b.buyerType));
-  if (!subAgency) contacts = contacts.slice(0, limit);
 
   // Filter by derived sub-agency (JS, since it's not a column). Fuzzy + case-
   // insensitive so a stored "National Park Service" matches the derived label.

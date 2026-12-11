@@ -156,12 +156,12 @@ describe('#3182 DOE M&O contractor procurement contacts', () => {
   });
 
   it('handles shared DOE site domains (@srs.gov, @hanford.gov) honestly: federal oversight stays federal, M&O contractor cues label M&O, inconclusive stays unknown', () => {
-    // Real DOE forecast examples: Savannah River Operations Office on @srs.gov and Richland Operations Office on @hanford.gov
+    // Synthetic federal oversight examples on shared DOE site domains
     expect(
-      classifyDoeBuyerAffiliation('jamel.hooker@srs.gov', { office: 'Savannah River Operations Office', contact_title: 'Contracting Officer' }),
+      classifyDoeBuyerAffiliation('federal.staff1@srs.gov', { office: 'Savannah River Operations Office', contact_title: 'Contracting Officer' }),
     ).toMatchObject({ buyerType: 'federal_government' });
     expect(
-      classifyDoeBuyerAffiliation('tara.coleman@hanford.gov', { office: 'Richland Operations Office', contact_title: 'Primary Contact' }),
+      classifyDoeBuyerAffiliation('federal.staff2@hanford.gov', { office: 'Richland Operations Office', contact_title: 'Primary Contact' }),
     ).toMatchObject({ buyerType: 'federal_government' });
 
     // Corroborated site M&O contractor rows on shared domains
