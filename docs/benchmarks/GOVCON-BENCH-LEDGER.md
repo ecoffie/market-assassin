@@ -399,6 +399,20 @@ Runner: `scripts/incumbent-eval/run-followon-web-fallback.mts --set holdout|109 
   USAspending before accepting a decision. It must exist; it must not be a bridge ("BRIDGE" in the description, or ≤ 12 months
   and not competed); and it must not have $0 obligated. (b) above also applies.
 
+**v2 design + registered mark (2026-12-11, before any v2 run).** v2 looks up the award the model names on public USAspending
+before a decision stands (`verifyNamedAward`). A decision needs a named award that exists. It may not be a bridge ("BRIDGE"
+in the description, or ≤ 12 months and NOT COMPETED/sole source) and may not be a stopgap ($0 obligated with its period already
+ended). It may not start before the parent did. A `kept` award must belong to the incumbent (UEI, parent UEI or name). A
+`lost` award must belong to someone else, and to the named winner. A lookup failure stays unknown. Applied to the stored v1
+answers (`--redecide`, no spend), both v1 wrong calls become unknown. Tuned on the 109 set only.
+- **Scored set: T4 post-cutoff v3** (58 verified, follow-ons signed on or after 2026-07-01). Tuning check: the finder was never tuned on it.
+  #3152 smoke-checked the finder on the 22 pilot cases (scored, unchanged by it; 14 of them are in the 58), and #3164 and #3216 used only the 109 and
+  the 47. The web step's prompt was scored on all 58 once in the T4 web arm and never tuned on them. v2's rules were written from the 109
+  set and the two v1 failures, not from these cases. Finder replay (main after #3216): 34 kept / 8 lost / **16 undecided (5 labelled LOST)**.
+  The finder itself makes 2 false "kept" calls on this set (separate from this step).
+- **Mark (same as v1): on the 16 post-cutoff undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.** The 47 held-out cases
+  are reported as "seen", not as a pass.
+
 ### Open-weight baselines on T4 and T5 (2026-12-07)
 
 Models in `scripts/incumbent-eval/models-open.json` (OpenRouter). Unanswered counts as wrong.
