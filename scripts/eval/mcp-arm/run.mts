@@ -22,7 +22,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mts';
+import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mjs';
 import { factViolations } from '../../../src/lib/chat/eval/benchmark-grade';
 
 const [systemsPath, outDir] = process.argv.slice(2);
