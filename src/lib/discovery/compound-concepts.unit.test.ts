@@ -348,3 +348,48 @@ describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Rev
     expect(namesRoadBridgeWork('fiber network repair along the highway')).toBe(false);
   });
 });
+
+describe('road pin veto edge phrasings (Codex on #3044/#3051, issue #3068)', () => {
+  it('a pronoun "It"/"it" before a verb never vetoes real road work', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    // a capitalised "It" mid-sentence is the pronoun, not the acronym
+    expect(namesRoadBridgeWork('Can It help desk staff find road repair contracts?')).toBe(true);
+    // pronoun + verb that is also an IT noun ("it services" / "It services")
+    expect(namesRoadBridgeWork('Find road repair contracts for the agency it services')).toBe(true);
+    expect(namesRoadBridgeWork('Find road repair contracts for the agency it supports')).toBe(true);
+    expect(namesRoadBridgeWork('It services the bridge repair crews')).toBe(true);
+    // a road network keeps its pin whatever the spacing
+    expect(namesRoadBridgeWork('Road  network infrastructure repair')).toBe(true);
+  });
+  it('IT requests are still vetoed', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    expect(namesRoadBridgeWork('It equipment for highway maintenance crews')).toBe(false);
+    expect(namesRoadBridgeWork('IT equipment for highway maintenance crews')).toBe(false);
+    expect(namesRoadBridgeWork('it equipment for highway maintenance crews')).toBe(false);
+    expect(namesRoadBridgeWork('It maintenance for the highway department')).toBe(false);
+    expect(namesRoadBridgeWork('it services for highway maintenance')).toBe(false);
+    expect(namesRoadBridgeWork('highway maintenance office it support contracts')).toBe(false);
+    // network hardware is the IT sense of "network", even beside a road word
+    expect(namesRoadBridgeWork('Bridge network cable replacement')).toBe(false);
+    expect(namesRoadBridgeWork('network switch replacement for highway offices')).toBe(false);
+    expect(namesRoadBridgeWork('network router repair at the highway district office')).toBe(false);
+    expect(namesRoadBridgeWork('network firewall replacement for highway offices')).toBe(false);
+    expect(namesRoadBridgeWork('wireless access point replacement along the bridge')).toBe(false);
+    expect(namesRoadBridgeWork('wireless access point install for highway offices')).toBe(false);
+    expect(namesRoadBridgeWork('wi-fi access point install for highway offices')).toBe(false);
+    expect(namesRoadBridgeWork('network access point replacement for highway offices')).toBe(false);
+  });
+  it('an "access point" with no network context is civil road work and keeps the pin (Reviewer A, #3229)', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    expect(namesRoadBridgeWork('highway access point maintenance')).toBe(true);
+    // "improvements" alone is not a civil-works word (unchanged), so the bare phrase never pinned; the veto is not the cause
+    expect(namesRoadBridgeWork('highway access point improvements')).toBe(false);
+    expect(namesRoadBridgeWork('interstate access point road construction')).toBe(true);
+    expect(namesRoadBridgeWork('bridge access point repair')).toBe(true);
+  });
+  it('a capitalised sentence-initial "It" is the pronoun: "It services/support for highway" keeps the pin (chosen behaviour)', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    expect(namesRoadBridgeWork('It services for highway maintenance')).toBe(true);
+    expect(namesRoadBridgeWork('It support for highway maintenance')).toBe(true);
+  });
+});
