@@ -76,7 +76,7 @@ import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/cha
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
-import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
@@ -1271,9 +1271,7 @@ export async function POST(request: NextRequest) {
         const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
         const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : process.env;
-        const chatModelEarly = budgetDowngradeActive(modelEnv, overBudgetEarly)
-          ? (modelEnv.LLM_OPENAI_MODEL || 'gpt-4o-mini')
-          : (modelEnv.CHAT_OPENAI_MODEL || 'gpt-4o');
+        const chatModelEarly = resolveChatModel(modelEnv, budgetDowngradeActive(modelEnv, overBudgetEarly));
 
         // ── Mindy Chat v2: Data Core tool round (PRD-mindy-chat-data-core §5a) ──
         // ONE non-streamed pre-flight call offering the Data Core tools:
