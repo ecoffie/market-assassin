@@ -73,7 +73,7 @@ function fakeClient(tables: Record<string, Row[]>, counts: Record<string, number
   return { from: (t: string) => make(t), rpc: () => Promise.resolve({ data: null, error: null }) } as never;
 }
 const notice = (o: Row): Row => ({
-  notice_id: String(Math.random()), title: '', description: '', department: 'DEPT OF DEFENSE', sub_tier: '', solicitation_number: 'X',
+  notice_id: String(Math.random()), title: '', description: '', department: 'DEPT OF DEFENSE', sub_tier: '', solicitation_number: null,
   naics_code: '', psc_code: '', response_deadline: new Date(Date.now() + 20 * 864e5).toISOString(), active: true, notice_type: 'Solicitation',
   map_lat: 1, map_lng: 1, office_address: null, ...o,
 });

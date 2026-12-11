@@ -26,9 +26,10 @@ import { safeParseJSON } from '@/lib/utils/safe-parse-json';
 import { smallBizSharePct } from './share';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { GROQ_LARGE_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = GROQ_LARGE_MODEL;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -330,7 +331,7 @@ export async function POST(request: NextRequest) {
           { role: 'user', content: prompt },
         ],
         temperature: 0.3,
-        max_tokens: 600,
+        ...groqChatParams(GROQ_MODEL, 600),
         response_format: { type: 'json_object' },
       }),
     });

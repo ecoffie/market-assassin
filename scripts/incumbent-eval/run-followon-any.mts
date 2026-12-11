@@ -45,6 +45,7 @@ await Promise.all(Array.from({ length: 3 }, async () => {
     const r = await findFollowOnAnyWinner({
       piid, incumbent_name: p.recipient, incumbent_uei: p.uei, incumbent_parent_uei: p.parent_uei, naics_code: p.naics, psc_code: p.psc,
       awarding_sub_agency: p.sub_agency, awarding_office: p.office, description: p.description, place_of_performance_state: p.pop_state, period_of_performance_current_end: p.end,
+      period_of_performance_start: p.start, total_obligation: p.amount, potential_total_value: p.base_and_all_options,
     }, { fetchImpl: memo });
     const kept = l.outcome === 'KEPT';
     const o = r.status === 'ok' ? r : null;

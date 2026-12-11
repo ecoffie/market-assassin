@@ -13,7 +13,7 @@
  *     errorMessage: 'Groq API timeout after 30s',
  *     userEmail: 'user@example.com',
  *     aiProvider: 'groq',
- *     aiModel: 'llama-3.3-70b-versatile'
+ *     aiModel: 'openai/gpt-oss-120b'
  *   });
  *
  *   // Record success

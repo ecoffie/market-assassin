@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { loadOwnPurchases } from '@/lib/billing/legacy-tool-buyers';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -26,6 +27,8 @@ export async function GET(request: NextRequest) {
   if (password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;

@@ -27,11 +27,12 @@ Case studies built from these results are tracked in `docs/research/RESEARCH-LED
 | T1 | GAO protest outcome | `scripts/gao-protest-eval`, `src/lib/evals/gao-protest` | 300 GAO decisions (100 sustained/denied/dismissed), KMisener90/GAO-Bid-Protest-Dataset CC BY 4.0 @ fc0791030c6b | gao-protest-v1 | done, memory checks done |
 | T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
 | T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
-| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | run 2026-12-06: 109 scored (72 kept/37 lost); web arm partial (2/5) |
-| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | run 2026-12-06: 9 models; Opus 67% issue score vs 43% baseline; no memory check yet |
+| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | done: 109 scored (72 kept/37 lost), web arm 5/5; post-cutoff pilot 58 verified cases (2026-12-10); memory checks missing for Gemini, Sonnet, MiMo, Muse |
+| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | done: 9 models + 5 open-weight; Opus 67% issue score vs 43% baseline; memory check done (judgment, not recall) |
+| T6 | Recompete timing (does the end date predict the follow-on start?) | `scripts/incumbent-eval/timing*.mts` | T4 follow-ons + public modification history | — | done: first cut (2026-12-06) + proper test on the end date as it stood, all 82 (2026-12-07, BigQuery + USAspending mod files) |
 | — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
 
-All code is on branch `claude/recompete-defense-eval` (not merged).
+Code: T1-T6 on branch `claude/recompete-defense-eval`; T4 post-cutoff, agents, skill and tooling on `claude/t4-postcutoff` (which contains it). Not merged.
 
 ## Results
 
@@ -154,10 +155,13 @@ Outputs: `docs/benchmarks/runs/2026-12-06/record-errors-eval/heldout/`.
 
 | What | Where | State |
 |---|---|---|
-| Eval code (T1–T3), ledger, archive | branch `claude/recompete-defense-eval` | pushed, no PR |
-| Mindy record checks | PR #3071 `claude/mindy-record-checks` | draft, MEDIUM |
-| DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | draft, HIGH (migration not applied) |
-| GAO protest collector | PR #2987 | open; needs the real GAO protest feed URL (current one 404s) |
+| Eval code (T1–T6), ledger, archive | branch `claude/recompete-defense-eval` | merged into `claude/t4-postcutoff` (2026-12-10) |
+| T4 post-cutoff, labeller/verifier agents, `benchmark-run` skill, tooling | branch `claude/t4-postcutoff` | draft PR to main (2026-12-10) |
+| Mindy record checks | PR #3071 `claude/mindy-record-checks` | merged |
+| DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | merged; migration not applied |
+| DoD intake parser fix | PR #3167 | merged |
+| Follow-on finder: any winner, not only the incumbent | PR #3112 `claude/kind-lovelace-brbw9s` | merged |
+| GAO protest collector | PR #2987 | merged; not scheduled (needs the real GAO protest feed URL) |
 | GAO data core | #2967 | merged; migration not applied |
 | Fix list for local work | `tasks/mindy-record-error-fixes-2026-12-06.md` | |
 
@@ -425,8 +429,131 @@ Web arm (prompt `incumbent-followon-find-v1`, OpenRouter web plugin), kept/lost 
   (and the b2 command with `--from 2026-10-01 --to 2026-12-31 --seed incumbent-postcutoff-v1-b2`), then
   `run-eval.mts --out-dir out/postcutoff --labels labels-postcutoff.json --variant facts` and `run-find.mts` with the same two flags.
 
+### T4 post-cutoff v2: 66 scored cases (2026-12-09)
+
+Scale-up of the 2026-12-07 pilot (same question, prompt, label rules and 2026-07-01 signing-date cutoff). Goal was
+about 220 scored cases; the data allowed **66** (47 kept / 19 lost, keep rate 71%). **Still a pilot, not a score**
+(under ~100 cases; 95% ranges are about 0.25 wide).
+
+How the extra cases were found: `build-wide.mts` pulled every competed services contract (type D, $1M-$200M, signed
+2012-2025) ending 2026-01-01..2027-03-31 (1,949), sampled 1,351 not already labelled (max 150 per sub-agency), kept the
+590 with a plausible follow-on signed on or after the cutoff (same sub-agency, the incumbent's own award or similar
+text), and fetched full candidates for 582 competed ones. 12 parallel `govcon-labeller` agents labelled them; every
+scorable case (68) was rechecked by 4 independent `govcon-label-verifier` agents, which rejected 24 (stopgaps,
+tiny follow-ons, evidence that described a different award); rejected cases are EXCLUDED, not flipped. Labels:
+`scripts/incumbent-eval/labels-postcutoff-all.json`. Outputs: `docs/benchmarks/runs/2026-12-09/incumbent-postcutoff-v2/`.
+
+| Label (838 parents) | Count |
+|---|---|
+| KEPT | 47 |
+| LOST | 19 |
+| PENDING | 38 |
+| EXCLUDED | 734 (87 pre-cutoff follow-on, 24 verifier rejected, the rest no follow-on / one-time / unclear) |
+| **Scored** | **66** (22 from the 2026-12-07 pilot, 44 from the wide build) |
+
+DoD is 320 of 838 parents (38%) but 11 of 66 scored cases (17%).
+
+Facts arm, temperature 0, no web; AUC with seeded bootstrap 95% range; failed calls count as wrong. Always predicting
+"kept" scores 71% accuracy here.
+
+| System | v2 AUC (95% range), n=66 | Answered | Accuracy | Pilot AUC, n=22 | Original T4 AUC, n=109 |
+|---|---|---|---|---|---|
+| Gemini 4 Neon | **0.75** (0.61-0.86) | 66/66 | 77% | 0.69 | 0.838 |
+| GPT-6 Luna (Xhigh) | 0.72 (0.56-0.85) | 65/66 | 79% | 0.61 | 0.747 |
+| GPT-6.1 Terra (Low) | 0.70 (0.57-0.84) | 63/66 | 74% | 0.71 | 0.770 |
+| MiMo-V2.6-Flash | 0.69 (0.55-0.83) | 66/66 | 62% | 0.60 | 0.714 |
+| Claude Haiku 5.5 (Medium) | 0.67 (0.52-0.79) | 66/66 | 56% | 0.49 | 0.623 |
+| GLM 5.3 | 0.66 (0.52-0.79) | 66/66 | 65% | 0.57 | 0.73 |
+| Claude Sonnet 5.5 (Medium) | 0.65 (0.48-0.80) | 63/66 | 61% | 0.51 | 0.728 |
+| DeepSeek V4 Pro | 0.65 (0.50-0.78) | 65/66 | 74% | 0.78 | 0.73 |
+| Record numbers only (no model) | 0.54 (0.38-0.69) | 66/66 | 64% | 0.18 | 0.787 |
+| GPT-4o mini | 0.44 (0.36-0.52) | 66/66 | 67% | 0.45 | 0.467 |
+
+Web arm (OpenRouter web plugin, concurrency 2): kept/lost call right, on the 19 lost cases, winner right.
+
+| System | v2 (right / on lost / winner) | Said found | Answered | Pilot n=22 | Original n=109 |
+|---|---|---|---|---|---|
+| Gemini 4 Neon + web | 41% / 21% / 39% | 42% | 66/66 | 50% / 33% / 50% | 67% / 59% / 64% |
+| Claude Sonnet 5.5 + web | 38% / 58% / 36% | 39% | 65/66 | 50% / 56% / 50% | 74% / 84% / 73% |
+| Claude Haiku 5.5 + web | 35% / 42% / 35% | 39% | 66/66 | 64% / 67% / 59% | 69% / 76% / 71% |
+
+Reading:
+- **Facts arm holds up after the cutoff.** Gemini 4 Neon is again first (0.75 vs 0.84 on the old set), the GPT-6 pair
+  next, and every model has a higher AUC than GPT-4o mini (only Gemini, Luna, Terra and MiMo clear its whole range).
+  The old ordering is broadly kept but the gaps shrink; the eight models' ranges all overlap, so no model is clearly
+  better than the rest at n=66.
+- **The record-numbers baseline does not transfer**: 0.79 on the old set, 0.54 here. The old result was partly
+  sample-specific; models now beat it.
+- **The web arm collapses after the cutoff.** All three web systems said "not found" on about 60% of cases (38-40 of
+  66), and a not-found answer is scored wrong, so they score below the 71% keep rate. Awards signed Jul-Dec 2026 are
+  mostly not in web-search indexes yet; on the old set the same systems found 50-55% of award numbers. Sonnet + web
+  still catches the most losses (58%). This is a retrieval-freshness result, not a judgment one.
+- Claude models are calibrated badly here (negative Brier skill: confident, often wrong) although their ranking (AUC)
+  is middling.
+
+Caveats: n=66; the 44 wide-build cases are skewed to clear-cut follow-ons because the verifier is strict and the
+prefilter needs a findable follow-on; the 22 pilot cases were labelled by this session but not put through the
+verifier; labellers and verifiers are Claude Sonnet 5.5 agents, and Sonnet/Haiku are in the tables; civilian agencies
+dominate (Job Corps, State, VA, GSA); DoD posting lag (~90 days) means losses signed after about September are
+under-counted. Re-running the same builds in March 2027 should add DoD and Q4 cases.
+
+Spend: OpenRouter key usage 202.78 -> 222.55 = **$19.77** (facts arm $1.84; web arm $17.94, mostly web-plugin fees that the
+harness does not report: it showed $3.06 for two of the three web systems and unknown for Sonnet). T4 post-cutoff total
+across both sessions: $26.96. Tooling added for the next run: `.claude/agents/govcon-labeller.md`,
+`.claude/agents/govcon-label-verifier.md`, `.claude/skills/benchmark-run/SKILL.md`, `scripts/incumbent-eval/run-budgeted.mts`,
+`followon-dates.mts`, `label-pipeline.mts` (replays this labelling exactly: 838 parents, 0 outcome differences).
+
+Dashboard: `#incumbent-postcutoff` under the incumbent section (page v41), datasets `incumbentPost` / `incumbentPostFind` from
+`scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`.
+
+Reproduce: `build-wide.mts --out-dir out/postcutoff-wide --from 2026-01-01 --to 2027-03-31 --sign-from 2012 --sign-to 2025 --n 4000 --per-agency 150 --concurrency 3 --exclude-labels scripts/incumbent-eval/labels-postcutoff.json`,
+then the `benchmark-run` skill steps 2-7 with `--labels labels-postcutoff-all.json` and `--out-dir out/postcutoff-all`.
+
+### T4 post-cutoff v3: every scored case verified, 58 cases (2026-12-10)
+
+The 22 pilot cases from 2026-12-07 had not been through the verifier. Two `govcon-label-verifier` agents checked them:
+14 CONFIRM, 8 REJECT (3 kept, 5 lost; reasons: follow-on under 10% of the parent's value or a single site of a
+multi-site contract, generic parent title, a different UEI with an unproven corporate link, and the two parents of the
+one consolidated pharmacy-logistics award, whose sites differ). Rejected cases are EXCLUDED, never flipped. The scored set is
+now **58 (44 kept / 14 lost, keep rate 76%)**, and every scored case has passed the second check (32 of 90 proposed
+labels rejected in all). The same model answers were rescored with `scripts/incumbent-eval/rescore.mts`; no new calls,
+no spend. The no-model baseline was refit on the 58. Still a pilot. Outputs:
+`docs/benchmarks/runs/2026-12-10/incumbent-postcutoff-v3/`.
+
+| System | v3 AUC (95% range), n=58 | Answered | Accuracy | v2 AUC, n=66 | Original T4, n=109 |
+|---|---|---|---|---|---|
+| GPT-6 Luna (Xhigh) | **0.79** (0.64-0.93) | 57/58 | 83% | 0.72 | 0.747 |
+| Gemini 4 Neon | 0.78 (0.64-0.91) | 58/58 | 78% | 0.75 | 0.838 |
+| GPT-6.1 Terra (Low) | 0.75 (0.58-0.89) | 55/58 | 79% | 0.70 | 0.770 |
+| Claude Sonnet 5.5 (Medium) | 0.73 (0.57-0.88) | 55/58 | 64% | 0.65 | 0.728 |
+| GLM 5.3 | 0.72 (0.56-0.85) | 58/58 | 71% | 0.66 | 0.73 |
+| MiMo-V2.6-Flash | 0.71 (0.53-0.88) | 58/58 | 64% | 0.69 | 0.714 |
+| Claude Haiku 5.5 (Medium) | 0.69 (0.54-0.83) | 58/58 | 57% | 0.67 | 0.623 |
+| DeepSeek V4 Pro | 0.64 (0.49-0.79) | 57/58 | 78% | 0.65 | 0.73 |
+| Record numbers only (no model) | 0.63 (0.43-0.81) | 58/58 | 72% | 0.54 | 0.787 |
+| GPT-4o mini | 0.46 (0.39-0.56) | 58/58 | 71% | 0.44 | 0.467 |
+
+| Web arm, n=58 (14 lost) | Kept/lost right | On lost | Winner right | Said found |
+|---|---|---|---|---|
+| Gemini 4 Neon + web | 47% | 29% | 45% | 48% |
+| Claude Sonnet 5.5 + web | 38% | 64% | 36% | 38% |
+| Claude Haiku 5.5 + web | 34% | 50% | 34% | 36% |
+
+Reading: removing the doubtful labels raises most models' scores by 0.02-0.08 (cleaner answers are easier to rank),
+and the top is now GPT-6 Luna, Gemini 4 Neon and GPT-6.1 Terra within 0.04 of each other, the same three that led the
+original test apart from Opus (not run here). Ranges still overlap for every model except GPT-4o mini, so no order among
+them is supported. Claude Sonnet and Haiku rank middling but are badly calibrated (Brier skill -0.30 / -0.36). Web search
+is still below the 76% keep rate because most of these recent awards are not found yet. Caveat added: removing cases the
+verifier could not confirm favours clear-cut cases, which may flatter every model equally.
+
+Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incumbentPost` / `incumbentPostFind` rebuilt by
+`scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`, which now reads the v3 archive by default).
+
 ## Log
 
+- 2026-12-10: T4 post-cutoff v3: the 22 pilot cases verified (14 confirm / 8 reject) → 58 scored, all verified (44/14). Rescored with no new calls: Luna 0.79, Gemini 0.78, Terra 0.75; baseline 0.63. Dashboard updated. Also fixed cut-off labels on the record-errors chart.
+- 2026-12-09: T4 post-cutoff v2: 838 parents labelled (582 by 12 labeller agents + 4 verifiers, 24 of 68 rejected), 66 scored (47/19). Facts: Gemini 4 Neon 0.75, Luna 0.72, Terra 0.70; record-numbers baseline 0.54 (was 0.79). Web arm 35-41% right: ~60% "not found" (post-cutoff awards not in search indexes). $19.77. Labeller/verifier agents, benchmark-run skill and budgeted runner added.
+- 2026-12-10: T4 post-cutoff v2 posted to the dashboard (`#incumbent-postcutoff`, two tables beside the original T4 numbers).
 - 2026-12-08: Follow-on finder held-out test set built and hand-labelled: 86 unseen parents (none in earlier labels), 47 scorable (27 kept / 20 lost), frozen inputs in `runs/2026-12-08/finder-holdout/`, labels in `scripts/incumbent-eval/labels-holdout.json`. For scoring #3152 and #3160.
 - 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.29-0.52 wide); re-run after DoD posting lag (about March 2027).
 - 2026-12-07: T6 proper on all 82 from BigQuery `awards` (Codex Local, read-only, 9.05 GB): BigQuery and USAspending agree 172/172. End date 90 days out: 83% within 90 days; 180 days: median +32; a year: median +154, 63% start >90 days later.

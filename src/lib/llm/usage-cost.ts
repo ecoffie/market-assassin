@@ -31,6 +31,10 @@ const MODEL_PRICES: Price[] = [
   { match: /gpt-6(\.\d+)?-luna/i,       in: 0.10, cachedIn: 0.01,  out: 0.50 },
   // Groq's page lists no cached price for GPT-OSS: cached input is priced as input (never under-counted).
   { match: /gpt-oss-120b/i,              in: 0.15, cachedIn: 0.15,  out: 0.60 },
+  // gpt-oss-20b (Groq's replacement for the retired llama-3.1-8b-instant). Groq's page was not reachable first-hand
+  // (2026-12-11); third-party listings give $0.07–0.10 in and $0.30–0.50 out. Priced at the HIGH end: over-counting
+  // is the safe direction for the budget cap. Cached input priced as input, like gpt-oss-120b.
+  { match: /gpt-oss-20b/i,               in: 0.10, cachedIn: 0.10,  out: 0.50 },
   // gpt-4.1-mini was priced as gpt-4o-mini here (0.15/0.60); OpenAI lists 0.40/1.60.
   { match: /gpt-4\.1-mini/i,             in: 0.40, cachedIn: 0.10,  out: 1.60 },
   { match: /gpt-4o-mini/i,               in: 0.15, cachedIn: 0.075, out: 0.60 },

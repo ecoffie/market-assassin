@@ -13,6 +13,7 @@
  * default.
  */
 import { measuredCapableDepth } from '@/lib/gov-buyer/capable-depth';
+import { DEFAULT_EVALUATION_LIMIT } from '@/lib/gov-buyer/evaluation-bound';
 import { runMarketResearch, type ScoredEntity } from '@/lib/gov-buyer/market-research';
 import { mcpFlags } from '@/lib/mcp/flags';
 
@@ -103,7 +104,10 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
           state: input.state,
           setAside: input.set_aside,
           includeEmerging: input.include_emerging,
-          limit: input.limit,
+          // Decouple evaluation sample from display `limit` (#3181): a small display limit
+          // (e.g. limit=5) must only cap the returned `businesses` list, never shrink the
+          // evaluated pool that computes sample_size, coverage, and Rule of Two.
+          limit: DEFAULT_EVALUATION_LIMIT,
         })
       : null;
   } catch (err) {
@@ -125,7 +129,10 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
   const capableDepth = measuredCapableDepth(res);
   const emergingCount = (res?.counts?.emerging ?? 0);
   const allBusinesses = res?.businesses ?? [];
-  const listCap = Math.min(Math.max(1, input.limit ?? MCP_BUSINESS_LIST_CAP), MCP_BUSINESS_LIST_CAP);
+  const requestedLimit = typeof input.limit === 'number' && Number.isFinite(input.limit)
+    ? Math.floor(input.limit)
+    : MCP_BUSINESS_LIST_CAP;
+  const listCap = Math.min(Math.max(1, requestedLimit), MCP_BUSINESS_LIST_CAP);
   const businesses = allBusinesses.slice(0, listCap);
   const result: MarketDepthToolResult = {
     queried,

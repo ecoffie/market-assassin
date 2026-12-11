@@ -18,13 +18,61 @@ export const UNCONFIRMED_EMPTY_MESSAGE =
   "USAspending didn't answer every request for this market, so Mindy couldn't finish the agency breakdown. Try again in a moment.";
 
 /**
- * True only when find-agencies succeeded, returned no agencies, AND explicitly
- * reported that every USAspending request answered (`upstream_failed === false`).
- * A missing flag is not confirmation.
+ * True only when find-agencies succeeded, returned an empty agencies array, AND
+ * explicitly reported that every USAspending request answered (`upstream_failed === false`).
+ * A missing flag or missing/non-array `agencies` is not confirmation.
  */
 export function isConfirmedEmpty(findData: FindAgenciesEmptinessInput): boolean {
-  const empty = !findData.agencies || findData.agencies.length === 0;
+  const empty = Array.isArray(findData.agencies) && findData.agencies.length === 0;
   return findData.success === true && empty && findData.upstream_failed === false;
+}
+
+/**
+ * True when a raw USAspending spending_by_category row is usable: a plain object
+ * with a non-empty string buyer name and a finite numeric amount.
+ */
+export function isUsableCategoryRow(row: unknown): row is { name: string; amount: number } {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+  const rec = row as { name?: unknown; amount?: unknown };
+  return typeof rec.name === 'string'
+    && rec.name.trim().length > 0
+    && typeof rec.amount === 'number'
+    && Number.isFinite(rec.amount);
+}
+
+/**
+ * True when a raw USAspending spending_by_award row can be safely parsed and used
+ * by find-agencies (plain object, non-empty string Award ID, usable agency label,
+ * and parseable Award Amount when present). Any unusable row must mark the sample
+ * as `upstream_failed` rather than being silently dropped toward confirmed empty.
+ */
+export function isUsableAwardRow(row: unknown): row is Record<string, unknown> {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+  const rec = row as Record<string, unknown>;
+  const awardId = rec['Award ID'];
+  if (typeof awardId !== 'string' || awardId.trim().length === 0) return false;
+
+  const agencyFields = [rec['Awarding Agency'], rec['Awarding Sub Agency'], rec['Awarding Office']];
+  let hasAgencyName = false;
+  for (const field of agencyFields) {
+    if (field === null || field === undefined) continue;
+    if (typeof field !== 'string') return false;
+    if (field.trim().length > 0) hasAgencyName = true;
+  }
+  if (!hasAgencyName) return false;
+
+  const rawAmount = rec['Award Amount'];
+  if (rawAmount !== null && rawAmount !== undefined) {
+    if (typeof rawAmount === 'number') {
+      if (!Number.isFinite(rawAmount)) return false;
+    } else if (typeof rawAmount === 'string') {
+      const cleaned = rawAmount.replace(/[$,\s]/g, '');
+      if (cleaned.length === 0 || !Number.isFinite(Number(cleaned))) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -57,24 +105,24 @@ export function isMarketConfirmedEmpty(e: EmptyMarketEvidence): boolean {
 }
 
 /**
- * Count raw spending_by_category rows that are NOT provably $0.
+ * Count raw spending_by_category rows that are NOT provably $0 usable rows.
  *
  * Confirmed-empty must inspect raw category results rather than display-filtered
  * rows (which drop unnamed rows and non-positive amounts):
- *  - unnamed rows with non-zero spend still represent market activity;
+ *  - unusable / unparsed rows (non-objects, missing/blank/non-string name, or
+ *    missing/non-numeric/non-finite amount) are unknown, NEVER $0;
  *  - negative net obligations (deobligations) represent contract activity;
- *  - missing / non-numeric / non-finite amounts are unknown, never $0.
+ *  - positive spend represents market activity.
  *
- * Only rows that explicitly report finite `amount === 0` do not count as evidence
- * of market activity.
+ * Only usable rows that explicitly report finite `amount === 0` do not count as
+ * evidence of market activity.
  */
 export function countCategoryActivityRows(
-  rows: ReadonlyArray<{ amount?: unknown } | null | undefined>,
+  rows: ReadonlyArray<{ name?: unknown; amount?: unknown } | null | undefined>,
 ): number {
   let count = 0;
   for (const r of rows) {
-    const amount = r && typeof r === 'object' ? r.amount : undefined;
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount !== 0) {
+    if (!isUsableCategoryRow(r) || r.amount !== 0) {
       count += 1;
     }
   }

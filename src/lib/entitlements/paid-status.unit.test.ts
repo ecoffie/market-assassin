@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import {
   classifyPaidStatus, resolvePaidStatus, activationPaidReasons, paidStatusResolverEnabled,
@@ -171,6 +171,16 @@ describe('resolvePaidStatus (loader)', () => {
   it('resolves through the reader', async () => {
     const s = await resolvePaidStatus('buyer@example.com', { now: NOW, reader: reader() });
     expect(s.kind).toBe('active_paid');
+  });
+
+  it('a missing or malformed private registry in production never throws; advocate/comp are not paid sources', async () => {
+    for (const raw of ['', '{not json']) {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('MINDY_PRIVATE_ACCOUNT_REGISTRIES', raw);
+      const s = await resolvePaidStatus('buyer@example.com', { now: NOW, reader: reader() });
+      expect(s.kind).toBe('active_paid'); // still answers from the real paid evidence
+      vi.unstubAllEnvs();
+    }
   });
 
   it('a DB error → unknown', async () => {

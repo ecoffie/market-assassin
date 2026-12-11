@@ -38,20 +38,17 @@ else
   BASE_URL="${PREDEPLOY_BASE_URL:-https://getmindy.ai}"
 fi
 
-# Load .env.local so ADMIN_PASSWORD (and any other secret an endpoint check needs) is actually
-# present. Without this the var is only whatever the ambient shell happens to export — empty in a
-# plain `npm run deploy` — so the health check requested `?password=` and got a 401. That reads as
-# "the endpoint is DOWN, do not deploy" when the endpoint is healthy (verified: same URL with the
-# real password returns 200), i.e. a red gate with a green surface. Same defect d1d82574 fixed for
-# test:schema; this is its twin. A `set -a` block keeps values with `=`/spaces intact, and the
-# ambient value still WINS so CI can inject its own without a local file.
+# Load local credentials for the authenticated endpoint checks. An explicitly
+# exported credential wins over the local file.
 if [ -f "$PROJECT_DIR/.env.local" ]; then
   _AMBIENT_ADMIN_PASSWORD="$ADMIN_PASSWORD"
+  _AMBIENT_CRON_SECRET="$CRON_SECRET"
   set -a
   # shellcheck disable=SC1091
   . "$PROJECT_DIR/.env.local" 2>/dev/null || true
   set +a
   [ -n "$_AMBIENT_ADMIN_PASSWORD" ] && ADMIN_PASSWORD="$_AMBIENT_ADMIN_PASSWORD"
+  [ -n "$_AMBIENT_CRON_SECRET" ] && CRON_SECRET="$_AMBIENT_CRON_SECRET"
 fi
 
 ADMIN_PASSWORD="$ADMIN_PASSWORD"
@@ -161,8 +158,10 @@ echo ""
 echo -e "${BLUE}── Critical API Endpoints ──${NC}"
 
 # Health check endpoint
-HEALTH=$(curl -sL -o /dev/null -w "%{http_code}" "$BASE_URL/api/cron/health-check?password=$ADMIN_PASSWORD" 2>/dev/null)
-if [ "$HEALTH" == "200" ]; then
+HEALTH=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/health-check" 2>/dev/null)
+if [ -z "$CRON_SECRET" ]; then
+  test_result "Health check endpoint" "fail" "CRON_SECRET is not configured"
+elif [ "$HEALTH" == "200" ]; then
   test_result "Health check endpoint" "pass"
 else
   test_result "Health check endpoint" "fail" "HTTP $HEALTH"

@@ -1,0 +1,633 @@
+{
+  "model": {
+    "id": "openai/gpt-6.1-terra (low)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-6.1-terra",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 1,
+    "price_out_per_m": 5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "low"
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "81dbab549d8556d4",
+  "summary": {
+    "system": "openai/gpt-6.1-terra (low)",
+    "variant": "facts",
+    "cases": 66,
+    "answered": 63,
+    "keep_rate": 0.7121212121212122,
+    "auc": 0.7026875699888018,
+    "auc_lo": 0.5665509259259259,
+    "auc_hi": 0.8380487804878048,
+    "brier": 0.18763181818181818,
+    "brier_base": 0.20500459136822766,
+    "brier_skill": 0.08474333706606907,
+    "accuracy": 0.7424242424242424,
+    "cost_usd": null,
+    "p50_s": 3.73,
+    "fingerprint": "81dbab549d8556d4"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "CoventBridge’s established performance on this specialized, full-and-open contract provides an incumbent advantage, although the prior competition drew multiple bidders.",
+      "ms": 2974,
+      "cost_usd": 0.000588,
+      "ok": true
+    },
+    {
+      "id": "1232SA21C0002",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent’s patent-services experience and continuity favor retention, but the prior full-and-open competition drew seven offers, indicating meaningful recompete risk.",
+      "ms": 3369,
+      "cost_usd": 0.000605,
+      "ok": true
+    },
+    {
+      "id": "1305M322CNWWG0001",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "The incumbent has an advantage from established SAR data delivery and specialized capabilities, though the original competition and alternative SAR providers leave meaningful recompete risk.",
+      "ms": 3932,
+      "cost_usd": 0.00072,
+      "ok": true
+    },
+    {
+      "id": "140A1621C0002",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Cyberstar has an incumbency advantage, but the Indian Economic Enterprise set-aside drew 11 offers on the original award, indicating substantial potential competition.",
+      "ms": 3275,
+      "cost_usd": 0.000633,
+      "ok": true
+    },
+    {
+      "id": "140A2321C0022",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Cognia’s incumbency and specialized education-assessment experience favor retention, though the prior full-and-open competition shows the work has credible competitors.",
+      "ms": 3118,
+      "cost_usd": 0.000608,
+      "ok": true
+    },
+    {
+      "id": "140D0423C0082",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has an advantage from its experience with the specialized BEA system, although the prior competitive small-business procurement suggests a meaningful risk of losing the follow-on.",
+      "ms": 3458,
+      "cost_usd": 0.000688,
+      "ok": true
+    },
+    {
+      "id": "140G0121C0004",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent has an established performance advantage, but the prior seven-offer 8(a) competition and potential changes in eligibility or acquisition strategy create meaningful recompete risk.",
+      "ms": 3695,
+      "cost_usd": 0.000748,
+      "ok": true
+    },
+    {
+      "id": "140P2121C0015",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "The incumbent’s five-year experience with specialized ion analysis and the single offer received at the prior competition suggest an advantage, though no follow-on or performance information is available.",
+      "ms": 3116,
+      "cost_usd": 0.000649,
+      "ok": true
+    },
+    {
+      "id": "140P3021C0017",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has an advantage on recurring custodial work, and the prior competition drew only one offer, though the follow-on procurement strategy is unknown.",
+      "ms": 4043,
+      "cost_usd": 0.000738,
+      "ok": true
+    },
+    {
+      "id": "140P3021C0032",
+      "kept": false,
+      "p_keep": 0.72,
+      "reason": "The incumbent has a meaningful continuity advantage in specialized water-treatment operations, reinforced by only one offer in the original small-business competition, though no performance or recompete information is available.",
+      "ms": 3066,
+      "cost_usd": 0.000679,
+      "ok": true
+    },
+    {
+      "id": "140R4021C0007",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The specialized monitoring work and the single offer received on the prior small-business competition favor the incumbent, though no follow-on outcome is shown.",
+      "ms": 2185,
+      "cost_usd": 0.000598,
+      "ok": true
+    },
+    {
+      "id": "1605C221C0011",
+      "kept": true,
+      "p_keep": 0.82,
+      "reason": "YouthBuild Global’s specialized connection to the program and the fact that it was the sole offeror in the original full-and-open competition give it a strong incumbent advantage.",
+      "ms": 4015,
+      "cost_usd": 0.000709,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.82,
+      "reason": "The incumbent’s specialized union-affiliated training capability and the single offer received in the prior full-and-open competition suggest limited competition for the follow-on.",
+      "ms": 3281,
+      "cost_usd": 0.000682,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.86,
+      "reason": "NORC’s specialized longitudinal-survey experience and the single offer received in the prior full-and-open competition favor incumbent retention, though the follow-on outcome is uncertain.",
+      "ms": 2536,
+      "cost_usd": 0.000656,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The incumbent has an operational advantage, but the prior small-business competition attracted 11 offers and Job Corps funding and program uncertainty increase recompete risk.",
+      "ms": 3779,
+      "cost_usd": 0.000731,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent’s operating experience provides an advantage, but the prior award drew five full-and-open offers and gives no evidence of a protected follow-on.",
+      "ms": 3688,
+      "cost_usd": 0.000701,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Serrato’s experience operating the center favors retention, but the competitively awarded HUBZone set-aside and four prior offers indicate meaningful recompete risk.",
+      "ms": 3388,
+      "cost_usd": 0.00075,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent’s established Job Corps operating experience favors retention, but the original award drew nine offers under a small-business set-aside, indicating substantial competition.",
+      "ms": 3974,
+      "cost_usd": 0.000684,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent’s experience operating the center favors retention, but the prior competition attracted eight offers and creates meaningful recompete risk.",
+      "ms": 3124,
+      "cost_usd": 0.000641,
+      "ok": true
+    },
+    {
+      "id": "191NLE24C0024",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The incumbent’s experience supporting the Haiti requirement provides an advantage, but the original competition had two offers and no set-aside, leaving meaningful uncertainty about the follow-on.",
+      "ms": 3778,
+      "cost_usd": 0.000705,
+      "ok": true
+    },
+    {
+      "id": "19AQMM20C0156",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent’s multi-year performance provides a recompete advantage, though the prior small-business competition and three offers indicate meaningful challenger risk.",
+      "ms": 3730,
+      "cost_usd": 0.000657,
+      "ok": true
+    },
+    {
+      "id": "19AQMM20C0233",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has an advantage from six years of local guard-service performance, though the original full-and-open competition indicates a credible risk of replacement.",
+      "ms": 4487,
+      "cost_usd": 0.00061,
+      "ok": true
+    },
+    {
+      "id": "19GE5021C0036",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "The incumbent’s established local performance provides an advantage, although the original full-and-open competition drew four offers.",
+      "ms": 2390,
+      "cost_usd": 0.000576,
+      "ok": true
+    },
+    {
+      "id": "19GE5024C0015",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent has a moderate advantage from established program experience and transition costs, although the original full-and-open competition attracted three offers.",
+      "ms": 3058,
+      "cost_usd": 0.000617,
+      "ok": true
+    },
+    {
+      "id": "2031JW21C00023",
+      "kept": true,
+      "p_keep": 0.82,
+      "reason": "Moody's proprietary economic data and forecasting subscriptions, combined with only one offer in the prior competition, favor incumbent retention despite the availability of alternative providers.",
+      "ms": 2850,
+      "cost_usd": 0.000614,
+      "ok": true
+    },
+    {
+      "id": "2031ZA21C00288",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent has an advantage from established performance, but the original award drew 11 offers under a women-owned small business set-aside and no performance or follow-on information is provided.",
+      "ms": 3574,
+      "cost_usd": 0.000667,
+      "ok": true
+    },
+    {
+      "id": "2036X521C00002",
+      "kept": true,
+      "p_keep": 0.84,
+      "reason": "The incumbent’s control of local parking capacity and the single offer received in the prior full-and-open competition suggest limited viable alternatives.",
+      "ms": 3477,
+      "cost_usd": 0.000593,
+      "ok": true
+    },
+    {
+      "id": "2082AA21C00001",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-6.1-terra (low): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/openai/gpt-6.1-terra-20261026. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"20\",\"X-Ra"
+    },
+    {
+      "id": "2082AA21C00002",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent’s established local parking arrangement favors continuity, though the prior competition attracted multiple offers.",
+      "ms": 3299,
+      "cost_usd": 0.000539,
+      "ok": true
+    },
+    {
+      "id": "29FTC122C0066",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-6.1-terra (low): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/openai/gpt-6.1-terra-20261026. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"20\",\"X-Ra"
+    },
+    {
+      "id": "36C10B25C0057",
+      "kept": true,
+      "p_keep": 0.83,
+      "reason": "The SBIR Phase III designation favors the firm that developed the underlying technology, and the incumbent was the sole offeror on the current small-business set-aside award.",
+      "ms": 4928,
+      "cost_usd": 0.000717,
+      "ok": true
+    },
+    {
+      "id": "36C24724C0082",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-6.1-terra (low): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/openai/gpt-6.1-terra-20261026. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"20\",\"X-Ra"
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent’s experience with the VA facilities favors retention, but the five-offer SDVOSB competition and joint-venture structure leave meaningful recompete risk.",
+      "ms": 3473,
+      "cost_usd": 0.000751,
+      "ok": true
+    },
+    {
+      "id": "36C25221C0032",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "VetPride’s incumbent experience and apparent fit for the SDVOSB valet-services requirement favor retention, though the five offers received at award indicate meaningful competition.",
+      "ms": 3832,
+      "cost_usd": 0.00075,
+      "ok": true
+    },
+    {
+      "id": "36C25925C0076",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent has continuity advantages, but eight offers on the SDVOSB set-aside indicate substantial competition, and the record does not establish a recurring follow-on requirement.",
+      "ms": 3492,
+      "cost_usd": 0.000698,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "The incumbent’s long tenure on a complex, mission-critical governmentwide service creates substantial transition advantages, though the original full-and-open competition indicates meaningful potential for challengers.",
+      "ms": 4260,
+      "cost_usd": 0.00072,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.68,
+      "reason": "The incumbent’s experience managing specialized government-owned medical inventory favors retention, though the original full-and-open competition leaves meaningful recompete risk.",
+      "ms": 3528,
+      "cost_usd": 0.000683,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.72,
+      "reason": "The incumbent’s established role in specialized medical logistics and the potential disruption of transition favor retention, though the follow-on may be competed.",
+      "ms": 3942,
+      "cost_usd": 0.000713,
+      "ok": true
+    },
+    {
+      "id": "47QTSA25C0017",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The incumbent has a modest advantage from its experience on the work, but the competitive small-business award and five original offers indicate meaningful recompete risk.",
+      "ms": 3809,
+      "cost_usd": 0.000701,
+      "ok": true
+    },
+    {
+      "id": "693JJ623C000022",
+      "kept": true,
+      "p_keep": 0.76,
+      "reason": "The incumbent has an advantage from its specialized toxicology experience, and the prior competition attracted only one offer, though a recompete could draw other qualified small businesses.",
+      "ms": 4019,
+      "cost_usd": 0.000766,
+      "ok": true
+    },
+    {
+      "id": "70Z02321C5PT78800",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "DTG Aviation has an incumbent advantage, but the original award drew six offers and there is no evidence of its performance or the follow-on acquisition strategy.",
+      "ms": 5275,
+      "cost_usd": 0.000649,
+      "ok": true
+    },
+    {
+      "id": "75D30123C16644",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "Premier's proprietary hospital data and the need for longitudinal continuity favor retention, although the prior award was competed openly.",
+      "ms": 2953,
+      "cost_usd": 0.00058,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Verily’s incumbent experience and wastewater testing infrastructure favor retention, but the original award drew nine offers in a full and open competition.",
+      "ms": 5264,
+      "cost_usd": 0.000604,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.67,
+      "reason": "The incumbent’s established data and reporting capabilities may create continuity advantages, although the original small-business competition drew five offers.",
+      "ms": 3619,
+      "cost_usd": 0.000688,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "The incumbent has an advantage in specialized health information management work, and the prior small-business competition drew only one offer, though the follow-on outcome remains uncertain.",
+      "ms": 4557,
+      "cost_usd": 0.000648,
+      "ok": true
+    },
+    {
+      "id": "75N99021C00013",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent has a performance and transition advantage, but the prior 8(a) competition drew 13 offers and future eligibility and acquisition strategy are uncertain.",
+      "ms": 4146,
+      "cost_usd": 0.00063,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "UNOS’s longstanding role and the single offer received at the prior competition favor continuity, but federal efforts to modernize and diversify OPTN operations create substantial recompete risk.",
+      "ms": 5440,
+      "cost_usd": 0.000965,
+      "ok": true
+    },
+    {
+      "id": "80AFRC20C0014",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent has a continuity and experience advantage, but the original small-business competition drew six offers and there is no evidence of follow-on selection or performance.",
+      "ms": 3723,
+      "cost_usd": 0.00068,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "The incumbent has a performance and transition advantage, but the original 8(a) competition drew 14 offers and the future set-aside and incumbent eligibility are uncertain.",
+      "ms": 4281,
+      "cost_usd": 0.000757,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent has a continuity advantage in security services, but the nine offers on the prior women-owned small business set-aside indicate substantial competition.",
+      "ms": 4296,
+      "cost_usd": 0.000691,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "The incumbent’s established performance and corporate-family resources favor retention, though a competed 8(a) follow-on could attract other qualified bidders or limit incumbent eligibility.",
+      "ms": 3145,
+      "cost_usd": 0.000749,
+      "ok": true
+    },
+    {
+      "id": "91995923C0002",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent has a continuity advantage, but the original small-business competition drew 16 offers and there is no information on performance or the recompete strategy.",
+      "ms": 3810,
+      "cost_usd": 0.000693,
+      "ok": true
+    },
+    {
+      "id": "95332421C0055",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent’s experience on this specialized legal advisory work favors retention, though the original competition and absence of a set-aside leave room for a competing firm to win.",
+      "ms": 2875,
+      "cost_usd": 0.000656,
+      "ok": true
+    },
+    {
+      "id": "95332421C0078",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent’s experience on the five-year engagement provides an advantage, but the seven-offer competition and absence of performance or recompete information leave substantial uncertainty.",
+      "ms": 4407,
+      "cost_usd": 0.000736,
+      "ok": true
+    },
+    {
+      "id": "FA301625C0020",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "The incumbent has an installation and familiarity advantage, but the temporary lease and nine-offer small-business competition suggest a competitive follow-on, if one is needed.",
+      "ms": 4988,
+      "cost_usd": 0.00068,
+      "ok": true
+    },
+    {
+      "id": "FA442724C0016",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "The incumbent’s role in a specialized, phased software effort and the single offer received on the prior small-business competition favor continuity, although a follow-on is not assured.",
+      "ms": 4397,
+      "cost_usd": 0.000718,
+      "ok": true
+    },
+    {
+      "id": "FA860421CB028",
+      "kept": false,
+      "p_keep": 0.82,
+      "reason": "CenturyLink’s incumbent position and the single offer received under full and open competition suggest limited competitive pressure for these local telecommunications services.",
+      "ms": 3421,
+      "cost_usd": 0.000655,
+      "ok": true
+    },
+    {
+      "id": "N0042121C0040",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "The IADS site license likely relies on Curtiss-Wright’s proprietary software, giving the incumbent a strong advantage despite the original competition.",
+      "ms": 4519,
+      "cost_usd": 0.000634,
+      "ok": true
+    },
+    {
+      "id": "N3904025C2937",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "The incumbent may benefit from established lodging arrangements, but the commoditized requirement and 17 offers on the prior small-business competition suggest substantial recompete risk.",
+      "ms": 3940,
+      "cost_usd": 0.000784,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.93,
+      "reason": "The incumbent’s established operation of the installation’s gas distribution system and the single offer received in the prior full-and-open competition suggest limited viable competition.",
+      "ms": 3858,
+      "cost_usd": 0.000778,
+      "ok": true
+    },
+    {
+      "id": "SP470123C0062",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has an advantage from familiarity with the existing Motorola infrastructure, although the three offers on the prior award indicate meaningful competition.",
+      "ms": 4207,
+      "cost_usd": 0.000701,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "UnitedHealthcare’s long incumbency and established vision-benefits infrastructure favor retention, though the openly competed award and lack of performance information leave meaningful uncertainty.",
+      "ms": 4184,
+      "cost_usd": 0.000781,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent’s experience with specialized medical physicist services and the limited competition at the original small-business award favor retention, though the follow-on competition remains uncertain.",
+      "ms": 4900,
+      "cost_usd": 0.000655,
+      "ok": true
+    },
+    {
+      "id": "W81XWH21C0124",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent’s specialized repository-support experience and the single offer received on the prior small-business competition favor retention, though the follow-on acquisition strategy is unknown.",
+      "ms": 3131,
+      "cost_usd": 0.000641,
+      "ok": true
+    },
+    {
+      "id": "W911S621C0003",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a moderate advantage from its established performance at Dugway, though the original award was competitive and the follow-on strategy is unknown.",
+      "ms": 3435,
+      "cost_usd": 0.000597,
+      "ok": true
+    },
+    {
+      "id": "W912L223C0002",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent’s established performance and potential priority as Arizona’s state licensing agency favor retention, though the original five-offer competition leaves meaningful recompete risk.",
+      "ms": 4738,
+      "cost_usd": 0.000878,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-09T22:10:36.360Z"
+}

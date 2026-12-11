@@ -16,6 +16,8 @@ describe('isTrialCheckoutHref', () => {
     expect(isTrialCheckoutHref(PRO_TRIAL_ANNUAL)).toBe(true);
     expect(isTrialCheckoutHref(TEAM_TRIAL_MONTHLY)).toBe(true);
     expect(isTrialCheckoutHref(`${PRO_TRIAL_MONTHLY}?prefilled_email=a%40b.com`)).toBe(true);
+    expect(isTrialCheckoutHref('/api/checkout/pro-credits?addon=mid&billing=monthly')).toBe(true);
+    expect(isTrialCheckoutHref('https://getmindy.ai/api/checkout/pro-credits?addon=growth&billing=annual')).toBe(true);
   });
   it('leaves paid checkouts, credit packs and site links alone', () => {
     expect(isTrialCheckoutHref('https://buy.stripe.com/dRmfZi9UO3MS20RdpefnO0C')).toBe(false);
@@ -30,6 +32,9 @@ describe('isPostCheckoutPage', () => {
   it('is the page Stripe redirects to after a trial checkout', () => {
     expect(isPostCheckoutPage('/app/signup', '?paid=1')).toBe(true);
     expect(isPostCheckoutPage('/app/signup/', '?paid=1&utm_source=x')).toBe(true);
+    expect(isPostCheckoutPage('/app', '?trial=started')).toBe(true);
+    expect(isPostCheckoutPage('/app/', '?trial=started&utm_source=x')).toBe(true);
+    expect(isPostCheckoutPage('/app', '?trial=other')).toBe(false);
     expect(isPostCheckoutPage('/app/signup', '')).toBe(false);
     expect(isPostCheckoutPage('/pricing', '?paid=1')).toBe(false);
   });

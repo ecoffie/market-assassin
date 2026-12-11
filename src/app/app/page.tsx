@@ -25,7 +25,9 @@ import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
 import { clearStoredSupabaseSession, storedSupabaseSessionEmails } from '@/lib/supabase/stored-session';
 import { scopeMiCredentials, isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
-import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
+import { getMIApiHeaders, miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
+import { isNativeApp } from '@/lib/native/platform';
+import { notifyNativeAuthChanged, unregisterStoredNativePush } from '@/lib/native/push-lifecycle';
 import {
   AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE,
   AUTH_UNAVAILABLE_MESSAGE,
@@ -84,6 +86,7 @@ function clearStoredAppAuth() {
   localStorage.removeItem('mi_beta_2fa_verified_at');
   localStorage.removeItem(MI_AUTH_TOKEN_KEY);
   localStorage.removeItem(TWO_FACTOR_TOKEN_KEY);
+  notifyNativeAuthChanged();
 }
 
 // Loading fallback
@@ -569,6 +572,7 @@ function AppDashboard() {
         // (or a legacy key with no owner stamp), so this session can never start
         // silently operating as someone else's client.
         reconcileActiveWorkspace(userEmail);
+        notifyNativeAuthChanged();
       }
       return 'ok';
     } catch (error) {
@@ -787,6 +791,12 @@ function AppDashboard() {
     setAuthMessage(null);
 
     try {
+      if (typeof window !== 'undefined' && isNativeApp()) {
+        await unregisterStoredNativePush({
+          storage: window.localStorage,
+          getHeaders: (e) => getMIApiHeaders(e, { 'Content-Type': 'application/json' }),
+        });
+      }
       const supabase = getSupabase();
       if (supabase) {
         await supabase.auth.signOut();

@@ -2,6 +2,7 @@ import { validateKeywordSave } from '@/lib/keywords/sanitize';
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveLegalNamePatch } from '@/lib/vault/legal-name';
 import { createClient } from '@supabase/supabase-js';
+import { acquireVaultWriteLease, captureVaultEpoch, vaultFenceRefusal } from '@/lib/vault/write-fence';
 import { isKnownNaicsCode, persistNaicsWrite, validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 
 /**
@@ -29,6 +30,9 @@ export async function POST(request: NextRequest) {
 
   const email = String(body.email || '').toLowerCase().trim();
   if (!email) return NextResponse.json({ success: false, error: 'email required' }, { status: 400 });
+
+  // Before any other work: an identity restore prepared before an account deletion must not land after it.
+  const epoch = await captureVaultEpoch(email);
 
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -96,13 +100,25 @@ export async function POST(request: NextRequest) {
         .filter((c) => isKnownNaicsCode(c));
     }
     if (Array.isArray(v.certifications)) vaultRow.certifications = (v.certifications as unknown[]).map(String);
-    if ('legal_name' in vaultRow) {
-      // P0-I: an admin write keeps explicit admin provenance.
-      const ln = await resolveLegalNamePatch(supabase, email, vaultRow.legal_name, 'admin');
-      delete vaultRow.legal_name;
-      if (!('error' in ln)) Object.assign(vaultRow, ln.patch);
+    // The legal-name read and the identity upsert are one owner-scoped write: hold the deletion
+    // fence across both, and refuse before anything is written if a deletion is running or has
+    // finished since this request began.
+    const lease = await acquireVaultWriteLease(email, epoch);
+    if (!lease.ok) {
+      const refusal = vaultFenceRefusal(lease);
+      return NextResponse.json({ success: false, error: refusal.error }, { status: refusal.status });
     }
-    await supabase.from('user_identity_profile').upsert(vaultRow, { onConflict: 'user_email' });
+    try {
+      if ('legal_name' in vaultRow) {
+        // P0-I: an admin write keeps explicit admin provenance.
+        const ln = await resolveLegalNamePatch(supabase, email, vaultRow.legal_name, 'admin');
+        delete vaultRow.legal_name;
+        if (!('error' in ln)) Object.assign(vaultRow, ln.patch);
+      }
+      await supabase.from('user_identity_profile').upsert(vaultRow, { onConflict: 'user_email' });
+    } finally {
+      await lease.release();
+    }
   }
 
   async function writeProfile(withPsc: boolean) {

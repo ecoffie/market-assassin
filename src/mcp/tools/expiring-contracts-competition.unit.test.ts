@@ -64,7 +64,7 @@ describe('competition on expiring contracts', () => {
   it('rows past the cap are NOT looked up: competition null + counted not_checked (never unknown/zero)', async () => {
     const ids = Array.from({ length: COMPETITION_LOOKUP_CAP + 3 }, (_, i) => `R${i}`);
     queryMock.mockResolvedValue({ contracts: ids.map(row), total: ids.length, count: ids.length, duplicates_collapsed: 0, degraded: false, window: WINDOW });
-    const r = await expiringContracts({ naics: '238220' }, opts);
+    const r = await expiringContracts({ naics: '238220', limit: 60 }, opts);
     expect(lookup).toHaveBeenCalledTimes(COMPETITION_LOOKUP_CAP);
     // Equal set-aside and end date → the contract_id tie-break decides; exactly 3 rows are not checked.
     const unchecked = r.contracts.filter((c) => c.competition_status === 'not_checked');
@@ -216,7 +216,7 @@ describe('D1c: which rows get the capped lookup (order only; cap and budget unch
     const late = { ...row('36C24823P1069'), set_aside_type: 'SDVOSB', period_of_performance_current_end: '2027-04-30' };
     queryMock.mockResolvedValue({ contracts: [...early, late], total: 51, count: 51, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     const seen: string[] = [];
-    const res = await expiringContracts({ naics: '238220', eligible_set_asides: ['SDVOSB'] }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => { seen.push(id); return { extent_competed: 'A' }; } } });
+    const res = await expiringContracts({ naics: '238220', eligible_set_asides: ['SDVOSB'], limit: 60 }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => { seen.push(id); return { extent_competed: 'A' }; } } });
     expect(seen).toHaveLength(COMPETITION_LOOKUP_CAP);
     expect(seen[0]).toBe('36C24823P1069');
     expect(res.contracts.find((c) => c.contract_id === '36C24823P1069')!.competition_status).toBe('checked');

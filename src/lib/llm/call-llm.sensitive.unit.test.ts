@@ -63,7 +63,7 @@ describe('sensitive dataClass restricts to no-training providers', () => {
   it('a sensitive drafting call NEVER hits grok, even though grok is in the drafting chain', async () => {
     const callLLM = await importCallLLM();
     const r = await callLLM({ system: 's', user: 'u', job: 'drafting', dataClass: 'sensitive' });
-    // drafting chain is [claude, groq70b, openai, grok]; claude answers first,
+    // drafting chain is [claude, openai, groq70b, grok]; claude answers first,
     // but the guarantee is grok is NEVER eligible for sensitive data.
     expect(providersHit()).not.toContain('grok');
     expect(['claude', 'groq', 'openai']).toContain(r.provider === 'groq70b' ? 'groq' : r.provider);

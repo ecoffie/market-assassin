@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readPrivateAccountRegistries } from '@/lib/mindy/private-account-registries';
+import { internalTestEmails } from '@/lib/mindy/campaign-exclusions';
 import { runWithOneRetry } from '@/lib/health/retry-once';
 import { recordCriticalUnknown } from '@/lib/health/critical-unknown';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
@@ -740,7 +742,29 @@ export const tests = [
       };
     },
   },
+  // #3093 item 6: the private account settings that keep staff, advocate and test accounts out of customer
+  // counts, campaigns and billing. Values are never echoed (they hold addresses); only whether each is usable.
+  {
+    name: 'Private Account Config',
+    category: 'Configuration',
+    critical: false,
+    fn: async () => privateAccountConfigCheck(),
+  },
 ];
+
+/** Exported for tests. Reports only presence/validity, never a value. */
+export function privateAccountConfigCheck(): { passed: boolean; message: string; details?: string } {
+  const problems: string[] = [];
+  const registry = readPrivateAccountRegistries();
+  if (!registry.ok) problems.push(`MINDY_PRIVATE_ACCOUNT_REGISTRIES is ${registry.reason}: advocate/comp/canary lookups are UNKNOWN`);
+  const tests = [...internalTestEmails()];
+  if (tests.length === 0) problems.push('INTERNAL_TEST_EMAILS is empty: the internal test login is not labelled internal/test');
+  const malformed = tests.filter((e) => !/^[^\s@.]+(?:\.[^\s@.]+)*@[^\s@.]+(?:\.[^\s@.]+)+$/.test(e)).length;
+  if (malformed) problems.push(`INTERNAL_TEST_EMAILS has ${malformed} malformed entr${malformed === 1 ? 'y' : 'ies'} (not shown): those logins are not excluded`);
+  return problems.length
+    ? { passed: false, message: problems.join('; '), details: 'Set the value in Vercel (Production and Preview), then redeploy.' }
+    : { passed: true, message: 'Private account registry and internal test list are set' };
+}
 
 // ============================================================
 // MAIN HANDLER
@@ -752,23 +776,14 @@ export function statusLabel(r: { passed: boolean; unknown?: boolean }): string {
 }
 
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('authorization');
-  const urlPassword = request.nextUrl.searchParams.get('password');
-  const sendEmail = request.nextUrl.searchParams.get('email') === 'true';
-  const format = request.nextUrl.searchParams.get('format') || 'json';
-
-  // Verify auth (cron secret or admin password)
-  const cronSecret = process.env.CRON_SECRET;
-  const isAuthorized =
-    authHeader === `Bearer ${cronSecret}` ||
-    urlPassword === ADMIN_PASSWORD;
-
-  if (!isAuthorized) {
+  if (!hasValidCronSecret(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const sendEmail = request.nextUrl.searchParams.get('email') === 'true';
+  const format = request.nextUrl.searchParams.get('format') || 'json';
   const observedAt = Date.now();
-  const trackUnknown = sendEmail && hasValidCronSecret(request);
+  const trackUnknown = sendEmail;
   console.log('[Health Check] Starting automated health check...');
 
   // Run all tests

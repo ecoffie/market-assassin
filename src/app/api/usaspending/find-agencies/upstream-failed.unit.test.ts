@@ -60,4 +60,46 @@ describe('find-agencies — empty is only confirmed when USAspending answered', 
     expect(json.agencies ?? []).toEqual([]);
     expect(json.upstream_failed).toBe(false);
   });
+
+  it('unusable award rows (missing Award ID, primitive, null, or missing agency) → upstream_failed: true', async () => {
+    const unusablePayloads = [
+      [{ 'Awarding Agency': 'NASA', 'Award Amount': 5_000_000 }], // missing Award ID (dropped by mergeAwards)
+      ['not-an-object'],                                          // primitive row (dropped by mergeAwards)
+      [null],                                                     // null row
+      [{ 'Award ID': 'A1', 'Award Amount': 5_000_000 }],          // missing agency identity
+      [{ 'Award ID': 'A1', 'Awarding Agency': 'NASA', 'Award Amount': 'not-a-number' }], // unparseable amount
+    ];
+    for (const results of unusablePayloads) {
+      vi.stubGlobal('fetch', vi.fn(async () =>
+        new Response(JSON.stringify({ results }), { status: 200, headers: { 'content-type': 'application/json' } })));
+      const res = await call(BODY);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.agencies).toEqual([]);
+      expect(json.upstream_failed).toBe(true);
+    }
+  });
+
+  it('truncated DoD-only sample with excludeDOD: true → upstream_failed: true (vs excludeDOD: false → false)', async () => {
+    const dodAward = {
+      'Award ID': 'W912HQ24C0001',
+      'Awarding Agency': 'Department of Defense',
+      'Awarding Sub Agency': 'Department of the Army',
+      'Awarding Office': 'USACE Norfolk District',
+      'Award Amount': 5_000_000,
+    };
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify({ results: [dodAward], page_metadata: { hasNext: true } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })));
+
+    const excluded = await (await call({ ...BODY, excludeDOD: true })).json();
+    expect(excluded.agencies).toEqual([]);
+    expect(excluded.upstream_failed).toBe(true);
+
+    const included = await (await call({ ...BODY, excludeDOD: false })).json();
+    expect(included.agencies.length).toBeGreaterThan(0);
+    expect(included.upstream_failed).toBe(false);
+  });
 });

@@ -18,8 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { verifyAdminPassword } from '@/lib/admin-auth';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
-import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
+import { advocateStatus } from '@/lib/mindy/advocate-accounts';
+import { compStatus, isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +37,6 @@ const ULTIMATE_BUNDLE_VALUES = new Set(['ultimate', 'ultimate-govcon-bundle', 'c
 // the shared set, so `flags.comp` read FALSE for people added to the shared set later, and
 // the offer engine below told staff to pitch a paid plan to them. A duplicated list does not
 // fail loudly; it just quietly recommends selling to people we comped on purpose.
-const COMP_TESTIMONIAL = COMP_TESTIMONIAL_EMAILS;
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -52,7 +51,7 @@ function isInternal(email: string) {
 function isTest(email: string) {
   const d = email.split('@')[1] || '';
   return email.includes('healthcheck') || d.endsWith('.govcongiants.com') || d.endsWith('.govcongiants.org')
-    || d === 'govcongiants.test' || /(^|[^a-z])test/.test(email) || email === 'coffietest@gmail.com';
+    || d === 'govcongiants.test' || /(^|[^a-z])test/.test(email) || isInternalTestAccount(email);
 }
 
 /** Sum a customer's real, live, non-refunded paid charges. */
@@ -88,8 +87,9 @@ async function stripeLifetimePaid(stripe: Stripe, email: string) {
   };
 }
 
-function recommendedOffer(paidUsd: number, ownsUltimate: boolean, flags: { advocate: boolean; comp: boolean; internal: boolean; test: boolean }) {
+function recommendedOffer(paidUsd: number, ownsUltimate: boolean, flags: { advocate: boolean | null; comp: boolean | null; internal: boolean; test: boolean }) {
   if (flags.internal || flags.test) return { tier: 'internal_test', label: 'Internal / test account', action: 'Not a customer — no offer' };
+  if (flags.advocate === null || flags.comp === null) return { tier: 'unknown', label: 'Comp/advocate registry unavailable', action: 'Do not make an offer until the registry is configured' };
   if (flags.advocate) return { tier: 'advocate', label: 'Advocate (intentional comp)', action: 'Keep complimentary Pro' };
   if (flags.comp) return { tier: 'comp', label: 'Comp / testimonial', action: 'Keep complimentary' };
   // Founders = EITHER/OR: owns Ultimate Giant OR paid >= $4,997.
@@ -161,8 +161,9 @@ export async function GET(request: NextRequest) {
     const ownsUltimate = ultimateSignals.length > 0;
 
     const flags = {
-      advocate: isAdvocateAccount(email),
-      comp: COMP_TESTIMONIAL.has(email),
+      // null = the private registry is unavailable (shown as unknown, never as "no").
+      advocate: advocateStatus(email),
+      comp: compStatus(email),
       internal: isInternal(email),
       test: isTest(email),
     };

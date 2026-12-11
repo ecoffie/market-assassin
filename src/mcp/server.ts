@@ -302,7 +302,13 @@ server.registerTool(
       'not_started | unknown vs today), days_until_end, and a successor probe (likely follow-ons with evidence, ' +
       'or none_found with what was checked) when expired or ending within 180 days. record_checks lists what Mindy ' +
       'checked in the record (codes vs work, place of performance vs site, placeholder recipients and offer counts), ' +
-      'issues as recorded vs likely, and the fields passed through unverified.',
+      'issues as recorded vs likely, and the fields passed through unverified. When award is null but announced_award is ' +
+      'present, the award exists (announced by DoD; not yet in the federal award record): present it as the award ' +
+      '(contractor(s), amount, date, buying command, description); the amount is the value announced on the award date ' +
+      '(often a maximum or ceiling), not money obligated; a multiple_award shared_ceiling_usd is shared by every listed ' +
+      'contractor. When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
+      'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
+      'never the award\'s; never present them as the parent award.',
     inputSchema: {
       piid: z.string().optional().describe('Contract number (PIID), e.g. "140F0822D0024".'),
       id: z.string().optional().describe('USASpending generated_internal_id, if already known (skips the resolve).'),
@@ -866,7 +872,11 @@ server.registerTool(
       'get_contractor_award_history. grounded=false when nothing matches; do not invent awards. keyword = a phrase from ' +
       'the award description; piid_prefix = contract-number prefix (office DoDAAC, e.g. "W912EQ"). Only pass filters the ' +
       'user asked for. _meta.applied_filters lists what was applied; _meta.lag_note flags a window inside the ~90-day ' +
-      'DoD publication delay (say "may not be published yet", not "none").',
+      'DoD publication delay (say "may not be published yet", not "none"). In that window, when awards is empty, ' +
+      'announced_awards lists recent Defense awards (announced by DoD; not yet in the federal award record — contractor(s), ' +
+      'amount, date): present them as awards, separately from awards and never add them to awards totals; each amount is ' +
+      'the value announced on the award date (often a ceiling), not money obligated. On parse_status: "partial" rows, state ' +
+      'which fields are not stated; _meta.announced_awards.complete=false means the fetch cap was reached.',
     inputSchema: {
       state: z.string().optional().describe('State — full name ("Florida") or 2-letter code ("FL").'),
       state_scope: z.enum(['pop', 'recipient', 'both']).optional().describe('Which location to match (default "pop").'),
@@ -1141,7 +1151,7 @@ server.registerTool(
       state: z.string().optional().describe('2-letter state to scope the market geographically.'),
       set_aside: z.string().optional().describe("Normalized: '8(a)','HUBZone','SDVOSB','WOSB','EDWOSB','Small Business'."),
       include_emerging: z.boolean().optional().describe('Include emerging (registered, not-yet-performed) firms (default true).'),
-      limit: z.number().int().min(1).max(200).optional().describe('Max businesses to return.'),
+      limit: z.number().int().min(1).max(200).optional().describe('Max businesses to return in the list (up to 15, default 15). Does not shrink the evaluated market sample.'),
     },
   },
   async ({ naics, state, set_aside, include_emerging, limit }) => {
@@ -1422,7 +1432,8 @@ server.registerTool(
       'anchored on the office\'s 6-char DoDAAC so a DoD sub-agency returns ITS people, not the whole-DoD firehose. Pass ' +
       'an agency/command name OR a 6-char DoDAAC (+ optional office/role/search). The agency\'s OSBP contact is prepended ' +
       'as the front door. _meta.anchor: "dodaac"/"agency-dodaac" = office-precise; "department" = broad civilian preview. ' +
-      'Overseas offices filtered out. grounded=false = no matching contacts (never an invented POC).',
+      'Overseas offices filtered out. grounded=false = no matching contacts (never an invented POC). Rows with ' +
+      'buyer_type="mo_contractor" ("M&O contractor procurement") are contractor-operated lab purchasing offices, not federal COs.',
     inputSchema: {
       agency: z.string().optional().describe('Agency / command / sub-agency name, e.g. "USACE", "Department of Veterans Affairs".'),
       dodaac: z.string().optional().describe('A known 6-char DoDAAC (e.g. "W912PL") — most precise; anchors on the office.'),
@@ -1520,10 +1531,13 @@ server.registerTool(
       '"Who inside this department buys, and can a small business win here." Complements get_agency_intel with the ' +
       'sub-agency (component) spending breakdown + the set-aside distribution (Small Business / 8(a) / SDVOSB / WOSB / ' +
       'HUBZone shares + overall small-business share) — the small-business easy-entry read. Live USASpending contract ' +
-      'obligations (award types A/B/C/D) for a fiscal year. grounded=false = no toptier agency matched; degraded=true = ' +
-      'USASpending errored (not $0). Contract obligations only, NOT total agency budget.',
+      'obligations (award types A/B/C/D) for a fiscal year. Supports toptier departments, military services, and ' +
+      'USASpending awarding sub-agencies (e.g. "U.S. Coast Guard", "FEMA", "FAA", "NIH"). grounded=false = no matching ' +
+      'toptier or awarding sub-agency (sub_agency_structure="sub_agency_not_supported" names the parent when USASpending ' +
+      'does not report the component separately); degraded=true = USASpending errored (not $0). Contract obligations ' +
+      'only, NOT total agency budget.',
     inputSchema: {
-      agency: z.string().describe('Agency name or abbreviation, e.g. "Department of Defense", "VA", "NASA".'),
+      agency: z.string().describe('Agency, military service, or sub-agency name/abbreviation, e.g. "Department of Defense", "VA", "U.S. Coast Guard", "NASA".'),
       fiscal_year: z.number().int().optional().describe('Fiscal year (defaults to the latest complete FY).'),
     },
   },
