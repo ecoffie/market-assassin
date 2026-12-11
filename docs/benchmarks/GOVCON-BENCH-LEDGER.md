@@ -102,6 +102,27 @@ a headset read as end-user hardware. Caveats: Haiku chose the 60-record model st
 labelled and Opus adjudicated, and both are systems under test. Scorer: `scripts/record-errors-eval/score-heldout-mindy.mts`.
 Outputs: `docs/benchmarks/runs/2026-12-06/record-errors-eval/heldout/`.
 
+### T3 fresh sample: second FY2026 draw, record checks v2 (2026-12-11)
+
+The 2026-12-06 held-out set had been seen (the v2 rules were written from its false alarms and misses), so v2 is scored on a
+NEW draw. Draw: `mine.mts --fy 2026 --seed record-errors-fresh-v1 --per-month 120 --detail 1000`, with 58 already-labelled
+records dropped, leaving 942. Pool (`fresh-pool.mts`): every record main's or v2's checks flag (27), plus a seeded 60 of 915 unflagged.
+87 hand-labelled blind (the label file carries no flags): 27 errors, 51 clean, 9 excluded as uncertain. Labels:
+`scripts/record-errors-eval/fresh-labels.json`. The labeller is the Data Core builder who wrote v2, so labels need a reviewer audit.
+
+| Checks | Seen held-out (148): caught / alarms | **Fresh (78 scored): caught / alarms** | Fresh weighted recall over 942 |
+|---|---|---|---|
+| main (`record-checks.ts` at `edca66e0`) | 16/34 · 18/114 | **15/27 · 5/51** | 13% of ~113 |
+| v2 (PR, branch `fix/record-checks-false-alarms`) | 28/34 · 0/114 (tuned on these) | **20/27 · 3/51** | 18% of ~113 |
+
+T3 tuning set (48): 25/28 caught with 0 false alarms, for both versions. v2's three fresh false alarms: "MCC" read as a prison prefix in
+"MCC Evidence Platform" (Millennium Challenge Corporation); a "4X2 maintenance" truck body type; "Texas cores" analysed at a Tampa
+lab. They were left untuned so this sample stays a fair score; fix them against the next draw. Still missed: code errors with no
+telltale word (compressors under 5680, night vision under 4220, a tent under household furniture, licenses under a labor PSC),
+and guard services whose site is named only in the awarding office. 6 of the 60 random unflagged records were errors, so most
+errors in the pool (~90 of ~113) are still unflagged.
+Scorers: `score-checks-by-rule.mts --sets heldout,t3,fresh [--checks <old file>]` (per rule).
+
 ### T4 Incumbent retention — design (2026-12-06)
 
 - Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,

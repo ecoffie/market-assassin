@@ -7,12 +7,18 @@
  * fresh = fresh-labels.json (when present: a new FY2026 sample drawn after the rules below were last changed).
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { checkAwardRecord, type RecordCheckInput } from '../../src/lib/usaspending/record-checks';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { checkAwardRecord as checkCurrent, type RecordCheckInput } from '../../src/lib/usaspending/record-checks';
 
 const D = new URL('.', import.meta.url).pathname;
 const argv = process.argv.slice(2);
 const arg = (k: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
 const sets = (arg('sets') ?? 'heldout,t3,fresh').split(',');
+// --checks <path>: score another version of record-checks.ts (e.g. main's, saved to a file) on the same labels.
+const checkAwardRecord: typeof checkCurrent = arg('checks')
+  ? (await import(pathToFileURL(resolve(arg('checks')!)).href)).checkAwardRecord
+  : checkCurrent;
 
 type Case = { id: string; record: Record<string, any>; errors: Array<{ field: string; wrong_field?: string }> };
 function load(name: string): Case[] | null {
