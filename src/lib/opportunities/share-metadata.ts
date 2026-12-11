@@ -14,6 +14,7 @@
  */
 import { createClient } from '@supabase/supabase-js';
 import { US_STATE_NAMES } from '@/lib/utils/us-states';
+import { isJunkCity } from './geocode-open-opps';
 
 export const OPP_SHARE_COLS =
   'notice_id, title, department, sub_tier, office, notice_type, solicitation_number, response_deadline, active, pop_city, pop_state, pop_country, raw_data->>responseDeadLine';
@@ -94,7 +95,8 @@ function titleWord(s: string): string {
 
 /** Place of PERFORMANCE only. Never the buying office's address — that is a different fact. */
 export function formatPlaceOfPerformance(row: Pick<OppShareRow, 'pop_city' | 'pop_state' | 'pop_country'>): string | null {
-  const city = (row.pop_city || '').trim();
+  const rawCity = (row.pop_city || '').trim();
+  const city = isJunkCity(rawCity) ? '' : rawCity;
   const state = (row.pop_state || '').trim().toUpperCase();
   const country = (row.pop_country || '').trim().toUpperCase();
   const usState = /^[A-Z]{2}$/.test(state) && (!country || country === 'USA') ? state : '';

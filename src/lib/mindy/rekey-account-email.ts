@@ -26,6 +26,7 @@
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { kv } from '@vercel/kv';
+import { acquireVaultWriteLease, extendVaultEpoch, vaultFenceRefusal, type VaultEpoch } from '@/lib/vault/write-fence';
 import {
   USER_EMAIL_TABLES,
   VAULT_EMAIL_TABLES,
@@ -63,6 +64,8 @@ export interface ReKeyResult {
   oldEmail: string;
   newEmail: string;
   collision: boolean; // newEmail already had an account → nothing done
+  /** Set when the Vault write fence refused the move (deletion running or finished since the request began). Nothing was moved. */
+  fence?: { status: 409 | 503; error: string };
   steps: StepResult[];
 }
 
@@ -126,7 +129,8 @@ async function reKeyColumn(sb: SupabaseClient, table: string, col: string, oldEm
 export async function reKeyAccountEmail(
   oldEmailRaw: string,
   newEmailRaw: string,
-  mode: 'preview' | 'execute' = 'preview'
+  mode: 'preview' | 'execute' = 'preview',
+  opts: { epoch?: VaultEpoch } = {},
 ): Promise<ReKeyResult> {
   const oldEmail = normalize(oldEmailRaw);
   const newEmail = normalize(newEmailRaw);
@@ -139,6 +143,9 @@ export async function reKeyAccountEmail(
   if (oldEmail === newEmail) {
     return { ok: false, mode, oldEmail, newEmail, collision: false, steps: [{ step: 'validate', ok: false, error: 'Old and new email are the same' }] };
   }
+
+  // Recorded before the slow reads below, for both addresses, unless the caller already did so.
+  const epoch = mode === 'execute' ? await extendVaultEpoch(await extendVaultEpoch(opts.epoch, oldEmail), newEmail) : undefined;
 
   // COLLISION GUARD — never clobber an occupied address. Caller routes to merge.
   if (await emailHasAccount(sb, newEmail)) {
@@ -170,6 +177,35 @@ export async function reKeyAccountEmail(
   }
 
   // ---- EXECUTE ----
+  // The five Vault tables move between two owners, so both owners' write fences are held for the whole
+  // move: a concurrent complete deletion of either address cannot be raced, and a deletion that finished
+  // since this request began refuses it. Sorted order keeps two concurrent moves from deadlocking.
+  const releases: Array<() => Promise<void>> = [];
+  const releaseAll = async () => { for (const release of releases.reverse()) await release(); };
+  for (const owner of [oldEmail, newEmail].sort()) {
+    const lease = await acquireVaultWriteLease(owner, epoch);
+    if (!lease.ok) {
+      await releaseAll();
+      const refusal = vaultFenceRefusal(lease);
+      return { ok: false, mode, oldEmail, newEmail, collision: false, fence: refusal, steps: [{ step: 'vault-write-fence', ok: false, error: refusal.error }] };
+    }
+    releases.push(lease.release);
+  }
+  try {
+    return await executeReKey(sb, oldEmail, newEmail, allPairs, steps);
+  } finally {
+    await releaseAll();
+  }
+}
+
+async function executeReKey(
+  sb: SupabaseClient,
+  oldEmail: string,
+  newEmail: string,
+  allPairs: Array<{ table: string; col: string }>,
+  steps: StepResult[],
+): Promise<ReKeyResult> {
+  const mode = 'execute' as const;
   // 1) Supabase Auth user FIRST — the identity anchor. Same user_id, new email.
   const authUserId = await findAuthUserId(sb, oldEmail);
   if (authUserId) {

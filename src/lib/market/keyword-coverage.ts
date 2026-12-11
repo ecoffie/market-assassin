@@ -12,6 +12,7 @@
  * the smallest code set that covers ~90% of the spend (for eligibility filtering).
  */
 import { fiscalYearTimePeriod, latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
+import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
 import { termOfArtSynonyms, sectorSubTradeKeywords, termOfArtPscCodes } from './sector-expansions';
 
 /**
@@ -750,7 +751,7 @@ export async function codeMarketSize(opts: {
   if (basis === 'psc') filters.psc_codes = pscList;
   else filters.naics_codes = [naics];
   const agencyName = (opts.agency || '').trim();
-  if (agencyName) filters.agencies = [{ type: 'awarding', tier: 'toptier', name: agencyName }];
+  if (agencyName) filters.agencies = [usaSpendingAwardingAgencyFilter(agencyName)];
 
   const covOpts: KeywordCoverageOptions = { signal: opts.signal, perFetchMs: opts.perFetchMs };
   // In strict mode only the BASIS category is required evidence; the other one is

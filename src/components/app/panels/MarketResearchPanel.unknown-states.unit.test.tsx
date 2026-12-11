@@ -101,11 +101,23 @@ describe('AgencyTable — the settled outcome outlives the table', () => {
     expect(onStatusChange.mock.calls.length).toBe(callsBeforeUnmount);
   });
 
-  it('an unconfirmed empty (upstream outage) settles as error, not as a zero', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-      String(url).includes('target-market-research')
-        ? json({ success: false, error: 'upstream_error', message: "USAspending didn't answer every request for this market", agencies: [], total_count: null })
-        : json({ success: true, targets: [] })));
+  it('an unconfirmed empty (upstream outage) settles as error, not as a zero, and offers Retry', async () => {
+    let tmrCalls = 0;
+    const row = {
+      id: 'r1', name: 'USDA', contractingOffice: 'USDA', subAgency: 'USDA', parentAgency: 'Department of Agriculture',
+      officeId: 'r1', location: '', setAsideSpending: 1, totalSpending: 1, contractCount: 1, satSpending: 0,
+      satContractCount: 0, metric_top_spending: 1, metric_top_total: 1, metric_contracts: 1, metric_easy_entry: 0,
+      metric_budget_growth: 0, painPointCount: 0, openOppCount: 0, upcomingEventCount: 0, satRatio: 0, isSubAgency: false,
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('target-market-research')) {
+        tmrCalls += 1;
+        return tmrCalls === 1
+          ? json({ success: false, error: 'upstream_error', message: "USAspending didn't answer every request for this market", empty_confirmed: false, agencies: [], total_count: null })
+          : json({ success: true, agencies: [row], total_count: 1 });
+      }
+      return json({ success: true, targets: [], matches: {} });
+    }));
     const onStatusChange = vi.fn();
     const onRowsChange = vi.fn();
     await act(async () => { root.render(<AgencyTable {...props} onStatusChange={onStatusChange} onRowsChange={onRowsChange} />); });
@@ -113,6 +125,13 @@ describe('AgencyTable — the settled outcome outlives the table', () => {
     expect(onStatusChange).toHaveBeenLastCalledWith('error', 'search-A');
     expect(container.textContent).toContain("USAspending didn't answer");
     expect(onRowsChange).toHaveBeenLastCalledWith([], 'search-A', { setAsideFullCoverage: false });
+
+    const retry = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Retry');
+    expect(retry).toBeTruthy();
+    await act(async () => { retry!.click(); });
+    await flush();
+    expect(tmrCalls).toBe(2);
+    expect(onStatusChange).toHaveBeenLastCalledWith('ok', 'search-A');
   });
 
   it('a confirmed "no matching agencies" settles as ok (a real zero)', async () => {

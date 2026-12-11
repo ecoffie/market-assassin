@@ -7,6 +7,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 import {
   UPGRADE_INTENT_DEFINITION,
   accumulateUpgradeIntent,
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
   if (password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   try {
     const supabase = createClient(

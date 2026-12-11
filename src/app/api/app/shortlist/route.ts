@@ -107,6 +107,7 @@ export async function POST(request: NextRequest) {
  * load instead of making them click Save again to discover it is still there.
  */
 export async function GET(request: NextRequest) {
+  const noStore = { 'Cache-Control': 'no-store' };
   // A SIGNED-IN visitor reads the saves attached to their ACCOUNT. Without
   // this, saves would appear to vanish the moment someone creates an account —
   // the opposite of what this feature is for.
@@ -114,20 +115,24 @@ export async function GET(request: NextRequest) {
   if (session.ok && session.session.email) {
     const ids = await listAccountShortlist(db(), session.session.email);
     if (ids == null) {
-      return NextResponse.json({ success: false, error: 'could not read saved listings' }, { status: 503 });
+      return NextResponse.json({ success: false, error: 'could not read saved listings' }, { status: 503, headers: noStore });
     }
-    return NextResponse.json({ success: true, noticeIds: ids });
+    return NextResponse.json({ success: true, noticeIds: ids }, { headers: noStore });
   }
 
-  const anonId = (request.nextUrl.searchParams.get('anonId') ?? '').trim().toLowerCase();
+  // #3028: The anon id is this browser's ownership proof — read from the x-mindy-anon-id
+  // header so it never lands in URLs (access logs, browser history, Referer). Legacy ?anonId=
+  // stays only when no header is supplied during rollout; a present-but-invalid header is rejected.
+  const headerAnon = request.headers.get('x-mindy-anon-id');
+  const anonId = (headerAnon !== null ? headerAnon : (request.nextUrl.searchParams.get('anonId') ?? '')).trim().toLowerCase();
   if (!isAnonId(anonId)) {
-    return NextResponse.json({ success: false, error: 'a well-formed anonId is required' }, { status: 400 });
+    return NextResponse.json({ success: false, error: 'a well-formed anonId is required' }, { status: 400, headers: noStore });
   }
   const ids = await listAnonShortlist(db(), anonId);
   if (ids == null) {
     // A failed read is UNKNOWN — do not report an empty shortlist, which the UI
     // would render as "nothing saved".
-    return NextResponse.json({ success: false, error: 'could not read shortlist' }, { status: 503 });
+    return NextResponse.json({ success: false, error: 'could not read shortlist' }, { status: 503, headers: noStore });
   }
-  return NextResponse.json({ success: true, noticeIds: ids });
+  return NextResponse.json({ success: true, noticeIds: ids }, { headers: noStore });
 }

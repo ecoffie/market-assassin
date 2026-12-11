@@ -86,7 +86,8 @@ if (process.argv.includes('--fetch')) {
   const deadline = Date.now() + 100 * 60_000;
   while (Object.keys(pending).length && Date.now() < deadline) {
     for (const [piid, name] of Object.entries(pending)) {
-      const s = (await (await fetch(`https://api.usaspending.gov/api/v2/download/status?file_name=${name}`)).json()) as { status: string };
+      // The status endpoint sometimes answers with an error page; treat that as 'not ready' and retry next pass.
+      const s = (await fetch(`https://api.usaspending.gov/api/v2/download/status?file_name=${name}`).then((r) => r.json()).catch(() => ({ status: 'unknown' }))) as { status: string };
       if (s.status === 'failed') { console.error(`${piid}: build failed`); delete pending[piid]; continue; }
       if (s.status !== 'finished') continue;
       const z = await fetch(`https://files.usaspending.gov/generated_downloads/${name}`);

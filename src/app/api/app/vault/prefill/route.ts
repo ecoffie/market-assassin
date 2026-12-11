@@ -21,6 +21,7 @@
  * 60 seconds — no setup."
  */
 
+import { captureVaultEpoch, extendVaultEpoch, withVaultMutation } from '@/lib/vault/write-fence';
 import { KEYWORD_MAX_COUNT, mergeDerivedKeywords } from '@/lib/keywords/sanitize';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -37,9 +38,10 @@ import { humanize } from '@/lib/proposal/humanize';
 import { safeParseJSON } from '@/lib/utils/safe-parse-json';
 import { fetchUSASpendingAwardsByUei } from '@/lib/usaspending/awards-by-uei';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -173,7 +175,7 @@ Draft an initial capability profile that accurately reflects the NAICS MIX above
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.4,
-        max_tokens: 1500,
+        ...groqChatParams(GROQ_MODEL, 1500),
         response_format: { type: 'json_object' },
       }),
     });
@@ -386,6 +388,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'email and uei required' }, { status: 400 });
   }
 
+  const epoch = await captureVaultEpoch(email);
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) {
     return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
@@ -394,235 +397,238 @@ export async function POST(request: NextRequest) {
   // capabilities), not the coach's own. Every write below keys off userEmail.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
   const userEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
-  const supabase = getSupabase();
+  const fence = await extendVaultEpoch(epoch, userEmail);
+  return withVaultMutation(userEmail, async () => {
+    const supabase = getSupabase();
 
-  let identityWritten = false;
-  let pastPerfWritten = 0;
-  let capabilitiesWritten = 0;
-  let samplePpWritten = 0;
-  const errors: string[] = [];
+    let identityWritten = false;
+    let pastPerfWritten = 0;
+    let capabilitiesWritten = 0;
+    let samplePpWritten = 0;
+    const errors: string[] = [];
 
-  // ---- Identity (upsert by user_email primary key) ----
-  if (identity) {
-    const cleanIdentity: Record<string, unknown> = { user_email: userEmail, updated_at: new Date().toISOString() };
-    const WRITABLE_IDENTITY = [
-      'uei', 'cage_code', 'legal_name', 'dba',
-      'certifications', 'primary_naics',
-      'hq_city', 'hq_state', 'service_states',
-      'contract_vehicles',
-      'one_liner', 'elevator_pitch',  // From AI coach
-    ];
-    for (const k of WRITABLE_IDENTITY) {
-      if (k in identity) cleanIdentity[k] = identity[k];
-    }
-    // P0-I: the posted legal_name is CLIENT-SUPPLIED (the confirm form was only pre-filled
-    // from SAM, and the user may have edited it). It is stamped `sam` only when it equals
-    // SAM's legalBusinessName for this UEI (cache-first — the GET just fetched it). Differs →
-    // the user changed it (user_entered). Lookup failed / no entity → provenance UNKNOWN,
-    // never assumed to be SAM.
-    if ('legal_name' in cleanIdentity) {
-      const requested = cleanIdentity.legal_name;
-      delete cleanIdentity.legal_name;
-      let writer: LegalNameWriter = 'unverified';
-      try {
-        const entity = await getEntityByUEI(uei);
-        if (entity?.legalBusinessName) {
-          writer = normalizeLegalName(entity.legalBusinessName).toLowerCase() === normalizeLegalName(requested).toLowerCase()
-            ? 'sam' : 'vault_edit';
+    // ---- Identity (upsert by user_email primary key) ----
+    if (identity) {
+      const cleanIdentity: Record<string, unknown> = { user_email: userEmail, updated_at: new Date().toISOString() };
+      const WRITABLE_IDENTITY = [
+        'uei', 'cage_code', 'legal_name', 'dba',
+        'certifications', 'primary_naics',
+        'hq_city', 'hq_state', 'service_states',
+        'contract_vehicles',
+        'one_liner', 'elevator_pitch',  // From AI coach
+      ];
+      for (const k of WRITABLE_IDENTITY) {
+        if (k in identity) cleanIdentity[k] = identity[k];
+      }
+      // P0-I: the posted legal_name is CLIENT-SUPPLIED (the confirm form was only pre-filled
+      // from SAM, and the user may have edited it). It is stamped `sam` only when it equals
+      // SAM's legalBusinessName for this UEI (cache-first — the GET just fetched it). Differs →
+      // the user changed it (user_entered). Lookup failed / no entity → provenance UNKNOWN,
+      // never assumed to be SAM.
+      if ('legal_name' in cleanIdentity) {
+        const requested = cleanIdentity.legal_name;
+        delete cleanIdentity.legal_name;
+        let writer: LegalNameWriter = 'unverified';
+        try {
+          const entity = await getEntityByUEI(uei);
+          if (entity?.legalBusinessName) {
+            writer = normalizeLegalName(entity.legalBusinessName).toLowerCase() === normalizeLegalName(requested).toLowerCase()
+              ? 'sam' : 'vault_edit';
+          }
+        } catch (e) {
+          console.error('[vault/prefill] SAM entity check failed; legal name provenance stays unknown:', e);
         }
-      } catch (e) {
-        console.error('[vault/prefill] SAM entity check failed; legal name provenance stays unknown:', e);
+        const ln = await resolveLegalNamePatch(supabase, userEmail, requested, writer);
+        if ('error' in ln) errors.push(`identity legal_name: ${ln.error}`);
+        else Object.assign(cleanIdentity, ln.patch);
       }
-      const ln = await resolveLegalNamePatch(supabase, userEmail, requested, writer);
-      if ('error' in ln) errors.push(`identity legal_name: ${ln.error}`);
-      else Object.assign(cleanIdentity, ln.patch);
+      const { error: idErr } = await supabase
+        .from('user_identity_profile')
+        .upsert(cleanIdentity, { onConflict: 'user_email' });
+      if (idErr) {
+        errors.push(`identity: ${idErr.message}`);
+      } else {
+        identityWritten = true;
+      }
     }
-    const { error: idErr } = await supabase
-      .from('user_identity_profile')
-      .upsert(cleanIdentity, { onConflict: 'user_email' });
-    if (idErr) {
-      errors.push(`identity: ${idErr.message}`);
-    } else {
-      identityWritten = true;
-    }
-  }
 
-  // ---- Real past performance from USASpending ----
-  if (pastPerformance.length > 0) {
-    const numbers = pastPerformance
-      .map((p) => (p.contract_number as string) || (p.award_id as string))
-      .filter(Boolean);
-    let existingNumbers = new Set<string>();
-    if (numbers.length > 0) {
-      const { data: existing } = await supabase
-        .from('user_past_performance')
-        // truncation-ok: scoped to ONE user — user_past_performance is 199 rows total.
-        .select('contract_number')
-        .eq('user_email', userEmail)
-        .in('contract_number', numbers);
-      existingNumbers = new Set((existing || []).map((r: { contract_number: string }) => r.contract_number));
+    // ---- Real past performance from USASpending ----
+    if (pastPerformance.length > 0) {
+      const numbers = pastPerformance
+        .map((p) => (p.contract_number as string) || (p.award_id as string))
+        .filter(Boolean);
+      let existingNumbers = new Set<string>();
+      if (numbers.length > 0) {
+        const { data: existing } = await supabase
+          .from('user_past_performance')
+          // truncation-ok: scoped to ONE user — user_past_performance is 199 rows total.
+          .select('contract_number')
+          .eq('user_email', userEmail)
+          .in('contract_number', numbers);
+        existingNumbers = new Set((existing || []).map((r: { contract_number: string }) => r.contract_number));
+      }
+      const rows = pastPerformance
+        .filter((p) => {
+          const num = (p.contract_number as string) || (p.award_id as string);
+          return !num || !existingNumbers.has(num);
+        })
+        .map((p) => ({
+          user_email: userEmail,
+          contract_title: (p.contract_title as string) || 'Imported contract',
+          contract_number: (p.contract_number as string) || null,
+          agency: (p.agency as string) || 'Unknown',
+          sub_agency: (p.sub_agency as string) || null,
+          period_start: (p.period_start as string) || null,
+          period_end: (p.period_end as string) || null,
+          contract_value: (p.contract_value as number) || null,
+          role: 'prime',
+          scope_description: (p.scope_description as string) || null,
+          naics_codes: p.naics ? [p.naics as string] : [],
+          relevance_keywords: [],
+          source: 'usaspending_import',
+        }));
+      if (rows.length > 0) {
+        const { error: ppErr } = await supabase
+          .from('user_past_performance')
+          .insert(rows);
+        if (ppErr) errors.push(`past_performance: ${ppErr.message}`);
+        else pastPerfWritten = rows.length;
+      }
     }
-    const rows = pastPerformance
-      .filter((p) => {
-        const num = (p.contract_number as string) || (p.award_id as string);
-        return !num || !existingNumbers.has(num);
-      })
-      .map((p) => ({
-        user_email: userEmail,
-        contract_title: (p.contract_title as string) || 'Imported contract',
-        contract_number: (p.contract_number as string) || null,
-        agency: (p.agency as string) || 'Unknown',
-        sub_agency: (p.sub_agency as string) || null,
-        period_start: (p.period_start as string) || null,
-        period_end: (p.period_end as string) || null,
-        contract_value: (p.contract_value as number) || null,
-        role: 'prime',
-        scope_description: (p.scope_description as string) || null,
-        naics_codes: p.naics ? [p.naics as string] : [],
-        relevance_keywords: [],
-        source: 'usaspending_import',
-      }));
-    if (rows.length > 0) {
-      const { error: ppErr } = await supabase
-        .from('user_past_performance')
-        .insert(rows);
-      if (ppErr) errors.push(`past_performance: ${ppErr.message}`);
-      else pastPerfWritten = rows.length;
-    }
-  }
 
-  // ---- AI-drafted capabilities (with marker so user knows they're starters) ----
-  if (capabilities.length > 0) {
-    // DEDUP: don't re-add capabilities the user already has. Without this,
-    // re-running prefill .insert()s another full batch — that's how a 5-cap
-    // draft became 10 (one IT-themed run + one consulting-themed run stacked).
-    // Match case-insensitively on capability_name.
-    const { data: existingCaps } = await supabase
-      // truncation-ok: scoped to ONE user — user_capabilities_library is 243 rows total.
-      .from('user_capabilities_library')
-      .select('capability_name')
-      .eq('user_email', userEmail)
-      .is('archived_at', null);
-    const haveCap = new Set(
-      (existingCaps || []).map((r: { capability_name: string }) => (r.capability_name || '').trim().toLowerCase()),
-    );
-    const rows = capabilities
-      .map((c) => ({
-        user_email: userEmail,
-        capability_name: (c.capability_name as string)?.slice(0, 200) || 'Untitled capability',
-        description: (c.description as string)?.slice(0, 2000) || '',
-        evidence: (c.evidence as string)?.slice(0, 1000) || null,
-        related_naics: [],
-        keywords: [],
-        tools_methods: [],
-      }))
-      .filter((r) => !haveCap.has(r.capability_name.trim().toLowerCase()));
-    if (rows.length > 0) {
-      const { error: capErr } = await supabase
+    // ---- AI-drafted capabilities (with marker so user knows they're starters) ----
+    if (capabilities.length > 0) {
+      // DEDUP: don't re-add capabilities the user already has. Without this,
+      // re-running prefill .insert()s another full batch — that's how a 5-cap
+      // draft became 10 (one IT-themed run + one consulting-themed run stacked).
+      // Match case-insensitively on capability_name.
+      const { data: existingCaps } = await supabase
+        // truncation-ok: scoped to ONE user — user_capabilities_library is 243 rows total.
         .from('user_capabilities_library')
-        .insert(rows);
-      if (capErr) errors.push(`capabilities: ${capErr.message}`);
-      else capabilitiesWritten = rows.length;
-    }
-  }
-
-  // ---- AI-drafted sample past performance (with [placeholders]) ----
-  // These are TEMPLATES the user edits in — different from imported
-  // USASpending rows. We tag source='ai_coach_sample' so the UI can
-  // surface a "this is a starter — edit in your real details" hint.
-  if (samplePastPerformance.length > 0) {
-    // DEDUP: skip if the user already has any ai_coach_sample rows — re-running
-    // prefill should not stack another set of placeholder templates.
-    const { count: existingSamples } = await supabase
-      .from('user_past_performance')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_email', userEmail)
-      .eq('source', 'ai_coach_sample')
-      .is('archived_at', null);
-    if (!existingSamples || existingSamples === 0) {
-      const rows = samplePastPerformance.map((p) => ({
-        user_email: userEmail,
-        contract_title: (p.contract_title as string)?.slice(0, 200) || '[Contract Title]',
-        contract_number: null,
-        agency: (p.agency as string)?.slice(0, 100) || '[Agency]',
-        sub_agency: null,
-        period_start: null,
-        period_end: null,
-        contract_value: null,  // String placeholder values can't go in numeric column
-        role: 'prime',
-        scope_description: ((p.scope_description as string) + (p.coaching_note ? `\n\n📝 ${p.coaching_note}` : '')).slice(0, 2000),
-        naics_codes: [],
-        relevance_keywords: [],
-        source: 'ai_coach_sample',
-      }));
-      const { error: spErr } = await supabase
-        .from('user_past_performance')
-        .insert(rows);
-      if (spErr) errors.push(`sample_past_performance: ${spErr.message}`);
-      else samplePpWritten = rows.length;
-    }
-  }
-
-  // ---- Semantic keywords from the imported identity (the keyword-gap fix) ----
-  // UEI autofill gives NAICS + PSC but ZERO keywords, so profiles match NAICS-only
-  // and miss body-buried opps. Derive keywords BY MEANING from the company's own
-  // words (past-perf scope + capabilities + NAICS titles + AI summary) and SEED
-  // alerts — additively, never clobbering tuned keywords. Returned so the Vault can
-  // show them + teach the gap. Non-fatal: a derivation failure never breaks prefill.
-  let keywordsDerived: string[] = [];
-  try {
-    const naicsArr = Array.isArray(identity?.primary_naics) ? (identity!.primary_naics as string[]) : [];
-    const derived = await deriveSemanticKeywords({
-      oneLiner: (identity?.one_liner as string) || null,
-      elevatorPitch: (identity?.elevator_pitch as string) || null,
-      capabilities: capabilities.map((c) =>
-        `${c.capability_name || ''} ${c.description || ''}`.trim(),
-      ).filter(Boolean),
-      naicsDescriptions: naicsArr.map((n) => getNaics(String(n))?.title || '').filter(Boolean),
-      scopeDescriptions: pastPerformance
-        .map((p) => (p.scope_description as string) || '')
-        .filter(Boolean),
-    }, 12);
-
-    if (derived.length > 0) {
-      keywordsDerived = derived;
-      // Additive merge into user_notification_settings.keywords (never clobber).
-      const { data: cur } = await supabase
-        .from('user_notification_settings')
-        .select('keywords')
+        .select('capability_name')
         .eq('user_email', userEmail)
-        .maybeSingle();
-      const existing = Array.isArray(cur?.keywords)
-        ? cur!.keywords.map((k: unknown) => String(k).trim()).filter(Boolean) // kept as saved — never re-cased
-        : [];
-      // The documented exception to "reject, never truncate": derived terms are not
-      // user input, so they fill only the room left under the shared limit
-      // (mergeDerivedKeywords). Existing keywords are never trimmed; what did not
-      // fit is reported in `errors`, not dropped silently.
-      const { merged, skipped } = mergeDerivedKeywords(existing, derived);
-      if (skipped.length > 0) {
-        errors.push(`keywords (non-fatal): ${skipped.length} derived keyword(s) not added — profile is at the ${KEYWORD_MAX_COUNT}-keyword limit`);
-      }
-      if (merged.length > existing.length) {
-        await supabase
-          .from('user_notification_settings')
-          .upsert(
-            { user_email: userEmail, keywords: merged, updated_at: new Date().toISOString() },
-            { onConflict: 'user_email' },
-          );
+        .is('archived_at', null);
+      const haveCap = new Set(
+        (existingCaps || []).map((r: { capability_name: string }) => (r.capability_name || '').trim().toLowerCase()),
+      );
+      const rows = capabilities
+        .map((c) => ({
+          user_email: userEmail,
+          capability_name: (c.capability_name as string)?.slice(0, 200) || 'Untitled capability',
+          description: (c.description as string)?.slice(0, 2000) || '',
+          evidence: (c.evidence as string)?.slice(0, 1000) || null,
+          related_naics: [],
+          keywords: [],
+          tools_methods: [],
+        }))
+        .filter((r) => !haveCap.has(r.capability_name.trim().toLowerCase()));
+      if (rows.length > 0) {
+        const { error: capErr } = await supabase
+          .from('user_capabilities_library')
+          .insert(rows);
+        if (capErr) errors.push(`capabilities: ${capErr.message}`);
+        else capabilitiesWritten = rows.length;
       }
     }
-  } catch (kwErr) {
-    errors.push(`keywords (non-fatal): ${kwErr instanceof Error ? kwErr.message : 'derive failed'}`);
-  }
 
-  return NextResponse.json({
-    success: errors.length === 0,
-    identity_written: identityWritten,
-    past_performance_written: pastPerfWritten,
-    capabilities_written: capabilitiesWritten,
-    sample_pp_written: samplePpWritten,
-    keywords_derived: keywordsDerived,
-    errors,
-  });
+    // ---- AI-drafted sample past performance (with [placeholders]) ----
+    // These are TEMPLATES the user edits in — different from imported
+    // USASpending rows. We tag source='ai_coach_sample' so the UI can
+    // surface a "this is a starter — edit in your real details" hint.
+    if (samplePastPerformance.length > 0) {
+      // DEDUP: skip if the user already has any ai_coach_sample rows — re-running
+      // prefill should not stack another set of placeholder templates.
+      const { count: existingSamples } = await supabase
+        .from('user_past_performance')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_email', userEmail)
+        .eq('source', 'ai_coach_sample')
+        .is('archived_at', null);
+      if (!existingSamples || existingSamples === 0) {
+        const rows = samplePastPerformance.map((p) => ({
+          user_email: userEmail,
+          contract_title: (p.contract_title as string)?.slice(0, 200) || '[Contract Title]',
+          contract_number: null,
+          agency: (p.agency as string)?.slice(0, 100) || '[Agency]',
+          sub_agency: null,
+          period_start: null,
+          period_end: null,
+          contract_value: null,  // String placeholder values can't go in numeric column
+          role: 'prime',
+          scope_description: ((p.scope_description as string) + (p.coaching_note ? `\n\n📝 ${p.coaching_note}` : '')).slice(0, 2000),
+          naics_codes: [],
+          relevance_keywords: [],
+          source: 'ai_coach_sample',
+        }));
+        const { error: spErr } = await supabase
+          .from('user_past_performance')
+          .insert(rows);
+        if (spErr) errors.push(`sample_past_performance: ${spErr.message}`);
+        else samplePpWritten = rows.length;
+      }
+    }
+
+    // ---- Semantic keywords from the imported identity (the keyword-gap fix) ----
+    // UEI autofill gives NAICS + PSC but ZERO keywords, so profiles match NAICS-only
+    // and miss body-buried opps. Derive keywords BY MEANING from the company's own
+    // words (past-perf scope + capabilities + NAICS titles + AI summary) and SEED
+    // alerts — additively, never clobbering tuned keywords. Returned so the Vault can
+    // show them + teach the gap. Non-fatal: a derivation failure never breaks prefill.
+    let keywordsDerived: string[] = [];
+    try {
+      const naicsArr = Array.isArray(identity?.primary_naics) ? (identity!.primary_naics as string[]) : [];
+      const derived = await deriveSemanticKeywords({
+        oneLiner: (identity?.one_liner as string) || null,
+        elevatorPitch: (identity?.elevator_pitch as string) || null,
+        capabilities: capabilities.map((c) =>
+          `${c.capability_name || ''} ${c.description || ''}`.trim(),
+        ).filter(Boolean),
+        naicsDescriptions: naicsArr.map((n) => getNaics(String(n))?.title || '').filter(Boolean),
+        scopeDescriptions: pastPerformance
+          .map((p) => (p.scope_description as string) || '')
+          .filter(Boolean),
+      }, 12);
+
+      if (derived.length > 0) {
+        keywordsDerived = derived;
+        // Additive merge into user_notification_settings.keywords (never clobber).
+        const { data: cur } = await supabase
+          .from('user_notification_settings')
+          .select('keywords')
+          .eq('user_email', userEmail)
+          .maybeSingle();
+        const existing = Array.isArray(cur?.keywords)
+          ? cur!.keywords.map((k: unknown) => String(k).trim()).filter(Boolean) // kept as saved — never re-cased
+          : [];
+        // The documented exception to "reject, never truncate": derived terms are not
+        // user input, so they fill only the room left under the shared limit
+        // (mergeDerivedKeywords). Existing keywords are never trimmed; what did not
+        // fit is reported in `errors`, not dropped silently.
+        const { merged, skipped } = mergeDerivedKeywords(existing, derived);
+        if (skipped.length > 0) {
+          errors.push(`keywords (non-fatal): ${skipped.length} derived keyword(s) not added — profile is at the ${KEYWORD_MAX_COUNT}-keyword limit`);
+        }
+        if (merged.length > existing.length) {
+          await supabase
+            .from('user_notification_settings')
+            .upsert(
+              { user_email: userEmail, keywords: merged, updated_at: new Date().toISOString() },
+              { onConflict: 'user_email' },
+            );
+        }
+      }
+    } catch (kwErr) {
+      errors.push(`keywords (non-fatal): ${kwErr instanceof Error ? kwErr.message : 'derive failed'}`);
+    }
+
+    return NextResponse.json({
+      success: errors.length === 0,
+      identity_written: identityWritten,
+      past_performance_written: pastPerfWritten,
+      capabilities_written: capabilitiesWritten,
+      sample_pp_written: samplePpWritten,
+      keywords_derived: keywordsDerived,
+      errors,
+    });
+  }, fence);
 }

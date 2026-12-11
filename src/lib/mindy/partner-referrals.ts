@@ -40,7 +40,8 @@ export const PARTNER_REFERRAL_PROGRAMS: PartnerReferralProgram[] = [
     trialSource: 'partner_ncmbc',
     compensationModel: 'affiliate_recurring',
     affiliatePercent: DEFAULT_AFFILIATE_PERCENT,
-    contactEmail: 'westover105@gmail.com',
+    // The partner contact is a person: their address lives in the private advocate registry
+    // (MINDY_PRIVATE_ACCOUNT_REGISTRIES), never in this public repo. Advocates and partners are one class.
   },
   {
     code: 'MDEAT',

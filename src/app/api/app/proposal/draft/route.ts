@@ -33,6 +33,7 @@ import { archiveContent } from '@/lib/archive/persist';
 import type { ComplianceReq } from '@/lib/proposal/section-alignment';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { GROQ_LARGE_MODEL, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,7 @@ export const dynamic = 'force-dynamic';
 // section room to finish even when a provider falls back.
 export const maxDuration = 180;
 
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 interface RequestBody {
   text?: string;

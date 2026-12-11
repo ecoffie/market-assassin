@@ -16,8 +16,9 @@
 import { normalizeCategory } from '@/lib/proposal/section-alignment';
 import { callLLM } from '@/lib/llm/call-llm';
 import { recoverMissingSourceSpecs } from '@/lib/proposal/matrix-source-coverage';
+import { GROQ_LARGE_MODEL, groqModelFromEnv } from '@/lib/llm/groq-models';
 
-export const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+export const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 /** Cap source text per extraction. 50K chars ~ 12K tokens, well under llama 3.3's
  *  window and enough coverage without rate-limit pain. */

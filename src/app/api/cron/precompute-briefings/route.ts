@@ -194,8 +194,10 @@ function getSupabase() {
           opportunities_count: briefing.opportunities.length,
           teaming_plays_count: briefing.teamingPlays.length,
           processing_time_ms: briefing.processingTimeMs,
-          llm_provider: 'groq', // From LLM router
-          llm_model: 'llama-3.3-70b-versatile',
+          // Unknown, not guessed: the router falls back across providers and does not report which one answered
+          // here. These were hardcoded to Groq's retired Llama model, which has not served a call since 2026-08-16.
+          llm_provider: null,
+          llm_model: null,
           generated_at: new Date().toISOString(),
           expires_at: new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString(), // 36 hours
         }, { onConflict: 'naics_profile_hash,template_date,briefing_type' });

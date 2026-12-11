@@ -1,0 +1,17 @@
+47QFCA21C0010|REJECT|Chosen follow-on record is for Site G while the parent is Site K so it is a different site requirement.
+47QTSA25C0017|CONFIRM|Same OPM vetting reform support, same vendor, 12-month order starting the day after parent end.
+693JJ623C000022|CONFIRM|Same toxicology lab services, same vendor, 5-year award starting day after parent end, value 32% of parent.
+693JJ623C000023|REJECT|Parent scope text is truncated and not shown to match the forensic toxicology oversight follow-on; scope match unverifiable.
+693KA721C00010|REJECT|Follow-on value $0.19M is about 8% of parent and the scope is only loosely related with low confidence.
+697DCK20C00183|REJECT|Chosen UCSI award is $0.08M consolidated multi-site award, a tiny fraction of parent; ISG own PO is the nearer follow-on.
+70FBR425C00000032|REJECT|MPI K9 award is only about 3 months and Indiana-specific disaster sites, a short stopgap not a clear full follow-on.
+70RDAD21C00000001|REJECT|Follow-on description is a generic SaaS platform BPA with no clear tie to the FOUA workflow scope.
+70Z02321C5PT78800|CONFIRM|Same Air Station Atlantic City mechanic and maintenance support, unrelated different vendor, starts the day after parent end.
+70Z08421CBB800600|REJECT|Parent location is not shown and the chosen award is for USCG Base New Orleans so site match is unverified.
+75D30123C16644|CONFIRM|Same Premier encounter-level inpatient and outpatient data requirement, same vendor, 5-year award right after parent end.
+75H70421C00003|REJECT|Parent scope is truncated and the teleophthalmology order is only 18% of parent with weak similarity so same requirement is unproven.
+75H71222C00026|REJECT|Chosen NativeARC II order is for Rosebud IHS hospital not the PIMC ER requirement so it is a different site.
+75N98021C00012|REJECT|Chosen PIID 75N98026F00003 is the Westat evidence-review record while the evidence describes the Paragon guard BPA.
+75N99021C00013|CONFIRM|Same NIEHS RTP janitorial scope followed by a JV that includes Melgar for 12 months starting right after parent end.
+80AFRC20C0014|CONFIRM|Same Armstrong occupational health services, same vendor, multi-year order following the 6-month bridge.
+91995923C0002|CONFIRM|Same NAGB strategic communications services, same vendor, 12-month order starting the day after parent end.

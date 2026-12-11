@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { deleteAllVaultData } from '@/lib/vault/vault-data';
+import { vaultCompleteDeletionEnabled } from '@/lib/vault/flags';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 
 export const dynamic = 'force-dynamic';
@@ -82,9 +83,32 @@ export async function DELETE(request: NextRequest) {
   // Coach Mode: wipe the ACTIVE CLIENT's vault, not the coach's own — a
   // destructive no-undo action that must target the workspace being viewed.
   const { workspaceId, asClient } = await resolveActiveWorkspace(auth.email!, request);
+  // Complete deletion reaches every file of the target Vault, so deleting a CLIENT's Vault waits for
+  // the documented workspace ownership policy (proposal in the PR that added this). Own Vault only.
+  if (asClient && vaultCompleteDeletionEnabled()) {
+    return NextResponse.json(
+      { success: false, code: 'client_workspace_policy_pending', error: "Deleting a client's whole Vault isn't available yet." },
+      { status: 403 },
+    );
+  }
+  // resolveActiveWorkspace IGNORES an unauthorized/stale x-active-workspace header (and swallows its own DB
+  // errors) and falls back to the caller's OWN workspace. For a no-undo whole-Vault delete that turns "delete
+  // this client's Vault" into "delete MY Vault". So, flag ON or OFF, a header naming anything other than the
+  // resolved workspace is refused. It only refuses: the client sends the header only while a client workspace
+  // is active, so a normal own-Vault delete (no header) is unaffected.
+  const requestedWs = request.headers.get('x-active-workspace');
+  if (requestedWs && requestedWs !== workspaceId) {
+    return NextResponse.json(
+      { success: false, code: 'workspace_not_authorized', error: "That workspace couldn't be confirmed, so nothing was deleted. Reload and try again." },
+      { status: 403 },
+    );
+  }
   const userEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
   const supabase = getSupabase();
   const result = await deleteAllVaultData(supabase, userEmail);
+  if (result.blocked) {
+    return NextResponse.json({ success: false, error: result.storage.error }, { status: result.blocked === 'busy' ? 409 : 503 });
+  }
   const errors = [
     ...result.tables.filter((t) => t.error).map((t) => ({ table: t.table, error: t.error })),
     ...(result.storage.error ? [{ storage: result.storage.error }] : []),
@@ -96,6 +120,7 @@ export async function DELETE(request: NextRequest) {
       rows: result.totalRowsDeleted,
       files: result.storage.files,
       byTable: result.tables,
+      ...(result.storage.backupPurge ? { backupPurge: result.storage.backupPurge } : {}),
     },
     errors: errors.length > 0 ? errors : undefined,
   });

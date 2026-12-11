@@ -13,13 +13,17 @@ const h = vi.hoisted(() => ({
   uploadOwner: [] as string[],
   executeArgs: [] as unknown[],
   llm: vi.fn(),
+  del: false,
+  order: [] as string[],
+  toolDeps: [] as Array<{ epoch?: Record<string, string> }>,
 }));
 
-vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => (h.authed ? { authenticated: true, email } : { authenticated: false, error: 'Unauthorized' }) }));
-vi.mock('@/lib/vault/flags', () => ({ vaultDocEnabledFor: () => h.flag }));
+vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => (h.order.push('auth'), h.authed ? { authenticated: true, email } : { authenticated: false, error: 'Unauthorized' }) }));
+vi.mock('@/lib/vault/flags', () => ({ vaultDocEnabledFor: () => h.flag, vaultCompleteDeletionEnabled: () => h.del }));
+vi.mock('@vercel/kv', async () => { const { fakeKv } = await import('@/lib/vault/fake-kv.testing'); return { kv: { ...fakeKv.kv, get: async (k: string) => { h.order.push('epoch-read'); return fakeKv.kv.get(k); } } }; });
 vi.mock('@/lib/vault/rate-limits', () => ({ checkVaultLimit: async () => (h.limited ? { allowed: false, retryAfterSeconds: 60, message: 'slow down' } : { allowed: true }) }));
 vi.mock('@/lib/chat/chat-acting-scope', async (orig) => ({ ...(await orig<typeof import('@/lib/chat/chat-acting-scope')>()), resolveChatActingScope: async () => h.scope }));
-vi.mock('@/lib/chat/generate-document-tool', () => ({ makeGenerateDocumentTool: () => ({ execute: async (a: unknown) => { h.executeArgs.push(a); return { ok: true, files: [{ format: 'pdf', document_id: 'd1' }] }; } }) }));
+vi.mock('@/lib/chat/generate-document-tool', () => ({ makeGenerateDocumentTool: (deps: { epoch?: Record<string, string> }) => (h.toolDeps.push(deps), { execute: async (a: unknown) => { h.executeArgs.push(a); return { ok: true, files: [{ format: 'pdf', document_id: 'd1' }] }; } }) }));
 vi.mock('@/mcp/tools/sam-entity', () => ({
   lookupSamEntity: async (_i: unknown, o: { cacheOnly?: boolean } = {}) => {
     h.samCalls.push({ cacheOnly: !!o.cacheOnly });
@@ -43,7 +47,7 @@ const req = (body: Record<string, unknown>) => new NextRequest('http://localhost
 describe('POST /api/app/recipes/capability-statement-rebuild', () => {
   beforeEach(() => {
     h.authed = true; h.flag = true; h.limited = false; h.scope = { kind: 'own', email: 'pro@example.com' };
-    h.samCalls = []; h.cached = ENTITY; h.live = null; h.liveStatus = 'not_found'; h.uploadOwner = []; h.executeArgs = [];
+    h.samCalls = []; h.cached = ENTITY; h.live = null; h.liveStatus = 'not_found'; h.uploadOwner = []; h.executeArgs = []; h.del = false; h.order = []; h.toolDeps = [];
     h.llm.mockReset(); h.llm.mockResolvedValue({ text: JSON.stringify({ value_statement: [], competencies: [{ text: 'Registered under NAICS 541512.', cites: ['sam.naics.541512'] }], differentiators: [] }) });
   });
 
@@ -89,5 +93,17 @@ describe('POST /api/app/recipes/capability-statement-rebuild', () => {
     expect(res.status).toBe(200);
     expect(h.uploadOwner).toEqual(['client-ws1@clients.example']);
     expect((await res.json()).notes.before[0]).toBe('Application development for federal agencies');
+  });
+
+  it('VAULT_COMPLETE_DELETION on: the deletion epoch is read BEFORE authentication and handed to the document tool; flag off: no epoch, no KV read', async () => {
+    const { POST } = await import('./route');
+    expect((await POST(req({}))).status).toBe(200);
+    expect(h.order).toEqual(['auth']);
+    expect(h.toolDeps[0].epoch).toEqual({});
+    h.order = []; h.toolDeps = []; h.del = true;
+    expect((await POST(req({}))).status).toBe(200);
+    expect(h.order.indexOf('epoch-read')).toBeGreaterThanOrEqual(0);
+    expect(h.order.indexOf('epoch-read')).toBeLessThan(h.order.indexOf('auth'));
+    expect(Object.keys(h.toolDeps[0].epoch ?? {})).toHaveLength(1);
   });
 });

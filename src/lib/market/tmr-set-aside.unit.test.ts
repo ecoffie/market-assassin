@@ -11,10 +11,12 @@ describe('parseCategoryPass: a 200 is not data', () => {
     expect(parseCategoryPass(null, 100)).toBeNull();
   });
 
-  it('an entry without a string name or finite numeric amount invalidates the whole pass', () => {
+  it('an entry without a non-empty string name or finite numeric amount invalidates the whole pass', () => {
     expect(parseCategoryPass({ results: [{ name: 'DLA', amount: 5 }, { name: 'X' }] }, 100)).toBeNull();
     expect(parseCategoryPass({ results: [{ name: 'DLA', amount: null }] }, 100)).toBeNull();
     expect(parseCategoryPass({ results: [{ amount: 5 }] }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: [{ name: '', amount: 5 }] }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: [{ name: '   ', amount: 0 }] }, 100)).toBeNull();
     expect(parseCategoryPass({ results: [{ name: 'DLA', amount: Number.NaN }] }, 100)).toBeNull();
   });
 
@@ -56,10 +58,11 @@ describe('resolveTmrSetAside: unknown is never $0', () => {
     expect(resolveTmrSetAside({ ...base, isOfficeLevel: true })).toBeNull();
   });
 
-  it('rollup row with an authoritative category value uses it, capped at the row total', () => {
+  it('rollup row with an authoritative category value uses it when <= total; set-aside > total is unknown (null)', () => {
     // U.S. Coast Guard, measured live: total 145,388.43, set-aside 128,880.82.
     expect(resolveTmrSetAside({ ...base, totalSpending: 145_388.43, categorySetAside: 128_880.82 })).toBe(128_880.82);
-    expect(resolveTmrSetAside({ ...base, totalSpending: 100, categorySetAside: 250 })).toBe(100);
+    // Set-aside > parent total is inconsistent → unknown (null), never silently clamped to 100%.
+    expect(resolveTmrSetAside({ ...base, totalSpending: 100, categorySetAside: 250 })).toBeNull();
   });
 
   it('a failed / never-run set-aside pass is unknown, not zero', () => {
@@ -81,8 +84,8 @@ describe('tracking persists unknown set-aside as NULL', () => {
   const read = (rel: string) => strip(readFileSync(join(__dirname, rel), 'utf8'));
   it('the Start Tracking modal sends null, not `|| 0`', () => {
     const modal = read('../../components/app/panels/triage/StartTrackingModal.tsx');
-    expect(modal).not.toMatch(/set_aside_spending:\s*current\.setAsideSpending\s*\|\|\s*0/);
-    expect(modal).toMatch(/set_aside_spending:\s*current\.setAsideSpending\s*\?\?\s*null/);
+    expect(modal).not.toMatch(/set_aside_spending:\s*(current|popupSpend\?)\.setAsideSpending\s*\|\|\s*0/);
+    expect(modal).toMatch(/set_aside_spending:\s*(current|popupSpend\?)\.setAsideSpending\s*\?\?\s*null/);
   });
   it('the triage and target-list endpoints keep null through to the insert', () => {
     const triage = read('../../app/api/app/triage/route.ts');

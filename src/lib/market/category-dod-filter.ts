@@ -23,12 +23,16 @@ export interface CategoryRowIdentity {
 }
 
 export function isDodCategoryRow(row: CategoryRowIdentity): boolean {
-  if (!row || typeof row !== 'object') return false;
-  if ((row.agency_abbreviation || '').toUpperCase() === 'DOD') return true;
-  if ((row.agency_slug || '').toLowerCase() === 'department-of-defense') return true;
-  if (/department of defense/i.test(row.agency_name || '')) return true;
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+  const abbr = typeof row.agency_abbreviation === 'string' ? row.agency_abbreviation : '';
+  const slug = typeof row.agency_slug === 'string' ? row.agency_slug : '';
+  const agencyName = typeof row.agency_name === 'string' ? row.agency_name : '';
+  const name = typeof row.name === 'string' ? row.name : '';
+  if (abbr.toUpperCase() === 'DOD') return true;
+  if (slug.toLowerCase() === 'department-of-defense') return true;
+  if (/department of defense/i.test(agencyName)) return true;
   // Department-level row: the toptier itself.
-  if (/^department of defense$/i.test((row.name || '').trim())) return true;
+  if (/^department of defense$/i.test(name.trim())) return true;
   return false;
 }
 

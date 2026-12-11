@@ -24,6 +24,12 @@ import { withDodaacPrefix, dodaacPrefixOrExpr, officePrefixOrExpr, isValidOffice
 import { agencySearchTargets } from '@/lib/gov-contacts/agency-search';
 import { isUsableContactCard, placeholderNameFilter, displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { governmentBuyersOnly } from '@/lib/gov-contacts/contact-kind';
+import {
+  applyExcludeMoDomains,
+  buyerTypePriority,
+  classifyDoeBuyerAffiliation,
+  type DoeBuyerType,
+} from '@/lib/gov-contacts/mo-contractor';
 
 // ── Lifted route-local classifiers (faithful copies of federal-contacts/route.ts) ──
 const FOREIGN_OFFICE_RE = /\b(yokosuka|okinawa|guam|sasebo|atsugi|japan|korea|seoul|osan|kunsan|europe|german|ramstein|kaiserslautern|italy|aviano|naples|sigonella|spain|rota|uk\b|united kingdom|england|raf\b|bahrain|qatar|kuwait|djibouti|far east|pacific command|africa command|european command|central command|overseas|apo\b|fpo\b)\b/i;
@@ -270,6 +276,10 @@ export interface FederalContact {
   notice_solicitation_number?: string | null;
   /** That notice's posted date (YYYY-MM-DD); null = not stated. */
   notice_posted_date?: string | null;
+  /** 'federal_government' for federal agency staff; 'mo_contractor' for contractor-operated (M&O lab) purchasing offices; 'unknown' for shared DOE site domains without corroborating federal/contractor metadata. */
+  buyer_type?: DoeBuyerType;
+  /** Plain-words note when the contact works for an M&O prime contractor facility or an unverified shared DOE site domain. */
+  buyer_type_note?: string;
 }
 
 export interface ContactRosterInput {
@@ -293,6 +303,8 @@ export interface ContactRosterResult {
   anchor: 'office-code' | 'dodaac' | 'agency-dodaac' | 'department' | 'search' | 'none';
   total: number;
   emailableCount: number;
+  /** Returned contacts belonging to contractor-operated (M&O / national-lab) purchasing offices rather than federal staff. */
+  moContractorCount?: number;
   degraded: boolean;
   trace: string[];
 }
@@ -329,8 +341,8 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
   else if (agencyDodaacCodes.length > 0) anchor = 'agency-dodaac';
   else if (agency) anchor = 'department';
 
-  // Build a fresh query each call so we can retry without sub_tier narrowing.
-  const buildQuery = (applySubTier: boolean) => {
+  // Build a fresh query each call so we can retry without sub_tier narrowing or fetch a supplemental federal-only slice.
+  const buildQuery = (applySubTier: boolean, excludeMoDomains = false) => {
     let q = placeholderNameFilter(sb
       .from('federal_contacts')
       .select(
@@ -382,6 +394,7 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
     if (office && !validDodaac) q = q.ilike('office', `%${office}%`);
     // NOTE: role is a SOFT filter applied in-memory below (the DB role_category column
     // is a uniform "contracting" tag; filtering on it here would zero-out every query).
+    if (excludeMoDomains) q = applyExcludeMoDomains(q);
     return q.order('posted_date', { ascending: false, nullsFirst: false }).range(0, limit * 4 - 1);
   };
 
@@ -407,8 +420,7 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
 
   const dodaacNames = await loadDodaacNames();
   const seen = new Set<string>();
-  const rows = (data || []) as Array<Record<string, string | null>>;
-  let contacts: FederalContact[] = rows
+  const mapRows = (rawRows: Array<Record<string, string | null>>): FederalContact[] => rawRows
     .filter((r) => {
       const hay = `${r.office || ''} ${r.sub_tier || ''} ${r.contact_email || ''}`;
       // Named DoDAAC = that office, including overseas. The foreign filter
@@ -446,8 +458,17 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
       // role — so a buying-office POC ("Primary Contact", role_category="contracting") reads as
       // "Contracting" instead of null. The title-derived bucket still WINS when present (more specific).
       const roleCatLabel = roleCategory || roleCategoryLabel(r.role_category);
+      // #3182: DOE/NNSA M&O national-lab contractor buyers work for the prime operating contractor,
+      // not as federal contracting officers — label them explicitly as "M&O contractor procurement".
+      // Shared DOE site domains (@srs.gov, @hanford.gov) check metadata and stay 'unknown' when inconclusive.
+      const affiliation = classifyDoeBuyerAffiliation(r.contact_email, {
+        contact_title: r.contact_title,
+        office: r.office,
+        sub_tier: r.sub_tier,
+        solicitation_number: r.solicitation_number,
+      });
       const sub = deriveSubAgencyEvidence(r.contact_email, r.solicitation_number);
-      return {
+      const contact: FederalContact = {
         // Display value: SAM's appended phone/DSN/email stripped. The raw observation in
         // federal_contacts is untouched — this is presentation only.
         contact_fullname: displayContactName(r.contact_fullname) ?? r.contact_fullname,
@@ -468,11 +489,37 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
         // solicitation_number / posted_date). Never federal_contacts.source — that column is a DEFAULT.
         notice_solicitation_number: r.solicitation_number ? String(r.solicitation_number) : null,
         notice_posted_date: r.posted_date ? String(r.posted_date).slice(0, 10) : null,
-      } as FederalContact;
+        buyer_type: affiliation.buyerType,
+        ...(affiliation.note ? { buyer_type_note: affiliation.note } : {}),
+      };
+      if (affiliation.label) contact.role_category_label = affiliation.label;
+      return contact;
     })
     // second-pass foreign filter on the DECODED office name — skipped when
     // the caller named the office by DoDAAC.
     .filter((c) => validDodaac || !FOREIGN_OFFICE_RE.test(c.derived_office || ''));
+
+  const rows = (data || []) as Array<Record<string, string | null>>;
+  let contacts: FederalContact[] = mapRows(rows);
+
+  // #3182: If M&O / shared-site rows crowded the initial limit*4 recency slice before filling
+  // `limit` federal staff (common on DOE where national-lab notices dominate recent postings),
+  // run a supplemental query excluding M&O/shared domains so federal staff past the recency
+  // cutoff still surface ahead of contractor-operated lab buyers.
+  const federalFound = contacts.filter((c) => c.buyer_type === 'federal_government').length;
+  const hasNonFederal = contacts.some((c) => c.buyer_type !== 'federal_government');
+  if (hasNonFederal && federalFound < limit) {
+    try {
+      const sup = await buildQuery(narrowedToBureau, true);
+      if (!sup.error && Array.isArray(sup.data) && sup.data.length > 0) {
+        const extraFederal = mapRows(sup.data as Array<Record<string, string | null>>);
+        if (extraFederal.length > 0) {
+          contacts = [...contacts, ...extraFederal];
+          trace.push(`supplemental federal query added ${extraFederal.length} contact(s)`);
+        }
+      }
+    } catch { /* supplemental federal-first query is best-effort */ }
+  }
 
   // Soft role filter: prefer contacts whose title matches the requested role (by bucket
   // or title substring), but NEVER return empty on a role miss — fall back to the full
@@ -495,6 +542,11 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
     }
   }
 
+  // #3182: list confirmed federal government staff ahead of unverified shared-site and M&O
+  // contractor procurement contacts (preserving recency within each group) so small businesses
+  // see federal COs before contractor-operated labs.
+  contacts = [...contacts].sort((a, b) => buyerTypePriority(a.buyer_type) - buyerTypePriority(b.buyer_type));
+
   // Prepend the OSBP small-business contact only when agency identity is established
   // and the directory row is not a different agency (STATE ⊂ UNITED STATES COAST GUARD).
   const includeOsbp = input.includeOsbp ?? !!agency;
@@ -516,6 +568,7 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
           dodaac: null,
           office_code: null,
           is_osbp: true,
+          buyer_type: 'federal_government',
           director_verified: osbp.directorVerified || null,
           email_verified: osbp.email ? (osbp.emailVerified || null) : null,
         });
@@ -530,11 +583,13 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
 
   contacts = contacts.slice(0, limit);
   const emailableCount = contacts.filter((c) => !!c.contact_email).length;
+  const moContractorCount = contacts.filter((c) => c.buyer_type === 'mo_contractor').length;
   return {
     contacts,
     anchor,
     total: count ?? contacts.length,
     emailableCount,
+    ...(moContractorCount > 0 ? { moContractorCount } : {}),
     degraded: false,
     trace,
   };

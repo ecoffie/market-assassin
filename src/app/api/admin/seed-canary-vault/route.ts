@@ -16,6 +16,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { captureVaultEpoch, withVaultMutation } from '@/lib/vault/write-fence';
 
 export const dynamic = 'force-dynamic';
 
@@ -122,41 +123,44 @@ export async function POST(request: NextRequest) {
     );
   }
   const email = (request.nextUrl.searchParams.get('email') || DEFAULT_EMAIL).toLowerCase().trim();
-  const supabase = getSupabase();
-  const errors: string[] = [];
+  const epoch = await captureVaultEpoch(email);
+  return withVaultMutation(email, async () => {
+    const supabase = getSupabase();
+    const errors: string[] = [];
 
-  // 1) Identity (upsert by user_email).
-  const idRes = await supabase.from('user_identity_profile').upsert(buildIdentity(email), { onConflict: 'user_email' });
-  if (idRes.error) errors.push(`identity: ${idRes.error.message}`);
+    // 1) Identity (upsert by user_email).
+    const idRes = await supabase.from('user_identity_profile').upsert(buildIdentity(email), { onConflict: 'user_email' });
+    if (idRes.error) errors.push(`identity: ${idRes.error.message}`);
 
-  // 2) Past performance — replace canary rows, then insert.
-  const delRes = await supabase.from('user_past_performance').delete().eq('user_email', email);
-  if (delRes.error) errors.push(`clear past-perf: ${delRes.error.message}`);
-  const ppRows = buildPastPerformance(email);
-  const ppRes = await supabase.from('user_past_performance').insert(ppRows);
-  if (ppRes.error) errors.push(`past-perf: ${ppRes.error.message}`);
+    // 2) Past performance — replace canary rows, then insert.
+    const delRes = await supabase.from('user_past_performance').delete().eq('user_email', email);
+    if (delRes.error) errors.push(`clear past-perf: ${delRes.error.message}`);
+    const ppRows = buildPastPerformance(email);
+    const ppRes = await supabase.from('user_past_performance').insert(ppRows);
+    if (ppRes.error) errors.push(`past-perf: ${ppRes.error.message}`);
 
-  // 3) Null the capability vector so the embed-user-capabilities cron (re)embeds.
-  const nullRes = await supabase.from('user_identity_profile').update({ capability_embedded_at: null }).eq('user_email', email);
-  if (nullRes.error) errors.push(`null vector: ${nullRes.error.message}`);
+    // 3) Null the capability vector so the embed-user-capabilities cron (re)embeds.
+    const nullRes = await supabase.from('user_identity_profile').update({ capability_embedded_at: null }).eq('user_email', email);
+    if (nullRes.error) errors.push(`null vector: ${nullRes.error.message}`);
 
-  // Read back.
-  const { data: check } = await supabase
-    .from('user_identity_profile')
-    .select('legal_name, uei, one_liner, primary_naics, capability_embedded_at')
-    .eq('user_email', email)
-    .maybeSingle();
-  const { count } = await supabase
-    .from('user_past_performance')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_email', email);
+    // Read back.
+    const { data: check } = await supabase
+      .from('user_identity_profile')
+      .select('legal_name, uei, one_liner, primary_naics, capability_embedded_at')
+      .eq('user_email', email)
+      .maybeSingle();
+    const { count } = await supabase
+      .from('user_past_performance')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_email', email);
 
-  return NextResponse.json({
-    success: errors.length === 0,
-    message: errors.length === 0
-      ? `Canary Vault seeded for ${email}. NOT touched: user_notification_settings. Embed cron will build the hidden-match vector on its next run.`
-      : `Seeded with ${errors.length} error(s).`,
-    data: { email, identity: check, pastPerformanceRows: count, untouched: 'user_notification_settings (alerts/dossier profile)' },
-    ...(errors.length > 0 ? { errors } : {}),
-  });
+    return NextResponse.json({
+      success: errors.length === 0,
+      message: errors.length === 0
+        ? `Canary Vault seeded for ${email}. NOT touched: user_notification_settings. Embed cron will build the hidden-match vector on its next run.`
+        : `Seeded with ${errors.length} error(s).`,
+      data: { email, identity: check, pastPerformanceRows: count, untouched: 'user_notification_settings (alerts/dossier profile)' },
+      ...(errors.length > 0 ? { errors } : {}),
+    });
+  }, epoch);
 }
