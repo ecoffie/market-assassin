@@ -412,6 +412,20 @@ answers (`--redecide`, no spend), both v1 wrong calls become unknown. Tuned on t
   The finder itself makes 2 false "kept" calls on this set (separate from this step).
 - **Mark (same as v1): on the 16 post-cutoff undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.** The 47 held-out cases
   are reported as "seen", not as a pass.
+- **v2 tuning on the 109 set** (stored v1 answers re-decided with `--redecide`; no model calls, public USAspending lookups only).
+  First v2 cut: 10 right, 0 wrong, 21 unknown. Three refinements, each from a 109 case: IDV lookup (two named IDVs read as "not
+  found"); company names compared across plural endings (FACILITY vs FACILITIES); the short non-competed rule applies only to
+  `kept` (it dropped a right `lost` call; a short sole source to another firm can be a real follow-on). "BRIDGE" in the
+  description and the $0 rule still apply to both calls. Holds that stay: a `kept` award that belongs to another vendor, a `lost`
+  with no award number, and the $0 stopgap.
+
+  | v2 on stored answers | Right | Wrong | Still unknown | Wrong "kept" | "Lost" names labelled winner |
+  |---|---|---|---|---|---|
+  | 109 (development; v1: 16 / 1 / 14) | 14 | 0 | 17 | 0 | 6 of 6 |
+  | 47 held-out, **seen** (v1: 10 / 1 / 5) | 9 | 0 | 7 | 0 | 4 of 4 |
+
+  The held-out row is not a pass: v1's failures there were inspected before v2 was written.
+- **Scored run (pending, benchmark key):** `--set postcutoff`, 16 undecided cases, with the mark above.
 
 ### Open-weight baselines on T4 and T5 (2026-12-07)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideFromAnswer, FinderDecisionError, interimAwardReason, verifyNamedAward, webFallbackForUnknown, webFallbackPrompt, type AwardLookup, type NamedAwardFacts, type TextCaller } from './followon-web-fallback';
+import { decideFromAnswer, FinderDecisionError, interimAwardReason, sameFirm, usaspendingAwardLookup, verifyNamedAward, webFallbackForUnknown, webFallbackPrompt, type AwardLookup, type NamedAwardFacts, type TextCaller } from './followon-web-fallback';
 import type { FollowOnParentRecord } from './followon-match';
 
 const parent: FollowOnParentRecord = {
@@ -153,5 +153,41 @@ describe('followon web fallback v2: the named award is verified on USAspending',
   });
   it('an award that started before the parent cannot be its follow-on', async () => {
     expect((await verifyNamedAward(parent, lost, lookupOf(award({ start: '2017-01-01' })), NOW)).outcome).toBe('unknown');
+  });
+});
+
+describe('followon web fallback v2 refinements (tuned on the 109 set only)', () => {
+  it('a short non-competed award to ANOTHER firm can be a real follow-on (e.g. an 8(a) sole source): not held back on a lost call', async () => {
+    const r = await verifyNamedAward(parent, lost, lookupOf(award({ start: '2023-06-01', end: '2024-05-31', extent_competed: 'NOT COMPETED' })), NOW);
+    expect(r.outcome).toBe('lost');
+  });
+  it('...but a BRIDGE in the description still holds back a lost call', async () => {
+    expect((await verifyNamedAward(parent, lost, lookupOf(award({ description: 'TRAINING BRIDGE' })), NOW)).outcome).toBe('unknown');
+  });
+  it('company names match across plural endings (FACILITY vs FACILITIES)', () => {
+    expect(sameFirm('Chugach Logistics and Facilities Services JV LLC', 'CHUGACH LOGISTICS AND FACILITY SERVICES JV, LLC')).toBe(true);
+    expect(sameFirm('Chugach Logistics', 'Delta Logistics')).toBe(false);
+  });
+  it('the USAspending lookup falls back to IDV award types when no contract matches', async () => {
+    const bodies: any[] = [];
+    const fake = (async (url: string, init?: any) => {
+      if (url.endsWith('/search/spending_by_award/')) {
+        const b = JSON.parse(init.body); bodies.push(b.filters.award_type_codes);
+        const idv = b.filters.award_type_codes[0] === 'IDV_A';
+        return new Response(JSON.stringify({ results: idv ? [{ 'Award ID': '80GSFC26D0006', 'Recipient Name': 'ARES TECHNICAL SERVICES CORPORATION', 'Recipient UEI': 'U1', 'Start Date': '2026-02-01', 'End Date': null, Description: 'SMAS III', generated_internal_id: 'CONT_IDV_X' }] : [] }));
+      }
+      return new Response(JSON.stringify({ total_obligation: 16530062.21, recipient: { parent_recipient_uei: 'U1' }, latest_transaction_contract_data: { extent_competed_description: 'FULL AND OPEN COMPETITION' } }));
+    }) as unknown as typeof fetch;
+    const a = await usaspendingAwardLookup(fake)('80GSFC26D0006');
+    expect(bodies.length).toBe(2);
+    expect(a).toMatchObject({ piid: '80GSFC26D0006', recipient_name: 'ARES TECHNICAL SERVICES CORPORATION', total_obligation: 16530062.21 });
+  });
+  it('the lookup returns null (not found) only after both award-type groups miss', async () => {
+    const fake = (async () => new Response(JSON.stringify({ results: [] }))) as unknown as typeof fetch;
+    expect(await usaspendingAwardLookup(fake)('NOPE')).toBeNull();
+  });
+  it('a lookup HTTP error throws (never read as "not found")', async () => {
+    const fake = (async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
+    await expect(usaspendingAwardLookup(fake)('X')).rejects.toThrow(/503/);
   });
 });

@@ -123,18 +123,25 @@ const DAY = 86_400_000;
 const NOT_COMPETED = /NOT COMPETED|NOT AVAILABLE FOR COMPETITION|SOLE SOURCE|ONLY ONE SOURCE/i;
 
 /** Pure: why this award cannot be the follow-on that settles kept/lost, or null when it can. */
-export function interimAwardReason(a: NamedAwardFacts, now: Date): string | null {
+export function interimAwardReason(a: NamedAwardFacts, now: Date, call: 'kept' | 'lost' = 'kept'): string | null {
   if (/\bBRIDGE\b/i.test(a.description ?? '')) return 'named award is a bridge (description)';
   const s = a.start ? Date.parse(a.start) : NaN, e = a.end ? Date.parse(a.end) : NaN;
   const short = Number.isFinite(s) && Number.isFinite(e) && e - s <= 366 * DAY;
-  if (short && NOT_COMPETED.test(a.extent_competed ?? '')) return 'named award is a short non-competed award (bridge or extension)';
+  // A short sole-source award to the INCUMBENT is a bridge/extension. To another firm it can be a real follow-on (e.g. an 8(a)
+  // sole source), so this rule only holds back a `kept` call (tuned on the 109 set: it dropped a right `lost` call).
+  if (call === 'kept' && short && NOT_COMPETED.test(a.extent_competed ?? '')) return 'named award is a short non-competed award (bridge or extension)';
   if (a.total_obligation !== null && a.total_obligation <= 0 && Number.isFinite(e) && e < now.getTime()) return 'named award ended with nothing obligated (stopgap or cancelled)';
   return null;
 }
 
+// Company names on press pages and on the record differ in small ways (FACILITY vs FACILITIES). Compare with plural endings
+// dropped; the shared sameCompany (used by the T4 grader) is left unchanged.
+const singular = (n: string | null) => (n ?? '').toUpperCase().replace(/[^A-Z0-9& ]/g, ' ').split(/\s+/).map((w) => (w.length > 3 && /IES$/.test(w) ? w.slice(0, -3) + 'Y' : w.length > 3 && /[^S]S$/.test(w) ? w.slice(0, -1) : w)).join(' ');
+export const sameFirm = (a: string | null, b: string | null) => sameCompany(a, b) || sameCompany(singular(a), singular(b));
+
 const isIncumbent = (parent: FollowOnParentRecord, a: NamedAwardFacts) => {
   const ueis = new Set([parent.incumbent_uei, parent.incumbent_parent_uei].filter(Boolean));
-  return (!!a.recipient_uei && ueis.has(a.recipient_uei)) || (!!a.recipient_parent_uei && ueis.has(a.recipient_parent_uei)) || sameCompany(a.recipient_name, parent.incumbent_name);
+  return (!!a.recipient_uei && ueis.has(a.recipient_uei)) || (!!a.recipient_parent_uei && ueis.has(a.recipient_parent_uei)) || sameFirm(a.recipient_name, parent.incumbent_name);
 };
 
 /**
@@ -149,7 +156,7 @@ export async function verifyNamedAward(parent: FollowOnParentRecord, r: WebFallb
   let a: NamedAwardFacts | null;
   try { a = await lookup(r.followon_piid); } catch (err) { return held(`award lookup failed: ${(err as Error).message.slice(0, 120)}`); }
   if (!a) return held('named award not found on USAspending');
-  const interim = interimAwardReason(a, now);
+  const interim = interimAwardReason(a, now, r.outcome);
   if (interim) return held(interim);
   const ps = parent.period_of_performance_start ? Date.parse(parent.period_of_performance_start) : NaN, as = a.start ? Date.parse(a.start) : NaN;
   if (Number.isFinite(ps) && Number.isFinite(as) && as <= ps) return held('named award started before the parent did');
@@ -157,24 +164,30 @@ export async function verifyNamedAward(parent: FollowOnParentRecord, r: WebFallb
   if (r.outcome === 'kept' && !mine) return held(`kept, but the named award belongs to ${a.recipient_name ?? 'someone else'}`);
   if (r.outcome === 'lost') {
     if (mine) return held('lost, but the named award belongs to the incumbent');
-    if (r.winner && a.recipient_name && !sameCompany(r.winner, a.recipient_name)) return held(`lost, but the named award belongs to ${a.recipient_name}, not ${r.winner}`);
+    if (r.winner && a.recipient_name && !sameFirm(r.winner, a.recipient_name)) return held(`lost, but the named award belongs to ${a.recipient_name}, not ${r.winner}`);
   }
   return { ...r, winner: a.recipient_name ?? r.winner, reasons: [...r.reasons, 'named award verified on USAspending'] };
 }
 
 /** Public USAspending lookup by PIID (contracts and IDVs). */
 export function usaspendingAwardLookup(fetchImpl: typeof fetch = fetch, api = 'https://api.usaspending.gov/api/v2'): AwardLookup {
+  // spending_by_award takes one award-type group per request: contracts first, then IDVs (a named follow-on is often an IDV).
+  const GROUPS = [['A', 'B', 'C', 'D'], ['IDV_A', 'IDV_B', 'IDV_B_A', 'IDV_B_B', 'IDV_B_C', 'IDV_C', 'IDV_D', 'IDV_E']];
   return async (piid) => {
-    const res = await fetchImpl(`${api}/search/spending_by_award/`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        filters: { award_ids: [piid], award_type_codes: ['A', 'B', 'C', 'D'] },
-        fields: ['Award ID', 'Recipient Name', 'Recipient UEI', 'Start Date', 'End Date', 'Award Amount', 'Description', 'generated_internal_id'],
-        limit: 10,
-      }),
-    });
-    if (!res.ok) throw new Error(`USAspending search HTTP ${res.status}`);
-    const row = ((await res.json()) as any).results?.find((x: any) => normPiid(x['Award ID']) === normPiid(piid));
+    let row: any = null;
+    for (const codes of GROUPS) {
+      const res = await fetchImpl(`${api}/search/spending_by_award/`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filters: { award_ids: [piid], award_type_codes: codes },
+          fields: ['Award ID', 'Recipient Name', 'Recipient UEI', 'Start Date', 'End Date', 'Award Amount', 'Description', 'generated_internal_id'],
+          limit: 10,
+        }),
+      });
+      if (!res.ok) throw new Error(`USAspending search HTTP ${res.status}`);
+      row = ((await res.json()) as any).results?.find((x: any) => normPiid(x['Award ID']) === normPiid(piid)) ?? null;
+      if (row) break;
+    }
     if (!row) return null;
     const d = await fetchImpl(`${api}/awards/${encodeURIComponent(row.generated_internal_id)}/`);
     if (!d.ok) throw new Error(`USAspending award HTTP ${d.status}`);
