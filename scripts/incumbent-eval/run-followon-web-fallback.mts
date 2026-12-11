@@ -8,8 +8,10 @@
  * 2. Run the fallback on the finder's unknown + incomplete cases only:
  *      NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=... npx tsx scripts/incumbent-eval/run-followon-web-fallback.mts \
  *        --set holdout --budget-usd 5 [--model "sonnet-5.5 + web"] [--concurrency 2] [--dry]
- *    --set holdout reads out/replay-holdout.json + labels-holdout.json (the scored set; pass mark below)
- *    --set 109     reads out/replay-109.json + followon-labels-109.json (development)
+ *    --set postcutoff reads out/replay-postcutoff.json + labels-postcutoff-all.json (T4 post-cutoff v3, 58 verified; the v2 SCORED set)
+ *    --set 109        reads out/replay-109.json + followon-labels-109.json (development; v2 rules tuned here only)
+ *    --set holdout    reads out/replay-holdout.json + labels-holdout.json (SEEN: v1 failed its mark here and the failures were inspected)
+ *    --redecide <f>   re-applies the current rules (incl. the v2 award check) to stored answers; no model call, no spend.
  *    --dry         lists the cases and prompts, makes no model call, spends nothing.
  *
  * Budget: --budget-usd is required (> 0). The OpenRouter key's usage is read before the run and before every call;
@@ -17,7 +19,8 @@
  * counts them). If the usage cannot be read, the run refuses to start. Calls already in flight can overshoot by at
  * most `concurrency` calls.
  *
- * Pass mark (proposed before any run, B2 step 6): on held-out unknowns, NO wrong "kept" and >= 80% of decisive calls right.
+ * Pass mark (registered before each run): NO wrong "kept" and >= 80% of decisive calls right. v1: held-out, FAILED (1 wrong kept).
+ * v2: scored on post-cutoff (neither the finder nor the web step tuned on it); held-out reported as "seen".
  *
  * Writes out/web-fallback/<set>-<model>.json: per case finder outcome, fallback result, label, grade; summary; spend.
  */
@@ -26,7 +29,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
 import { normPiid, sameCompany } from '../../src/lib/evals/incumbent/followon-find';
-import { webFallbackForUnknown, webFallbackPrompt, type FinderOutcome, type WebFallbackResult } from '../../src/lib/recompete/followon-web-fallback';
+import { decideFromAnswer, usaspendingAwardLookup, verifyNamedAward, webFallbackForUnknown, webFallbackPrompt, type AwardLookup, type FinderOutcome, type WebFallbackResult } from '../../src/lib/recompete/followon-web-fallback';
+import type { FindAnswer } from '../../src/lib/evals/incumbent/followon-find';
 import type { FollowOnParentRecord } from '../../src/lib/recompete/followon-match';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,16 +38,22 @@ const OUT = resolve(HERE, 'out');
 const argv = process.argv.slice(2);
 const argOf = (k: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
 const DRY = argv.includes('--dry');
+// --redecide <file>: re-apply the CURRENT decision rules (incl. the v2 USAspending award check) to stored model answers,
+// [{piid, answer}] or a previous output file of this script. No model call, no spend.
+const REDECIDE = argOf('redecide');
 
 const SETS: Record<string, { replay: string; labels: string }> = {
   holdout: { replay: 'replay-holdout.json', labels: 'labels-holdout.json' },
   '109': { replay: 'replay-109.json', labels: 'followon-labels-109.json' },
+  // T4 post-cutoff v3: 58 verified cases (follow-ons signed on/after 2026-07-01). The v2 scored set: neither the finder nor the
+  // web step was tuned on it (#3152 smoke-checked the finder on 22 pilot cases; the T4 web arm scored the same prompt once).
+  postcutoff: { replay: 'replay-postcutoff.json', labels: 'labels-postcutoff-all.json' },
 };
 const setName = argOf('set') ?? 'holdout';
 const set = SETS[setName];
 if (!set) throw new Error(`--set must be one of ${Object.keys(SETS).join(', ')}`);
 const budget = Number(argOf('budget-usd'));
-if (!DRY && !(budget > 0)) throw new Error('--budget-usd <USD> is required (> 0) for a paid run; use --dry to list cases for free');
+if (!DRY && !REDECIDE && !(budget > 0)) throw new Error('--budget-usd <USD> is required (> 0) for a paid run; use --dry to list cases for free');
 
 const replayPath = join(OUT, set.replay);
 if (!existsSync(replayPath)) throw new Error(`no finder replay at ${replayPath}; run replay-followon-matcher.mts --labels ${set.labels} --replay-out ${replayPath} first`);
@@ -65,12 +75,41 @@ if (!model) throw new Error(`model "${modelId}" not in ${modelsFile}`);
 const specErrors = validateModelSpec(model);
 if (specErrors.length) throw new Error(specErrors.join('\n'));
 
+// Award lookups (v2 check) go to public USAspending, cached in out/ so re-runs check the same records.
+const lookupCachePath = join(OUT, 'web-fallback-award-cache.json');
+const lookupCache: Record<string, unknown> = existsSync(lookupCachePath) ? JSON.parse(readFileSync(lookupCachePath, 'utf8')) : {};
+const liveLookup = usaspendingAwardLookup();
+const lookup: AwardLookup = async (piid) => {
+  if (!(piid in lookupCache)) {
+    let last: unknown;
+    for (let i = 0; i < 3; i++) { try { lookupCache[piid] = await liveLookup(piid); last = null; break; } catch (e) { last = e; await new Promise((r) => setTimeout(r, 1500)); } }
+    if (last) throw last;
+    writeFileSync(lookupCachePath, JSON.stringify(lookupCache));
+  }
+  return lookupCache[piid] as Awaited<ReturnType<AwardLookup>>;
+};
+
 if (DRY) {
   for (const c of cases) {
     const p = replay.parents[c.piid] as FollowOnParentRecord;
     console.log(`\n--- ${c.piid} [label ${c.label}, finder ${c.outcome}]\n${webFallbackPrompt(p).user}`);
   }
   console.log(`\nDRY: ${cases.length} cases, model ${model.id}; no calls made.`);
+  process.exit(0);
+}
+
+if (REDECIDE) {
+  const raw = JSON.parse(readFileSync(resolve(REDECIDE), 'utf8'));
+  const stored: Array<{ piid: string; answer: FindAnswer | null }> = Array.isArray(raw) ? raw : raw.rows.map((r: any) => ({ piid: r.piid, answer: r.result?.answer ?? null }));
+  const byPiid = new Map(stored.map((x) => [x.piid, x.answer]));
+  const rs: Row[] = [];
+  for (const c of cases) {
+    const p = replay.parents[c.piid] as FollowOnParentRecord;
+    if (!byPiid.has(c.piid)) { console.log(`  ${c.piid}: no stored answer (skipped)`); continue; }
+    const result = await verifyNamedAward(p, decideFromAnswer(p, byPiid.get(c.piid) ?? null), lookup);
+    rs.push({ piid: c.piid, label: c.label, finder: c.outcome, result, ...grade(c, result) });
+  }
+  report(rs, null, 0, `redecide:${REDECIDE}`);
   process.exit(0);
 }
 
@@ -123,7 +162,7 @@ await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, as
     }
     let result: WebFallbackResult | null = null, error: string | undefined;
     for (let attempt = 0; ; attempt++) {
-      try { result = await webFallbackForUnknown(p, c.outcome as FinderOutcome, openAiCompatibleCaller(model!)); break; } catch (err) {
+      try { result = await webFallbackForUnknown(p, c.outcome as FinderOutcome, openAiCompatibleCaller(model!), lookup); break; } catch (err) {
         if (attempt >= 4 || !RETRYABLE.test((err as Error).message)) { error = (err as Error).message.slice(0, 300); break; }
         await new Promise((ok) => setTimeout(ok, Math.min(60_000, 2_000 * 2 ** attempt)));
       }
@@ -133,26 +172,32 @@ await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, as
   }
 }));
 const end = await keyUsage();
+report(rows, stopped, end - start, 'paid');
 
-const ran = rows.filter((r) => !r.skipped_budget);
-const decisive = ran.filter((r) => r.grade !== 'unknown');
-const right = decisive.filter((r) => r.grade === 'right').length;
-const lostCalls = ran.filter((r) => r.result?.outcome === 'lost');
-const summary = {
-  set: setName, model: model.id, undecided_by_finder: cases.length, ran: ran.length, skipped_budget: rows.length - ran.length,
-  right, wrong: decisive.length - right, still_unknown: ran.length - decisive.length,
-  wrong_kept: ran.filter((r) => r.wrong_kept).length,
-  decisive_right_rate: decisive.length ? right / decisive.length : null,
-  lost_calls: lostCalls.length, lost_calls_naming_labelled_winner: lostCalls.filter((r) => r.winner_named_right).length,
-  exact_followon_piid: ran.filter((r) => r.exact_piid).length,
-  errors: ran.filter((r) => r.error).length,
-  spent_usd: end - start, budget_usd: budget, stopped,
-};
-const pass = setName === 'holdout'
-  ? { mark: 'no wrong kept AND >= 80% of decisive calls right (held-out unknowns)', pass: summary.wrong_kept === 0 && (summary.decisive_right_rate ?? 0) >= 0.8 && !stopped }
-  : { mark: 'development set: no pass mark', pass: null };
-const outDir = join(OUT, 'web-fallback');
-mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, `${setName}-${model.id.replace(/[^a-zA-Z0-9._-]+/g, '_')}.json`);
-writeFileSync(outFile, JSON.stringify({ summary, pass, model, rows, ran_at: new Date().toISOString() }, null, 1) + '\n');
-console.log(`\n${JSON.stringify(summary, null, 1)}\n${JSON.stringify(pass)}\n→ ${outFile}`);
+function report(rows: Row[], stopped: string | null, spent: number, mode: string): void {
+  const ran = rows.filter((r) => !r.skipped_budget);
+  const decisive = ran.filter((r) => r.grade !== 'unknown');
+  const right = decisive.filter((r) => r.grade === 'right').length;
+  const lostCalls = ran.filter((r) => r.result?.outcome === 'lost');
+  const summary = {
+    set: setName, model: model!.id, mode, version: ran.find((r) => r.result)?.result?.version ?? null,
+    undecided_by_finder: cases.length, ran: ran.length, skipped_budget: rows.length - ran.length,
+    right, wrong: decisive.length - right, still_unknown: ran.length - decisive.length,
+    wrong_kept: ran.filter((r) => r.wrong_kept).length,
+    decisive_right_rate: decisive.length ? right / decisive.length : null,
+    lost_calls: lostCalls.length, lost_calls_naming_labelled_winner: lostCalls.filter((r) => r.winner_named_right).length,
+    exact_followon_piid: ran.filter((r) => r.exact_piid).length,
+    errors: ran.filter((r) => r.error).length,
+    spent_usd: spent, budget_usd: Number.isFinite(budget) ? budget : null, stopped,
+  };
+  // The registered mark applies to the scored set (post-cutoff for v2). held-out is SEEN since v1 failed on it.
+  const pass = setName === 'postcutoff'
+    ? { mark: 'no wrong kept AND >= 80% of decisive calls right (post-cutoff undecided cases)', pass: summary.wrong_kept === 0 && (summary.decisive_right_rate ?? 0) >= 0.8 && !stopped }
+    : { mark: setName === 'holdout' ? 'held-out is SEEN (v1 failures were inspected): reported, not a pass mark' : 'development set: no pass mark', pass: null };
+  const outDir = join(OUT, 'web-fallback');
+  mkdirSync(outDir, { recursive: true });
+  const outFile = join(outDir, `${setName}-${model!.id.replace(/[^a-zA-Z0-9._-]+/g, '_')}${mode === 'paid' ? '' : '-redecide'}.json`);
+  writeFileSync(outFile, JSON.stringify({ summary, pass, model, rows, ran_at: new Date().toISOString() }, null, 1) + '\n');
+  for (const r of rows) if (r.result && r.result.outcome !== 'unknown' || r.grade === 'wrong') console.log(`  ${r.piid} [${r.label}] ${r.result?.outcome} ${r.result?.followon_piid ?? '-'} ${r.grade}`);
+  console.log(`\n${JSON.stringify(summary, null, 1)}\n${JSON.stringify(pass)}\n→ ${outFile}`);
+}

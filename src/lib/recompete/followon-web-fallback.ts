@@ -12,12 +12,16 @@
  *     every decisive call needs an http(s) source URL;
  *     `kept` needs a named follow-on award number different from the parent, and a named winner (if any) must be the incumbent;
  *     `lost` needs a named winner that is not the incumbent.
+ * - v2: the award the model names is looked up on public USAspending before the decision stands (verifyNamedAward). It must
+ *   exist; it must not be a bridge or stopgap (description says BRIDGE; or <= 12 months and not competed; or $0 obligated over a
+ *   period already ended); a `kept` award must belong to the incumbent (UEI, parent UEI or name) and a `lost` award to someone
+ *   else, consistent with the named winner. v1 failed its held-out mark on exactly this: a 6-month sole-source bridge read as kept.
  * - The prompt is the T4 web-arm prompt (followon-find.ts, same version), so the T4 numbers describe the same question.
  */
 import { findPrompt, FIND_PROMPT_VERSION, normPiid, parseFindAnswer, sameCompany, type FindAnswer } from '../evals/incumbent/followon-find';
 import type { FollowOnParentRecord } from './followon-match';
 
-export const FOLLOWON_WEB_FALLBACK_VERSION = 'followon-web-fallback-v1';
+export const FOLLOWON_WEB_FALLBACK_VERSION = 'followon-web-fallback-v2';
 
 export type FinderOutcome = 'kept' | 'lost' | 'unknown' | 'incomplete';
 
@@ -89,11 +93,97 @@ export async function webFallbackForUnknown(
   parent: FollowOnParentRecord,
   finderOutcome: FinderOutcome,
   caller: TextCaller,
+  lookup: AwardLookup,
 ): Promise<WebFallbackResult> {
   if (finderOutcome === 'kept' || finderOutcome === 'lost') {
     throw new FinderDecisionError(`finder already decided ${finderOutcome} for ${parent.piid}; the web fallback never overwrites a finder decision`);
   }
   const { system, user } = webFallbackPrompt(parent);
   const r = await caller.call({ system, user, maxTokens: 16000, temperature: 0 });
-  return decideFromAnswer(parent, parseFindAnswer(r.text));
+  return verifyNamedAward(parent, decideFromAnswer(parent, parseFindAnswer(r.text)), lookup);
+}
+
+/** The public record of the award the model named (from USAspending). */
+export interface NamedAwardFacts {
+  piid: string;
+  recipient_name: string | null;
+  recipient_uei: string | null;
+  recipient_parent_uei: string | null;
+  start: string | null;
+  end: string | null;
+  total_obligation: number | null;
+  description: string | null;
+  /** USAspending extent_competed description, e.g. "NOT COMPETED", "FULL AND OPEN COMPETITION". */
+  extent_competed: string | null;
+}
+/** Look up an award by PIID. null = not found. Throws on a lookup failure (the caller decides; a failure is never "not found"). */
+export type AwardLookup = (piid: string) => Promise<NamedAwardFacts | null>;
+
+const DAY = 86_400_000;
+const NOT_COMPETED = /NOT COMPETED|NOT AVAILABLE FOR COMPETITION|SOLE SOURCE|ONLY ONE SOURCE/i;
+
+/** Pure: why this award cannot be the follow-on that settles kept/lost, or null when it can. */
+export function interimAwardReason(a: NamedAwardFacts, now: Date): string | null {
+  if (/\bBRIDGE\b/i.test(a.description ?? '')) return 'named award is a bridge (description)';
+  const s = a.start ? Date.parse(a.start) : NaN, e = a.end ? Date.parse(a.end) : NaN;
+  const short = Number.isFinite(s) && Number.isFinite(e) && e - s <= 366 * DAY;
+  if (short && NOT_COMPETED.test(a.extent_competed ?? '')) return 'named award is a short non-competed award (bridge or extension)';
+  if (a.total_obligation !== null && a.total_obligation <= 0 && Number.isFinite(e) && e < now.getTime()) return 'named award ended with nothing obligated (stopgap or cancelled)';
+  return null;
+}
+
+const isIncumbent = (parent: FollowOnParentRecord, a: NamedAwardFacts) => {
+  const ueis = new Set([parent.incumbent_uei, parent.incumbent_parent_uei].filter(Boolean));
+  return (!!a.recipient_uei && ueis.has(a.recipient_uei)) || (!!a.recipient_parent_uei && ueis.has(a.recipient_parent_uei)) || sameCompany(a.recipient_name, parent.incumbent_name);
+};
+
+/**
+ * v2 check: a decision stands only if the award the model named is on USAspending, is not a bridge or stopgap, and its
+ * recipient agrees with the call. A `lost` call with no named award has nothing to verify and stays unknown. A lookup
+ * failure stays unknown too (never a decision on an unchecked award).
+ */
+export async function verifyNamedAward(parent: FollowOnParentRecord, r: WebFallbackResult, lookup: AwardLookup, now = new Date()): Promise<WebFallbackResult> {
+  if (r.outcome === 'unknown') return r;
+  const held = (why: string): WebFallbackResult => ({ ...r, outcome: 'unknown', reasons: [...r.reasons, why] });
+  if (!r.followon_piid) return held('no named award to verify');
+  let a: NamedAwardFacts | null;
+  try { a = await lookup(r.followon_piid); } catch (err) { return held(`award lookup failed: ${(err as Error).message.slice(0, 120)}`); }
+  if (!a) return held('named award not found on USAspending');
+  const interim = interimAwardReason(a, now);
+  if (interim) return held(interim);
+  const ps = parent.period_of_performance_start ? Date.parse(parent.period_of_performance_start) : NaN, as = a.start ? Date.parse(a.start) : NaN;
+  if (Number.isFinite(ps) && Number.isFinite(as) && as <= ps) return held('named award started before the parent did');
+  const mine = isIncumbent(parent, a);
+  if (r.outcome === 'kept' && !mine) return held(`kept, but the named award belongs to ${a.recipient_name ?? 'someone else'}`);
+  if (r.outcome === 'lost') {
+    if (mine) return held('lost, but the named award belongs to the incumbent');
+    if (r.winner && a.recipient_name && !sameCompany(r.winner, a.recipient_name)) return held(`lost, but the named award belongs to ${a.recipient_name}, not ${r.winner}`);
+  }
+  return { ...r, winner: a.recipient_name ?? r.winner, reasons: [...r.reasons, 'named award verified on USAspending'] };
+}
+
+/** Public USAspending lookup by PIID (contracts and IDVs). */
+export function usaspendingAwardLookup(fetchImpl: typeof fetch = fetch, api = 'https://api.usaspending.gov/api/v2'): AwardLookup {
+  return async (piid) => {
+    const res = await fetchImpl(`${api}/search/spending_by_award/`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filters: { award_ids: [piid], award_type_codes: ['A', 'B', 'C', 'D'] },
+        fields: ['Award ID', 'Recipient Name', 'Recipient UEI', 'Start Date', 'End Date', 'Award Amount', 'Description', 'generated_internal_id'],
+        limit: 10,
+      }),
+    });
+    if (!res.ok) throw new Error(`USAspending search HTTP ${res.status}`);
+    const row = ((await res.json()) as any).results?.find((x: any) => normPiid(x['Award ID']) === normPiid(piid));
+    if (!row) return null;
+    const d = await fetchImpl(`${api}/awards/${encodeURIComponent(row.generated_internal_id)}/`);
+    if (!d.ok) throw new Error(`USAspending award HTTP ${d.status}`);
+    const a = (await d.json()) as any;
+    return {
+      piid: row['Award ID'], recipient_name: row['Recipient Name'] ?? null, recipient_uei: row['Recipient UEI'] ?? null,
+      recipient_parent_uei: a?.recipient?.parent_recipient_uei ?? null, start: row['Start Date'] ?? null, end: row['End Date'] ?? null,
+      total_obligation: typeof a?.total_obligation === 'number' ? a.total_obligation : null, description: row.Description ?? null,
+      extent_competed: a?.latest_transaction_contract_data?.extent_competed_description ?? null,
+    };
+  };
 }
