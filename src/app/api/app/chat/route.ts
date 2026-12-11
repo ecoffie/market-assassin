@@ -76,7 +76,7 @@ import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/cha
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
-import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
@@ -2979,6 +2979,7 @@ export async function POST(request: NextRequest) {
           if (evidenceNote) { messages.push({ role: 'system', content: evidenceNote }); turnTrace.notices.push('contract_evidence_note'); }
         }
         const chatModel = chatModelEarly;
+        const answerReasoningEffort = staging?.config.answerReasoningEffort ?? resolveAnswerReasoningEffort(modelEnv);
         const streamFrom = (url: string, key: string, model: string, msgs: unknown[], signal: AbortSignal) => fetch(url, {
           method: 'POST', signal,
           headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -2986,8 +2987,9 @@ export async function POST(request: NextRequest) {
           // chunk after the deltas. Without it, a streaming call returns NO usage
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
-          // reasoningEffort: undefined ('none') unless a preview staging config names one (#2970). Answer step only.
-          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: staging?.config.answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
+          // reasoningEffort: a preview staging config's (#2970), else CHAT_ANSWER_REASONING_EFFORT, else undefined ('none').
+          // Answer step only; the planner always sends 'none'.
+          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked

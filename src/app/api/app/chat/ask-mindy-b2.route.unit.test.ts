@@ -236,6 +236,35 @@ describe('B2: whole-request token budget', () => {
     expect(bodies.some((b) => b.model === 'gpt-6.1-terra')).toBe(true);
   });
 
+  it('CHAT_ANSWER_REASONING_EFFORT sets the answer step\'s effort on a reasoning model; the planner stays at none', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra');
+    vi.stubEnv('CHAT_ANSWER_REASONING_EFFORT', 'low');
+    const bodies: Array<Record<string, unknown>> = [];
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return orig(u, init); }));
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    const terra = bodies.filter((b) => b.model === 'gpt-6.1-terra');
+    const answer = terra.filter((b) => b.stream === true);
+    const planner = terra.filter((b) => b.stream !== true);
+    expect(answer.length).toBeGreaterThan(0);
+    expect(planner.length).toBeGreaterThan(0);
+    for (const b of answer) expect(b).toMatchObject({ reasoning_effort: 'low' });
+    for (const b of planner) expect(b).toMatchObject({ reasoning_effort: 'none' });
+  });
+
+  it('an unrecognised CHAT_ANSWER_REASONING_EFFORT is ignored (answer stays at none)', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra');
+    vi.stubEnv('CHAT_ANSWER_REASONING_EFFORT', 'turbo');
+    const bodies: Array<Record<string, unknown>> = [];
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return orig(u, init); }));
+    await ask('How do I write a capability statement?');
+    const answer = bodies.filter((b) => b.model === 'gpt-6.1-terra' && b.stream === true);
+    expect(answer.length).toBeGreaterThan(0);
+    for (const b of answer) expect(b).toMatchObject({ reasoning_effort: 'none' });
+  });
+
   it('Ask Mindy honours CHAT_OPENAI_MODEL (step-2 env): plans and answers on terra, luna answers on failure; PROPOSAL_CHAT_OPENAI_MODEL has no effect', async () => {
     vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra'); vi.stubEnv('CHAT_ANSWER_FALLBACKS', 'openai:gpt-6-luna');
     vi.stubEnv('PROPOSAL_CHAT_OPENAI_MODEL', 'gpt-4o-mini');
