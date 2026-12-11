@@ -22,7 +22,10 @@ const DL = join(STUDY, 'cache-v2', 'downloads');
 mkdirSync(DL, { recursive: true });
 const API = 'https://api.usaspending.gov/api/v2';
 const argv = process.argv.slice(2);
-const maxWaitMin = Number(argv[argv.indexOf('--max-wait-min') + 1] || 90);
+// Default 90. (indexOf -1 used to read argv[0], e.g. "--pass" -> NaN, so downloads were never collected.)
+const mwIdx = argv.indexOf('--max-wait-min');
+const maxWaitMin = mwIdx >= 0 ? Number(argv[mwIdx + 1]) : 90;
+if (!Number.isFinite(maxWaitMin) || maxWaitMin <= 0) throw new Error('--max-wait-min must be a positive number of minutes');
 
 function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = []; let row: string[] = [], f = '', q = false;
