@@ -40,7 +40,7 @@ export interface ModelSlot {
 export interface ModelJob {
   job: string;
   /** Which module builds the chain from this entry. */
-  surface: 'callLLM' | 'briefings' | 'ask-mindy';
+  surface: 'callLLM' | 'briefings' | 'ask-mindy' | 'proposal-chat';
   primary: ModelSlot;
   fallbacks: readonly ModelSlot[];
   /** Env-driven behaviour this entry cannot express as slots (overrides, gates). */
@@ -94,6 +94,25 @@ export const ASK_MINDY_SLOTS = {
   answerFallback: { id: 'answerFallback', provider: 'openai', default: 'gpt-4o-mini', reasoningEffort: 'none' },
 } as const satisfies Record<string, ModelSlot>;
 
+// ── Per-call opt-ups (route files) ──────────────────────────────────────────────────────────────────────────────────
+// Low-volume, high-stakes calls that ask for a stronger OpenAI model than the job default. The callLLM ones pass the
+// slot as `openaiModel` (it replaces the openai slot's model for that call; the rest of the reasoning chain is
+// unchanged). Proposal chat streams OpenAI itself, then Groq, then callLLM('reasoning').
+
+export const CALL_SITE_SLOTS = {
+  /** Vault capability-statement parse (src/app/api/app/vault/documents/parse/route.ts). */
+  vaultDocParse: { id: 'vaultDocParse', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
+  /** Proposal bid gates (src/app/api/app/proposal/bid-gates/route.ts). */
+  proposalBidGates: { id: 'proposalBidGates', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
+  /** Analyst bid/no-bid (src/app/api/analyst/bid-no-bid/route.ts). */
+  bidNoBid: { id: 'bidNoBid', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
+  /** Proposal chat primary (src/app/api/app/proposal/chat/route.ts); deliberately NOT CHAT_OPENAI_MODEL. */
+  proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-4o', reasoningEffort: 'none' },
+} as const satisfies Record<string, ModelSlot>;
+
+const PROPOSAL_CHAT_GROQ_FAST: ModelSlot = { id: 'groqFast', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' };
+const PROPOSAL_CHAT_GROQ_LARGE: ModelSlot = { id: 'groqLarge', provider: 'groq', default: GROQ_LARGE_MODEL, reasoningEffort: 'low' };
+
 export const MODEL_TABLE: readonly ModelJob[] = [
   { job: 'llm.extraction', surface: 'callLLM', primary: L.openai, fallbacks: [L.groq70b, L.grok], notes: 'Bulk; never Claude. Also the chain when no job is given.' },
   { job: 'llm.drafting', surface: 'callLLM', primary: L.claude, fallbacks: [L.openai, L.groq70b, L.grok] },
@@ -121,6 +140,13 @@ export const MODEL_TABLE: readonly ModelJob[] = [
   {
     job: 'ask-mindy.answer', surface: 'ask-mindy', primary: ASK_MINDY_SLOTS.chat, fallbacks: [ASK_MINDY_SLOTS.answerFallback],
     notes: 'Primary follows the planner primary (downgrade included). CHAT_ANSWER_FALLBACKS replaces the fallbacks; "none" = no fallback.',
+  },
+  { job: 'llm.reasoning.vault-doc-parse', surface: 'callLLM', primary: CALL_SITE_SLOTS.vaultDocParse, fallbacks: [L.claude, L.groq70b], notes: 'Sensitive data: no-training providers only.' },
+  { job: 'llm.reasoning.proposal-bid-gates', surface: 'callLLM', primary: CALL_SITE_SLOTS.proposalBidGates, fallbacks: [L.claude, L.groq70b] },
+  { job: 'llm.reasoning.bid-no-bid', surface: 'callLLM', primary: CALL_SITE_SLOTS.bidNoBid, fallbacks: [L.claude, L.groq70b] },
+  {
+    job: 'proposal.chat', surface: 'proposal-chat', primary: CALL_SITE_SLOTS.proposalChat, fallbacks: [PROPOSAL_CHAT_GROQ_FAST, PROPOSAL_CHAT_GROQ_LARGE],
+    notes: "Then callLLM('reasoning'). The per-user budget cap moves heavy users straight to Groq.",
   },
 ];
 

@@ -44,6 +44,7 @@ import { GROQ_LARGE_MODEL } from '@/lib/llm/groq-models';
 import { findPredecessorAward, summarizePredecessor } from '@/lib/usaspending/find-predecessor';
 import { hasPaidProductTier } from '@/lib/access/tier-rank';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { CALL_SITE_SLOTS, resolveSlot } from '@/lib/llm/model-table';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -305,7 +306,7 @@ export async function POST(request: NextRequest) {
       job: 'reasoning',
       // Low volume (per pursuit), high stakes (a wrong call misleads a bid
       // decision) → opt up to gpt-4o. Groq stays the cheap fallback.
-      openaiModel: 'gpt-4o',
+      openaiModel: resolveSlot(CALL_SITE_SLOTS.bidNoBid),
       // callLLM logs every successful call itself (#2970); a second recordLlmUsage here counted each run twice.
       tool: 'bid_no_bid',
       userEmail: email,

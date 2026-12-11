@@ -24,6 +24,7 @@ import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { callLLM } from '@/lib/llm/call-llm';
 import { checkVaultLimit } from '@/lib/vault/rate-limits';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
+import { CALL_SITE_SLOTS, resolveSlot } from '@/lib/llm/model-table';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -220,7 +221,7 @@ export async function POST(request: NextRequest) {
       // One-time, user-triggered, high-value parse (the Vault is the product's
       // moat) → opt UP from gpt-4o-mini to full gpt-4o for cleaner extraction of
       // dense multi-column tables. Low volume, so the cost delta is negligible.
-      openaiModel: 'gpt-4o',
+      openaiModel: resolveSlot(CALL_SITE_SLOTS.vaultDocParse),
       // Cap statements are customer PII → no-training providers only (Trust 3.1).
       dataClass: 'sensitive',
       tool: 'vault_doc_parse',
