@@ -32,6 +32,7 @@ describe('recompeteTiming — evidence bands (T6, 82 hand-confirmed recompetes)'
       expect(t.window_end).toBe(plus(d));
       expect(t.likely_extended).toBe(false);
       expect(t.note).toContain('83%');
+      expect(t.short).toMatch(/^Around [A-Z][a-z]{2} \d{4}$/);
     }
   });
 
@@ -42,7 +43,8 @@ describe('recompeteTiming — evidence bands (T6, 82 hand-confirmed recompetes)'
       expect(t.window_start).toBe(plus(d - 90));
       expect(t.window_end).toBe(plus(d + 90));
       expect(t.likely_extended).toBe(false);
-      expect(t.short).toMatch(/ to .*may be extended$/);
+      expect(t.short).toMatch(/^[A-Z][a-z]{2} \d{4} \u2013 [A-Z][a-z]{2} \d{4}$/);
+      expect(t.note).toMatch(/^May be extended/);
       expect(t.note).toContain('29%');
       expect(t.note).toContain('32 days');
     }
@@ -54,7 +56,8 @@ describe('recompeteTiming — evidence bands (T6, 82 hand-confirmed recompetes)'
     expect(t.window_start).toBe(plus(310));
     expect(t.window_end).toBeNull();
     expect(t.likely_extended).toBe(true);
-    expect(t.short).toMatch(/or later, likely to be extended$/);
+    expect(t.short).toMatch(/^[A-Z][a-z]{2} \d{4} or later$/);
+    expect(t.note).toMatch(/^Likely to be extended/);
     expect(t.note).toContain('63%');
     expect(t.note).toContain('154 days');
   });
@@ -73,6 +76,10 @@ describe('recompeteTiming — evidence bands (T6, 82 hand-confirmed recompetes)'
       const all = `${t.short} ${t.note} ${t.basis}`.toLowerCase();
       expect(all).not.toMatch(/solicit|re-?bid/);
     }
+  });
+
+  it('the row value stays short enough for the two-column drawer grid at phone width', () => {
+    for (const d of [10, 200, 500]) expect(recompeteTiming(plus(d), NOW)!.short!.length).toBeLessThanOrEqual(19);
   });
 
   it('accepts a timestamp end date and uses the UTC day', () => {

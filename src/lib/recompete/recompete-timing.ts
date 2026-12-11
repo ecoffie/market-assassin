@@ -46,7 +46,7 @@ export const RECOMPETE_TIMING_PURE_JS = String.raw`
     }
     if (days <= 90) {
       return { band: 'near', days_to_end: days, window_start: s, window_end: s,
-        short: 'Around ' + my(end) + ' (the end date on record)', likely_extended: false,
+        short: 'Around ' + my(end), likely_extended: false,
         note: 'With 90 days or less to go, the end date on record is a good timer: 83% of follow-ons we checked started within 90 days of it.',
         basis: BASIS };
     }
@@ -54,12 +54,12 @@ export const RECOMPETE_TIMING_PURE_JS = String.raw`
     if (days <= 270) {
       var stop = end + 90 * DAY;
       return { band: 'window', days_to_end: days, window_start: iso(start), window_end: iso(stop),
-        short: my(start) + ' to ' + my(stop) + ', may be extended', likely_extended: false,
-        note: 'About 6 months out, the end date on record often slips: 29% of follow-ons we checked started more than 90 days after it (median 32 days later), usually because the contract was extended.',
+        short: my(start) + ' \u2013 ' + my(stop), likely_extended: false,
+        note: 'May be extended: about 6 months out, the end date on record often slips: 29% of follow-ons we checked started more than 90 days after it (median 32 days later), usually because the contract was extended.',
         basis: BASIS };
     }
     return { band: 'likely_extended', days_to_end: days, window_start: iso(start), window_end: null,
-      short: my(start) + ' or later, likely to be extended', likely_extended: true,
+      short: my(start) + ' or later', likely_extended: true,
       note: 'Likely to be extended: about a year out, 63% of follow-ons we checked started more than 90 days after the end date then on record (median 154 days later), mostly extensions to contracts the incumbent kept.',
       basis: BASIS };
   }
@@ -75,7 +75,7 @@ export type RecompeteTiming = {
   window_start: string | null;
   /** ISO date; null when ended or open-ended (likely_extended). */
   window_end: string | null;
-  /** One line for a fact row; null when ended. */
+  /** A short value for a fact row (fits the drawer's two-column grid at phone width); null when ended. */
   short: string | null;
   likely_extended: boolean;
   /** The measured reason for the window, worded from the evidence; null when ended. */
