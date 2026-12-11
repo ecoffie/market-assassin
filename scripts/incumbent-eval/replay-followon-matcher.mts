@@ -33,7 +33,11 @@ const argsOf = (name: string) => argv.flatMap((a, i) => (a === `--${name}` ? [ar
 const normPiid = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 type Label = { outcome: 'KEPT' | 'LOST'; followon: string | null; winner: string | null };
-const labels: Record<string, Label> = JSON.parse(readFileSync(resolve(HERE, argOf('labels') ?? 'followon-labels-109.json'), 'utf8')).labels;
+// Only KEPT and LOST rows are scored; a holdout file also carries PENDING and EXCLUDED rows.
+const labels: Record<string, Label> = Object.fromEntries(
+  Object.entries<Label>(JSON.parse(readFileSync(resolve(HERE, argOf('labels') ?? 'followon-labels-109.json'), 'utf8')).labels)
+    .filter(([, l]) => l.outcome === 'KEPT' || l.outcome === 'LOST'),
+);
 
 mkdirSync(OUT, { recursive: true });
 const cachePath = resolve(OUT, 'replay-cache.json');
@@ -76,6 +80,9 @@ async function loadParent(piid: string): Promise<Parent> {
     description: row.Description ?? null,
     place_of_performance_state: a?.place_of_performance?.state_code ?? null,
     period_of_performance_current_end: row['End Date'] ?? null,
+    period_of_performance_start: row['Start Date'] ?? null,
+    total_obligation: a?.total_obligation ?? null,
+    potential_total_value: a?.base_and_all_options ?? null,
   };
 }
 
